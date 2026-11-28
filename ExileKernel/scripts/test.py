@@ -167,6 +167,29 @@ subprocess.run(
     check=True,
 )
 
+# Mission C4: SMP primitives are tested independently from the C3 interrupt layer.
+# This ensures the complete SMP module tree is exercised as its own host-test crate
+# and remains usable from a warnings-denied no_std kernel context.
+c4_decl = f'#[path = "{rust_path(root / "src" / "smp" / "mod.rs")}"]\npub mod smp;\n'
+print("== Host tests: C4 (SMP, APIC, IPI, topology, FPU, shootdown, startup)", flush=True)
+c4_root = build_dir / "c4_host_root.rs"
+c4_root.write_text(c4_decl)
+subprocess.run(
+    [rustc, "--edition=2024", "--test", "-D", "warnings",
+     str(c4_root), "-o", str(build_dir / "c4-tests")],
+    check=True,
+)
+subprocess.run([str(build_dir / "c4-tests")], check=True)
+
+print("== no_std compile check: C4 (warnings are errors)", flush=True)
+c4_nostd = build_dir / "c4_nostd_root.rs"
+c4_nostd.write_text("#![no_std]\n#![deny(warnings)]\n" + c4_decl)
+subprocess.run(
+    [rustc, "--edition=2024", "--crate-type=lib", "--emit=metadata",
+     "-D", "warnings", str(c4_nostd), "-o", str(build_dir / "c4_nostd.rmeta")],
+    check=True,
+)
+
 
 # Mission D5: process/address-space/user-mode foundations. This is a separate
 # host-test crate so the D5 modules retain their real crate-level names and use
@@ -264,7 +287,7 @@ subprocess.run(
 
 print("A4-A5 HOST TESTS AND no_std COMPILE CHECK PASSED", flush=True)
 
-print("ALL A1 + C1 + C3 + D1-D3 + D5 + A4-A5 HOST TESTS AND no_std CHECKS PASSED", flush=True)
+print("ALL A1 + C1 + C3 + C4 + D1-D3 + D5 + A4-A5 HOST TESTS AND no_std CHECKS PASSED", flush=True)
 
 
 # Mission D6: namespaced capability, IPC, transfer, wait, service and driver tests.
