@@ -175,6 +175,10 @@ const BOOTSTRAP_PREFIX: u64 = 16 * 1024 * 1024;
 const MULTIBOOT_INFO_BYTES: u64 = 116;
 type KernelAllocator = early_alloc::EarlyAllocator<64, 16, 64>;
 
+// Persistent owner of physical frames after the early allocator handoff.
+static mut PHYSICAL_FRAMES: frame_alloc::FrameAllocator<64, 64> =
+    frame_alloc::FrameAllocator::new();
+
 #[inline(never)]
 fn init_physical_memory(
     info: u64,
@@ -559,7 +563,19 @@ pub extern "C" fn kernel_main(magic: u32, info: u32) -> ! {
     if alloc.check_invariants().is_err() {
         fail("early allocator audit");
     }
-    serial("EUK: early allocator ready\n");
+    // Transfer all remaining usable pages to the persistent frame allocator.
+    let frames_ptr = core::ptr::addr_of_mut!(PHYSICAL_FRAMES);
+    let frames = unsafe { &mut *frames_ptr };
+    if phys_handoff::handoff(&mut alloc, frames).is_err() {
+        fail("physical frame handoff");
+    }
+    if alloc.check_invariants().is_err() {
+        fail("early allocator post-handoff audit");
+    }
+    if frames.check_invariants().is_err() {
+        fail("physical frame allocator audit");
+    }
+    serial("EUK: physical frame allocator ready\\n");
 
     #[cfg(euk_traps)]
     trap_selftest();

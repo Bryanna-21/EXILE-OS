@@ -29,7 +29,7 @@ def rust_path(path: pathlib.Path) -> str:
 build_dir = pathlib.Path(os.environ.get("EUK_TEST_BUILD", root / "build"))
 build_dir.mkdir(parents=True, exist_ok=True)
 
-rustc = os.environ.get("EUK_HOST_RUSTC", "rustc")
+rustc = str(root / "build" / "euk-rustc-gnu.sh") if os.name == "nt" or os.environ.get("MSYSTEM") else os.environ.get("EUK_HOST_RUSTC", "rustc")
 
 # A2's allocator modules depend on one another through crate:: and must
 # be compiled together. Keep the independent C3/D3 modules below separate.
@@ -59,11 +59,19 @@ for module in modules:
 # together, both as a host test crate and as a warnings-denied no_std library.
 a2_modules = (
     "memory", "bootinfo", "range", "memmap_norm",
-    "reserve", "early_alloc", "phys_handoff",
+    "reserve", "early_alloc", "frame_alloc", "phys_handoff",
 )
 a2_decls = "".join(
     f'#[path = "{rust_path(root / "src" / (module + ".rs"))}"]\npub mod {module};\n'
     for module in a2_modules
+)
+a2_decls += (
+    "pub mod e3 {\n"
+    "    pub mod vm {\n"
+    f'        #[path = "{rust_path(root / "src" / "e3" / "vm" / "frame_source.rs")}"]\n'
+    "        pub mod frame_source;\n"
+    "    }\n"
+    "}\n"
 )
 
 print("== Host tests: A2 (memory, ranges, reservations, allocator, handoff)", flush=True)

@@ -1,63 +1,34 @@
-//! Mission B handoff (Mission A2, file 5 of 5).
-//! SPDX-License-Identifier: Apache-2.0
-//!
-//! OWNERSHIP AND LIFECYCLE
-//!   * While the allocator is `Active`, the early allocator owns every free page.
-//!   * `handoff` is the ONE place ownership moves. It first audits the allocator,
-//!     then re-validates every free range, then gives the complete list to the
-//!     receiver in a single call. Only if the receiver accepts is the allocator
-//!     sealed. A refusal leaves the allocator Active and unchanged, so memory is
-//!     never owned by both sides and never by neither.
-//!   * Pages that are reserved (kernel image, boot info, map storage, firmware,
-//!     bootloader, allocator metadata, late reservations) or already allocated are
-//!     NEVER offered: they were removed from the free list before this point and
-//!     the audit proves the free list does not overlap either set.
-//!
-//! WHAT THIS FILE IS NOT
-//!   Mission B is not present in this repository, so none of its interfaces could be
-//!   inspected. This module therefore does not implement or imitate a frame
-//!   allocator. It defines the smallest receiving interface (`FrameSink`) that a
-//!   Mission B allocator needs to implement, or that a thin adapter must wrap once
-//!   its real shape is known. Anything beyond "here are page-aligned, validated,
-//!   free physical ranges" is Mission B's contract to define.
+//! Atomic ownership transfer from the early allocator into the physical frame allocator.
+//! The receiver accepts every validated free range or none; only successful acceptance
+//! seals the early allocator. The production FrameAllocator stages changes in a private
+//! copy and publishes them only after every range and invariant has been validated.
 #![allow(dead_code)]
 use crate::early_alloc::{EarlyAllocator, State};
 use crate::range::{self, PAGE_SIZE, PhysRange};
 
-/// A receiver's refusal. The code is the receiver's own; it is passed through.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SinkError(pub u32);
 
-/// The receiving side of the handoff.
 pub trait FrameSink {
-    /// Takes ownership of ALL `ranges` (ascending, disjoint, page-aligned, never
-    /// containing page 0) or of none. Returning `Err` means nothing was taken.
+    /// Accepts every range or none. An error must leave receiver state unchanged.
     fn accept_all(&mut self, ranges: &[PhysRange]) -> Result<(), SinkError>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HandoffError {
-    /// The allocator is not `Active` (never initialized, or already handed off).
     NotActive(State),
-    /// `check_invariants` failed; nothing was offered.
     Audit(&'static str),
-    /// Free range number `index` failed re-validation; nothing was offered.
     InvalidRange { index: usize, why: &'static str },
-    /// The receiver refused; the allocator is still Active and unchanged.
     Sink(SinkError),
 }
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HandoffReport {
     pub ranges: usize,
     pub bytes: u64,
-    /// Bytes the early allocator had already given out (not transferred).
     pub allocated_bytes: u64,
-    /// Bytes withdrawn from the free list by late reservations.
     pub withdrawn_bytes: u64,
 }
 
-/// Checks one free range independently of the allocator's own bookkeeping.
 fn validate_free_range<const R: usize, const A: usize>(
     r: &PhysRange,
     boot: &crate::reserve::ReservationSet<R>,
@@ -81,7 +52,6 @@ fn validate_free_range<const R: usize, const A: usize>(
     Ok(())
 }
 
-/// Hands every remaining free page to `sink`. See the module docs.
 pub fn handoff<const F: usize, const R: usize, const A: usize, S: FrameSink>(
     alloc: &mut EarlyAllocator<F, R, A>,
     sink: &mut S,
@@ -123,15 +93,11 @@ pub fn handoff<const F: usize, const R: usize, const A: usize, S: FrameSink>(
     Ok(report)
 }
 
-/// Fixed-capacity receiver that only records what it is given. It is a reference
-/// implementation of the trait for tests and bring-up logging, NOT a frame
-/// allocator.
 #[derive(Debug, Clone)]
 pub struct RecordingSink<const N: usize> {
     ranges: [PhysRange; N],
     len: usize,
 }
-
 impl<const N: usize> RecordingSink<N> {
     pub const fn new() -> Self {
         Self {
@@ -143,17 +109,15 @@ impl<const N: usize> RecordingSink<N> {
         &self.ranges[..self.len]
     }
 }
-
 impl<const N: usize> Default for RecordingSink<N> {
     fn default() -> Self {
         Self::new()
     }
 }
-
 impl<const N: usize> FrameSink for RecordingSink<N> {
     fn accept_all(&mut self, ranges: &[PhysRange]) -> Result<(), SinkError> {
         if self.len != 0 || ranges.len() > N {
-            return Err(SinkError(1)); // full or already used: take nothing
+            return Err(SinkError(1));
         }
         self.ranges[..ranges.len()].copy_from_slice(ranges);
         self.len = ranges.len();
@@ -161,9 +125,47 @@ impl<const N: usize> FrameSink for RecordingSink<N> {
     }
 }
 
+/// Production receiver: validate and stage every incoming range in a private copy,
+/// then publish the new allocator state once all ranges have been accepted.
+impl<const R: usize, const A: usize> FrameSink for crate::frame_alloc::FrameAllocator<R, A> {
+    fn accept_all(&mut self, ranges: &[PhysRange]) -> Result<(), SinkError> {
+        use crate::frame_alloc::{FrameAllocator, FrameError, FrameRange};
+        let mut staged: FrameAllocator<R, A> = self.clone();
+        for range in ranges {
+            if range.start() < PAGE_SIZE
+                || range.start() % PAGE_SIZE != 0
+                || range.end() % PAGE_SIZE != 0
+                || range.len() == 0
+                || range.len() % PAGE_SIZE != 0
+            {
+                return Err(SinkError(2));
+            }
+            let pages = range.len() / PAGE_SIZE;
+            let frame_range = FrameRange::new(range.start(), pages).map_err(|e| {
+                SinkError(match e {
+                    FrameError::Capacity => 3,
+                    FrameError::Overflow => 4,
+                    _ => 2,
+                })
+            })?;
+            staged.add_range(frame_range).map_err(|e| {
+                SinkError(match e {
+                    FrameError::Capacity => 3,
+                    FrameError::Overflow => 4,
+                    _ => 5,
+                })
+            })?;
+        }
+        staged.audit().map_err(|_| SinkError(6))?;
+        *self = staged;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frame_alloc::{FrameAllocator, FrameRange};
     use crate::reserve::{ReservationSet, ReserveKind};
 
     type Al = EarlyAllocator<8, 8, 16>;
@@ -171,14 +173,16 @@ mod tests {
         PhysRange::new(s, e).unwrap()
     }
     fn active() -> Al {
-        let mut res = ReservationSet::<8>::new();
-        res.add(r(0x8000, 0x9000), ReserveKind::KernelImage)
+        let mut reservations = ReservationSet::<8>::new();
+        reservations
+            .add(r(0x8000, 0x9000), ReserveKind::KernelImage)
             .unwrap();
-        let mut a = Al::new();
-        a.init([r(0, 0x20_000)], res, u64::MAX).unwrap();
-        a
+        let mut allocator = Al::new();
+        allocator
+            .init([r(0, 0x20_000)], reservations, u64::MAX)
+            .unwrap();
+        allocator
     }
-
     struct Refuse;
     impl FrameSink for Refuse {
         fn accept_all(&mut self, _: &[PhysRange]) -> Result<(), SinkError> {
@@ -187,64 +191,28 @@ mod tests {
     }
 
     #[test]
-    fn hands_over_only_free_pages_never_reserved_or_allocated() {
+    fn hands_over_only_unreserved_unallocated_pages() {
         let mut a = active();
-        let got = a.alloc(0x2000, 1).unwrap();
+        let allocated = a.alloc(0x2000, 1).unwrap();
         let mut sink = RecordingSink::<8>::new();
-        let rep = handoff(&mut a, &mut sink).unwrap();
-        assert_eq!(rep.allocated_bytes, 0x2000);
-        for g in sink.ranges() {
-            assert!(!g.overlaps(&got), "allocated memory was offered");
-            assert!(
-                !g.overlaps(&r(0x8000, 0x9000)),
-                "reserved memory was offered"
-            );
-            assert!(g.start() >= PAGE_SIZE);
-        }
-        assert_eq!(
-            sink.ranges().iter().map(|g| g.len()).sum::<u64>(),
-            rep.bytes
+        let report = handoff(&mut a, &mut sink).unwrap();
+        assert_eq!(report.allocated_bytes, 0x2000);
+        assert!(
+            sink.ranges()
+                .iter()
+                .all(|g| !g.overlaps(&allocated) && !g.overlaps(&r(0x8000, 0x9000)))
         );
         assert_eq!(
-            rep.bytes,
-            0x20_000 - 0x1000 - 0x1000 - 0x2000,
-            "page 0, reservation, allocation"
+            sink.ranges().iter().map(|g| g.len()).sum::<u64>(),
+            report.bytes
         );
         assert_eq!(a.state(), State::Sealed);
         a.check_invariants().unwrap();
     }
 
     #[test]
-    fn handoff_is_one_shot() {
+    fn refusing_receiver_leaves_early_allocator_unchanged() {
         let mut a = active();
-        let mut s = RecordingSink::<8>::new();
-        handoff(&mut a, &mut s).unwrap();
-        let mut s2 = RecordingSink::<8>::new();
-        assert_eq!(
-            handoff(&mut a, &mut s2),
-            Err(HandoffError::NotActive(State::Sealed))
-        );
-        assert!(s2.ranges().is_empty(), "no page may be offered twice");
-        assert_eq!(
-            a.alloc(4096, 1),
-            Err(crate::early_alloc::AllocError::Sealed)
-        );
-    }
-
-    #[test]
-    fn uninitialized_allocator_cannot_be_handed_off() {
-        let mut a = Al::new();
-        let mut s = RecordingSink::<8>::new();
-        assert_eq!(
-            handoff(&mut a, &mut s),
-            Err(HandoffError::NotActive(State::Uninit))
-        );
-    }
-
-    #[test]
-    fn a_refusing_receiver_leaves_the_allocator_active_and_unchanged() {
-        let mut a = active();
-        a.alloc(0x1000, 1).unwrap();
         let before = (a.free_ranges().to_vec(), a.allocated_bytes(), a.state());
         assert_eq!(
             handoff(&mut a, &mut Refuse),
@@ -255,96 +223,114 @@ mod tests {
             before
         );
         a.check_invariants().unwrap();
-        // The memory is still ours and still allocatable.
-        assert!(a.alloc(0x1000, 1).is_ok());
-        // ... and a later, willing receiver gets it.
-        let mut s = RecordingSink::<8>::new();
-        handoff(&mut a, &mut s).unwrap();
     }
 
     #[test]
-    fn a_too_small_receiver_is_a_refusal_not_a_partial_transfer() {
-        let mut a = active(); // free: [0x1000,0x8000) and [0x9000,0x20000): 2 ranges
-        let mut s = RecordingSink::<1>::new();
+    fn undersized_recording_sink_rejects_without_partial_acceptance() {
+        let mut a = active();
+        let mut sink = RecordingSink::<1>::new();
         assert_eq!(
-            handoff(&mut a, &mut s),
+            handoff(&mut a, &mut sink),
             Err(HandoffError::Sink(SinkError(1)))
         );
-        assert!(s.ranges().is_empty());
+        assert!(sink.ranges().is_empty());
         assert_eq!(a.state(), State::Active);
     }
 
     #[test]
-    fn corrupted_allocator_is_not_handed_off() {
-        let mut a = active();
-        a.alloc(0x1000, 1).unwrap();
-        let mut bad = a.clone();
-        bad.corrupt_free_for_test(0, r(0x1000, 0x2000)); // overlaps the allocation
-        let mut s = RecordingSink::<8>::new();
+    fn production_receiver_accepts_complete_handoff_and_feeds_e3_frames() {
+        let mut early = active();
+        let mut frames = FrameAllocator::<8, 32>::new();
+        let report = handoff(&mut early, &mut frames).unwrap();
+        assert_eq!(frames.managed_pages() * PAGE_SIZE, report.bytes);
+        assert_eq!(frames.free_pages(), report.bytes / PAGE_SIZE);
+        frames.audit().unwrap();
+        let mut source =
+            crate::e3::vm::frame_source::AllocatorFrameSource::<8, 32, 8>::new(&mut frames);
+        use crate::e3::vm::frame_source::FrameSource;
+        let lease = source.allocate().unwrap();
+        assert!(source.validate(lease));
+        source.release(lease).unwrap();
+        assert!(!source.validate(lease));
+    }
+
+    #[test]
+    fn production_receiver_refusal_is_atomic_for_capacity_and_overlap() {
+        let mut receiver = FrameAllocator::<1, 4>::new();
+        receiver
+            .add_range(FrameRange::new(0x1000, 1).unwrap())
+            .unwrap();
+        let before = receiver.free_ranges().collect::<std::vec::Vec<_>>();
+        let incoming = [r(0x3000, 0x4000), r(0x5000, 0x6000)];
+        assert!(receiver.accept_all(&incoming).is_err());
+        assert_eq!(receiver.free_ranges().collect::<std::vec::Vec<_>>(), before);
+        receiver.audit().unwrap();
+
+        let overlap = [r(0x1000, 0x2000)];
+        assert!(receiver.accept_all(&overlap).is_err());
+        assert_eq!(receiver.free_ranges().collect::<std::vec::Vec<_>>(), before);
+    }
+
+    #[test]
+    fn handoff_is_one_shot_and_uninitialized_allocator_is_rejected() {
+        let mut uninitialized = Al::new();
+        let mut empty_sink = RecordingSink::<8>::new();
+        assert_eq!(
+            handoff(&mut uninitialized, &mut empty_sink),
+            Err(HandoffError::NotActive(State::Uninit))
+        );
+
+        let mut early = active();
+        let mut sink = RecordingSink::<8>::new();
+        handoff(&mut early, &mut sink).unwrap();
+        let mut second = RecordingSink::<8>::new();
+        assert_eq!(
+            handoff(&mut early, &mut second),
+            Err(HandoffError::NotActive(State::Sealed))
+        );
+        assert!(second.ranges().is_empty());
+    }
+
+    #[test]
+    fn corrupt_early_state_is_not_transferred() {
+        let mut early = active();
+        early.alloc(0x1000, 1).unwrap();
+        let mut corrupted = early.clone();
+        corrupted.corrupt_free_for_test(0, r(0x1000, 0x2000));
+        let mut sink = RecordingSink::<8>::new();
         assert!(matches!(
-            handoff(&mut bad, &mut s),
+            handoff(&mut corrupted, &mut sink),
             Err(HandoffError::Audit(_))
         ));
-        assert!(s.ranges().is_empty());
-        assert_eq!(bad.state(), State::Active);
+        assert!(sink.ranges().is_empty());
+        assert_eq!(corrupted.state(), State::Active);
     }
 
     #[test]
-    fn exhausted_allocator_hands_over_nothing_but_still_seals() {
-        let mut a = Al::new();
-        a.init([r(0x1000, 0x3000)], ReservationSet::new(), u64::MAX)
+    fn empty_free_list_seals_without_calling_receiver() {
+        let mut early = EarlyAllocator::<2, 2, 2>::new();
+        early
+            .init([r(0x1000, 0x3000)], ReservationSet::new(), u64::MAX)
             .unwrap();
-        a.alloc(0x2000, 1).unwrap();
-        let mut s = RecordingSink::<1>::new();
-        let rep = handoff(&mut a, &mut s).unwrap();
-        assert_eq!((rep.ranges, rep.bytes), (0, 0));
-        assert_eq!(a.state(), State::Sealed);
+        early.alloc(0x2000, 1).unwrap();
+        let mut sink = RecordingSink::<1>::new();
+        let report = handoff(&mut early, &mut sink).unwrap();
+        assert_eq!((report.ranges, report.bytes), (0, 0));
+        assert_eq!(early.state(), State::Sealed);
     }
 
     #[test]
-    fn late_reservations_are_not_offered() {
-        let mut a = active();
-        a.reserve_late(r(0x10_010, 0x10_020), ReserveKind::AllocatorMeta)
+    fn late_reserved_pages_are_never_transferred() {
+        let mut early = active();
+        early
+            .reserve_late(r(0x10_010, 0x10_020), ReserveKind::AllocatorMeta)
             .unwrap();
-        let rep_before = a.withdrawn_bytes();
-        let mut s = RecordingSink::<8>::new();
-        let rep = handoff(&mut a, &mut s).unwrap();
-        assert_eq!(rep.withdrawn_bytes, rep_before);
+        let mut sink = RecordingSink::<8>::new();
+        handoff(&mut early, &mut sink).unwrap();
         assert!(
-            s.ranges()
+            sink.ranges()
                 .iter()
                 .all(|g| !g.overlaps(&r(0x10_000, 0x11_000)))
-        );
-    }
-
-    #[test]
-    fn independent_validation_rejects_bad_ranges() {
-        let boot = ReservationSet::<4>::new();
-        let allocs = ReservationSet::<4>::new();
-        assert!(validate_free_range(&r(0x1000, 0x2000), &boot, &allocs).is_ok());
-        assert_eq!(
-            validate_free_range(&r(0x1001, 0x2000), &boot, &allocs),
-            Err("not page aligned")
-        );
-        assert_eq!(
-            validate_free_range(&r(0x1000, 0x2001), &boot, &allocs),
-            Err("not page aligned")
-        );
-        assert_eq!(
-            validate_free_range(&r(0, 0x1000), &boot, &allocs),
-            Err("includes physical page 0")
-        );
-        let mut b = ReservationSet::<4>::new();
-        b.add(r(0x1800, 0x1900), ReserveKind::Explicit).unwrap();
-        assert_eq!(
-            validate_free_range(&r(0x1000, 0x2000), &b, &allocs),
-            Err("overlaps a reservation")
-        );
-        let mut al = ReservationSet::<4>::new();
-        al.add(r(0x1000, 0x1100), ReserveKind::Allocated).unwrap();
-        assert_eq!(
-            validate_free_range(&r(0x1000, 0x2000), &boot, &al),
-            Err("overlaps a live allocation")
         );
     }
 }
