@@ -17,7 +17,7 @@ Version 1 operates as a **dual-kernel, polyglot hybrid system**. To prevent cros
 | **Foundational Runtime** | `AK/` | C++ | Inherited (SerenityOS) | **Protected.** Never rename; breaks global include paths. |
 | **Browser Engine** | `Ladybird/` | C++ | Third-Party / Upstream | **Protected.** Preserve upstream sync compatibility. |
 | **Third-Party Packages** | `Ports/` | Mixed / Recipes | Third-Party | **Protected.** Do not alter upstream package names. |
-| **User-Space Ecosystem** | `Userland/` | C++ / Polyglot | Mixed | **Scoped.** Native Exile apps must be clearly identifiable (`ExileStore`, `Bridgeline`, `XFiles`). |
+| **User-Space Ecosystem** | `Userland/` | C++ / Polyglot | Mixed | **Scoped.** Native Exile apps must be clearly identifiable (`ExileStore`, `Bridgeline`, `FileManager`). |
 | **Build & Patch Metadata** | `Meta/` & `Meta/Patches/` | Python / CMake / Diff | Mixed | **Normalized.** Shared project-level metadata, build tooling, and Exile-maintained cross-project patches belong here; subsystem-specific scripts, tests, and third-party port patches remain in their respective directories. |
 
 ---

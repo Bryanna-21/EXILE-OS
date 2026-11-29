@@ -21,6 +21,7 @@ set(SOURCES
     FileUtils.cpp
     main.cpp
     PropertiesWindow.cpp
+    TrashActions.cpp
 )
 
 set(GENERATED_SOURCES

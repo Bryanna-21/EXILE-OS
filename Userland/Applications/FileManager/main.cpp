@@ -15,6 +15,7 @@
 #include <AK/StringBuilder.h>
 #include <AK/Try.h>
 #include <Applications/FileManager/FileManagerWindowGML.h>
+#include <Applications/FileManager/TrashActions.h>
 #include <LibGUI/Button.h>
 #include <LibConfig/Client.h>
 #include <LibConfig/Listener.h>
@@ -1028,6 +1029,31 @@ ErrorOr<int> run_in_windowed_mode(ByteString const& initial_location, ByteString
     file_menu->add_action(GUI::CommonActions::make_quit_action([](auto&) {
         GUI::Application::the()->quit();
     }));
+
+    auto open_trash_action = GUI::Action::create("&Open Trash", [&](GUI::Action const&) {
+        auto path = trash_files_directory();
+        if (path.is_empty()) {
+            GUI::MessageBox::show_error(window, "Trash is not available."sv);
+            return;
+        }
+        directory_view->open(path);
+    });
+    auto restore_action = GUI::Action::create("&Restore Selected", [&](GUI::Action const&) {
+        restore_paths_from_trash(directory_view->selected_file_paths(), window);
+    });
+    auto delete_permanently_action = GUI::Action::create("&Delete Selected Permanently...", [&](GUI::Action const&) {
+        delete_paths_from_trash_permanently(directory_view->selected_file_paths(), window);
+    });
+    auto empty_trash_action = GUI::Action::create("&Empty Trash...", [&](GUI::Action const&) {
+        empty_trash(window);
+    });
+
+    auto trash_menu = window->add_menu("&Trash"_string);
+    trash_menu->add_action(open_trash_action);
+    trash_menu->add_action(restore_action);
+    trash_menu->add_separator();
+    trash_menu->add_action(delete_permanently_action);
+    trash_menu->add_action(empty_trash_action);
 
     auto edit_menu = window->add_menu("&Edit"_string);
     edit_menu->add_action(cut_action);
