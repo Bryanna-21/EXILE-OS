@@ -38,6 +38,10 @@ The majority of the repository is derived from the SerenityOS codebase and is us
 
 These components have not been independently re-validated for Exile OS beyond what the inherited CI infrastructure verifies.
 
+### Browser application
+
+**Bridgeline** (\`Userland/Applications/Bridgeline/\`) is Exile OS's configured graphical web browser and the system handler for HTTP, HTTPS, and HTML content. It uses the inherited WebView and LibWeb components. \`BrowserSettings\` is its companion preferences application; the legacy Browser configuration namespace and data filenames are intentionally retained for compatibility. The retired duplicate \`Userland/Applications/Browser/\` application is not part of the current application architecture.
+
 ### Exile-authored components
 
 Exile OS adds original components alongside the inherited codebase:
@@ -75,7 +79,7 @@ Ports/                 Third-party software port definitions
 Tests/                 Test infrastructure for libraries and kernel
 Toolchain/             Cross-compilation toolchain build scripts
 Userland/              Userspace code
-  Userland/Applications/  GUI applications (Browser, Store, Terminal, etc.)
+  Userland/Applications/  GUI applications (Bridgeline web browser, Store, Terminal, etc.)
   Userland/Libraries/     System libraries (LibGUI, LibWeb, LibC, LibCore, etc.)
   Userland/Services/      System services (WindowServer, AudioServer, etc.)
   Userland/Utilities/     Command-line utilities
@@ -191,7 +195,7 @@ File bugs on GitHub. One issue per bug. Do not file build issues if CI passes â€
 
 - Inherited graphical desktop environment (x86-64)
 - Inherited kernel with security features (pledge, unveil, ASLR, W^X)
-- Inherited browser with LibWeb engine
+- Bridgeline browser application using inherited WebView and LibWeb components
 - Inherited network stack and TLS
 - Inherited POSIX compatibility layer
 - Exile project identity and branding (`Meta/Exile/IDENTITY.md`)
