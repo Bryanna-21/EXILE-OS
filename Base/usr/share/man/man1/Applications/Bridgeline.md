@@ -28,7 +28,3 @@ Bridgeline uses the system WebView components to display web content. Browser pr
 $ Bridgeline
 $ Bridgeline https://github.com/Bryanna-21/EXILE-OS
 ```
-
-## See also
-
--   [Browser Settings](help://man/1/Applications/BrowserSettings)
