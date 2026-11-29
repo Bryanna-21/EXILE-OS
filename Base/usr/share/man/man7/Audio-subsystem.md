@@ -80,7 +80,7 @@ Exile OS's audio system uses a variety of sample rates in different layers of th
 
 ## Files
 
--   [`/dev/audio`](help://man/4/audio)
+-   [/dev/audio](help://man/4/audio)
 -   AudioApplet and AudioServer have settings which are managed by ConfigServer.
 -   `/tmp/session/%sid/portal/audio`: AudioServer's client IPC socket
 
