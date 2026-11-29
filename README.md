@@ -40,7 +40,7 @@ These components have not been independently re-validated for Exile OS beyond wh
 
 ### Browser application
 
-**Bridgeline** (\`Userland/Applications/Bridgeline/\`) is Exile OS's configured graphical web browser and the system handler for HTTP, HTTPS, and HTML content. It uses the inherited WebView and LibWeb components. \`BrowserSettings\` is its companion preferences application; the legacy Browser configuration namespace and data filenames are intentionally retained for compatibility. The retired duplicate \`Userland/Applications/Browser/\` application is not part of the current application architecture.
+**Bridgeline** (`Userland/Applications/Bridgeline/`) is Exile OS's configured graphical web browser and the system handler for HTTP, HTTPS, and HTML content. It uses the inherited WebView and LibWeb components. `BrowserSettings` is its companion preferences application; the legacy Browser configuration namespace and data filenames are intentionally retained for compatibility. The retired duplicate `Userland/Applications/Browser/` application is not part of the current application architecture.
 
 ### Exile-authored components
 
