@@ -10,13 +10,17 @@ mod memory;
 
 // E3 virtual-memory foundation and its shared primitives.
 #[allow(dead_code)]
-mod page_perms;
+mod e3;
 #[allow(dead_code)]
 mod frame_alloc;
 #[allow(dead_code)]
-mod virt_addr;
+mod heap;
 #[allow(dead_code)]
-mod e3;
+mod heap_backing;
+#[allow(dead_code)]
+mod page_perms;
+#[allow(dead_code)]
+mod virt_addr;
 
 // Mission A2: early physical-memory allocator and reservation contracts.
 #[allow(dead_code)]
@@ -178,6 +182,11 @@ type KernelAllocator = early_alloc::EarlyAllocator<64, 16, 64>;
 // Persistent owner of physical frames after the early allocator handoff.
 static mut PHYSICAL_FRAMES: frame_alloc::FrameAllocator<64, 64> =
     frame_alloc::FrameAllocator::new();
+
+// The heap remains explicit-use only; its backing record owns the frame token.
+static mut KERNEL_HEAP: heap::Heap<64, 128> = heap::Heap::new();
+#[allow(dead_code)]
+static mut KERNEL_HEAP_BACKING: Option<heap_backing::BackingRegion> = None;
 
 #[inline(never)]
 fn init_physical_memory(
@@ -576,6 +585,51 @@ pub extern "C" fn kernel_main(magic: u32, info: u32) -> ! {
         fail("physical frame allocator audit");
     }
     serial("EUK: physical frame allocator ready\\n");
+
+    // The bootstrap page tables identity-map the first GiB. Mission D's
+    // allocator is bounded to that same physical ceiling. This is a direct
+    // map only; no general page-table mapping or heap expansion is assumed.
+    let mut mapper = unsafe { heap_backing::IdentityMapper::new(MAP_LIMIT as u64) };
+    let mut backing = match heap_backing::acquire(frames, 32, &mut mapper) {
+        Ok(region) => region,
+        Err(_) => fail("heap backing acquisition"),
+    };
+    let heap_ptr = core::ptr::addr_of_mut!(KERNEL_HEAP);
+    let heap = unsafe { &mut *heap_ptr };
+    if unsafe { heap.initialize(backing.base(), backing.bytes()) }.is_err() {
+        if unsafe { backing.release_uninitialized(frames) }.is_err() {
+            fail("heap initialization rollback");
+        }
+        fail("heap initialization");
+    }
+    // Retain the frame token for the complete lifetime of the heap.
+    unsafe {
+        *core::ptr::addr_of_mut!(KERNEL_HEAP_BACKING) = Some(backing);
+    }
+    if heap.audit().is_err() {
+        fail("kernel heap audit");
+    }
+    let layout = match core::alloc::Layout::from_size_align(64, 16) {
+        Ok(layout) => layout,
+        Err(_) => fail("heap self-test layout"),
+    };
+    let allocation = match heap.allocate(layout) {
+        Ok(token) => token,
+        Err(_) => fail("heap self-test allocation"),
+    };
+    let pointer = match heap.allocation_pointer(allocation) {
+        Ok(pointer) => pointer,
+        Err(_) => fail("heap self-test pointer"),
+    };
+    // SAFETY: this token bounds the pointer to the mapped, exclusively owned
+    // bootstrap heap region; boot is still BSP-only with interrupts disabled.
+    unsafe {
+        pointer.as_ptr().write(0xE5);
+    }
+    if heap.audit().is_err() || heap.deallocate(allocation).is_err() || heap.audit().is_err() {
+        fail("heap self-test audit");
+    }
+    serial("EUK: kernel heap ready\\n");
 
     #[cfg(euk_traps)]
     trap_selftest();

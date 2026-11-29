@@ -1,0 +1,7 @@
+# Mission E build integration
+# kernel.rs declares heap.rs and heap_backing.rs unconditionally.
+# The existing build.py compiles the kernel.rs module tree, so it already
+# includes these modules in the pinned x86_64-unknown-none build.
+# No build.py modification or new dependency is required.
+# The test.py patch adds both modules to the existing A2 host/no_std crate.
+# This overlay does not enable a Rust global allocator or SMP/IRQ allocation.

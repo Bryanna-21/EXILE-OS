@@ -1,228 +1,793 @@
-//! Offset-based bounded heap arena; does not dereference backing memory or install a global allocator.
-#![no_std]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Allocation {
-    pub offset: usize,
-    pub size: usize,
-    generation: u32,
-}
+//! EUK fixed-capacity kernel heap. First-fit, no_std, fixed metadata, BSP-only.
+//! The caller must serialize access until a real allocator lock is integrated.
+#[cfg(test)]
+extern crate std;
+use core::{alloc::Layout, ptr::NonNull};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HeapError {
-    ZeroSize,
-    BadAlignment,
-    Overflow,
-    OutOfMemory,
-    MetadataFull,
-    InvalidFree,
+    NotInitialized,
     AlreadyInitialized,
+    InvalidRegion,
+    InvalidLayout,
+    OutOfMemory,
+    MetadataExhausted,
+    GenerationExhausted,
+    InvalidAllocation,
+    WrongLayout,
+    Overflow,
+    Corrupt,
+    LiveAllocations,
 }
-#[derive(Debug, Clone, Copy)]
-struct Span {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Block {
     offset: usize,
-    size: usize,
+    len: usize,
 }
-pub struct Heap<const N: usize> {
-    capacity: usize,
-    free: [Option<Span>; N],
-    free_len: usize,
-    live: [Option<Allocation>; N],
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Used {
+    block: Block,
+    requested: usize,
+    align: usize,
     generation: u32,
-    initialized: bool,
 }
-impl<const N: usize> Heap<N> {
-    pub const fn new(capacity: usize) -> Self {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeapAllocation {
+    block: Block,
+    requested: usize,
+    align: usize,
+    generation: u32,
+}
+impl HeapAllocation {
+    fn pointer(self, base: NonNull<u8>) -> Option<NonNull<u8>> {
+        NonNull::new(base.as_ptr().wrapping_add(self.block.offset))
+    }
+    pub const fn requested_size(self) -> usize {
+        self.requested
+    }
+    pub const fn alignment(self) -> usize {
+        self.align
+    }
+    pub const fn generation(self) -> u32 {
+        self.generation
+    }
+}
+pub struct Heap<const F: usize, const A: usize> {
+    base: *mut u8,
+    bytes: usize,
+    free: [Option<Block>; F],
+    free_len: usize,
+    used: [Option<Used>; A],
+    next_generation: u32,
+    generation_exhausted: bool,
+}
+impl<const F: usize, const A: usize> Heap<F, A> {
+    pub const fn new() -> Self {
         Self {
-            capacity,
-            free: [None; N],
+            base: core::ptr::null_mut(),
+            bytes: 0,
+            free: [None; F],
             free_len: 0,
-            live: [None; N],
-            generation: 1,
-            initialized: false,
+            used: [None; A],
+            next_generation: 1,
+            generation_exhausted: false,
         }
     }
-    pub fn init(&mut self) -> Result<(), HeapError> {
-        if self.initialized {
+    /// # Safety
+    /// base..base+bytes must be valid, writable, exclusively owned mapped memory
+    /// for the heap lifetime, and must not alias this heap's metadata.
+    pub unsafe fn initialize(&mut self, base: NonNull<u8>, bytes: usize) -> Result<(), HeapError> {
+        if self.is_initialized() {
             return Err(HeapError::AlreadyInitialized);
         }
-        if self.capacity == 0 {
-            return Err(HeapError::ZeroSize);
+        if bytes == 0 || F == 0 || A == 0 || (base.as_ptr() as usize).checked_add(bytes).is_none() {
+            return Err(HeapError::InvalidRegion);
         }
-        if N == 0 {
-            return Err(HeapError::MetadataFull);
-        }
-        self.free[0] = Some(Span {
+        self.base = base.as_ptr();
+        self.bytes = bytes;
+        self.free = [None; F];
+        self.free[0] = Some(Block {
             offset: 0,
-            size: self.capacity,
+            len: bytes,
         });
         self.free_len = 1;
-        self.initialized = true;
+        self.used = [None; A];
+        // Preserve the generation epoch across shutdown/reinitialization. Resetting
+        // it would make an old copied token valid again after the same arena is reused.
         Ok(())
     }
-    pub fn allocate(&mut self, n: usize, align: usize) -> Result<Allocation, HeapError> {
-        if n == 0 {
-            return Err(HeapError::ZeroSize);
-        }
-        if align == 0 || !align.is_power_of_two() {
-            return Err(HeapError::BadAlignment);
-        }
-        let slot = self
-            .live
-            .iter()
-            .position(Option::is_none)
-            .ok_or(HeapError::MetadataFull)?;
-        for i in 0..self.free_len {
-            let s = self.free[i].unwrap();
-            let a = s.offset.checked_add(align - 1).ok_or(HeapError::Overflow)? & !(align - 1);
-            let e = a.checked_add(n).ok_or(HeapError::Overflow)?;
-            let se = s.offset.checked_add(s.size).ok_or(HeapError::Overflow)?;
-            if e > se {
-                continue;
-            }
-            let l = a - s.offset;
-            let r = se - e;
-            if l > 0 && r > 0 && self.free_len == N {
-                return Err(HeapError::MetadataFull);
-            }
-            let out = Allocation {
-                offset: a,
-                size: n,
-                generation: self.generation,
-            };
-            self.generation = self.generation.wrapping_add(1).max(1);
-            match (l > 0, r > 0) {
-                (true, true) => {
-                    self.free[i] = Some(Span {
-                        offset: s.offset,
-                        size: l,
-                    });
-                    self.free.copy_within(i + 1..self.free_len, i + 2);
-                    self.free[i + 1] = Some(Span { offset: e, size: r });
-                    self.free_len += 1
-                }
-                (true, false) => {
-                    self.free[i] = Some(Span {
-                        offset: s.offset,
-                        size: l,
-                    })
-                }
-                (false, true) => self.free[i] = Some(Span { offset: e, size: r }),
-                (false, false) => {
-                    self.free.copy_within(i + 1..self.free_len, i);
-                    self.free_len -= 1;
-                    self.free[self.free_len] = None
-                }
-            }
-            self.live[slot] = Some(out);
-            return Ok(out);
-        }
-        Err(HeapError::OutOfMemory)
+    pub const fn is_initialized(&self) -> bool {
+        !self.base.is_null() && self.bytes != 0
     }
-    fn remove_free(&mut self, i: usize) {
-        self.free.copy_within(i + 1..self.free_len, i);
-        self.free_len -= 1;
-        self.free[self.free_len] = None;
+    pub(crate) fn owns_backing(&self, base: NonNull<u8>, bytes: usize) -> bool {
+        self.is_initialized() && self.base == base.as_ptr() && self.bytes == bytes
     }
-    fn insert_free(&mut self, mut span: Span) -> Result<(), HeapError> {
-        let mut i = 0;
-        while i < self.free_len {
-            let x = self.free[i].ok_or(HeapError::InvalidFree)?;
-            let xe = x.offset.checked_add(x.size).ok_or(HeapError::Overflow)?;
-            let se = span
-                .offset
-                .checked_add(span.size)
-                .ok_or(HeapError::Overflow)?;
-            if span.offset < xe && x.offset < se {
-                return Err(HeapError::InvalidFree);
-            }
-            if xe == span.offset {
-                span = Span {
-                    offset: x.offset,
-                    size: x.size.checked_add(span.size).ok_or(HeapError::Overflow)?,
-                };
-                self.remove_free(i);
-                i = 0;
-                continue;
-            }
-            if se == x.offset {
-                span = Span {
-                    offset: span.offset,
-                    size: span.size.checked_add(x.size).ok_or(HeapError::Overflow)?,
-                };
-                self.remove_free(i);
-                i = 0;
-                continue;
-            }
-            i += 1
-        }
-        if self.free_len == N {
-            return Err(HeapError::MetadataFull);
-        }
-        self.free[self.free_len] = Some(span);
-        self.free_len += 1;
-        for i in 1..self.free_len {
-            let mut j = i;
-            while j > 0 && self.free[j].unwrap().offset < self.free[j - 1].unwrap().offset {
-                self.free.swap(j, j - 1);
-                j -= 1
-            }
-        }
-        Ok(())
-    }
-    pub fn deallocate(&mut self, a: Allocation) -> Result<(), HeapError> {
-        let i = self
-            .live
-            .iter()
-            .position(|x| *x == Some(a))
-            .ok_or(HeapError::InvalidFree)?;
-        self.insert_free(Span {
-            offset: a.offset,
-            size: a.size,
-        })?;
-        self.live[i] = None;
-        Ok(())
+    #[cfg(test)]
+    fn force_generation_for_test(&mut self, generation: u32) {
+        self.next_generation = generation;
+        self.generation_exhausted = false;
     }
     pub const fn capacity(&self) -> usize {
-        self.capacity
+        self.bytes
+    }
+    pub fn live_allocations(&self) -> usize {
+        self.used.iter().flatten().count()
+    }
+    pub fn allocated_bytes(&self) -> Result<usize, HeapError> {
+        if !self.is_initialized() {
+            return Err(HeapError::NotInitialized);
+        }
+        self.used.iter().flatten().try_fold(0usize, |s, b| {
+            s.checked_add(b.block.len).ok_or(HeapError::Overflow)
+        })
+    }
+    pub fn free_bytes(&self) -> Result<usize, HeapError> {
+        if !self.is_initialized() {
+            return Err(HeapError::NotInitialized);
+        }
+        if self.free_len > F {
+            return Err(HeapError::Corrupt);
+        }
+        self.free[..self.free_len]
+            .iter()
+            .flatten()
+            .try_fold(0usize, |s, b| {
+                s.checked_add(b.len).ok_or(HeapError::Overflow)
+            })
+    }
+    pub fn allocate(&mut self, layout: Layout) -> Result<HeapAllocation, HeapError> {
+        if !self.is_initialized() {
+            return Err(HeapError::NotInitialized);
+        }
+        self.audit()?;
+        let align = layout.align();
+        if !align.is_power_of_two() {
+            return Err(HeapError::InvalidLayout);
+        }
+        if self.generation_exhausted {
+            return Err(HeapError::GenerationExhausted);
+        }
+        let slot = self
+            .used
+            .iter()
+            .position(Option::is_none)
+            .ok_or(HeapError::MetadataExhausted)?;
+        let len = layout.size().max(1);
+        let base = self.base as usize;
+        let mut choice = None;
+        for (i, entry) in self.free[..self.free_len].iter().enumerate() {
+            let b = entry.ok_or(HeapError::Corrupt)?;
+            let end = b.offset.checked_add(b.len).ok_or(HeapError::Corrupt)?;
+            let absolute = base.checked_add(b.offset).ok_or(HeapError::Overflow)?;
+            let aligned =
+                absolute.checked_add(align - 1).ok_or(HeapError::Overflow)? & !(align - 1);
+            let off = aligned.checked_sub(base).ok_or(HeapError::Corrupt)?;
+            let alloc_end = off.checked_add(len).ok_or(HeapError::Overflow)?;
+            if off >= b.offset && alloc_end <= end {
+                choice = Some((i, b, off, alloc_end));
+                break;
+            }
+        }
+        let (index, old, off, end) = choice.ok_or(HeapError::OutOfMemory)?;
+        let prefix = off.checked_sub(old.offset).ok_or(HeapError::Corrupt)?;
+        let suffix = old
+            .offset
+            .checked_add(old.len)
+            .and_then(|e| e.checked_sub(end))
+            .ok_or(HeapError::Corrupt)?;
+        let count = self.free_len - 1
+            + (if prefix != 0 { 1 } else { 0 })
+            + (if suffix != 0 { 1 } else { 0 });
+        if count > F {
+            return Err(HeapError::MetadataExhausted);
+        }
+        let mut next = [None; F];
+        let mut n = 0;
+        for i in 0..self.free_len {
+            if i != index {
+                next[n] = self.free[i];
+                n += 1;
+            } else {
+                if prefix != 0 {
+                    next[n] = Some(Block {
+                        offset: old.offset,
+                        len: prefix,
+                    });
+                    n += 1;
+                }
+                if suffix != 0 {
+                    next[n] = Some(Block {
+                        offset: end,
+                        len: suffix,
+                    });
+                    n += 1;
+                }
+            }
+        }
+        if n != count {
+            return Err(HeapError::Corrupt);
+        }
+        let generation = self.next_generation;
+        let block = Block { offset: off, len };
+        let token = HeapAllocation {
+            block,
+            requested: layout.size(),
+            align,
+            generation,
+        };
+        self.free = next;
+        self.free_len = n;
+        self.used[slot] = Some(Used {
+            block,
+            requested: layout.size(),
+            align,
+            generation,
+        });
+        if generation == u32::MAX {
+            self.generation_exhausted = true;
+        } else {
+            self.next_generation = generation + 1;
+        }
+        Ok(token)
+    }
+    pub fn allocation_pointer(&self, token: HeapAllocation) -> Result<NonNull<u8>, HeapError> {
+        if !self.is_initialized() {
+            return Err(HeapError::NotInitialized);
+        }
+        self.audit()?;
+        let live = self.used.iter().flatten().any(|u| {
+            u.block == token.block
+                && u.requested == token.requested
+                && u.align == token.align
+                && u.generation == token.generation
+        });
+        if !live {
+            return Err(HeapError::InvalidAllocation);
+        }
+        token
+            .pointer(NonNull::new(self.base).ok_or(HeapError::NotInitialized)?)
+            .ok_or(HeapError::Overflow)
+    }
+    pub fn deallocate(&mut self, token: HeapAllocation) -> Result<(), HeapError> {
+        if !self.is_initialized() {
+            return Err(HeapError::NotInitialized);
+        }
+        self.audit()?;
+        let slot = self
+            .used
+            .iter()
+            .position(|v| {
+                v.is_some_and(|u| {
+                    u.block == token.block
+                        && u.requested == token.requested
+                        && u.align == token.align
+                        && u.generation == token.generation
+                })
+            })
+            .ok_or_else(|| {
+                if self.used.iter().flatten().any(|u| {
+                    u.block.offset == token.block.offset && u.generation == token.generation
+                }) {
+                    HeapError::WrongLayout
+                } else {
+                    HeapError::InvalidAllocation
+                }
+            })?;
+        self.insert_free(token.block, Some(slot))?;
+        self.used[slot] = None;
+        Ok(())
+    }
+    fn insert_free(&mut self, block: Block, ignored_used: Option<usize>) -> Result<(), HeapError> {
+        if self.free_len > F {
+            return Err(HeapError::Corrupt);
+        }
+        let end = block
+            .offset
+            .checked_add(block.len)
+            .ok_or(HeapError::Overflow)?;
+        if block.len == 0 || end > self.bytes {
+            return Err(HeapError::Corrupt);
+        }
+        for b in self.free[..self.free_len].iter().flatten() {
+            let e = b.offset.checked_add(b.len).ok_or(HeapError::Corrupt)?;
+            if block.offset < e && b.offset < end {
+                return Err(HeapError::Corrupt);
+            }
+        }
+        for (i, entry) in self.used.iter().enumerate() {
+            if ignored_used == Some(i) {
+                continue;
+            }
+            if let Some(u) = entry {
+                let e = u
+                    .block
+                    .offset
+                    .checked_add(u.block.len)
+                    .ok_or(HeapError::Corrupt)?;
+                if block.offset < e && u.block.offset < end {
+                    return Err(HeapError::Corrupt);
+                }
+            }
+        }
+        // Coalesce in-place when a neighbour exists. This also permits freeing
+        // when the free-range metadata array is full.
+        let left = self.free[..self.free_len]
+            .iter()
+            .position(|v| v.is_some_and(|b| b.offset.checked_add(b.len) == Some(block.offset)));
+        let right = self.free[..self.free_len]
+            .iter()
+            .position(|v| v.is_some_and(|b| b.offset == end));
+        if let Some(li) = left {
+            let l = self.free[li].ok_or(HeapError::Corrupt)?;
+            let mut merged_len = l.len.checked_add(block.len).ok_or(HeapError::Overflow)?;
+            if let Some(ri) = right {
+                if ri == li {
+                    return Err(HeapError::Corrupt);
+                }
+                let r = self.free[ri].ok_or(HeapError::Corrupt)?;
+                merged_len = merged_len.checked_add(r.len).ok_or(HeapError::Overflow)?;
+                let mut next = self.free;
+                next[li] = Some(Block {
+                    offset: l.offset,
+                    len: merged_len,
+                });
+                for i in ri..self.free_len - 1 {
+                    next[i] = next[i + 1];
+                }
+                next[self.free_len - 1] = None;
+                self.free = next;
+                self.free_len -= 1;
+            } else {
+                self.free[li] = Some(Block {
+                    offset: l.offset,
+                    len: merged_len,
+                });
+            }
+            return Ok(());
+        }
+        if let Some(ri) = right {
+            let r = self.free[ri].ok_or(HeapError::Corrupt)?;
+            let merged_len = block.len.checked_add(r.len).ok_or(HeapError::Overflow)?;
+            self.free[ri] = Some(Block {
+                offset: block.offset,
+                len: merged_len,
+            });
+            return Ok(());
+        }
+        if self.free_len >= F {
+            return Err(HeapError::MetadataExhausted);
+        }
+        let mut next = self.free;
+        let mut n = self.free_len;
+        let pos = next[..n]
+            .iter()
+            .position(|v| v.is_some_and(|b| b.offset > block.offset))
+            .unwrap_or(n);
+        for i in (pos..n).rev() {
+            next[i + 1] = next[i];
+        }
+        next[pos] = Some(block);
+        n += 1;
+        let mut i = 0;
+        while i + 1 < n {
+            let a = next[i].ok_or(HeapError::Corrupt)?;
+            let b = next[i + 1].ok_or(HeapError::Corrupt)?;
+            let ae = a.offset.checked_add(a.len).ok_or(HeapError::Corrupt)?;
+            if ae > b.offset {
+                return Err(HeapError::Corrupt);
+            }
+            if ae == b.offset {
+                next[i] = Some(Block {
+                    offset: a.offset,
+                    len: a.len.checked_add(b.len).ok_or(HeapError::Overflow)?,
+                });
+                for j in i + 1..n - 1 {
+                    next[j] = next[j + 1];
+                }
+                n -= 1;
+                next[n] = None;
+            } else {
+                i += 1;
+            }
+        }
+        self.free = next;
+        self.free_len = n;
+        Ok(())
+    }
+    pub fn reallocate(
+        &mut self,
+        old: HeapAllocation,
+        layout: Layout,
+    ) -> Result<HeapAllocation, HeapError> {
+        if !self.is_initialized() {
+            return Err(HeapError::NotInitialized);
+        }
+        self.audit()?;
+        if !self.used.iter().flatten().any(|u| {
+            u.block == old.block
+                && u.requested == old.requested
+                && u.align == old.align
+                && u.generation == old.generation
+        }) {
+            return Err(HeapError::InvalidAllocation);
+        }
+
+        // Preserve allocator metadata so every failure leaves the old token live
+        // and the arena's ownership map unchanged. Destination bytes may have
+        // been written, but that region was free before this operation.
+        let old_free = self.free;
+        let old_free_len = self.free_len;
+        let old_used = self.used;
+        let old_next_generation = self.next_generation;
+        let old_generation_exhausted = self.generation_exhausted;
+
+        let new = self.allocate(layout)?;
+        let base = match NonNull::new(self.base) {
+            Some(base) => base,
+            None => {
+                self.free = old_free;
+                self.free_len = old_free_len;
+                self.used = old_used;
+                self.next_generation = old_next_generation;
+                self.generation_exhausted = old_generation_exhausted;
+                return Err(HeapError::NotInitialized);
+            }
+        };
+        let src = match old.pointer(base) {
+            Some(pointer) => pointer,
+            None => {
+                self.free = old_free;
+                self.free_len = old_free_len;
+                self.used = old_used;
+                self.next_generation = old_next_generation;
+                self.generation_exhausted = old_generation_exhausted;
+                return Err(HeapError::Corrupt);
+            }
+        };
+        let dst = match new.pointer(base) {
+            Some(pointer) => pointer,
+            None => {
+                self.free = old_free;
+                self.free_len = old_free_len;
+                self.used = old_used;
+                self.next_generation = old_next_generation;
+                self.generation_exhausted = old_generation_exhausted;
+                return Err(HeapError::Corrupt);
+            }
+        };
+        // SAFETY: both tokens are live disjoint extents in this heap.
+        unsafe {
+            core::ptr::copy_nonoverlapping(
+                src.as_ptr(),
+                dst.as_ptr(),
+                old.requested.min(layout.size()),
+            )
+        };
+        if let Err(error) = self.deallocate(old) {
+            self.free = old_free;
+            self.free_len = old_free_len;
+            self.used = old_used;
+            self.next_generation = old_next_generation;
+            self.generation_exhausted = old_generation_exhausted;
+            return Err(error);
+        }
+        Ok(new)
+    }
+    pub fn audit(&self) -> Result<(), HeapError> {
+        if !self.is_initialized() {
+            return Err(HeapError::NotInitialized);
+        }
+        if self.free_len > F || (self.base as usize).checked_add(self.bytes).is_none() {
+            return Err(HeapError::Corrupt);
+        }
+        let mut total = 0usize;
+        let mut prev = None;
+        for entry in &self.free[..self.free_len] {
+            let b = entry.ok_or(HeapError::Corrupt)?;
+            let e = b.offset.checked_add(b.len).ok_or(HeapError::Corrupt)?;
+            if b.len == 0 || e > self.bytes || prev.is_some_and(|p| b.offset <= p) {
+                return Err(HeapError::Corrupt);
+            }
+            prev = Some(e);
+            total = total.checked_add(b.len).ok_or(HeapError::Overflow)?;
+            for u in self.used.iter().flatten() {
+                let ue = u
+                    .block
+                    .offset
+                    .checked_add(u.block.len)
+                    .ok_or(HeapError::Corrupt)?;
+                if b.offset < ue && u.block.offset < e {
+                    return Err(HeapError::Corrupt);
+                }
+            }
+        }
+        let mut allocated = 0usize;
+        for (i, entry) in self.used.iter().enumerate() {
+            let Some(u) = entry else { continue };
+            let e = u
+                .block
+                .offset
+                .checked_add(u.block.len)
+                .ok_or(HeapError::Corrupt)?;
+            let addr = (self.base as usize)
+                .checked_add(u.block.offset)
+                .ok_or(HeapError::Overflow)?;
+            if u.block.len == 0
+                || u.requested > u.block.len
+                || e > self.bytes
+                || u.generation == 0
+                || !u.align.is_power_of_two()
+                || addr % u.align != 0
+            {
+                return Err(HeapError::Corrupt);
+            }
+            allocated = allocated
+                .checked_add(u.block.len)
+                .ok_or(HeapError::Overflow)?;
+            for v in self.used.iter().skip(i + 1).flatten() {
+                let ve = v
+                    .block
+                    .offset
+                    .checked_add(v.block.len)
+                    .ok_or(HeapError::Corrupt)?;
+                if u.block.offset < ve && v.block.offset < e || u.generation == v.generation {
+                    return Err(HeapError::Corrupt);
+                }
+            }
+        }
+        if total.checked_add(allocated) != Some(self.bytes) {
+            return Err(HeapError::Corrupt);
+        }
+        Ok(())
+    }
+    pub fn shutdown(&mut self) -> Result<(), HeapError> {
+        if !self.is_initialized() {
+            return Err(HeapError::NotInitialized);
+        }
+        if self.live_allocations() != 0 {
+            return Err(HeapError::LiveAllocations);
+        }
+        self.audit()?;
+        if self.free_bytes()? != self.bytes {
+            return Err(HeapError::Corrupt);
+        }
+        self.base = core::ptr::null_mut();
+        self.bytes = 0;
+        self.free = [None; F];
+        self.free_len = 0;
+        self.used = [None; A];
+        Ok(())
     }
 }
+impl<const F: usize, const A: usize> Default for Heap<F, A> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::alloc::{alloc, dealloc};
+    struct Region(*mut u8, Layout);
+    impl Region {
+        fn new(size: usize) -> Self {
+            let l = Layout::from_size_align(size, 4096).unwrap();
+            let p = unsafe { alloc(l) };
+            assert!(!p.is_null());
+            Self(p, l)
+        }
+        fn base(&self) -> NonNull<u8> {
+            NonNull::new(self.0).unwrap()
+        }
+    }
+    impl Drop for Region {
+        fn drop(&mut self) {
+            unsafe { dealloc(self.0, self.1) }
+        }
+    }
     #[test]
-    fn coalesce() {
-        let mut h = Heap::<8>::new(1024);
-        h.init().unwrap();
-        assert_eq!(h.init(), Err(HeapError::AlreadyInitialized));
-        let a = h.allocate(100, 64).unwrap();
-        let b = h.allocate(200, 16).unwrap();
-        assert_eq!(a.offset % 64, 0);
+    fn align_split_and_recover() {
+        let r = Region::new(8192);
+        let mut h = Heap::<16, 16>::new();
+        unsafe { h.initialize(r.base(), 8192).unwrap() };
+        let mut v = std::vec::Vec::new();
+        for (s, a) in [
+            (0, 1),
+            (1, 1),
+            (7, 2),
+            (13, 4),
+            (31, 8),
+            (80, 16),
+            (100, 4096),
+        ] {
+            let t = h.allocate(Layout::from_size_align(s, a).unwrap()).unwrap();
+            assert_eq!(h.allocation_pointer(t).unwrap().as_ptr() as usize % a, 0);
+            v.push(t);
+            h.audit().unwrap();
+        }
+        for t in v {
+            h.deallocate(t).unwrap();
+            h.audit().unwrap();
+        }
+        assert_eq!(h.free_bytes().unwrap(), 8192);
+    }
+    #[test]
+    fn failure_is_transactional() {
+        let r = Region::new(64);
+        let mut h = Heap::<4, 4>::new();
+        unsafe { h.initialize(r.base(), 64).unwrap() };
+        assert_eq!(
+            h.allocate(Layout::from_size_align(128, 8).unwrap()),
+            Err(HeapError::OutOfMemory)
+        );
+        assert_eq!(h.free_bytes().unwrap(), 64);
+        h.audit().unwrap();
+    }
+    #[test]
+    fn stale_double_free_and_wrong_layout_rejected() {
+        let r = Region::new(256);
+        let mut h = Heap::<8, 8>::new();
+        unsafe { h.initialize(r.base(), 256).unwrap() };
+
+        let a = h.allocate(Layout::from_size_align(32, 8).unwrap()).unwrap();
         h.deallocate(a).unwrap();
+
+        assert_eq!(h.deallocate(a), Err(HeapError::InvalidAllocation));
+
+        let b = h.allocate(Layout::from_size_align(32, 8).unwrap()).unwrap();
+        assert_ne!(a.generation(), b.generation());
+
+        let wrong_layout = HeapAllocation {
+            requested: b.requested + 1,
+            ..b
+        };
+        assert_eq!(h.deallocate(wrong_layout), Err(HeapError::WrongLayout));
+
+        assert_eq!(h.deallocate(a), Err(HeapError::InvalidAllocation));
         h.deallocate(b).unwrap();
-        assert_eq!(h.allocate(1024, 1).unwrap().offset, 0);
+        h.audit().unwrap();
     }
     #[test]
-    fn invalid_and_double_free() {
-        let mut h = Heap::<4>::new(128);
-        h.init().unwrap();
-        assert_eq!(h.allocate(4, 3), Err(HeapError::BadAlignment));
-        let a = h.allocate(8, 8).unwrap();
+    fn page_sized_and_large_allocations_stay_in_bounds() {
+        let r = Region::new(16 * 1024);
+        let mut h = Heap::<16, 16>::new();
+        unsafe { h.initialize(r.base(), 16 * 1024).unwrap() };
+        let page = h
+            .allocate(Layout::from_size_align(4096, 4096).unwrap())
+            .unwrap();
+        let large = h
+            .allocate(Layout::from_size_align(8 * 1024, 64).unwrap())
+            .unwrap();
+        let p = h.allocation_pointer(page).unwrap().as_ptr() as usize;
+        let q = h.allocation_pointer(large).unwrap().as_ptr() as usize;
+        assert!(p >= r.0 as usize && p + 4096 <= r.0 as usize + 16 * 1024);
+        assert!(q >= r.0 as usize && q + 8 * 1024 <= r.0 as usize + 16 * 1024);
+        h.audit().unwrap();
+        h.deallocate(page).unwrap();
+        h.deallocate(large).unwrap();
+        assert_eq!(h.free_bytes().unwrap(), 16 * 1024);
+    }
+
+    #[test]
+    fn realloc_copies_data() {
+        let r = Region::new(512);
+        let mut h = Heap::<8, 8>::new();
+        unsafe { h.initialize(r.base(), 512).unwrap() };
+        let a = h.allocate(Layout::from_size_align(16, 8).unwrap()).unwrap();
+        let p = h.allocation_pointer(a).unwrap();
+        unsafe { core::ptr::write_bytes(p.as_ptr(), 0x5a, 16) };
+        let b = h
+            .reallocate(a, Layout::from_size_align(64, 16).unwrap())
+            .unwrap();
+        let q = h.allocation_pointer(b).unwrap();
+        for i in 0..16 {
+            assert_eq!(unsafe { q.as_ptr().add(i).read() }, 0x5a);
+        }
+        h.audit().unwrap();
+    }
+    #[test]
+    fn deterministic_fragmentation_stress_and_recovery() {
+        let r = Region::new(64 * 1024);
+        let mut h = Heap::<128, 128>::new();
+        unsafe { h.initialize(r.base(), 64 * 1024).unwrap() };
+        let mut slots = std::vec![None; 64];
+        let mut state = 0xC0FFEEu32;
+        for _ in 0..5000 {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            let index = (state as usize) % slots.len();
+            if let Some(token) = slots[index].take() {
+                h.deallocate(token).unwrap();
+            } else {
+                let size = ((state >> 8) as usize % 768) + 1;
+                let align = 1usize << (((state >> 20) as usize) % 7);
+                let before_free = h.free_bytes().unwrap();
+                let before_live = h.live_allocations();
+                match Layout::from_size_align(size, align)
+                    .ok()
+                    .and_then(|l| h.allocate(l).ok())
+                {
+                    Some(token) => slots[index] = Some(token),
+                    None => {
+                        assert_eq!(h.free_bytes().unwrap(), before_free);
+                        assert_eq!(h.live_allocations(), before_live);
+                    }
+                }
+            }
+            h.audit().unwrap();
+        }
+        for token in slots.into_iter().flatten() {
+            h.deallocate(token).unwrap();
+        }
+        h.audit().unwrap();
+        assert_eq!(h.free_bytes().unwrap(), 64 * 1024);
+        assert_eq!(h.live_allocations(), 0);
+    }
+
+    #[test]
+    fn generation_never_wraps_or_reuses() {
+        let r = Region::new(256);
+        let mut h = Heap::<8, 8>::new();
+        unsafe { h.initialize(r.base(), 256).unwrap() };
+        h.force_generation_for_test(u32::MAX);
+        let a = h.allocate(Layout::from_size_align(8, 8).unwrap()).unwrap();
+        assert_eq!(a.generation(), u32::MAX);
         h.deallocate(a).unwrap();
-        assert_eq!(h.deallocate(a), Err(HeapError::InvalidFree));
+        assert_eq!(
+            h.allocate(Layout::from_size_align(8, 8).unwrap()),
+            Err(HeapError::GenerationExhausted)
+        );
+        h.audit().unwrap();
     }
+
     #[test]
-    fn coalesces_when_free_metadata_is_full() {
-        let mut h = Heap::<1>::new(128);
-        h.init().unwrap();
-        let a = h.allocate(64, 1).unwrap();
-        assert_eq!(h.allocate(1, 1), Err(HeapError::MetadataFull));
+    fn stale_token_rejected_after_shutdown_and_reinitialize() {
+        let r = Region::new(256);
+        let mut h = Heap::<8, 8>::new();
+        unsafe { h.initialize(r.base(), 256).unwrap() };
+        let stale = h.allocate(Layout::from_size_align(16, 8).unwrap()).unwrap();
+        h.deallocate(stale).unwrap();
+        h.shutdown().unwrap();
+        unsafe { h.initialize(r.base(), 256).unwrap() };
+        let current = h.allocate(Layout::from_size_align(16, 8).unwrap()).unwrap();
+        assert_ne!(stale.generation(), current.generation());
+        assert_eq!(h.deallocate(stale), Err(HeapError::InvalidAllocation));
+        h.deallocate(current).unwrap();
+        h.audit().unwrap();
+    }
+
+    #[test]
+    fn failed_reallocate_restores_old_allocation_and_metadata() {
+        let r = Region::new(128);
+        let mut h = Heap::<1, 4>::new();
+        unsafe { h.initialize(r.base(), 128).unwrap() };
+        let old = h.allocate(Layout::from_size_align(16, 8).unwrap()).unwrap();
+        let before_free = h.free_bytes().unwrap();
+        let before_live = h.live_allocations();
+        // The replacement fits in the tail, but freeing the old block would
+        // require a second free-range slot. Reallocation must roll back fully.
+        assert_eq!(
+            h.reallocate(old, Layout::from_size_align(32, 8).unwrap()),
+            Err(HeapError::MetadataExhausted)
+        );
+        assert_eq!(h.free_bytes().unwrap(), before_free);
+        assert_eq!(h.live_allocations(), before_live);
+        assert!(h.allocation_pointer(old).is_ok());
+        h.audit().unwrap();
+    }
+
+    #[test]
+    fn metadata_limit_and_shutdown() {
+        let r = Region::new(256);
+        let mut h = Heap::<1, 1>::new();
+        unsafe { h.initialize(r.base(), 256).unwrap() };
+        let a = h.allocate(Layout::from_size_align(16, 8).unwrap()).unwrap();
+        assert_eq!(
+            h.allocate(Layout::from_size_align(16, 8).unwrap()),
+            Err(HeapError::MetadataExhausted)
+        );
+        assert_eq!(h.shutdown(), Err(HeapError::LiveAllocations));
         h.deallocate(a).unwrap();
-        assert_eq!(h.allocate(128, 1).unwrap().offset, 0);
-    }
-    #[test]
-    fn overflow() {
-        let mut h = Heap::<2>::new(usize::MAX);
-        h.init().unwrap();
-        h.allocate(1, 1).unwrap();
-        assert_eq!(h.allocate(usize::MAX, 2), Err(HeapError::Overflow));
+        h.shutdown().unwrap();
     }
 }

@@ -29,7 +29,53 @@ def rust_path(path: pathlib.Path) -> str:
 build_dir = pathlib.Path(os.environ.get("EUK_TEST_BUILD", root / "build"))
 build_dir.mkdir(parents=True, exist_ok=True)
 
-rustc = str(root / "build" / "euk-rustc-gnu.sh") if os.name == "nt" or os.environ.get("MSYSTEM") else os.environ.get("EUK_HOST_RUSTC", "rustc")
+# Windows rustc may otherwise fall back to C:\\WINDOWS when TMP/TEMP
+# are absent from the Git Bash environment. Give every compiler process
+# a writable temporary directory inside the test build directory.
+rust_tmp = build_dir / "tmp"
+rust_tmp.mkdir(parents=True, exist_ok=True)
+
+cygpath = shutil.which("cygpath")
+if cygpath:
+    rust_tmp_env = subprocess.run(
+        [cygpath, "-w", str(rust_tmp.resolve())],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+else:
+    rust_tmp_env = str(rust_tmp.resolve())
+
+os.environ["TMP"] = rust_tmp_env
+os.environ["TEMP"] = rust_tmp_env
+os.environ["TMPDIR"] = rust_tmp_env
+
+host_rustc = os.environ.get("EUK_HOST_RUSTC")
+gnu_wrapper = root / "build" / "euk-rustc-gnu.sh"
+
+if host_rustc:
+    rustc = host_rustc
+elif (os.name == "nt" or os.environ.get("MSYSTEM")) and gnu_wrapper.is_file():
+    rustc = str(gnu_wrapper)
+elif os.name == "nt" or os.environ.get("MSYSTEM"):
+    # Git Bash may resolve "rustc" to an MSVC toolchain even when the
+    # pinned GNU toolchain is installed. Ask rustup for the exact compiler.
+    try:
+        rustc = subprocess.run(
+            ["rustup", "which", "--toolchain",
+             "1.91.1-x86_64-pc-windows-gnu", "rustc"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        cygpath = shutil.which("cygpath")
+        if cygpath:
+            rustc = subprocess.run(
+                [cygpath, "-u", rustc],
+                check=True, capture_output=True, text=True,
+            ).stdout.strip()
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        rustc = "rustc"
+else:
+    rustc = "rustc"
 
 # A2's allocator modules depend on one another through crate:: and must
 # be compiled together. Keep the independent C3/D3 modules below separate.
@@ -59,7 +105,7 @@ for module in modules:
 # together, both as a host test crate and as a warnings-denied no_std library.
 a2_modules = (
     "memory", "bootinfo", "range", "memmap_norm",
-    "reserve", "early_alloc", "frame_alloc", "phys_handoff",
+    "reserve", "early_alloc", "frame_alloc", "phys_handoff", "heap", "heap_backing",
 )
 a2_decls = "".join(
     f'#[path = "{rust_path(root / "src" / (module + ".rs"))}"]\npub mod {module};\n'
@@ -74,7 +120,7 @@ a2_decls += (
     "}\n"
 )
 
-print("== Host tests: A2 (memory, ranges, reservations, allocator, handoff)", flush=True)
+print("== Host tests: A2 + E (memory, ranges, reservations, allocator, handoff, heap, backing)", flush=True)
 a2_root = build_dir / "a2_host_root.rs"
 a2_root.write_text("#![allow(dead_code)]\n" + a2_decls)
 subprocess.run(
@@ -84,7 +130,7 @@ subprocess.run(
 )
 subprocess.run([str(build_dir / "a2-tests")], check=True)
 
-print("== no_std compile check: A2 (warnings are errors)", flush=True)
+print("== no_std compile check: A2 + E (warnings are errors)", flush=True)
 a2_nostd = build_dir / "a2_nostd_root.rs"
 a2_nostd.write_text("#![no_std]\n#![deny(warnings)]\n" + a2_decls)
 subprocess.run(
