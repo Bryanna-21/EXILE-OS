@@ -39,9 +39,9 @@ This is a list of useful tips and tricks to help you make the most out of Exile 
 -   Perform quick calculations by typing the equal sign (=) followed by a mathematical expression, e.g. `=22*101`. Press Return to copy the result.
 -   Run commands in the terminal by prefixing them with a dollar sign ($), e.g. `$ uname -a`.
 
-### [Browser](help://man/1/Applications/Browser)
+### [Bridgeline](help://man/1/Applications/Bridgeline)
 
--   Browser has built-in content filtering, which can be used for ad blocking. Update the filters in `~/.config/BrowserContentFiltering.txt`.
+-   Bridgeline has built-in content filtering, which can be used for ad blocking. Update the filters in `~/.config/BrowserContentFilters.txt`.
 
 ### Keyboard Mapper
 
@@ -55,7 +55,7 @@ This is a list of useful tips and tricks to help you make the most out of Exile 
 
 -   Some of the bold or underlined text in Terminal can be double-clicked to open or right-clicked for additional actions.
     -   For example, right-click on a file or folder and select 'Copy URL' to copy the path.
--   Many Serenity applications already have convenient aliases. Use `$ cat /etc/shellrc` to view them.
+-   Many Exile OS applications already have convenient aliases. Use `$ cat /etc/shellrc` to view them.
 
 ### [Text Editor](help://man/1/Applications/TextEditor)
 
