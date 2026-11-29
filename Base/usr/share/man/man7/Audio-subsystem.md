@@ -64,7 +64,7 @@ This is a non-exhaustive list of applications that use audio. Most of these foll
 -   **Audio** is a UI audio file player with extra features such as playlist support and audio visualizations.
 -   [**asctl**](help://man/1/asctl) is a command line audio server control utility.
 -   **Applets/Audio** (AudioApplet) is a taskbar applet for setting audio parameters through a UI.
--   The [Browser](help://man/1/Applications/Browser) can play audio on websites.
+-   [Bridgeline](help://man/1/Applications/Bridgeline) can play audio on websites.
 
 ### Volume
 
@@ -80,7 +80,7 @@ Exile OS's audio system uses a variety of sample rates in different layers of th
 
 ## Files
 
--   [/dev/audio](help://man/4/audio)
+-   [`/dev/audio`](help://man/4/audio)
 -   AudioApplet and AudioServer have settings which are managed by ConfigServer.
 -   `/tmp/session/%sid/portal/audio`: AudioServer's client IPC socket
 
