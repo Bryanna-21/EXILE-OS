@@ -148,7 +148,7 @@ ErrorOr<int> serenity_main(Main::Arguments arguments)
     args_parser.parse(arguments);
 
     auto app = TRY(GUI::Application::create(arguments));
-    auto const man_file = "/usr/share/man/man1/Applications/Browser.md"sv;
+    auto const man_file = "/usr/share/man/man1/Applications/Bridgeline.md"sv;
 
     Config::pledge_domains({ "Browser", "FileManager" });
     Config::monitor_domain("Browser");
