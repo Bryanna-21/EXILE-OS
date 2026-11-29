@@ -78,7 +78,7 @@ Missing as services (nothing found by path or content search): a system log serv
 |---|---|---|
 | Filesystem drivers | `Kernel/FileSystem/` | In the kernel; out of scope |
 | Trash (library) | `Userland/Libraries/LibFileSystem/Trash.{h,cpp}`, `Tests/LibFileSystem/TestTrash.cpp` | Works (tested in host build) |
-| Trash (UI) | `Userland/Applications/XFiles/TrashActions.{h,cpp}`, `FileUtils.cpp` | Works (read): ordinary Delete moves to Trash and never falls back to permanent deletion (`delete_paths`, `FileUtils.cpp:23-27`); permanent delete and Empty Trash are separate menu actions (`main.cpp`, Trash menu) |
+| Trash (UI) | `Userland/Applications/FileManager/TrashActions.{h,cpp}`, `FileUtils.cpp` | Integrated into FileManager: ordinary Delete moves to Trash; restore, permanent deletion, and Empty Trash are explicit Trash-menu actions. Runtime behavior still requires OS build and GUI validation |
 | Partition editor | `Userland/Applications/PartitionEditor` | Prototype (273 lines) |
 | Space analysis | `Userland/Applications/SpaceAnalyzer` | Works (inherited) |
 | Mount management, disk-error reporting, storage monitoring, secure storage | | Missing |
@@ -99,7 +99,7 @@ Roadmap applications from the mission, against the tree:
 
 | Roadmap item | In tree | Status |
 |---|---|---|
-| XFiles (file manager) | `Userland/Applications/XFiles` (4944 lines) **and** `Userland/Applications/FileManager` (4753 lines) | **Duplicate, both built**: both are added in `Userland/Applications/CMakeLists.txt` (lines 6 and 19). `diff -r` shows 158 differing lines; XFiles adds `TrashActions` and prefixed GML files. A fork, not two independent apps |
+| File manager consolidation | `Userland/Applications/FileManager` | XFiles was a near-copy fork; its Trash actions and safe-delete behavior are now integrated into FileManager. The duplicate XFiles target and launcher entry are removed |
 | Bridgeline (browser) | `Userland/Applications/Bridgeline` is built (`Userland/Applications/CMakeLists.txt`, line 5). `Userland/Applications/Browser` (same size, 4962 lines) is **not** in that file and no other build file references it | **Duplicate source tree**: an unbuilt copy. `diff -r` shows 87 differing lines. `Ladybird/` and the Web services provide the engine. It is not listed in `REMOVAL_CANDIDATES.md`; whether to remove it is a decision for the owners, and nothing is deleted here |
 | Audio (native audio application) | `Userland/Applications/SoundPlayer` (1912 lines), `Userland/Applications/Piano`, `Userland/Services/AudioServer` | No application named Audio. SoundPlayer is the nearest existing implementation; do not create a second one without a decision |
 | Exile Store | `Userland/Applications/ExileStore` (12446 lines, 10 test files, docs) | **Prototype**, see 3.6 |
@@ -136,7 +136,7 @@ Branding (black, white, green, blue, no purple) was not re-audited here; see `BR
 
 ## 4. Duplicated or inconsistent
 
-1. XFiles and FileManager both build and install (section 3.5); both are near copies. Bridgeline is built while `Userland/Applications/Browser` is an unbuilt near copy. No removal is made here: decide the product naming first, then retire the inherited name.
+1. FileManager now contains the former XFiles Trash workflow; the duplicate XFiles target is retired. Bridgeline remains the selected browser while the unbuilt Browser duplicate is handled separately.
 2. Boot verification exists in three disconnected places: verifier (`Kernel/Boot/Exile`), host tool (`Meta/Tools`), prekernel hook (`Kernel/EFIPrekernel`). They share sources by design, and the build wiring for the tool and the anchor was inconsistent until the Phase One change.
 3. Two trust systems are unrelated: boot manifests (Ed25519, raw 32-byte keys, compiled-in anchors) and Store packages (Ed25519 via OpenSSL, local JSON trust file). That is intentional separation, but a future update service will have to bridge them.
 4. Older audits in this directory describe the boot guardian as unsigned and uncalled; they predate the current tree.
@@ -159,7 +159,7 @@ Branding (black, white, green, blue, no purple) was not re-audited here; see `BR
 5. Logging and health services over existing IPC conventions (`.ipc` files).
 6. Time-sync service on top of `ntpquery`.
 7. Settings, installer UI and first-boot flow once an installer service exists.
-8. Resolving the XFiles/FileManager duplication and the unbuilt `Browser` copy, after a product decision.
+8. Resolving the unbuilt `Browser` copy after the FileManager/XFiles consolidation.
 
 ## 7. Risks
 

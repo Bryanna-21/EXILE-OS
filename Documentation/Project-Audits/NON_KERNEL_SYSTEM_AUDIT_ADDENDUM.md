@@ -21,7 +21,7 @@ Adds to, and corrects, `NON_KERNEL_SYSTEM_AUDIT.md`. The underlying audit snapsh
 
 | # | Finding | Evidence and path | Current status | Recommended action |
 |---|---|---|---|---|
-| 1 | XFiles and FileManager duplicate each other | Both added at `Userland/Applications/CMakeLists.txt:6` and `:19`; `diff -r` shows 158 differing lines | Confirmed, both built | Product decision on naming; retire one |
+| 1 | XFiles and FileManager duplicate each other | XFiles' Trash workflow was integrated into FileManager; the XFiles target, launcher entry, and runtime references were removed | Consolidated in the cleanup branch; build and GUI validation remain pending | Verify the unified FileManager build and Trash behavior |
 | 2 | Browser and Bridgeline duplicate each other | `Userland/Applications/Bridgeline` is built (`CMakeLists.txt:5`); `Userland/Applications/Browser` is in no build file (searched all `CMakeLists.txt` and `*.cmake`); 87 differing lines | Confirmed, but only Bridgeline is built; `Browser` is an orphan source copy | Owners decide whether to remove the orphan |
 | 3 | Installer missing | No installer in `Userland/`, `Meta/`, or boot dirs; `Documentation/BareMetalInstallation.md` describes manual `dd` | Confirmed | Phase 7 |
 | 4 | ISO target missing | No `grub-mkrescue`, `xorriso`, `mkisofs` or `.iso` in `Meta/*.sh`, `Meta/CMake`, root or `Kernel/` CMake; `xorriso` only in `.github/workflows/euk.yml` | Confirmed | Phase 7 |

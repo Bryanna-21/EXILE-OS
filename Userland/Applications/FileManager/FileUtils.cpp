@@ -7,6 +7,7 @@
 
 #include "FileUtils.h"
 #include "FileOperationProgressWidget.h"
+#include "TrashActions.h"
 #include <AK/LexicalPath.h>
 #include <LibCore/MimeData.h>
 #include <LibCore/System.h>
@@ -21,25 +22,8 @@ HashTable<NonnullRefPtr<GUI::Window>> file_operation_windows;
 
 void delete_paths(Vector<ByteString> const& paths, bool should_confirm, GUI::Window* parent_window)
 {
-    ByteString message;
-    if (paths.size() == 1) {
-        message = ByteString::formatted("Are you sure you want to delete \"{}\"?", LexicalPath::basename(paths[0]));
-    } else {
-        message = ByteString::formatted("Are you sure you want to delete {} files?", paths.size());
-    }
-
-    if (should_confirm) {
-        auto result = GUI::MessageBox::show(parent_window,
-            message,
-            "Confirm Deletion"sv,
-            GUI::MessageBox::Type::Warning,
-            GUI::MessageBox::InputType::OKCancel);
-        if (result == GUI::MessageBox::ExecResult::Cancel)
-            return;
-    }
-
-    if (run_file_operation(FileOperation::Delete, paths, {}, parent_window).is_error())
-        _exit(1);
+    // Ordinary deletion moves items to Trash; permanent deletion is an explicit Trash-menu action.
+    move_paths_to_trash(paths, should_confirm, parent_window);
 }
 
 ErrorOr<void> run_file_operation(FileOperation operation, Vector<ByteString> const& sources, ByteString const& destination, GUI::Window* parent_window)
