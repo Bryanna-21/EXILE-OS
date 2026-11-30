@@ -3,7 +3,7 @@ use super::{
     backend::PageTableMemory,
     entry::Entry,
     frame_source::FrameSource,
-    geometry::{self, PAGE_SIZE, PageMode},
+    geometry::{self, PageMode, PAGE_SIZE},
     layout::{self, AddressClass},
     space::{MapOwnership, MappingRecord, PageTableVm, VmError},
     table_store::TableToken,

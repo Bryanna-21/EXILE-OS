@@ -28,9 +28,9 @@ for fault,expected,code in [(None,'EUK BOOT_OK',33),('magic','EUK FAIL: boot mag
         assert expected in result.stdout, (fault,result.stdout)
         if code == 35: assert 'EUK BOOT_OK' not in result.stdout
         if code == 33:
-            assert 'EUK: early allocator ready' in result.stdout, (fault, machine, result.stdout)
+            assert 'EUK: physical frame allocator ready' in result.stdout, (fault, machine, result.stdout)
         if fault == 'a2_nomem':
-            assert 'EUK: early allocator ready' not in result.stdout, result.stdout
+            assert 'EUK: physical frame allocator ready' not in result.stdout, result.stdout
         if fault == 'irq':
             for line in ('EUK: PIC remapped to 0x20','EUK: MADT','EUK: unhandled irq contained','EUK: PIC timer ok','EUK: bounded memory map parsed','EUK BOOT_OK'):
                 assert line in result.stdout, (fault, machine, line, result.stdout)

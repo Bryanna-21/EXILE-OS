@@ -115,7 +115,12 @@ impl<F: FrameSource, const N: usize> TableStore<F, N> {
             }
             return Err(StoreError::InvalidFrame);
         }
-        if let Err(e) = b.zero_table(frame.physical()) {
+        // A physical address alone is not proof of ownership. Validate the
+        // allocator-issued lease immediately before handing it to the backend.
+        if !self.frames.validate(frame) {
+            return Err(StoreError::InvalidFrame);
+        }
+        if let Err(e) = b.zero_table_owned(frame.physical(), frame) {
             if self.frames.release(frame).is_err() {
                 self.remember_pending(pending_slot, frame, true);
                 return Err(StoreError::CleanupPending);

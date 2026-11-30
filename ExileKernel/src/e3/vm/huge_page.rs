@@ -3,7 +3,7 @@ use super::{
     backend::PageTableMemory,
     entry::Entry,
     frame_source::FrameSource,
-    geometry::{self, HUGE_2M, PAGE_SIZE, PageMode},
+    geometry::{self, PageMode, HUGE_2M, PAGE_SIZE},
     layout::{self, AddressClass},
     space::{MapOwnership, MappingRecord, PageTableVm, VmError},
     table_store::TableToken,
@@ -141,6 +141,7 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
             if self.backend.write_entry(table, ix.pd, 0).is_err()
                 || self.tlb.invalidate_page(v).is_err()
             {
+                self.poisoned = true;
                 return Err(VmError::TlbUncertain);
             }
             return self.fail_huge(&made, n, VmError::TlbUncertain);
@@ -163,21 +164,34 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
         n: usize,
         e: VmError,
     ) -> Result<R, VmError> {
-        let mut ok = true;
-        for x in m[..n].iter().rev().flatten() {
-            if self.backend.write_entry(x.parent, x.index, 0).is_ok() {
-                if self.store.release(&mut self.backend, x.token).is_err() {
-                    ok = false
-                }
-            } else {
-                ok = false
+        // Detach every link first. Reclaiming while a later detach can still fail
+        // could free a table that remains reachable from the root.
+        let mut detached = true;
+        for created in m[..n].iter().rev().flatten() {
+            if self.backend.write_entry(created.parent, created.index, 0).is_err() {
+                detached = false;
             }
         }
-        if ok {
-            Err(e)
-        } else {
-            Err(VmError::TlbUncertain)
+
+        // Even after all links are detached, stale translations may still refer
+        // to the newly-created hierarchy. Retain every frame unless invalidation
+        // completes. This is a local TLB contract, not an SMP shootdown.
+        if !detached || self.tlb.invalidate_all().is_err() {
+            self.poisoned = true;
+            return Err(VmError::TlbUncertain);
         }
+
+        let mut released = true;
+        for created in m[..n].iter().rev().flatten() {
+            if self.store.release(&mut self.backend, created.token).is_err() {
+                released = false;
+            }
+        }
+        if !released {
+            self.poisoned = true;
+            return Err(VmError::Table);
+        }
+        Err(e)
     }
     fn pd_for(&self, v: u64) -> Result<(u64, usize), VmError> {
         let ix = geometry::indices(PageMode::FourLevel, v).map_err(|_| VmError::NonCanonical)?;
@@ -266,12 +280,18 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
             return Err(VmError::Backend);
         }
         if self.tlb.invalidate_all().is_err() {
-            if self.backend.write_entry(pd, index, old).is_err()
-                || self.tlb.invalidate_all().is_err()
-            {
+            let restored = self.backend.write_entry(pd, index, old).is_ok();
+            let invalidated = self.tlb.invalidate_all().is_ok();
+            if !restored || !invalidated {
+                // The PT may be reachable through a stale or partially restored
+                // translation. Keep its lease and prevent further VM mutation.
+                self.poisoned = true;
                 return Err(VmError::TlbUncertain);
             }
-            let _ = self.store.release(&mut self.backend, pt);
+            if self.store.release(&mut self.backend, pt).is_err() {
+                self.poisoned = true;
+                return Err(VmError::Table);
+            }
             return Err(VmError::TlbUncertain);
         }
         self.mappings[slot] = None;
