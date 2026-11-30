@@ -1,9 +1,21 @@
 //! Page-table memory access contract. Physical addresses are never dereferenced implicitly.
+use super::frame_source::FrameLease;
 /// Implementors must validate access to each physical table frame. A physical address is
 /// not itself a pointer: no implementation may cast it and dereference it implicitly.
 /// `zero_table` must initialize all 512 entries before the frame is published.
 pub trait PageTableMemory {
     fn zero_table(&mut self, physical: u64) -> Result<(), BackendError>;
+
+    /// Initializes and registers a page-table frame backed by a live ownership lease.
+    ///
+    /// Implementations must reject mismatched physical addresses. Failure must leave
+    /// the frame unregistered and must not expose partially initialized table state.
+    /// The caller must validate the lease with its FrameSource immediately beforehand.
+    fn zero_table_owned(&mut self, physical: u64, lease: FrameLease) -> Result<(), BackendError> {
+        let _ = (physical, lease);
+        Err(BackendError::OwnershipRequired)
+    }
+
     /// Reads one entry; indices outside `0..512` must be rejected.
     fn read_entry(&self, table: u64, index: usize) -> Result<u64, BackendError>;
     /// Writes one entry with architecture-appropriate ordering before TLB invalidation.
@@ -17,6 +29,10 @@ pub enum BackendError {
     Index,
     Capacity,
     InjectedFailure,
+    OwnershipRequired,
+    PhysicalMismatch,
+    DuplicateTable,
+    InvalidAddress,
 }
 /// Host-only deterministic backend. Each registered table is an explicit 512-entry array.
 #[cfg(test)]
@@ -65,6 +81,12 @@ impl<const N: usize> PageTableMemory for MockBackend<N> {
             .ok_or(BackendError::Capacity)?;
         *s = Some((p, [0; 512]));
         Ok(())
+    }
+    fn zero_table_owned(&mut self, physical: u64, lease: FrameLease) -> Result<(), BackendError> {
+        if physical != lease.physical() {
+            return Err(BackendError::PhysicalMismatch);
+        }
+        self.zero_table(physical)
     }
     fn read_entry(&self, p: u64, i: usize) -> Result<u64, BackendError> {
         if i >= 512 {

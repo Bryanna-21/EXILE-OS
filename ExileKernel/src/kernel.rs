@@ -584,7 +584,7 @@ pub extern "C" fn kernel_main(magic: u32, info: u32) -> ! {
     if frames.check_invariants().is_err() {
         fail("physical frame allocator audit");
     }
-    serial("EUK: physical frame allocator ready\\n");
+    serial("EUK: physical frame allocator ready\n");
 
     // The bootstrap page tables identity-map the first GiB. Mission D's
     // allocator is bounded to that same physical ceiling. This is a direct

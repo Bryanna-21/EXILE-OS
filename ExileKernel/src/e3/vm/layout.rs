@@ -1,5 +1,5 @@
 //! Default 48-bit x86-64 virtual layout. The top canonical page is reserved.
-use super::geometry::{KERNEL_CANONICAL_START, PAGE_SIZE, USER_CANONICAL_END, is_canonical};
+use super::geometry::{is_canonical, KERNEL_CANONICAL_START, PAGE_SIZE, USER_CANONICAL_END};
 pub const USER_START: u64 = PAGE_SIZE;
 pub const USER_END: u64 = USER_CANONICAL_END;
 pub const KERNEL_START: u64 = KERNEL_CANONICAL_START;

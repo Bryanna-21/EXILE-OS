@@ -1,0 +1,38 @@
+{
+  "mission": "F",
+  "repository": "Bryanna-21/EXILE-OS",
+  "base_branch": "euk/mission-e-kernel-heap",
+  "base_commit": "df6645d8156d502e4dd2565b5c1bdb35d28b5264",
+  "target_branch": "euk/mission-f-virtual-memory",
+  "repository_files": [
+    "ExileKernel/docs/MISSION_F_BOOT_SELFTEST.md",
+    "ExileKernel/docs/MISSION_F_OWNERSHIP.md",
+    "ExileKernel/docs/MISSION_F_ROLLBACK.md",
+    "ExileKernel/docs/MISSION_F_SCOPE.md",
+    "ExileKernel/docs/MISSION_F_TLB.md",
+    "ExileKernel/scripts/mission_f_check.py",
+    "ExileKernel/scripts/mission_f_manifest.json",
+    "ExileKernel/src/e3/vm/mission_f/OWNERSHIP_CONTRACT.md",
+    "ExileKernel/src/e3/vm/mission_f/ROLLBACK_TEST_MATRIX.md",
+    "ExileKernel/src/e3/vm/mission_f/boot_selftest.rs",
+    "ExileKernel/src/e3/vm/mission_f/hardware.rs",
+    "ExileKernel/src/e3/vm/mission_f/inactive_tlb.rs",
+    "ExileKernel/src/e3/vm/mission_f/mapped_window.rs",
+    "ExileKernel/src/e3/vm/mission_f/mod.rs",
+    "ExileKernel/src/e3/vm/mission_f/root_policy.rs",
+    "ExileKernel/src/e3/vm/mission_f/tests/inactive_tlb.rs",
+    "ExileKernel/src/e3/vm/mission_f/tests/root_policy.rs",
+    "INTEGRATION.md",
+    "README.md",
+    "VALIDATION.md"
+  ],
+  "safety": {
+    "push": false,
+    "commit": false,
+    "merge": false,
+    "main_modified": false,
+    "cr3_write_added": false,
+    "new_root_activation_added": false
+  },
+  "validation": "NOT RUN; source bundle requires integration and pinned toolchain validation"
+}

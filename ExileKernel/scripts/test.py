@@ -383,3 +383,60 @@ subprocess.run(
     check=True,
 )
 print("D6 host tests and no_std compilation passed.", flush=True)
+
+
+# Mission F: virtual-memory foundations. Use the real kernel modules and
+# crate-root names so crate:: imports resolve exactly as they do in the kernel.
+# These are host tests only; Mission F deliberately does not activate CR3.
+mission_f_modules = (
+    ("frame_alloc", root / "src" / "frame_alloc.rs"),
+    ("virt_addr", root / "src" / "virt_addr.rs"),
+    ("page_perms", root / "src" / "page_perms.rs"),
+    ("e3", root / "src" / "e3" / "mod.rs"),
+)
+
+mission_f_decls = "".join(
+    f'#[path = "{rust_path(source)}"]\npub mod {name};\n'
+    for name, source in mission_f_modules
+)
+
+print("== Host tests: Mission F (virtual-memory foundations)", flush=True)
+mission_f_root = build_dir / "mission_f_host_root.rs"
+mission_f_root.write_text(
+    "#![allow(unused_imports, unused_attributes)]\n" + mission_f_decls,
+    encoding="utf-8",
+)
+mission_f_binary = build_dir / "mission-f-vm-tests"
+subprocess.run(
+    [rustc, "--edition=2024", "--test", str(mission_f_root),
+     "-o", str(mission_f_binary)],
+    check=True,
+)
+subprocess.run(
+    [str(mission_f_binary), "--test-threads=1"],
+    check=True,
+    env={**os.environ, "RUST_MIN_STACK": "16777216"},
+)
+
+print("== no_std compile check: Mission F (warnings are errors)", flush=True)
+mission_f_nostd_decls = "".join(
+    (
+        "#[allow(unused_attributes)]\n"
+        if name == "virt_addr" else ""
+    )
+    + f'#[path = "{rust_path(source)}"]\npub mod {name};\n'
+    for name, source in mission_f_modules
+)
+mission_f_nostd = build_dir / "mission_f_nostd_root.rs"
+mission_f_nostd.write_text(
+    "#![no_std]\n#![deny(warnings)]\n" + mission_f_nostd_decls,
+    encoding="utf-8",
+)
+subprocess.run(
+    [rustc, "--edition=2024", "--crate-type=lib", "--emit=metadata",
+     "-D", "warnings", str(mission_f_nostd),
+     "-o", str(build_dir / "mission_f_nostd.rmeta")],
+    check=True,
+)
+
+print("MISSION F HOST TESTS AND no_std COMPILE CHECK PASSED", flush=True)

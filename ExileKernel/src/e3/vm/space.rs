@@ -170,8 +170,13 @@ impl<F: FrameSource, B: PageTableMemory, T, const TABLES: usize> VmCreateError<F
     }
 }
 
-impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize, const MAPS: usize>
-    PageTableVm<F, B, T, TABLES, MAPS>
+impl<
+        F: FrameSource,
+        B: PageTableMemory,
+        T: TlbInvalidator,
+        const TABLES: usize,
+        const MAPS: usize,
+    > PageTableVm<F, B, T, TABLES, MAPS>
 {
     pub fn new(
         frames: F,
@@ -795,10 +800,9 @@ mod tests {
             execute: true,
             user: true,
         };
-        assert!(
-            vm.map_4k(0x4000, 0x9000, executable, MapOwnership::Borrowed)
-                .is_ok()
-        );
+        assert!(vm
+            .map_4k(0x4000, 0x9000, executable, MapOwnership::Borrowed)
+            .is_ok());
     }
     #[test]
     fn invalid_address_and_duplicate_mapping_are_rejected() {
