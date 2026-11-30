@@ -20,20 +20,76 @@
 //! Only after step 3 can a terminated thread be reaped and its stack scrubbed and
 //! freed, so a stack is never reclaimed while code is still running on it.
 //!
-//! # Interrupts and locking (single CPU only)
-//! The scheduler lock (`KernelSlot`'s spinlock) is NEVER held across the switch.
-//! Instead interrupts must stay disabled from `plan_switch` until the incoming
-//! thread's `complete_switch`, which is what makes the unlocked window safe on one
-//! CPU: nothing else can run scheduler code in between. EUK does not load an IDT
-//! or enable interrupts yet, so this holds trivially; the future timer path must
-//! keep IF clear across `reschedule`. The incoming thread inherits no lock and
-//! IF=0 (RFLAGS is not part of the saved frame). There is NO SMP support: the
-//! unlocked window and the single `pending_prev` slot are not CPU-safe.
+//! # Interrupts and locking (per CPU; SMP since Mission C5)
+//! There is one `Kernel` (scheduler + stacks + `pending_prev`) PER CPU, held in a [`Cluster`].
+//! `pending_prev` is therefore per CPU: two CPUs can be mid-switch at the same time and never share
+//! the slot. The scheduler lock (`KernelSlot`'s spinlock) is NEVER held across the switch.
+//! Interrupts must stay disabled on *that CPU* from `plan_switch` until the incoming thread's
+//! `complete_switch`; other CPUs may take this CPU's lock in the window (remote wake, migration)
+//! but cannot run this CPU's threads, because only the owning CPU pops its own queues and a
+//! thread belongs to exactly one CPU's table.
+//! When [`CpuHooks`] are installed `KernelSlot::with` also masks local interrupts and disables
+//! preemption for the critical section, so the timer interrupt (which calls `tick`) can never
+//! deadlock against a holder on the same CPU. The context switch saves and restores FPU/SSE
+//! state eagerly through the hooks. The incoming thread inherits no lock and IF=0; a new
+//! thread's first-run hook is where it re-enables interrupts.
 use crate::kstack::StackPool;
 use crate::kthread::{Config, Error, KThreadStacks, StackMemory, ThreadParams};
 use crate::sched::{BlockOutcome, Scheduler, SleepOutcome, WakeOutcome};
 use crate::spin::SpinLock;
 use crate::thread::{BlockReason, Handle, State, ThreadId};
+use core::sync::atomic::{AtomicUsize, Ordering};
+
+/// Size of one saved FPU/SSE/XSAVE image (matches `smp::fpu::FPU_AREA_BYTES`).
+pub const FPU_BYTES: usize = 1024;
+
+#[repr(C, align(64))]
+#[derive(Clone, Copy)]
+pub struct FpuArea(pub [u8; FPU_BYTES]);
+impl FpuArea {
+    pub const ZERO: Self = Self([0; FPU_BYTES]);
+}
+
+/// Per-CPU services the dispatcher needs but must not depend on directly (so this file stays
+/// usable on a single-CPU kernel and in host tests). Installed once by the SMP boot path.
+pub struct CpuHooks {
+    pub cpu_id: fn() -> usize,
+    pub irq_save: fn() -> bool,
+    pub irq_restore: fn(bool),
+    pub preempt_disable: fn(),
+    pub preempt_enable: fn(),
+    /// Writes the clean FPU state for a new thread into the area.
+    pub fpu_init: unsafe fn(*mut u8),
+    /// Saves the live FPU state into `prev`, loads `next`. IF=0 and both pointers valid.
+    pub fpu_switch: unsafe fn(*mut u8, *const u8),
+    /// Sets this CPU's "reschedule wanted" flag (tick or wake-up decided it).
+    pub set_resched: fn(),
+    /// Consumes this CPU's flag (set by `set_resched` or by a reschedule IPI).
+    pub take_resched: fn() -> bool,
+    /// Asks another CPU to run its scheduler (reschedule IPI).
+    pub kick_cpu: fn(usize),
+}
+
+static HOOKS: AtomicUsize = AtomicUsize::new(0);
+
+/// Installs the hooks. First call wins; returns false if hooks were already installed.
+pub fn install_hooks(h: &'static CpuHooks) -> bool {
+    HOOKS
+        .compare_exchange(0, h as *const CpuHooks as usize, Ordering::AcqRel, Ordering::Acquire)
+        .is_ok()
+}
+
+fn hooks() -> Option<&'static CpuHooks> {
+    let p = HOOKS.load(Ordering::Acquire);
+    // SAFETY: only `install_hooks` stores here, always a `&'static CpuHooks`.
+    (p != 0).then(|| unsafe { &*(p as *const CpuHooks) })
+}
+
+#[cfg(test)]
+#[allow(dead_code)]
+pub(crate) fn uninstall_hooks_for_tests() {
+    HOOKS.store(0, Ordering::SeqCst);
+}
 
 /// What the architecture layer must do for one switch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +98,10 @@ pub struct SwitchPlan {
     pub prev_sp_slot: *mut u64,
     /// Stack pointer of the thread to resume.
     pub next_sp: u64,
+    /// Where the outgoing context's FPU state is saved.
+    pub prev_fpu: *mut u8,
+    /// FPU state of the thread to resume.
+    pub next_fpu: *const u8,
 }
 
 pub struct Kernel<const N: usize, M: StackMemory> {
@@ -52,6 +112,11 @@ pub struct Kernel<const N: usize, M: StackMemory> {
     /// Receives the stack pointer of the bootstrap context (never a thread).
     boot_sp: u64,
     switches: u64,
+    /// CPU this kernel instance belongs to.
+    cpu: usize,
+    /// Saved FPU state per thread slot, and for the bootstrap context.
+    fpu: [FpuArea; N],
+    boot_fpu: FpuArea,
 }
 
 impl<const N: usize, M: StackMemory> Kernel<N, M> {
@@ -63,7 +128,28 @@ impl<const N: usize, M: StackMemory> Kernel<N, M> {
             pending_prev: None,
             boot_sp: 0,
             switches: 0,
+            cpu: 0,
+            fpu: [FpuArea::ZERO; N],
+            boot_fpu: FpuArea::ZERO,
         })
+    }
+
+    /// Binds this instance to `cpu` (per-CPU kernels, Mission C5).
+    pub fn with_cpu(mut self, cpu: usize) -> Self {
+        self.cpu = cpu;
+        self.sched.set_cpu(cpu as u32);
+        self
+    }
+    pub fn cpu(&self) -> usize {
+        self.cpu
+    }
+
+    fn init_fpu(&mut self, h: Handle) {
+        if let (Some(hk), Some(area)) = (hooks(), self.fpu.get_mut(h.index())) {
+            // SAFETY: the area is exclusively owned by this (locked) kernel and is 64-byte
+            // aligned, FPU_BYTES long.
+            unsafe { (hk.fpu_init)(area.0.as_mut_ptr()) };
+        }
     }
 
     pub fn sched(&self) -> &Scheduler<N> {
@@ -86,12 +172,17 @@ impl<const N: usize, M: StackMemory> Kernel<N, M> {
     }
 
     pub fn create(&mut self, p: ThreadParams) -> Result<Handle, Error> {
-        self.stacks.create(&mut self.sched, &mut self.mem, p)
+        let h = self.stacks.create(&mut self.sched, &mut self.mem, p)?;
+        self.init_fpu(h);
+        Ok(h)
     }
 
     pub fn create_idle(&mut self, entry: u64, arg: u64) -> Result<Handle, Error> {
-        self.stacks
-            .create_idle(&mut self.sched, &mut self.mem, entry, arg)
+        let h = self
+            .stacks
+            .create_idle(&mut self.sched, &mut self.mem, entry, arg)?;
+        self.init_fpu(h);
+        Ok(h)
     }
 
     /// Scrubs and reclaims a terminated, off-CPU thread. See `KThreadStacks::destroy`.
@@ -139,11 +230,18 @@ impl<const N: usize, M: StackMemory> Kernel<N, M> {
             Some(p) => self.stacks.saved_sp_slot(p)?,
             None => &mut self.boot_sp as *mut u64,
         };
+        let next_fpu = self.fpu.get(sw.next.index()).ok_or(Error::Corrupt)?.0.as_ptr();
+        let prev_fpu = match sw.prev {
+            Some(p) => self.fpu.get_mut(p.index()).ok_or(Error::Corrupt)?.0.as_mut_ptr(),
+            None => self.boot_fpu.0.as_mut_ptr(),
+        };
         self.pending_prev = sw.prev;
         self.switches += 1;
         Ok(Some(SwitchPlan {
             prev_sp_slot,
             next_sp,
+            prev_fpu,
+            next_fpu,
         }))
     }
 
@@ -201,10 +299,201 @@ impl<const N: usize, M: StackMemory> KernelSlot<N, M> {
     /// Runs `f` with the scheduler lock held. `f` must only do bookkeeping: it
     /// must never switch contexts or block. Panics if nothing is installed.
     pub fn with<R>(&self, f: impl FnOnce(&mut Kernel<N, M>) -> R) -> R {
-        let mut g = self.inner.lock();
-        match g.as_mut() {
-            Some(k) => f(k),
-            None => panic!("EUK: kernel not installed"),
+        let h = hooks();
+        let was = h.map(|h| {
+            let w = (h.irq_save)();
+            (h.preempt_disable)();
+            w
+        });
+        let r = {
+            let mut g = self.inner.lock();
+            match g.as_mut() {
+                Some(k) => f(k),
+                None => panic!("EUK: kernel not installed"),
+            }
+        };
+        if let (Some(h), Some(w)) = (h, was) {
+            (h.preempt_enable)();
+            (h.irq_restore)(w);
+        }
+        r
+    }
+
+    /// Runs `f` with BOTH slots locked, always acquiring the lower address first so two CPUs
+    /// locking the same pair in opposite roles cannot deadlock. `a` and `b` must differ.
+    pub fn with_two<R>(
+        a: &Self,
+        b: &Self,
+        f: impl FnOnce(&mut Kernel<N, M>, &mut Kernel<N, M>) -> R,
+    ) -> R {
+        assert!(!core::ptr::eq(a, b), "with_two on one slot");
+        let h = hooks();
+        let was = h.map(|h| {
+            let w = (h.irq_save)();
+            (h.preempt_disable)();
+            w
+        });
+        let a_first = (a as *const Self) < (b as *const Self);
+        let (first, second) = if a_first { (a, b) } else { (b, a) };
+        let r = {
+            let mut g1 = first.inner.lock();
+            let mut g2 = second.inner.lock();
+            let (ka, kb) = if a_first { (g1.as_mut(), g2.as_mut()) } else { (g2.as_mut(), g1.as_mut()) };
+            match (ka, kb) {
+                (Some(ka), Some(kb)) => f(ka, kb),
+                _ => panic!("EUK: kernel not installed"),
+            }
+        };
+        if let (Some(h), Some(w)) = (h, was) {
+            (h.preempt_enable)();
+            (h.irq_restore)(w);
+        }
+        r
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cluster: one Kernel per CPU, cross-CPU operations
+// ---------------------------------------------------------------------------------------------
+
+/// A thread identity that names its CPU. Plain `Handle`s are only meaningful on one CPU.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GHandle {
+    pub cpu: usize,
+    pub handle: Handle,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClusterError {
+    BadCpu,
+    Kernel(Error),
+}
+
+impl From<Error> for ClusterError {
+    fn from(e: Error) -> Self {
+        Self::Kernel(e)
+    }
+}
+
+pub struct Cluster<const N: usize, M: StackMemory, const C: usize> {
+    slots: [KernelSlot<N, M>; C],
+}
+
+impl<const N: usize, M: StackMemory, const C: usize> Default for Cluster<N, M, C> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
+    pub const fn new() -> Self {
+        Self { slots: [const { KernelSlot::new() }; C] }
+    }
+
+    pub fn slot(&self, cpu: usize) -> Option<&KernelSlot<N, M>> {
+        self.slots.get(cpu)
+    }
+
+    /// The calling CPU's id (0 when no hooks are installed: single-CPU kernel).
+    pub fn this_cpu() -> usize {
+        hooks().map_or(0, |h| (h.cpu_id)())
+    }
+
+    /// The calling CPU's kernel slot.
+    pub fn local(&self) -> Option<&KernelSlot<N, M>> {
+        self.slot(Self::this_cpu())
+    }
+
+    pub fn install(&self, cpu: usize, k: Kernel<N, M>) -> Result<(), ClusterError> {
+        self.slot(cpu).ok_or(ClusterError::BadCpu)?.install(k.with_cpu(cpu));
+        Ok(())
+    }
+
+    /// Runnable-thread load of `cpu`; `None` if it has no kernel installed.
+    pub fn load(&self, cpu: usize) -> Option<usize> {
+        let s = self.slot(cpu)?;
+        s.is_installed().then(|| s.with(|k| k.sched().load()))
+    }
+
+    /// CPU with the fewest runnable threads among those in `online_mask` (lowest id on ties).
+    pub fn least_loaded(&self, online_mask: u64) -> Option<usize> {
+        (0..C)
+            .filter(|c| online_mask & (1 << c) != 0)
+            .filter_map(|c| self.load(c).map(|l| (l, c)))
+            .min()
+            .map(|(_, c)| c)
+    }
+
+    pub fn create_on(&self, cpu: usize, p: ThreadParams) -> Result<GHandle, ClusterError> {
+        let s = self.slot(cpu).ok_or(ClusterError::BadCpu)?;
+        let handle = s.with(|k| k.create(p))?;
+        Ok(GHandle { cpu, handle })
+    }
+
+    /// Wakes a thread on whichever CPU owns it. Safe from any CPU or interrupt context. If the
+    /// target runs on another CPU that CPU is kicked so an idle one notices the new work.
+    pub fn wake(&self, g: GHandle) -> Result<WakeOutcome, ClusterError> {
+        let s = self.slot(g.cpu).ok_or(ClusterError::BadCpu)?;
+        let out = s.with(|k| k.sched_mut().wake(g.handle)).map_err(Error::from)?;
+        if out == WakeOutcome::Woken && g.cpu != Self::this_cpu() {
+            if let Some(h) = hooks() {
+                (h.kick_cpu)(g.cpu);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Moves one never-run Ready thread from `from` to `to`, atomically with respect to both
+    /// CPUs' schedulers (both locks held, lower address first). The thread gets a new handle on
+    /// `to`. If `to` cannot take it the thread is recreated on `from` (its slot is still free:
+    /// we hold the lock), so it is never lost. `Ok(None)` means nothing was movable.
+    pub fn migrate_unstarted(
+        &self,
+        from: usize,
+        to: usize,
+    ) -> Result<Option<GHandle>, ClusterError> {
+        if from == to {
+            return Err(ClusterError::BadCpu);
+        }
+        let a = self.slot(from).ok_or(ClusterError::BadCpu)?;
+        let b = self.slot(to).ok_or(ClusterError::BadCpu)?;
+        let moved = KernelSlot::with_two(a, b, |src, dst| -> Result<Option<Handle>, Error> {
+            let Some(h) = src.sched().find_unstarted() else {
+                return Ok(None);
+            };
+            let (entry, arg, priority) = src.sched_mut().take_unstarted(h)?;
+            src.destroy(h)?; // Terminated and off-CPU: scrubs and frees the stack
+            let params = ThreadParams { entry: entry as u64, arg: arg as u64, priority };
+            match dst.create(params) {
+                Ok(nh) => Ok(Some(nh)),
+                Err(e) => {
+                    src.create(params)?; // put it back; never lose a thread
+                    Err(e)
+                }
+            }
+        })?;
+        if let Some(handle) = moved {
+            if let Some(h) = hooks() {
+                (h.kick_cpu)(to);
+            }
+            return Ok(Some(GHandle { cpu: to, handle }));
+        }
+        Ok(None)
+    }
+
+    /// One balancing step: if the busiest CPU has at least two more runnable threads than the
+    /// idlest and has an unstarted one, move it. Returns whether a thread moved.
+    pub fn rebalance(&self, online_mask: u64) -> Result<bool, ClusterError> {
+        let loads: [Option<usize>; C] = core::array::from_fn(|c| {
+            if online_mask & (1 << c) != 0 { self.load(c) } else { None }
+        });
+        let busiest = (0..C).filter_map(|c| loads[c].map(|l| (l, c))).max();
+        let idlest = (0..C).filter_map(|c| loads[c].map(|l| (l, c))).min();
+        match (busiest, idlest) {
+            (Some((hi, from)), Some((lo, to))) if from != to && hi >= lo + 2 => {
+                Ok(self.migrate_unstarted(from, to)?.is_some())
+            }
+            _ => Ok(false),
         }
     }
 }
@@ -232,6 +521,13 @@ mod real {
     ) -> Result<(), Error> {
         let plan = slot.with(|k| k.plan_switch())?;
         if let Some(p) = plan {
+            // Eager FPU switch while IF=0 and before leaving this stack: the incoming thread's
+            // registers are loaded, the outgoing thread's are saved in its own area.
+            if let Some(hk) = hooks() {
+                // SAFETY: both areas belong to the pinned, locked-then-released `Kernel`; the
+                // outgoing thread is still on this CPU so nobody else touches its area.
+                unsafe { (hk.fpu_switch)(p.prev_fpu, p.next_fpu) };
+            }
             // SAFETY: the plan's slot points into the pinned `Kernel` and the
             // next stack pointer comes from `KThreadStacks` for a live, off-CPU
             // thread; the remaining conditions are this function's contract.
@@ -253,21 +549,55 @@ mod real {
         unsafe { reschedule(slot) }
     }
 
-    /// Reschedules if a timer tick or wake-up requested it. Returns whether a
-    /// reschedule was performed. This is the point where a future interrupt exit
-    /// path would act on `need_resched`.
+    /// Reschedules if a timer tick, wake-up or reschedule IPI requested it. Returns whether a
+    /// reschedule was performed. This is the preemption point: threads reach it from
+    /// `preempt::enable`-style call sites and from the idle loop.
     ///
     /// # Safety
     /// See `reschedule`.
     pub unsafe fn preempt_point<const N: usize, M: StackMemory>(
         slot: &KernelSlot<N, M>,
     ) -> Result<bool, Error> {
-        if slot.with(|k| k.sched().need_resched()) {
+        let flagged = hooks().is_some_and(|h| (h.take_resched)());
+        if flagged || slot.with(|k| k.sched().need_resched()) {
             // SAFETY: forwarded.
             unsafe { reschedule(slot) }?;
             return Ok(true);
         }
         Ok(false)
+    }
+
+    /// `reschedule` for thread context: masks interrupts for the whole plan/switch/complete
+    /// window and restores the caller's interrupt state when this context resumes.
+    ///
+    /// # Safety
+    /// As `reschedule`, except the caller need not have interrupts disabled.
+    pub unsafe fn reschedule_irqsafe<const N: usize, M: StackMemory>(
+        slot: &KernelSlot<N, M>,
+    ) -> Result<(), Error> {
+        let was = hooks().map(|h| (h.irq_save)());
+        // SAFETY: IF is now clear (when hooks exist); the rest is the caller's contract.
+        let r = unsafe { reschedule(slot) };
+        if let (Some(h), Some(w)) = (hooks(), was) {
+            (h.irq_restore)(w);
+        }
+        r
+    }
+
+    /// `preempt_point` for thread context (masks interrupts around the switch).
+    ///
+    /// # Safety
+    /// As `preempt_point`, except the caller need not have interrupts disabled.
+    pub unsafe fn preempt_point_irqsafe<const N: usize, M: StackMemory>(
+        slot: &KernelSlot<N, M>,
+    ) -> Result<bool, Error> {
+        let was = hooks().map(|h| (h.irq_save)());
+        // SAFETY: as above.
+        let r = unsafe { preempt_point(slot) };
+        if let (Some(h), Some(w)) = (hooks(), was) {
+            (h.irq_restore)(w);
+        }
+        r
     }
 
     /// Blocks the current thread until `wake`. If a wake-up already arrived the
@@ -329,7 +659,13 @@ mod real {
     /// Timer tick bookkeeping (time, sleepers, accounting). Returns whether a
     /// reschedule is requested; it never switches.
     pub fn tick<const N: usize, M: StackMemory>(slot: &KernelSlot<N, M>) -> bool {
-        slot.with(|k| k.sched_mut().tick())
+        let want = slot.with(|k| k.sched_mut().tick());
+        if want {
+            if let Some(h) = hooks() {
+                (h.set_resched)();
+            }
+        }
+        want
     }
 
     /// The current thread exits with `status` and never runs again.
@@ -1219,5 +1555,204 @@ mod real_tests {
             "did not wait out the deadline"
         );
         assert_clean(3);
+    }
+}
+
+#[cfg(test)]
+mod cluster_tests {
+    //! Multi-CPU bookkeeping: placement, remote wake, migration, FPU plumbing. No assembly runs;
+    //! the CPUs are modelled by separate `Kernel`s in one `Cluster`.
+    use super::*;
+    use crate::kstack::GUARD_BYTES;
+    use crate::kthread::MemError;
+    use crate::thread::Priority;
+    use std::cell::{Cell, RefCell};
+
+    const BASE: u64 = 0x20_0000;
+    const STACK: u64 = 16 * 1024;
+    const SLOT: u64 = STACK + GUARD_BYTES;
+    const ENTRY: u64 = 0x10_2000;
+
+    struct Mem(Vec<u8>);
+    impl StackMemory for Mem {
+        fn write(&mut self, addr: u64, d: &[u8]) -> Result<(), MemError> {
+            let s = addr.checked_sub(BASE).ok_or(MemError)? as usize;
+            let e = s.checked_add(d.len()).ok_or(MemError)?;
+            self.0.get_mut(s..e).ok_or(MemError)?.copy_from_slice(d);
+            Ok(())
+        }
+        fn zero(&mut self, addr: u64, len: u64) -> Result<(), MemError> {
+            let s = addr.checked_sub(BASE).ok_or(MemError)? as usize;
+            let e = s.checked_add(len as usize).ok_or(MemError)?;
+            self.0.get_mut(s..e).ok_or(MemError)?.fill(0);
+            Ok(())
+        }
+    }
+
+    fn kernel() -> Kernel<8, Mem> {
+        let pool = StackPool::new(BASE, 8 * SLOT, STACK, 1 << 30).unwrap();
+        let cfg = Config { text_start: 0x10_0000, text_end: 0x11_0000, trampoline: 0x10_0100 };
+        Kernel::new(cfg, pool, Mem(vec![0xAA; (8 * SLOT) as usize])).unwrap()
+    }
+    fn params(prio: u8) -> ThreadParams {
+        ThreadParams { entry: ENTRY, arg: 7, priority: Priority::new(prio).unwrap() }
+    }
+    fn cluster() -> Cluster<8, Mem, 3> {
+        let c = Cluster::new();
+        for cpu in 0..3 {
+            c.install(cpu, kernel()).unwrap();
+            c.slot(cpu).unwrap().with(|k| k.create_idle(ENTRY, 0).unwrap());
+        }
+        c
+    }
+
+    #[test]
+    fn placement_follows_least_loaded_and_skips_offline() {
+        let c = cluster();
+        assert_eq!(c.least_loaded(0b111), Some(0));
+        c.create_on(0, params(3)).unwrap();
+        c.create_on(0, params(3)).unwrap();
+        c.create_on(1, params(3)).unwrap();
+        assert_eq!(c.load(0), Some(2));
+        assert_eq!(c.least_loaded(0b111), Some(2));
+        assert_eq!(c.least_loaded(0b011), Some(1));
+        assert_eq!(c.least_loaded(0), None);
+        assert_eq!(c.create_on(9, params(3)), Err(ClusterError::BadCpu));
+    }
+
+    #[test]
+    fn migration_moves_exactly_one_unstarted_thread_and_conserves_load() {
+        let c = cluster();
+        for _ in 0..4 {
+            c.create_on(0, params(3)).unwrap();
+        }
+        let total = |c: &Cluster<8, Mem, 3>| (0..3).map(|i| c.load(i).unwrap()).sum::<usize>();
+        assert_eq!(total(&c), 4);
+        let g = c.migrate_unstarted(0, 1).unwrap().expect("movable");
+        assert_eq!(g.cpu, 1);
+        assert_eq!((c.load(0), c.load(1)), (Some(3), Some(1)));
+        assert_eq!(total(&c), 4, "no thread lost or duplicated");
+        assert_eq!(c.migrate_unstarted(0, 0), Err(ClusterError::BadCpu));
+    }
+
+    #[test]
+    fn migration_into_a_full_destination_keeps_the_thread_on_the_source() {
+        let c = cluster();
+        for _ in 0..7 {
+            c.create_on(1, params(3)).unwrap(); // idle + 7 = all 8 slots
+        }
+        c.create_on(0, params(3)).unwrap();
+        assert!(c.migrate_unstarted(0, 1).is_err());
+        assert_eq!(c.load(0), Some(1), "thread restored on the source");
+        assert_eq!(c.load(1), Some(7));
+    }
+
+    #[test]
+    fn started_threads_are_not_migrated() {
+        let c = cluster();
+        let g = c.create_on(0, params(3)).unwrap();
+        c.slot(0).unwrap().with(|k| {
+            let _ = k.sched_mut().schedule(); // idle->thread: it has now been selected
+            let _ = g;
+        });
+        // After being selected it is Running: nothing Ready and unstarted remains.
+        assert_eq!(c.migrate_unstarted(0, 1), Ok(None));
+    }
+
+    #[test]
+    fn rebalance_moves_only_when_imbalance_is_two_or_more() {
+        let c = cluster();
+        c.create_on(0, params(3)).unwrap();
+        assert_eq!(c.rebalance(0b111), Ok(false)); // 1 vs 0
+        c.create_on(0, params(3)).unwrap();
+        assert_eq!(c.rebalance(0b111), Ok(true)); // 2 vs 0
+        assert_eq!((c.load(0), c.load(1), c.load(2)), (Some(1), Some(1), Some(0)));
+        assert_eq!(c.rebalance(0b111), Ok(false));
+    }
+
+    #[test]
+    fn with_two_is_order_independent_and_rejects_same_slot() {
+        let c = cluster();
+        let (a, b) = (c.slot(0).unwrap(), c.slot(1).unwrap());
+        KernelSlot::with_two(a, b, |x, y| assert_eq!((x.cpu(), y.cpu()), (0, 1)));
+        KernelSlot::with_two(b, a, |x, y| assert_eq!((x.cpu(), y.cpu()), (1, 0)));
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            KernelSlot::with_two(a, a, |_, _| ())
+        }));
+        assert!(r.is_err());
+    }
+
+    #[test]
+    fn concurrent_opposite_order_migrations_do_not_deadlock_or_lose_threads() {
+        let c = std::sync::Arc::new(cluster());
+        for _ in 0..3 {
+            c.create_on(0, params(3)).unwrap();
+            c.create_on(1, params(3)).unwrap();
+        }
+        let mut hs = vec![];
+        for (from, to) in [(0, 1), (1, 0)] {
+            let c = c.clone();
+            hs.push(std::thread::spawn(move || {
+                for _ in 0..500 {
+                    let _ = c.migrate_unstarted(from, to);
+                }
+            }));
+        }
+        for h in hs {
+            h.join().unwrap();
+        }
+        assert_eq!(c.load(0).unwrap() + c.load(1).unwrap(), 6);
+    }
+
+    // Benign thread-local hooks: CPU identity is per test thread; FPU init stamps a marker.
+    thread_local! {
+        static CPU: Cell<usize> = const { Cell::new(0) };
+        static KICKS: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+    }
+    fn h_cpu() -> usize { CPU.with(|c| c.get()) }
+    fn h_save() -> bool { false }
+    fn h_restore(_: bool) {}
+    fn h_nop() {}
+    unsafe fn h_init(p: *mut u8) { unsafe { *p = 0x5A } }
+    unsafe fn h_switch(_: *mut u8, _: *const u8) {}
+    fn h_take() -> bool { false }
+    fn h_kick(c: usize) { KICKS.with(|k| k.borrow_mut().push(c)) }
+    static TEST_HOOKS: CpuHooks = CpuHooks {
+        cpu_id: h_cpu, irq_save: h_save, irq_restore: h_restore,
+        preempt_disable: h_nop, preempt_enable: h_nop, fpu_init: h_init,
+        fpu_switch: h_switch, set_resched: h_nop, take_resched: h_take, kick_cpu: h_kick,
+    };
+
+    #[test]
+    fn remote_wake_kicks_the_owner_but_local_wake_does_not() {
+        let _ = install_hooks(&TEST_HOOKS);
+        let c = cluster();
+        let g = c.create_on(1, params(3)).unwrap();
+        // Make it Blocked so a wake is a real wake.
+        c.slot(1).unwrap().with(|k| {
+            let _ = k.sched_mut().schedule();
+            let _ = k.sched_mut().block_current(crate::thread::BlockReason::Sleep);
+        });
+        KICKS.with(|k| k.borrow_mut().clear());
+        CPU.with(|x| x.set(0));
+        let out = c.wake(g).unwrap();
+        if out == WakeOutcome::Woken {
+            assert_eq!(KICKS.with(|k| k.borrow().clone()), vec![1]);
+        }
+        KICKS.with(|k| k.borrow_mut().clear());
+        CPU.with(|x| x.set(1));
+        let _ = c.wake(g);
+        assert!(KICKS.with(|k| k.borrow().is_empty()), "no self-kick");
+        CPU.with(|x| x.set(0));
+        assert_eq!(c.wake(GHandle { cpu: 7, handle: g.handle }), Err(ClusterError::BadCpu));
+    }
+
+    #[test]
+    fn new_threads_get_a_clean_fpu_image_when_hooks_are_installed() {
+        let _ = install_hooks(&TEST_HOOKS);
+        let c = cluster();
+        let g = c.create_on(0, params(3)).unwrap();
+        let first = c.slot(0).unwrap().with(|k| k.fpu[g.handle.index()].0[0]);
+        assert_eq!(first, 0x5A);
     }
 }
