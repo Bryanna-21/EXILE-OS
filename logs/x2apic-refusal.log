@@ -1,0 +1,7 @@
+EUK: x86-64 long mode
+EUK: bounded memory map parsed
+EUK: early allocator ready
+EUK: GDT/TSS/IDT loaded
+EUK TRAP #BP resumed rip=0000000000106ce0
+EUK: breakpoint returned
+EUK FAIL: SMP requested APIC mode unsupported

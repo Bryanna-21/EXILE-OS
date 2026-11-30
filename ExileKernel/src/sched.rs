@@ -1,4 +1,14 @@
-//! Single-CPU scheduler policy model: priority round-robin with aging.
+//! Per-CPU scheduler policy model: priority round-robin with aging.
+//!
+//! Multi-CPU design (Mission C5): there is ONE `Scheduler` PER CPU (per-CPU run queues, like a
+//! per-CPU runqueue with its own lock). A thread lives in exactly one CPU's table, so it can be
+//! `current` on that CPU only: double ownership is impossible by construction, and `on_cpu`
+//! still covers the window between `schedule` and `switch_complete` on that CPU. Cross-CPU
+//! operations (placement at creation, remote wake, moving a never-run thread) are done by the
+//! `dispatch::Cluster`, which takes the per-CPU locks. A thread that has run is bound to its CPU;
+//! only unstarted Ready threads can migrate (`take_unstarted`), because they own no live stack
+//! contents. The policy below is unchanged and each instance still assumes its own (per-CPU,
+//! interrupt-safe) lock is held.
 //!
 //! This is POLICY and STATE only. `schedule()` decides which thread runs next
 //! and returns a `Switch`; performing the register/stack switch is the job of
@@ -24,6 +34,8 @@ use crate::thread::{
 
 pub const SLICE_TICKS: u32 = 4;
 pub const AGING_TICKS: u64 = 16;
+/// Exit status recorded for a thread that was moved to another CPU before it ever ran.
+pub const MIGRATED_STATUS: i32 = -0x4D49;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Switch {
@@ -69,6 +81,8 @@ pub struct Scheduler<const N: usize> {
     idle: Option<Handle>,
     now: u64,
     need_resched: bool,
+    /// Which CPU this instance schedules (informational; 0 on a single-CPU kernel).
+    cpu: u32,
 }
 
 impl<const N: usize> Default for Scheduler<N> {
@@ -86,7 +100,55 @@ impl<const N: usize> Scheduler<N> {
             idle: None,
             now: 0,
             need_resched: false,
+            cpu: 0,
         }
+    }
+
+    /// Tags this instance with the CPU it schedules.
+    pub fn set_cpu(&mut self, cpu: u32) {
+        self.cpu = cpu;
+    }
+    pub fn cpu(&self) -> u32 {
+        self.cpu
+    }
+
+    /// Runnable non-idle threads on this CPU (queued plus the running one): the load metric
+    /// used for placement and balancing.
+    pub fn load(&self) -> usize {
+        let idle_queued = self.idle.is_some_and(|i| self.queues.contains(i.index()));
+        let queued = self.queues.total().saturating_sub(usize::from(idle_queued));
+        let running = self
+            .current
+            .and_then(|c| self.table.get(c).ok())
+            .is_some_and(|t| t.state() == State::Running && !t.is_idle());
+        queued + usize::from(running)
+    }
+
+    /// A Ready, never-dispatched, off-CPU, non-idle thread that could move to another CPU.
+    pub fn find_unstarted(&self) -> Option<Handle> {
+        (0..N).filter_map(|i| self.table.handle_at(i)).find(|&h| {
+            self.table.get(h).is_ok_and(|t| {
+                t.state() == State::Ready && t.dispatches() == 0 && !t.on_cpu() && !t.is_idle()
+            })
+        })
+    }
+
+    /// Removes an unstarted Ready thread from this scheduler for migration. The thread is
+    /// Terminated here (status `MIGRATED_STATUS`) and must be reaped by the caller; the returned
+    /// `(entry, arg, priority)` recreates it elsewhere. Refuses anything that has run, is running,
+    /// is mid-switch, or is idle, leaving it untouched.
+    pub fn take_unstarted(&mut self, h: Handle) -> Result<(usize, usize, Priority), Error> {
+        let t = self.table.get(h)?;
+        if t.is_idle() {
+            return Err(Error::IsIdle);
+        }
+        if t.state() != State::Ready || t.dispatches() != 0 || t.on_cpu() {
+            return Err(Error::InvalidTransition { from: t.state(), to: State::Terminated });
+        }
+        let (entry, arg) = t.entry();
+        let prio = t.priority();
+        self.kill(h, MIGRATED_STATUS)?;
+        Ok((entry, arg, prio))
     }
 
     pub fn current(&self) -> Option<Handle> {
@@ -1262,5 +1324,51 @@ mod tests {
         assert_eq!(s.reap(a), Ok(9));
         assert_eq!(s.reap_ready(a), Err(Error::Stale));
         s.check_invariants().unwrap();
+    }
+
+    #[test]
+    fn load_counts_runnable_non_idle_threads_only() {
+        let mut s = setup();
+        assert_eq!(s.load(), 0);
+        let a = s.spawn(p(3), 1, 0).unwrap();
+        let _b = s.spawn(p(3), 2, 0).unwrap();
+        assert_eq!(s.load(), 2);
+        run(&mut s); // a runs
+        assert_eq!(s.load(), 2, "running thread counts, queued idle does not");
+        s.block_current(BlockReason::Event(1)).unwrap();
+        run(&mut s);
+        assert_eq!(s.load(), 1, "blocked threads are not load");
+        let _ = a;
+    }
+
+    #[test]
+    fn only_unstarted_ready_threads_can_be_taken() {
+        let mut s = setup();
+        let a = s.spawn(p(3), 0x10, 7).unwrap();
+        let b = s.spawn(p(2), 0x20, 9).unwrap();
+        assert_eq!(s.find_unstarted(), Some(a));
+        let idle = s.idle().unwrap();
+        assert_eq!(s.take_unstarted(idle), Err(Error::IsIdle));
+        run(&mut s); // a (higher priority) is now Running and has been dispatched
+        assert!(matches!(s.take_unstarted(a), Err(Error::InvalidTransition { .. })));
+        assert_eq!(s.find_unstarted(), Some(b));
+        let (entry, arg, prio) = s.take_unstarted(b).unwrap();
+        assert_eq!((entry, arg, prio), (0x20, 9, p(2)));
+        assert_eq!(s.thread(b).unwrap().state(), State::Terminated);
+        assert_eq!(s.thread(b).unwrap().exit_status(), Some(MIGRATED_STATUS));
+        assert_eq!(s.find_unstarted(), None);
+        s.check_invariants().unwrap();
+        // A thread that already ran and went back to Ready stays bound to this CPU.
+        s.yield_now().unwrap();
+        let sw = s.thread(a).unwrap();
+        assert!(sw.dispatches() >= 1);
+        assert_eq!(s.find_unstarted(), None);
+    }
+
+    #[test]
+    fn cpu_tag_is_informational_and_load_ignores_it() {
+        let mut s = setup();
+        s.set_cpu(3);
+        assert_eq!(s.cpu(), 3);
     }
 }

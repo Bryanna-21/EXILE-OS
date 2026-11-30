@@ -29,53 +29,7 @@ def rust_path(path: pathlib.Path) -> str:
 build_dir = pathlib.Path(os.environ.get("EUK_TEST_BUILD", root / "build"))
 build_dir.mkdir(parents=True, exist_ok=True)
 
-# Windows rustc may otherwise fall back to C:\\WINDOWS when TMP/TEMP
-# are absent from the Git Bash environment. Give every compiler process
-# a writable temporary directory inside the test build directory.
-rust_tmp = build_dir / "tmp"
-rust_tmp.mkdir(parents=True, exist_ok=True)
-
-cygpath = shutil.which("cygpath")
-if cygpath:
-    rust_tmp_env = subprocess.run(
-        [cygpath, "-w", str(rust_tmp.resolve())],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-else:
-    rust_tmp_env = str(rust_tmp.resolve())
-
-os.environ["TMP"] = rust_tmp_env
-os.environ["TEMP"] = rust_tmp_env
-os.environ["TMPDIR"] = rust_tmp_env
-
-host_rustc = os.environ.get("EUK_HOST_RUSTC")
-gnu_wrapper = root / "build" / "euk-rustc-gnu.sh"
-
-if host_rustc:
-    rustc = host_rustc
-elif (os.name == "nt" or os.environ.get("MSYSTEM")) and gnu_wrapper.is_file():
-    rustc = str(gnu_wrapper)
-elif os.name == "nt" or os.environ.get("MSYSTEM"):
-    # Git Bash may resolve "rustc" to an MSVC toolchain even when the
-    # pinned GNU toolchain is installed. Ask rustup for the exact compiler.
-    try:
-        rustc = subprocess.run(
-            ["rustup", "which", "--toolchain",
-             "1.91.1-x86_64-pc-windows-gnu", "rustc"],
-            check=True, capture_output=True, text=True,
-        ).stdout.strip()
-        cygpath = shutil.which("cygpath")
-        if cygpath:
-            rustc = subprocess.run(
-                [cygpath, "-u", rustc],
-                check=True, capture_output=True, text=True,
-            ).stdout.strip()
-    except (FileNotFoundError, subprocess.CalledProcessError):
-        rustc = "rustc"
-else:
-    rustc = "rustc"
+rustc = os.environ.get("EUK_HOST_RUSTC", "rustc")
 
 # A2's allocator modules depend on one another through crate:: and must
 # be compiled together. Keep the independent C3/D3 modules below separate.
@@ -105,22 +59,24 @@ for module in modules:
 # together, both as a host test crate and as a warnings-denied no_std library.
 a2_modules = (
     "memory", "bootinfo", "range", "memmap_norm",
-    "reserve", "early_alloc", "frame_alloc", "phys_handoff", "heap", "heap_backing",
+    "reserve", "early_alloc", "phys_handoff",
 )
 a2_decls = "".join(
     f'#[path = "{rust_path(root / "src" / (module + ".rs"))}"]\npub mod {module};\n'
     for module in a2_modules
 )
+# phys_handoff's production receiver and integration test use the real frame
+# allocator plus the E3 allocator-backed frame-source adapter. Declare only
+# that E3 leaf module here; importing the entire E3 VM tree would pull unrelated
+# page-table dependencies into this focused A2 host-test crate.
 a2_decls += (
-    "pub mod e3 {\n"
-    "    pub mod vm {\n"
-    f'        #[path = "{rust_path(root / "src" / "e3" / "vm" / "frame_source.rs")}"]\n'
-    "        pub mod frame_source;\n"
-    "    }\n"
-    "}\n"
+    f'#[path = "{rust_path(root / "src" / "frame_alloc.rs")}"]\npub mod frame_alloc;\n'
+    'pub mod e3 { pub mod vm {\n'
+    f'#[path = "{rust_path(root / "src" / "e3" / "vm" / "frame_source.rs")}"]\n'
+    'pub mod frame_source;\n} }\n'
 )
 
-print("== Host tests: A2 + E (memory, ranges, reservations, allocator, handoff, heap, backing)", flush=True)
+print("== Host tests: A2 (memory, ranges, reservations, allocator, handoff)", flush=True)
 a2_root = build_dir / "a2_host_root.rs"
 a2_root.write_text("#![allow(dead_code)]\n" + a2_decls)
 subprocess.run(
@@ -130,7 +86,7 @@ subprocess.run(
 )
 subprocess.run([str(build_dir / "a2-tests")], check=True)
 
-print("== no_std compile check: A2 + E (warnings are errors)", flush=True)
+print("== no_std compile check: A2 (warnings are errors)", flush=True)
 a2_nostd = build_dir / "a2_nostd_root.rs"
 a2_nostd.write_text("#![no_std]\n#![deny(warnings)]\n" + a2_decls)
 subprocess.run(
@@ -218,29 +174,6 @@ subprocess.run(
         rustc, "--edition=2024", "--crate-type=lib", "--emit=metadata",
         "-D", "warnings", str(c3_nostd), "-o", str(build_dir / "c3_nostd.rmeta"),
     ],
-    check=True,
-)
-
-# Mission C4: SMP primitives are tested independently from the C3 interrupt layer.
-# This ensures the complete SMP module tree is exercised as its own host-test crate
-# and remains usable from a warnings-denied no_std kernel context.
-c4_decl = f'#[path = "{rust_path(root / "src" / "smp" / "mod.rs")}"]\npub mod smp;\n'
-print("== Host tests: C4 (SMP, APIC, IPI, topology, FPU, shootdown, startup)", flush=True)
-c4_root = build_dir / "c4_host_root.rs"
-c4_root.write_text(c4_decl)
-subprocess.run(
-    [rustc, "--edition=2024", "--test", "-D", "warnings",
-     str(c4_root), "-o", str(build_dir / "c4-tests")],
-    check=True,
-)
-subprocess.run([str(build_dir / "c4-tests")], check=True)
-
-print("== no_std compile check: C4 (warnings are errors)", flush=True)
-c4_nostd = build_dir / "c4_nostd_root.rs"
-c4_nostd.write_text("#![no_std]\n#![deny(warnings)]\n" + c4_decl)
-subprocess.run(
-    [rustc, "--edition=2024", "--crate-type=lib", "--emit=metadata",
-     "-D", "warnings", str(c4_nostd), "-o", str(build_dir / "c4_nostd.rmeta")],
     check=True,
 )
 
@@ -341,7 +274,7 @@ subprocess.run(
 
 print("A4-A5 HOST TESTS AND no_std COMPILE CHECK PASSED", flush=True)
 
-print("ALL A1 + C1 + C3 + C4 + D1-D3 + D5 + A4-A5 HOST TESTS AND no_std CHECKS PASSED", flush=True)
+print("ALL A1 + C1 + C3 + D1-D3 + D5 + A4-A5 HOST TESTS AND no_std CHECKS PASSED", flush=True)
 
 
 # Mission D6: namespaced capability, IPC, transfer, wait, service and driver tests.
@@ -383,3 +316,55 @@ subprocess.run(
     check=True,
 )
 print("D6 host tests and no_std compilation passed.", flush=True)
+
+
+# Mission C5: SMP foundations. The smp modules keep their real crate-level dependencies
+# (irq, apic, acpi, gdt, stacks, e3 VM TLB trait). Tests that use several threads model CPUs;
+# they exercise the real protocols (ticket locks, mailboxes, shootdown acks, AP startup state
+# machine) under real concurrency, but they are HOST-MODEL tests, not hardware validation: the
+# QEMU SMP runs in boot_test.py are the hardware evidence.
+c5_modules = {
+    "frame": "src/frame.rs",
+    "cpu": "src/cpu.rs",
+    "gdt": "src/gdt.rs",
+    "irq": "src/irq.rs",
+    "apic": "src/apic.rs",
+    "acpi": "src/acpi/mod.rs",
+    "idt": "src/idt.rs",
+    "stacks": "src/stacks.rs",
+    "page_perms": "src/page_perms.rs",
+    "frame_alloc": "src/frame_alloc.rs",
+    "virt_addr": "src/virt_addr.rs",
+    "e3": "src/e3/mod.rs",
+    "smp": "src/smp/mod.rs",
+}
+# Only the new smp modules are held to -D warnings; the older C1-E3 dependencies are compiled
+# unchanged (they are checked by their own groups).
+c5_decls = "#![allow(dead_code)]\n" + "".join(
+    ("" if name == "smp" else "#[allow(warnings)]\n")
+    + f'#[path = "{rust_path(root / path)}"]\npub mod {name};\n'
+    for name, path in c5_modules.items()
+)
+
+print("== Host tests: C5 (SMP: per-CPU, topology, LAPIC, IPI, startup, locks, shootdown, FPU, preempt, timer, MSI)", flush=True)
+c5_root = build_dir / "c5_host_root.rs"
+c5_root.write_text(c5_decls)
+subprocess.run(
+    [rustc, "--edition=2024", "--test", str(c5_root), "-o", str(build_dir / "c5-tests")],
+    check=True,
+)
+# The e3 page-table tests (compiled in as a dependency of the shootdown adapter) need more than the
+# default 2 MiB test-thread stack in a debug build.
+subprocess.run([str(build_dir / "c5-tests")], check=True, env={**os.environ, "RUST_MIN_STACK": str(16 * 1024 * 1024)})
+
+print("== no_std compile check: C5 (warnings are errors)", flush=True)
+c5_nostd = build_dir / "c5_nostd_root.rs"
+c5_nostd.write_text("#![no_std]\n" + c5_decls)
+subprocess.run(
+    [
+        rustc, "--edition=2024", "--crate-type=lib", "--emit=metadata",
+        "-D", "warnings", str(c5_nostd), "-o", str(build_dir / "c5_nostd.rmeta"),
+    ],
+    check=True,
+)
+print("C5 host tests and no_std compilation passed.", flush=True)

@@ -1,0 +1,26 @@
+EUK: x86-64 long mode
+EUK: bounded memory map parsed
+EUK: early allocator ready
+EUK: GDT/TSS/IDT loaded
+EUK TRAP #BP resumed rip=0000000000106ce0
+EUK: breakpoint returned
+EUK: SMP topology cpus=1 bsp_apic=0 mode=xapic dropped=0
+EUK: SMP tsc=2103179 kHz
+EUK: SMP lapic timer=62535 kHz (div16)
+EUK: SMP fpu mode=Fxsave area=512
+EUK: SMP online=1 of 1 (failed=0)
+EUK: SMP startup ok
+EUK: SMP ipi ok bsp->ap reschedule=0 ap->bsp online=0
+EUK: SMP call-function ok targets=0
+EUK: SMP timer cpu=0 ticks=25
+EUK: SMP timer ok cpus=1
+EUK: SMP lock ok total=20000 contended=0 tick-hook-hits=28
+EUK: SMP tlb shootdown ok targets=0 stale-before=0 remote-flushes=0 us=208
+EUK: SMP fpu isr-transparent ok (40 ticks with xmm0-7 live)
+EUK: SMP sched placement moved=0 loads=[2]
+EUK: SMP sched starting cpus=1 threads=2
+EUK: SMP sched worker 0 cpu=0 rounds=16 preempted=8
+EUK: SMP sched worker 1 cpu=0 rounds=16 preempted=8
+EUK: SMP sched cpu=0 switches=34 live=1
+EUK: SMP sched ok cpus=1 workers=2 preempted=16 remote-wakes=0 fpu-leaks=0 double-owner=0
+EUK BOOT_OK
