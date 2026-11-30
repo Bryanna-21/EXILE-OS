@@ -1,162 +1,507 @@
-//! Local APIC access contracts for xAPIC MMIO and x2APIC MSR modes.
+//! Local APIC operation for SMP: IPIs, EOI, mode handling (Mission C5).
+//! SPDX-License-Identifier: Apache-2.0
+//!
+//! Reuses the C3 `apic` module for MSR validation, mode selection and `LocalApic::init`; this
+//! module adds what SMP needs on top: the interrupt command register (ICR) and a stateless,
+//! per-CPU-safe access object usable from any CPU and from interrupt context.
+//!
+//! xAPIC: registers are MMIO at the APIC base, which lies above the 1 GiB bootstrap identity
+//! map. `entry.S` (built with EUK_SMP) maps exactly that 2 MiB region uncached (PCD|PWT) and
+//! exports its page-directory entry as `euk_lapic_pde`; [`window_mapped`] verifies that entry
+//! before any register is touched, so an unmapped or cacheable window is refused, not accessed.
+//! The ICR is two 32-bit writes (high = destination, then low = command).
+//!
+//! x2APIC: registers are MSRs (0x800 + offset/16); the ICR is a single 64-bit write to MSR 0x830
+//! with the 32-bit destination in the upper half, and there is no delivery-status bit.
+use super::SmpError;
+use crate::apic::{self, ApicError, Mode};
+#[cfg(all(target_arch = "x86_64", not(test)))]
+use crate::apic::Msr;
 
-pub const IA32_X2APIC_EOI: u32 = 0x80B;
-pub const IA32_X2APIC_ICR: u32 = 0x830;
-pub const APIC_REG_EOI: u32 = 0x0B0;
-pub const APIC_REG_SVR: u32 = 0x0F0;
-pub const APIC_REG_ICR_LOW: u32 = 0x300;
-pub const APIC_REG_ICR_HIGH: u32 = 0x310;
-pub const APIC_ICR_DELIVERY_PENDING: u32 = 1 << 12;
-pub const APIC_ICR_LEVEL_ASSERT: u32 = 1 << 14;
-pub const APIC_SVR_ENABLE: u32 = 1 << 8;
+pub const REG_ICR_LOW: u32 = 0x300;
+pub const REG_ICR_HIGH: u32 = 0x310;
+pub const REG_TIMER_INIT: u32 = 0x380;
+pub const REG_TIMER_CUR: u32 = 0x390;
+pub const REG_TIMER_DIV: u32 = 0x3E0;
+pub const X2APIC_ICR_MSR: u32 = 0x830;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ApicError {
-    InvalidVector,
-    DestinationOutOfRange,
-    DeliveryTimeout,
+pub const ICR_PENDING: u32 = 1 << 12;
+pub const ICR_LEVEL_ASSERT: u32 = 1 << 14;
+pub const ICR_DM_FIXED: u32 = 0;
+pub const ICR_DM_INIT: u32 = 5 << 8;
+pub const ICR_DM_STARTUP: u32 = 6 << 8;
+pub const ICR_SH_SELF: u32 = 1 << 18;
+pub const ICR_SH_ALL_EXCL_SELF: u32 = 3 << 18;
+
+/// Default architectural APIC base (what QEMU and almost all firmware use).
+pub const DEFAULT_APIC_BASE: u64 = 0xFEE0_0000;
+pub const XAPIC_WINDOW: usize = 0x1000;
+/// 2 MiB page-directory entry flags required for the mapping: present, writable, page size,
+/// write-through, cache-disable.
+const PDE_REQUIRED: u64 = 0x1 | 0x2 | 0x8 | 0x10 | 0x80;
+const ICR_SPIN_LIMIT: u32 = 2_000_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    /// A specific local APIC id.
+    Apic(u32),
+    SelfCpu,
+    AllExcludingSelf,
 }
 
-pub trait ApicMmio {
-    fn read32(&mut self, offset: u32) -> u32;
-    fn write32(&mut self, offset: u32, value: u32);
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Delivery {
+    Fixed(u8),
+    Init,
+    /// SIPI; the argument is the 4 KiB page number of the entry point (address >> 12).
+    Startup(u8),
 }
 
-pub trait ApicMsr {
-    fn read_msr(&mut self, msr: u32) -> u64;
-    fn write_msr(&mut self, msr: u32, value: u64);
+/// Register access in one APIC mode. Implemented by the hardware accessor and by test fakes.
+pub trait ApicAccess {
+    fn mode(&self) -> Mode;
+    fn read(&mut self, reg: u32) -> u32;
+    fn write(&mut self, reg: u32, value: u32);
+    /// Writes the full ICR (`dest` is meaningful unless a shorthand is in `low`).
+    fn write_icr(&mut self, dest: u32, low: u32);
+    /// xAPIC delivery-status bit; always false in x2APIC mode.
+    fn icr_pending(&mut self) -> bool;
 }
 
-pub trait LocalApicOps {
-    fn eoi(&mut self);
-    fn send_fixed_ipi(&mut self, destination_apic_id: u32, vector: u8) -> Result<(), ApicError>;
-}
-
-pub struct XApic<M> {
-    mmio: M,
-    poll_limit: usize,
-}
-impl<M: ApicMmio> XApic<M> {
-    pub const fn new(mmio: M, poll_limit: usize) -> Self {
-        Self { mmio, poll_limit }
-    }
-    pub fn into_inner(self) -> M {
-        self.mmio
-    }
-    pub fn enable(&mut self, spurious_vector: u8) -> Result<(), ApicError> {
-        if spurious_vector != crate::smp::ipi::APIC_SPURIOUS_VECTOR {
-            return Err(ApicError::InvalidVector);
-        }
-        self.mmio
-            .write32(APIC_REG_SVR, (spurious_vector as u32) | APIC_SVR_ENABLE);
-        Ok(())
-    }
-}
-impl<M: ApicMmio> LocalApicOps for XApic<M> {
-    fn eoi(&mut self) {
-        self.mmio.write32(APIC_REG_EOI, 0);
-    }
-    fn send_fixed_ipi(&mut self, destination_apic_id: u32, vector: u8) -> Result<(), ApicError> {
-        if vector < 32 {
-            return Err(ApicError::InvalidVector);
-        }
-        if destination_apic_id > u8::MAX as u32 {
-            return Err(ApicError::DestinationOutOfRange);
-        }
-        let mut pending = true;
-        for _ in 0..self.poll_limit {
-            if self.mmio.read32(APIC_REG_ICR_LOW) & APIC_ICR_DELIVERY_PENDING == 0 {
-                pending = false;
-                break;
+/// Encodes the low ICR word. Vectors below 0x10 are architecturally illegal for fixed delivery.
+pub fn encode_icr(delivery: Delivery, target: Target) -> Result<u32, SmpError> {
+    let mut low = match delivery {
+        Delivery::Fixed(v) => {
+            if v < 0x10 {
+                return Err(SmpError::Unsupported);
             }
-            core::hint::spin_loop();
+            ICR_DM_FIXED | ICR_LEVEL_ASSERT | v as u32
         }
-        if pending {
-            return Err(ApicError::DeliveryTimeout);
+        Delivery::Init => ICR_DM_INIT | ICR_LEVEL_ASSERT,
+        Delivery::Startup(page) => ICR_DM_STARTUP | ICR_LEVEL_ASSERT | page as u32,
+    };
+    match target {
+        Target::Apic(_) => {}
+        Target::SelfCpu | Target::AllExcludingSelf => {
+            // INIT/SIPI to "self" or a broadcast would reset or restart healthy CPUs.
+            if !matches!(delivery, Delivery::Fixed(_)) {
+                return Err(SmpError::Unsupported);
+            }
+            low |= if target == Target::SelfCpu { ICR_SH_SELF } else { ICR_SH_ALL_EXCL_SELF };
         }
-        self.mmio
-            .write32(APIC_REG_ICR_HIGH, destination_apic_id << 24);
-        self.mmio
-            .write32(APIC_REG_ICR_LOW, vector as u32 | APIC_ICR_LEVEL_ASSERT);
-        for _ in 0..self.poll_limit {
-            if self.mmio.read32(APIC_REG_ICR_LOW) & APIC_ICR_DELIVERY_PENDING == 0 {
+    }
+    Ok(low)
+}
+
+pub struct Lapic<A: ApicAccess> {
+    acc: A,
+}
+
+impl<A: ApicAccess> Lapic<A> {
+    pub fn new(acc: A) -> Self {
+        Self { acc }
+    }
+    pub fn mode(&self) -> Mode {
+        self.acc.mode()
+    }
+    #[cfg(test)]
+    pub(crate) fn acc_writes(&self) -> Vec<(u32, u32)>
+    where
+        A: AsRef<fake::FakeApic>,
+    {
+        self.acc.as_ref().reg_writes.clone()
+    }
+    pub fn read(&mut self, reg: u32) -> u32 {
+        self.acc.read(reg)
+    }
+    pub fn write(&mut self, reg: u32, v: u32) {
+        self.acc.write(reg, v)
+    }
+    pub fn id(&mut self) -> u32 {
+        let raw = self.acc.read(apic::REG_ID);
+        match self.acc.mode() {
+            Mode::XApic => raw >> 24,
+            Mode::X2Apic => raw,
+        }
+    }
+    /// Signals end of interrupt for the in-service vector.
+    pub fn eoi(&mut self) {
+        self.acc.write(apic::REG_EOI, 0);
+    }
+
+    fn wait_idle(&mut self) -> Result<(), SmpError> {
+        for _ in 0..ICR_SPIN_LIMIT {
+            if !self.acc.icr_pending() {
                 return Ok(());
             }
             core::hint::spin_loop();
         }
-        Err(ApicError::DeliveryTimeout)
+        Err(SmpError::Timeout)
+    }
+
+    /// Sends one IPI. Waits (bounded) for the ICR to be idle before and after the write.
+    pub fn send_ipi(&mut self, delivery: Delivery, target: Target) -> Result<(), SmpError> {
+        let low = encode_icr(delivery, target)?;
+        let dest = match target {
+            Target::Apic(id) => {
+                // 0xFF is the xAPIC broadcast id: never a unicast destination.
+                if self.acc.mode() == Mode::XApic && id > 0xFE {
+                    return Err(SmpError::BadCpu);
+                }
+                id
+            }
+            _ => 0,
+        };
+        self.wait_idle()?;
+        self.acc.write_icr(dest, low);
+        self.wait_idle()
     }
 }
 
-pub struct X2Apic<M> {
-    msr: M,
+// --- hardware accessor ------------------------------------------------------------------------
+
+/// Checks a 2 MiB page-directory entry maps `base` as uncached supervisor MMIO.
+pub fn pde_maps_apic(pde: u64, base: u64) -> bool {
+    pde & PDE_REQUIRED == PDE_REQUIRED
+        && pde & 0x4 == 0 // supervisor only
+        && (pde & 0x000F_FFFF_FFE0_0000) == (base & !0x1F_FFFF)
+        && base & 0xFFF == 0
 }
-impl<M: ApicMsr> X2Apic<M> {
-    pub const fn new(msr: M) -> Self {
-        Self { msr }
+
+#[cfg(target_arch = "x86_64")]
+unsafe extern "C" {
+    /// Page-directory entry that maps the APIC window (defined in entry.S under EUK_SMP).
+    static euk_lapic_pde: u64;
+}
+
+/// True if the APIC window at `base` is mapped uncached. Below 1 GiB the bootstrap identity map
+/// (cacheable 2 MiB pages) would be wrong for MMIO, so only the dedicated window is accepted.
+#[cfg(all(target_arch = "x86_64", not(test)))]
+pub fn window_mapped(base: u64) -> bool {
+    if base != DEFAULT_APIC_BASE {
+        return false;
     }
-    pub fn into_inner(self) -> M {
-        self.msr
+    // SAFETY: euk_lapic_pde is a static u64 in the kernel image.
+    let pde = unsafe { core::ptr::read_volatile(&raw const euk_lapic_pde) };
+    pde_maps_apic(pde, base)
+}
+#[cfg(any(test, not(target_arch = "x86_64")))]
+pub fn window_mapped(_base: u64) -> bool {
+    false
+}
+
+use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+static HW_MODE: AtomicU8 = AtomicU8::new(0);
+static HW_BASE: AtomicU64 = AtomicU64::new(0);
+
+/// Stateless accessor for the *calling CPU's* local APIC.
+pub struct HwAccess {
+    x2: bool,
+    base: usize,
+}
+
+impl HwAccess {
+    fn check(reg: u32) {
+        // A register outside the 4 KiB window is a kernel bug; refuse rather than touch memory.
+        assert!(reg < XAPIC_WINDOW as u32 && reg % 16 == 0, "APIC register out of window");
     }
 }
-impl<M: ApicMsr> LocalApicOps for X2Apic<M> {
-    fn eoi(&mut self) {
-        self.msr.write_msr(IA32_X2APIC_EOI, 0);
+
+#[cfg(all(target_arch = "x86_64", not(test)))]
+impl ApicAccess for HwAccess {
+    fn mode(&self) -> Mode {
+        if self.x2 { Mode::X2Apic } else { Mode::XApic }
     }
-    fn send_fixed_ipi(&mut self, destination_apic_id: u32, vector: u8) -> Result<(), ApicError> {
-        if vector < 32 {
-            return Err(ApicError::InvalidVector);
+    fn read(&mut self, reg: u32) -> u32 {
+        Self::check(reg);
+        if self.x2 {
+            // SAFETY: x2APIC mode is active on this CPU (hw() verified HW_MODE).
+            unsafe { apic::HwMsr::new() }.rdmsr(0x800 + (reg >> 4)) as u32
+        } else {
+            // SAFETY: window_mapped() validated the mapping before HW_MODE was published.
+            unsafe { core::ptr::read_volatile((self.base + reg as usize) as *const u32) }
         }
-        let value = ((destination_apic_id as u64) << 32) | vector as u64 | (1 << 14);
-        self.msr.write_msr(IA32_X2APIC_ICR, value);
-        Ok(())
+    }
+    fn write(&mut self, reg: u32, value: u32) {
+        Self::check(reg);
+        if self.x2 {
+            // SAFETY: as above.
+            unsafe { apic::HwMsr::new() }.wrmsr(0x800 + (reg >> 4), value as u64)
+        } else {
+            // SAFETY: as above.
+            unsafe { core::ptr::write_volatile((self.base + reg as usize) as *mut u32, value) }
+        }
+    }
+    fn write_icr(&mut self, dest: u32, low: u32) {
+        if self.x2 {
+            // SAFETY: as above.
+            unsafe { apic::HwMsr::new() }
+                .wrmsr(X2APIC_ICR_MSR, ((dest as u64) << 32) | low as u64);
+        } else {
+            self.write(REG_ICR_HIGH, dest << 24);
+            self.write(REG_ICR_LOW, low);
+        }
+    }
+    fn icr_pending(&mut self) -> bool {
+        !self.x2 && self.read(REG_ICR_LOW) & ICR_PENDING != 0
+    }
+}
+
+#[cfg(any(test, not(target_arch = "x86_64")))]
+impl ApicAccess for HwAccess {
+    fn mode(&self) -> Mode {
+        if self.x2 { Mode::X2Apic } else { Mode::XApic }
+    }
+    fn read(&mut self, _reg: u32) -> u32 {
+        unreachable!("no local APIC hardware in host builds")
+    }
+    fn write(&mut self, _reg: u32, _value: u32) {
+        unreachable!("no local APIC hardware in host builds")
+    }
+    fn write_icr(&mut self, _dest: u32, _low: u32) {
+        unreachable!("no local APIC hardware in host builds")
+    }
+    fn icr_pending(&mut self) -> bool {
+        unreachable!("no local APIC hardware in host builds")
+    }
+}
+
+/// Accessor for the calling CPU's APIC; fails until [`init_this_cpu`] ran on the BSP.
+pub fn hw() -> Result<Lapic<HwAccess>, SmpError> {
+    let base = HW_BASE.load(Ordering::Acquire);
+    match HW_MODE.load(Ordering::Acquire) {
+        1 => Ok(Lapic::new(HwAccess { x2: false, base: base as usize })),
+        2 => Ok(Lapic::new(HwAccess { x2: true, base: 0 })),
+        _ => Err(SmpError::InvalidState),
+    }
+}
+
+pub fn hw_mode() -> Option<Mode> {
+    match HW_MODE.load(Ordering::Acquire) {
+        1 => Some(Mode::XApic),
+        2 => Some(Mode::X2Apic),
+        _ => None,
+    }
+}
+
+fn map_err(e: ApicError) -> SmpError {
+    match e {
+        ApicError::NoApic | ApicError::X2apicUnsupported => SmpError::Unsupported,
+        _ => SmpError::Hardware,
+    }
+}
+
+/// Brings the calling CPU's local APIC up in `mode` (software-enable, all LVTs masked) and
+/// returns its APIC id. On the BSP this also publishes the mode/base for [`hw`]; APs must use
+/// the same mode.
+///
+/// # Safety
+/// Ring 0, interrupts disabled, IDT loaded (spurious vector gate present). For xAPIC the window
+/// must be mapped uncached (verified here); for x2APIC the CPU must advertise it (`select_mode`).
+#[cfg(all(target_arch = "x86_64", not(test)))]
+pub unsafe fn init_this_cpu(mode: Mode, base: u64, publish: bool) -> Result<u32, SmpError> {
+    use crate::apic::{LocalApic, VolatileMmio, X2ApicRegs, XApicRegs};
+    if let Some(m) = hw_mode() {
+        if !publish && m != mode {
+            return Err(SmpError::InvalidState);
+        }
+    }
+    // SAFETY: ring 0 by contract; IA32_APIC_BASE exists on any CPU with an APIC.
+    let mut msr = unsafe { apic::HwMsr::new() };
+    apic::configure_msr(&mut msr, mode, Some(base)).map_err(map_err)?;
+    match mode {
+        Mode::XApic => {
+            if !window_mapped(base) {
+                return Err(SmpError::Unsupported);
+            }
+            // SAFETY: the window is mapped uncached (checked), 8-byte aligned, per-CPU registers.
+            let mmio = unsafe { VolatileMmio::new(base as usize, XAPIC_WINDOW) };
+            LocalApic::new(XApicRegs(mmio)).init(crate::irq::SPURIOUS_VECTOR).map_err(map_err)?;
+        }
+        Mode::X2Apic => {
+            // SAFETY: as above.
+            let regs = X2ApicRegs(unsafe { apic::HwMsr::new() });
+            LocalApic::new(regs).init(crate::irq::SPURIOUS_VECTOR).map_err(map_err)?;
+        }
+    }
+    if publish {
+        HW_BASE.store(base, Ordering::Release);
+        HW_MODE.store(if mode == Mode::XApic { 1 } else { 2 }, Ordering::Release);
+    }
+    Ok(hw()?.id())
+}
+
+#[cfg(test)]
+pub(crate) mod fake {
+    use super::*;
+    /// Records every register write; mimics both modes' ICR behaviour.
+    pub struct FakeApic {
+        pub mode: Mode,
+        pub regs: std::collections::BTreeMap<u32, u32>,
+        pub icr_writes: Vec<(u32, u32)>,
+        pub reg_writes: Vec<(u32, u32)>,
+        pub pending_polls: u32,
+        pub stuck: bool,
+    }
+    impl FakeApic {
+        pub fn new(mode: Mode) -> Self {
+            Self { mode, regs: Default::default(), icr_writes: vec![], reg_writes: vec![], pending_polls: 0, stuck: false }
+        }
+    }
+    impl AsRef<FakeApic> for FakeApic {
+        fn as_ref(&self) -> &FakeApic {
+            self
+        }
+    }
+    impl ApicAccess for FakeApic {
+        fn mode(&self) -> Mode {
+            self.mode
+        }
+        fn read(&mut self, reg: u32) -> u32 {
+            *self.regs.get(&reg).unwrap_or(&0)
+        }
+        fn write(&mut self, reg: u32, v: u32) {
+            self.reg_writes.push((reg, v));
+            self.regs.insert(reg, v);
+        }
+        fn write_icr(&mut self, dest: u32, low: u32) {
+            self.icr_writes.push((dest, low));
+            // Simulate xAPIC split writes.
+            if self.mode == Mode::XApic {
+                self.regs.insert(REG_ICR_HIGH, dest << 24);
+            }
+        }
+        fn icr_pending(&mut self) -> bool {
+            if self.stuck {
+                return true;
+            }
+            if self.pending_polls > 0 {
+                self.pending_polls -= 1;
+                return true;
+            }
+            false
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::fake::FakeApic;
     use super::*;
-    struct Fake {
-        regs: [u32; 0x320 / 4],
-    }
-    impl Default for Fake {
-        fn default() -> Self {
-            Self {
-                regs: [0; 0x320 / 4],
-            }
-        }
-    }
-    impl ApicMmio for Fake {
-        fn read32(&mut self, offset: u32) -> u32 {
-            self.regs[(offset / 4) as usize]
-        }
-        fn write32(&mut self, offset: u32, value: u32) {
-            self.regs[(offset / 4) as usize] = value;
-        }
-    }
+
     #[test]
-    fn xapic_programs_spurious_vector_and_eoi() {
-        let mut apic = XApic::new(Fake::default(), 4);
-        apic.enable(0xFF).unwrap();
-        apic.eoi();
-        let fake = apic.into_inner();
-        assert_eq!(fake.regs[(APIC_REG_SVR / 4) as usize], 0x1FF);
-        assert_eq!(fake.regs[(APIC_REG_EOI / 4) as usize], 0);
-    }
-    #[test]
-    fn xapic_rejects_invalid_spurious_vectors() {
-        let mut apic = XApic::new(Fake::default(), 4);
-        assert_eq!(apic.enable(0xF0), Err(ApicError::InvalidVector));
-        assert_eq!(apic.enable(0xFE), Err(ApicError::InvalidVector));
-        assert_eq!(apic.enable(0x20), Err(ApicError::InvalidVector));
+    fn icr_encoding() {
+        assert_eq!(encode_icr(Delivery::Fixed(0xF0), Target::Apic(1)).unwrap(), 0x4000 | 0xF0);
+        assert_eq!(encode_icr(Delivery::Init, Target::Apic(1)).unwrap(), 0x4500);
+        assert_eq!(encode_icr(Delivery::Startup(0x08), Target::Apic(1)).unwrap(), 0x4608);
+        assert_eq!(
+            encode_icr(Delivery::Fixed(0xF3), Target::AllExcludingSelf).unwrap() & (3 << 18),
+            3 << 18
+        );
+        assert_eq!(encode_icr(Delivery::Fixed(0xF1), Target::SelfCpu).unwrap() & (3 << 18), 1 << 18);
     }
 
     #[test]
-    fn xapic_rejects_unrepresentable_destination() {
-        let mut apic = XApic::new(Fake::default(), 4);
-        assert_eq!(
-            apic.send_fixed_ipi(300, 0xF0),
-            Err(ApicError::DestinationOutOfRange)
-        );
+    fn illegal_icr_requests_are_refused() {
+        assert_eq!(encode_icr(Delivery::Fixed(0x0F), Target::Apic(0)), Err(SmpError::Unsupported));
+        assert_eq!(encode_icr(Delivery::Init, Target::AllExcludingSelf), Err(SmpError::Unsupported));
+        assert_eq!(encode_icr(Delivery::Startup(8), Target::SelfCpu), Err(SmpError::Unsupported));
+    }
+
+    #[test]
+    fn xapic_ipi_writes_high_then_low() {
+        let mut a = Lapic::new(FakeApic::new(Mode::XApic));
+        a.send_ipi(Delivery::Fixed(0xF0), Target::Apic(3)).unwrap();
+        let f = &a.acc;
+        assert_eq!(f.icr_writes, vec![(3, 0x40F0)]);
+        assert_eq!(f.regs[&REG_ICR_HIGH], 3 << 24);
+    }
+
+    #[test]
+    fn x2apic_ipi_is_one_write_with_full_destination() {
+        let mut a = Lapic::new(FakeApic::new(Mode::X2Apic));
+        a.send_ipi(Delivery::Fixed(0xF2), Target::Apic(0x1234)).unwrap();
+        assert_eq!(a.acc.icr_writes, vec![(0x1234, 0x40F2)]);
+    }
+
+    #[test]
+    fn xapic_rejects_broadcast_and_wide_ids() {
+        let mut a = Lapic::new(FakeApic::new(Mode::XApic));
+        assert_eq!(a.send_ipi(Delivery::Fixed(0xF0), Target::Apic(0xFF)), Err(SmpError::BadCpu));
+        assert_eq!(a.send_ipi(Delivery::Fixed(0xF0), Target::Apic(0x100)), Err(SmpError::BadCpu));
+        assert!(a.acc.icr_writes.is_empty(), "nothing reached the hardware");
+    }
+
+    #[test]
+    fn stuck_icr_times_out_without_writing() {
+        let mut f = FakeApic::new(Mode::XApic);
+        f.stuck = true;
+        let mut a = Lapic::new(f);
+        assert_eq!(a.send_ipi(Delivery::Fixed(0xF0), Target::Apic(1)), Err(SmpError::Timeout));
+        assert!(a.acc.icr_writes.is_empty());
+    }
+
+    #[test]
+    fn busy_then_idle_icr_succeeds() {
+        let mut f = FakeApic::new(Mode::XApic);
+        f.pending_polls = 5;
+        let mut a = Lapic::new(f);
+        a.send_ipi(Delivery::Fixed(0xF1), Target::Apic(1)).unwrap();
+        assert_eq!(a.acc.icr_writes.len(), 1);
+    }
+
+    #[test]
+    fn id_and_eoi_follow_mode() {
+        let mut x = FakeApic::new(Mode::XApic);
+        x.regs.insert(apic::REG_ID, 5 << 24);
+        let mut x = Lapic::new(x);
+        assert_eq!(x.id(), 5);
+        x.eoi();
+        assert_eq!(x.acc.reg_writes.last(), Some(&(apic::REG_EOI, 0)));
+        let mut y = FakeApic::new(Mode::X2Apic);
+        y.regs.insert(apic::REG_ID, 0x1_0005);
+        assert_eq!(Lapic::new(y).id(), 0x1_0005);
+    }
+
+    #[test]
+    fn mmio_window_mapping_check() {
+        let good = DEFAULT_APIC_BASE | PDE_REQUIRED;
+        assert!(pde_maps_apic(good, DEFAULT_APIC_BASE));
+        assert!(!pde_maps_apic(good & !0x10, DEFAULT_APIC_BASE), "cacheable");
+        assert!(!pde_maps_apic(good & !0x1, DEFAULT_APIC_BASE), "not present");
+        assert!(!pde_maps_apic(good | 0x4, DEFAULT_APIC_BASE), "user accessible");
+        assert!(!pde_maps_apic(good & !0x80, DEFAULT_APIC_BASE), "not a 2 MiB page");
+        assert!(!pde_maps_apic(0xFEC0_0000 | PDE_REQUIRED, DEFAULT_APIC_BASE), "wrong frame");
+        assert!(!window_mapped(DEFAULT_APIC_BASE), "host never has the window");
+    }
+
+    #[test]
+    #[should_panic(expected = "out of window")]
+    fn register_outside_window_is_refused() {
+        HwAccess::check(0x1000);
+    }
+}
+
+/// Interrupt controller view of the local APIC for the generic IRQ dispatcher (MSI / device
+/// vectors delivered straight to a CPU). Stateless: it acts on the calling CPU's APIC.
+pub struct LapicController;
+
+impl crate::irq::InterruptController for LapicController {
+    fn name(&self) -> &'static str {
+        "local APIC (SMP)"
+    }
+    fn is_spurious(&mut self, vector: u8) -> bool {
+        vector == crate::irq::SPURIOUS_VECTOR
+    }
+    fn eoi(&mut self, _vector: u8) {
+        if let Ok(mut a) = hw() {
+            a.eoi();
+        }
+    }
+    fn mask(&mut self, _vector: u8) -> Result<(), crate::irq::ControllerError> {
+        Err(crate::irq::ControllerError::Unsupported)
+    }
+    fn unmask(&mut self, _vector: u8) -> Result<(), crate::irq::ControllerError> {
+        Err(crate::irq::ControllerError::Unsupported)
     }
 }

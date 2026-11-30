@@ -82,3 +82,51 @@ for machine in ['pc','q35']:
         pos=found+len(line)
     assert 'EUK FAIL' not in result.stdout, result.stdout
     print(f'PASS d3_demo/{machine}: exit={result.returncode}; {len(D3_LINES)} ordered serial checkpoints',flush=True)
+
+# Mission C5: SMP boot path (build.py --smp). Real multiprocessor boot on QEMU TCG with 1, 2 and 4
+# vCPUs (pc) and 2 and 4 on q35. The serial log must show AP startup, IPIs, per-CPU timers, lock
+# contention, a cross-CPU TLB shootdown, FPU transparency and the multi-CPU scheduler test.
+# The default (non --smp) cases above are unchanged. x2APIC is requested separately: TCG has no
+# x2APIC, so the SMP image must REFUSE cleanly (exit 35, no hang) rather than run.
+case=base/'smp'; case.mkdir(exist_ok=True)
+subprocess.run(['python3',r/'scripts/build.py','--output',case,'--test-exit','--smp'],check=True)
+stage=case/'iso-root'; (stage/'boot/grub').mkdir(parents=True,exist_ok=True)
+shutil.copyfile(case/'euk.elf',stage/'boot/euk.elf')
+(stage/'boot/grub/grub.cfg').write_text('set timeout=0\nset default=0\nmenuentry "EUK SMP" {\n multiboot /boot/euk.elf\n boot\n}\n')
+subprocess.run([grub,'-o',case/'euk.iso',stage],check=True,stdout=subprocess.DEVNULL)
+def smp_run(machine,cpus,iso,tag,log_dir):
+    cmd=[qemu,'-machine',machine,'-accel','tcg','-cpu','qemu64','-smp',str(cpus),'-m','128M','-cdrom',str(iso),'-boot','d','-display','none','-serial','stdio','-monitor','none','-no-reboot','-device','isa-debug-exit,iobase=0xf4,iosize=0x04']
+    print('+',' '.join(cmd),flush=True)
+    result=subprocess.run(cmd,capture_output=True,text=True,timeout=120)
+    (log_dir/f'{tag}.log').write_text(result.stdout+result.stderr)
+    return result
+for machine,cpus in [('pc',1),('pc',2),('pc',4),('q35',2),('q35',4)]:
+    result=smp_run(machine,cpus,case/'euk.iso',f'{machine}-{cpus}cpu',case)
+    out=result.stdout
+    assert result.returncode==33, ('smp',machine,cpus,result.returncode,out,result.stderr)
+    assert 'EUK FAIL' not in out, out
+    aps=cpus-1
+    for ap in range(1,cpus):
+        assert f'EUK: SMP AP {ap} online apic={ap}' in out, (machine,cpus,ap,out)
+    wanted=[f'EUK: SMP topology cpus={cpus} ','EUK: SMP startup ok',f'EUK: SMP online={cpus} of {cpus} (failed=0)',
+            'EUK: SMP call-function ok',f'EUK: SMP timer ok cpus={cpus}','EUK: SMP lock ok total=',
+            'EUK: SMP fpu isr-transparent ok',f'EUK: SMP sched ok cpus={cpus} ','fpu-leaks=0 double-owner=0','EUK BOOT_OK']
+    if aps: wanted += ['EUK: SMP tlb shootdown ok',f'EUK: SMP ipi ok bsp->ap reschedule={aps}']
+    pos=0
+    pos=0
+    for line in wanted:
+        found=out.find(line,pos)
+        assert found>=0, ('smp missing or out of order',machine,cpus,line,out)
+        pos=found+len(line)
+    assert 'remote-wakes=1' in out or cpus==1, out
+    print(f'PASS smp/{machine}/{cpus}cpu: exit=33; AP startup, IPI, timers, locks, shootdown, FPU, scheduler',flush=True)
+# x2APIC request on hardware without it: clean refusal.
+case2=base/'smp_x2apic'; case2.mkdir(exist_ok=True)
+subprocess.run(['python3',r/'scripts/build.py','--output',case2,'--test-exit','--smp','--smp-x2apic'],check=True)
+stage=case2/'iso-root'; (stage/'boot/grub').mkdir(parents=True,exist_ok=True)
+shutil.copyfile(case2/'euk.elf',stage/'boot/euk.elf')
+(stage/'boot/grub/grub.cfg').write_text('set timeout=0\nset default=0\nmenuentry "EUK SMP x2apic" {\n multiboot /boot/euk.elf\n boot\n}\n')
+subprocess.run([grub,'-o',case2/'euk.iso',stage],check=True,stdout=subprocess.DEVNULL)
+result=smp_run('pc',2,case2/'euk.iso','x2apic-refusal',case2)
+assert result.returncode==35 and 'EUK FAIL: SMP requested APIC mode unsupported' in result.stdout and 'EUK BOOT_OK' not in result.stdout, (result.returncode,result.stdout)
+print('PASS smp/x2apic-unsupported: clean refusal, exit=35',flush=True)

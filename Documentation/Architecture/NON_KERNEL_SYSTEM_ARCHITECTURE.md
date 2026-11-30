@@ -12,7 +12,7 @@ Status: proposal for review, grounded in `Documentation/Project-Audits/NON_KERNE
 ## Layers
 
 ```
-Applications        XFiles  Bridgeline  SoundPlayer  Settings  ExileStore ...
+Applications        FileManager  Bridgeline  SoundPlayer  Settings  ExileStore ...
 Desktop             WindowServer  Taskbar  LaunchServer  NotificationServer
 System services     SystemServer(init)  ConfigServer  LoginServer  [log] [health] [time] [update]
 Trust               Store trust (packages)        Boot trust (kernel image)

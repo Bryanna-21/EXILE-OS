@@ -7,7 +7,7 @@
 //! | 0x00..=0x1F | Exception | CPU exceptions. Never registrable, never EOI'd. |
 //! | 0x20..=0x2F | Legacy    | 8259 PIC lines IRQ0..15 after remapping (`pic.rs`). |
 //! | 0x30..=0xEF | Dynamic   | Handed out by [`IrqTable::register_dynamic`] (APIC/IOAPIC, MSI later). |
-//! | 0xF0..=0xFE | Reserved  | Kept for IPIs and local-APIC sources; not registrable yet. |
+//! | 0xF0..=0xFE | Reserved  | IPIs (0xF0..=0xF7) and local-APIC sources (0xF8..=0xFE), owned by `smp`; not registrable through `register`, see [`ReservedTable`]. |
 //! | 0xFF        | Spurious  | Local-APIC spurious vector. No handler, no EOI. |
 //!
 //! Handler contract: a handler runs in interrupt context with interrupts disabled (the IDT uses
@@ -16,10 +16,13 @@
 //! interrupts; use [`IrqGuard`] around such critical sections, or use atomics). A handler is
 //! never re-entered on the same CPU.
 //!
-//! Concurrency: all table state is atomic, so dispatch is lock-free and allocation-free.
-//! `register`/`deregister` must be serialised by the caller (today: boot code, interrupts off).
-//! There is no SMP yet; once there is, a deregistered handler may still be finishing on another
-//! CPU, so callers must synchronise (e.g. mask the line and wait) before freeing its cookie.
+//! Concurrency (multi-CPU safe, Mission C5): all table state is atomic, so dispatch is lock-free
+//! and allocation-free. `register` is a compare-exchange claim, so concurrent registrations on
+//! different CPUs cannot both win a vector. Every dispatch increments a per-vector in-flight
+//! counter *before* it reads the handler, and `deregister` clears the handler and then waits
+//! (bounded) for that counter to drain, so once `deregister` returns no CPU is still running, or
+//! about to run, the old handler and its cookie may be freed. `deregister` must not be called
+//! from the handler it removes (it would wait for itself and return [`IrqError::Busy`]).
 //!
 //! Policy:
 //! * Spurious: the controller decides (`InterruptController::is_spurious`); the interrupt is
@@ -43,8 +46,38 @@ pub const DYNAMIC_FIRST: u8 = 0x30;
 pub const DYNAMIC_LAST: u8 = 0xEF;
 pub const RESERVED_FIRST: u8 = 0xF0;
 pub const SPURIOUS_VECTOR: u8 = 0xFF;
+
+// --- Reserved vectors (SMP, Mission C5). Policy: 0xF0..=0xF7 IPIs, 0xF8..=0xFE local APIC. ----
+/// Ask the target CPU to run its scheduler.
+pub const IPI_RESCHEDULE: u8 = 0xF0;
+/// Run a function on the target CPU (see `smp::ipi`).
+pub const IPI_CALL_FUNCTION: u8 = 0xF1;
+/// Invalidate TLB entries on the target CPU (see `smp::shootdown`).
+pub const IPI_TLB_SHOOTDOWN: u8 = 0xF2;
+/// Halt the target CPU (panic / shutdown).
+pub const IPI_STOP: u8 = 0xF3;
+/// A CPU announces that it is online.
+pub const IPI_CPU_ONLINE: u8 = 0xF4;
+/// Last vector of the IPI block.
+pub const IPI_LAST: u8 = 0xF7;
+/// Local APIC timer.
+pub const LAPIC_TIMER_VECTOR: u8 = 0xF8;
+/// Local APIC error.
+pub const LAPIC_ERROR_VECTOR: u8 = 0xFE;
+
+/// True for the IPI block 0xF0..=0xF7.
+pub const fn is_ipi_vector(vector: u8) -> bool {
+    matches!(vector, RESERVED_FIRST..=IPI_LAST)
+}
+
+/// True for any vector in the reserved block 0xF0..=0xFE.
+pub const fn is_reserved_vector(vector: u8) -> bool {
+    matches!(classify_vector(vector), VectorClass::Reserved)
+}
 /// Unhandled interrupts on one vector before the line is masked.
 pub const UNHANDLED_MASK_THRESHOLD: u64 = 16;
+/// Spins `deregister` waits for in-flight handlers on other CPUs.
+pub const DEREGISTER_SPIN_LIMIT: u32 = 50_000_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VectorClass {
@@ -124,6 +157,9 @@ pub enum IrqError {
     NotOwner,
     /// No free dynamic vector.
     Exhausted,
+    /// `deregister`: a handler was still running after the bounded wait (or the caller is the
+    /// handler itself). The vector is released but the cookie must not be freed yet.
+    Busy,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -170,6 +206,8 @@ pub struct IrqTable {
     unhandled: [AtomicU64; 256],
     /// Unhandled interrupts since registration; drives the storm mask.
     storm: [AtomicU64; 256],
+    /// Handlers currently executing (or about to), per vector. See the module docs.
+    active: [AtomicU32; 256],
     spurious: AtomicU64,
     bad_frames: AtomicU64,
 }
@@ -192,6 +230,7 @@ impl IrqTable {
             handled: [const { AtomicU64::new(0) }; 256],
             unhandled: [const { AtomicU64::new(0) }; 256],
             storm: [const { AtomicU64::new(0) }; 256],
+            active: [const { AtomicU32::new(0) }; 256],
             spurious: AtomicU64::new(0),
             bad_frames: AtomicU64::new(0),
         }
@@ -236,17 +275,34 @@ impl IrqTable {
         Err(IrqError::Exhausted)
     }
 
-    /// Releases a vector. Only its owner may. After this returns no *new* dispatch will call
-    /// the handler (see the SMP note in the module docs).
+    /// Releases a vector. Only its owner may. The handler is unpublished first; the call then
+    /// waits (bounded by [`DEREGISTER_SPIN_LIMIT`]) for handlers already running on other CPUs
+    /// to finish. On `Ok` the cookie may be freed. On `Err(Busy)` the vector *is* released (no new
+    /// dispatch will run the handler) but a handler is still executing.
     pub fn deregister(&self, vector: u8, owner: Owner) -> Result<(), IrqError> {
         let v = vector as usize;
         if self.owner[v].load(Ordering::Acquire) != owner.id() {
             return Err(IrqError::NotOwner);
         }
-        self.handler[v].store(0, Ordering::Release);
+        // SeqCst pairs with the SeqCst increment-then-load in `dispatch`: either the dispatcher
+        // sees the cleared handler, or this side sees its in-flight increment.
+        self.handler[v].store(0, Ordering::SeqCst);
+        let mut drained = false;
+        for _ in 0..DEREGISTER_SPIN_LIMIT {
+            if self.active[v].load(Ordering::SeqCst) == 0 {
+                drained = true;
+                break;
+            }
+            core::hint::spin_loop();
+        }
         self.cookie[v].store(0, Ordering::Relaxed);
         self.owner[v].store(0, Ordering::Release);
-        Ok(())
+        if drained { Ok(()) } else { Err(IrqError::Busy) }
+    }
+
+    /// Handlers currently executing on `vector` (diagnostics and tests).
+    pub fn in_flight(&self, vector: u8) -> u32 {
+        self.active[vector as usize].load(Ordering::SeqCst)
     }
 
     pub fn owner_of(&self, vector: u8) -> Option<Owner> {
@@ -271,7 +327,7 @@ impl IrqTable {
 
     fn lookup(&self, vector: u8) -> Option<(Handler, usize)> {
         let v = vector as usize;
-        let raw = self.handler[v].load(Ordering::Acquire);
+        let raw = self.handler[v].load(Ordering::SeqCst);
         if raw == 0 {
             return None;
         }
@@ -297,10 +353,13 @@ pub fn dispatch<C: InterruptController + ?Sized>(
         return Outcome::Spurious;
     }
     let v = vector as usize;
+    // Announce the dispatch *before* reading the handler (see `deregister`).
+    table.active[v].fetch_add(1, Ordering::SeqCst);
     let handled = match table.lookup(vector) {
         Some((handler, cookie)) => handler(vector, cookie) == HandlerResult::Handled,
         None => false,
     };
+    table.active[v].fetch_sub(1, Ordering::SeqCst);
     let outcome = if handled {
         table.handled[v].fetch_add(1, Ordering::Relaxed);
         Outcome::Handled

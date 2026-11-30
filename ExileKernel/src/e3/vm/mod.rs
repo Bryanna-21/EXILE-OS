@@ -1,6 +1,7 @@
 //! Bounded x86-64 four-level page-table management.
 pub mod audit;
 pub mod backend;
+pub mod direct_map;
 pub mod entry;
 pub mod fault;
 pub mod frame_source;

@@ -17,7 +17,7 @@ Note that many applications can be disabled at Exile OS build time if desired. T
 -   [About](help://man/1/Applications/About)
 -   [Analog Clock](help://man/1/Applications/AnalogClock)
 -   [Assistant](help://man/1/Applications/Assistant)
--   [Browser](help://man/1/Applications/Browser)
+-   [Bridgeline](help://man/1/Applications/Bridgeline)
 -   [Calculator](help://man/1/Applications/Calculator)
 -   [Calendar](help://man/1/Applications/Calendar)
 -   [CatDog](help://man/1/Applications/CatDog)

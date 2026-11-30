@@ -164,6 +164,7 @@ void BrowserSettingsWidget::set_color_scheme(StringView color_scheme)
 void BrowserSettingsWidget::set_search_engine_url(StringView url)
 {
     if (url.is_empty()) {
+        m_is_custom_search_engine = false;
         m_enable_search_engine_checkbox->set_checked(false, GUI::AllowCallback::No);
         m_search_engine_combobox_group->set_enabled(false);
         m_custom_search_engine_group->set_enabled(false);
@@ -189,6 +190,7 @@ void BrowserSettingsWidget::set_search_engine_url(StringView url)
             m_search_engine_combobox->set_selected_index(m_search_engine_combobox->model()->row_count() - 1, GUI::AllowCallback::No);
             m_custom_search_engine_group->set_enabled(true);
         } else {
+            m_is_custom_search_engine = false;
             m_custom_search_engine_group->set_enabled(false);
         }
     }

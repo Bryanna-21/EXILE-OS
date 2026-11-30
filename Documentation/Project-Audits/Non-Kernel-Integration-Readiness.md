@@ -3,7 +3,7 @@
 Date: 2026-11-09. Kernel untouched. Nothing committed or pushed.
 
 ## 1. Non-kernel subsystem inventory
-Exile-specific: Bridgeline, XFiles, ExileStore (Userland/Applications), Meta/Exile/IDENTITY.md,
+Exile-specific: Bridgeline, FileManager (integrated Trash), ExileStore (Userland/Applications), Meta/Exile/IDENTITY.md,
 Meta/CMake/exile_*.cmake, Meta/exile.sh, Tests/ExileStore, .github/workflows/exile-template.yml.
 Inherited Serenity: Taskbar, Settings (stock launcher grid), LaunchServer, accounts, networking,
 audio/display, installer/recovery tooling. Status per area was assessed by source reading only unless noted.
@@ -24,12 +24,12 @@ NOT RUN (blocked as above).
 3. 61 app sources not statically checkable (need generated LibWeb/LibGL/WindowServer/RequestServer headers),
    including Bridgeline.
 4. Meta/Experiments (LivingBattlefield) fails style lint; kernel-adjacent Python lint failures (left untouched).
-5. Owner decisions: keep Browser vs Bridgeline, XFiles vs FileManager.
+5. Product decisions: Bridgeline is the selected browser; FileManager absorbs XFiles and its Trash workflow.
 
 ## 5. Implemented fixes and verification
-- XFiles/TrashActions.cpp: compile error (deleted rvalue ByteString::view) fixed. Verified: host clang
+- FileManager/TrashActions.cpp: compile error (deleted rvalue ByteString::view) fixed. Verified: host clang
   syntax check failed before, passes after.
-- Taskbar QuickLaunchWidget: default entries pointed at nonexistent Browser.af; now Bridgeline.af / XFiles.af.
+- Taskbar QuickLaunchWidget: default entries pointed at nonexistent Browser.af; now Bridgeline.af / FileManager.af.
 - Meta/lint-app-launchers.py (+ --self-test, 4 mutations detected) wired into Meta/lint-ci.sh; rc=0 after fix, rc=1 before.
 - Base/res/apps/Bridgeline.af: executable bit removed (flagged by lint-executable-resources.sh).
 - Exile Store host build and tests ran and passed (host build only).
