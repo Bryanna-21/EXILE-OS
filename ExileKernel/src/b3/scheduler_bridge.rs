@@ -315,11 +315,11 @@ pub mod testkit {
         static LOG: Mutex<Vec<String>> = Mutex::new(Vec::new());
         pub static IDLE_ITERS: AtomicU64 = AtomicU64::new(0);
 
-        extern "C" fn first_run() {
+        extern "sysv64" fn first_run() {
             K.with(|k| k.complete_switch().expect("complete_switch"));
         }
 
-        extern "C" fn exit_hook(status: i32) -> ! {
+        extern "sysv64" fn exit_hook(status: i32) -> ! {
             // SAFETY: single-OS-thread cooperative scenario under HOST_SWITCH_LOCK; hooks
             // installed; K is a static.
             unsafe { dispatch::exit_current(&K, status) }
