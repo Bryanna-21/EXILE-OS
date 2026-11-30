@@ -1,6 +1,6 @@
 [App]
-Name=Browser Settings
+Name=Bridgeline Settings
 Executable=/bin/BrowserSettings
 Category=Settings
-Description=Configure Browser
+Description=Configure Bridgeline
 ExcludeFromSystemMenu=true
