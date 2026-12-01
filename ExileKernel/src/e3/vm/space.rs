@@ -30,6 +30,8 @@ pub enum VmError {
     MappingsRemain,
     FramesRemain,
     UnsupportedFeature,
+    /// A failed transaction left cleanup owed; call `recover` (or `teardown`).
+    CleanupPending,
 }
 /// CPU paging capabilities supplied by the boot-time feature detector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,6 +79,44 @@ pub struct UnmappedPage {
     pub permissions: Perms,
     pub ownership: MapOwnership,
 }
+/// One unit of cleanup a failed transaction still owes. Obligations are recorded
+/// *before* the transaction gives up, and are removed only after the step they
+/// describe has been performed and verified.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Obligation {
+    /// Entry `index` of `table` must end up as `to`; it may currently hold `from`.
+    Write {
+        table: u64,
+        index: usize,
+        from: u64,
+        to: u64,
+        /// True when the write changes what the hardware may reach (an unlink, or a
+        /// restored parent link): a local full flush must follow before reclaiming.
+        flush: bool,
+    },
+    /// A local full TLB flush must complete after the writes and before any
+    /// detached frame is reclaimed. (Local CPU only; not an SMP shootdown.)
+    Flush,
+    /// A detached table whose frame must still be returned.
+    Release(TableToken),
+}
+/// Maximum obligations one transaction can create is 8 (map_4k: 1 leaf unlink +
+/// 3 parent unlinks + flush + 3 releases); a transaction only starts on a healthy VM.
+pub(super) const RECOVERY_CAP: usize = 16;
+/// Observable health of the VM. `Poisoned` means page-table reachability may be
+/// uncertain; `CleanupPending` means reachability is known but frames are still owed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VmHealth {
+    Healthy,
+    CleanupPending,
+    Poisoned,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RecoveryReport {
+    pub writes: usize,
+    pub flushes: usize,
+    pub releases: usize,
+}
 /// Owns one non-shared four-level root. The backend controls how physical table memory is accessed.
 pub struct PageTableVm<
     F: FrameSource,
@@ -97,6 +137,8 @@ pub struct PageTableVm<
     pub(super) guards: GuardSet<MAPS>,
     pub(super) active: bool,
     pub(super) poisoned: bool,
+    pub(super) recovery: [Option<Obligation>; RECOVERY_CAP],
+    pub(super) recovery_overflow: bool,
 }
 
 /// Owns all resources supplied to a failed address-space construction.
@@ -170,13 +212,8 @@ impl<F: FrameSource, B: PageTableMemory, T, const TABLES: usize> VmCreateError<F
     }
 }
 
-impl<
-        F: FrameSource,
-        B: PageTableMemory,
-        T: TlbInvalidator,
-        const TABLES: usize,
-        const MAPS: usize,
-    > PageTableVm<F, B, T, TABLES, MAPS>
+impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize, const MAPS: usize>
+    PageTableVm<F, B, T, TABLES, MAPS>
 {
     pub fn new(
         frames: F,
@@ -237,22 +274,168 @@ impl<
             guards: GuardSet::new(),
             active: true,
             poisoned: false,
+            recovery: [None; RECOVERY_CAP],
+            recovery_overflow: false,
         })
     }
     pub(super) fn ensure_active(&self) -> Result<(), VmError> {
         if self.poisoned {
             return Err(VmError::Poisoned);
         }
+        if self.outstanding_obligations() != 0 {
+            return Err(VmError::CleanupPending);
+        }
         if !self.active {
             return Err(VmError::Inactive);
         }
         Ok(())
     }
+    pub fn health(&self) -> VmHealth {
+        if self.poisoned {
+            VmHealth::Poisoned
+        } else if self.outstanding_obligations() != 0 {
+            VmHealth::CleanupPending
+        } else {
+            VmHealth::Healthy
+        }
+    }
+    /// Cleanup still owed: ledger obligations plus leases the store failed to return.
+    pub fn outstanding_obligations(&self) -> usize {
+        self.recovery.iter().flatten().count() + self.store.pending_count()
+    }
+    /// Obligations owed by a failed page-table transaction (excludes store leases).
+    pub fn ledger_len(&self) -> usize {
+        self.recovery.iter().flatten().count()
+    }
+    /// Ends a successful transaction: its write-ahead obligations are discharged.
+    pub(super) fn commit_transaction(&mut self) {
+        self.recovery = [None; RECOVERY_CAP];
+        self.poisoned = false;
+    }
+    /// Records an obligation. Writes poison the VM (reachability uncertain) until
+    /// they are verified, and always imply a flush.
+    pub(super) fn owe(&mut self, o: Obligation) {
+        if let Obligation::Write { flush, .. } = o {
+            self.poisoned = true;
+            if flush
+                && !self
+                    .recovery
+                    .iter()
+                    .flatten()
+                    .any(|x| *x == Obligation::Flush)
+            {
+                self.owe(Obligation::Flush);
+            }
+        }
+        if o == Obligation::Flush {
+            self.poisoned = true;
+        }
+        match self.recovery.iter().position(Option::is_none) {
+            Some(i) => self.recovery[i] = Some(o),
+            None => {
+                // Unreachable by construction (see RECOVERY_CAP). If it ever happened,
+                // refuse all further recovery rather than lose an obligation.
+                self.poisoned = true;
+                self.recovery_overflow = true;
+            }
+        }
+    }
+    /// Verified single-entry settle: reads, writes if needed, and reads back.
+    fn settle_write(
+        &mut self,
+        table: u64,
+        index: usize,
+        from: u64,
+        to: u64,
+    ) -> Result<(), VmError> {
+        let cur = self
+            .backend
+            .read_entry(table, index)
+            .map_err(|_| VmError::Backend)?;
+        if cur == to {
+            return Ok(());
+        }
+        if cur != from {
+            return Err(VmError::Malformed);
+        }
+        self.backend
+            .write_entry(table, index, to)
+            .map_err(|_| VmError::Backend)?;
+        match self.backend.read_entry(table, index) {
+            Ok(x) if x == to => Ok(()),
+            _ => Err(VmError::Backend),
+        }
+    }
+    /// Completes every outstanding obligation: verified writes, then a local flush,
+    /// then releases. Idempotent and safe to retry: finished steps are removed, a
+    /// release the store reports as already done (stale token) is not repeated, and
+    /// a healthy VM returns an empty report.
+    pub fn recover(&mut self) -> Result<RecoveryReport, VmError> {
+        if self.recovery_overflow {
+            return Err(VmError::Poisoned);
+        }
+        let mut report = RecoveryReport::default();
+        let mut result = Ok(());
+        for i in 0..RECOVERY_CAP {
+            if let Some(Obligation::Write {
+                table,
+                index,
+                from,
+                to,
+                ..
+            }) = self.recovery[i]
+            {
+                match self.settle_write(table, index, from, to) {
+                    Ok(()) => {
+                        self.recovery[i] = None;
+                        report.writes += 1;
+                    }
+                    Err(e) => result = result.and(Err(e)),
+                }
+            }
+        }
+        result?;
+        for i in 0..RECOVERY_CAP {
+            if self.recovery[i] == Some(Obligation::Flush) {
+                self.tlb
+                    .invalidate_all()
+                    .map_err(|_| VmError::TlbUncertain)?;
+                self.recovery[i] = None;
+                report.flushes += 1;
+            }
+        }
+        // Every write is verified and flushed: reachability is certain again.
+        self.poisoned = false;
+        for i in 0..RECOVERY_CAP {
+            if let Some(Obligation::Release(token)) = self.recovery[i] {
+                match self.store.release(&mut self.backend, token) {
+                    Ok(true) | Err(StoreError::Stale) => {
+                        self.recovery[i] = None;
+                        report.releases += 1;
+                    }
+                    Ok(false) | Err(_) => result = Err(VmError::Table),
+                }
+            }
+        }
+        if self.store.retry_pending(&mut self.backend).is_err() {
+            result = result.and(Err(VmError::Frame));
+        }
+        result.map(|()| report)
+    }
+    /// Gives up a failed transaction. Obligations must already be recorded; this
+    /// attempts them once and reports the original error only if the result was
+    /// verified. Otherwise the VM stays poisoned (`TlbUncertain`) or cleanup-pending
+    /// (`Table`), with everything needed to finish retained.
+    pub(super) fn abort_transaction<R>(&mut self, error: VmError) -> Result<R, VmError> {
+        match self.recover() {
+            Ok(_) => Err(error),
+            Err(_) if self.poisoned => Err(VmError::TlbUncertain),
+            Err(e) => Err(e),
+        }
+    }
 
     pub fn retry_pending_cleanup(&mut self) -> Result<(), VmError> {
-        self.store
-            .retry_pending(&mut self.backend)
-            .map_err(|_| VmError::Frame)
+        self.recover().map(|_| ())
     }
     pub fn pending_cleanup_count(&self) -> usize {
         self.store.pending_count()
@@ -288,8 +471,11 @@ impl<
             .checked_add(super::geometry::PAGE_SIZE)
             .is_none_or(|end| end > self.config.physical_limit())
         {
-            let _ = self.store.discard_data_frame(lease);
-            return Err(VmError::PhysicalAddress);
+            return Err(match self.store.discard_data_frame(lease) {
+                Ok(()) => VmError::PhysicalAddress,
+                // The lease stays recorded as a pending obligation in the store.
+                Err(_) => VmError::Frame,
+            });
         }
         self.data_frames[slot] = Some(lease);
         self.data_frame_len += 1;
@@ -341,6 +527,17 @@ impl<
         self.mappings.iter().filter_map(Option::as_ref)
     }
     pub fn teardown(&mut self) -> Result<(), VmError> {
+        if self.outstanding_obligations() != 0 || self.recovery_overflow {
+            // Finish (and verify) owed cleanup first. A poisoned VM that cannot be
+            // recovered is never torn down.
+            if self.recover().is_err() {
+                return Err(if self.poisoned {
+                    VmError::Poisoned
+                } else {
+                    VmError::Table
+                });
+            }
+        }
         if self.poisoned {
             return Err(VmError::Poisoned);
         }
@@ -469,11 +666,18 @@ mod tests {
         assert_eq!(vm.unmap_4k(0x4000), Err(VmError::Table));
         assert_eq!(vm.mapping_count(), 0);
 
-        // Root plus three detached intermediate tables remain owned.
-        assert_eq!(vm.store.live(), 4);
+        // Cleanup attempts every detached table; only the one whose release failed is
+        // still owed. It is recorded in the ledger and the VM says so explicitly.
+        assert_eq!(vm.store.live(), 2);
+        assert_eq!(vm.health(), VmHealth::CleanupPending);
+        assert_eq!(vm.ledger_len(), 1);
         assert_eq!(vm.audit(), Err(VmError::Malformed));
+        assert_eq!(
+            vm.map_4k(0x8000, 0x9000, rw(), MapOwnership::Borrowed),
+            Err(VmError::CleanupPending)
+        );
 
-        // Teardown retries reclamation of every retained table.
+        // Teardown completes the owed cleanup first; a second one is rejected.
         vm.teardown().unwrap();
         assert_eq!(vm.store.live(), 0);
         assert_eq!(vm.teardown(), Err(VmError::AlreadyTornDown));
@@ -800,9 +1004,10 @@ mod tests {
             execute: true,
             user: true,
         };
-        assert!(vm
-            .map_4k(0x4000, 0x9000, executable, MapOwnership::Borrowed)
-            .is_ok());
+        assert!(
+            vm.map_4k(0x4000, 0x9000, executable, MapOwnership::Borrowed)
+                .is_ok()
+        );
     }
     #[test]
     fn invalid_address_and_duplicate_mapping_are_rejected() {

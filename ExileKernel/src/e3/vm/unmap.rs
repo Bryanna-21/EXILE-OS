@@ -4,18 +4,10 @@ use super::{
     entry::Entry,
     frame_source::FrameSource,
     geometry::{self, PageMode},
-    space::{PageTableVm, UnmappedPage, VmError},
+    space::{Obligation, PageTableVm, UnmappedPage, VmError},
     table_store::TableToken,
     tlb::TlbInvalidator,
 };
-
-#[derive(Clone, Copy)]
-struct Pruned {
-    parent: u64,
-    index: usize,
-    old: u64,
-    token: TableToken,
-}
 
 impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, const M: usize>
     PageTableVm<F, B, T, N, M>
@@ -64,15 +56,21 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
         self.backend
             .write_entry(tables[3], ix.pt, 0)
             .map_err(|_| VmError::Backend)?;
-
+        // Write-ahead: until commit, the leaf and every pruned link are owed back. The
+        // restored values equal what the TLB may still cache, so a leaf restore needs no
+        // flush; restored parent links get a conservative flush (as before).
+        self.owe(Obligation::Write {
+            table: tables[3],
+            index: ix.pt,
+            from: 0,
+            to: leaf,
+            flush: false,
+        });
         if self.tlb.invalidate_page(v).is_err() {
-            if self.backend.write_entry(tables[3], ix.pt, leaf).is_err() {
-                self.poisoned = true;
-            }
-            return Err(VmError::TlbUncertain);
+            return self.abort_transaction(VmError::TlbUncertain);
         }
 
-        let mut pruned: [Option<Pruned>; 3] = [None; 3];
+        let mut pruned: [Option<TableToken>; 3] = [None; 3];
         let mut count = 0usize;
 
         for depth in (1..=3).rev() {
@@ -86,18 +84,8 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
                         empty = false;
                         break;
                     }
-                    Ok(_) => {
-                        if !self.recover_unmap(&pruned, count, tables[3], ix.pt, leaf) {
-                            return Err(VmError::TlbUncertain);
-                        }
-                        return Err(VmError::Malformed);
-                    }
-                    Err(_) => {
-                        if !self.recover_unmap(&pruned, count, tables[3], ix.pt, leaf) {
-                            return Err(VmError::TlbUncertain);
-                        }
-                        return Err(VmError::Backend);
-                    }
+                    Ok(_) => return self.abort_transaction(VmError::Malformed),
+                    Err(_) => return self.abort_transaction(VmError::Backend),
                 }
             }
 
@@ -110,56 +98,41 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
 
             let old = match self.backend.read_entry(parent, index) {
                 Ok(x) => x,
-                Err(_) => {
-                    if !self.recover_unmap(&pruned, count, tables[3], ix.pt, leaf) {
-                        return Err(VmError::TlbUncertain);
-                    }
-                    return Err(VmError::Backend);
-                }
+                Err(_) => return self.abort_transaction(VmError::Backend),
             };
-
             let token = match self.store.token_for_physical(child) {
                 Some(x) => x,
-                None => {
-                    if !self.recover_unmap(&pruned, count, tables[3], ix.pt, leaf) {
-                        return Err(VmError::TlbUncertain);
-                    }
-                    return Err(VmError::Malformed);
-                }
+                None => return self.abort_transaction(VmError::Malformed),
             };
-
             if self.backend.write_entry(parent, index, 0).is_err() {
-                if !self.recover_unmap(&pruned, count, tables[3], ix.pt, leaf) {
-                    return Err(VmError::TlbUncertain);
-                }
-                return Err(VmError::Backend);
+                return self.abort_transaction(VmError::Backend);
             }
-
-            pruned[count] = Some(Pruned {
-                parent,
+            self.owe(Obligation::Write {
+                table: parent,
                 index,
-                old,
-                token,
+                from: 0,
+                to: old,
+                flush: true,
             });
+            pruned[count] = Some(token);
             count += 1;
         }
 
         if count > 0 && self.tlb.invalidate_all().is_err() {
-            if !self.recover_unmap(&pruned, count, tables[3], ix.pt, leaf) {
-                return Err(VmError::TlbUncertain);
-            }
-            return Err(VmError::TlbUncertain);
+            return self.abort_transaction(VmError::TlbUncertain);
         }
 
-        // The hardware mapping is now detached and translations invalidated.
-        // Commit the ledger before reclaiming detached page-table frames.
+        // Commit point: the mapping is detached and translations are invalidated. The
+        // restore obligations are discharged; the detached tables are now owed to the
+        // frame source. If any release fails the VM reports `Table` and keeps every
+        // unreleased table in the ledger (health() == CleanupPending) for `recover`.
+        self.commit_transaction();
         let _ = self.forget(slot);
-
-        for item in pruned[..count].iter().flatten() {
-            match self.store.release(&mut self.backend, item.token) {
-                Ok(true) => {}
-                Ok(false) | Err(_) => return Err(VmError::Table),
-            }
+        for token in pruned[..count].iter().flatten() {
+            self.owe(Obligation::Release(*token));
+        }
+        if self.recover().is_err() {
+            return Err(VmError::Table);
         }
 
         Ok(UnmappedPage {
@@ -168,45 +141,5 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
             permissions: rec.permissions,
             ownership: rec.ownership,
         })
-    }
-
-    fn recover_unmap(
-        &mut self,
-        pruned: &[Option<Pruned>; 3],
-        count: usize,
-        leaf_table: u64,
-        leaf_index: usize,
-        leaf_raw: u64,
-    ) -> bool {
-        let mut restored = true;
-
-        // Restore parent links from the highest level downward.
-        for item in pruned[..count].iter().rev().flatten() {
-            if self
-                .backend
-                .write_entry(item.parent, item.index, item.old)
-                .is_err()
-            {
-                restored = false;
-            }
-        }
-
-        if self
-            .backend
-            .write_entry(leaf_table, leaf_index, leaf_raw)
-            .is_err()
-        {
-            restored = false;
-        }
-
-        // A full local flush is required because parent links may have changed.
-        if self.tlb.invalidate_all().is_err() {
-            restored = false;
-        }
-
-        if !restored {
-            self.poisoned = true;
-        }
-        restored
     }
 }

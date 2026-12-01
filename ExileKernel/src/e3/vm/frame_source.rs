@@ -105,6 +105,31 @@ impl<const R: usize, const A: usize, const N: usize> FrameSource
         Ok(())
     }
 }
+/// Deterministic fault injection: skip `skip` calls, then fail the next `count`.
+#[cfg(test)]
+#[derive(Clone, Copy, Default)]
+pub struct Inject {
+    skip: usize,
+    count: usize,
+}
+#[cfg(test)]
+impl Inject {
+    pub const fn after(skip: usize, count: usize) -> Self {
+        Self { skip, count }
+    }
+    /// True if this call must fail.
+    pub fn fire(&mut self) -> bool {
+        if self.count == 0 {
+            false
+        } else if self.skip > 0 {
+            self.skip -= 1;
+            false
+        } else {
+            self.count -= 1;
+            true
+        }
+    }
+}
 #[cfg(test)]
 pub struct MockFrames<const N: usize> {
     used: [bool; N],
@@ -112,6 +137,8 @@ pub struct MockFrames<const N: usize> {
     retired: [bool; N],
     base: u64,
     fail_releases: usize,
+    fail_allocs: Inject,
+    reject_validations: core::cell::Cell<Inject>,
 }
 #[cfg(test)]
 impl<const N: usize> MockFrames<N> {
@@ -122,7 +149,21 @@ impl<const N: usize> MockFrames<N> {
             retired: [false; N],
             base,
             fail_releases: 0,
+            fail_allocs: Inject::after(0, 0),
+            reject_validations: core::cell::Cell::new(Inject::after(0, 0)),
         }
+    }
+    /// Skip `skip` allocations, then fail the next `count` with `Exhausted`.
+    pub fn fail_allocations(&mut self, skip: usize, count: usize) {
+        self.fail_allocs = Inject::after(skip, count);
+    }
+    /// Skip `skip` `validate` calls, then make the next `count` report an invalid
+    /// lease without changing the underlying allocation.
+    pub fn reject_validations(&self, skip: usize, count: usize) {
+        self.reject_validations.set(Inject::after(skip, count));
+    }
+    pub fn is_allocated(&self, physical: u64) -> bool {
+        (0..N).any(|i| self.used[i] && self.base + i as u64 * 4096 == physical)
     }
     pub fn fail_next_releases(&mut self, count: usize) {
         self.fail_releases = count;
@@ -134,6 +175,9 @@ impl<const N: usize> MockFrames<N> {
 #[cfg(test)]
 impl<const N: usize> FrameSource for MockFrames<N> {
     fn allocate(&mut self) -> Result<FrameLease, FrameSourceError> {
+        if self.fail_allocs.fire() {
+            return Err(FrameSourceError::Exhausted);
+        }
         let i = self
             .used
             .iter()
@@ -155,6 +199,12 @@ impl<const N: usize> FrameSource for MockFrames<N> {
         })
     }
     fn validate(&self, l: FrameLease) -> bool {
+        let mut inject = self.reject_validations.get();
+        let reject = inject.fire();
+        self.reject_validations.set(inject);
+        if reject {
+            return false;
+        }
         let i = l.slot as usize;
         i < N
             && self.used[i]

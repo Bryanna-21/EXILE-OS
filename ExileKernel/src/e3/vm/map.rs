@@ -3,19 +3,12 @@ use super::{
     backend::PageTableMemory,
     entry::Entry,
     frame_source::FrameSource,
-    geometry::{self, PageMode, PAGE_SIZE},
+    geometry::{self, PAGE_SIZE, PageMode},
     layout::{self, AddressClass},
-    space::{MapOwnership, MappingRecord, PageTableVm, VmError},
-    table_store::TableToken,
+    space::{MapOwnership, MappingRecord, Obligation, PageTableVm, VmError},
     tlb::TlbInvalidator,
 };
 use crate::page_perms::Perms;
-#[derive(Clone, Copy)]
-struct Created {
-    parent: u64,
-    index: usize,
-    token: TableToken,
-}
 impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, const M: usize>
     PageTableVm<F, B, T, N, M>
 {
@@ -72,96 +65,99 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
         let ix = geometry::indices(PageMode::FourLevel, v).map_err(|_| VmError::NonCanonical)?;
         let indices = [ix.pml4, ix.pdpt, ix.pd];
         let mut table = self.root.physical();
-        let mut created: [Option<Created>; 3] = [None; 3];
-        let mut n = 0usize;
+        // Write-ahead ledger: every table is recorded as owed (`Release`) the moment it
+        // is allocated, and every link/leaf is recorded as owed (`Write` back to 0) the
+        // moment it is written. Any failure runs `abort_transaction`, which verifies the
+        // unlink, flushes, and only then releases. Success commits (clears) the ledger.
         for depth in 0..3 {
             let raw = match self.backend.read_entry(table, indices[depth]) {
                 Ok(x) => x,
-                Err(_) => return self.fail_after_rollback(&created, n, VmError::Backend),
+                Err(_) => return self.abort_transaction(VmError::Backend),
             };
             if raw & 1 != 0 {
                 let e = match Entry::parse(raw, 4 - depth as u8) {
                     Ok(x) => x,
-                    Err(_) => return self.fail_after_rollback(&created, n, VmError::Malformed),
+                    Err(_) => return self.abort_transaction(VmError::Malformed),
                 };
                 if e.huge_at_level(4 - depth as u8) {
-                    return self.fail_after_rollback(&created, n, VmError::Overlap);
+                    return self.abort_transaction(VmError::Overlap);
                 }
                 if (perms.user && !e.user())
                     || (perms.write && !e.writable())
                     || (perms.execute && !e.executable())
                 {
-                    return self.fail_after_rollback(&created, n, VmError::Permission);
+                    return self.abort_transaction(VmError::Permission);
                 }
                 table = match e.physical() {
                     Ok(x) => x,
-                    Err(_) => return self.fail_after_rollback(&created, n, VmError::Malformed),
+                    Err(_) => return self.abort_transaction(VmError::Malformed),
                 };
-                if !self.store.contains(table) {
-                    return self.fail_after_rollback(&created, n, VmError::Malformed);
+                if self.store.level_for_physical(table) != Some(3 - depth as u8) {
+                    return self.abort_transaction(VmError::Malformed);
                 }
             } else {
                 if raw != 0 {
-                    return self.fail_after_rollback(&created, n, VmError::Malformed);
+                    return self.abort_transaction(VmError::Malformed);
                 }
                 let token = match self.store.allocate(&mut self.backend, 3 - depth as u8) {
                     Ok(t) => t,
-                    Err(_) => return self.fail_after_rollback(&created, n, VmError::Capacity),
+                    Err(_) => return self.abort_transaction(VmError::Capacity),
                 };
+                self.owe(Obligation::Release(token));
                 if !self.table_frame_valid(token) {
-                    let _ = self.store.release(&mut self.backend, token);
-                    return self.fail_after_rollback(&created, n, VmError::PhysicalAddress);
-                };
+                    return self.abort_transaction(VmError::PhysicalAddress);
+                }
                 let entry = match Entry::table(token.physical(), perms.user) {
                     Ok(e) => e.raw(),
-                    Err(_) => {
-                        let _ = self.store.release(&mut self.backend, token);
-                        return self.fail_after_rollback(&created, n, VmError::PhysicalAddress);
-                    }
+                    Err(_) => return self.abort_transaction(VmError::PhysicalAddress),
                 };
                 if self
                     .backend
                     .write_entry(table, indices[depth], entry)
                     .is_err()
                 {
-                    let _ = self.store.release(&mut self.backend, token);
-                    return self.fail_after_rollback(&created, n, VmError::Backend);
+                    return self.abort_transaction(VmError::Backend);
                 }
-                created[n] = Some(Created {
-                    parent: table,
+                self.owe(Obligation::Write {
+                    table,
                     index: indices[depth],
-                    token,
+                    from: entry,
+                    to: 0,
+                    flush: true,
                 });
-                n += 1;
                 table = token.physical();
             }
         }
         let leaf = match Entry::leaf(p, perms, self.config.nx_supported) {
             Ok(e) => e.raw(),
-            Err(_) => return self.fail_after_rollback(&created, n, VmError::Permission),
+            Err(_) => return self.abort_transaction(VmError::Permission),
         };
         let old = match self.backend.read_entry(table, ix.pt) {
             Ok(x) => x,
-            Err(_) => return self.fail_after_rollback(&created, n, VmError::Backend),
+            Err(_) => return self.abort_transaction(VmError::Backend),
         };
         if old & 1 != 0 {
-            return self.fail_after_rollback(&created, n, VmError::Overlap);
+            return self.abort_transaction(VmError::Overlap);
         }
         if old != 0 {
-            return self.fail_after_rollback(&created, n, VmError::Malformed);
+            return self.abort_transaction(VmError::Malformed);
         }
         if self.backend.write_entry(table, ix.pt, leaf).is_err() {
-            return self.fail_after_rollback(&created, n, VmError::Backend);
+            return self.abort_transaction(VmError::Backend);
         }
+        self.owe(Obligation::Write {
+            table,
+            index: ix.pt,
+            from: leaf,
+            to: 0,
+            flush: true,
+        });
         if self.tlb.invalidate_page(v).is_err() {
-            if self.backend.write_entry(table, ix.pt, 0).is_err()
-                || self.tlb.invalidate_page(v).is_err()
-            {
-                self.poisoned = true;
-                return Err(VmError::TlbUncertain);
-            }
-            return self.fail_after_rollback(&created, n, VmError::TlbUncertain);
+            // The leaf is written but its invalidation is unconfirmed: the abort path
+            // clears it, verifies the clear, and flushes before releasing anything.
+            return self.abort_transaction(VmError::TlbUncertain);
         }
+        self.commit_transaction();
         self.record(
             slot,
             MappingRecord {
@@ -174,6 +170,10 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
         );
         Ok(())
     }
+    /// Maps `pages` contiguous borrowed pages, all or nothing. If undoing a partial
+    /// range itself fails, the failing unmap leaves the VM explicitly poisoned or
+    /// cleanup-pending (see `health`), the already-mapped pages stay recorded, and
+    /// the error says which.
     pub fn map_contiguous_borrowed(
         &mut self,
         v: u64,
@@ -204,7 +204,11 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
                 for i in (0..done).rev() {
                     let addr = v + i as u64 * PAGE_SIZE;
                     if self.unmap_4k(addr).is_err() {
-                        return Err(VmError::TlbUncertain);
+                        return Err(if self.poisoned {
+                            VmError::TlbUncertain
+                        } else {
+                            VmError::CleanupPending
+                        });
                     }
                 }
                 return Err(e);
@@ -212,45 +216,5 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
             done += 1;
         }
         Ok(())
-    }
-    fn fail_after_rollback<R>(
-        &mut self,
-        c: &[Option<Created>; 3],
-        n: usize,
-        error: VmError,
-    ) -> Result<R, VmError> {
-        if self.rollback(c, n) {
-            Err(error)
-        } else {
-            self.poisoned = true;
-            Err(VmError::TlbUncertain)
-        }
-    }
-    fn rollback(&mut self, c: &[Option<Created>; 3], n: usize) -> bool {
-        // First detach every newly created table. If any write fails, retain
-        // every frame: some parent entries may still reference those tables.
-        for item in c[..n].iter().rev().flatten() {
-            if self
-                .backend
-                .write_entry(item.parent, item.index, 0)
-                .is_err()
-            {
-                return false;
-            }
-        }
-
-        // Do not reclaim detached tables until stale translations and paging
-        // structure references have been invalidated on this CPU.
-        if n > 0 && self.tlb.invalidate_all().is_err() {
-            return false;
-        }
-
-        // A failed release leaves its ownership record in TableStore.
-        for item in c[..n].iter().rev().flatten() {
-            if self.store.release(&mut self.backend, item.token).is_err() {
-                return false;
-            }
-        }
-        true
     }
 }

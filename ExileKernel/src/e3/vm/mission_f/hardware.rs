@@ -8,7 +8,7 @@ use super::super::frame_source::FrameLease;
 use super::mapped_window::{MappedPhysicalWindow, WindowError};
 use core::{
     ptr,
-    sync::atomic::{compiler_fence, Ordering},
+    sync::atomic::{Ordering, compiler_fence},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,6 +70,9 @@ impl<const N: usize> MappedWindowBackend<N> {
         // Zero all entries before publishing this frame in the registration ledger.
         let entries = page.as_ptr().cast::<u64>();
         for i in 0..512 {
+            // SAFETY: `translate_page` proved `physical` is a 4 KiB-aligned page fully
+            // inside the window, which the `MappedPhysicalWindow` contract guarantees is
+            // valid for reads and writes; 512 u64 entries fill exactly that page.
             unsafe { ptr::write_volatile(entries.add(i), 0) };
         }
         compiler_fence(Ordering::SeqCst);
@@ -86,6 +89,7 @@ impl<const N: usize> MappedWindowBackend<N> {
             .window
             .translate_page(physical)
             .map_err(HardwareBackendError::Window)?;
+        // SAFETY: the page was translated inside the window and `index < 512`.
         let value = unsafe { ptr::read_volatile(page.as_ptr().cast::<u64>().add(index)) };
         Ok(value)
     }
@@ -104,6 +108,7 @@ impl<const N: usize> MappedWindowBackend<N> {
             .window
             .translate_page(physical)
             .map_err(HardwareBackendError::Window)?;
+        // SAFETY: the page was translated inside the window and `index < 512`.
         unsafe { ptr::write_volatile(page.as_ptr().cast::<u64>().add(index), value) };
         compiler_fence(Ordering::SeqCst);
         Ok(())
@@ -121,6 +126,29 @@ impl<const N: usize> MappedWindowBackend<N> {
     }
 }
 
+impl HardwareBackendError {
+    const fn backend(self) -> BackendError {
+        match self {
+            HardwareBackendError::Window(_) => BackendError::InvalidAddress,
+            HardwareBackendError::Unregistered => BackendError::UnknownTable,
+            HardwareBackendError::Duplicate => BackendError::DuplicateTable,
+            HardwareBackendError::Capacity => BackendError::Capacity,
+            HardwareBackendError::Index => BackendError::Index,
+            HardwareBackendError::OwnershipRequired => BackendError::OwnershipRequired,
+            HardwareBackendError::PhysicalMismatch => BackendError::PhysicalMismatch,
+        }
+    }
+}
+
+impl<const N: usize> MappedWindowBackend<N> {
+    pub fn registered_count(&self) -> usize {
+        self.registered.iter().flatten().count()
+    }
+    pub fn is_registered(&self, physical: u64) -> bool {
+        self.registered.contains(&Some(physical))
+    }
+}
+
 impl<const N: usize> PageTableMemory for MappedWindowBackend<N> {
     fn zero_table(&mut self, _physical: u64) -> Result<(), BackendError> {
         // A raw physical address cannot establish frame ownership.
@@ -129,44 +157,27 @@ impl<const N: usize> PageTableMemory for MappedWindowBackend<N> {
 
     fn zero_table_owned(&mut self, physical: u64, lease: FrameLease) -> Result<(), BackendError> {
         self.register_owned_table(physical, lease)
-            .map_err(|error| match error {
-                HardwareBackendError::Window(_) => BackendError::InvalidAddress,
-                HardwareBackendError::Unregistered => BackendError::UnknownTable,
-                HardwareBackendError::Duplicate => BackendError::DuplicateTable,
-                HardwareBackendError::Capacity => BackendError::Capacity,
-                HardwareBackendError::Index => BackendError::Index,
-                HardwareBackendError::OwnershipRequired => BackendError::OwnershipRequired,
-                HardwareBackendError::PhysicalMismatch => BackendError::PhysicalMismatch,
-            })
+            .map_err(HardwareBackendError::backend)
     }
 
     fn read_entry(&self, physical: u64, index: usize) -> Result<u64, BackendError> {
-        MappedWindowBackend::read_entry(self, physical, index).map_err(|error| match error {
-            HardwareBackendError::Window(_) => BackendError::InvalidAddress,
-            HardwareBackendError::Unregistered => BackendError::UnknownTable,
-            HardwareBackendError::Duplicate => BackendError::DuplicateTable,
-            HardwareBackendError::Capacity => BackendError::Capacity,
-            HardwareBackendError::Index => BackendError::Index,
-            HardwareBackendError::OwnershipRequired => BackendError::OwnershipRequired,
-            HardwareBackendError::PhysicalMismatch => BackendError::PhysicalMismatch,
-        })
+        MappedWindowBackend::read_entry(self, physical, index)
+            .map_err(HardwareBackendError::backend)
     }
 
     fn write_entry(&mut self, physical: u64, index: usize, value: u64) -> Result<(), BackendError> {
-        MappedWindowBackend::write_entry(self, physical, index, value).map_err(
-            |error| match error {
-                HardwareBackendError::Window(_) => BackendError::InvalidAddress,
-                HardwareBackendError::Unregistered => BackendError::UnknownTable,
-                HardwareBackendError::Duplicate => BackendError::DuplicateTable,
-                HardwareBackendError::Capacity => BackendError::Capacity,
-                HardwareBackendError::Index => BackendError::Index,
-                HardwareBackendError::OwnershipRequired => BackendError::OwnershipRequired,
-                HardwareBackendError::PhysicalMismatch => BackendError::PhysicalMismatch,
-            },
-        )
+        MappedWindowBackend::write_entry(self, physical, index, value)
+            .map_err(HardwareBackendError::backend)
     }
 
+    /// Infallible form kept for callers that cannot act on a failure. `TableStore`
+    /// uses `release_table_checked`, which reports an unregistered frame.
     fn release_table(&mut self, physical: u64) {
         let _ = self.release_registration(physical);
+    }
+
+    fn release_table_checked(&mut self, physical: u64) -> Result<(), BackendError> {
+        self.release_registration(physical)
+            .map_err(HardwareBackendError::backend)
     }
 }

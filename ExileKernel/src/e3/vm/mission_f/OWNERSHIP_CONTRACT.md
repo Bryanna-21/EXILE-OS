@@ -1,20 +1,51 @@
-# Required TableStore/backend contract
+# TableStore / backend / VM ownership contract (Mission F2)
 
-The current baseline `PageTableMemory` exposes only `zero_table(physical)`. The Mission F hardware backend intentionally refuses to pretend that a raw physical address proves ownership.
+This replaces the earlier "required shape" note. Everything below is implemented and
+covered by `mission_f/tests/*`; see `ROLLBACK_TEST_MATRIX.md` for the case list.
 
-Required trait extension shape:
+## Where a page-table frame can be
+Every frame obtained from the `FrameSource` is recorded in exactly one place before any
+fallible step can lose it:
 
-```rust
-fn zero_table_owned(
-    &mut self,
-    physical: u64,
-    lease: FrameLease,
-) -> Result<(), BackendError> {
-    if lease.physical() != physical {
-        return Err(BackendError::Ownership);
-    }
-    self.zero_table(physical)
-}
-```
+| State | Where | Meaning |
+|---|---|---|
+| leased, not yet a table | `TableStore::pending` | cleanup obligation; set *before* lease validation and zeroing |
+| `TableState::Registered` | `TableStore::records` | leased + registered with the backend |
+| `TableState::BackendReleased` | `TableStore::records` | registration dropped; frame release still owed |
+| detached, release owed | VM ledger `Obligation::Release(token)` | unreachable, waiting for flush/release |
 
-`TableStore::allocate` must first call `self.frames.validate(frame)`, then call `zero_table_owned(frame.physical(), frame)`. The hardware implementation must override this method, zero the full table, and publish the registration only after zeroing succeeds. Its raw `zero_table` implementation must reject registration. Update `BackendError` with a distinct ownership/registration error and test stale-lease rejection, duplicate registration, capacity, bounds, and zero-before-publish.
+A failure never forgets a frame: it leaves it in one of these states. Retrying is
+idempotent (progress is remembered; a lease the source reports `Stale` on retry is
+counted in `stale_discharged()` instead of being released twice).
+
+## Backend contract
+- `zero_table_owned(physical, lease)` is the only registration path the hardware backend
+  accepts; raw `zero_table` is `OwnershipRequired`. The registration is published only
+  after zeroing. A failed registration leaves the frame unregistered.
+- `write_entry` failure must leave the entry unchanged.
+- `release_table_checked` (new; default forwards to infallible `release_table`) reports
+  failure and must not report success while the table is registered. `TableStore` calls
+  it **before** returning the frame, so a failure keeps both registration and lease.
+  `MappedWindowBackend` overrides it and reports `UnknownTable` for an unregistered frame.
+
+## VM transaction ledger (`PageTableVm`)
+Page-table writes are write-ahead: an `Obligation` is recorded when a table is allocated
+(`Release`), when a link/leaf is written (`Write{from,to}`: how to undo/verify it) and
+when a flush becomes necessary (`Flush`).
+- Success -> `commit_transaction` clears the ledger. Failure -> `abort_transaction`
+  runs `recover()` once and returns the original error **only if recovery verified a
+  consistent pre-operation state**.
+- `recover()` order: verified writes (read, write, read back) -> local full TLB flush ->
+  releases. No frame is released before the flush that follows an unlink succeeded.
+- Health: `Healthy`; `CleanupPending` (reachability known, frames owed; ops refuse with
+  `CleanupPending`); `Poisoned` (reachability uncertain; ops refuse with `Poisoned`,
+  teardown refuses until `recover()` succeeds).
+- Unmap commit point: after links are detached and invalidated the mapping record is
+  forgotten and detached tables become `Release` obligations. A failed release returns
+  `Err(Table)` (never success) and leaves `CleanupPending`.
+- `recover()` and `retry_pending_cleanup()` are idempotent; a healthy VM returns an
+  empty report. `teardown()` completes owed cleanup first.
+
+## Not provided
+Invalidation is local-CPU only (`TlbInvalidator`). **No SMP TLB shootdown** is
+implemented or tested here, and CR3 is never written.

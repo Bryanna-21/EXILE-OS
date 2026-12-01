@@ -1,6 +1,12 @@
 //! Mission F building blocks for a bounded, inactive x86-64 VM root.
 //!
 //! This module is intentionally not wired into boot. It never activates a root.
+//!
+//! Failure contract (see `OWNERSHIP_CONTRACT.md`): every VM transaction either
+//! restores a verified pre-operation state or leaves the VM explicitly
+//! `Poisoned`/`CleanupPending` with the obligations needed to finish, which
+//! `PageTableVm::recover` completes idempotently. Invalidation is local-CPU only;
+//! no SMP shootdown is implemented here.
 pub mod boot_selftest;
 pub mod hardware;
 pub mod inactive_tlb;
@@ -9,3 +15,6 @@ pub mod root_policy;
 
 pub use inactive_tlb::{DeferredTlb, DeferredTlbSnapshot};
 pub use root_policy::{RootLifecycle, RootPolicyError};
+
+#[cfg(test)]
+mod tests;
