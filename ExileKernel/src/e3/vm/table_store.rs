@@ -1,4 +1,13 @@
 //! Fixed-capacity ownership ledger for page-table frames.
+//!
+//! Every frame obtained from the `FrameSource` is recorded in exactly one place
+//! before any fallible step can lose it:
+//!   * `pending` — allocated but not (or no longer) a live table. It carries an
+//!     explicit cleanup obligation until the source accepts the release.
+//!   * `records` — a live table, in state `Registered` (frame + backend registration)
+//!     or `BackendReleased` (registration dropped, frame release still owed).
+//! A failure never forgets a record: it leaves the frame in one of these states so
+//! cleanup can be retried. Retrying is idempotent.
 use super::backend::{BackendError, PageTableMemory};
 use super::frame_source::{FrameLease, FrameSource, FrameSourceError};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +37,14 @@ pub enum StoreError {
     GenerationExhausted,
     CleanupPending,
 }
+/// Ownership state of a live table record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableState {
+    /// Frame is leased and registered with the backend.
+    Registered,
+    /// Backend registration was dropped; only the frame release is still owed.
+    BackendReleased,
+}
 #[derive(Clone, Copy)]
 struct PendingLease {
     frame: FrameLease,
@@ -39,6 +56,7 @@ struct Record {
     generation: u32,
     level: u8,
     references: u16,
+    state: TableState,
 }
 pub struct TableStore<F, const N: usize> {
     frames: F,
@@ -46,6 +64,7 @@ pub struct TableStore<F, const N: usize> {
     generations: [u32; N],
     retired: [bool; N],
     pending: [Option<PendingLease>; N],
+    stale_discharged: u32,
 }
 impl<F: FrameSource, const N: usize> TableStore<F, N> {
     pub const fn new(frames: F) -> Self {
@@ -55,7 +74,17 @@ impl<F: FrameSource, const N: usize> TableStore<F, N> {
             generations: [1; N],
             retired: [false; N],
             pending: [None; N],
+            stale_discharged: 0,
         }
+    }
+    /// Read access to the frame source, for ownership audits.
+    pub fn frames(&self) -> &F {
+        &self.frames
+    }
+    /// Mutable access to the frame source. Releasing a lease directly through it
+    /// bypasses this ledger; it exists for the source's own configuration.
+    pub fn frames_mut(&mut self) -> &mut F {
+        &mut self.frames
     }
     fn pending_slot(&self) -> Result<usize, StoreError> {
         self.pending
@@ -72,19 +101,87 @@ impl<F: FrameSource, const N: usize> TableStore<F, N> {
     pub fn pending_count(&self) -> usize {
         self.pending.iter().filter(|x| x.is_some()).count()
     }
+    /// True if a cleanup obligation for this physical frame is outstanding.
+    pub fn pending_contains(&self, physical: u64) -> bool {
+        self.pending
+            .iter()
+            .flatten()
+            .any(|p| p.frame.physical() == physical)
+    }
+    /// Leases the source no longer recognised when their cleanup was retried. Each is
+    /// nothing-to-free (a second release would be a double free) and is counted so the
+    /// event stays auditable.
+    pub const fn stale_discharged(&self) -> u32 {
+        self.stale_discharged
+    }
+    pub fn ownership_state(&self, physical: u64) -> Option<TableState> {
+        self.records
+            .iter()
+            .flatten()
+            .find(|r| r.frame.physical() == physical)
+            .map(|r| r.state)
+    }
+    /// Discharges one pending obligation. Idempotent: progress (backend already
+    /// released) is remembered, and a lease the source no longer holds is counted
+    /// rather than released twice.
+    fn discharge<B: PageTableMemory>(&mut self, i: usize, b: &mut B) -> Result<(), StoreError> {
+        let p = self.pending[i].ok_or(StoreError::Stale)?;
+        if p.release_backend {
+            b.release_table_checked(p.frame.physical())
+                .map_err(StoreError::Backend)?;
+            self.pending[i] = Some(PendingLease {
+                frame: p.frame,
+                release_backend: false,
+            });
+        }
+        self.discharge_frame(i)
+    }
+    /// Frame half of a discharge: used directly for data frames, which never have a
+    /// backend registration.
+    fn discharge_frame(&mut self, i: usize) -> Result<(), StoreError> {
+        let p = self.pending[i].ok_or(StoreError::Stale)?;
+        match self.frames.release(p.frame) {
+            Ok(()) => {}
+            Err(FrameSourceError::Stale) => self.stale_discharged += 1,
+            Err(e) => return Err(StoreError::Frame(e)),
+        }
+        self.pending[i] = None;
+        Ok(())
+    }
+    /// Retries every pending obligation. All are attempted; the first error is returned.
     pub fn retry_pending<B: PageTableMemory>(&mut self, backend: &mut B) -> Result<(), StoreError> {
+        let mut first = Ok(());
         for i in 0..N {
-            if let Some(pending) = self.pending[i] {
-                self.frames
-                    .release(pending.frame)
-                    .map_err(StoreError::Frame)?;
-                if pending.release_backend {
-                    backend.release_table(pending.frame.physical());
+            if self.pending[i].is_some() {
+                if let Err(e) = self.discharge(i, backend) {
+                    if first.is_ok() {
+                        first = Err(e);
+                    }
                 }
-                self.pending[i] = None;
             }
         }
-        Ok(())
+        first
+    }
+    /// Gives up an allocation that failed `reason`. The obligation was recorded when
+    /// the frame was allocated, so a failed release leaves it pending.
+    fn abort_allocation<B: PageTableMemory>(
+        &mut self,
+        slot: usize,
+        b: &mut B,
+        reason: StoreError,
+    ) -> StoreError {
+        match self.discharge(slot, b) {
+            Ok(()) => reason,
+            Err(_) => StoreError::CleanupPending,
+        }
+    }
+    fn frame_is_acceptable(&self, frame: FrameLease) -> bool {
+        frame.physical() != 0
+            && frame.physical() & 4095 == 0
+            && frame.physical() & !super::geometry::PHYS_ADDR_MASK == 0
+            // A physical address alone is not proof of ownership. Validate the
+            // allocator-issued lease immediately before handing it to the backend.
+            && self.frames.validate(frame)
     }
     pub fn allocate<B: PageTableMemory>(
         &mut self,
@@ -105,28 +202,14 @@ impl<F: FrameSource, const N: usize> TableStore<F, N> {
             .ok_or(StoreError::Full)?;
         let pending_slot = self.pending_slot()?;
         let frame = self.frames.allocate().map_err(StoreError::Frame)?;
-        if frame.physical() == 0
-            || frame.physical() & 4095 != 0
-            || frame.physical() & !super::geometry::PHYS_ADDR_MASK != 0
-        {
-            if self.frames.release(frame).is_err() {
-                self.remember_pending(pending_slot, frame, false);
-                return Err(StoreError::CleanupPending);
-            }
-            return Err(StoreError::InvalidFrame);
-        }
-        // A physical address alone is not proof of ownership. Validate the
-        // allocator-issued lease immediately before handing it to the backend.
-        if !self.frames.validate(frame) {
-            return Err(StoreError::InvalidFrame);
+        // Record the cleanup obligation before any further fallible step.
+        self.remember_pending(pending_slot, frame, false);
+        if !self.frame_is_acceptable(frame) {
+            return Err(self.abort_allocation(pending_slot, b, StoreError::InvalidFrame));
         }
         if let Err(e) = b.zero_table_owned(frame.physical(), frame) {
-            if self.frames.release(frame).is_err() {
-                self.remember_pending(pending_slot, frame, true);
-                return Err(StoreError::CleanupPending);
-            }
-            b.release_table(frame.physical());
-            return Err(StoreError::Backend(e));
+            // Contract: a failed registration leaves the frame unregistered.
+            return Err(self.abort_allocation(pending_slot, b, StoreError::Backend(e)));
         }
         let g = self.generations[slot];
         self.records[slot] = Some(Record {
@@ -134,7 +217,9 @@ impl<F: FrameSource, const N: usize> TableStore<F, N> {
             generation: g,
             level,
             references: 1,
+            state: TableState::Registered,
         });
+        self.pending[pending_slot] = None;
         Ok(TableToken {
             slot: slot as u16,
             generation: g,
@@ -160,6 +245,27 @@ impl<F: FrameSource, const N: usize> TableStore<F, N> {
         r.references = r.references.checked_add(1).ok_or(StoreError::Referenced)?;
         Ok(())
     }
+    /// Completes the release of record `i`: backend registration first, then the
+    /// frame. The record stays (with its progress) until both succeed, so a failure
+    /// at either step can be retried without double-releasing.
+    fn finish_record<B: PageTableMemory>(&mut self, i: usize, b: &mut B) -> Result<(), StoreError> {
+        let r = self.records[i].ok_or(StoreError::Stale)?;
+        if r.state == TableState::Registered {
+            b.release_table_checked(r.frame.physical())
+                .map_err(StoreError::Backend)?;
+            if let Some(x) = self.records[i].as_mut() {
+                x.state = TableState::BackendReleased;
+            }
+        }
+        self.frames.release(r.frame).map_err(StoreError::Frame)?;
+        self.records[i] = None;
+        if let Some(g) = self.generations[i].checked_add(1) {
+            self.generations[i] = g
+        } else {
+            self.retired[i] = true
+        }
+        Ok(())
+    }
     pub fn release<B: PageTableMemory>(
         &mut self,
         b: &mut B,
@@ -174,14 +280,7 @@ impl<F: FrameSource, const N: usize> TableStore<F, N> {
                 .references -= 1;
             return Ok(false);
         }
-        self.frames.release(r.frame).map_err(StoreError::Frame)?;
-        b.release_table(r.frame.physical());
-        self.records[i] = None;
-        if let Some(g) = self.generations[i].checked_add(1) {
-            self.generations[i] = g
-        } else {
-            self.retired[i] = true
-        }
+        self.finish_record(i, b)?;
         Ok(true)
     }
     pub fn token_for_physical(&self, p: u64) -> Option<TableToken> {
@@ -204,40 +303,44 @@ impl<F: FrameSource, const N: usize> TableStore<F, N> {
         self.records.iter().filter(|x| x.is_some()).count()
     }
     pub fn release_all<B: PageTableMemory>(&mut self, b: &mut B) -> Result<(), StoreError> {
-        self.retry_pending(b)?;
+        let pending = self.retry_pending(b);
         if self.records.iter().flatten().any(|r| r.references != 1) {
-            return Err(StoreError::Referenced);
+            return pending.and(Err(StoreError::Referenced));
         }
+        let mut first = pending;
         for i in (0..N).rev() {
-            if let Some(r) = self.records[i] {
-                self.frames.release(r.frame).map_err(StoreError::Frame)?;
-                b.release_table(r.frame.physical());
-                self.records[i] = None;
-                if let Some(g) = self.generations[i].checked_add(1) {
-                    self.generations[i] = g
-                } else {
-                    self.retired[i] = true
+            if self.records[i].is_some() {
+                if let Err(e) = self.finish_record(i, b) {
+                    if first.is_ok() {
+                        first = Err(e);
+                    }
                 }
             }
         }
-        Ok(())
+        first
     }
     pub fn allocate_data_frame(&mut self) -> Result<FrameLease, StoreError> {
         let pending_slot = self.pending_slot()?;
         let l = self.frames.allocate().map_err(StoreError::Frame)?;
-        if l.physical() == 0
-            || l.physical() & 4095 != 0
-            || l.physical() & !super::geometry::PHYS_ADDR_MASK != 0
-        {
-            if self.frames.release(l).is_err() {
-                self.remember_pending(pending_slot, l, false);
-                return Err(StoreError::CleanupPending);
-            }
-            return Err(StoreError::InvalidFrame);
+        self.remember_pending(pending_slot, l, false);
+        if !self.frame_is_acceptable(l) {
+            return Err(match self.discharge_frame(pending_slot) {
+                Ok(()) => StoreError::InvalidFrame,
+                Err(_) => StoreError::CleanupPending,
+            });
         }
+        self.pending[pending_slot] = None;
         Ok(l)
     }
     pub fn discard_data_frame(&mut self, lease: FrameLease) -> Result<(), StoreError> {
+        if self
+            .pending
+            .iter()
+            .flatten()
+            .any(|p| p.frame.physical() == lease.physical())
+        {
+            return Err(StoreError::CleanupPending);
+        }
         let pending_slot = self.pending_slot()?;
         match self.frames.release(lease) {
             Ok(()) => Ok(()),

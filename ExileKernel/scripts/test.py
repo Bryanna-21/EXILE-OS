@@ -29,6 +29,13 @@ def rust_path(path: pathlib.Path) -> str:
 build_dir = pathlib.Path(os.environ.get("EUK_TEST_BUILD", root / "build"))
 build_dir.mkdir(parents=True, exist_ok=True)
 
+# Windows rustc appends .exe when the output path has no extension.
+# Use the exact executable name for both compilation and launch.
+host_exe_suffix = ".exe" if (os.name == "nt" or os.environ.get("MSYSTEM")) else ""
+
+def host_binary(name: str) -> pathlib.Path:
+    return build_dir / (name + host_exe_suffix)
+
 # Windows rustc may otherwise fall back to C:\\WINDOWS when TMP/TEMP
 # are absent from the Git Bash environment. Give every compiler process
 # a writable temporary directory inside the test build directory.
@@ -89,7 +96,7 @@ modules = (
 
 for module in modules:
     source = root / "src" / f"{module}.rs"
-    binary = build_dir / f"{module}-tests"
+    binary = host_binary(f"{module}-tests")
 
     if not source.is_file():
         raise SystemExit(f"Missing test module: {source}")
@@ -127,10 +134,10 @@ a2_root = build_dir / "a2_host_root.rs"
 a2_root.write_text("#![allow(dead_code)]\n" + a2_decls)
 subprocess.run(
     [rustc, "--edition=2024", "--test", "-D", "warnings",
-     str(a2_root), "-o", str(build_dir / "a2-tests")],
+     str(a2_root), "-o", str(host_binary("a2-tests"))],
     check=True,
 )
-subprocess.run([str(build_dir / "a2-tests")], check=True)
+subprocess.run([str(host_binary("a2-tests"))], check=True)
 
 print("== no_std compile check: A2 (warnings are errors)", flush=True)
 a2_nostd = build_dir / "a2_nostd_root.rs"
@@ -165,10 +172,10 @@ print("== Host tests: D1-D3 (scheduler, stacks, real context switch)", flush=Tru
 test_root = build_dir / "d3_host_root.rs"
 test_root.write_text(decls)
 subprocess.run(
-    [rustc, "--edition=2024", "--test", str(test_root), "-o", str(build_dir / "d3-tests")],
+    [rustc, "--edition=2024", "--test", str(test_root), "-o", str(host_binary("d3-tests"))],
     check=True,
 )
-subprocess.run([str(build_dir / "d3-tests")], check=True)
+subprocess.run([str(host_binary("d3-tests"))], check=True)
 
 # Compile-time validation only (nothing executes): the modules must build as
 # `#![no_std]` with no warnings, i.e. no std/alloc dependency.
@@ -207,10 +214,10 @@ print("== Host tests: C3 (irq, pic, acpi/madt, apic, ioapic, timer, pit, hpet)",
 c3_root = build_dir / "c3_host_root.rs"
 c3_root.write_text(c3_decls)
 subprocess.run(
-    [rustc, "--edition=2024", "--test", str(c3_root), "-o", str(build_dir / "c3-tests")],
+    [rustc, "--edition=2024", "--test", str(c3_root), "-o", str(host_binary("c3-tests"))],
     check=True,
 )
-subprocess.run([str(build_dir / "c3-tests")], check=True)
+subprocess.run([str(host_binary("c3-tests"))], check=True)
 
 print("== no_std compile check: C3 (warnings are errors)", flush=True)
 c3_nostd = build_dir / "c3_nostd_root.rs"
@@ -262,10 +269,10 @@ print("== Host tests: D5 (address spaces, ELF, preemption, processes, sync, TLS,
 d5_root = build_dir / "d5_host_root.rs"
 d5_root.write_text(d5_decls)
 subprocess.run(
-    [rustc, "--edition=2024", "--test", str(d5_root), "-o", str(build_dir / "d5-tests")],
+    [rustc, "--edition=2024", "--test", str(d5_root), "-o", str(host_binary("d5-tests"))],
     check=True,
 )
-subprocess.run([str(build_dir / "d5-tests")], check=True)
+subprocess.run([str(host_binary("d5-tests"))], check=True)
 
 # Compile-time validation only. This does not activate address spaces, syscall
 # entry, or ring-3 execution. Hardware-specific instructions are compiled only.
@@ -287,7 +294,7 @@ a4a5_modules = ("fdt", "topology", "page_perms")
 
 for module in a4a5_modules:
     source = root / "src" / f"{module}.rs"
-    binary = build_dir / f"a4a5-{module}-tests"
+    binary = host_binary(f"a4a5-{module}-tests")
 
     if not source.is_file():
         raise SystemExit(f"Missing A4-A5 module: {source}")
@@ -341,11 +348,11 @@ d6_root = build_dir / "d6_host_root.rs"
 d6_root.write_text(d6_decls)
 subprocess.run(
     [rustc, "--edition=2024", "--test", str(d6_root),
-     "-o", str(build_dir / "d6-tests")],
+     "-o", str(host_binary("d6-tests"))],
     check=True,
 )
 subprocess.run(
-    [str(build_dir / "d6-tests")],
+    [str(host_binary("d6-tests"))],
     check=True,
     env={**os.environ, "RUST_MIN_STACK": "67108864"},
 )
@@ -396,12 +403,12 @@ print("== Host tests: C5 (SMP: per-CPU, topology, LAPIC, IPI, startup, locks, sh
 c5_root = build_dir / "c5_host_root.rs"
 c5_root.write_text(c5_decls)
 subprocess.run(
-    [rustc, "--edition=2024", "--test", str(c5_root), "-o", str(build_dir / "c5-tests")],
+    [rustc, "--edition=2024", "--test", str(c5_root), "-o", str(host_binary("c5-tests"))],
     check=True,
 )
 # The e3 page-table tests (compiled in as a dependency of the shootdown adapter) need more than the
 # default 2 MiB test-thread stack in a debug build.
-subprocess.run([str(build_dir / "c5-tests")], check=True, env={**os.environ, "RUST_MIN_STACK": str(16 * 1024 * 1024)})
+subprocess.run([str(host_binary("c5-tests"))], check=True, env={**os.environ, "RUST_MIN_STACK": str(16 * 1024 * 1024)})
 
 print("== no_std compile check: C5 (warnings are errors)", flush=True)
 c5_nostd = build_dir / "c5_nostd_root.rs"
@@ -437,7 +444,7 @@ mission_f_root.write_text(
     "#![allow(unused_imports, unused_attributes)]\n" + mission_f_decls,
     encoding="utf-8",
 )
-mission_f_binary = build_dir / "mission-f-vm-tests"
+mission_f_binary = host_binary("mission-f-vm-tests")
 subprocess.run(
     [rustc, "--edition=2024", "--test", str(mission_f_root),
      "-o", str(mission_f_binary)],
@@ -448,6 +455,24 @@ subprocess.run(
     check=True,
     env={**os.environ, "RUST_MIN_STACK": "16777216"},
 )
+
+# Mission F2 (transactional VM / failure recovery): the failure-injection modules
+# must actually be part of the run. Guard against them silently dropping out of the
+# build (an unwired `mod tests;` compiles and "passes" with zero tests).
+listed = subprocess.run(
+    [str(mission_f_binary), "--list", "--format=terse"],
+    check=True,
+    capture_output=True,
+    text=True,
+    env={**os.environ, "RUST_MIN_STACK": "16777216"},
+).stdout.splitlines()
+f2_counts = {}
+for module in ("table_store", "map", "huge_page", "unmap", "hardware", "boot_selftest"):
+    prefix = f"e3::vm::mission_f::tests::{module}::"
+    f2_counts[module] = sum(1 for line in listed if line.startswith(prefix))
+    if f2_counts[module] == 0:
+        raise SystemExit(f"Mission F2 failure-injection module '{module}' ran no tests")
+print("Mission F2 failure-injection tests listed: " + ", ".join(f"{k}={v}" for k, v in f2_counts.items()), flush=True)
 
 print("== no_std compile check: Mission F (warnings are errors)", flush=True)
 mission_f_nostd_decls = "".join(

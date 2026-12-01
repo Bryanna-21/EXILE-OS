@@ -3,19 +3,13 @@ use super::{
     backend::PageTableMemory,
     entry::Entry,
     frame_source::FrameSource,
-    geometry::{self, PageMode, HUGE_2M, PAGE_SIZE},
+    geometry::{self, HUGE_2M, PAGE_SIZE, PageMode},
     layout::{self, AddressClass},
-    space::{MapOwnership, MappingRecord, PageTableVm, VmError},
+    space::{MapOwnership, MappingRecord, Obligation, PageTableVm, VmError},
     table_store::TableToken,
     tlb::TlbInvalidator,
 };
 use crate::page_perms::Perms;
-#[derive(Clone, Copy)]
-struct Created {
-    parent: u64,
-    index: usize,
-    token: TableToken,
-}
 impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, const M: usize>
     PageTableVm<F, B, T, N, M>
 {
@@ -57,95 +51,97 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
         let slot = self.free_mapping_slot()?;
         let mut table = self.root.physical();
         let indices = [ix.pml4, ix.pdpt];
-        let mut made: [Option<Created>; 2] = [None; 2];
-        let mut n = 0;
+        // Write-ahead ledger, as in `map_4k`: each created table is owed back the moment
+        // it exists and each link/leaf is owed a verified clear the moment it is written.
         for depth in 0..2 {
             let raw = match self.backend.read_entry(table, indices[depth]) {
                 Ok(x) => x,
-                Err(_) => return self.fail_huge(&made, n, VmError::Backend),
+                Err(_) => return self.abort_transaction(VmError::Backend),
             };
             if raw & 1 != 0 {
                 let e = match Entry::parse(raw, 4 - depth as u8) {
                     Ok(x) => x,
-                    Err(_) => return self.fail_huge(&made, n, VmError::Malformed),
+                    Err(_) => return self.abort_transaction(VmError::Malformed),
                 };
                 if e.huge_at_level(4 - depth as u8) {
-                    return self.fail_huge(&made, n, VmError::Overlap);
+                    return self.abort_transaction(VmError::Overlap);
                 }
                 if (perms.user && !e.user())
                     || (perms.write && !e.writable())
                     || (perms.execute && !e.executable())
                 {
-                    return self.fail_huge(&made, n, VmError::Permission);
+                    return self.abort_transaction(VmError::Permission);
                 }
-                table = e.physical().map_err(|_| VmError::Malformed)?;
-                if !self.store.contains(table)
-                    || self.store.level_for_physical(table) != Some(3 - depth as u8)
-                {
-                    return self.fail_huge(&made, n, VmError::Malformed);
+                // A malformed parent must still run rollback of tables created at
+                // earlier levels of this transaction.
+                table = match e.physical() {
+                    Ok(x) => x,
+                    Err(_) => return self.abort_transaction(VmError::Malformed),
+                };
+                if self.store.level_for_physical(table) != Some(3 - depth as u8) {
+                    return self.abort_transaction(VmError::Malformed);
                 }
             } else {
                 if raw != 0 {
-                    return self.fail_huge(&made, n, VmError::Malformed);
+                    return self.abort_transaction(VmError::Malformed);
                 }
                 let token = match self.store.allocate(&mut self.backend, 3 - depth as u8) {
                     Ok(t) => t,
-                    Err(_) => return self.fail_huge(&made, n, VmError::Capacity),
+                    Err(_) => return self.abort_transaction(VmError::Capacity),
                 };
+                self.owe(Obligation::Release(token));
                 if !self.table_frame_valid(token) {
-                    let _ = self.store.release(&mut self.backend, token);
-                    return self.fail_huge(&made, n, VmError::PhysicalAddress);
-                };
+                    return self.abort_transaction(VmError::PhysicalAddress);
+                }
                 let raw = match Entry::table(token.physical(), perms.user) {
                     Ok(e) => e.raw(),
-                    Err(_) => {
-                        let _ = self.store.release(&mut self.backend, token);
-                        return self.fail_huge(&made, n, VmError::PhysicalAddress);
-                    }
+                    Err(_) => return self.abort_transaction(VmError::PhysicalAddress),
                 };
                 if self
                     .backend
                     .write_entry(table, indices[depth], raw)
                     .is_err()
                 {
-                    let _ = self.store.release(&mut self.backend, token);
-                    return self.fail_huge(&made, n, VmError::Backend);
+                    return self.abort_transaction(VmError::Backend);
                 }
-                made[n] = Some(Created {
-                    parent: table,
+                self.owe(Obligation::Write {
+                    table,
                     index: indices[depth],
-                    token,
+                    from: raw,
+                    to: 0,
+                    flush: true,
                 });
-                n += 1;
                 table = token.physical();
             }
         }
         let old = match self.backend.read_entry(table, ix.pd) {
             Ok(x) => x,
-            Err(_) => return self.fail_huge(&made, n, VmError::Backend),
+            Err(_) => return self.abort_transaction(VmError::Backend),
         };
         if old & 1 != 0 {
-            return self.fail_huge(&made, n, VmError::Overlap);
+            return self.abort_transaction(VmError::Overlap);
         }
         if old != 0 {
-            return self.fail_huge(&made, n, VmError::Malformed);
+            return self.abort_transaction(VmError::Malformed);
         }
         let leaf = match Entry::huge_2m(p, perms, self.config.nx_supported) {
             Ok(e) => e.raw(),
-            Err(_) => return self.fail_huge(&made, n, VmError::Permission),
+            Err(_) => return self.abort_transaction(VmError::Permission),
         };
         if self.backend.write_entry(table, ix.pd, leaf).is_err() {
-            return self.fail_huge(&made, n, VmError::Backend);
+            return self.abort_transaction(VmError::Backend);
         }
+        self.owe(Obligation::Write {
+            table,
+            index: ix.pd,
+            from: leaf,
+            to: 0,
+            flush: true,
+        });
         if self.tlb.invalidate_page(v).is_err() {
-            if self.backend.write_entry(table, ix.pd, 0).is_err()
-                || self.tlb.invalidate_page(v).is_err()
-            {
-                self.poisoned = true;
-                return Err(VmError::TlbUncertain);
-            }
-            return self.fail_huge(&made, n, VmError::TlbUncertain);
+            return self.abort_transaction(VmError::TlbUncertain);
         }
+        self.commit_transaction();
         self.record(
             slot,
             MappingRecord {
@@ -157,41 +153,6 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
             },
         );
         Ok(())
-    }
-    fn fail_huge<R>(
-        &mut self,
-        m: &[Option<Created>; 2],
-        n: usize,
-        e: VmError,
-    ) -> Result<R, VmError> {
-        // Detach every link first. Reclaiming while a later detach can still fail
-        // could free a table that remains reachable from the root.
-        let mut detached = true;
-        for created in m[..n].iter().rev().flatten() {
-            if self.backend.write_entry(created.parent, created.index, 0).is_err() {
-                detached = false;
-            }
-        }
-
-        // Even after all links are detached, stale translations may still refer
-        // to the newly-created hierarchy. Retain every frame unless invalidation
-        // completes. This is a local TLB contract, not an SMP shootdown.
-        if !detached || self.tlb.invalidate_all().is_err() {
-            self.poisoned = true;
-            return Err(VmError::TlbUncertain);
-        }
-
-        let mut released = true;
-        for created in m[..n].iter().rev().flatten() {
-            if self.store.release(&mut self.backend, created.token).is_err() {
-                released = false;
-            }
-        }
-        if !released {
-            self.poisoned = true;
-            return Err(VmError::Table);
-        }
-        Err(e)
     }
     fn pd_for(&self, v: u64) -> Result<(u64, usize), VmError> {
         let ix = geometry::indices(PageMode::FourLevel, v).map_err(|_| VmError::NonCanonical)?;
@@ -240,60 +201,49 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
         {
             return Err(VmError::Malformed);
         }
-        let pt = self
-            .store
-            .allocate(&mut self.backend, 1)
-            .map_err(|_| VmError::Capacity)?;
-        if !self.table_frame_valid(pt) {
-            let _ = self.store.release(&mut self.backend, pt);
-            return Err(VmError::PhysicalAddress);
+        let pt = match self.store.allocate(&mut self.backend, 1) {
+            Ok(t) => t,
+            Err(_) => return self.abort_transaction(VmError::Capacity),
         };
+        // The new PT is unreachable until linked: a failure before the link owes only
+        // its release.
+        self.owe(Obligation::Release(pt));
+        if !self.table_frame_valid(pt) {
+            return self.abort_transaction(VmError::PhysicalAddress);
+        }
         for i in 0..512 {
             let phys = match rec.physical_address.checked_add(i as u64 * PAGE_SIZE) {
                 Some(x) => x,
-                None => {
-                    let _ = self.store.release(&mut self.backend, pt);
-                    return Err(VmError::PhysicalAddress);
-                }
+                None => return self.abort_transaction(VmError::PhysicalAddress),
             };
             let raw = match Entry::leaf(phys, rec.permissions, self.config.nx_supported) {
                 Ok(e) => e.raw(),
-                Err(_) => {
-                    let _ = self.store.release(&mut self.backend, pt);
-                    return Err(VmError::Permission);
-                }
+                Err(_) => return self.abort_transaction(VmError::Permission),
             };
             if self.backend.write_entry(pt.physical(), i, raw).is_err() {
-                let _ = self.store.release(&mut self.backend, pt);
-                return Err(VmError::Backend);
+                return self.abort_transaction(VmError::Backend);
             }
         }
         let table_entry = match Entry::table(pt.physical(), rec.permissions.user) {
             Ok(e) => e.raw(),
-            Err(_) => {
-                let _ = self.store.release(&mut self.backend, pt);
-                return Err(VmError::PhysicalAddress);
-            }
+            Err(_) => return self.abort_transaction(VmError::PhysicalAddress),
         };
         if self.backend.write_entry(pd, index, table_entry).is_err() {
-            let _ = self.store.release(&mut self.backend, pt);
-            return Err(VmError::Backend);
+            return self.abort_transaction(VmError::Backend);
         }
+        // Linked: until the flush is confirmed the huge entry is owed back, and only
+        // after that is verified may the PT be released.
+        self.owe(Obligation::Write {
+            table: pd,
+            index,
+            from: table_entry,
+            to: old,
+            flush: true,
+        });
         if self.tlb.invalidate_all().is_err() {
-            let restored = self.backend.write_entry(pd, index, old).is_ok();
-            let invalidated = self.tlb.invalidate_all().is_ok();
-            if !restored || !invalidated {
-                // The PT may be reachable through a stale or partially restored
-                // translation. Keep its lease and prevent further VM mutation.
-                self.poisoned = true;
-                return Err(VmError::TlbUncertain);
-            }
-            if self.store.release(&mut self.backend, pt).is_err() {
-                self.poisoned = true;
-                return Err(VmError::Table);
-            }
-            return Err(VmError::TlbUncertain);
+            return self.abort_transaction(VmError::TlbUncertain);
         }
+        self.commit_transaction();
         self.mappings[slot] = None;
         self.mapping_len -= 1;
         for i in 0..512 {
@@ -337,6 +287,11 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
         )
         .map_err(|_| VmError::Malformed)?;
         let pd = e3.physical().map_err(|_| VmError::Malformed)?;
+        if self.store.level_for_physical(pdpt) != Some(3)
+            || self.store.level_for_physical(pd) != Some(2)
+        {
+            return Err(VmError::Malformed);
+        }
 
         let raw = self
             .backend
@@ -353,16 +308,22 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
         self.backend
             .write_entry(pd, ix.pd, 0)
             .map_err(|_| VmError::Backend)?;
-
-        let mut pruned: [Option<(u64, usize, u64, TableToken)>; 2] = [None; 2];
-        let mut count = 0usize;
+        // Write-ahead: the huge entry is owed back until commit (restoring the value the
+        // TLB may still cache needs no flush).
+        self.owe(Obligation::Write {
+            table: pd,
+            index: ix.pd,
+            from: 0,
+            to: raw,
+            flush: false,
+        });
 
         if self.tlb.invalidate_page(v).is_err() {
-            if self.backend.write_entry(pd, ix.pd, raw).is_err() {
-                self.poisoned = true;
-            }
-            return Err(VmError::TlbUncertain);
+            return self.abort_transaction(VmError::TlbUncertain);
         }
+
+        let mut pruned: [Option<TableToken>; 2] = [None; 2];
+        let mut count = 0usize;
 
         for (child, parent, index) in [(pd, pdpt, ix.pdpt), (pdpt, root, ix.pml4)] {
             let mut empty = true;
@@ -374,18 +335,8 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
                         empty = false;
                         break;
                     }
-                    Ok(_) => {
-                        if !self.recover_huge_unmap(&pruned, count, pd, ix.pd, raw) {
-                            return Err(VmError::TlbUncertain);
-                        }
-                        return Err(VmError::Malformed);
-                    }
-                    Err(_) => {
-                        if !self.recover_huge_unmap(&pruned, count, pd, ix.pd, raw) {
-                            return Err(VmError::TlbUncertain);
-                        }
-                        return Err(VmError::Backend);
-                    }
+                    Ok(_) => return self.abort_transaction(VmError::Malformed),
+                    Err(_) => return self.abort_transaction(VmError::Backend),
                 }
             }
 
@@ -395,88 +346,41 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
 
             let old = match self.backend.read_entry(parent, index) {
                 Ok(x) => x,
-                Err(_) => {
-                    if !self.recover_huge_unmap(&pruned, count, pd, ix.pd, raw) {
-                        return Err(VmError::TlbUncertain);
-                    }
-                    return Err(VmError::Backend);
-                }
+                Err(_) => return self.abort_transaction(VmError::Backend),
             };
-
             let token = match self.store.token_for_physical(child) {
                 Some(x) => x,
-                None => {
-                    if !self.recover_huge_unmap(&pruned, count, pd, ix.pd, raw) {
-                        return Err(VmError::TlbUncertain);
-                    }
-                    return Err(VmError::Malformed);
-                }
+                None => return self.abort_transaction(VmError::Malformed),
             };
-
             if self.backend.write_entry(parent, index, 0).is_err() {
-                if !self.recover_huge_unmap(&pruned, count, pd, ix.pd, raw) {
-                    return Err(VmError::TlbUncertain);
-                }
-                return Err(VmError::Backend);
+                return self.abort_transaction(VmError::Backend);
             }
-
-            pruned[count] = Some((parent, index, old, token));
+            self.owe(Obligation::Write {
+                table: parent,
+                index,
+                from: 0,
+                to: old,
+                flush: true,
+            });
+            pruned[count] = Some(token);
             count += 1;
         }
 
         if count > 0 && self.tlb.invalidate_all().is_err() {
-            if !self.recover_huge_unmap(&pruned, count, pd, ix.pd, raw) {
-                return Err(VmError::TlbUncertain);
-            }
-            return Err(VmError::TlbUncertain);
+            return self.abort_transaction(VmError::TlbUncertain);
         }
 
-        // Commit the mapping removal before attempting frame reclamation.
+        // Commit point: see `unmap_4k`.
+        self.commit_transaction();
         let _ = self.forget(slot);
-
-        for item in pruned[..count].iter().flatten() {
-            match self.store.release(&mut self.backend, item.3) {
-                Ok(true) => {}
-                Ok(false) | Err(_) => return Err(VmError::Table),
-            }
+        for token in pruned[..count].iter().flatten() {
+            self.owe(Obligation::Release(*token));
+        }
+        if self.recover().is_err() {
+            return Err(VmError::Table);
         }
 
         Ok(rec)
-    }
-
-    fn recover_huge_unmap(
-        &mut self,
-        pruned: &[Option<(u64, usize, u64, TableToken)>; 2],
-        count: usize,
-        leaf_table: u64,
-        leaf_index: usize,
-        leaf_raw: u64,
-    ) -> bool {
-        let mut restored = true;
-
-        // Restore parent links from the highest level downward.
-        for item in pruned[..count].iter().rev().flatten() {
-            if self.backend.write_entry(item.0, item.1, item.2).is_err() {
-                restored = false;
-            }
-        }
-
-        if self
-            .backend
-            .write_entry(leaf_table, leaf_index, leaf_raw)
-            .is_err()
-        {
-            restored = false;
-        }
-
-        if self.tlb.invalidate_all().is_err() {
-            restored = false;
-        }
-
-        if !restored {
-            self.poisoned = true;
-        }
-        restored
     }
 }
 #[cfg(test)]
@@ -552,8 +456,11 @@ mod tests {
         assert_eq!(v.unmap_2m(0x20_0000), Err(VmError::Table));
         assert_eq!(v.mapping_count(), 0);
 
-        // Detached table frames must remain owned until cleanup succeeds.
-        assert_eq!(v.store.live(), 3);
+        // The detached table whose release failed stays owned and recorded until
+        // cleanup succeeds; the others were returned.
+        assert_eq!(v.store.live(), 2);
+        assert_eq!(v.health(), crate::e3::vm::space::VmHealth::CleanupPending);
+        assert_eq!(v.ledger_len(), 1);
         assert_eq!(v.audit(), Err(VmError::Malformed));
 
         // Teardown retries reclamation of every retained table.

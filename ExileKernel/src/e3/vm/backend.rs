@@ -19,9 +19,19 @@ pub trait PageTableMemory {
     /// Reads one entry; indices outside `0..512` must be rejected.
     fn read_entry(&self, table: u64, index: usize) -> Result<u64, BackendError>;
     /// Writes one entry with architecture-appropriate ordering before TLB invalidation.
+    /// A failed write must leave the entry unchanged.
     fn write_entry(&mut self, table: u64, index: usize, value: u64) -> Result<(), BackendError>;
     /// Drops host-side table metadata after the backing frame has been returned. Hardware backends may leave this as a no-op.
     fn release_table(&mut self, _physical: u64) {}
+
+    /// Unregisters a table and reports failure. `TableStore` calls this *before* it
+    /// returns the frame to its source, so a failure leaves the frame owned and the
+    /// registration intact. Implementations must not report success while the table
+    /// is still registered. The default forwards to the infallible `release_table`.
+    fn release_table_checked(&mut self, physical: u64) -> Result<(), BackendError> {
+        self.release_table(physical);
+        Ok(())
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackendError {
@@ -39,7 +49,10 @@ pub enum BackendError {
 pub struct MockBackend<const N: usize> {
     tables: [Option<(u64, [u64; 512])>; N],
     fail_after: Option<usize>,
+    fail_count: usize,
     writes: usize,
+    fail_zero: super::frame_source::Inject,
+    fail_release: super::frame_source::Inject,
 }
 #[cfg(test)]
 impl<const N: usize> MockBackend<N> {
@@ -47,12 +60,46 @@ impl<const N: usize> MockBackend<N> {
         Self {
             tables: [const { None }; N],
             fail_after: None,
+            fail_count: 1,
             writes: 0,
+            fail_zero: super::frame_source::Inject::after(0, 0),
+            fail_release: super::frame_source::Inject::after(0, 0),
         }
     }
     pub fn fail_after_writes(&mut self, n: usize) {
+        self.fail_writes(n, 1);
+    }
+    /// After `n` further successful writes, fail the next `count` writes.
+    pub fn fail_writes(&mut self, n: usize, count: usize) {
         self.fail_after = Some(n);
+        self.fail_count = count;
         self.writes = 0;
+    }
+    /// Skip `skip` registrations, then fail the next `count` (`zero_table`).
+    pub fn fail_zeroes(&mut self, skip: usize, count: usize) {
+        self.fail_zero = super::frame_source::Inject::after(skip, count);
+    }
+    /// Skip `skip` checked releases, then fail the next `count`; the registration is
+    /// retained on failure.
+    pub fn fail_releases(&mut self, skip: usize, count: usize) {
+        self.fail_release = super::frame_source::Inject::after(skip, count);
+    }
+    /// Cancel every pending injected fault (writes, zeroes, releases).
+    pub fn clear_failures(&mut self) {
+        self.fail_after = None;
+        self.fail_zero = super::frame_source::Inject::after(0, 0);
+        self.fail_release = super::frame_source::Inject::after(0, 0);
+    }
+    pub fn entry_raw(&self, table: u64, index: usize) -> u64 {
+        self.tables
+            .iter()
+            .flatten()
+            .find(|x| x.0 == table)
+            .map(|x| x.1[index])
+            .unwrap_or(u64::MAX)
+    }
+    pub fn is_registered(&self, table: u64) -> bool {
+        self.tables.iter().flatten().any(|x| x.0 == table)
     }
     pub fn corrupt(&mut self, table: u64, index: usize, value: u64) -> Result<(), BackendError> {
         let t = self
@@ -71,6 +118,9 @@ impl<const N: usize> MockBackend<N> {
 #[cfg(test)]
 impl<const N: usize> PageTableMemory for MockBackend<N> {
     fn zero_table(&mut self, p: u64) -> Result<(), BackendError> {
+        if self.fail_zero.fire() {
+            return Err(BackendError::InjectedFailure);
+        }
         if self.tables.iter().flatten().any(|x| x.0 == p) {
             return Err(BackendError::UnknownTable);
         }
@@ -104,12 +154,22 @@ impl<const N: usize> PageTableMemory for MockBackend<N> {
             self.tables[i] = None;
         }
     }
+    fn release_table_checked(&mut self, p: u64) -> Result<(), BackendError> {
+        if self.fail_release.fire() {
+            return Err(BackendError::InjectedFailure);
+        }
+        self.release_table(p);
+        Ok(())
+    }
     fn write_entry(&mut self, p: u64, i: usize, v: u64) -> Result<(), BackendError> {
         if i >= 512 {
             return Err(BackendError::Index);
         }
         if self.fail_after.is_some_and(|n| self.writes >= n) {
-            self.fail_after = None;
+            self.fail_count -= 1;
+            if self.fail_count == 0 {
+                self.fail_after = None;
+            }
             return Err(BackendError::InjectedFailure);
         }
         let t = self
