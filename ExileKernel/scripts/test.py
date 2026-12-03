@@ -535,3 +535,7 @@ subprocess.run([sys.executable, root / "scripts/test_g2.py"], check=True,
 subprocess.run([sys.executable, root / "scripts/test_g3.py"], check=True,
                env={**os.environ, "EUK_HOST_RUSTC": rustc})
 subprocess.run([sys.executable, root / "scripts/audit_g3.py"], check=True)
+
+# Mission G4: strict ELF64 parsing and process-image tests.
+subprocess.run([sys.executable, root / "scripts/audit_g4.py"], check=True)
+subprocess.run([sys.executable, root / "scripts/test_g4.py"], check=True, env={**os.environ, "EUK_HOST_RUSTC": rustc})
