@@ -1,0 +1,36 @@
+EUK MISSION G2 FILE MANIFEST
+Baseline: euk/mission-g2-pci-resources @ 0f0be5e85b44b282ce8c539652666809c29b1176 (F3; includes G1)
+Repository: Bryanna-21/EXILE-OS
+
+NEW (15 persistent repository files)
+  ExileKernel/src/g2/mod.rs                 G2 module root and opt-in submodule declarations
+  ExileKernel/src/g2/resource.rs            Validated MMIO/I/O-port ranges and ownership identity
+  ExileKernel/src/g2/bar.rs                 Pure BAR size-mask decoding and range validation
+  ExileKernel/src/g2/registry.rs             Fixed-capacity reservation registry and generation leases
+  ExileKernel/src/g2/bar_probe.rs             Quiescence-gated reversible BAR probe protocol
+  ExileKernel/src/g2/mmio.rs                 E3 PageTableVm adapter, NX policy and retryable mapping rollback
+  ExileKernel/src/g2/dma.rs                   CPU/device address distinction, full-allocation checks and owned DMA buffers
+  ExileKernel/src/g2/activation.rs             Device preparation state machine and bus-master denial
+  ExileKernel/src/g2/mock.rs                   Host-only DMA/MMIO boundary mocks
+  ExileKernel/src/g2/tests.rs                  Production-module host tests
+  ExileKernel/scripts/test_g2.py                G2 host/no_std test harness
+  ExileKernel/scripts/apply_g2_overlay.py       F3-guarded, idempotent five-file integration installer
+  G2-README.md                                  Mission, application and safety notes
+  G2-MANIFEST.txt                               This file manifest
+  G2-VALIDATION.md                              Actual validation status and commands
+
+MODIFIED BY THE INSTALLER (5 existing repository files)
+  ExileKernel/src/kernel.rs                     Gate E2/PCI/G2 modules under euk_g2; add DMA module
+  ExileKernel/scripts/build.py                  Add explicit --g2 flag and cfg selection
+  ExileKernel/scripts/test.py                   Add G2 host/no_std test invocation
+  ExileKernel/src/e3/vm/entry.rs                Add PCD|PWT device leaf encoding
+  ExileKernel/src/e3/vm/map.rs                  Add transactional map_4k_device using E3 tables
+
+TRANSIENT ARCHIVE ENTRIES (5; installer removes __g2_overlay__/ after apply)
+  __g2_overlay__/kernel-module.patch            Review note for kernel.rs integration
+  __g2_overlay__/build-flag.patch                Review note for build.py integration
+  __g2_overlay__/test-hook.patch                 Review note for test.py integration
+  __g2_overlay__/e3-entry.patch                   Review note for entry.rs integration
+  __g2_overlay__/e3-map.patch                     Review note for map.rs integration
+
+Archive entries: 20. Persistent new files: 15. Existing files modified on apply: 5.

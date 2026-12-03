@@ -518,3 +518,7 @@ print("MISSION F HOST TESTS AND no_std COMPILE CHECK PASSED", flush=True)
 # Mission G1: native PCI configuration/discovery/registration host tests and no_std check.
 subprocess.run([sys.executable, root / "scripts/test_pci.py"], check=True,
                env={**os.environ, "EUK_HOST_RUSTC": rustc})
+
+# Mission G2: PCI resource ownership, MMIO mapping and DMA safety contracts.
+subprocess.run([sys.executable, root / "scripts/test_g2.py"], check=True,
+               env={**os.environ, "EUK_HOST_RUSTC": rustc})

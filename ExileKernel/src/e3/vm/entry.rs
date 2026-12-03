@@ -17,6 +17,14 @@ pub enum EntryError {
     Permission(PermError),
     HugeAtWrongLevel,
 }
+/// Proof that IA32_PAT entry 3 is configured as UC on every CPU using this VM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UncachedPatConfigured { _private: () }
+impl UncachedPatConfigured {
+    /// # Safety
+    /// Caller must configure and verify PAT entry 3 as UC on all relevant CPUs.
+    pub unsafe fn assume_uc_pat_index3() -> Self { Self { _private: () } }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Entry(u64);
 impl Entry {
@@ -78,6 +86,11 @@ impl Entry {
         let raw =
             page_perms::x86_64_pte(phys, perms, nx_supported).map_err(EntryError::Permission)?;
         Self::parse(raw, 1)
+    }
+    /// Uncached device-memory leaf (PCD|PWT select PAT index 3, UC with the reset PAT).
+    pub fn device_leaf(phys: u64, perms: Perms, nx_supported: bool) -> Result<Self, EntryError> {
+        let normal = Self::leaf(phys, perms, nx_supported)?;
+        Self::parse(normal.raw() | (1 << 3) | (1 << 4), 1)
     }
     pub fn table(phys: u64, user: bool) -> Result<Self, EntryError> {
         if phys == 0 || phys & 4095 != 0 {
