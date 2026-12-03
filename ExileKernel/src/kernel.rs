@@ -21,6 +21,9 @@ mod heap_backing;
 mod page_perms;
 #[allow(dead_code)]
 mod virt_addr;
+// Mission F3: opt-in hardware-backed inactive address-space self-test (cfg euk_vm_selftest).
+#[cfg(euk_vm_selftest)]
+mod vm_selftest;
 
 // Mission A2: early physical-memory allocator and reservation contracts.
 #[allow(dead_code)]
@@ -676,6 +679,9 @@ pub extern "C" fn kernel_main(magic: u32, info: u32) -> ! {
 
     #[cfg(euk_pci)]
     pci_selftest();
+
+    #[cfg(euk_vm_selftest)]
+    vm_selftest::run(frames, MAP_LIMIT as u64);
 
     #[cfg(euk_traps)]
     trap_selftest();

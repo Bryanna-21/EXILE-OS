@@ -14,8 +14,10 @@ use crate::page_perms::Perms;
 
 mod boot_selftest;
 mod hardware;
+mod hw_selftest;
 mod huge_page;
 mod inactive_tlb;
+mod integration;
 mod map;
 mod root_policy;
 mod table_store;

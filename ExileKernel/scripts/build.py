@@ -13,7 +13,11 @@ p.add_argument('--d6', action='store_true', help='compile the D6 capability/IPC/
 p.add_argument('--smp', action='store_true', help='C5: build the separately gated SMP boot path (cfg euk_smp, -DEUK_SMP trampoline); implies --traps. Default builds are unchanged.')
 p.add_argument('--smp-x2apic', action='store_true', help='with --smp: run the SMP path in x2APIC mode (needs a CPU model with x2APIC, e.g. qemu -cpu max)')
 p.add_argument('--pci', action='store_true', help='G1: run opt-in native PCI mechanism #1 discovery and E2 registration on the BSP')
+p.add_argument('--vm-selftest', action='store_true', help='F3: run the opt-in hardware-backed INACTIVE address-space self-test during boot (cfg euk_vm_selftest). Never loads CR3. Default builds are unchanged.')
+p.add_argument('--vm-selftest-fault', action='store_true', help='with --vm-selftest: deliberately fail the self-test (cfg fault_vm_selftest) to exercise the failure path')
 a = p.parse_args()
+if a.vm_selftest_fault and not a.vm_selftest:
+    raise SystemExit('--vm-selftest-fault requires --vm-selftest')
 if a.smp_x2apic and not a.smp:
     raise SystemExit('--smp-x2apic requires --smp')
 out = pathlib.Path(a.output).resolve(); out.mkdir(parents=True, exist_ok=True)
@@ -48,7 +52,7 @@ objects = [out/'entry.o']
 if traps:
     run([os.environ.get('EUK_CC','gcc'), '-m64','-c','-ffreestanding','-fno-pie', ROOT/'src/arch/x86_64/exceptions.S','-o',out/'exceptions.o'])
     objects.append(out/'exceptions.o')
-cfg = (['--cfg','euk_pci'] if a.pci else []) + (['--cfg','test_exit'] if a.test_exit else []) + (['--cfg','euk_d3_demo'] if a.demo else []) + (['--cfg','euk_host_mem'] if target == 'host' else []) + (['--cfg','euk_traps'] if traps else []) + (['--cfg','euk_irq'] if a.irq else []) + (['--cfg','euk_d6'] if a.d6 else []) + (['--cfg','euk_smp'] if a.smp else []) + (['--cfg','euk_smp_x2apic'] if a.smp_x2apic else []) + (['--cfg',f'fault_{a.fault}'] if a.fault in ['map_missing','map_truncated','handoff','map_length','trap_ud','trap_df','a2_nomem'] else [])
+cfg = (['--cfg','euk_pci'] if a.pci else []) + (['--cfg','test_exit'] if a.test_exit else []) + (['--cfg','euk_d3_demo'] if a.demo else []) + (['--cfg','euk_host_mem'] if target == 'host' else []) + (['--cfg','euk_traps'] if traps else []) + (['--cfg','euk_irq'] if a.irq else []) + (['--cfg','euk_d6'] if a.d6 else []) + (['--cfg','euk_smp'] if a.smp else []) + (['--cfg','euk_smp_x2apic'] if a.smp_x2apic else []) + (['--cfg','euk_vm_selftest'] if a.vm_selftest else []) + (['--cfg','fault_vm_selftest'] if a.vm_selftest_fault else []) + (['--cfg',f'fault_{a.fault}'] if a.fault in ['map_missing','map_truncated','handoff','map_length','trap_ud','trap_df','a2_nomem'] else [])
 run([rustc, *flags, '--edition=2024',*target_flags,'--crate-type','staticlib','-C','panic=abort','-C','opt-level=2','-C','relocation-model=static','-C','no-redzone=yes','-C','debuginfo=0','--remap-path-prefix',f'{ROOT}=EUK', *cfg, ROOT/'src/kernel.rs','-o',out/'kernel.a'])
 run([os.environ.get('EUK_LD','ld'), '-nostdlib','--gc-sections','--build-id=none','-z','max-page-size=0x1000','-T',ROOT/'src/arch/x86_64/linker.ld',*objects,out/'kernel.a','-o',out/'euk.elf'])
 run(['python3',ROOT/'scripts/check.py',out/'euk.elf'])
