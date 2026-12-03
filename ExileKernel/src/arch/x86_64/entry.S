@@ -303,4 +303,152 @@ euk_trap_dispatch:
     ret
 .size euk_trap_dispatch, . - euk_trap_dispatch
 #endif
+#ifdef EUK_UEFI
+/* ---- UEFI entry adapter (Mission U1) ----------------------------------------------------------
+ * Entered by the EUK UEFI loader AFTER ExitBootServices, in 64-bit long mode, with the firmware's
+ * page tables and GDT still live (the kernel must not rely on either, nor on any firmware
+ * service). Register-level contract (docs/UEFI_HANDOFF.md):
+ *   RDI = physical address of the loader's BootInfo v1 object (8-byte aligned, < 1 GiB)
+ *   RSI = 0x424B5545 (BootInfo magic; sanity check that the loader and kernel agree)
+ *   interrupts disabled, direction flag clear, entered by JMP (no return address); any stack
+ *   the loader had is abandoned.
+ * The adapter then: initialises COM1; installs EUK's own GDT; switches to the kernel's
+ * statically reserved stack; rebuilds the SAME supervisor-only 1 GiB identity map the Multiboot
+ * path builds (pml4/pdpt/pd below, 2 MiB pages) and loads it into CR3; sets CR0/CR4 to the state
+ * the Rust code needs (no EM/TS, MP, WP, OSFXSR, OSXMMEXCPT, global pages off so the switch
+ * flushes everything); then calls kernel_main_uefi(RDI). This is not a new or partial address
+ * space: it is the bootstrap map every EUK boot already uses.
+ */
+.section .text.uefi,"ax",@progbits
+.code64
+.global euk_uefi_entry
+.type euk_uefi_entry,@function
+euk_uefi_entry:
+    cli
+    cld
+    mov %rdi, %r12
+    mov %rsi, %r13
+    /* COM1: 115200 8N1, no interrupts (same sequence as the Multiboot entry). */
+    mov $0x3f9, %dx
+    xor %eax, %eax
+    out %al, %dx
+    mov $0x3fb, %dx
+    mov $0x80, %al
+    out %al, %dx
+    mov $0x3f8, %dx
+    mov $1, %al
+    out %al, %dx
+    mov $0x3f9, %dx
+    xor %al, %al
+    out %al, %dx
+    mov $0x3fb, %dx
+    mov $3, %al
+    out %al, %dx
+    mov $0x424b5545, %eax
+    cmp %rax, %r13
+    jne uefi_bad_magic
+    lgdt uefi_gdt_ptr(%rip)
+    mov $16, %ax
+    mov %ax, %ds
+    mov %ax, %es
+    mov %ax, %ss
+    xor %eax, %eax
+    mov %ax, %fs
+    mov %ax, %gs
+    pushq $8
+    lea 1f(%rip), %rax
+    push %rax
+    lretq
+1:
+    lea stack_top(%rip), %rsp
+    xor %ebp, %ebp
+    /* Zero then fill the three bootstrap table pages. */
+    lea pml4(%rip), %rdi
+    mov $1536, %ecx
+    xor %eax, %eax
+    rep stosq
+    lea pdpt(%rip), %rax
+    or $3, %rax
+    mov %rax, pml4(%rip)
+    lea pd(%rip), %rax
+    or $3, %rax
+    mov %rax, pdpt(%rip)
+    lea pd(%rip), %rdx
+    xor %ecx, %ecx
+2:
+    mov %rcx, %rax
+    shl $21, %rax
+    or $0x83, %rax
+    mov %rax, (%rdx,%rcx,8)
+    inc %ecx
+    cmp $512, %ecx
+    jne 2b
+    mov %cr4, %rax
+    or $0x620, %rax
+    and $~0x80, %rax
+    mov %rax, %cr4
+    mov %cr0, %rax
+    and $~0xc, %rax
+    or $0x10002, %rax
+    mov %rax, %cr0
+    lea pml4(%rip), %rax
+    mov %rax, %cr3
+    fninit
+    sub $8, %rsp
+    movl $0x1f80, (%rsp)
+    ldmxcsr (%rsp)
+    add $8, %rsp
+    mov %r12, %rdi
+    call kernel_main_uefi
+3:  cli
+    hlt
+    jmp 3b
+uefi_bad_magic:
+    lea msg_uefi_magic(%rip), %rsi
+4:
+    lodsb
+    test %al, %al
+    jz 6f
+    mov %al, %bl
+    mov $100000, %ecx
+5:
+    mov $0x3fd, %dx
+    in %dx, %al
+    test $0x20, %al
+    jnz 7f
+    loop 5b
+    jmp 6f
+7:
+    mov $0x3f8, %dx
+    mov %bl, %al
+    out %al, %dx
+    jmp 4b
+6:
+#ifdef TEST_EXIT
+    mov $0xf4, %dx
+    mov $0x11, %eax
+    out %eax, %dx
+#endif
+    cli
+    hlt
+    jmp 6b
+.size euk_uefi_entry, . - euk_uefi_entry
+
+.section .rodata,"a"
+.p2align 3
+uefi_gdt_ptr:
+    .word 23
+    .quad gdt
+msg_uefi_magic: .asciz "EUK FAIL: uefi handoff magic\n"
+
+/* ELF note the loader requires: name "EUK", type 0x4B554501, desc = {u32 abi=1, u32 0, u64 entry}.
+ * A kernel image without it (the default Multiboot build) is refused by the loader. */
+.section .note.euk.uefi,"a",@note
+.p2align 2
+.long 4, 16, 0x4B554501
+.asciz "EUK"
+.long 1, 0
+.quad euk_uefi_entry
+#endif
+
 .section .note.GNU-stack,"",@progbits

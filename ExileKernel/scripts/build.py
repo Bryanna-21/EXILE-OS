@@ -15,9 +15,12 @@ p.add_argument('--smp-x2apic', action='store_true', help='with --smp: run the SM
 p.add_argument('--pci', action='store_true', help='G1: run opt-in native PCI mechanism #1 discovery and E2 registration on the BSP')
 p.add_argument('--g2', action='store_true', help='G2: compile PCI resource/DMA foundations and run the existing read-only PCI discovery path; no drivers or bus mastering')
 p.add_argument('--g3', action='store_true', help='G3: compile PCI capability discovery and non-activating driver-binding metadata; implies G1/G2, no device activation')
+p.add_argument('--uefi', action='store_true', help='U1: build the opt-in UEFI-capable kernel image')
 p.add_argument('--vm-selftest', action='store_true', help='F3: run the opt-in hardware-backed INACTIVE address-space self-test during boot (cfg euk_vm_selftest). Never loads CR3. Default builds are unchanged.')
 p.add_argument('--vm-selftest-fault', action='store_true', help='with --vm-selftest: deliberately fail the self-test (cfg fault_vm_selftest) to exercise the failure path')
 a = p.parse_args()
+if a.uefi and (a.smp or a.demo or a.traps or a.irq or a.vm_selftest or a.fault):
+    raise SystemExit('--uefi cannot be combined with SMP, demo, traps, IRQ, VM self-test, or Multiboot fault injection')
 if a.vm_selftest_fault and not a.vm_selftest:
     raise SystemExit('--vm-selftest-fault requires --vm-selftest')
 if a.smp_x2apic and not a.smp:
@@ -81,13 +84,13 @@ def run(args):
         env=env,
     )
 traps = a.traps or a.irq or a.smp or a.fault in ['trap_ud','trap_df']
-defs = (['-DEUK_SMP'] if a.smp else []) + (['-DTEST_EXIT'] if a.test_exit else []) + ([f'-DFAULT_{a.fault.upper()}'] if a.fault in ['magic','cpu','table_dirty'] else [])
+defs = (['-DEUK_UEFI'] if a.uefi else []) + (['-DEUK_SMP'] if a.smp else []) + (['-DTEST_EXIT'] if a.test_exit else []) + ([f'-DFAULT_{a.fault.upper()}'] if a.fault in ['magic','cpu','table_dirty'] else [])
 run([os.environ.get('EUK_CC','gcc'), '-m64','-c','-ffreestanding','-fno-pie', *defs, ROOT/'src/arch/x86_64/entry.S','-o',out/'entry.o'])
 objects = [out/'entry.o']
 if traps:
     run([os.environ.get('EUK_CC','gcc'), '-m64','-c','-ffreestanding','-fno-pie', ROOT/'src/arch/x86_64/exceptions.S','-o',out/'exceptions.o'])
     objects.append(out/'exceptions.o')
-cfg = (['--cfg','euk_pci'] if (a.pci or a.g2 or a.g3) else []) + (['--cfg','euk_g2'] if (a.g2 or a.g3) else []) + (['--cfg','euk_g3'] if a.g3 else []) + (['--cfg','test_exit'] if a.test_exit else []) + (['--cfg','euk_d3_demo'] if a.demo else []) + (['--cfg','euk_host_mem'] if target == 'host' else []) + (['--cfg','euk_traps'] if traps else []) + (['--cfg','euk_irq'] if a.irq else []) + (['--cfg','euk_d6'] if a.d6 else []) + (['--cfg','euk_smp'] if a.smp else []) + (['--cfg','euk_smp_x2apic'] if a.smp_x2apic else []) + (['--cfg','euk_vm_selftest'] if a.vm_selftest else []) + (['--cfg','fault_vm_selftest'] if a.vm_selftest_fault else []) + (['--cfg',f'fault_{a.fault}'] if a.fault in ['map_missing','map_truncated','handoff','map_length','trap_ud','trap_df','a2_nomem'] else [])
+cfg = (['--cfg','euk_uefi'] if a.uefi else []) + (['--cfg','euk_pci'] if (a.pci or a.g2 or a.g3) else []) + (['--cfg','euk_g2'] if (a.g2 or a.g3) else []) + (['--cfg','euk_g3'] if a.g3 else []) + (['--cfg','test_exit'] if a.test_exit else []) + (['--cfg','euk_d3_demo'] if a.demo else []) + (['--cfg','euk_host_mem'] if target == 'host' else []) + (['--cfg','euk_traps'] if traps else []) + (['--cfg','euk_irq'] if a.irq else []) + (['--cfg','euk_d6'] if a.d6 else []) + (['--cfg','euk_smp'] if a.smp else []) + (['--cfg','euk_smp_x2apic'] if a.smp_x2apic else []) + (['--cfg','euk_vm_selftest'] if a.vm_selftest else []) + (['--cfg','fault_vm_selftest'] if a.vm_selftest_fault else []) + (['--cfg',f'fault_{a.fault}'] if a.fault in ['map_missing','map_truncated','handoff','map_length','trap_ud','trap_df','a2_nomem'] else [])
 run([rustc, *flags, '--edition=2024',*target_flags,'--crate-type','staticlib','-C','panic=abort','-C','opt-level=2','-C','relocation-model=static','-C','no-redzone=yes','-C','debuginfo=0','--remap-path-prefix',f'{ROOT}=EUK', *cfg, ROOT/'src/kernel.rs','-o',out/'kernel.a'])
-run([os.environ.get('EUK_LD','ld'), '-nostdlib','--gc-sections','--build-id=none','-z','max-page-size=0x1000','-T',ROOT/'src/arch/x86_64/linker.ld',*objects,out/'kernel.a','-o',out/'euk.elf'])
+run([os.environ.get('EUK_LD','ld'), '-nostdlib','--gc-sections','--build-id=none','-z','max-page-size=0x1000','-T',ROOT/('src/arch/x86_64/linker_uefi.ld' if a.uefi else 'src/arch/x86_64/linker.ld'),*objects,out/'kernel.a','-o',out/'euk.elf'])
 run(['python3',ROOT/'scripts/check.py',out/'euk.elf'])
