@@ -65,6 +65,7 @@ pub trait PciConfig {
     fn read8(&mut self, off: u16) -> u8;
     fn read16(&mut self, off: u16) -> u16;
     fn read32(&mut self, off: u16) -> u32;
+    fn write8(&mut self, off: u16, v: u8);
     fn write16(&mut self, off: u16, v: u16);
     fn write32(&mut self, off: u16, v: u32);
 }
@@ -225,6 +226,11 @@ impl PciConfig for PortPci {
         unsafe { core::arch::asm!("in eax, dx", in("dx") 0xCFCu16, out("eax") v, options(nomem, nostack, preserves_flags)) };
         v
     }
+    fn write8(&mut self, off: u16, v: u8) {
+        self.select(off);
+        // SAFETY: byte-width config access; the caller validates the register offset.
+        unsafe { core::arch::asm!("out dx, al", in("dx") 0xCFCu16 + (off & 3), in("al") v, options(nomem, nostack, preserves_flags)) };
+    }
     fn write16(&mut self, off: u16, v: u16) {
         self.select(off);
         // SAFETY: 16-bit write: never rewrites the neighbouring RW1C status half.
@@ -286,6 +292,9 @@ pub(crate) mod mock {
         }
         fn read32(&mut self, o: u16) -> u32 {
             self.rd(o, 4)
+        }
+        fn write8(&mut self, o: u16, v: u8) {
+            self.wr(o, 1, v as u32)
         }
         fn write16(&mut self, o: u16, v: u16) {
             self.wr(o, 2, v as u32)
