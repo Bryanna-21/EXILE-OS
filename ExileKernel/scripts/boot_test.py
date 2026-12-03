@@ -130,3 +130,52 @@ subprocess.run([grub,'-o',case2/'euk.iso',stage],check=True,stdout=subprocess.DE
 result=smp_run('pc',2,case2/'euk.iso','x2apic-refusal',case2)
 assert result.returncode==35 and 'EUK FAIL: SMP requested APIC mode unsupported' in result.stdout and 'EUK BOOT_OK' not in result.stdout, (result.returncode,result.stdout)
 print('PASS smp/x2apic-unsupported: clean refusal, exit=35',flush=True)
+
+# Mission F3: opt-in hardware-backed INACTIVE address-space self-test (build.py --vm-selftest).
+# Runs the real engine on the real frame allocator and the real identity window. The serial
+# log must show the stages in order, CR3 unchanged, and a final OK before the normal boot
+# completes; the fault build must fail through the kernel's normal failure exit. The default
+# cases above never enable this path. A host-model pass is NOT a substitute for this test.
+F3_LINES = [
+    'EUK: kernel heap ready',
+    'EUK VM: selftest start',
+    'EUK VM STAGE create-failures ok',
+    'EUK VM STAGE root ok',
+    'EUK VM STAGE map-4k ok',
+    'EUK VM STAGE map-2m ok',
+    'EUK VM STAGE unmap ok',
+    'EUK VM STAGE policy ok',
+    'EUK VM STAGE owned-frames ok',
+    'EUK VM STAGE teardown ok',
+    'EUK VM STAGE injected-failures ok',
+    'EUK VM: CR3 unchanged',
+    'EUK VM OK checks=',
+    'EUK BOOT_OK',
+]
+for tag,extra,code in [('vm_selftest',['--vm-selftest'],33),('vm_selftest_fault',['--vm-selftest','--vm-selftest-fault'],35)]:
+    case=base/tag; case.mkdir(exist_ok=True)
+    subprocess.run(['python3',r/'scripts/build.py','--output',case,'--test-exit',*extra],check=True)
+    stage=case/'iso-root'; (stage/'boot/grub').mkdir(parents=True,exist_ok=True)
+    shutil.copyfile(case/'euk.elf',stage/'boot/euk.elf')
+    (stage/'boot/grub/grub.cfg').write_text('set timeout=0\nset default=0\nmenuentry "EUK VM selftest" {\n multiboot /boot/euk.elf\n boot\n}\n')
+    subprocess.run([grub,'-o',case/'euk.iso',stage],check=True,stdout=subprocess.DEVNULL)
+    for machine in ('pc','q35'):
+        cmd=[qemu,'-machine',machine,'-accel','tcg','-cpu','qemu64','-m','128M','-cdrom',str(case/'euk.iso'),'-boot','d','-display','none','-serial','stdio','-monitor','none','-no-reboot','-device','isa-debug-exit,iobase=0xf4,iosize=0x04']
+        print('+',' '.join(cmd),flush=True)
+        result=subprocess.run(cmd,capture_output=True,text=True,timeout=60)
+        (case/f'{machine}.log').write_text(result.stdout+result.stderr)
+        out=result.stdout
+        assert result.returncode==code, (tag,machine,result.returncode,out,result.stderr)
+        if code==33:
+            assert 'EUK VM FAIL' not in out and 'EUK FAIL' not in out, out
+            pos=0
+            for line in F3_LINES:
+                found=out.find(line,pos)
+                assert found>=0, ('vm selftest missing or out of order',machine,line,out)
+                pos=found+len(line)
+            assert 'EUK VM STAGE split' not in out, 'kernel profile must not claim the split stage'
+            print(f'PASS {tag}/{machine}: exit=33; {len(F3_LINES)} ordered serial checkpoints; CR3 unchanged',flush=True)
+        else:
+            assert 'EUK VM FAIL: ' in out and 'EUK FAIL: vm selftest' in out, out
+            assert 'EUK VM OK' not in out and 'EUK BOOT_OK' not in out, out
+            print(f'PASS {tag}/{machine}: exit=35; failure reported, no success claimed',flush=True)

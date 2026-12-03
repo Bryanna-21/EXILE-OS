@@ -304,4 +304,140 @@ mod tests {
         assert_eq!(a.allocated_pages(), 0);
         a.audit().unwrap();
     }
+    #[test]
+    fn identity_mapper_enforces_bounds_overflow_and_low_page() {
+        // SAFETY: the mapper is only asked to compute addresses; nothing is dereferenced.
+        let mut m = unsafe { IdentityMapper::new(0x10_0000) };
+        let ok = unsafe { m.map(0x2000, 4096) }.unwrap();
+        assert_eq!(ok.as_ptr() as usize, 0x2000);
+        assert_eq!(
+            unsafe { m.map(0x0, 4096) },
+            Err(BackingError::MappingUnavailable)
+        );
+        assert_eq!(
+            unsafe { m.map(0x2000, 0) },
+            Err(BackingError::MappingUnavailable)
+        );
+        assert_eq!(
+            unsafe { m.map(0xF_F000, 8192) },
+            Err(BackingError::MappingUnavailable)
+        );
+        assert!(unsafe { m.map(0xF_F000, 4096) }.is_ok());
+        assert_eq!(
+            unsafe { m.map(u64::MAX - 10, 4096) },
+            Err(BackingError::Overflow)
+        );
+    }
+    #[test]
+    fn release_uninitialized_returns_frames_once() {
+        let mem = Region::new(4096);
+        let mut a = FrameAllocator::<2, 2>::new();
+        a.add_range(FrameRange::new(0x70000, 2).unwrap()).unwrap();
+        let mut m = Mapper {
+            ptr: NonNull::new(mem.0).unwrap(),
+            len: 4096,
+            fail: false,
+        };
+        let mut b = acquire(&mut a, 1, &mut m).unwrap();
+        assert_eq!(b.physical_start(), 0x70000);
+        assert_eq!(b.pages(), 1);
+        assert_eq!(a.allocated_pages(), 1);
+        // SAFETY: the region was never given to a Heap or dereferenced.
+        unsafe { b.release_uninitialized(&mut a).unwrap() };
+        assert!(b.is_released());
+        assert_eq!(a.allocated_pages(), 0);
+        assert_eq!(
+            unsafe { b.release_uninitialized(&mut a) },
+            Err(BackingError::AlreadyReleased)
+        );
+        let mut h = Heap::<4, 4>::new();
+        assert_eq!(
+            b.release(&mut a, &mut h),
+            Err(BackingError::AlreadyReleased)
+        );
+        assert_eq!(a.allocated_pages(), 0);
+        a.audit().unwrap();
+    }
+    #[test]
+    fn double_release_after_heap_release_is_rejected() {
+        let mem = Region::new(4096);
+        let mut a = FrameAllocator::<2, 2>::new();
+        a.add_range(FrameRange::new(0x80000, 2).unwrap()).unwrap();
+        let mut m = Mapper {
+            ptr: NonNull::new(mem.0).unwrap(),
+            len: 4096,
+            fail: false,
+        };
+        let mut b = acquire(&mut a, 1, &mut m).unwrap();
+        let mut h = Heap::<4, 4>::new();
+        unsafe { h.initialize(b.base(), b.bytes()).unwrap() };
+        b.release(&mut a, &mut h).unwrap();
+        assert!(!h.is_initialized());
+        assert_eq!(
+            b.release(&mut a, &mut h),
+            Err(BackingError::AlreadyReleased)
+        );
+        assert_eq!(a.allocated_pages(), 0);
+        a.audit().unwrap();
+    }
+    #[test]
+    fn page_count_overflow_is_reported_before_allocating() {
+        let mem = Region::new(4096);
+        let mut a = FrameAllocator::<2, 2>::new();
+        a.add_range(FrameRange::new(0x90000, 2).unwrap()).unwrap();
+        let mut m = Mapper {
+            ptr: NonNull::new(mem.0).unwrap(),
+            len: 4096,
+            fail: false,
+        };
+        assert_eq!(
+            acquire(&mut a, u64::MAX, &mut m).err(),
+            Some(BackingError::Overflow)
+        );
+        assert_eq!(a.allocated_pages(), 0);
+        a.audit().unwrap();
+    }
+    #[test]
+    fn rollback_failure_reports_the_retained_token() {
+        // Mapping fails after allocation; the rollback release is made to fail by
+        // having the mapper consume the only free-list slot via a competing allocation.
+        struct Hostile<'a, const R: usize, const N: usize> {
+            alloc: *mut FrameAllocator<R, N>,
+            _p: core::marker::PhantomData<&'a ()>,
+            held: Option<FrameToken>,
+        }
+        unsafe impl<const R: usize, const N: usize> PhysicalMapper for Hostile<'_, R, N> {
+            unsafe fn map(&mut self, _: u64, _: usize) -> Result<NonNull<u8>, BackingError> {
+                // SAFETY: test-only; acquire() holds no other live borrow while map runs
+                // and does not touch the allocator until map returns.
+                let a = unsafe { &mut *self.alloc };
+                self.held = a.allocate(1).ok();
+                Err(BackingError::MappingUnavailable)
+            }
+        }
+        let mut a = FrameAllocator::<1, 4>::new();
+        a.add_range(FrameRange::new(0xA0000, 4).unwrap()).unwrap();
+        let first = a.allocate(1).unwrap();
+        let p: *mut FrameAllocator<1, 4> = &mut a;
+        let mut m = Hostile {
+            alloc: p,
+            _p: core::marker::PhantomData,
+            held: None,
+        };
+        let r = acquire(unsafe { &mut *p }, 1, &mut m).err();
+        // Free list capacity is 1: with the competing frame held, returning the
+        // acquired frame would need a second extent, so the rollback must fail and
+        // the token must be handed back to the caller rather than dropped.
+        let token = match r {
+            Some(BackingError::RollbackFailed(t)) => t,
+            other => panic!("expected RollbackFailed, got {other:?}"),
+        };
+        assert_eq!(token.pages, 1);
+        assert_eq!(a.allocated_pages(), 3);
+        a.release(m.held.take().unwrap()).unwrap();
+        a.release(token).unwrap();
+        a.release(first).unwrap();
+        assert_eq!(a.allocated_pages(), 0);
+        a.audit().unwrap();
+    }
 }

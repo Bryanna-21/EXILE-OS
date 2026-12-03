@@ -114,6 +114,8 @@ for module in modules:
 a2_modules = (
     "memory", "bootinfo", "range", "memmap_norm",
     "reserve", "early_alloc", "phys_handoff",
+    # Mission F3-A: the kernel heap and its transactional frame backing.
+    "heap", "heap_backing",
 )
 a2_decls = "".join(
     f'#[path = "{rust_path(root / "src" / (module + ".rs"))}"]\npub mod {module};\n'
@@ -474,6 +476,21 @@ for module in ("table_store", "map", "huge_page", "unmap", "hardware", "boot_sel
     if f2_counts[module] == 0:
         raise SystemExit(f"Mission F2 failure-injection module '{module}' ran no tests")
 print("Mission F2 failure-injection tests listed: " + ", ".join(f"{k}={v}" for k, v in f2_counts.items()), flush=True)
+
+# Mission F3 (hardware-backed inactive address space): the engine and integration
+# tests, the fault-injection wrappers and the inactive-root TLB adapter must be part of
+# the run. These are host-model tests, NOT QEMU or hardware validation.
+f3_counts = {}
+for label, prefix in (
+    ("hw_selftest", "e3::vm::mission_f::tests::hw_selftest::"),
+    ("integration", "e3::vm::mission_f::tests::integration::"),
+    ("fault_inject", "e3::vm::mission_f::fault_inject::tests::"),
+    ("inactive_root_tlb", "e3::vm::mission_f::inactive_tlb::tests::"),
+):
+    f3_counts[label] = sum(1 for line in listed if line.startswith(prefix))
+    if f3_counts[label] == 0:
+        raise SystemExit(f"Mission F3 module '{label}' ran no tests")
+print("Mission F3 host tests listed: " + ", ".join(f"{k}={v}" for k, v in f3_counts.items()), flush=True)
 
 print("== no_std compile check: Mission F (warnings are errors)", flush=True)
 mission_f_nostd_decls = "".join(

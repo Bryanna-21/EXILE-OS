@@ -790,4 +790,201 @@ mod tests {
         h.deallocate(a).unwrap();
         h.shutdown().unwrap();
     }
+
+    #[test]
+    fn every_power_of_two_alignment_up_to_a_page_is_honoured() {
+        let r = Region::new(64 * 1024);
+        let mut h = Heap::<64, 64>::new();
+        unsafe { h.initialize(r.base(), 64 * 1024).unwrap() };
+        let mut live = std::vec::Vec::new();
+        for shift in 0..=12 {
+            let align = 1usize << shift;
+            for size in [1usize, align, align + 1] {
+                let t = h
+                    .allocate(Layout::from_size_align(size, align).unwrap())
+                    .unwrap();
+                let p = h.allocation_pointer(t).unwrap().as_ptr() as usize;
+                assert_eq!(p % align, 0, "align {align} size {size}");
+                assert!(p >= r.0 as usize && p + size <= r.0 as usize + 64 * 1024);
+                assert_eq!(t.alignment(), align);
+                assert_eq!(t.requested_size(), size);
+                live.push(t);
+                h.audit().unwrap();
+            }
+        }
+        // No two live extents overlap.
+        let mut spans: std::vec::Vec<(usize, usize)> = live
+            .iter()
+            .map(|t| {
+                let p = h.allocation_pointer(*t).unwrap().as_ptr() as usize;
+                (p, p + t.requested_size())
+            })
+            .collect();
+        spans.sort();
+        assert!(spans.windows(2).all(|w| w[0].1 <= w[1].0));
+        for t in live {
+            h.deallocate(t).unwrap();
+        }
+        assert_eq!(h.free_bytes().unwrap(), 64 * 1024);
+    }
+
+    #[test]
+    fn checkerboard_fragmentation_blocks_large_requests_until_coalesced() {
+        let r = Region::new(4096);
+        let mut h = Heap::<64, 64>::new();
+        unsafe { h.initialize(r.base(), 4096).unwrap() };
+        let mut blocks = std::vec::Vec::new();
+        for _ in 0..32 {
+            blocks.push(
+                h.allocate(Layout::from_size_align(128, 1).unwrap())
+                    .unwrap(),
+            );
+        }
+        assert_eq!(h.free_bytes().unwrap(), 0);
+        // Free every other block: 2 KiB free in 16 separate 128-byte holes.
+        for (i, t) in blocks.iter().enumerate() {
+            if i % 2 == 0 {
+                h.deallocate(*t).unwrap();
+            }
+        }
+        h.audit().unwrap();
+        assert_eq!(h.free_bytes().unwrap(), 2048);
+        assert_eq!(
+            h.allocate(Layout::from_size_align(256, 1).unwrap()),
+            Err(HeapError::OutOfMemory),
+            "enough free bytes in total, but no contiguous hole"
+        );
+        assert_eq!(
+            h.free_bytes().unwrap(),
+            2048,
+            "failed request changed nothing"
+        );
+        // A hole-sized request still succeeds.
+        let hole = h
+            .allocate(Layout::from_size_align(128, 1).unwrap())
+            .unwrap();
+        h.deallocate(hole).unwrap();
+        // Free the rest: neighbours coalesce back to one arena-sized block.
+        for (i, t) in blocks.iter().enumerate() {
+            if i % 2 == 1 {
+                h.deallocate(*t).unwrap();
+            }
+        }
+        h.audit().unwrap();
+        let whole = h
+            .allocate(Layout::from_size_align(4096, 1).unwrap())
+            .unwrap();
+        assert_eq!(h.free_bytes().unwrap(), 0);
+        h.deallocate(whole).unwrap();
+    }
+
+    #[test]
+    fn free_list_exhaustion_is_reported_without_changing_state() {
+        let r = Region::new(1024);
+        let mut h = Heap::<2, 16>::new();
+        unsafe { h.initialize(r.base(), 1024).unwrap() };
+        let a = h.allocate(Layout::from_size_align(64, 1).unwrap()).unwrap();
+        let b = h.allocate(Layout::from_size_align(64, 1).unwrap()).unwrap();
+        let _c = h.allocate(Layout::from_size_align(64, 1).unwrap()).unwrap();
+        h.deallocate(a).unwrap();
+        // Free list holds the 64-byte hole at 0 and the tail at 192: both slots used.
+        // A 128-byte, 256-aligned request cannot use the hole, and carving it from the
+        // tail leaves a prefix (192..256) and a suffix, which needs a third slot.
+        let free_before = h.free_bytes().unwrap();
+        let live_before = h.live_allocations();
+        assert_eq!(
+            h.allocate(Layout::from_size_align(128, 256).unwrap()),
+            Err(HeapError::MetadataExhausted)
+        );
+        assert_eq!(
+            (h.free_bytes().unwrap(), h.live_allocations()),
+            (free_before, live_before)
+        );
+        h.audit().unwrap();
+        // Freeing the neighbour coalesces and makes room again.
+        h.deallocate(b).unwrap();
+        assert!(
+            h.allocate(Layout::from_size_align(128, 256).unwrap())
+                .is_ok()
+        );
+        h.audit().unwrap();
+    }
+
+    #[test]
+    fn realloc_shrink_same_size_and_stale_token_after_move() {
+        let r = Region::new(1024);
+        let mut h = Heap::<16, 16>::new();
+        unsafe { h.initialize(r.base(), 1024).unwrap() };
+        let a = h.allocate(Layout::from_size_align(64, 8).unwrap()).unwrap();
+        let p = h.allocation_pointer(a).unwrap();
+        for i in 0..64 {
+            unsafe { p.as_ptr().add(i).write(i as u8) };
+        }
+        let shrunk = h
+            .reallocate(a, Layout::from_size_align(16, 8).unwrap())
+            .unwrap();
+        assert_eq!(shrunk.requested_size(), 16);
+        assert_ne!(shrunk.generation(), a.generation());
+        let q = h.allocation_pointer(shrunk).unwrap();
+        for i in 0..16 {
+            assert_eq!(
+                unsafe { q.as_ptr().add(i).read() },
+                i as u8,
+                "prefix preserved"
+            );
+        }
+        // The pre-realloc token is dead and cannot free or resolve anything.
+        assert_eq!(h.allocation_pointer(a), Err(HeapError::InvalidAllocation));
+        assert_eq!(h.deallocate(a), Err(HeapError::InvalidAllocation));
+        let same = h
+            .reallocate(shrunk, Layout::from_size_align(16, 8).unwrap())
+            .unwrap();
+        assert_eq!(h.deallocate(shrunk), Err(HeapError::InvalidAllocation));
+        h.audit().unwrap();
+        assert_eq!(h.live_allocations(), 1);
+        h.deallocate(same).unwrap();
+        assert_eq!(h.free_bytes().unwrap(), 1024);
+    }
+
+    #[test]
+    fn failed_grow_keeps_old_data_and_token() {
+        let r = Region::new(256);
+        let mut h = Heap::<8, 8>::new();
+        unsafe { h.initialize(r.base(), 256).unwrap() };
+        let a = h
+            .allocate(Layout::from_size_align(128, 8).unwrap())
+            .unwrap();
+        let _b = h
+            .allocate(Layout::from_size_align(100, 8).unwrap())
+            .unwrap();
+        unsafe { core::ptr::write_bytes(h.allocation_pointer(a).unwrap().as_ptr(), 0x77, 128) };
+        assert_eq!(
+            h.reallocate(a, Layout::from_size_align(200, 8).unwrap()),
+            Err(HeapError::OutOfMemory)
+        );
+        let p = h.allocation_pointer(a).unwrap();
+        for i in 0..128 {
+            assert_eq!(unsafe { p.as_ptr().add(i).read() }, 0x77);
+        }
+        h.audit().unwrap();
+    }
+
+    #[test]
+    fn corrupted_metadata_is_detected_and_refuses_service() {
+        let r = Region::new(256);
+        let mut h = Heap::<8, 8>::new();
+        unsafe { h.initialize(r.base(), 256).unwrap() };
+        let a = h.allocate(Layout::from_size_align(32, 8).unwrap()).unwrap();
+        // Overlap a free block with the live allocation.
+        h.free[0] = Some(Block {
+            offset: 0,
+            len: 256,
+        });
+        assert_eq!(h.audit(), Err(HeapError::Corrupt));
+        assert_eq!(
+            h.allocate(Layout::from_size_align(8, 8).unwrap()),
+            Err(HeapError::Corrupt)
+        );
+        assert_eq!(h.deallocate(a), Err(HeapError::Corrupt));
+    }
 }

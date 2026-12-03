@@ -53,6 +53,10 @@ impl<'a, const R: usize, const A: usize, const N: usize> AllocatorFrameSource<'a
             }),
         }
     }
+    /// Number of leases currently outstanding (frames this adapter owns).
+    pub fn live(&self) -> usize {
+        self.slots.iter().filter(|s| s.token.is_some()).count()
+    }
 }
 impl<const R: usize, const A: usize, const N: usize> FrameSource
     for AllocatorFrameSource<'_, R, A, N>
@@ -265,5 +269,23 @@ mod allocator_adapter_tests {
         source.release(token).unwrap();
         assert!(!source.validate(token));
         assert_eq!(source.release(token), Err(FrameSourceError::Stale));
+    }
+    #[test]
+    fn live_counts_outstanding_leases_and_capacity_is_enforced() {
+        let mut allocator = FrameAllocator::<2, 2>::new();
+        allocator
+            .add_range(FrameRange::new(0x4000, 4).unwrap())
+            .unwrap();
+        let mut source = AllocatorFrameSource::<2, 2, 2>::new(&mut allocator);
+        assert_eq!(source.live(), 0);
+        let a = source.allocate().unwrap();
+        let b = source.allocate().unwrap();
+        assert_eq!(source.live(), 2);
+        assert_eq!(source.allocate(), Err(FrameSourceError::Capacity));
+        source.release(a).unwrap();
+        assert_eq!(source.live(), 1);
+        source.release(b).unwrap();
+        assert_eq!(source.live(), 0);
+        assert_eq!(allocator.allocated_pages(), 0);
     }
 }

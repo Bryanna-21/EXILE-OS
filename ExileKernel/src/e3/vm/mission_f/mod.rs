@@ -8,12 +8,14 @@
 //! `PageTableVm::recover` completes idempotently. Invalidation is local-CPU only;
 //! no SMP shootdown is implemented here.
 pub mod boot_selftest;
+pub mod fault_inject;
 pub mod hardware;
+pub mod hw_selftest;
 pub mod inactive_tlb;
 pub mod mapped_window;
 pub mod root_policy;
 
-pub use inactive_tlb::{DeferredTlb, DeferredTlbSnapshot};
+pub use inactive_tlb::{DeferredTlb, DeferredTlbSnapshot, InactiveRootTlb};
 pub use root_policy::{RootLifecycle, RootPolicyError};
 
 #[cfg(test)]
