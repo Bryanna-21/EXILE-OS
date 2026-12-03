@@ -144,6 +144,10 @@ mod g2;
 #[cfg(euk_g2)]
 #[allow(dead_code)]
 mod dma;
+// G3 PCI capability and metadata binding foundations; compiled only by --g3.
+#[cfg(euk_g3)]
+#[allow(dead_code)]
+mod g3;
 
 use core::arch::asm;
 use core::panic::PanicInfo;

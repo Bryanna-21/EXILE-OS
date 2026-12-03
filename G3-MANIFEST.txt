@@ -1,0 +1,47 @@
+EUK MISSION G3 SOURCE PACKAGE
+
+New Rust modules (20):
+ExileKernel/src/g3/mod.rs
+ExileKernel/src/g3/error.rs
+ExileKernel/src/g3/bdf.rs
+ExileKernel/src/g3/config.rs
+ExileKernel/src/g3/capability.rs
+ExileKernel/src/g3/msi.rs
+ExileKernel/src/g3/msix.rs
+ExileKernel/src/g3/interrupt.rs
+ExileKernel/src/g3/driver.rs
+ExileKernel/src/g3/matching.rs
+ExileKernel/src/g3/registry.rs
+ExileKernel/src/g3/binding.rs
+ExileKernel/src/g3/resource.rs
+ExileKernel/src/g3/device.rs
+ExileKernel/src/g3/lifecycle.rs
+ExileKernel/src/g3/rollback.rs
+ExileKernel/src/g3/policy.rs
+ExileKernel/src/g3/scan.rs
+ExileKernel/src/g3/mock.rs
+ExileKernel/src/g3/tests.rs
+
+New validation scripts (2):
+ExileKernel/scripts/test_g3.py
+ExileKernel/scripts/audit_g3.py
+
+New mission documents (3):
+G3-README.md
+G3-MANIFEST.txt
+G3-VALIDATION.md
+
+Installer:
+apply_g3.py
+
+Integrity:
+SHA256SUMS.txt
+
+Existing files modified by installer (4):
+ExileKernel/src/kernel.rs
+ExileKernel/scripts/build.py
+ExileKernel/scripts/test.py
+ExileKernel/scripts/boot_test.py
+
+Qualifying new implementation/test/documentation files: 25
+Installer and integration edits are additional. File count does not replace functional validation.
