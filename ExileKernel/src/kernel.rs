@@ -121,9 +121,28 @@ mod b3;
 #[allow(dead_code)]
 #[path = "d6/mod.rs"]
 mod d6;
+// G1 native PCI discovery: compiled and run only with --pci.
+#[cfg(euk_pci)]
+#[allow(dead_code)]
+#[path = "e2/mod.rs"]
+mod e2;
+#[cfg(euk_pci)]
+#[allow(dead_code)]
+#[path = "../../Meta/Exile/platform/src/hal/pci.rs"]
+mod hal_pci;
+#[cfg(euk_pci)]
+#[allow(dead_code)]
+mod pci;
+
 use core::arch::asm;
 use core::panic::PanicInfo;
 use memory::{Region, parse_map};
+#[cfg(euk_pci)]
+static mut G1_PCI_REGISTRY: e2::device_registry::DeviceRegistry<256> =
+    e2::device_registry::DeviceRegistry::new();
+#[cfg(euk_pci)]
+static mut G1_PCI_INVENTORY: pci::PciInventory<256> = pci::PciInventory::new();
+
 const MAP_LIMIT: usize = 1024 * 1024 * 1024;
 unsafe fn out(port: u16, value: u8) {
     unsafe {
@@ -655,6 +674,9 @@ pub extern "C" fn kernel_main(magic: u32, info: u32) -> ! {
     }
     serial("EUK: kernel heap ready\\n");
 
+    #[cfg(euk_pci)]
+    pci_selftest();
+
     #[cfg(euk_traps)]
     trap_selftest();
     #[cfg(euk_irq)]
@@ -663,6 +685,75 @@ pub extern "C" fn kernel_main(magic: u32, info: u32) -> ! {
     smp_boot::run(&regions[..count], info as u64, address as u64, length as u64);
     after_boot()
 }
+#[cfg(euk_pci)]
+fn pci_serial_hex(value: u64) {
+    let mut buf = [b'0'; 16];
+    for (i, byte) in buf.iter_mut().enumerate() {
+        *byte = b"0123456789abcdef"[((value >> (60 - 4 * i)) & 0xf) as usize];
+    }
+    serial("0x");
+    serial(core::str::from_utf8(&buf).unwrap_or("????????????????"));
+}
+
+#[cfg(euk_pci)]
+fn pci_serial_dec(mut value: usize) {
+    let mut buf = [0u8; 20];
+    let mut at = buf.len();
+    if value == 0 { at -= 1; buf[at] = b'0'; }
+    while value != 0 {
+        at -= 1;
+        buf[at] = b'0' + (value % 10) as u8;
+        value /= 10;
+    }
+    serial(core::str::from_utf8(&buf[at..]).unwrap_or("?"));
+}
+
+#[cfg(euk_pci)]
+fn pci_selftest() {
+    // G1 runs on the BSP after memory/heap setup and before SMP startup.
+    // SAFETY: kernel executes at CPL0; CLI establishes the required no-interrupt window.
+    unsafe { asm!("cli", options(nomem, nostack)); }
+    // SAFETY: IF=0 and no other CPU has been started in this boot path.
+    let io = unsafe { pci::HardwareConfigAccess::new() };
+    let mut config = pci::ConfigMechanism1::new(io);
+    // SAFETY: these static objects are used only by this single opt-in BSP execution.
+    let registry = unsafe { &mut *core::ptr::addr_of_mut!(G1_PCI_REGISTRY) };
+    let inventory = unsafe { &mut *core::ptr::addr_of_mut!(G1_PCI_INVENTORY) };
+    if let Err(error) = pci::discover_into(&mut config, registry, inventory) {
+        serial("EUK PCI FAIL code=");
+        pci_serial_dec(usize::from(error.code()));
+        serial("\n");
+        finish(false);
+    }
+    serial("EUK PCI: discovered=");
+    pci_serial_dec(inventory.len());
+    serial(" registered=");
+    pci_serial_dec(registry.len());
+    serial(" segment=0\n");
+    for function in inventory.iter() {
+        serial("EUK PCI: ");
+        pci_serial_hex(u64::from(function.raw.bus));
+        serial(":");
+        pci_serial_hex(u64::from(function.raw.dev));
+        serial(".");
+        pci_serial_hex(u64::from(function.raw.func));
+        serial(" vendor=");
+        pci_serial_hex(u64::from(function.raw.vendor));
+        serial(" device=");
+        pci_serial_hex(u64::from(function.raw.device));
+        serial(" class=");
+        pci_serial_hex(u64::from(function.class_code));
+        serial(":");
+        pci_serial_hex(u64::from(function.subclass));
+        serial(":");
+        pci_serial_hex(u64::from(function.programming_interface));
+        serial(" revision=");
+        pci_serial_hex(u64::from(function.revision_id));
+        serial("\n");
+    }
+    serial("EUK PCI: discovery complete; drivers_started=0 bus_master=0 BAR_sizing=disabled ECAM=disabled\n");
+}
+
 #[cfg(not(euk_d3_demo))]
 fn after_boot() -> ! {
     serial("EUK BOOT_OK\n");

@@ -10,6 +10,7 @@ import os
 import pathlib
 import shutil
 import subprocess
+import sys
 
 root = pathlib.Path(__file__).resolve().parents[1]
 
@@ -496,3 +497,7 @@ subprocess.run(
 )
 
 print("MISSION F HOST TESTS AND no_std COMPILE CHECK PASSED", flush=True)
+
+# Mission G1: native PCI configuration/discovery/registration host tests and no_std check.
+subprocess.run([sys.executable, root / "scripts/test_pci.py"], check=True,
+               env={**os.environ, "EUK_HOST_RUSTC": rustc})
