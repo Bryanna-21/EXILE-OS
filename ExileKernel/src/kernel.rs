@@ -90,31 +90,31 @@ mod thread;
 
 // D6 and its D5 dependencies are compiled only for the explicit --d6 build.
 // They are not activated by the normal boot path.
-#[cfg(euk_d6)]
+#[cfg(any(euk_d6, euk_g4))]
 #[allow(dead_code)]
 #[path = "d5/address_space.rs"]
 mod address_space;
-#[cfg(euk_d6)]
+#[cfg(any(euk_d6, euk_g4))]
 #[allow(dead_code)]
 #[path = "d5/elf.rs"]
 mod elf;
-#[cfg(euk_d6)]
+#[cfg(any(euk_d6, euk_g4))]
 #[allow(dead_code)]
 #[path = "d5/preempt.rs"]
 mod preempt;
-#[cfg(euk_d6)]
+#[cfg(any(euk_d6, euk_g4))]
 #[allow(dead_code)]
 #[path = "d5/process.rs"]
 mod process;
-#[cfg(euk_d6)]
+#[cfg(any(euk_d6, euk_g4))]
 #[allow(dead_code)]
 #[path = "d5/sync.rs"]
 mod sync;
-#[cfg(euk_d6)]
+#[cfg(any(euk_d6, euk_g4))]
 #[allow(dead_code)]
 #[path = "d5/tls.rs"]
 mod tls;
-#[cfg(euk_d6)]
+#[cfg(any(euk_d6, euk_g4))]
 #[allow(dead_code)]
 #[path = "d5/usermode.rs"]
 mod usermode;
@@ -147,6 +147,10 @@ mod g2;
 #[cfg(euk_g2)]
 #[allow(dead_code)]
 mod dma;
+// G4 ELF64 executable loading and process-image handoff; opt-in only.
+#[cfg(euk_g4)]
+#[allow(dead_code)]
+mod g4;
 // G3 PCI capability and metadata binding foundations; compiled only by --g3.
 #[cfg(euk_g3)]
 #[allow(dead_code)]
