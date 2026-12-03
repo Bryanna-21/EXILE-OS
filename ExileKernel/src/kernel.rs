@@ -125,17 +125,25 @@ mod b3;
 #[path = "d6/mod.rs"]
 mod d6;
 // G1 native PCI discovery: compiled and run only with --pci.
-#[cfg(euk_pci)]
+#[cfg(any(euk_pci, euk_g2))]
 #[allow(dead_code)]
 #[path = "e2/mod.rs"]
 mod e2;
-#[cfg(euk_pci)]
+#[cfg(any(euk_pci, euk_g2))]
 #[allow(dead_code)]
 #[path = "../../Meta/Exile/platform/src/hal/pci.rs"]
 mod hal_pci;
-#[cfg(euk_pci)]
+#[cfg(any(euk_pci, euk_g2))]
 #[allow(dead_code)]
 mod pci;
+// G2 resource/DMA foundation: compiled only by the explicit --g2 build.
+#[cfg(euk_g2)]
+#[allow(dead_code)]
+#[path = "g2/mod.rs"]
+mod g2;
+#[cfg(euk_g2)]
+#[allow(dead_code)]
+mod dma;
 
 use core::arch::asm;
 use core::panic::PanicInfo;
