@@ -146,6 +146,14 @@ result=smp_run('pc',2,case2/'euk.iso','x2apic-refusal',case2)
 assert result.returncode==35 and 'EUK FAIL: SMP requested APIC mode unsupported' in result.stdout and 'EUK BOOT_OK' not in result.stdout, (result.returncode,result.stdout)
 print('PASS smp/x2apic-unsupported: clean refusal, exit=35',flush=True)
 
+# Mission U1: run before the separately gated F3/G3 boot cases. Require OVMF so
+# missing firmware cannot be mistaken for a successful UEFI validation.
+# Mission U1: required OVMF matrix
+uefi_env = os.environ.copy()
+uefi_env['EUK_REQUIRE_OVMF'] = '1'
+subprocess.run(['python3', str(r/'scripts/uefi_test.py'), '--logs', str(base/'uefi-logs')],
+               check=True, env=uefi_env)
+
 # Mission F3: opt-in hardware-backed INACTIVE address-space self-test (build.py --vm-selftest).
 # Runs the real engine on the real frame allocator and the real identity window. The serial
 # log must show the stages in order, CR3 unchanged, and a final OK before the normal boot

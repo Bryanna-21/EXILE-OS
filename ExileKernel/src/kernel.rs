@@ -2,6 +2,9 @@
 #![no_main]
 mod boot_foundation;
 mod bootinfo;
+#[cfg(any(euk_uefi, test))]
+#[allow(dead_code)]
+mod uefi_boot;
 mod cpu;
 mod frame;
 mod gdt;
@@ -230,20 +233,42 @@ fn init_physical_memory(
     regions: &[Region],
     alloc: &mut KernelAllocator,
 ) -> Result<(), &'static str> {
+    let mut intervals = [memmap_norm::Interval::EMPTY; 256];
+    let n = memmap_norm::normalize_regions(regions, &mut intervals)
+        .map_err(|_| "memory map normalize")?;
+    init_physical_memory_intervals(
+        &intervals[..n],
+        info,
+        MULTIBOOT_INFO_BYTES,
+        map_address,
+        map_length,
+        alloc,
+    )
+}
+
+/// Reserves the bootstrap prefix, kernel image, boot-information object and memory-map storage,
+/// then offers only the remaining usable ranges to the early allocator. Shared by the Multiboot
+/// path (which normalizes its own map first) and the UEFI path (which receives the intervals
+/// from `boot_foundation::ValidatedBoot`): there is exactly one reservation/allocator setup.
+#[inline(never)]
+fn init_physical_memory_intervals(
+    intervals: &[memmap_norm::Interval],
+    info: u64,
+    info_bytes: u64,
+    map_address: u64,
+    map_length: u64,
+    alloc: &mut KernelAllocator,
+) -> Result<(), &'static str> {
     use reserve::ReserveKind;
 
     let info_end = info
-        .checked_add(MULTIBOOT_INFO_BYTES)
+        .checked_add(info_bytes)
         .filter(|end| *end <= MAP_LIMIT as u64)
         .ok_or("boot info reservation bounds")?;
     let map_end = map_address
         .checked_add(map_length)
         .filter(|end| *end <= MAP_LIMIT as u64)
         .ok_or("memory map reservation bounds")?;
-
-    let mut intervals = [memmap_norm::Interval::EMPTY; 256];
-    let n = memmap_norm::normalize_regions(regions, &mut intervals)
-        .map_err(|_| "memory map normalize")?;
 
     let mut reservations = reserve::ReservationSet::<16>::new();
     let kernel_start = core::ptr::addr_of!(__kernel_start) as u64;
@@ -268,7 +293,7 @@ fn init_physical_memory(
 
     alloc
         .init(
-            memmap_norm::usable_ranges(&intervals[..n]),
+            memmap_norm::usable_ranges(intervals),
             reservations,
             ceiling,
         )
@@ -621,6 +646,19 @@ pub extern "C" fn kernel_main(magic: u32, info: u32) -> ! {
         fail(reason);
     }
 
+    boot_tail(alloc, &regions[..count], info as u64, address as u64, length as u64)
+}
+/// Everything after physical-memory reservation: shared verbatim by the Multiboot and UEFI entry
+/// paths (frame-allocator handoff, kernel heap, optional self-tests).
+#[inline(never)]
+#[cfg_attr(not(euk_smp), allow(unused_variables))]
+fn boot_tail(
+    mut alloc: KernelAllocator,
+    regions: &[Region],
+    info: u64,
+    address: u64,
+    length: u64,
+) -> ! {
     // Verify one real page is allocated outside the protected bootstrap prefix.
     match alloc.alloc_pages(1) {
         Ok(page) if page.start() >= BOOTSTRAP_PREFIX && page.end() <= MAP_LIMIT as u64 => {}
@@ -689,9 +727,9 @@ pub extern "C" fn kernel_main(magic: u32, info: u32) -> ! {
     }
     serial("EUK: kernel heap ready\\n");
 
+    // Preserve the opt-in PCI discovery path when the shared boot tail is used by UEFI.
     #[cfg(euk_pci)]
     pci_selftest();
-
     #[cfg(euk_vm_selftest)]
     vm_selftest::run(frames, MAP_LIMIT as u64);
 
@@ -700,9 +738,11 @@ pub extern "C" fn kernel_main(magic: u32, info: u32) -> ! {
     #[cfg(euk_irq)]
     irq_selftest();
     #[cfg(euk_smp)]
-    smp_boot::run(&regions[..count], info as u64, address as u64, length as u64);
+    smp_boot::run(regions, info, address, length);
     after_boot()
 }
+
+
 #[cfg(euk_pci)]
 fn pci_serial_hex(value: u64) {
     let mut buf = [b'0'; 16];
@@ -771,6 +811,163 @@ fn pci_selftest() {
     }
     serial("EUK PCI: discovery complete; drivers_started=0 bus_master=0 BAR_sizing=disabled ECAM=disabled\n");
 }
+
+// ---------------------------------------------------------------------------------------------
+// Mission U1: UEFI entry path (build.py --uefi). `euk_uefi_entry` in entry.S establishes the CPU
+// and stack state, then calls `kernel_main_uefi` with the physical address of the loader's
+// BootInfo v1. Everything below runs only on that path; the Multiboot path never reaches it.
+// ---------------------------------------------------------------------------------------------
+#[cfg(euk_uefi)]
+unsafe extern "C" {
+    fn euk_uefi_entry();
+}
+
+#[cfg(euk_uefi)]
+fn uefi_hex(value: u64) {
+    serial("0x");
+    let mut started = false;
+    for shift in (0..16).rev() {
+        let nibble = ((value >> (shift * 4)) & 0xf) as u8;
+        if nibble != 0 || started || shift == 0 {
+            started = true;
+            let c = if nibble < 10 { b'0' + nibble } else { b'a' + nibble - 10 };
+            let buf = [c];
+            if let Ok(t) = core::str::from_utf8(&buf) {
+                serial(t);
+            }
+        }
+    }
+}
+
+#[cfg(euk_uefi)]
+fn uefi_dec(mut value: u64) {
+    let mut buf = [0u8; 20];
+    let mut i = buf.len();
+    loop {
+        i -= 1;
+        buf[i] = b'0' + (value % 10) as u8;
+        value /= 10;
+        if value == 0 {
+            break;
+        }
+    }
+    if let Ok(t) = core::str::from_utf8(&buf[i..]) {
+        serial(t);
+    }
+}
+
+/// Reads loader memory through the bootstrap identity map. Every range is bounds-checked against
+/// MAP_LIMIT before the volatile copy, so a hostile address fails instead of faulting.
+#[cfg(euk_uefi)]
+struct IdentityPhys;
+#[cfg(euk_uefi)]
+impl uefi_boot::PhysRead for IdentityPhys {
+    fn read(&self, addr: u64, dst: &mut [u8]) -> Result<(), ()> {
+        let end = addr.checked_add(dst.len() as u64).ok_or(())?;
+        if addr < 4096 || end > MAP_LIMIT as u64 {
+            return Err(());
+        }
+        for (i, b) in dst.iter_mut().enumerate() {
+            // SAFETY: [addr, end) lies inside the identity-mapped first GiB (checked above).
+            *b = unsafe { core::ptr::read_volatile((addr as usize + i) as *const u8) };
+        }
+        Ok(())
+    }
+}
+
+#[cfg(euk_uefi)]
+static mut UEFI_REGIONS: [bootinfo::MemRegion; 256] = [bootinfo::MemRegion {
+    start: 0,
+    size: 0,
+    kind: 0,
+    _pad: 0,
+}; 256];
+#[cfg(euk_uefi)]
+static mut UEFI_NORMALIZED: [memmap_norm::Interval; memmap_norm::MAX_OUT] =
+    [memmap_norm::Interval::EMPTY; memmap_norm::MAX_OUT];
+
+#[cfg(euk_uefi)]
+#[unsafe(no_mangle)]
+pub extern "C" fn kernel_main_uefi(info_paddr: u64) -> ! {
+    serial("EUK: UEFI entry adapter reached\n");
+    // SAFETY: single boot CPU, interrupts disabled; these statics are used only here.
+    let regions = unsafe { &mut *core::ptr::addr_of_mut!(UEFI_REGIONS) };
+    let normalized = unsafe { &mut *core::ptr::addr_of_mut!(UEFI_NORMALIZED) };
+
+    let (info, count) =
+        match uefi_boot::read_handoff(&IdentityPhys, info_paddr, MAP_LIMIT as u64, regions) {
+            Ok(v) => v,
+            Err(e) => fail(e.as_str()),
+        };
+    // The existing boot-foundation boundary: ABI validation, region validation, deterministic
+    // normalization and audit. Nothing below this line sees an unvalidated map.
+    let boot = match boot_foundation::ValidatedBoot::validate(&info, &regions[..count], normalized)
+    {
+        Ok(b) => b,
+        Err(_) => fail("uefi boot info validation"),
+    };
+    let kernel_start = core::ptr::addr_of!(__kernel_start) as u64;
+    let kernel_end = core::ptr::addr_of!(__kernel_end) as u64;
+    if let Err(e) = uefi_boot::check_kernel(&info, kernel_start, kernel_end, euk_uefi_entry as usize as u64) {
+        fail(e.as_str());
+    }
+    let usable = boot.usable_ranges().count();
+    serial("EUK: UEFI BootInfo v1 validated regions=");
+    uefi_dec(count as u64);
+    serial(" normalized=");
+    uefi_dec(boot.normalized.len() as u64);
+    serial(" usable-ranges=");
+    uefi_dec(usable as u64);
+    serial("\nEUK: UEFI kernel=");
+    uefi_hex(info.kernel_phys_start);
+    serial("-");
+    uefi_hex(info.kernel_phys_end);
+    serial(" entry=");
+    uefi_hex(info.kernel_entry);
+    serial("\n");
+    if info.flags & bootinfo::FLAG_FRAMEBUFFER != 0 {
+        serial("EUK: UEFI framebuffer paddr=");
+        uefi_hex(info.framebuffer_paddr);
+        serial(" size=");
+        uefi_hex(info.framebuffer_size);
+        serial("\n");
+    } else {
+        serial("EUK: UEFI framebuffer absent\n");
+    }
+    if info.flags & bootinfo::FLAG_ACPI_RSDP != 0 {
+        // The RSDP lives in firmware memory the loader reported as ACPI-reclaim/NVS or reserved,
+        // which is inside the identity map on every platform EUK supports so far. Check the
+        // signature rather than trusting the pointer.
+        let mut sig = [0u8; 8];
+        if uefi_boot::PhysRead::read(&IdentityPhys, info.rsdp_paddr, &mut sig).is_err() || &sig != b"RSD PTR " {
+            fail("uefi rsdp signature");
+        }
+        serial("EUK: UEFI ACPI RSDP=");
+        uefi_hex(info.rsdp_paddr);
+        serial(" signature ok\n");
+    } else {
+        serial("EUK: UEFI ACPI RSDP absent\n");
+    }
+
+    // The same reservation and early-allocator setup the Multiboot path uses: kernel image,
+    // BootInfo object, memory-map storage and the bootstrap prefix are protected before any range
+    // is offered.
+    let mut alloc = KernelAllocator::new();
+    let map_bytes = (count * bootinfo::MEM_REGION_SIZE) as u64;
+    if let Err(reason) = init_physical_memory_intervals(
+        boot.normalized,
+        info_paddr,
+        bootinfo::SIZE as u64,
+        info.memmap_paddr,
+        map_bytes,
+        &mut alloc,
+    ) {
+        fail(reason);
+    }
+    serial("EUK: UEFI physical memory reserved\n");
+    boot_tail(alloc, &[], info_paddr, info.memmap_paddr, map_bytes)
+}
+
 
 #[cfg(not(euk_d3_demo))]
 fn after_boot() -> ! {

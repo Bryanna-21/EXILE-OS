@@ -4,7 +4,7 @@
 
 The versioned BootInfo contract, checked physical ranges, deterministic memory-map normalizer, reservations, early allocator, and physical handoff validation are implemented as independent no_std components.
 
-The current executable x86-64 path remains the existing Multiboot v1 path. It is preserved deliberately: the current Multiboot information block is not a valid EUK BootInfo v1 object and this batch does not invent kernel physical bounds, entry metadata, or loader-owned BootInfo storage that Multiboot does not provide.
+The default executable x86-64 path remains the existing Multiboot v1 path. It is preserved deliberately: the Multiboot information block is not a valid EUK BootInfo v1 object, so the kernel does not invent BootInfo fields that the protocol does not provide. Mission U1 adds a separate opt-in UEFI path that constructs and owns a valid BootInfo v1 handoff.
 
 The `boot_foundation::ValidatedBoot` façade is the staged loader boundary. It accepts bounded, already-read `BootInfo` and `MemRegion` slices, validates the complete logical handoff, normalizes the map, audits the result, and exposes usable ranges only after successful validation. It performs no raw-pointer access. A future EUK loader must call this boundary before allocator setup.
 
@@ -38,13 +38,13 @@ Overlapping reserved, NVS, ACPI, or bad-memory entries cannot become usable RAM 
 
 `arch/x86_64/entry.S` still receives Multiboot magic in `EAX` and the Multiboot information pointer in `EBX`, checks protocol and CPU prerequisites, builds the bootstrap identity map, and calls `kernel_main(magic, info)`. `kernel_main` retains its bounded Multiboot map parser and reservation/allocator path.
 
-This is an intentional staged boundary, not a claim that Multiboot is BootInfo v1. The missing dependency for live BootInfo integration is a loader that constructs and owns the 88-byte EUK BootInfo plus its 24-byte entry array, including truthful kernel physical bounds and entry metadata. No such loader is present in this repository. The Multiboot path remains operational and is not converted by manufacturing BootInfo values.
+This is an intentional staged boundary, not a claim that Multiboot is BootInfo v1. The Multiboot path remains operational and is not converted by manufacturing BootInfo values. Since Mission U1 a loader that constructs and owns the BootInfo exists as a separate, opt-in path: the UEFI loader in `uefi/` and the `--uefi` kernel build (see "UEFI entry convention" below and `UEFI_BOOT.md`, `UEFI_HANDOFF.md`).
 
 ## Reservations and unsupported scope
 
 The existing allocator path reserves the bootstrap prefix, kernel image, Multiboot information, and memory-map storage before exposing free ranges. `reserve.rs`, `early_alloc.rs`, and `phys_handoff.rs` retain their ownership invariants: reserved and allocated ranges are never offered as free memory; handoff is all-or-nothing and seals only after receiver acceptance.
 
-UEFI, ExitBootServices, DTB parsing, SMP, AArch64 live loader integration, and a Multiboot-to-EUK conversion are outside this batch.
+DTB parsing, AArch64 live loader integration, and a Multiboot-to-EUK conversion remain out of scope. (UEFI/ExitBootServices was added by Mission U1; SMP by Mission C5.)
 
 ## Inherited platform and security constraints
 
@@ -65,6 +65,18 @@ The existing Multiboot v1 path remains the executable x86-64 boot path.
 UEFI loader integration, ExitBootServices handling, DTB parsing, SMP, and
 architecture-specific live loader integration remain outside Section A(i).
 
+## UEFI entry convention (Mission U1)
+
+The UEFI path is additive and opt-in (`build.py --uefi`); the Multiboot `_start` and the default image are not replaced.
+
+- The loader (`uefi/`, freestanding C, PE32+) builds BootInfo v1 exactly as specified above (88-byte header, 24-byte regions, at most 256) and enters the kernel with `jmp` after a successful ExitBootServices.
+- Register convention at entry: `RDI` = physical address of the BootInfo (8-byte aligned, below 1 GiB), `RSI` = `0x424B5545`, interrupts disabled (IF=0), DF=0, long mode with firmware page tables still live.
+- `BootInfo.kernel_entry` is the UEFI entry (`euk_uefi_entry`), advertised by a PT_NOTE (name `EUK`, type `0x4B554501`) in the UEFI-capable ELF. The ELF `e_entry` remains the Multiboot `_start`. An ELF without the note is refused by the loader.
+- Memory kinds use the existing `memmap_norm.rs` numbering (1 usable, 2 reserved, 3 ACPI reclaimable, 4 ACPI NVS, 5 unusable). The loader's own kernel-image and handoff ranges are reported Reserved.
+- The kernel validates through `boot_foundation::ValidatedBoot` and the existing normalizer and allocator; no second implementation exists.
+
+Details: `UEFI_HANDOFF.md`. QEMU/OVMF evidence only; no physical-hardware or Secure Boot claim.
+
 ## Verification commands
 
 ```text
@@ -72,6 +84,8 @@ python3 ExileKernel/scripts/test_a1.py
 python3 ExileKernel/scripts/test.py
 python3 ExileKernel/scripts/build.py --output /tmp/euk-a1
 python3 ExileKernel/scripts/boot_test.py
+python3 ExileKernel/scripts/test_u1.py     # Mission U1 host tests
+python3 ExileKernel/scripts/uefi_test.py   # Mission U1 OVMF matrix
 ```
 
 The supported reproducible image build requires Rust 1.91.1 with `x86_64-unknown-none` libraries as documented in `TOOLCHAIN.md`. No QEMU result is claimed unless `boot_test.py` actually runs.

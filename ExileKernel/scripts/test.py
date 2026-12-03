@@ -374,6 +374,14 @@ subprocess.run(
 print("D6 host tests and no_std compilation passed.", flush=True)
 
 
+
+# Mission U1: run before the concurrency-heavy C5 group so a flaky host-thread
+# test cannot prevent the independent UEFI loader and ABI checks from executing.
+# Mission U1: pinned UEFI kernel build
+subprocess.run([sys.executable, root / "scripts" / "test_u1.py"], check=True,
+               env={**os.environ, "EUK_HOST_RUSTC": rustc})
+print("MISSION U1 HOST TESTS PASSED", flush=True)
+
 # Mission C5: SMP foundations. The smp modules keep their real crate-level dependencies
 # (irq, apic, acpi, gdt, stacks, e3 VM TLB trait). Tests that use several threads model CPUs;
 # they exercise the real protocols (ticket locks, mailboxes, shootdown acks, AP startup state
