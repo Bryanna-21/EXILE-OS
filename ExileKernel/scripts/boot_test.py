@@ -108,11 +108,26 @@ for machine,cpus in [('pc',1),('pc',2),('pc',4),('q35',2),('q35',4)]:
     aps=cpus-1
     for ap in range(1,cpus):
         assert f'EUK: SMP AP {ap} online apic={ap}' in out, (machine,cpus,ap,out)
-    wanted=[f'EUK: SMP topology cpus={cpus} ','EUK: SMP startup ok',f'EUK: SMP online={cpus} of {cpus} (failed=0)',
-            'EUK: SMP call-function ok',f'EUK: SMP timer ok cpus={cpus}','EUK: SMP lock ok total=',
-            'EUK: SMP fpu isr-transparent ok',f'EUK: SMP sched ok cpus={cpus} ','fpu-leaks=0 double-owner=0','EUK BOOT_OK']
-    if aps: wanted += ['EUK: SMP tlb shootdown ok',f'EUK: SMP ipi ok bsp->ap reschedule={aps}']
-    pos=0
+    wanted=[
+        f'EUK: SMP topology cpus={cpus} ',
+        f'EUK: SMP online={cpus} of {cpus} (failed=0)',
+        'EUK: SMP startup ok',
+    ]
+    if aps:
+        wanted.append(f'EUK: SMP ipi ok bsp->ap reschedule={aps}')
+    wanted += [
+        'EUK: SMP call-function ok',
+        f'EUK: SMP timer ok cpus={cpus}',
+        'EUK: SMP lock ok total=',
+    ]
+    if aps:
+        wanted.append('EUK: SMP tlb shootdown ok')
+    wanted += [
+        'EUK: SMP fpu isr-transparent ok',
+        f'EUK: SMP sched ok cpus={cpus} ',
+        'fpu-leaks=0 double-owner=0',
+        'EUK BOOT_OK',
+    ]
     pos=0
     for line in wanted:
         found=out.find(line,pos)
@@ -179,3 +194,17 @@ for tag,extra,code in [('vm_selftest',['--vm-selftest'],33),('vm_selftest_fault'
             assert 'EUK VM FAIL: ' in out and 'EUK FAIL: vm selftest' in out, out
             assert 'EUK VM OK' not in out and 'EUK BOOT_OK' not in out, out
             print(f'PASS {tag}/{machine}: exit=35; failure reported, no success claimed',flush=True)
+
+# G3: compile the opt-in PCI capability/binding code into the image and prove the
+# ordinary boot path remains unchanged. This is a build/boot regression, not device testing.
+case=base/'g3'; case.mkdir(exist_ok=True)
+subprocess.run(['python3',r/'scripts/build.py','--output',case,'--test-exit','--g3'],check=True)
+stage=case/'iso-root'; (stage/'boot/grub').mkdir(parents=True,exist_ok=True)
+shutil.copyfile(case/'euk.elf',stage/'boot/euk.elf')
+(stage/'boot/grub/grub.cfg').write_text('set timeout=0\nset default=0\nmenuentry "EUK G3 compile-only regression" {\n multiboot /boot/euk.elf\n boot\n}\n')
+subprocess.run([grub,'-o',case/'euk.iso',stage],check=True,stdout=subprocess.DEVNULL)
+cmd=[qemu,'-machine','q35','-accel','tcg','-cpu','qemu64','-m','128M','-cdrom',str(case/'euk.iso'),'-boot','d','-display','none','-serial','stdio','-monitor','none','-no-reboot','-device','isa-debug-exit,iobase=0xf4,iosize=0x04']
+result=subprocess.run(cmd,capture_output=True,text=True,timeout=40)
+(case/'q35.log').write_text(result.stdout+result.stderr)
+assert result.returncode==33 and 'EUK BOOT_OK' in result.stdout and 'EUK FAIL' not in result.stdout, ('g3 boot regression',result.returncode,result.stdout,result.stderr)
+print('PASS g3/q35: G3 compiled; ordinary boot path remains unchanged',flush=True)

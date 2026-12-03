@@ -522,3 +522,8 @@ subprocess.run([sys.executable, root / "scripts/test_pci.py"], check=True,
 # Mission G2: PCI resource ownership, MMIO mapping and DMA safety contracts.
 subprocess.run([sys.executable, root / "scripts/test_g2.py"], check=True,
                env={**os.environ, "EUK_HOST_RUSTC": rustc})
+
+# Mission G3: capability parsing, MSI/MSI-X geometry, binding and policy.
+subprocess.run([sys.executable, root / "scripts/test_g3.py"], check=True,
+               env={**os.environ, "EUK_HOST_RUSTC": rustc})
+subprocess.run([sys.executable, root / "scripts/audit_g3.py"], check=True)
