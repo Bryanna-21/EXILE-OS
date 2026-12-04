@@ -19,11 +19,13 @@
 //! not try to hide a leak by cleaning up after a failed check.
 use super::super::{
     frame_source::AllocatorFrameSource,
+    protect::AccessRequest,
     space::{MapOwnership, PageTableVm, VmConfig, VmError, VmHealth},
     translate::Translation,
 };
 use super::{
     fault_inject::{InjectBackend, InjectFrames, InjectTlb},
+    fault_sweep,
     hardware::MappedWindowBackend,
     inactive_tlb::InactiveRootTlb,
     mapped_window::{MappedPhysicalWindow, WindowError},
@@ -33,26 +35,28 @@ use crate::page_perms::Perms;
 use core::ptr;
 
 /// Pending-invalidation slots in the deferred queue.
-const TLB_SLOTS: usize = 64;
+pub(super) const TLB_SLOTS: usize = 64;
 /// Smallest mapping capacity at which the 2 MiB -> 512 x 4 KiB split stage runs.
 pub const SPLIT_MIN_MAPPINGS: usize = 513;
 
-const PAGE: u64 = 4096;
-const HUGE: u64 = 2 * 1024 * 1024;
-const PHYS_MASK: u64 = 0x000f_ffff_ffff_f000;
+pub(super) const PAGE: u64 = 4096;
+pub(super) const HUGE: u64 = 2 * 1024 * 1024;
+pub(super) const PHYS_MASK: u64 = 0x000f_ffff_ffff_f000;
 // Distinct, non-overlapping test addresses. User addresses live under PML4[0],
 // kernel addresses under PML4[256], so user and kernel never share a table.
-const U4K: u64 = 0x0020_3000;
-const U2M: u64 = 0x4000_0000;
-const U_OWNED: u64 = 0x5000_0000;
-const U_GUARD: u64 = 0x7000_0000;
-const U_SPARE: u64 = 0x0060_0000;
-const KX: u64 = 0xffff_8000_0010_0000;
-// Borrowed physical targets are never dereferenced; they only need to be valid,
-// aligned and below the configured physical limit.
-const P4K: u64 = 0x0100_0000;
-const P2M: u64 = 0x4000_0000;
-const PKX: u64 = 0x0120_0000;
+pub(super) const U4K: u64 = 0x0020_3000;
+pub(super) const U2M: u64 = 0x4000_0000;
+pub(super) const U_OWNED: u64 = 0x5000_0000;
+pub(super) const U_GUARD: u64 = 0x7000_0000;
+pub(super) const U_SPARE: u64 = 0x0060_0000;
+pub(super) const KX: u64 = 0xffff_8000_0010_0000;
+// Borrowed physical targets are never dereferenced. They are deliberately placed
+// ABOVE the identity window (>= 2 GiB, below the 2^36 ceiling) so they can never
+// coincide with a frame the allocator hands out as a table or data frame, and
+// because mapping a leaf onto one of the VM's own table frames is refused.
+pub(super) const P4K: u64 = 0x8000_0000;
+pub(super) const P2M: u64 = 0x4000_0000;
+pub(super) const PKX: u64 = 0x8020_0000;
 
 /// A physical window that is permanently mapped at a known virtual address.
 ///
@@ -78,12 +82,12 @@ impl Window {
         }
     }
 
-    fn mapped(&self) -> Result<MappedPhysicalWindow, WindowError> {
+    pub(super) fn mapped(&self) -> Result<MappedPhysicalWindow, WindowError> {
         // SAFETY: forwarded from the contract of `Window::new`.
         unsafe { MappedPhysicalWindow::new(self.physical_start, self.length, self.virtual_start) }
     }
 
-    fn page_ptr(&self, physical: u64) -> Option<*mut u64> {
+    pub(super) fn page_ptr(&self, physical: u64) -> Option<*mut u64> {
         if physical & (PAGE - 1) != 0 || physical < self.physical_start {
             return None;
         }
@@ -98,7 +102,7 @@ impl Window {
     }
 
     /// Independent volatile read of entry `index` of the table at `physical`.
-    fn raw_entry(&self, physical: u64, index: usize) -> Option<u64> {
+    pub(super) fn raw_entry(&self, physical: u64, index: usize) -> Option<u64> {
         if index >= 512 {
             return None;
         }
@@ -108,7 +112,7 @@ impl Window {
     }
 
     /// Software four-level walk that does not use the backend or the VM.
-    fn raw_walk(&self, root: u64, v: u64) -> Option<RawLeaf> {
+    pub(super) fn raw_walk(&self, root: u64, v: u64) -> Option<RawLeaf> {
         let idx = |shift: u32| ((v >> shift) & 0x1ff) as usize;
         let mut table = root;
         for (depth, shift) in [39u32, 30, 21, 12].into_iter().enumerate() {
@@ -141,7 +145,7 @@ impl Window {
 
     /// Fill a whole data frame with `byte` and read it back; true when every word
     /// matches. Only used on frames the VM owns as data.
-    fn fill_and_verify(&self, physical: u64, byte: u8) -> bool {
+    pub(super) fn fill_and_verify(&self, physical: u64, byte: u8) -> bool {
         let Some(page) = self.page_ptr(physical) else {
             return false;
         };
@@ -159,13 +163,13 @@ impl Window {
 }
 
 #[derive(Clone, Copy)]
-struct RawLeaf {
-    physical: u64,
-    size: u64,
-    entry: u64,
+pub(super) struct RawLeaf {
+    pub(super) physical: u64,
+    pub(super) size: u64,
+    pub(super) entry: u64,
 }
 
-const fn bit(e: u64, n: u32) -> bool {
+pub(super) const fn bit(e: u64, n: u32) -> bool {
     (e >> n) & 1 != 0
 }
 
@@ -178,9 +182,11 @@ pub enum Stage {
     Split,
     Unmap,
     Policy,
+    Protect,
     OwnedFrames,
     Teardown,
     Injected,
+    Sweep,
 }
 
 impl Stage {
@@ -193,9 +199,11 @@ impl Stage {
             Stage::Split => "split",
             Stage::Unmap => "unmap",
             Stage::Policy => "policy",
+            Stage::Protect => "protect",
             Stage::OwnedFrames => "owned-frames",
             Stage::Teardown => "teardown",
             Stage::Injected => "injected-failures",
+            Stage::Sweep => "fault-sweep",
         }
     }
 }
@@ -220,22 +228,25 @@ pub struct Report {
     pub final_pages: u64,
     /// Page invalidations the inactive root recorded (none were executed).
     pub deferred_full_flushes_seen: bool,
+    /// Fault-sweep injection points exercised and workload runs executed.
+    pub sweep_points: u32,
+    pub sweep_runs: u32,
 }
 
-type Src<'a, const R: usize, const A: usize, const K: usize> =
+pub(super) type Src<'a, const R: usize, const A: usize, const K: usize> =
     InjectFrames<AllocatorFrameSource<'a, R, A, K>>;
-type Mem<const K: usize> = InjectBackend<MappedWindowBackend<K>>;
-type Tlb = InjectTlb<InactiveRootTlb<TLB_SLOTS>>;
-type Vm<'a, const R: usize, const A: usize, const K: usize, const M: usize> =
+pub(super) type Mem<const K: usize> = InjectBackend<MappedWindowBackend<K>>;
+pub(super) type Tlb = InjectTlb<InactiveRootTlb<TLB_SLOTS>>;
+pub(super) type Vm<'a, const R: usize, const A: usize, const K: usize, const M: usize> =
     PageTableVm<Src<'a, R, A, K>, Mem<K>, Tlb, K, M>;
 
-struct Ctx {
-    checks: u32,
-    stage: Stage,
+pub(super) struct Ctx {
+    pub(super) checks: u32,
+    pub(super) stage: Stage,
 }
 
 impl Ctx {
-    fn ok(&mut self, cond: bool, check: &'static str) -> Result<(), Failure> {
+    pub(super) fn ok(&mut self, cond: bool, check: &'static str) -> Result<(), Failure> {
         if cond {
             self.checks += 1;
             Ok(())
@@ -246,12 +257,17 @@ impl Ctx {
             })
         }
     }
-    fn eq<T: PartialEq>(&mut self, a: T, b: T, check: &'static str) -> Result<(), Failure> {
+    pub(super) fn eq<T: PartialEq>(
+        &mut self,
+        a: T,
+        b: T,
+        check: &'static str,
+    ) -> Result<(), Failure> {
         self.ok(a == b, check)
     }
 }
 
-fn rw(user: bool) -> Perms {
+pub(super) fn rw(user: bool) -> Perms {
     Perms {
         read: true,
         write: true,
@@ -259,7 +275,7 @@ fn rw(user: bool) -> Perms {
         user,
     }
 }
-fn rx(user: bool) -> Perms {
+pub(super) fn rx(user: bool) -> Perms {
     Perms {
         read: true,
         write: false,
@@ -267,7 +283,7 @@ fn rx(user: bool) -> Perms {
         user,
     }
 }
-fn ro(user: bool) -> Perms {
+pub(super) fn ro(user: bool) -> Perms {
     Perms {
         read: true,
         write: false,
@@ -276,7 +292,7 @@ fn ro(user: bool) -> Perms {
     }
 }
 
-fn parts<'a, const R: usize, const A: usize, const K: usize>(
+pub(super) fn parts<'a, const R: usize, const A: usize, const K: usize>(
     allocator: &'a mut FrameAllocator<R, A>,
     window: &Window,
     ctx: &mut Ctx,
@@ -302,6 +318,7 @@ pub fn run<const R: usize, const A: usize, const K: usize, const M: usize>(
     allocator: &mut FrameAllocator<R, A>,
     window: &Window,
     cfg: VmConfig,
+    sweep_stride: usize,
     progress: &mut dyn FnMut(Stage),
 ) -> Result<Report, Failure> {
     let mut ctx = Ctx {
@@ -335,6 +352,19 @@ pub fn run<const R: usize, const A: usize, const K: usize, const M: usize>(
     stages += 1;
     progress(Stage::Injected);
 
+    let mut last = fault_sweep::SweepPoint::none();
+    let sweep = fault_sweep::run::<R, A, K, M>(
+        allocator,
+        window,
+        cfg,
+        baseline,
+        &mut ctx,
+        sweep_stride,
+        &mut last,
+    )?;
+    stages += 1;
+    progress(Stage::Sweep);
+
     let final_pages = allocator.allocated_pages();
     ctx.ok(final_pages == baseline, "allocator back to baseline at end")?;
     ctx.ok(allocator.audit().is_ok(), "allocator audit passes at end")?;
@@ -347,10 +377,12 @@ pub fn run<const R: usize, const A: usize, const K: usize, const M: usize>(
         baseline_pages: baseline,
         final_pages,
         deferred_full_flushes_seen: flush_seen,
+        sweep_points: sweep.points,
+        sweep_runs: sweep.runs,
     })
 }
 
-fn expect_allocator_baseline<const R: usize, const A: usize>(
+pub(super) fn expect_allocator_baseline<const R: usize, const A: usize>(
     allocator: &FrameAllocator<R, A>,
     baseline: u64,
     ctx: &mut Ctx,
@@ -620,10 +652,16 @@ fn main_lifecycle<const R: usize, const A: usize, const K: usize, const M: usize
             Some(VmError::NotMapped),
             "unmapping an unmapped page is NotMapped",
         )?;
+        // Only what the next operation records is visible after the acknowledgement.
+        vm.tlb_mut().inner_mut().acknowledge_external_flush();
         let u = vm.unmap_4k(U4K);
         ctx.ok(
             u.is_ok_and(|u| u.physical_address == P4K && u.ownership == MapOwnership::Borrowed),
             "unmap returns the borrowed mapping",
+        )?;
+        ctx.ok(
+            vm.tlb_mut().inner().covers(U4K),
+            "the unmapped page is covered by a recorded invalidation (no stale translation)",
         )?;
         ctx.ok(
             window.raw_walk(root, U4K).is_none(),
@@ -634,6 +672,275 @@ fn main_lifecycle<const R: usize, const A: usize, const K: usize, const M: usize
         ctx.ok(vm.unmap_4k(U4K).is_err(), "double unmap rejected")?;
         *stages += 1;
         progress(Stage::Unmap);
+
+        // ---- protect (permission change) -------------------------------------
+        ctx.stage = Stage::Protect;
+        let maps = vm.mapping_count();
+        let tables = vm.store.live();
+        ctx.ok(
+            vm.map_4k(U4K, P4K, rw(true), MapOwnership::Borrowed)
+                .is_ok(),
+            "map a page to change permissions of",
+        )?;
+        let leaf_bits = |v: u64| {
+            window
+                .raw_walk(root, v)
+                .map(|l| (bit(l.entry, 1), bit(l.entry, 2), bit(l.entry, 63)))
+        };
+        ctx.eq(
+            leaf_bits(U4K),
+            Some((true, true, true)),
+            "starts rw, user, NX",
+        )?;
+        // rw -> ro: exactly this page must be recorded, and no more.
+        vm.tlb_mut().inner_mut().acknowledge_external_flush();
+        ctx.eq(
+            vm.protect_4k(U4K, ro(true)),
+            Ok(rw(true)),
+            "protect rw -> ro returns the old permissions",
+        )?;
+        let snap = vm.tlb_mut().inner().snapshot();
+        ctx.ok(
+            snap.pages_pending == 1 && !snap.full_flush_pending,
+            "a permission change records exactly one page invalidation",
+        )?;
+        ctx.ok(vm.tlb_mut().inner().covers(U4K), "changed page is covered")?;
+        ctx.ok(
+            !vm.tlb_mut().inner().covers(U4K + PAGE),
+            "neighbour is not over-claimed",
+        )?;
+        ctx.eq(
+            leaf_bits(U4K),
+            Some((false, true, true)),
+            "hardware leaf: read-only, user, NX",
+        )?;
+        ctx.ok(
+            vm.translate(U4K).is_ok_and(|t| t.permissions == ro(true)),
+            "translation reports read-only",
+        )?;
+        let wr = AccessRequest {
+            write: true,
+            ..Default::default()
+        };
+        let ex = AccessRequest {
+            execute: true,
+            ..Default::default()
+        };
+        let us = AccessRequest {
+            user: true,
+            ..Default::default()
+        };
+        ctx.eq(
+            vm.check_access(U4K, wr).err(),
+            Some(VmError::Permission),
+            "write to a read-only page refused",
+        )?;
+        ctx.eq(
+            vm.check_access(U4K, ex).err(),
+            Some(VmError::Permission),
+            "execute of a non-executable page refused",
+        )?;
+        ctx.ok(vm.check_access(U4K, us).is_ok(), "user read allowed")?;
+        ctx.eq(
+            vm.check_access(
+                U4K,
+                AccessRequest {
+                    write: true,
+                    execute: true,
+                    user: true,
+                },
+            )
+            .err(),
+            Some(VmError::Permission),
+            "write+execute request is never satisfiable",
+        )?;
+        // ro -> rx
+        ctx.eq(
+            vm.protect_4k(U4K, rx(true)),
+            Ok(ro(true)),
+            "protect ro -> rx",
+        )?;
+        ctx.eq(
+            leaf_bits(U4K),
+            Some((false, true, false)),
+            "hardware leaf: executable, not writable",
+        )?;
+        ctx.ok(
+            vm.check_access(U4K, ex).is_ok(),
+            "execute of an executable page allowed",
+        )?;
+        ctx.eq(
+            vm.check_access(U4K, wr).err(),
+            Some(VmError::Permission),
+            "write to an executable page refused",
+        )?;
+        // Identical permissions: verified no-op, nothing recorded.
+        vm.tlb_mut().inner_mut().acknowledge_external_flush();
+        ctx.eq(
+            vm.protect_4k(U4K, rx(true)),
+            Ok(rx(true)),
+            "protect to identical permissions",
+        )?;
+        let snap = vm.tlb_mut().inner().snapshot();
+        ctx.ok(
+            snap.pages_pending == 0 && !snap.full_flush_pending,
+            "a no-op records nothing",
+        )?;
+        // Refusals change nothing.
+        let wx = Perms {
+            read: true,
+            write: true,
+            execute: true,
+            user: true,
+        };
+        let none = Perms {
+            read: false,
+            write: false,
+            execute: false,
+            user: true,
+        };
+        ctx.eq(
+            vm.protect_4k(U4K, wx),
+            Err(VmError::Permission),
+            "protect to W^X refused",
+        )?;
+        ctx.eq(
+            vm.protect_4k(U4K, none),
+            Err(VmError::Permission),
+            "protect to nothing refused",
+        )?;
+        ctx.eq(
+            vm.protect_4k(U4K, rx(false)),
+            Err(VmError::OutsideLayout),
+            "user -> supervisor class change refused",
+        )?;
+        ctx.eq(
+            vm.protect_4k(U_SPARE, rw(true)),
+            Err(VmError::NotMapped),
+            "protect of an unmapped page refused",
+        )?;
+        ctx.eq(
+            vm.protect_4k(U4K + 1, rw(true)),
+            Err(VmError::Unaligned),
+            "unaligned protect refused",
+        )?;
+        ctx.eq(
+            leaf_bits(U4K),
+            Some((false, true, false)),
+            "refusals left the leaf untouched",
+        )?;
+        ctx.ok(
+            vm.tlb_mut().inner().snapshot().pages_pending == 0,
+            "refusals recorded nothing",
+        )?;
+        // A 2 MiB mapping cannot be protected as a 4 KiB page.
+        ctx.ok(
+            vm.map_2m_borrowed(U2M, P2M, rw(true)).is_ok(),
+            "map 2 MiB for the huge refusal",
+        )?;
+        ctx.eq(
+            vm.protect_4k(U2M, ro(true)),
+            Err(VmError::Malformed),
+            "protect of a huge mapping refused",
+        )?;
+        ctx.ok(vm.unmap_2m(U2M).is_ok(), "unmap the 2 MiB mapping")?;
+        // Invalidation failure: the old permissions come back, verified, and are flushed.
+        vm.tlb_mut().inner_mut().acknowledge_external_flush();
+        vm.tlb_mut().fail.arm(0, 1);
+        ctx.eq(
+            vm.protect_4k(U4K, rw(true)),
+            Err(VmError::TlbUncertain),
+            "invalidation failure is reported",
+        )?;
+        ctx.eq(vm.health(), VmHealth::Healthy, "rolled back and healthy")?;
+        ctx.eq(
+            leaf_bits(U4K),
+            Some((false, true, false)),
+            "old permissions verifiably restored in hardware",
+        )?;
+        ctx.ok(
+            vm.translate(U4K).is_ok_and(|t| t.permissions == rx(true)),
+            "translation still executable",
+        )?;
+        ctx.ok(
+            vm.tlb_mut().inner().covers(U4K),
+            "the rollback issued the flush it owed",
+        )?;
+        // Backend write failure: nothing changed, nothing recorded.
+        vm.tlb_mut().inner_mut().acknowledge_external_flush();
+        vm.backend_mut().fail_write.arm(0, 1);
+        ctx.eq(
+            vm.protect_4k(U4K, rw(true)),
+            Err(VmError::Backend),
+            "write failure is reported",
+        )?;
+        ctx.eq(
+            vm.health(),
+            VmHealth::Healthy,
+            "a failed first write needs no recovery",
+        )?;
+        ctx.eq(
+            leaf_bits(U4K),
+            Some((false, true, false)),
+            "leaf unchanged after write failure",
+        )?;
+        ctx.ok(
+            vm.tlb_mut().inner().snapshot().pages_pending == 0,
+            "no invalidation for an unchanged leaf",
+        )?;
+        // Invalidation failure AND failed rollback: honest poison; the hardware may hold the
+        // new permissions, so the VM must refuse new work until recovery verifies the restore.
+        vm.tlb_mut().fail.arm(0, 1);
+        vm.backend_mut().fail_write.arm(1, 1000);
+        ctx.eq(
+            vm.protect_4k(U4K, rw(true)),
+            Err(VmError::TlbUncertain),
+            "double failure is reported as uncertain",
+        )?;
+        ctx.eq(
+            vm.health(),
+            VmHealth::Poisoned,
+            "poisoned while the restore is unverified",
+        )?;
+        ctx.eq(
+            leaf_bits(U4K),
+            Some((true, true, true)),
+            "hardware holds the NEW leaf, which the VM admits",
+        )?;
+        ctx.eq(
+            vm.protect_4k(U4K, ro(true)),
+            Err(VmError::Poisoned),
+            "poisoned VM refuses further changes",
+        )?;
+        ctx.ok(
+            vm.recover().is_err(),
+            "recovery fails while the fault persists",
+        )?;
+        vm.backend_mut().fail_write.disarm();
+        ctx.ok(
+            vm.recover().is_ok(),
+            "recovery completes once the fault clears",
+        )?;
+        ctx.eq(vm.health(), VmHealth::Healthy, "healthy after recovery")?;
+        ctx.eq(
+            leaf_bits(U4K),
+            Some((false, true, false)),
+            "old permissions verifiably restored",
+        )?;
+        ctx.ok(vm.tlb_mut().inner().covers(U4K), "restore flushed")?;
+        // And a good change still works afterwards.
+        ctx.eq(
+            vm.protect_4k(U4K, rw(true)),
+            Ok(rx(true)),
+            "protect works again after recovery",
+        )?;
+        ctx.eq(leaf_bits(U4K), Some((true, true, true)), "rw restored")?;
+        ctx.ok(vm.unmap_4k(U4K).is_ok(), "unmap the protected page")?;
+        ctx.eq(vm.mapping_count(), maps, "protect stage left no mapping")?;
+        ctx.eq(vm.store.live(), tables, "protect stage left no table")?;
+        ctx.ok(vm.audit().is_ok(), "audit after protect stage")?;
+        *stages += 1;
+        progress(Stage::Protect);
 
         // ---- policy ---------------------------------------------------------
         ctx.stage = Stage::Policy;
@@ -720,6 +1027,18 @@ fn main_lifecycle<const R: usize, const A: usize, const K: usize, const M: usize
             vm.map_4k(U4K, limit - PAGE + 1, rw(true), MapOwnership::Borrowed),
             VmError::Unaligned,
             "unaligned physical at the limit refused",
+        )?;
+        bad(
+            ctx,
+            vm.map_4k(U_SPARE, root, rw(true), MapOwnership::Borrowed),
+            VmError::InvalidOwnership,
+            "a leaf onto the root table frame refused",
+        )?;
+        bad(
+            ctx,
+            vm.map_2m_borrowed(U2M, root & !(HUGE - 1), rw(true)),
+            VmError::InvalidOwnership,
+            "a 2 MiB leaf covering a table frame refused",
         )?;
         ctx.ok(
             vm.reserve_guard(U_GUARD, U_GUARD + 2 * PAGE).is_ok(),

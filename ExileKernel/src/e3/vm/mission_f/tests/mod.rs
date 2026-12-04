@@ -14,12 +14,14 @@ use crate::page_perms::Perms;
 
 mod boot_selftest;
 mod hardware;
-mod hw_selftest;
 mod huge_page;
+mod hw_selftest;
 mod inactive_tlb;
 mod integration;
 mod map;
+mod protect;
 mod root_policy;
+mod sweep_model;
 mod table_store;
 mod unmap;
 

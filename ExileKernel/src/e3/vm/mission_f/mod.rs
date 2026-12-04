@@ -9,6 +9,7 @@
 //! no SMP shootdown is implemented here.
 pub mod boot_selftest;
 pub mod fault_inject;
+pub mod fault_sweep;
 pub mod hardware;
 pub mod hw_selftest;
 pub mod inactive_tlb;

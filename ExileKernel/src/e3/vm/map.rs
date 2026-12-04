@@ -69,6 +69,10 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
                 return Err(VmError::InvalidOwnership);
             }
         }
+        // A leaf must never alias one of this address space's own table frames.
+        if self.aliases_table_frame(p, PAGE_SIZE) {
+            return Err(VmError::InvalidOwnership);
+        }
         if self.mapping_slot(v).is_some() {
             return Err(VmError::Overlap);
         }

@@ -167,12 +167,15 @@ F3_LINES = [
     'EUK VM STAGE map-4k ok',
     'EUK VM STAGE map-2m ok',
     'EUK VM STAGE unmap ok',
+    'EUK VM STAGE protect ok',
     'EUK VM STAGE policy ok',
     'EUK VM STAGE owned-frames ok',
     'EUK VM STAGE teardown ok',
     'EUK VM STAGE injected-failures ok',
+    'EUK VM STAGE fault-sweep ok',
     'EUK VM: CR3 unchanged',
     'EUK VM OK checks=',
+    ' sweep=',
     'EUK BOOT_OK',
 ]
 for tag,extra,code in [('vm_selftest',['--vm-selftest'],33),('vm_selftest_fault',['--vm-selftest','--vm-selftest-fault'],35)]:

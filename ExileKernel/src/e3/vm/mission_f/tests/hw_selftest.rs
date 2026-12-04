@@ -23,8 +23,8 @@ fn run_profile<const K: usize, const M: usize>(
     free_pages: u64,
     cfg: VmConfig,
     log: &mut Vec<&'static str>,
-) -> (Result<Report, Failure>, FrameAllocator<2, 16>) {
-    let mut allocator = FrameAllocator::<2, 16>::new();
+) -> (Result<Report, Failure>, FrameAllocator<32, 64>) {
+    let mut allocator = FrameAllocator::<32, 64>::new();
     allocator
         .add_range(FrameRange::new(PHYS, free_pages).unwrap())
         .unwrap();
@@ -32,7 +32,7 @@ fn run_profile<const K: usize, const M: usize>(
     // physical window starting at `PHYS`; it outlives the call and nothing else
     // touches it.
     let window = unsafe { Window::new(PHYS, mem.len() as u64 * 4096, mem.as_mut_ptr().cast()) };
-    let r = run::<2, 16, K, M>(&mut allocator, &window, cfg, &mut |s: Stage| {
+    let r = run::<32, 64, K, M>(&mut allocator, &window, cfg, 1, &mut |s: Stage| {
         log.push(s.name())
     });
     (r, allocator)
@@ -58,7 +58,8 @@ fn full_profile_runs_every_stage_including_split() {
         let (r, allocator) = run_profile::<24, 520>(&mut mem, 64, CFG, &mut log);
         let r = r.unwrap();
         assert!(r.split_ran);
-        assert_eq!(r.stages, 10);
+        assert_eq!(r.stages, 12);
+        assert!(r.sweep_points >= 90 && r.sweep_runs == 1 + 2 * r.sweep_points);
         assert_eq!(r.injected_scenarios, 9);
         assert_eq!(r.baseline_pages, 0);
         assert_eq!(r.final_pages, 0);
@@ -77,10 +78,12 @@ fn full_profile_runs_every_stage_including_split() {
                 "map-2m",
                 "split",
                 "unmap",
+                "protect",
                 "policy",
                 "owned-frames",
                 "teardown",
-                "injected-failures"
+                "injected-failures",
+                "fault-sweep"
             ]
         );
         assert_eq!(allocator.allocated_pages(), 0);
@@ -97,7 +100,8 @@ fn kernel_profile_skips_split_but_keeps_everything_else() {
         let r = r.unwrap();
         assert!(!r.split_ran);
         assert!(24 < SPLIT_MIN_MAPPINGS);
-        assert_eq!(r.stages, 9);
+        assert_eq!(r.stages, 11);
+        assert!(r.sweep_points >= 90);
         assert!(!log.contains(&"split"));
         assert_eq!(r.peak_tables, 8);
         assert_eq!((r.baseline_pages, r.final_pages), (0, 0));
@@ -110,14 +114,14 @@ fn kernel_profile_skips_split_but_keeps_everything_else() {
 fn engine_preserves_preexisting_allocations() {
     on_big_stack(|| {
         let mut mem = host_window(64);
-        let mut allocator = FrameAllocator::<2, 16>::new();
+        let mut allocator = FrameAllocator::<32, 64>::new();
         allocator
             .add_range(FrameRange::new(PHYS, 64).unwrap())
             .unwrap();
         let held = allocator.allocate(3).unwrap();
         // SAFETY: as in `run_profile`.
         let window = unsafe { Window::new(PHYS, 64 * 4096, mem.as_mut_ptr().cast()) };
-        let r = run::<2, 16, 16, 24>(&mut allocator, &window, CFG, &mut |_| {}).unwrap();
+        let r = run::<32, 64, 16, 24>(&mut allocator, &window, CFG, 1, &mut |_| {}).unwrap();
         assert_eq!((r.baseline_pages, r.final_pages), (3, 3));
         assert_eq!(allocator.allocated_pages(), 3);
         allocator.release(held).unwrap();
@@ -147,7 +151,7 @@ fn frames_outside_the_window_fail_at_creation() {
         // The window covers only the upper half of the allocator's range, so the
         // lowest (first handed out) frame lies outside it.
         let mut mem = host_window(8);
-        let mut allocator = FrameAllocator::<2, 16>::new();
+        let mut allocator = FrameAllocator::<32, 64>::new();
         allocator
             .add_range(FrameRange::new(PHYS, 16).unwrap())
             .unwrap();
@@ -155,7 +159,9 @@ fn frames_outside_the_window_fail_at_creation() {
         // SAFETY: `mem` is a live, aligned, writable buffer for the window at `window_phys`.
         let window = unsafe { Window::new(window_phys, 8 * 4096, mem.as_mut_ptr().cast()) };
         let mut log = Vec::new();
-        let r = run::<2, 16, 16, 24>(&mut allocator, &window, CFG, &mut |s| log.push(s.name()));
+        let r = run::<32, 64, 16, 24>(&mut allocator, &window, CFG, 1, &mut |s: Stage| {
+            log.push(s.name())
+        });
         let f = r.expect_err("frames outside the window must not be accepted");
         assert_eq!(f.stage, Stage::Root);
         assert!(!log.contains(&"root"));
@@ -171,14 +177,14 @@ fn frames_outside_the_window_fail_at_creation() {
 #[test]
 fn invalid_window_is_reported() {
     on_big_stack(|| {
-        let mut allocator = FrameAllocator::<2, 16>::new();
+        let mut allocator = FrameAllocator::<32, 64>::new();
         allocator
             .add_range(FrameRange::new(PHYS, 16).unwrap())
             .unwrap();
         // SAFETY: a null window is never dereferenced: `MappedPhysicalWindow::new`
         // rejects it before any access, which is exactly what this test checks.
         let window = unsafe { Window::new(PHYS, 16 * 4096, core::ptr::null_mut()) };
-        let r = run::<2, 16, 16, 24>(&mut allocator, &window, CFG, &mut |_| {});
+        let r = run::<32, 64, 16, 24>(&mut allocator, &window, CFG, 1, &mut |_| {});
         assert_eq!(r.unwrap_err().stage, Stage::CreateFailures);
         assert_eq!(allocator.allocated_pages(), 0);
     });

@@ -494,11 +494,16 @@ for label, prefix in (
     ("integration", "e3::vm::mission_f::tests::integration::"),
     ("fault_inject", "e3::vm::mission_f::fault_inject::tests::"),
     ("inactive_root_tlb", "e3::vm::mission_f::inactive_tlb::tests::"),
+    ("hardware_backend", "e3::vm::mission_f::tests::hardware::"),
+    ("protect", "e3::vm::mission_f::tests::protect::"),
+    ("fault_sweep_model", "e3::vm::mission_f::tests::sweep_model::"),
 ):
     f3_counts[label] = sum(1 for line in listed if line.startswith(prefix))
     if f3_counts[label] == 0:
         raise SystemExit(f"Mission F3 module '{label}' ran no tests")
 print("Mission F3 host tests listed: " + ", ".join(f"{k}={v}" for k, v in f3_counts.items()), flush=True)
+print("== F3 build-configuration and no-CR3 guards", flush=True)
+subprocess.run([sys.executable, str(root / "scripts" / "test_f3_config.py")], check=True)
 
 print("== no_std compile check: Mission F (warnings are errors)", flush=True)
 mission_f_nostd_decls = "".join(
