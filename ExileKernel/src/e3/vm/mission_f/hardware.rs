@@ -114,8 +114,24 @@ impl<const N: usize> MappedWindowBackend<N> {
         Ok(())
     }
 
+    /// Unregisters a table frame after scrubbing it. The caller (`TableStore`) only
+    /// releases a table once it is unlinked and flushed; scrubbing additionally makes
+    /// sure a frame that returns to the allocator can never be read back as a
+    /// plausible page table (stale-entry reuse, or leaking old translations).
     pub fn release_registration(&mut self, physical: u64) -> Result<(), HardwareBackendError> {
         let index = self.registered_index(physical)?;
+        let page = self
+            .window
+            .translate_page(physical)
+            .map_err(HardwareBackendError::Window)?;
+        let entries = page.as_ptr().cast::<u64>();
+        for i in 0..512 {
+            // SAFETY: as in `register_owned_table`: a registered table lies fully inside
+            // the window, and the frame is still exclusively owned by this backend's
+            // caller until the registration is removed below.
+            unsafe { ptr::write_volatile(entries.add(i), 0) };
+        }
+        compiler_fence(Ordering::SeqCst);
         self.registered[index] = None;
         Ok(())
     }

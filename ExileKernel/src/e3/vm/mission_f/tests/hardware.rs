@@ -202,3 +202,57 @@ fn flush_failure_keeps_registered_tables_on_the_hardware_backend() {
     v.recover().unwrap();
     parity(&v, 1);
 }
+
+#[test]
+fn released_table_frames_are_scrubbed_and_unreadable() {
+    let mut mem = memory(4);
+    let mut s = TableStore::<_, 4>::new(MockFrames::<4>::new(FRAME_BASE));
+    let mut b = backend::<4>(&mut mem, FRAME_BASE);
+    let t = s.allocate(&mut b, 1).unwrap();
+    // Leave plausible-looking entries behind, as a table that was never unlinked cleanly.
+    for i in [0usize, 7, 511] {
+        b.write_entry(t.physical(), i, 0x0000_0000_dead_b007)
+            .unwrap();
+    }
+    let page = ((t.physical() - FRAME_BASE) / 4096) as usize;
+    assert_ne!(mem[page].0[0], 0, "entries are really in the window memory");
+    assert_eq!(s.release(&mut b, t), Ok(true));
+    assert!(
+        mem[page].0.iter().all(|x| *x == 0),
+        "frame returned to the allocator holds no stale entries"
+    );
+    assert_eq!(
+        PageTableMemory::read_entry(&b, t.physical(), 0),
+        Err(BackendError::UnknownTable),
+        "a released table can no longer be read through the backend"
+    );
+    assert_eq!(
+        PageTableMemory::write_entry(&mut b, t.physical(), 0, 1),
+        Err(BackendError::UnknownTable),
+        "nor written (use-after-free through the window is refused)"
+    );
+    assert!(
+        mem[page].0.iter().all(|x| *x == 0),
+        "refused write changed nothing"
+    );
+}
+
+#[test]
+fn failed_release_of_an_unregistered_frame_does_not_scrub_other_tables() {
+    let mut mem = memory(4);
+    let mut f = MockFrames::<4>::new(FRAME_BASE);
+    let a = f.allocate().unwrap();
+    let mut b = backend::<4>(&mut mem, FRAME_BASE);
+    b.zero_table_owned(a.physical(), a).unwrap();
+    b.write_entry(a.physical(), 3, 0x1234_5000).unwrap();
+    // Releasing a physical address that was never registered must not touch memory.
+    assert_eq!(
+        b.release_table_checked(FRAME_BASE + 4096),
+        Err(BackendError::UnknownTable)
+    );
+    assert_eq!(b.read_entry(a.physical(), 3), Ok(0x1234_5000));
+    assert!(
+        mem[1].0.iter().all(|x| *x == 0xAA),
+        "unregistered page untouched"
+    );
+}

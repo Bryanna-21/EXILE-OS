@@ -7,6 +7,7 @@
 //! executing any invalidation instruction: it records the request and reports success
 //! of the *recording*, which is the correct and complete obligation for an inactive root.
 use super::super::tlb::{TlbError, TlbInvalidator};
+const PAGE_MASK: u64 = 4095;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeferredTlbSnapshot {
     pub pages_pending: usize,
@@ -31,7 +32,18 @@ impl<const N: usize> DeferredTlb<N> {
         }
     }
 
+    /// True when a future activation protocol is obliged to invalidate the page that
+    /// contains `virtual_address`: a full flush is pending (which includes the
+    /// overflow case) or that page was recorded. This is how callers prove no
+    /// changed translation can be forgotten.
+    pub fn covers(&self, virtual_address: u64) -> bool {
+        let page = virtual_address & !(PAGE_MASK);
+        self.full_flush || self.pages[..self.len].contains(&Some(page))
+    }
+
     pub fn defer_page(&mut self, virtual_address: u64) {
+        // Record the page, not the byte address, so every address of a page coalesces.
+        let virtual_address = virtual_address & !(PAGE_MASK);
         if self.full_flush
             || self.pages[..self.len]
                 .iter()
@@ -98,6 +110,10 @@ impl<const N: usize> InactiveRootTlb<N> {
     }
     pub const fn snapshot(&self) -> DeferredTlbSnapshot {
         self.deferred.snapshot()
+    }
+    /// See `DeferredTlb::covers`.
+    pub fn covers(&self, virtual_address: u64) -> bool {
+        self.deferred.covers(virtual_address)
     }
     pub fn deferred(&self) -> &DeferredTlb<N> {
         &self.deferred
@@ -166,5 +182,54 @@ mod tests {
         t.acknowledge_external_flush();
         let s = t.snapshot();
         assert!(!s.full_flush_pending && s.pages_pending == 0 && !s.overflowed);
+    }
+
+    #[test]
+    fn coverage_is_per_page_and_full_flush_covers_everything() {
+        let mut t = DeferredTlb::<2>::new();
+        assert!(!t.covers(0x4000), "nothing recorded yet");
+        t.defer_page(0x4abc);
+        assert!(
+            t.covers(0x4000) && t.covers(0x4fff),
+            "any address of the page"
+        );
+        assert!(
+            !t.covers(0x5000) && !t.covers(0x3fff),
+            "neighbours are not covered"
+        );
+        t.defer_page(0x4000);
+        t.defer_page(0x4123);
+        assert_eq!(
+            t.snapshot().pages_pending,
+            1,
+            "byte addresses of one page coalesce"
+        );
+        let high = 0xffff_8000_0010_0000u64;
+        t.defer_page(high);
+        assert!(t.covers(high) && t.covers(0x4000));
+        assert!(!t.covers(0x7000_0000));
+        t.defer_full_flush();
+        assert!(
+            t.covers(0) && t.covers(u64::MAX),
+            "a full flush covers every address"
+        );
+        t.acknowledge_external_flush();
+        assert!(
+            !t.covers(0x4000) && !t.covers(high),
+            "acknowledged state covers nothing"
+        );
+    }
+
+    #[test]
+    fn overflow_degrades_to_full_coverage_never_to_lost_pages() {
+        let mut t = DeferredTlb::<2>::new();
+        for p in [0x1000u64, 0x2000, 0x3000, 0x4000] {
+            t.defer_page(p);
+        }
+        let s = t.snapshot();
+        assert!(s.overflowed && s.full_flush_pending);
+        for p in [0x1000u64, 0x2000, 0x3000, 0x4000, 0x9999_9000] {
+            assert!(t.covers(p), "{p:#x} must still be covered after overflow");
+        }
     }
 }

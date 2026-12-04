@@ -19,6 +19,12 @@ use core::cell::Cell;
 pub struct Countdown {
     skip: Cell<usize>,
     count: Cell<usize>,
+    /// Every event ever offered to `fire`, armed or not. A dry run of a workload
+    /// reads this to learn how many distinct injection points each channel has.
+    seen: Cell<usize>,
+    /// While paused, `fire` is inert: it neither fails nor counts. Checkers pause a
+    /// channel so that *observing* the system does not consume or trip an injection.
+    paused: Cell<bool>,
 }
 
 impl Countdown {
@@ -26,7 +32,22 @@ impl Countdown {
         Self {
             skip: Cell::new(0),
             count: Cell::new(0),
+            seen: Cell::new(0),
+            paused: Cell::new(false),
         }
+    }
+    pub fn pause(&self) {
+        self.paused.set(true);
+    }
+    pub fn resume(&self) {
+        self.paused.set(false);
+    }
+    /// Events offered since construction or the last `reset_seen`.
+    pub fn seen(&self) -> usize {
+        self.seen.get()
+    }
+    pub fn reset_seen(&self) {
+        self.seen.set(0);
     }
     pub fn arm(&self, skip: usize, count: usize) {
         self.skip.set(skip);
@@ -40,6 +61,10 @@ impl Countdown {
     }
     /// True when this event must fail.
     pub fn fire(&self) -> bool {
+        if self.paused.get() {
+            return false;
+        }
+        self.seen.set(self.seen.get() + 1);
         if self.count.get() == 0 {
             false
         } else if self.skip.get() > 0 {
@@ -198,6 +223,15 @@ mod tests {
         let seq: [bool; 6] = core::array::from_fn(|_| c.fire());
         assert_eq!(seq, [false, false, true, true, false, false]);
         assert!(!c.is_armed());
+        assert_eq!(c.seen(), 7, "every offered event is counted, armed or not");
+        c.reset_seen();
+        assert_eq!(c.seen(), 0);
+        c.arm(0, 1);
+        c.pause();
+        assert!(!c.fire(), "a paused channel never fails");
+        assert_eq!(c.seen(), 0, "and does not count");
+        c.resume();
+        assert!(c.fire(), "the armed failure was preserved across the pause");
     }
 
     #[test]
