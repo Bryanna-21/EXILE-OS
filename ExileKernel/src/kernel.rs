@@ -90,31 +90,31 @@ mod thread;
 
 // D6 and its D5 dependencies are compiled only for the explicit --d6 build.
 // They are not activated by the normal boot path.
-#[cfg(any(euk_d6, euk_g4))]
+#[cfg(any(euk_d6, euk_g4, euk_g5))]
 #[allow(dead_code)]
 #[path = "d5/address_space.rs"]
 mod address_space;
-#[cfg(any(euk_d6, euk_g4))]
+#[cfg(any(euk_d6, euk_g4, euk_g5))]
 #[allow(dead_code)]
 #[path = "d5/elf.rs"]
 mod elf;
-#[cfg(any(euk_d6, euk_g4))]
+#[cfg(any(euk_d6, euk_g4, euk_g5))]
 #[allow(dead_code)]
 #[path = "d5/preempt.rs"]
 mod preempt;
-#[cfg(any(euk_d6, euk_g4))]
+#[cfg(any(euk_d6, euk_g4, euk_g5))]
 #[allow(dead_code)]
 #[path = "d5/process.rs"]
 mod process;
-#[cfg(any(euk_d6, euk_g4))]
+#[cfg(any(euk_d6, euk_g4, euk_g5))]
 #[allow(dead_code)]
 #[path = "d5/sync.rs"]
 mod sync;
-#[cfg(any(euk_d6, euk_g4))]
+#[cfg(any(euk_d6, euk_g4, euk_g5))]
 #[allow(dead_code)]
 #[path = "d5/tls.rs"]
 mod tls;
-#[cfg(any(euk_d6, euk_g4))]
+#[cfg(any(euk_d6, euk_g4, euk_g5))]
 #[allow(dead_code)]
 #[path = "d5/usermode.rs"]
 mod usermode;
@@ -1872,3 +1872,8 @@ mod smp_boot {
         slog!("EUK: SMP fpu isr-transparent ok (40 ticks with xmm0-7 live)");
     }
 }
+
+// G5 process isolation and syscall security; compiled only by the explicit --g5 build.
+#[cfg(euk_g5)]
+#[allow(dead_code)]
+mod g5;

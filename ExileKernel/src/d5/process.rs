@@ -340,6 +340,26 @@ impl<const P: usize> ProcessTable<P> {
         })
     }
 
+    /// Returns the generation-bound identity of a thread's live process.
+    ///
+    /// Unlike `owner_of`, this excludes dead thread records and processes that are
+    /// no longer accepting execution. The generation is the process-slot generation,
+    /// not the scheduler-thread generation.
+    pub fn live_owner_identity(&self, t: Handle) -> Option<(u64, u32)> {
+        (0..P).find_map(|i| {
+            let h = self.handle_at(i)?;
+            let p = self.get(h).ok()?;
+            if !matches!(p.state, ProcState::Creating | ProcState::Running) {
+                return None;
+            }
+            p.threads
+                .iter()
+                .flatten()
+                .any(|record| record.handle == t && !record.dead)
+                .then_some((p.pid.0, h.generation))
+        })
+    }
+
     // ---- creation ----------------------------------------------------------------------
 
     /// Registers a process that owns `space`. On error the space is handed back untouched in
@@ -992,6 +1012,11 @@ mod tests {
             "kernel thread"
         );
         assert_eq!(t.owner_of(th), Some(c));
+        assert_eq!(
+            t.live_owner_identity(th),
+            Some((t.pid(c).unwrap().0, c.generation)),
+            "live ownership includes the process-slot generation"
+        );
         // The pages really are in the process's own tables.
         let mut b = [0u8; 4];
         t.space(c)
@@ -1003,6 +1028,11 @@ mod tests {
         assert!(env.fx.frames.in_use() > baseline);
         // Tear everything down: no frame leaks.
         t.exit(&mut env, c, ExitStatus::Code(0)).unwrap();
+        assert_eq!(
+            t.live_owner_identity(th),
+            None,
+            "exited process must not resolve as a live owner"
+        );
         t.exit(&mut env, r, ExitStatus::Code(0)).unwrap();
         assert_eq!(env.fx.frames.in_use(), baseline, "all frames returned");
     }
