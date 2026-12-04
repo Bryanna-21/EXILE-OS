@@ -1,0 +1,105 @@
+EXILE-OS EUK G5 SOURCE-ONLY DELIVERY
+Base revision: d8a0a587dadc6faec9ebc65480ab160c858e7442
+Target branch: euk/mission-g5-user-process-isolation
+New Rust source files: 30 (mod.rs + 29 implementation modules)
+
+NEW RUST SOURCE FILE INVENTORY
+
+ExileKernel/src/g5/mod.rs
+  Module root and explicit exports. States the non-duplication boundary with D5, B3/D6 and G4.
+ExileKernel/src/g5/abi.rs
+  ABI v1.0 metadata, version compatibility, and six-register argument shape.
+ExileKernel/src/g5/access_control.rs
+  D6-compatible rights vocabulary and resource-authorizer interface.
+ExileKernel/src/g5/arguments.rs
+  Checked syscall-number and scalar argument decoding.
+ExileKernel/src/g5/audit.rs
+  Bounded allocation-free security event ring with overflow accounting.
+ExileKernel/src/g5/capability_owner.rs
+  Owner-bound adapter contract for the existing D6 capability lookup; no new capability table.
+ExileKernel/src/g5/capability_transfer.rs
+  Transfer-authority and rights-attenuation preflight for the existing capability backend.
+ExileKernel/src/g5/copy_user.rs
+  Bounded copy wrapper that delegates permission checks and copying to D5 UserMemory.
+ExileKernel/src/g5/dispatch.rs
+  Default-deny policy dispatch, result-range check, and audited dispatch wrapper.
+ExileKernel/src/g5/entry.rs
+  Entry preflight for user-origin and kernel-stack invariants; does not replace D5 assembly/MSRs.
+ExileKernel/src/g5/errors.rs
+  Stable G5 errno-style error mapping.
+ExileKernel/src/g5/handle_access.rs
+  Process-local handle resolver contract requiring the caller's trusted owner identity.
+ExileKernel/src/g5/handlers.rs
+  G5 extension handlers for clock query, ABI version, handle close and memory query.
+ExileKernel/src/g5/integration.rs
+  Routes D5/G5/B3 calls without renumbering or replacing their dispatchers; includes D5 and G5 frame adapters.
+ExileKernel/src/g5/ipc_policy.rs
+  IPC send/receive preflight using backend-supplied size and transfer limits.
+ExileKernel/src/g5/numbers.rs
+  Stable syscall number map preserving D5 0..=4 and B3 0x40..=0x48.
+ExileKernel/src/g5/policy.rs
+  Fixed-size per-process default-deny syscall bitmap with seal semantics.
+ExileKernel/src/g5/process_identity.rs
+  Kernel-issued PID/generation identity token; no user identity constructor.
+ExileKernel/src/g5/process_policy_table.rs
+  Fixed-capacity policy registry keyed by process identity; removal is teardown-gated.
+ExileKernel/src/g5/owner_context.rs
+  Current-thread to trusted-process resolver contract; rejects idle/unowned threads.
+ExileKernel/src/g5/d5_owner.rs
+  Concrete D5 scheduler and process-table adapter for generation-bound G5 caller identity.
+ExileKernel/src/g5/return_path.rs
+  Delegates final frame result and SYSRET/IRET selection to D5.
+ExileKernel/src/g5/return_validation.rs
+  Delegates architectural user return-frame validation to D5.
+ExileKernel/src/g5/security_context.rs
+  Immutable process identity and syscall policy context for dispatch.
+ExileKernel/src/g5/selftest.rs
+  Host-model negative tests for malformed calls, policy, pointers, audit and identity.
+ExileKernel/src/g5/service.rs
+  Small kernel service contract for process, scheduler, time, handle and memory operations.
+ExileKernel/src/g5/syscall_frame.rs
+  Adapter from the existing D5 TrapFrame to its established syscall register convention.
+ExileKernel/src/g5/syscall_registry.rs
+  Bounded extension handler registry; rejects D5, B3 IPC and reserved number duplication.
+ExileKernel/src/g5/user_range.rs
+  User-range adapter delegating bounds to D5's canonical user address policy.
+ExileKernel/src/g5/user_string.rs
+  Bounded NUL-terminated user string copy through D5 UserMemory.
+
+NEW TEST / AUDIT SCRIPTS
+
+ExileKernel/scripts/test_g5.py
+  Host-model test and host-target no_std metadata compile using real D5 dependencies.
+ExileKernel/scripts/audit_g5.py
+  Static source inventory, non-duplication, adapter and Python syntax checks.
+
+GUARDED INSTALLER
+
+apply_g5.py
+  Verifies exact base SHA and integration anchors, creates the local G5 branch from main if needed,
+  refuses a mismatched source inventory, patches kernel.rs/build.py/test.py deterministically,
+  rolls back those files on failure, and runs git diff --check. It does not stage or commit.
+
+DOCUMENTATION
+
+G5-AUDIT.md
+G5-ARCHITECTURE.md
+G5-ABI.md
+G5-SECURITY-MODEL.md
+G5-DEPENDENCIES.md
+G5-VALIDATION.md
+G5-TEST-RESULTS.md
+G5-README.md
+G5-MANIFEST.txt
+G5-SHA256SUMS.txt
+
+EXISTING FILES MODIFIED BY INSTALLER
+
+ExileKernel/src/kernel.rs
+  Adds cfg(euk_g5) module declaration only.
+ExileKernel/scripts/build.py
+  Adds opt-in --g5 flag; enables existing D6/G4 compile dependencies and cfg(euk_g5).
+ExileKernel/scripts/test.py
+  Adds the G5 static audit and host/no_std test script to the repository test sequence.
+
+No existing D5, B3, D6, G4, U1, C5, Serenity or boot implementation is replaced.
