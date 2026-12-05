@@ -5,6 +5,7 @@ pub mod direct_map;
 pub mod entry;
 pub mod fault;
 pub mod frame_source;
+pub mod h2_provider;
 pub mod geometry;
 pub mod guard;
 pub mod huge_page;
