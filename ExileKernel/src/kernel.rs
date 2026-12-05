@@ -650,7 +650,7 @@ pub extern "C" fn kernel_main(magic: u32, info: u32) -> ! {
         fail(reason);
     }
 
-    boot_tail(alloc, &regions[..count], info as u64, address as u64, length as u64)
+    boot_tail(alloc, &regions[..count], None, info as u64, address as u64, length as u64)
 }
 /// Everything after physical-memory reservation: shared verbatim by the Multiboot and UEFI entry
 /// paths (frame-allocator handoff, kernel heap, optional self-tests).
@@ -659,6 +659,7 @@ pub extern "C" fn kernel_main(magic: u32, info: u32) -> ! {
 fn boot_tail(
     mut alloc: KernelAllocator,
     regions: &[Region],
+    normalized: Option<&[memmap_norm::Interval]>,
     info: u64,
     address: u64,
     length: u64,
@@ -675,7 +676,19 @@ fn boot_tail(
     // Transfer all remaining usable pages to the persistent frame allocator.
     let frames_ptr = core::ptr::addr_of_mut!(PHYSICAL_FRAMES);
     let frames = unsafe { &mut *frames_ptr };
-    if phys_handoff::handoff(&mut alloc, frames).is_err() {
+    // UEFI already has a validated normalized map; Multiboot normalizes its raw map here.
+    let mut handoff_storage = [memmap_norm::Interval::EMPTY; memmap_norm::MAX_OUT];
+    let handoff_map = match normalized {
+        Some(map) => map,
+        None => {
+            let count = match memmap_norm::normalize_regions(regions, &mut handoff_storage) {
+                Ok(n) => n,
+                Err(_) => fail("physical handoff map normalize"),
+            };
+            &handoff_storage[..count]
+        }
+    };
+    if phys_handoff::handoff_with_map(&mut alloc, frames, handoff_map, MAP_LIMIT as u64).is_err() {
         fail("physical frame handoff");
     }
     if alloc.check_invariants().is_err() {
@@ -969,7 +982,7 @@ pub extern "C" fn kernel_main_uefi(info_paddr: u64) -> ! {
         fail(reason);
     }
     serial("EUK: UEFI physical memory reserved\n");
-    boot_tail(alloc, &[], info_paddr, info.memmap_paddr, map_bytes)
+    boot_tail(alloc, &[], Some(boot.normalized), info_paddr, info.memmap_paddr, map_bytes)
 }
 
 
