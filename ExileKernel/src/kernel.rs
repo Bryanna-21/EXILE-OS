@@ -17,6 +17,8 @@ mod e3;
 #[allow(dead_code)]
 mod frame_alloc;
 #[allow(dead_code)]
+mod h2;
+#[allow(dead_code)]
 mod heap;
 #[allow(dead_code)]
 mod heap_backing;
@@ -696,6 +698,9 @@ fn boot_tail(
     }
     if frames.check_invariants().is_err() {
         fail("physical frame allocator audit");
+    }
+    if h2::lifecycle::boot_self_check(frames).is_err() {
+        fail("H2 ownership self-check");
     }
     serial("EUK: physical frame allocator ready\n");
 

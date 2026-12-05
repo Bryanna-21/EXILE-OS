@@ -1,0 +1,19 @@
+--- a/ExileKernel/src/kernel.rs
++++ b/ExileKernel/src/kernel.rs
+@@
+ #[allow(dead_code)]
+ mod frame_alloc;
++#[allow(dead_code)]
++mod h2;
+@@
+     if frames.check_invariants().is_err() {
+         fail("physical frame allocator audit");
+     }
++    if h2::lifecycle::boot_self_check(frames).is_err() {
++        fail("H2 ownership self-check");
++    }
+--- a/ExileKernel/src/e3/vm/mod.rs
++++ b/ExileKernel/src/e3/vm/mod.rs
+@@
+ pub mod frame_source;
++pub mod h2_provider;
