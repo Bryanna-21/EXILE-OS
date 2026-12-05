@@ -151,6 +151,9 @@ subprocess.run(
     check=True,
 )
 
+# H1: verify that the physical-frame allocator and normalized-map handoff remain wired.
+subprocess.run([sys.executable, root / "scripts" / "audit_h1.py"], check=True)
+
 # Mission D1-D3: these modules reference each other through `crate::`, so they
 # are compiled under a generated crate root that declares them the way the kernel
 # root does. `context` and `switch` are the x86-64 architecture modules. The
