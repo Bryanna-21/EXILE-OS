@@ -1,4 +1,4 @@
-name: EUK F4 and U2 Candidate Validation
+name: EUK F4, U2 and H3 Candidate Validation
 
 on:
   workflow_dispatch:
@@ -7,6 +7,8 @@ on:
       - delivery/euk-h2-overlay-2026-12-05
       - delivery/euk-f4-overlay-2026-12-06
       - delivery/euk-f4-clean-2026-12-06
+      - delivery/euk-h3-memory-reclamation-2026-12-07
+      - main
     paths:
       - "ExileKernel/**"
       - ".github/workflows/euk-u2.yml"
@@ -48,6 +50,12 @@ jobs:
           python3 ExileKernel/scripts/audit_h2.py
           python3 ExileKernel/scripts/test_apply_h2.py
           python3 ExileKernel/scripts/test_h2.py
+
+      - name: Audit and test H3
+        run: |
+          python3 ExileKernel/scripts/audit_h3.py
+          python3 ExileKernel/scripts/test_apply_h3.py
+          python3 ExileKernel/scripts/test_h3.py
 
       - name: Run U2 host tests
         run: python3 ExileKernel/scripts/test_u2.py
