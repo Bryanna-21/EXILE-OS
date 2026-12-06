@@ -20,6 +20,9 @@ mod e4;
 mod frame_alloc;
 #[allow(dead_code)]
 mod h2;
+// H3 reclamation manager is compiled but never invoked by the boot path.
+#[allow(dead_code)]
+mod h3;
 #[cfg(euk_high_half)]
 #[allow(dead_code)]
 mod u2;

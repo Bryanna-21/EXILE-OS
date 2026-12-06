@@ -23,6 +23,7 @@ def rust_path(path: pathlib.Path) -> str:
 
 modules = (
     ("frame_alloc", ROOT / "src" / "frame_alloc.rs"),
+    ("h2", ROOT / "src" / "h2" / "mod.rs"),
     ("virt_addr", ROOT / "src" / "virt_addr.rs"),
     ("page_perms", ROOT / "src" / "page_perms.rs"),
     ("e3", ROOT / "src" / "e3" / "mod.rs"),

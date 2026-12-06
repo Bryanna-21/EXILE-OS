@@ -442,6 +442,7 @@ print("C5 host tests and no_std compilation passed.", flush=True)
 # These are host tests only; Mission F deliberately does not activate CR3.
 mission_f_modules = (
     ("frame_alloc", root / "src" / "frame_alloc.rs"),
+    ("h2", root / "src" / "h2" / "mod.rs"),
     ("virt_addr", root / "src" / "virt_addr.rs"),
     ("page_perms", root / "src" / "page_perms.rs"),
     ("e3", root / "src" / "e3" / "mod.rs"),
