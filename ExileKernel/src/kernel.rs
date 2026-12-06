@@ -14,6 +14,8 @@ mod memory;
 // E3 virtual-memory foundation and its shared primitives.
 #[allow(dead_code)]
 mod e3;
+// F4 address-space layer: compiled in, never called from the boot path.
+mod e4;
 #[allow(dead_code)]
 mod frame_alloc;
 #[allow(dead_code)]
