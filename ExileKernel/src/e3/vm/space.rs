@@ -452,6 +452,15 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize,
     pub fn backend_mut(&mut self) -> &mut B {
         &mut self.backend
     }
+    /// Mutable access to the frame source (fault-injection arming in tests).
+    #[cfg(test)]
+    pub(crate) fn frames_mut(&mut self) -> &mut F {
+        self.store.frames_mut()
+    }
+    /// Read-only view of the TLB dependency (F4 reads its generation counters).
+    pub fn tlb(&self) -> &T {
+        &self.tlb
+    }
     pub fn tlb_mut(&mut self) -> &mut T {
         &mut self.tlb
     }
@@ -480,6 +489,17 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize,
         self.data_frames[slot] = Some(lease);
         self.data_frame_len += 1;
         Ok(lease)
+    }
+    /// Data frames the VM still tracks (mapped or not), for owners that must account
+    /// for every frame, for example after a failed release.
+    pub fn data_frames(&self) -> impl Iterator<Item = FrameLease> + '_ {
+        self.data_frames.iter().filter_map(|l| *l)
+    }
+
+    /// Confirms that this VM still tracks the lease and its allocator token is live.
+    pub fn validate_data_frame(&self, l: FrameLease) -> bool {
+        self.data_frames.iter().any(|entry| *entry == Some(l))
+            && self.store.validate_data_frame(l)
     }
     pub fn release_frame(&mut self, l: FrameLease) -> Result<(), VmError> {
         self.ensure_active()?;
@@ -522,6 +542,19 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize,
         self.guards
             .reserve(start, end)
             .map_err(|_| VmError::Guarded)
+    }
+    /// Releases a reservation made by `reserve_guard`. Only the exact start address
+    /// of a reservation is accepted; mappings are unaffected.
+    pub fn release_guard(&mut self, start: u64) -> Result<(), VmError> {
+        if !self.active {
+            return Err(VmError::Inactive);
+        }
+        self.guards.remove(start).map_err(|_| VmError::NotMapped)
+    }
+
+    /// Returns whether a guard reservation with this exact start still exists.
+    pub fn guard_reserved(&self, start: u64) -> bool {
+        self.guards.iter().any(|guard| guard.start == start)
     }
     pub fn mappings(&self) -> impl Iterator<Item = &MappingRecord> {
         self.mappings.iter().filter_map(Option::as_ref)

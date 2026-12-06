@@ -1,10 +1,12 @@
-﻿name: EUK U2 High-Half Candidate Validation
+name: EUK F4 and U2 Candidate Validation
 
 on:
   workflow_dispatch:
   push:
     branches:
       - delivery/euk-h2-overlay-2026-12-05
+      - delivery/euk-f4-overlay-2026-12-06
+      - delivery/euk-f4-clean-2026-12-06
     paths:
       - "ExileKernel/**"
       - ".github/workflows/euk-u2.yml"
@@ -35,6 +37,11 @@ jobs:
         uses: dtolnay/rust-toolchain@1.91.1
         with:
           targets: x86_64-unknown-none
+
+      - name: Run focused F4 host tests and no_std check
+        run: python3 ExileKernel/scripts/test_f4.py
+      - name: Run combined host regression suite (A1-G4, including F2/F3/F4)
+        run: python3 ExileKernel/scripts/test.py
 
       - name: Audit and test H2
         run: |

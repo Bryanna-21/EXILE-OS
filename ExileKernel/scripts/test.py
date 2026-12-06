@@ -445,6 +445,7 @@ mission_f_modules = (
     ("virt_addr", root / "src" / "virt_addr.rs"),
     ("page_perms", root / "src" / "page_perms.rs"),
     ("e3", root / "src" / "e3" / "mod.rs"),
+    ("e4", root / "src" / "e4" / "mod.rs"),
 )
 
 mission_f_decls = "".join(
@@ -505,6 +506,40 @@ for label, prefix in (
     if f3_counts[label] == 0:
         raise SystemExit(f"Mission F3 module '{label}' ran no tests")
 print("Mission F3 host tests listed: " + ", ".join(f"{k}={v}" for k, v in f3_counts.items()), flush=True)
+# Mission F4 (address-space layer over the F3 VM): every F4 test group must really run.
+f4_counts = {}
+for label, prefix in (
+    ("integration", "e4::tests::"),
+    ("fault_sweep_model", "e4::tests::hardware_model::"),
+    ("canonical", "e4::canonical::tests::"),
+    ("permissions", "e4::permissions::tests::"),
+    ("identity", "e4::identity::tests::"),
+    ("lifecycle", "e4::lifecycle::tests::"),
+    ("region", "e4::region::tests::"),
+    ("region_tree", "e4::region_tree::tests::"),
+    ("region_ops", "e4::region_ops::tests::"),
+    ("region_policy", "e4::region_policy::tests::"),
+    ("guard", "e4::guard::tests::"),
+    ("page_table_entry", "e4::page_table_entry::tests::"),
+    ("tlb", "e4::tlb::tests::"),
+    ("tlb_generation", "e4::tlb_generation::tests::"),
+    ("fault_context", "e4::fault_context::tests::"),
+    ("fault", "e4::fault::tests::"),
+    ("activation", "e4::activation::tests::"),
+):
+    f4_counts[label] = sum(
+        1 for line in listed
+        if line.startswith(prefix)
+        and not (
+            label == "integration"
+            and line.startswith("e4::tests::hardware_model::")
+        )
+    )
+    if f4_counts[label] == 0:
+        raise SystemExit(f"Mission F4 test group '{label}' ran no tests")
+print("Mission F4 host tests listed: " + ", ".join(f"{k}={v}" for k, v in f4_counts.items()), flush=True)
+print("== F4 static guards", flush=True)
+subprocess.run([sys.executable, str(root / "scripts" / "test_f4_guards.py")], check=True)
 print("== F3 build-configuration and no-CR3 guards", flush=True)
 subprocess.run([sys.executable, str(root / "scripts" / "test_f3_config.py")], check=True)
 
