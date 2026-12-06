@@ -18,6 +18,9 @@ mod e3;
 mod frame_alloc;
 #[allow(dead_code)]
 mod h2;
+#[cfg(euk_high_half)]
+#[allow(dead_code)]
+mod u2;
 #[allow(dead_code)]
 mod heap;
 #[allow(dead_code)]
@@ -92,10 +95,12 @@ mod thread;
 
 // D6 and its D5 dependencies are compiled only for the explicit --d6 build.
 // They are not activated by the normal boot path.
-#[cfg(any(euk_d6, euk_g4, euk_g5))]
+#[cfg(any(euk_d6, euk_g4, euk_g5, euk_high_half))]
+mod address_space;
+#[cfg(euk_high_half)]
 #[allow(dead_code)]
 #[path = "d5/address_space.rs"]
-mod address_space;
+mod d5_address_space;
 #[cfg(any(euk_d6, euk_g4, euk_g5))]
 #[allow(dead_code)]
 #[path = "d5/elf.rs"]
@@ -667,10 +672,10 @@ fn boot_tail(
     length: u64,
 ) -> ! {
     // Verify one real page is allocated outside the protected bootstrap prefix.
-    match alloc.alloc_pages(1) {
-        Ok(page) if page.start() >= BOOTSTRAP_PREFIX && page.end() <= MAP_LIMIT as u64 => {}
+    let probe_page = match alloc.alloc_pages(1) {
+        Ok(page) if page.start() >= BOOTSTRAP_PREFIX && page.end() <= MAP_LIMIT as u64 => page.start(),
         _ => fail("early allocator self-check"),
-    }
+    };
 
     if alloc.check_invariants().is_err() {
         fail("early allocator audit");
@@ -761,6 +766,10 @@ fn boot_tail(
     irq_selftest();
     #[cfg(euk_smp)]
     smp_boot::run(regions, info, address, length);
+
+    #[cfg(euk_high_half)]
+    hh::activate::<32>(frames, regions, probe_page);
+    #[cfg(not(euk_high_half))]
     after_boot()
 }
 
@@ -1895,3 +1904,207 @@ mod smp_boot {
 #[cfg(euk_g5)]
 #[allow(dead_code)]
 mod g5;
+
+// ---- U2: H2-backed high-half activation glue ----
+#[cfg(euk_high_half)]
+mod hh {
+    use super::*;
+    use crate::h2::H2Memory;
+    use crate::u2::{boot_adapter::{live, KernelFrames}, layout};
+
+    unsafe extern "C" {
+        static __hh_text_start: u8;
+        static __hh_rodata_start: u8;
+        static __hh_guard_start: u8;
+    }
+
+    static mut HH_DATA: [u8; 64] = [0x90; 64];
+
+    fn text(value: &str) {
+        serial(value);
+    }
+
+    fn hex(value: u64) {
+        serial("0x");
+        let mut started = false;
+        for shift in (0..16).rev() {
+            let nibble = ((value >> (shift * 4)) & 0xf) as u8;
+            if nibble != 0 || started || shift == 0 {
+                started = true;
+                let byte = if nibble < 10 {
+                    b'0' + nibble
+                } else {
+                    b'a' + nibble - 10
+                };
+                let buf = [byte];
+                if let Ok(value) = core::str::from_utf8(&buf) {
+                    serial(value);
+                }
+            }
+        }
+    }
+
+    fn dec(mut value: u64) {
+        let mut buf = [0u8; 20];
+        let mut index = buf.len();
+        loop {
+            index -= 1;
+            buf[index] = b'0' + (value % 10) as u8;
+            value /= 10;
+            if value == 0 {
+                break;
+            }
+        }
+        if let Ok(value) = core::str::from_utf8(&buf[index..]) {
+            serial(value);
+        }
+    }
+
+    #[inline(never)]
+    pub fn activate<const N: usize>(
+        frames: &mut frame_alloc::FrameAllocator<64, 64>,
+        regions: &[Region],
+        probe_page: u64,
+    ) -> ! {
+        // H2 owns the leases; every page-table frame is backed by an H1 FrameToken.
+        // Keep both locals alive for the entire lifetime of the active CR3.
+        let mut ownership = H2Memory::<64, 64, N>::new(frames);
+        let mut adapter = KernelFrames::new(&mut ownership);
+
+        let hooks = live::Hooks { text, hex, dec };
+
+        // The high-half U2 configuration is Multiboot-only and BSP-only.
+        let usable = regions.iter()
+            .filter(|region| region.kind == 1)
+            .filter_map(|region| {
+                let end = region.end.min(MAP_LIMIT as u64);
+                range::PhysRange::new(region.start, end).ok()
+            });
+
+        // SAFETY: U2 validates IF=0, BSP-only operation, the bootstrap tables,
+        // the current code/stack mappings, and the new root before switching CR3.
+        let outcome = match unsafe {
+            live::activate(&mut adapter, usable, 1, &hooks)
+        } {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                serial("EUK: U2 activation refused: ");
+                serial(error.as_str());
+                serial("\n");
+
+                // live::activate already attempts rollback. Retry releasing any
+                // remaining table leases; never discard the H2 owner on failure.
+                if adapter.release_all().is_err() {
+                    serial("EUK: U2 table lease release still pending; retaining H2 owner\n");
+                }
+                fail("U2 high-half activation");
+            }
+        };
+
+        serial("EUK: U2 CR3 switched root=");
+        hex(outcome.root);
+        serial("\nEUK: U2 active state verified\n");
+
+        let rip = activate::<N> as usize as u64;
+        let rsp: u64;
+        // SAFETY: reads the current stack pointer only.
+        unsafe {
+            asm!("mov {}, rsp", out(reg) rsp, options(nomem, nostack, preserves_flags));
+        }
+
+        serial("EUK: U2 high-half rip=");
+        hex(rip);
+        serial(" rsp=");
+        hex(rsp);
+        serial("\n");
+
+        if rip < layout::KERNEL_IMAGE_BASE || rsp < layout::KERNEL_IMAGE_BASE {
+            fail("U2 not executing in the high half");
+        }
+
+        // Verify writable kernel data through the active high-half mapping.
+        // SAFETY: this private static is used only by this BSP boot path.
+        unsafe {
+            let data = core::ptr::addr_of_mut!(HH_DATA) as *mut u8;
+            data.write_volatile(0xA5);
+            if data.read_volatile() != 0xA5 {
+                fail("U2 data probe");
+            }
+        }
+
+        // Verify the direct-map alias using the early allocator probe page.
+        let direct_address = match layout::DIRECT_MAP_BASE.checked_add(probe_page) {
+            Some(address) => address,
+            None => fail("U2 direct-map address overflow"),
+        };
+        let direct = direct_address as *mut u8;
+        let low = probe_page as *const u8;
+
+        // SAFETY: probe_page is reserved by the early allocator, is not handed
+        // to H1, and remains inside the usable direct-mapped physical range.
+        unsafe {
+            direct.write_volatile(0x5A);
+            if low.read_volatile() != 0x5A {
+                fail("U2 direct-map probe");
+            }
+        }
+
+        serial("EUK: U2 probes ok (data, stack, direct-map, serial)\n");
+
+        fault_probe();
+
+        // Do not shut down H2 or release page-table leases. The active CR3
+        // depends on them. Both ownership and adapter remain in this scope.
+        let _ = outcome;
+        finish(true)
+    }
+
+    #[inline(never)]
+    fn fault_probe() {
+        #[cfg(euk_hh_fault_text_write)]
+        {
+            serial("EUK: U2 fault probe text_write\n");
+            // SAFETY: intentional write to read-only text for fault testing.
+            unsafe {
+                (core::ptr::addr_of!(__hh_text_start) as *mut u8).write_volatile(0);
+            }
+        }
+
+        #[cfg(euk_hh_fault_rodata_write)]
+        {
+            serial("EUK: U2 fault probe rodata_write\n");
+            // SAFETY: intentional write to read-only rodata for fault testing.
+            unsafe {
+                (core::ptr::addr_of!(__hh_rodata_start) as *mut u8).write_volatile(0);
+            }
+        }
+
+        #[cfg(euk_hh_fault_data_exec)]
+        {
+            serial("EUK: U2 fault probe data_exec\n");
+            // SAFETY: intentional execution from NX data for fault testing.
+            unsafe {
+                let function: extern "C" fn() =
+                    core::mem::transmute(core::ptr::addr_of_mut!(HH_DATA) as usize);
+                function();
+            }
+        }
+
+        #[cfg(euk_hh_fault_stack_guard)]
+        {
+            serial("EUK: U2 fault probe stack_guard\n");
+            // SAFETY: intentional write to the unmapped stack guard for fault testing.
+            unsafe {
+                (core::ptr::addr_of!(__hh_guard_start) as *mut u8).write_volatile(0);
+            }
+        }
+
+        #[cfg(any(
+            euk_hh_fault_text_write,
+            euk_hh_fault_rodata_write,
+            euk_hh_fault_data_exec,
+            euk_hh_fault_stack_guard
+        ))]
+        fail("U2 fault probe did not fault");
+    }
+}
