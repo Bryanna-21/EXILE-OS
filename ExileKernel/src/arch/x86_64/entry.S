@@ -8,7 +8,11 @@
 _start:
     cli
     cld
+#ifdef EUK_HIGH_HALF
+    mov $boot_stack_top, %esp
+#else
     mov $stack_top, %esp
+#endif
     mov %eax, saved_magic
     mov %ebx, saved_info
     /* COM1: 115200 8N1, no interrupts. */
@@ -72,7 +76,7 @@ _start:
     rep stosl
 #endif
     mov $pml4, %edi
-#ifdef EUK_SMP
+#if defined(EUK_SMP) || defined(EUK_HIGH_HALF)
     mov $4096, %ecx
 #else
     mov $3072, %ecx
@@ -95,6 +99,16 @@ _start:
     inc %ecx
     cmp $512, %ecx
     jne 1b
+#ifdef EUK_HIGH_HALF
+    /* Bootstrap alias for the high-half build: PML4[511] -> pdpt_hi[510] -> the same PD, so
+     * 0xFFFFFFFF80000000 + p aliases physical p for the first GiB. Replaced by U2's own tables. */
+    mov $pdpt_hi, %eax
+    or $3, %eax
+    mov %eax, pml4 + 511 * 8
+    mov $pd, %eax
+    or $3, %eax
+    mov %eax, pdpt_hi + 510 * 8
+#endif
 #ifdef EUK_SMP
     /* Map 3..4 GiB as uncached supervisor MMIO (PCD|PWT): local APIC (0xFEE00000), I/O APIC and
      * the 32-bit PCI window. RAM never reaches here (QEMU runs with < 3 GiB). */
@@ -167,6 +181,14 @@ long_entry:
     xor %eax, %eax
     mov %ax, %fs
     mov %ax, %gs
+#ifdef EUK_HIGH_HALF
+    /* Still running low. Pass the Multiboot arguments in registers and jump to the high half
+     * through the bootstrap alias; the high stack and the 64-bit GDT are set up there. */
+    mov saved_magic(%rip), %edi
+    mov saved_info(%rip), %esi
+    movabs $high_entry, %rax
+    jmp *%rax
+#else
     lea stack_top(%rip), %rsp
     xor %rbp, %rbp
     mov saved_magic(%rip), %edi
@@ -175,7 +197,12 @@ long_entry:
 4:  cli
     hlt
     jmp 4b
+#endif
+#ifdef EUK_HIGH_HALF
+.section .boot.rodata,"a"
+#else
 .section .rodata,"a"
+#endif
 .align 8
 gdt:
     .quad 0, 0x00af9a000000ffff, 0x00cf92000000ffff
@@ -184,7 +211,11 @@ gdt_ptr:
     .long gdt
 msg_magic: .asciz "EUK FAIL: boot magic\n"
 msg_cpu: .asciz "EUK FAIL: CPU features\n"
+#ifdef EUK_HIGH_HALF
+.section .boot.bss,"aw",@nobits
+#else
 .section .bss,"aw",@nobits
+#endif
 .align 4
 saved_magic: .skip 4
 saved_info: .skip 4
@@ -192,14 +223,44 @@ saved_info: .skip 4
 pml4: .skip 4096
 pdpt: .skip 4096
 pd: .skip 4096
+#ifdef EUK_HIGH_HALF
+pdpt_hi: .skip 4096
+.align 16
+boot_stack: .skip 16384
+boot_stack_top:
+#endif
 #ifdef EUK_SMP
 pd_high: .skip 4096
 .global euk_lapic_pde
 .set euk_lapic_pde, pd_high + 503 * 8
 #endif
+#ifdef EUK_HIGH_HALF
+/* The kernel's own stack lives in .kstack; linker_high.ld puts an unmapped guard page below it. */
+.section .kstack,"aw",@nobits
+.align 4096
+kstack: .skip 65536
+.section .text,"ax",@progbits
+.code64
+high_entry:
+    movabs $__hh_stack_top, %rsp
+    xor %rbp, %rbp
+    lgdt gdt_ptr64(%rip)
+    call kernel_main
+7:  cli
+    hlt
+    jmp 7b
+.section .rodata,"a"
+.align 8
+gdt_high:
+    .quad 0, 0x00af9a000000ffff, 0x00cf92000000ffff
+gdt_ptr64:
+    .word 23
+    .quad gdt_high
+#else
 .align 16
 stack: .skip 65536
 stack_top:
+#endif
 
 #ifdef EUK_SMP
 /* ---- Application-processor trampoline (Mission C5) ------------------------------------------

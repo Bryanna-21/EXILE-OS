@@ -1,0 +1,92 @@
+﻿name: EUK U2 High-Half Candidate Validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - delivery/euk-h2-overlay-2026-12-05
+    paths:
+      - "ExileKernel/**"
+      - ".github/workflows/euk-u2.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build and QEMU tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc binutils qemu-system-x86 grub-pc-bin grub-common xorriso mtools
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          targets: x86_64-unknown-none
+
+      - name: Audit and test H2
+        run: |
+          python3 ExileKernel/scripts/audit_h2.py
+          python3 ExileKernel/scripts/test_apply_h2.py
+          python3 ExileKernel/scripts/test_h2.py
+
+      - name: Run U2 host tests
+        run: python3 ExileKernel/scripts/test_u2.py
+
+      - name: Build default kernel
+        run: |
+          python3 ExileKernel/scripts/build.py --output ExileKernel/build/default --test-exit
+
+      - name: Build U2 high-half kernel
+        run: |
+          python3 ExileKernel/scripts/build.py --output ExileKernel/build/high-half --high-half --test-exit
+
+      - name: Verify Multiboot images
+        run: |
+          test -f ExileKernel/build/default/euk.elf
+          test -f ExileKernel/build/high-half/euk.elf
+          grub-file --is-x86-multiboot ExileKernel/build/default/euk.elf
+          grub-file --is-x86-multiboot ExileKernel/build/high-half/euk.elf
+
+      - name: Boot default kernel in QEMU
+        shell: bash
+        run: |
+          mkdir -p ExileKernel/build/default/iso-root/boot/grub
+          cp ExileKernel/build/default/euk.elf ExileKernel/build/default/iso-root/boot/euk.elf
+          printf 'set timeout=0\nset default=0\nmenuentry "EUK" {\n  multiboot /boot/euk.elf\n  boot\n}\n' > ExileKernel/build/default/iso-root/boot/grub/grub.cfg
+          grub-mkrescue -o ExileKernel/build/default/euk.iso ExileKernel/build/default/iso-root
+          set +e
+          timeout 30s qemu-system-x86_64 -machine q35 -accel tcg -cpu qemu64 -m 256M -cdrom ExileKernel/build/default/euk.iso -boot d -display none -serial file:ExileKernel/build/default/serial.log -monitor none -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04
+          status=$?
+          set -e
+          cat ExileKernel/build/default/serial.log
+          test "$status" -eq 33
+          grep -q 'EUK BOOT_OK' ExileKernel/build/default/serial.log
+
+      - name: Boot U2 high-half kernel in QEMU
+        shell: bash
+        run: |
+          mkdir -p ExileKernel/build/high-half/iso-root/boot/grub
+          cp ExileKernel/build/high-half/euk.elf ExileKernel/build/high-half/iso-root/boot/euk.elf
+          printf 'set timeout=0\nset default=0\nmenuentry "EUK U2" {\n  multiboot /boot/euk.elf\n  boot\n}\n' > ExileKernel/build/high-half/iso-root/boot/grub/grub.cfg
+          grub-mkrescue -o ExileKernel/build/high-half/euk.iso ExileKernel/build/high-half/iso-root
+          set +e
+          timeout 30s qemu-system-x86_64 -machine q35 -accel tcg -cpu qemu64 -m 256M -cdrom ExileKernel/build/high-half/euk.iso -boot d -display none -serial file:ExileKernel/build/high-half/serial.log -monitor none -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04
+          status=$?
+          set -e
+          cat ExileKernel/build/high-half/serial.log
+          test "$status" -eq 33
+          grep -q 'EUK: U2 high-half rip=' ExileKernel/build/high-half/serial.log
+          grep -q ' rsp=' ExileKernel/build/high-half/serial.log
