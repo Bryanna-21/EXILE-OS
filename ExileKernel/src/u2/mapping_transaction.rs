@@ -63,19 +63,18 @@ impl<'a, M: PhysMem, F: FrameAlloc, const T: usize, const J: usize> Txn<'a, M, F
 
     /// Restores every journaled entry and frees every table allocated in this transaction.
     pub fn rollback(self) -> Result<(), Error> {
-        let mut result = Ok(());
         let mut i = self.jlen;
         while i > 0 {
             i -= 1;
             let (pa, old) = self.journal[i];
             if self.mem.write_u64(pa, old).is_err() {
-                result = Err(Error::TableCorrupt);
+                // A page-table entry may still reference a newly allocated table.
+                // Retain transaction frames rather than free a potentially live table.
+                return Err(Error::TableCorrupt);
             }
         }
-        if self.tables.truncate_to(self.mark).is_err() {
-            result = Err(Error::TableCorrupt);
-        }
-        result
+        self.tables.truncate_to(self.mark)?;
+        Ok(())
     }
 }
 

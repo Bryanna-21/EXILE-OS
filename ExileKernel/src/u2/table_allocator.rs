@@ -83,16 +83,19 @@ impl<F: FrameAlloc, const N: usize> TableFrames<F, N> {
 
     /// Returns every frame recorded after position `mark` to the allocator (newest first).
     pub fn truncate_to(&mut self, mark: usize) -> Result<(), Error> {
-        let mut result = Ok(());
-        while self.len > mark {
-            self.len -= 1;
-            let pa = self.owned[self.len];
-            self.owned[self.len] = 0;
-            if self.frames.free_frame(pa).is_err() {
-                result = Err(Error::TableCorrupt);
-            }
+        if mark > self.len {
+            return Err(Error::TableCorrupt);
         }
-        result
+        while self.len > mark {
+            let last = self.len - 1;
+            let pa = self.owned[last];
+            if self.frames.free_frame(pa).is_err() {
+                return Err(Error::TableCorrupt);
+            }
+            self.owned[last] = 0;
+            self.len = last;
+        }
+        Ok(())
     }
 
     pub fn release_all(&mut self) -> Result<(), Error> {

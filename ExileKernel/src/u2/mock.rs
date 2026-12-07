@@ -14,11 +14,17 @@ pub struct ArenaPhys {
     pub bytes: Vec<u8>,
     pub writes: usize,
     pub fail_write_after: Option<usize>,
+    pub fail_write_at: Option<usize>,
 }
 
 impl ArenaPhys {
     pub fn new() -> Self {
-        Self { bytes: vec![0; ARENA_BYTES], writes: 0, fail_write_after: None }
+        Self {
+            bytes: vec![0; ARENA_BYTES],
+            writes: 0,
+            fail_write_after: None,
+            fail_write_at: None,
+        }
     }
     fn off(&self, pa: u64, len: u64) -> Result<usize, MemError> {
         let end = pa.checked_add(len).ok_or(MemError)?;
@@ -29,6 +35,10 @@ impl ArenaPhys {
     }
     fn tick(&mut self) -> Result<(), MemError> {
         self.writes += 1;
+        if self.fail_write_at == Some(self.writes) {
+            self.fail_write_at = None;
+            return Err(MemError);
+        }
         if self.fail_write_after.is_some_and(|n| self.writes > n) {
             return Err(MemError);
         }
@@ -87,12 +97,22 @@ pub struct FakeFrames {
     pub handed: usize,
     /// When set, the next allocation returns this (possibly bad) address once.
     pub inject: Option<u64>,
+    /// Fail one free of this frame, then allow retries.
+    pub fail_free_once: Option<u64>,
 }
 
 impl FakeFrames {
     pub fn new() -> Self {
         let start = ARENA_BASE + (ARENA_BYTES as u64) / 2;
-        Self { next: start, end: ARENA_BASE + ARENA_BYTES as u64, live: Vec::new(), fail_after: None, handed: 0, inject: None }
+        Self {
+            next: start,
+            end: ARENA_BASE + ARENA_BYTES as u64,
+            live: Vec::new(),
+            fail_after: None,
+            handed: 0,
+            inject: None,
+            fail_free_once: None,
+        }
     }
 }
 
@@ -115,6 +135,10 @@ impl FrameAlloc for FakeFrames {
         Some(pa)
     }
     fn free_frame(&mut self, pa: u64) -> Result<(), FrameError> {
+        if self.fail_free_once == Some(pa) {
+            self.fail_free_once = None;
+            return Err(FrameError::NotAllocated);
+        }
         match self.live.iter().position(|&x| x == pa) {
             Some(i) => {
                 self.live.remove(i);
