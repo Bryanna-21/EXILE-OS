@@ -340,6 +340,29 @@ fn table_frames_record_validate_and_return_frames() {
 }
 
 #[test]
+fn table_frames_preserve_ownership_after_failed_free() {
+    let mut mem = ArenaPhys::new();
+    let mut t: Tables = TableFrames::new(FakeFrames::new());
+    let a = t.alloc(&mut mem).unwrap();
+    let b = t.alloc(&mut mem).unwrap();
+
+    t.allocator_mut().fail_free_once = Some(b);
+    assert_eq!(t.truncate_to(0), Err(Error::TableCorrupt));
+
+    // Failed frees must remain tracked and allocated for a safe retry.
+    assert_eq!(t.len(), 2);
+    assert!(t.owns(a) && t.owns(b));
+    assert!(t.allocator_mut().live.contains(&a));
+    assert!(t.allocator_mut().live.contains(&b));
+
+    assert_eq!(t.truncate_to(0), Ok(()));
+    assert_eq!(t.len(), 0);
+    assert!(!t.allocator_mut().live.contains(&a));
+    assert!(!t.allocator_mut().live.contains(&b));
+    assert_eq!(t.truncate_to(1), Err(Error::TableCorrupt));
+}
+
+#[test]
 fn table_frames_report_exhaustion() {
     let mut mem = ArenaPhys::new();
     let mut t: TableFrames<FakeFrames, 2> = TableFrames::new(FakeFrames::new());
@@ -468,6 +491,41 @@ fn transaction_reports_journal_overflow_and_failed_rollback() {
         map_page(t, root, va + 2 * PAGE, 0x22_0000, rw())
     });
     assert_eq!(r.unwrap_err(), Error::TableCorrupt);
+}
+
+#[test]
+fn failed_journal_restore_retains_potentially_referenced_tables() {
+    let mut mem = ArenaPhys::new();
+    let mut tables: Tables = TableFrames::new(FakeFrames::new());
+    let root = tables.alloc(&mut mem).unwrap();
+    let before: Vec<u64> = tables.iter().collect();
+    let va = DIRECT_MAP_BASE + 0x40_0000;
+
+    // A new mapping writes three intermediate entries and one leaf entry.
+    // The fifth write is rollback of the journaled root entry.
+    mem.fail_write_at = Some(mem.writes + 5);
+    let result = with_txn::<_, _, T, J, _>(&mut mem, &mut tables, |txn| {
+        map_page(txn, root, va, 0x30_0000, rw())?;
+        map_page(txn, root, va, 0x31_0000, rw())
+    });
+
+    assert_eq!(result.unwrap_err(), Error::TableCorrupt);
+    assert_eq!(tables.len(), 4);
+
+    let new_tables: Vec<u64> = tables.iter().filter(|pa| !before.contains(pa)).collect();
+    assert_eq!(new_tables.len(), 3);
+
+    for pa in &new_tables {
+        assert!(tables.owns(*pa));
+        assert!(tables.allocator_mut().live.contains(pa));
+    }
+
+    let root_entry_pa = root + 8 * ((va >> 39) & 0x1ff);
+    let root_entry = mem.read_u64(root_entry_pa).unwrap();
+    assert_ne!(root_entry & 1, 0);
+
+    let referenced_table = root_entry & 0x000f_ffff_ffff_f000;
+    assert!(new_tables.contains(&referenced_table));
 }
 
 #[test]
