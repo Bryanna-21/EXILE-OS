@@ -29,7 +29,8 @@ pub mod statistics;
 pub mod transaction;
 
 pub use config::H3Config;
-pub use coordinator::{AllocationId, BatchOutcome, H3Pin, Reclaimer, ReclaimOutcome, RegistrationFailure};
+pub use record::AllocationId;
+pub use coordinator::{BatchOutcome, H3Pin, Reclaimer, ReclaimOutcome, RegistrationFailure};
 pub use error::H3Error;
 pub use priority::Priority;
 pub use state::LifecycleState;
