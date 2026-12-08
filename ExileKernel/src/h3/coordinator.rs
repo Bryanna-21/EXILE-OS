@@ -62,6 +62,16 @@ impl<'m, 'a, const R: usize, const A: usize, const N: usize> Reclaimer<'m, 'a, R
             reservations: ReservationBook::new(), queue,
             config, next_transaction: 1, accounting: Accounting::default() })
     }
+    #[cfg(any(test, euk_h4_test))]
+    pub fn inject_rollback_pending_for_test(&mut self, id: AllocationId) -> Result<(), H3Error> {
+        let record = self.registry.get_mut(id)?;
+        record.state.transition(LifecycleState::Eligible)?;
+        record.state.transition(LifecycleState::Planned)?;
+        record.state.transition(LifecycleState::Reclaiming)?;
+        record.state.transition(LifecycleState::RollbackPending)?;
+        Ok(())
+    }
+
     pub fn register(&mut self, handle: H2FrameHandle, owner: FrameOwner,
         priority: Priority, reclaimable: bool) -> Result<AllocationId, RegistrationFailure> {
         let validation = if !self.memory.validate(&handle) {

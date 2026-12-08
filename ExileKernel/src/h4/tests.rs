@@ -159,6 +159,35 @@ fn h3_rejects_pinned_and_referenced_resources_until_released() {
     memory.shutdown().unwrap();
 }
 
+fn h3_rollback_pending_is_recovered_through_existing_reclaimer() {
+    let mut physical = allocator(32);
+    let mut memory = H2Memory::<8, 32, 64>::new(&mut physical);
+    let source = H2FrameSource::<8, 32, 64, 32>::new(&mut memory, FrameOwner::PageTable);
+    let vm: PageTableVm<_, _, _, 32, 520> = PageTableVm::new(
+        source, MockBackend::<32>::new(), MockTlb::new(), VmConfig::new(true, 52),
+    ).unwrap();
+    let handoff = match vm.into_h2_handoff() {
+        Ok(value) => value,
+        Err(_) => panic!("E3 teardown should hand off its H2 tables"),
+    };
+    let mut session = match H4Session::<8, 32, 64, 32>::from_handoff(handoff, H3Config::conservative()) {
+        Ok(value) => value,
+        Err(_) => panic!("H4 session should accept validated handoff"),
+    };
+    session.register_pending().unwrap();
+    let h3_id = session.h3_ids[0].unwrap();
+    let h4_id = session.h4_ids[0].unwrap();
+    session.reclaimer.inject_rollback_pending_for_test(h3_id).unwrap();
+    assert_eq!(session.reclaim_all(), Err(H4Error::H3(crate::h3::H3Error::InvalidTransition)));
+    assert_eq!(session.registry.get(h4_id).unwrap().lifecycle, Lifecycle::RecoveryPending);
+    session.recover_resource(0).unwrap();
+    session.reclaim_all().unwrap();
+    assert_eq!(session.registry.get(h4_id).unwrap().lifecycle, Lifecycle::Reclaimed);
+    drop(session);
+    memory.audit().unwrap();
+    memory.shutdown().unwrap();
+}
+
 fn d5_adapter_is_hard_disabled() {
     assert!(!d5_adapter::D5_INTEGRATION_ENABLED);
     assert_eq!(d5_adapter::require_h2_capability(), Err(H4Error::D5Deferred));
@@ -186,6 +215,7 @@ pub fn run_all() {
     partial_backend_detachment_is_recoverable_without_losing_handles();
     h3_registration_failure_returns_the_same_live_handle_for_retry();
     h3_rejects_pinned_and_referenced_resources_until_released();
+    h3_rollback_pending_is_recovered_through_existing_reclaimer();
     d5_adapter_is_hard_disabled();
     ownership_validation_rejects_owner_mismatch();
 }
@@ -221,3 +251,9 @@ fn d5_adapter_is_hard_disabled_test() { d5_adapter_is_hard_disabled(); }
 #[cfg(test)]
 #[test]
 fn ownership_validation_rejects_owner_mismatch_test() { ownership_validation_rejects_owner_mismatch(); }
+
+#[cfg(test)]
+#[test]
+fn h3_rollback_pending_is_recovered_through_existing_reclaimer_test() {
+    h3_rollback_pending_is_recovered_through_existing_reclaimer();
+}
