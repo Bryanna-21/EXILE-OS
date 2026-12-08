@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - "repair/euk-u3-h3-integration-2026-12-07"
+      - "ci/**"
     paths:
       - "ExileKernel/src/**"
       - "ExileKernel/scripts/test.py"
