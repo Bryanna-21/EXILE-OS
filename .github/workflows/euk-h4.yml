@@ -1,5 +1,5 @@
 name: EUK H4 Ownership-Safe Teardown
-# Kernel module registration and scoped lint annotations are part of the H4 opt-in build.
+# Kernel module registration is part of the H4 opt-in build.
 # The H4 branch is validated independently; this workflow never merges into main.
 on:
   workflow_dispatch:
@@ -70,6 +70,8 @@ jobs:
           python3 ExileKernel/scripts/test_h2.py
           python3 ExileKernel/scripts/audit_h3.py
           python3 ExileKernel/scripts/test_h3.py
+      - name: H4 no_std dependency closure with warnings denied
+        run: python3 ExileKernel/scripts/test_h4_nostd.py
       - name: D5 and F4/U2/U3/U4 protected regression checks
         run: |
           set -e

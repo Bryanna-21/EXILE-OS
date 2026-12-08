@@ -21,11 +21,9 @@ mod frame_alloc;
 #[allow(dead_code)]
 mod h2;
 // H3 reclamation manager is compiled but never invoked by the boot path.
-#[allow(dead_code, unused_imports)]
 mod h3;
 // H4 teardown integration is opt-in and never invoked by the default boot path.
 #[cfg(euk_h4)]
-#[allow(dead_code, unused_imports)]
 mod h4;
 #[cfg(euk_high_half)]
 #[allow(dead_code)]
@@ -44,7 +42,7 @@ mod heap;
 mod heap_backing;
 #[allow(dead_code)]
 mod page_perms;
-#[allow(dead_code, unused_attributes)]
+#[allow(dead_code)]
 mod virt_addr;
 // Mission F3: opt-in hardware-backed inactive address-space self-test (cfg euk_vm_selftest).
 #[cfg(euk_vm_selftest)]

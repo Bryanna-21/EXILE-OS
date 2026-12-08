@@ -74,7 +74,7 @@ def main() -> None:
             "handoff must not call the release-all path")
 
     kernel = (ROOT / "src" / "kernel.rs").read_text(encoding="utf-8")
-    require(re.search(r"^#\[cfg\(euk_h4\)\]\s*\n#\[allow\(dead_code(?:,\s*unused_imports)?\)\]\s*\nmod h4;$", kernel, re.M),
+    require(re.search(r"^#\[cfg\(euk_h4\)\]\s*\nmod h4;$", kernel, re.M),
             "H4 module must be explicitly opt-in")
     require("h4::" not in kernel, "default boot code must not invoke H4")
     build = (ROOT / "scripts" / "build.py").read_text(encoding="utf-8")

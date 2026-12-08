@@ -5,7 +5,7 @@
   "target_branch": "delivery/euk-h4-teardown-integration-2026-12-08",
   "minimum_new_tracked_files": 24,
   "production_module_count": 19,
-  "actual_expected_new_file_count": 36,
+  "actual_expected_new_file_count": 37,
   "e3_handoff": "consuming; opt-in; host and kernel validation required before runtime activation",
   "h3_integration": "existing Reclaimer API only",
   "d5_integration": "deferred; hard disabled",
@@ -47,7 +47,8 @@
     "ExileKernel/docs/H4_FAILURE_RECOVERY.md",
     "ExileKernel/docs/H4_POWERSHELL_APPLY.md",
     ".github/workflows/euk-h4.yml",
-    "H4_MANIFEST.json"
+    "H4_MANIFEST.json",
+    "ExileKernel/scripts/test_h4_nostd.py"
   ],
   "modified_files": [
     "ExileKernel/src/h2/handle.rs",
@@ -63,6 +64,7 @@
     "ExileKernel/src/e3/vm/tlb.rs",
     "ExileKernel/src/e3/vm/frame_source.rs",
     "ExileKernel/scripts/test_h3.py",
-    "ExileKernel/scripts/test_u2.py"
+    "ExileKernel/scripts/test_u2.py",
+    "ExileKernel/src/virt_addr.rs"
   ]
 }

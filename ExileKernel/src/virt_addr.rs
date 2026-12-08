@@ -1,5 +1,4 @@
 //! Checked virtual-address primitives; no paging hardware access.
-#![no_std]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VirtError {
     NonCanonical,
