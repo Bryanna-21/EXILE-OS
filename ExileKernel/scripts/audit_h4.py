@@ -28,8 +28,8 @@ def main() -> None:
     changed = subprocess.check_output(
         ["git", "diff", "--name-status", manifest["baseline"] + "...HEAD"],
         cwd=REPO, text=True).splitlines()
-    added = sorted(line.split("\\t", 1)[1] for line in changed if line.startswith("A\\t"))
-    modified = sorted(line.split("\\t", 1)[1] for line in changed if line.startswith("M\\t"))
+    added = sorted(line.split("\t", 1)[1] for line in changed if line.startswith("A\t"))
+    modified = sorted(line.split("\t", 1)[1] for line in changed if line.startswith("M\t"))
     require(added == sorted(manifest["new_files"]), "tracked new-file inventory differs from manifest")
     require(modified == sorted(manifest["modified_files"]), "modified-file inventory differs from manifest")
     require(len(added) >= manifest["minimum_new_tracked_files"], "minimum new tracked file count not met")
