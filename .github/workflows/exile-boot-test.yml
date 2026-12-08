@@ -3,7 +3,7 @@ name: Exile Bare-Metal Boot Test
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, "ci/**"]
     paths:
       - "Meta/Exile/validation/**"
       - "Meta/Experiments/OMNI-Kernel-Batch-7/**"
