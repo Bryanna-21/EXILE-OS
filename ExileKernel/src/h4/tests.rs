@@ -1,0 +1,173 @@
+use super::*;
+use crate::{
+    e3::vm::{backend::MockBackend, h2_frame_source::{H2FrameHandoff, H2FrameSource}, space::{PageTableVm, VmConfig}, tlb::MockTlb},
+    frame_alloc::{FrameAllocator, FrameRange},
+    h2::{AllocationConstraints, FrameOwner, H2Memory},
+    h3::{H3Config, Priority, Reclaimer},
+};
+
+fn allocator(pages: u64) -> FrameAllocator<8, 32> {
+    let mut value = FrameAllocator::new();
+    value.add_range(FrameRange::new(0x20_0000, pages).unwrap()).unwrap();
+    value
+}
+
+#[test]
+fn lifecycle_rejects_skipped_and_terminal_transitions() {
+    let mut state = Lifecycle::Active;
+    assert_eq!(state.transition(Lifecycle::Registered), Err(H4Error::InvalidTransition));
+    state.transition(Lifecycle::TeardownRequested).unwrap();
+    state.transition(Lifecycle::Validated).unwrap();
+    state.transition(Lifecycle::BackendDetached).unwrap();
+    state.transition(Lifecycle::HandedOff).unwrap();
+    state.transition(Lifecycle::RegistrationPending).unwrap();
+    state.transition(Lifecycle::Registered).unwrap();
+    state.transition(Lifecycle::ReclaimPending).unwrap();
+    state.transition(Lifecycle::Reclaimed).unwrap();
+    assert_eq!(state.transition(Lifecycle::Registered), Err(H4Error::InvalidTransition));
+}
+
+#[test]
+fn registry_rejects_duplicate_identity_and_stale_generation() {
+    let identity = ResourceIdentity { slot: 1, generation: 7, lease_id: 9,
+        instance_id: 3, physical: 0x4000, pages: 1 };
+    let mut registry = Registry::<1>::new();
+    let id = registry.insert(identity, FrameOwner::PageTable, ResourceKind::E3PageTable,
+        Lifecycle::RegistrationPending, 1, 0).unwrap();
+    assert_eq!(registry.insert(identity, FrameOwner::PageTable, ResourceKind::E3PageTable,
+        Lifecycle::RegistrationPending, 1, 0), Err(H4Error::DuplicateResource));
+    registry.transition(id, Lifecycle::Registered).unwrap();
+    registry.transition(id, Lifecycle::ReclaimPending).unwrap();
+    registry.transition(id, Lifecycle::Reclaimed).unwrap();
+    registry.audit().unwrap();
+    registry.remove_reclaimed(id).unwrap();
+    assert_eq!(registry.snapshot(id), Err(H4Error::StaleGeneration));
+}
+
+#[test]
+fn e3_consumes_source_ends_borrow_and_h3_reclaims_original_handles() {
+    let mut physical = allocator(64);
+    let free_before = physical.free_pages();
+    let mut memory = H2Memory::<8, 32, 64>::new(&mut physical);
+    let source = H2FrameSource::<8, 32, 64, 32>::new(&mut memory, FrameOwner::PageTable);
+    let vm = PageTableVm::new(source, MockBackend::<32>::new(), MockTlb::new(),
+        VmConfig::new(true, 52)).unwrap();
+    let handoff = match vm.into_h2_handoff() {
+        Ok(value) => value,
+        Err(_) => panic!("empty E3 VM must hand off its table handles"),
+    };
+    assert!(handoff.len() > 0);
+    let (memory_ref, owner, handles, len) = handoff.into_parts();
+    let original = ResourceIdentity::from_handle(handles.iter().flatten().next().unwrap());
+    let handoff = H2FrameHandoff::from_parts(memory_ref, owner, handles, len);
+    let mut session = match H4Session::<8, 32, 64, 32>::from_handoff(handoff, H3Config::conservative()) {
+        Ok(value) => value,
+        Err(_) => panic!("validated E3 handoff must construct H3 session"),
+    };
+    session.register_pending().unwrap();
+    assert_eq!(session.progress().registered, session.progress().resources);
+    assert_eq!(session.resource_snapshot(0).unwrap().identity, original);
+    session.audit().unwrap();
+    let count = session.progress().resources;
+    session.reclaim_all().unwrap();
+    assert_eq!(session.progress().reclaimed, count);
+    assert_eq!(session.transaction.stage, transaction::TransactionStage::Complete);
+    session.reclaim_all().unwrap();
+    assert_eq!(session.statistics().leases_relinquished, count);
+    drop(session);
+    memory.audit().unwrap();
+    memory.shutdown().unwrap();
+    assert_eq!(physical.free_pages(), free_before);
+}
+
+#[test]
+fn partial_backend_detachment_is_recoverable_without_losing_handles() {
+    let mut physical = allocator(64);
+    let mut memory = H2Memory::<8, 32, 64>::new(&mut physical);
+    let source = H2FrameSource::<8, 32, 64, 32>::new(&mut memory, FrameOwner::PageTable);
+    let mut vm = PageTableVm::new(source, MockBackend::<32>::new(), MockTlb::new(),
+        VmConfig::new(true, 52)).unwrap();
+    vm.backend_mut().fail_releases(1, 1);
+    let failure = match vm.into_h2_handoff() {
+        Ok(_) => panic!("injected backend release must fail"),
+        Err(failure) => failure,
+    };
+    let mut vm = failure.vm;
+    assert!(vm.store.live() > 0);
+    vm.backend_mut().clear_failures();
+    let handoff = match vm.into_h2_handoff() {
+        Ok(value) => value,
+        Err(_) => panic!("retry must skip already detached records and finish"),
+    };
+    assert!(handoff.len() > 0);
+    let mut session = match H4Session::<8, 32, 64, 32>::from_handoff(handoff, H3Config::conservative()) {
+        Ok(value) => value,
+        Err(_) => panic!("retry handoff must remain valid"),
+    };
+    session.register_pending().unwrap();
+    session.reclaim_all().unwrap();
+    drop(session);
+    memory.audit().unwrap();
+    memory.shutdown().unwrap();
+}
+
+#[test]
+fn h3_registration_failure_returns_the_same_live_handle_for_retry() {
+    let mut physical = allocator(8);
+    let mut memory = H2Memory::<8, 32, 4>::new(&mut physical);
+    let handle = memory.allocate(FrameOwner::PageTable, AllocationConstraints::new(1)).unwrap();
+    let identity = ResourceIdentity::from_handle(&handle);
+    let mut reclaimer = Reclaimer::new(&mut memory, H3Config::conservative()).unwrap();
+    let failure = reclaimer.register(handle, FrameOwner::Kernel, Priority::Normal, true).unwrap_err();
+    assert!(reclaimer.memory_stats().ownership.live_leases > 0);
+    assert_eq!(failure.handle.slot(), identity.slot);
+    assert_eq!(failure.handle.generation(), identity.generation);
+    assert_eq!(failure.handle.lease_id(), identity.lease_id);
+    assert_eq!(failure.handle.instance_id(), identity.instance_id);
+    assert!(reclaimer.audit().is_ok());
+    let id = reclaimer.register(failure.handle, FrameOwner::PageTable, Priority::Normal, true).unwrap();
+    reclaimer.reclaim(id).unwrap();
+    drop(reclaimer);
+    memory.audit().unwrap();
+    memory.shutdown().unwrap();
+}
+
+#[test]
+fn h3_rejects_pinned_and_referenced_resources_until_released() {
+    let mut physical = allocator(8);
+    let mut memory = H2Memory::<8, 32, 4>::new(&mut physical);
+    let handle = memory.allocate(FrameOwner::PageTable, AllocationConstraints::new(1)).unwrap();
+    let mut reclaimer = Reclaimer::new(&mut memory, H3Config::conservative()).unwrap();
+    let id = reclaimer.register(handle, FrameOwner::PageTable, Priority::Normal, true).unwrap();
+    reclaimer.retain(id).unwrap();
+    assert_eq!(reclaimer.reclaim(id), Err(crate::h3::H3Error::Referenced));
+    reclaimer.release_reference(id).unwrap();
+    let pin = reclaimer.pin(id).unwrap();
+    assert_eq!(reclaimer.reclaim(id), Err(crate::h3::H3Error::Pinned));
+    reclaimer.unpin(pin).unwrap();
+    reclaimer.reclaim(id).unwrap();
+    drop(reclaimer);
+    memory.audit().unwrap();
+    memory.shutdown().unwrap();
+}
+
+#[test]
+fn d5_adapter_is_hard_disabled() {
+    assert!(!d5_adapter::D5_INTEGRATION_ENABLED);
+    assert_eq!(d5_adapter::require_h2_capability(), Err(H4Error::D5Deferred));
+}
+
+#[test]
+fn ownership_validation_rejects_owner_mismatch() {
+    let mut physical = allocator(8);
+    let mut memory = H2Memory::<8, 32, 4>::new(&mut physical);
+    let mut handle = memory.allocate(FrameOwner::PageTable, AllocationConstraints::new(1)).unwrap();
+    let identity = ResourceIdentity::from_handle(&handle);
+    assert_eq!(validation::validate_handle(&memory, &handle, FrameOwner::Kernel),
+        Err(H4Error::OwnerMismatch));
+    assert_eq!(identity.generation, handle.generation());
+    assert_eq!(identity.lease_id, handle.lease_id());
+    memory.release(&mut handle).unwrap();
+    memory.audit().unwrap();
+    memory.shutdown().unwrap();
+}

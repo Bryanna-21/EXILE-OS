@@ -18,6 +18,20 @@ pub struct H2Memory<'a, const R: usize, const A: usize, const N: usize> {
     instance_id: Option<u64>,
     closed: bool,
 }
+/// Read-only ownership facts for one validated lease. This grants no release authority.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct H2OwnershipSnapshot {
+    pub slot: usize,
+    pub generation: u32,
+    pub lease_id: u64,
+    pub instance_id: u64,
+    pub physical: u64,
+    pub pages: u64,
+    pub owner: FrameOwner,
+    pub references: u32,
+    pub pins: u32,
+}
+
 impl<'a, const R: usize, const A: usize, const N: usize> H2Memory<'a, R, A, N> {
     pub fn new(allocator: &'a mut FrameAllocator<R, A>) -> Self {
         let instance_id = NEXT_INSTANCE_ID.fetch_update(
@@ -81,6 +95,22 @@ impl<'a, const R: usize, const A: usize, const N: usize> H2Memory<'a, R, A, N> {
         Ok((l.allocation_slot, r))
     }
     pub fn validate(&self, h: &H2FrameHandle) -> bool { self.resolve(h).is_ok() }
+    /// Returns ownership counters only after validating the complete H2 handle identity.
+    /// The snapshot is observational and cannot be used to release or reconstruct a handle.
+    pub fn ownership_snapshot(&self, h: &H2FrameHandle) -> Result<H2OwnershipSnapshot, H2Error> {
+        let (_, record) = self.resolve(h)?;
+        Ok(H2OwnershipSnapshot {
+            slot: h.slot,
+            generation: h.generation,
+            lease_id: h.lease_id,
+            instance_id: h.instance_id,
+            physical: h.physical,
+            pages: h.pages,
+            owner: record.owner,
+            references: record.references,
+            pins: record.pins,
+        })
+    }
     pub fn retain(&mut self, h: &H2FrameHandle) -> Result<H2FrameHandle, H2Error> {
         let (aslot, mut r) = self.resolve(h)?;
         let lslot = self.lease_slot()?;

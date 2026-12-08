@@ -350,3 +350,51 @@ mod tests {
         );
     }
 }
+
+
+#[cfg(test)]
+mod h4_handoff_preflight_tests {
+    use super::*;
+    use crate::frame_alloc::{FrameAllocator, FrameRange};
+
+    fn allocator() -> FrameAllocator<8, 32> {
+        let mut a = FrameAllocator::new();
+        a.add_range(FrameRange::new(0x30_0000, 16).unwrap()).unwrap();
+        a
+    }
+
+    #[test]
+    fn duplicate_lease_and_stale_generation_are_rejected() {
+        let mut a = allocator();
+        let mut memory = H2Memory::<8, 32, 16>::new(&mut a);
+        let mut source = H2FrameSource::<8, 32, 16, 4>::new(&mut memory, FrameOwner::PageTable);
+        let lease = source.allocate().unwrap();
+        assert!(!source.validate_handoff([lease, lease].into_iter(), 2));
+        source.release(lease).unwrap();
+        let next = source.allocate().unwrap();
+        assert_ne!(lease.generation(), next.generation());
+        assert!(!source.validate_handoff([lease].into_iter(), 1));
+        source.release(next).unwrap();
+    }
+
+    #[test]
+    fn shared_and_pinned_h2_allocations_are_rejected_without_consumption() {
+        let mut a = allocator();
+        let mut memory = H2Memory::<8, 32, 16>::new(&mut a);
+        let mut source = H2FrameSource::<8, 32, 16, 4>::new(&mut memory, FrameOwner::PageTable);
+        let lease = source.allocate().unwrap();
+        let handle = source.slots[lease.slot_index()].handle.as_ref().unwrap();
+        let extra = source.memory.retain(handle).unwrap();
+        assert!(!source.validate_handoff([lease].into_iter(), 1));
+        let mut extra = extra;
+        source.memory.release(&mut extra).unwrap();
+        let guard = source.memory.pin(source.slots[lease.slot_index()].handle.as_ref().unwrap()).unwrap();
+        assert!(!source.validate_handoff([lease].into_iter(), 1));
+        let mut guard = guard;
+        source.memory.unpin(&mut guard).unwrap();
+        assert!(source.validate_handoff([lease].into_iter(), 1));
+        source.release(lease).unwrap();
+        source.memory.audit().unwrap();
+        source.memory.shutdown().unwrap();
+    }
+}

@@ -638,6 +638,55 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize,
     }
 }
 
+
+/// A failed consuming handoff returns the complete VM. Backend detach progress is
+/// retained in TableStore::BackendReleased and can be retried with this same value.
+pub struct VmHandoffFailure<VM> {
+    pub error: VmError,
+    pub vm: VM,
+}
+
+/// E3-to-H3 handoff is specialized to the real H2-backed frame source. Other
+/// FrameSource implementations retain the ordinary teardown API and cannot be
+/// promoted into H2 ownership handles.
+impl<'m, 'a, const R: usize, const A: usize, const H2N: usize, const SLOTS: usize,
+     B: PageTableMemory, T: TlbInvalidator, const TABLES: usize, const MAPS: usize>
+    PageTableVm<super::h2_frame_source::H2FrameSource<'m, 'a, R, A, H2N, SLOTS>, B, T, TABLES, MAPS>
+{
+    pub fn into_h2_handoff(
+        mut self,
+    ) -> Result<super::h2_frame_source::H2FrameHandoff<'m, 'a, R, A, H2N, SLOTS>, VmHandoffFailure<Self>> {
+        if self.poisoned || self.recovery_overflow || self.outstanding_obligations() != 0 {
+            return Err(VmHandoffFailure { error: VmError::CleanupPending, vm: self });
+        }
+        if !self.active {
+            return Err(VmHandoffFailure { error: VmError::AlreadyTornDown, vm: self });
+        }
+        if self.mapping_len != 0 {
+            return Err(VmHandoffFailure { error: VmError::MappingsRemain, vm: self });
+        }
+        if self.data_frame_len != 0 || self.data_frames.iter().any(Option::is_some) {
+            return Err(VmHandoffFailure { error: VmError::FramesRemain, vm: self });
+        }
+        if self.store.pending_count() != 0 {
+            return Err(VmHandoffFailure { error: VmError::CleanupPending, vm: self });
+        }
+        if self.tlb.invalidate_all().is_err() {
+            return Err(VmHandoffFailure { error: VmError::TlbUncertain, vm: self });
+        }
+        let PageTableVm { store, mut backend, tlb, root, config, mappings, mapping_len,
+            data_frames, data_frame_len, guards, active, poisoned, recovery, recovery_overflow } = self;
+        match store.into_h2_handoff(&mut backend) {
+            Ok(handoff) => Ok(handoff),
+            Err((_, store)) => Err(VmHandoffFailure {
+                error: VmError::Table,
+                vm: PageTableVm { store, backend, tlb, root, config, mappings, mapping_len,
+                    data_frames, data_frame_len, guards, active, poisoned, recovery, recovery_overflow },
+            }),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{backend::MockBackend, frame_source::MockFrames, tlb::MockTlb};
