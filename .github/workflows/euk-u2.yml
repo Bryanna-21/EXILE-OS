@@ -8,6 +8,7 @@ on:
       - delivery/euk-f4-overlay-2026-12-06
       - delivery/euk-f4-clean-2026-12-06
       - delivery/euk-h3-memory-reclamation-2026-12-07
+      - repair/euk-u3-h3-integration-2026-12-07
       - main
     paths:
       - "ExileKernel/**"
@@ -24,7 +25,8 @@ jobs:
     steps:
       - name: Checkout candidate
         uses: actions/checkout@v4
-
+        with:
+          fetch-depth: 0
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -60,6 +62,10 @@ jobs:
       - name: Run U2 host tests
         run: python3 ExileKernel/scripts/test_u2.py
 
+      - name: Audit and test U3
+        run: |
+          python3 ExileKernel/scripts/audit_u3.py
+          python3 ExileKernel/scripts/test_u3.py
       - name: Build default kernel
         run: |
           python3 ExileKernel/scripts/build.py --output ExileKernel/build/default --test-exit
@@ -68,13 +74,17 @@ jobs:
         run: |
           python3 ExileKernel/scripts/build.py --output ExileKernel/build/high-half --high-half --test-exit
 
+      - name: Build U3 high-half kernel
+        run: |
+          python3 ExileKernel/scripts/build.py --output ExileKernel/build/u3 --high-half --u3 --test-exit
       - name: Verify Multiboot images
         run: |
           test -f ExileKernel/build/default/euk.elf
           test -f ExileKernel/build/high-half/euk.elf
+          test -f ExileKernel/build/u3/euk.elf
           grub-file --is-x86-multiboot ExileKernel/build/default/euk.elf
           grub-file --is-x86-multiboot ExileKernel/build/high-half/euk.elf
-
+          grub-file --is-x86-multiboot ExileKernel/build/u3/euk.elf
       - name: Boot default kernel in QEMU
         shell: bash
         run: |
@@ -105,3 +115,18 @@ jobs:
           test "$status" -eq 33
           grep -q 'EUK: U2 high-half rip=' ExileKernel/build/high-half/serial.log
           grep -q ' rsp=' ExileKernel/build/high-half/serial.log
+
+      - name: Boot U3 high-half kernel in QEMU
+        shell: bash
+        run: |
+          mkdir -p ExileKernel/build/u3/iso-root/boot/grub
+          cp ExileKernel/build/u3/euk.elf ExileKernel/build/u3/iso-root/boot/euk.elf
+          printf 'set timeout=0\nset default=0\nmenuentry "EUK U3" {\n  multiboot /boot/euk.elf\n  boot\n}\n' > ExileKernel/build/u3/iso-root/boot/grub/grub.cfg
+          grub-mkrescue -o ExileKernel/build/u3/euk.iso ExileKernel/build/u3/iso-root
+          set +e
+          timeout 30s qemu-system-x86_64 -machine q35 -accel tcg -cpu qemu64 -m 256M -cdrom ExileKernel/build/u3/euk.iso -boot d -display none -serial file:ExileKernel/build/u3/serial.log -monitor none -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04
+          status=$?
+          set -e
+          cat ExileKernel/build/u3/serial.log
+          test "$status" -eq 33
+          grep -q 'EUK: U3 selftest ok' ExileKernel/build/u3/serial.log

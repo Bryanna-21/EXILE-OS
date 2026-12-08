@@ -26,6 +26,10 @@ mod h3;
 #[cfg(euk_high_half)]
 #[allow(dead_code)]
 mod u2;
+// U3: guarded kernel stacks over the live U2 address space; opt-in only.
+#[cfg(euk_u3)]
+#[allow(dead_code)]
+mod u3;
 #[allow(dead_code)]
 mod heap;
 #[allow(dead_code)]
@@ -1929,7 +1933,7 @@ mod hh {
         serial(value);
     }
 
-    fn hex(value: u64) {
+    pub fn hex(value: u64) {
         serial("0x");
         let mut started = false;
         for shift in (0..16).rev() {
@@ -1949,7 +1953,7 @@ mod hh {
         }
     }
 
-    fn dec(mut value: u64) {
+    pub fn dec(mut value: u64) {
         let mut buf = [0u8; 20];
         let mut index = buf.len();
         loop {
@@ -2055,6 +2059,8 @@ mod hh {
         }
 
         serial("EUK: U2 probes ok (data, stack, direct-map, serial)\n");
+    #[cfg(euk_u3)]
+    super::u3_run(&mut adapter, outcome.root);
 
         fault_probe();
 
@@ -2112,4 +2118,131 @@ mod hh {
         ))]
         fail("U2 fault probe did not fault");
     }
+}
+
+// ---- U3: guarded kernel stacks (cfg euk_u3 only) ----
+#[cfg(euk_u3)]
+static U3_RSP_SEEN: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+#[cfg(euk_u3)]
+static U3_PROBE_SUM: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// Runs on a U3 stack: records RSP and touches two pages of stack so the mapping is exercised.
+#[cfg(euk_u3)]
+extern "C" fn u3_probe() {
+    let rsp: u64;
+    // SAFETY: reads RSP only.
+    unsafe { asm!("mov {}, rsp", out(reg) rsp, options(nomem, nostack, preserves_flags)); }
+    U3_RSP_SEEN.store(rsp, core::sync::atomic::Ordering::SeqCst);
+    let mut buf = [0u8; 6144];
+    let mut sum = 0u64;
+    for (i, b) in buf.iter_mut().enumerate() {
+        // SAFETY: volatile write to our own stack frame.
+        unsafe { (b as *mut u8).write_volatile((i % 251) as u8) };
+    }
+    for b in buf.iter() {
+        // SAFETY: volatile read of our own stack frame.
+        sum += unsafe { (b as *const u8).read_volatile() } as u64;
+    }
+    U3_PROBE_SUM.store(sum, core::sync::atomic::Ordering::SeqCst);
+}
+
+/// Recurses until the stack overflows into the unmapped guard page (fault-test builds only).
+#[cfg(all(euk_u3, euk_hh_fault_u3_overflow))]
+#[inline(never)]
+extern "C" fn u3_overflow() {
+    let mut buf = [0u8; 512];
+    core::hint::black_box(&mut buf);
+    u3_overflow();
+    core::hint::black_box(&buf);
+}
+
+#[cfg(euk_u3)]
+#[inline(never)]
+fn u3_run<const N: usize>(
+    frames: &mut u2::boot_adapter::KernelFrames<'_, '_, 64, 64, N>,
+    root: u64,
+) {
+    use core::sync::atomic::Ordering;
+    use u3::{hw, Geometry, StackVm};
+    let text = |s: &str| serial(s);
+    let geometry = match Geometry::new(16384, 4) {
+        Ok(g) => g,
+        Err(_) => fail("U3 geometry"),
+    };
+    let mut vm = match StackVm::new(hw::DirectPhys, u2::tlb::HwTlb, root, geometry, frames, u2::layout::DIRECT_MAP_LIMIT) {
+        Ok(vm) => vm,
+        Err(_) => fail("U3 stack vm init"),
+    };
+    text("EUK: U3 stack vm ready slots=4 stack=16384 window=");
+    hh::hex(geometry.base());
+    text("\n");
+    if vm.audit().is_err() {
+        fail("U3 initial audit");
+    }
+    let mut a = match vm.create() { Ok(s) => s, Err(_) => fail("U3 create a") };
+    let mut b = match vm.create() { Ok(s) => s, Err(_) => fail("U3 create b") };
+    for (name, s) in [("a", &a), ("b", &b)] {
+        text("EUK: U3 stack ");
+        text(name);
+        text(" base=");
+        hh::hex(s.base());
+        text(" top=");
+        hh::hex(s.top());
+        text(" guard=");
+        hh::hex(s.guard_base());
+        text("\n");
+    }
+    if vm.audit().is_err() {
+        fail("U3 audit after create");
+    }
+    // Distinct, writable memory behind each stack.
+    // SAFETY: both ranges were just mapped RW by U3 and are exclusively owned by it.
+    unsafe {
+        ((a.top() - 8) as *mut u64).write_volatile(0xA11CE);
+        ((b.top() - 8) as *mut u64).write_volatile(0xB0B);
+        if ((a.top() - 8) as *const u64).read_volatile() != 0xA11CE
+            || ((b.top() - 8) as *const u64).read_volatile() != 0xB0B
+        {
+            fail("U3 stack memory probe");
+        }
+    }
+    #[cfg(euk_hh_fault_u3_overflow)]
+    {
+        text("EUK: U3 fault probe u3_overflow guard=");
+        hh::hex(a.guard_base());
+        text("\n");
+        // SAFETY: a.top() is the aligned top of a mapped stack used by nothing else; the
+        // function recurses until it faults on the unmapped guard page.
+        unsafe { hw::run_on_stack(a.top(), u3_overflow) };
+        fail("U3 overflow did not fault");
+    }
+    // SAFETY: a.top() is the aligned top of a mapped stack that nothing else uses.
+    unsafe { hw::run_on_stack(a.top(), u3_probe) };
+    let seen = U3_RSP_SEEN.load(Ordering::SeqCst);
+    text("EUK: U3 executed on guarded stack rsp=");
+    hh::hex(seen);
+    text("\n");
+    if seen <= a.base() || seen > a.top() || U3_PROBE_SUM.load(Ordering::SeqCst) == 0 {
+        fail("U3 stack execution check");
+    }
+    if vm.destroy(&mut b).is_err() || vm.audit().is_err() {
+        fail("U3 destroy b");
+    }
+    // The freed slot is reusable and starts unmapped.
+    let mut c = match vm.create() { Ok(s) => s, Err(_) => fail("U3 recreate") };
+    if c.slot() != b.slot() || vm.audit().is_err() {
+        fail("U3 slot reuse");
+    }
+    if vm.destroy(&mut a).is_err() || vm.destroy(&mut c).is_err() || vm.audit().is_err() {
+        fail("U3 teardown");
+    }
+    if vm.destroy(&mut a).is_ok() {
+        fail("U3 double destroy accepted");
+    }
+    if vm.in_use() != 0 || vm.pending() != 0 {
+        fail("U3 leak");
+    }
+    text("EUK: U3 guards unmapped, stacks released, audits ok tables=");
+    hh::dec(vm.table_frames() as u64);
+    text("\nEUK: U3 selftest ok\n");
 }
