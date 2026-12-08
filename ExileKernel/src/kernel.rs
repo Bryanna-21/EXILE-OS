@@ -81,6 +81,7 @@ mod pit;
 mod timer;
 // Mission C4 SMP modules are compiled but remain opt-in; the default boot path stays BSP-only.
 #[allow(dead_code)]
+#[allow(unused_imports)]
 mod smp;
 // Mission D3. Declared so the kernel image contains and links the real
 // scheduler, stack manager and context-switch assembly; they only RUN under the
@@ -91,6 +92,7 @@ mod context;
 #[cfg(euk_d3_demo)]
 mod d3_demo;
 #[allow(dead_code)]
+#[allow(unused_imports)]
 mod dispatch;
 #[cfg(euk_host_mem)]
 mod hostmem;
