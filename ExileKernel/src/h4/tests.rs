@@ -58,6 +58,14 @@ fn e3_consumes_source_ends_borrow_and_h3_reclaims_original_handles() {
         Err(_) => panic!("empty E3 VM must hand off its table handles"),
     };
     assert!(handoff.len() > 0);
+    let mut invalid_config = H3Config::conservative();
+    invalid_config.queue_capacity = 0;
+    let failed_build = match H4Session::<8, 32, 64, 32>::from_handoff(handoff, invalid_config) {
+        Ok(_) => panic!("invalid H3 configuration must not consume the handoff"),
+        Err(failure) => failure,
+    };
+    assert_eq!(failed_build.error, H4Error::H3(crate::h3::H3Error::InvalidTransition));
+    let handoff = failed_build.handoff;
     let (memory_ref, owner, handles, len) = handoff.into_parts();
     let original = ResourceIdentity::from_handle(handles.iter().flatten().next().unwrap());
     let handoff = H2FrameHandoff::from_parts(memory_ref, owner, handles, len);

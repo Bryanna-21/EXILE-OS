@@ -56,6 +56,7 @@
     "ExileKernel/src/e3/vm/table_store.rs",
     "ExileKernel/src/e3/vm/space.rs",
     "ExileKernel/src/kernel.rs",
-    "ExileKernel/scripts/build.py"
+    "ExileKernel/scripts/build.py",
+    "ExileKernel/src/h3/coordinator.rs"
   ]
 }
