@@ -1,0 +1,71 @@
+name: EUK SMP and QEMU Stress Regression
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - "repair/euk-u3-h3-integration-2026-12-07"
+    paths:
+      - "ExileKernel/src/**"
+      - "ExileKernel/scripts/test.py"
+      - "ExileKernel/scripts/build.py"
+      - ".github/workflows/euk-smp-stress.yml"
+  pull_request:
+    paths:
+      - "ExileKernel/src/**"
+      - "ExileKernel/scripts/test.py"
+      - "ExileKernel/scripts/build.py"
+      - ".github/workflows/euk-smp-stress.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: euk-smp-stress-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qemu-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install QEMU, GRUB, UEFI and native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc binutils qemu-system-x86 grub-pc-bin grub-common xorriso mtools ovmf
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          targets: x86_64-unknown-none
+
+      - name: Export explicit EUK compiler paths
+        shell: bash
+        run: |
+          RUSTC_PATH="$(rustup which --toolchain 1.91.1 rustc)"
+          SYSROOT="$(rustc +1.91.1 --print sysroot)"
+          echo "EUK_RUSTC=$RUSTC_PATH" >> "$GITHUB_ENV"
+          echo "EUK_HOST_RUSTC=$RUSTC_PATH" >> "$GITHUB_ENV"
+          echo "EUK_SYSROOT=$SYSROOT" >> "$GITHUB_ENV"
+
+      - name: Run full EUK QEMU regression, including 1/2/4-vCPU SMP matrix
+        run: python3 ExileKernel/scripts/test.py
+
+      - name: Upload SMP, boot and serial evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: euk-smp-qemu-${{ github.run_id }}
+          path: ExileKernel/build/
+          if-no-files-found: warn
+          retention-days: 14
