@@ -36,7 +36,7 @@ print("PASS --vm-selftest-fault requires --vm-selftest")
 src = (ROOT / "scripts" / "build.py").read_text()
 assert "['--cfg','euk_vm_selftest'] if a.vm_selftest" in src
 assert "['--cfg','fault_vm_selftest'] if a.vm_selftest_fault" in src
-assert "['--cfg','euk_pci'] if a.pci" in src, "G1 cfg must remain"
+assert re.search(r"\['--cfg',\s*'euk_pci'\]\s*if\s*\(a\.pci\s+or\s+a\.g2\s+or\s+a\.g3\)", src), "G1/G2/G3 euk_pci cfg must remain"
 print("PASS cfg mapping (euk_vm_selftest, fault_vm_selftest, euk_pci)")
 
 # 3. default build carries no F3 runtime; opt-in build does; G1 composes
