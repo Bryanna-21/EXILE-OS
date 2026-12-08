@@ -29,6 +29,29 @@ pub struct H2FrameSource<'m, 'a, const R: usize, const A: usize, const N: usize,
     slots: [Slot; SLOTS],
 }
 
+/// A consumed E3 frame source. It owns the original mutable H2Memory borrow and
+/// the exact H2 handles removed from the source; it has no API to fabricate handles.
+pub struct H2FrameHandoff<'m, 'a, const R: usize, const A: usize, const N: usize, const SLOTS: usize> {
+    memory: &'m mut H2Memory<'a, R, A, N>,
+    owner: FrameOwner,
+    handles: [Option<H2FrameHandle>; SLOTS],
+    len: usize,
+}
+impl<'m, 'a, const R: usize, const A: usize, const N: usize, const SLOTS: usize>
+    H2FrameHandoff<'m, 'a, R, A, N, SLOTS>
+{
+    pub const fn owner(&self) -> FrameOwner { self.owner }
+    pub const fn len(&self) -> usize { self.len }
+    pub const fn is_empty(&self) -> bool { self.len == 0 }
+    pub(crate) fn into_parts(self) -> (&'m mut H2Memory<'a, R, A, N>, FrameOwner, [Option<H2FrameHandle>; SLOTS], usize) {
+        (self.memory, self.owner, self.handles, self.len)
+    }
+    pub(crate) fn from_parts(
+        memory: &'m mut H2Memory<'a, R, A, N>, owner: FrameOwner,
+        handles: [Option<H2FrameHandle>; SLOTS], len: usize,
+    ) -> Self { Self { memory, owner, handles, len } }
+}
+
 fn map_h2(error: H2Error) -> FrameSourceError {
     match error {
         H2Error::Allocator(e) => FrameSourceError::Allocator(e),
@@ -69,6 +92,43 @@ impl<'m, 'a, const R: usize, const A: usize, const N: usize, const SLOTS: usize>
     /// Read-only view of the H2 manager, for audits.
     pub fn memory(&self) -> &H2Memory<'a, R, A, N> {
         self.memory
+    }
+
+    /// Validates that the table-store ledger names every live source slot exactly once.
+    /// H2 references must be singular and unpinned before ownership can be handed to H3.
+    pub(super) fn validate_handoff<I>(&self, expected: I, expected_count: usize) -> bool
+    where
+        I: Iterator<Item = FrameLease> + Clone,
+    {
+        if self.live() != expected_count { return false; }
+        let mut seen = [false; SLOTS];
+        for lease in expected {
+            let index = lease.slot_index();
+            if index >= SLOTS || seen[index] { return false; }
+            seen[index] = true;
+            let slot = &self.slots[index];
+            if slot.generation != lease.generation() { return false; }
+            let Some(handle) = slot.handle.as_ref() else { return false; };
+            if handle.physical() != lease.physical() || !self.memory.validate(handle) {
+                return false;
+            }
+            let Ok(snapshot) = self.memory.ownership_snapshot(handle) else { return false; };
+            if snapshot.owner != self.owner || snapshot.references != 1 || snapshot.pins != 0
+                || snapshot.pages != 1 || snapshot.physical != lease.physical()
+            {
+                return false;
+            }
+        }
+        self.slots.iter().enumerate().all(|(i, slot)| slot.handle.is_some() == seen[i])
+    }
+
+    /// Called only after validate_handoff succeeds while the source is immutably borrowed.
+    /// Consuming self moves, rather than clones or reconstructs, every genuine H2 handle.
+    pub(super) fn into_handoff_validated(self) -> H2FrameHandoff<'m, 'a, R, A, N, SLOTS> {
+        let Self { memory, owner, slots } = self;
+        let handles = slots.map(|slot| slot.handle);
+        let len = handles.iter().filter(|h| h.is_some()).count();
+        H2FrameHandoff { memory, owner, handles, len }
     }
 }
 
