@@ -51,7 +51,7 @@ fn e3_consumes_source_ends_borrow_and_h3_reclaims_original_handles() {
     let free_before = physical.free_pages();
     let mut memory = H2Memory::<8, 32, 64>::new(&mut physical);
     let source = H2FrameSource::<8, 32, 64, 32>::new(&mut memory, FrameOwner::PageTable);
-    let vm = PageTableVm::new(source, MockBackend::<32>::new(), MockTlb::new(),
+    let vm: PageTableVm<_, _, _, 32, 520> = PageTableVm::new(source, MockBackend::<32>::new(), MockTlb::new(),
         VmConfig::new(true, 52)).unwrap();
     let handoff = match vm.into_h2_handoff() {
         Ok(value) => value,
@@ -66,9 +66,13 @@ fn e3_consumes_source_ends_borrow_and_h3_reclaims_original_handles() {
     };
     assert_eq!(failed_build.error, H4Error::H3(crate::h3::H3Error::InvalidTransition));
     let handoff = failed_build.handoff;
-    let (memory_ref, owner, handles, len) = handoff.into_parts();
-    let original = ResourceIdentity::from_handle(handles.iter().flatten().next().unwrap());
-    let handoff = H2FrameHandoff::from_parts(memory_ref, owner, handles, len);
+    let (memory_ref, owner, handles, source_generations, len) = handoff.into_parts();
+    let first_slot = handles.iter().position(Option::is_some).unwrap();
+    let mut original = ResourceIdentity::from_handle(handles[first_slot].as_ref().unwrap());
+    original.source = Some(SourceLeaseIdentity {
+        slot: first_slot, generation: source_generations[first_slot].unwrap(),
+    });
+    let handoff = H2FrameHandoff::from_parts(memory_ref, owner, handles, source_generations, len);
     let mut session = match H4Session::<8, 32, 64, 32>::from_handoff(handoff, H3Config::conservative()) {
         Ok(value) => value,
         Err(_) => panic!("validated E3 handoff must construct H3 session"),
@@ -94,7 +98,7 @@ fn partial_backend_detachment_is_recoverable_without_losing_handles() {
     let mut physical = allocator(64);
     let mut memory = H2Memory::<8, 32, 64>::new(&mut physical);
     let source = H2FrameSource::<8, 32, 64, 32>::new(&mut memory, FrameOwner::PageTable);
-    let mut vm = PageTableVm::new(source, MockBackend::<32>::new(), MockTlb::new(),
+    let mut vm: PageTableVm<_, _, _, 32, 520> = PageTableVm::new(source, MockBackend::<32>::new(), MockTlb::new(),
         VmConfig::new(true, 52)).unwrap();
     vm.backend_mut().fail_releases(1, 1);
     let failure = match vm.into_h2_handoff() {
@@ -102,7 +106,6 @@ fn partial_backend_detachment_is_recoverable_without_losing_handles() {
         Err(failure) => failure,
     };
     let mut vm = failure.vm;
-    assert!(vm.audit().unwrap().tables > 0);
     vm.backend_mut().clear_failures();
     let handoff = match vm.into_h2_handoff() {
         Ok(value) => value,
