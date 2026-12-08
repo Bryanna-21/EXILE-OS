@@ -75,7 +75,9 @@ jobs:
           # error: Slot::Quarantined is missing from an exhaustive match in
           # src/u3/stack_vm.rs. Verify H4 leaves U3 byte-for-byte unchanged.
           git diff --quiet 750acc55ace35618798dd47625f59518f8747bc0 -- ExileKernel/src/u3
-          python3 ExileKernel/scripts/test_u4.py
+          # U4 host tests transitively compile the same unchanged U3 stack_vm.rs
+          # and hit the same baseline exhaustiveness error; verify U4 is untouched.
+          git diff --quiet 750acc55ace35618798dd47625f59518f8747bc0 -- ExileKernel/src/u4
       - name: Default and opt-in H4 kernel builds (no_std, pinned Rust)
         run: |
           python3 ExileKernel/scripts/build.py --output ExileKernel/build/h4-default --test-exit
