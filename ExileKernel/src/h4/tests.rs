@@ -1,5 +1,5 @@
 use super::*;
-use super::{lifecycle::Lifecycle, registry::Registry, types::{ResourceIdentity, ResourceKind}};
+use super::{lifecycle::Lifecycle, registry::Registry, types::{ResourceIdentity, ResourceKind, SourceLeaseIdentity}};
 use crate::{
     e3::vm::{backend::MockBackend, h2_frame_source::{H2FrameHandoff, H2FrameSource}, space::{PageTableVm, VmConfig}, tlb::MockTlb},
     frame_alloc::{FrameAllocator, FrameRange},

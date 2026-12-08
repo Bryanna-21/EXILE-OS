@@ -55,6 +55,8 @@ def main() -> None:
     require("ownership_snapshot" in source_h2, "H2 read-only per-handle ownership snapshot missing")
     require("into_handoff_validated" in source_frame and "validate_handoff" in source_frame,
             "H2FrameSource must be consumed after full handle preflight")
+    require("source_generations" in source_frame and "SourceLeaseIdentity" in source["types.rs"],
+            "E3 lease slot generation must survive the handoff alongside H2 identity")
     require("BackendReleased" in source_store and "into_h2_handoff" in source_store,
             "backend detach progress must be retained per table")
     start = source_space.index("pub fn into_h2_handoff")

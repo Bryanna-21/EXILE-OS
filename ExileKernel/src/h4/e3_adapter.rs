@@ -4,17 +4,17 @@ use super::{error::H4Error, teardown::{H4BuildFailure, H4Session}, validation};
 pub fn begin<'m, 'a, const R: usize, const A: usize, const N: usize, const S: usize>(
     handoff: H2FrameHandoff<'m, 'a, R, A, N, S>, config: H3Config,
 ) -> Result<H4Session<'m, 'a, R, A, N, S>, H4BuildFailure<H2FrameHandoff<'m, 'a, R, A, N, S>>> {
-    let (memory, owner, handles, len) = handoff.into_parts();
+    let (memory, owner, handles, source_generations, len) = handoff.into_parts();
     if validation::validate_batch(&*memory, &handles, len, owner).is_err() {
         return Err(H4BuildFailure { error: H4Error::HandoffValidation,
-            handoff: H2FrameHandoff::from_parts(memory, owner, handles, len) });
+            handoff: H2FrameHandoff::from_parts(memory, owner, handles, source_generations, len) });
     }
     let reclaimer = match Reclaimer::try_new(&mut *memory, config) {
         Ok(value) => value,
         Err((error, memory)) => return Err(H4BuildFailure { error: H4Error::H3(error),
             handoff: H2FrameHandoff::from_parts(memory, owner, handles, len) }),
     };
-    Ok(H4Session::from_parts(reclaimer, owner, handles, len))
+    Ok(H4Session::from_parts(reclaimer, owner, handles, source_generations, len))
 }
 
 /// This signature intentionally accepts genuine H2 handles only; raw addresses are

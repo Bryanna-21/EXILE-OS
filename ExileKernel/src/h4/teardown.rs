@@ -13,6 +13,7 @@ pub struct H4Session<'m, 'a, const R: usize, const A: usize, const N: usize, con
     pub(crate) reclaimer: Reclaimer<'m, 'a, R, A, N>,
     pub(crate) registry: Registry<S>,
     pub(crate) handles: [Option<H2FrameHandle>; S],
+    pub(crate) source_generations: [Option<u32>; S],
     pub(crate) h3_ids: [Option<AllocationId>; S],
     pub(crate) h4_ids: [Option<ResourceId>; S],
     pub(crate) owner: FrameOwner,
@@ -24,9 +25,10 @@ impl<'m, 'a, const R: usize, const A: usize, const N: usize, const S: usize>
 {
     pub(crate) fn from_parts(
         reclaimer: Reclaimer<'m, 'a, R, A, N>, owner: FrameOwner,
-        handles: [Option<H2FrameHandle>; S], len: usize,
+        handles: [Option<H2FrameHandle>; S], source_generations: [Option<u32>; S],
+        len: usize,
     ) -> Self {
-        Self { reclaimer, registry: Registry::new(), handles,
+        Self { reclaimer, registry: Registry::new(), handles, source_generations,
             h3_ids: [None; S], h4_ids: [None; S], owner,
             transaction: TeardownTransaction::new(TransactionId(1), len),
             statistics: H4Statistics { resources_handed_off: len, ..H4Statistics::default() } }
@@ -39,7 +41,13 @@ impl<'m, 'a, const R: usize, const A: usize, const N: usize, const S: usize>
         for i in 0..S {
             if self.handles[i].is_none() { continue; }
             let handle = self.handles[i].take().ok_or(H4Error::InvalidIdentity)?;
-            let identity = ResourceIdentity::from_handle(&handle);
+            let mut identity = ResourceIdentity::from_handle(&handle);
+            let Some(source_generation) = self.source_generations[i] else {
+                self.handles[i] = Some(handle);
+                self.transaction.registration_failed(i);
+                return Err(H4Error::InvalidIdentity);
+            };
+            identity.source = Some(super::types::SourceLeaseIdentity { slot: i, generation: source_generation });
             let h4id = match self.h4_ids[i] {
                 Some(id) => id,
                 None => match self.registry.insert(identity, self.owner, ResourceKind::E3PageTable,

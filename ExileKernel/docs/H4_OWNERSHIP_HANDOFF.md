@@ -16,4 +16,4 @@ The E3 consuming API consumes PageTableVm<H2FrameSource<...>>. The table store c
 
 ## Identity
 
-The handoff preserves H2 handle slot, generation, lease ID, instance ID, physical observation and page count. The H4 registry records identity metadata only; it is not an ownership token. H3 validates the actual handle and owner before accepting it.
+The handoff preserves both generation domains: the E3 FrameLease source-slot index and source generation, plus the H2 handle slot, generation, lease ID and H2 instance ID. It also preserves the physical observation and page count. H4 records the E3 source slot/generation alongside the H2 identity; neither is reconstructed from a physical address. The H4 registry records identity metadata only; it is not an ownership token. H3 validates the actual handle and owner before accepting it.
