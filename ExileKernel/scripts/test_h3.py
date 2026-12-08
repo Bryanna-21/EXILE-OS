@@ -58,8 +58,15 @@ with tempfile.TemporaryDirectory(prefix="euk-h3-") as td:
 
     print("== H1/H2/H3 no_std compile check (-D warnings)", flush=True)
     nostd_root = build / "h3_nostd_root.rs"
+    nostd_declarations = declarations + (
+        f'#[path = r#"{rust_path(ROOT / "src" / "range.rs")}"#] pub mod range;\n'
+        f'#[path = r#"{rust_path(ROOT / "src" / "reserve.rs")}"#] pub mod reserve;\n'
+        f'#[path = r#"{rust_path(ROOT / "src" / "memmap_norm.rs")}"#] pub mod memmap_norm;\n'
+        f'#[path = r#"{rust_path(ROOT / "src" / "early_alloc.rs")}"#] pub mod early_alloc;\n'
+        f'#[path = r#"{rust_path(ROOT / "src" / "phys_handoff.rs")}"#] pub mod phys_handoff;\n'
+    )
     nostd_root.write_text(
-        "#![no_std]\n#![deny(warnings)]\n" + declarations,
+        "#![no_std]\n#![deny(warnings)]\n" + nostd_declarations,
         encoding="utf-8",
     )
     subprocess.run(
