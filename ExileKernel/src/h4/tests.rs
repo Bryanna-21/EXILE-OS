@@ -2,7 +2,7 @@ use super::{d5_adapter, error::H4Error, lifecycle::Lifecycle, registry::Registry
     teardown::H4Session, transaction, validation,
     types::{ResourceIdentity, ResourceKind, SourceLeaseIdentity}};
 use crate::{
-    e3::vm::{backend::MockBackend, h2_frame_source::{H2FrameHandoff, H2FrameSource}, space::{PageTableVm, VmConfig}, tlb::MockTlb},
+    e3::vm::{backend::MockBackend, h2_frame_source::{H2FrameHandoff, H2FrameSource}, space::{PageTableVm, VmConfig}, table_store::TableStore, tlb::MockTlb},
     frame_alloc::{FrameAllocator, FrameRange},
     h2::{AllocationConstraints, FrameOwner, H2Memory},
     h3::{H3Config, Priority, Reclaimer},
@@ -95,20 +95,22 @@ fn partial_backend_detachment_is_recoverable_without_losing_handles() {
     let mut physical = allocator(64);
     let mut memory = H2Memory::<8, 32, 64>::new(&mut physical);
     let source = H2FrameSource::<8, 32, 64, 32>::new(&mut memory, FrameOwner::PageTable);
-    let mut vm: PageTableVm<_, _, _, 32, 520> = PageTableVm::new(source, MockBackend::<32>::new(), MockTlb::new(),
-        VmConfig::new(true, 52)).unwrap();
-    vm.backend_mut().fail_releases(1, 1);
-    let failure = match vm.into_h2_handoff() {
-        Ok(_) => panic!("injected backend release must fail"),
-        Err(failure) => failure,
+    let mut store = TableStore::<_, 32>::new(source);
+    let mut backend = MockBackend::<32>::new();
+    store.allocate(&mut backend, 4).unwrap();
+    store.allocate(&mut backend, 3).unwrap();
+    backend.fail_releases(1, 1);
+    let mut store = match store.into_h2_handoff(&mut backend) {
+        Ok(_) => panic!("injected second backend release must fail"),
+        Err((_error, store)) => store,
     };
-    let mut vm = failure.vm;
-    vm.backend_mut().clear_failures();
-    let handoff = match vm.into_h2_handoff() {
+    assert_eq!(store.backend_released_count(), 1);
+    backend.clear_failures();
+    let handoff = match store.into_h2_handoff(&mut backend) {
         Ok(value) => value,
-        Err(_) => panic!("retry must skip already detached records and finish"),
+        Err(_) => panic!("retry must skip the first detached record and finish"),
     };
-    assert!(handoff.len() > 0);
+    assert_eq!(handoff.len(), 2);
     let mut session = match H4Session::<8, 32, 64, 32>::from_handoff(handoff, H3Config::conservative()) {
         Ok(value) => value,
         Err(_) => panic!("retry handoff must remain valid"),
@@ -119,7 +121,6 @@ fn partial_backend_detachment_is_recoverable_without_losing_handles() {
     memory.audit().unwrap();
     memory.shutdown().unwrap();
 }
-
 fn h3_registration_failure_returns_the_same_live_handle_for_retry() {
     let mut physical = allocator(8);
     let mut memory = H2Memory::<8, 32, 4>::new(&mut physical);

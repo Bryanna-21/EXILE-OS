@@ -302,6 +302,12 @@ impl<F: FrameSource, const N: usize> TableStore<F, N> {
     pub fn live(&self) -> usize {
         self.records.iter().filter(|x| x.is_some()).count()
     }
+
+    /// Number of table backend registrations already detached by a retryable H4 handoff.
+    pub fn backend_released_count(&self) -> usize {
+        self.records.iter().flatten()
+            .filter(|record| record.state == TableState::BackendReleased).count()
+    }
     pub fn release_all<B: PageTableMemory>(&mut self, b: &mut B) -> Result<(), StoreError> {
         let pending = self.retry_pending(b);
         if self.records.iter().flatten().any(|r| r.references != 1) {
