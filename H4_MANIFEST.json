@@ -58,6 +58,8 @@
     "ExileKernel/src/e3/vm/space.rs",
     "ExileKernel/src/kernel.rs",
     "ExileKernel/scripts/build.py",
-    "ExileKernel/src/h3/coordinator.rs"
+    "ExileKernel/src/h3/coordinator.rs",
+    "ExileKernel/src/e3/vm/backend.rs",
+    "ExileKernel/src/e3/vm/tlb.rs"
   ]
 }
