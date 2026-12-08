@@ -3,7 +3,7 @@ name: Exile Lint and ABI Hygiene
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, "ci/**"]
     paths:
       - "ExileKernel/**"
       - "Meta/Experiments/OMNI-Kernel-Batch-*/**"
