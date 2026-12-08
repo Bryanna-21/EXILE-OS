@@ -2,7 +2,7 @@ use crate::h2::{handle::H2FrameHandle, owner::FrameOwner, ownership::H2Memory, p
 use super::{
     accounting::Accounting, audit, candidate::Candidate, config::H3Config, eligibility,
     error::H3Error, executor, planner::Plan, policy::{ConservativePolicy, ReclaimPolicy},
-    pressure::{self, Pressure}, priority::Priority, reclaim_queue::ReclaimQueue,
+    pressure, priority::Priority, reclaim_queue::ReclaimQueue,
     record::AllocationId, registry::Registry, reservation::{PhysicalReservation, ReservationBook},
     statistics::H3Statistics, state::LifecycleState, transaction::{ReclaimTransaction, TransactionId, TransactionState},
 };
