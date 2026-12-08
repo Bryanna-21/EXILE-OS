@@ -1,0 +1,71 @@
+name: Exile Host Unit Tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "Meta/Exile/build/**"
+      - "Meta/Exile/validation/**"
+      - "Meta/Exile/installer/**"
+      - "Meta/Exile/platform/**"
+      - "ExileKernel/src/**"
+      - "ExileKernel/scripts/**"
+      - ".github/workflows/exile-unit-tests.yml"
+  pull_request:
+    paths:
+      - "Meta/Exile/build/**"
+      - "Meta/Exile/validation/**"
+      - "Meta/Exile/installer/**"
+      - "Meta/Exile/platform/**"
+      - "ExileKernel/src/**"
+      - "ExileKernel/scripts/**"
+      - ".github/workflows/exile-unit-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          targets: x86_64-unknown-none
+
+      - name: Export explicit EUK compiler paths
+        shell: bash
+        run: |
+          RUSTC_PATH="$(rustup which --toolchain 1.91.1 rustc)"
+          SYSROOT="$(rustc +1.91.1 --print sysroot)"
+          echo "EUK_RUSTC=$RUSTC_PATH" >> "$GITHUB_ENV"
+          echo "EUK_HOST_RUSTC=$RUSTC_PATH" >> "$GITHUB_ENV"
+          echo "EUK_SYSROOT=$SYSROOT" >> "$GITHUB_ENV"
+
+      - name: Test build pipeline
+        run: python3 -I -B Meta/Exile/build/tests/test_exile_build.py
+
+      - name: Test validation orchestrator
+        run: python3 -I -B Meta/Exile/validation/tests/test_exile_validate.py
+
+      - name: Test disk image tooling
+        run: python3 -I -B Meta/Exile/installer/tests/test_exile_disk.py
+
+      - name: Test platform crate offline and locked
+        run: cargo test --offline --locked --manifest-path Meta/Exile/platform/Cargo.toml
+
+      - name: Audit and test EUK ownership foundations
+        run: |
+          python3 ExileKernel/scripts/audit.py
+          python3 ExileKernel/scripts/test_h2.py
+          python3 ExileKernel/scripts/test_f5.py
