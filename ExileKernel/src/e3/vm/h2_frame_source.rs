@@ -31,6 +31,7 @@ pub struct H2FrameSource<'m, 'a, const R: usize, const A: usize, const N: usize,
 
 /// A consumed E3 frame source. It owns the original mutable H2Memory borrow and
 /// the exact H2 handles removed from the source; it has no API to fabricate handles.
+#[allow(dead_code)] // Consumed by the opt-in H4 integration; F4's isolated compile root does not link H4.
 pub struct H2FrameHandoff<'m, 'a, const R: usize, const A: usize, const N: usize, const SLOTS: usize> {
     memory: &'m mut H2Memory<'a, R, A, N>,
     owner: FrameOwner,
@@ -38,6 +39,7 @@ pub struct H2FrameHandoff<'m, 'a, const R: usize, const A: usize, const N: usize
     source_generations: [Option<u32>; SLOTS],
     len: usize,
 }
+#[allow(dead_code)] // The consume/rebuild API is exercised by H4's ownership integration tests.
 impl<'m, 'a, const R: usize, const A: usize, const N: usize, const SLOTS: usize>
     H2FrameHandoff<'m, 'a, R, A, N, SLOTS>
 {
