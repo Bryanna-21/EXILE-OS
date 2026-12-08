@@ -653,6 +653,7 @@ impl<'m, 'a, const R: usize, const A: usize, const H2N: usize, const SLOTS: usiz
      B: PageTableMemory, T: TlbInvalidator, const TABLES: usize, const MAPS: usize>
     PageTableVm<super::h2_frame_source::H2FrameSource<'m, 'a, R, A, H2N, SLOTS>, B, T, TABLES, MAPS>
 {
+    #[cfg(any(test, euk_h4, euk_h4_test))]
     pub fn into_h2_handoff(
         mut self,
     ) -> Result<super::h2_frame_source::H2FrameHandoff<'m, 'a, R, A, H2N, SLOTS>, VmHandoffFailure<Self>> {

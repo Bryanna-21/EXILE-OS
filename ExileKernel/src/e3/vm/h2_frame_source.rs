@@ -31,7 +31,7 @@ pub struct H2FrameSource<'m, 'a, const R: usize, const A: usize, const N: usize,
 
 /// A consumed E3 frame source. It owns the original mutable H2Memory borrow and
 /// the exact H2 handles removed from the source; it has no API to fabricate handles.
-#[allow(dead_code)] // Consumed by the opt-in H4 integration; F4's isolated compile root does not link H4.
+#[cfg(any(test, euk_h4, euk_h4_test))]
 pub struct H2FrameHandoff<'m, 'a, const R: usize, const A: usize, const N: usize, const SLOTS: usize> {
     memory: &'m mut H2Memory<'a, R, A, N>,
     owner: FrameOwner,
@@ -40,6 +40,7 @@ pub struct H2FrameHandoff<'m, 'a, const R: usize, const A: usize, const N: usize
     len: usize,
 }
 #[allow(dead_code)] // The consume/rebuild API is exercised by H4's ownership integration tests.
+#[cfg(any(test, euk_h4, euk_h4_test))]
 impl<'m, 'a, const R: usize, const A: usize, const N: usize, const SLOTS: usize>
     H2FrameHandoff<'m, 'a, R, A, N, SLOTS>
 {
@@ -101,6 +102,7 @@ impl<'m, 'a, const R: usize, const A: usize, const N: usize, const SLOTS: usize>
 
     /// Validates that the table-store ledger names every live source slot exactly once.
     /// H2 references must be singular and unpinned before ownership can be handed to H3.
+    #[cfg(any(test, euk_h4, euk_h4_test))]
     pub(super) fn validate_handoff<I>(&self, expected: I, expected_count: usize) -> bool
     where
         I: Iterator<Item = FrameLease> + Clone,
@@ -129,6 +131,7 @@ impl<'m, 'a, const R: usize, const A: usize, const N: usize, const SLOTS: usize>
 
     /// Called only after validate_handoff succeeds while the source is immutably borrowed.
     /// Consuming self moves, rather than clones or reconstructs, every genuine H2 handle.
+    #[cfg(any(test, euk_h4, euk_h4_test))]
     pub(super) fn into_handoff_validated(self) -> H2FrameHandoff<'m, 'a, R, A, N, SLOTS> {
         let Self { memory, owner, slots } = self;
         let source_generations = core::array::from_fn(|i| {

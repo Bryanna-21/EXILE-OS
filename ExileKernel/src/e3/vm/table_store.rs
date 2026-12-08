@@ -304,6 +304,7 @@ impl<F: FrameSource, const N: usize> TableStore<F, N> {
     }
 
     /// Number of table backend registrations already detached by a retryable H4 handoff.
+    #[cfg(any(test, euk_h4_test))]
     pub fn backend_released_count(&self) -> usize {
         self.records.iter().flatten()
             .filter(|record| record.state == TableState::BackendReleased).count()
@@ -405,6 +406,7 @@ impl<F: FrameSource, const N: usize> TableStore<F, N> {
 impl<'m, 'a, const R: usize, const A: usize, const H2N: usize, const SLOTS: usize, const N: usize>
     TableStore<super::h2_frame_source::H2FrameSource<'m, 'a, R, A, H2N, SLOTS>, N>
 {
+    #[cfg(any(test, euk_h4, euk_h4_test))]
     pub fn into_h2_handoff<B: PageTableMemory>(
         mut self,
         backend: &mut B,
