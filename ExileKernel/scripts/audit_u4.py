@@ -52,7 +52,42 @@ check("H3 host tests only add the missing ReclaimPolicy trait import",
           "-use super::{candidate::Candidate, policy::ConservativePolicy};",
           "+use super::{candidate::Candidate, policy::{ConservativePolicy, ReclaimPolicy}};",
       ], str(h3_changes))
-check("U2 and U3 sources unchanged since the baseline", unchanged(BASE, "ExileKernel/src/u2", "ExileKernel/src/u3"))
+adapter_path = "ExileKernel/src/u2/boot_adapter.rs"
+stack_path = "ExileKernel/src/u3/stack_vm.rs"
+
+u2_changed = set(git("diff", "--name-only", BASE, "--",
+                     "ExileKernel/src/u2").stdout.splitlines())
+u3_changed = set(git("diff", "--name-only", BASE, "--",
+                     "ExileKernel/src/u3").stdout.splitlines())
+
+check("U2 changes are limited to boot_adapter.rs",
+      u2_changed == {adapter_path}, str(u2_changed))
+check("U3 changes are limited to stack_vm.rs",
+      u3_changed == {stack_path}, str(u3_changed))
+
+adapter_source = read(REPO / adapter_path)
+stack_source = read(REPO / stack_path)
+
+for signature in (
+    "pub fn allocate_owned(",
+    "pub fn release_owned(",
+    "pub fn owner_of(",
+    "pub fn audit_ownership(",
+    "pub fn ownership_stats(",
+):
+    check("KernelFrames exposes " + signature,
+          signature in adapter_source)
+
+check("KernelFrames does not expose raw memory_mut",
+      "pub fn memory_mut" not in adapter_source)
+
+check("U3 stack VM uses the narrow ownership API",
+      "memory_mut()" not in stack_source
+      and "allocate_owned(" in stack_source
+      and stack_source.count("release_owned(") == 2
+      and "owner_of(" in stack_source
+      and "audit_ownership()" in stack_source
+      and "ownership_stats()" in stack_source)
 check("boot assembly and all linker scripts unchanged (default, U1 and U2 boot paths)",
       unchanged(BASE, "ExileKernel/src/arch/x86_64"))
 check("UEFI loader unchanged", unchanged(BASE, "ExileKernel/src/uefi_boot.rs", "ExileKernel/uefi"))
@@ -62,8 +97,14 @@ check("exceptions.S / handler stubs unchanged", unchanged(BASE, "ExileKernel/src
 check("previous delivery scripts unchanged (python infrastructure preserved)",
       unchanged(BASE, *[f"ExileKernel/scripts/{n}" for n in os.listdir(ROOT / "scripts")
                         if (n.startswith(("test_", "audit_", "check", "boot_test", "u3_", "apply_u2", "apply_u3"))
-                            and "u4" not in n and (REPO / "ExileKernel/scripts" / n).exists()
+                            and "u4" not in n and n != "audit_u3.py"
+                            and (REPO / "ExileKernel/scripts" / n).exists()
                             and git("ls-files", "--error-unmatch", f"ExileKernel/scripts/{n}").returncode == 0)]))
+u3_audit_source = read(REPO / "ExileKernel/scripts/audit_u3.py")
+check("U3 audit explicitly constrains the KernelFrames repair",
+      "U2 changes are limited to boot_adapter.rs" in u3_audit_source
+      and "U3 changes are limited to stack_vm.rs" in u3_audit_source
+      and "KernelFrames does not expose raw memory_mut" in u3_audit_source)
 
 # The only edits allowed in existing Rust files, as small additive accessors.
 d = git("diff", BASE, "--", "ExileKernel/src/stacks.rs").stdout

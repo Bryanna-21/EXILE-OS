@@ -163,7 +163,7 @@ impl<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, 
         let (base, top, guard) = (token.base(), token.top(), token.guard_base());
         let pages = self.geometry.stack_pages();
 
-        let mut lease = match self.tables.allocator_mut().memory_mut().allocate(
+        let mut lease = match self.tables.allocator_mut().allocate_owned(
             FrameOwner::Kernel,
             AllocationConstraints { pages, alignment: PAGE, max_address: self.phys_limit },
         ) {
@@ -211,7 +211,7 @@ impl<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, 
 
             // Ordinary transaction errors have been rolled back. Cleanup is safe,
             // but every failed cleanup step must remain represented and retryable.
-            if self.tables.allocator_mut().memory_mut().release(&mut lease).is_err() {
+            if self.tables.allocator_mut().release_owned(&mut lease).is_err() {
                 self.slots[slot] = Slot::Pending {
                     lease: Some(lease),
                     token,
@@ -344,7 +344,7 @@ impl<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, 
         }
         // Frames go back only after the translations are gone.
         if let Some(held_lease) = lease.as_mut() {
-            if self.tables.allocator_mut().memory_mut().release(held_lease).is_err() {
+            if self.tables.allocator_mut().release_owned(held_lease).is_err() {
                 return Err(Error::PendingReclaim);
             }
             // H2 has consumed the handle. A later pool retry must not release it again.
@@ -394,7 +394,7 @@ impl<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, 
                     live += 1;
                     let phys = lease.physical();
                     if lease.pages() != pages
-                        || self.tables.allocator_mut().memory_mut().owner(lease) != Ok(FrameOwner::Kernel)
+                        || self.tables.allocator_mut().owner_of(lease) != Ok(FrameOwner::Kernel)
                     {
                         return Err(Error::Verify);
                     }
@@ -409,7 +409,7 @@ impl<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, 
         if live != self.pool.in_use() {
             return Err(Error::Verify);
         }
-        self.tables.allocator_mut().memory_mut().audit()?;
+        self.tables.allocator_mut().audit_ownership()?;
         Ok(())
     }
 
@@ -423,7 +423,7 @@ impl<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, 
     }
     #[cfg(test)]
     pub(crate) fn h2_stats(&mut self) -> crate::h2::stats::H2Stats {
-        self.tables.allocator_mut().memory_mut().stats()
+        self.tables.allocator_mut().ownership_stats()
     }
     #[cfg(test)]
     pub(crate) fn root(&self) -> u64 {
