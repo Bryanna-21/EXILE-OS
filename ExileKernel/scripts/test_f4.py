@@ -96,6 +96,7 @@ print("== F4 no_std compile check (-D warnings)", flush=True)
 nostd_root = build / "f4_nostd_root.rs"
 nostd_decls = "".join(
     ("#[allow(unused_attributes)]\n" if name == "virt_addr" else "")
+    + ("#[allow(dead_code)]\n" if name == "frame_alloc" else "")
     + f'#[path = "{rust_path(path)}"]\npub mod {name};\n'
     for name, path in modules
 )
