@@ -125,13 +125,13 @@ impl<const R: usize, const A: usize, const N: usize> FrameSource
     }
 }
 /// Deterministic fault injection: skip `skip` calls, then fail the next `count`.
-#[cfg(test)]
+#[cfg(any(test, euk_h4_test))]
 #[derive(Clone, Copy, Default)]
 pub struct Inject {
     skip: usize,
     count: usize,
 }
-#[cfg(test)]
+#[cfg(any(test, euk_h4_test))]
 impl Inject {
     pub const fn after(skip: usize, count: usize) -> Self {
         Self { skip, count }
