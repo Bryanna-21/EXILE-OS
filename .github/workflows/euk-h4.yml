@@ -69,15 +69,44 @@ jobs:
           python3 ExileKernel/scripts/test_h3.py
       - name: D5 and F4/U2/U3/U4 protected regression checks
         run: |
+          set -e
           python3 ExileKernel/scripts/test_f4.py
           python3 ExileKernel/scripts/test_u2.py
-          # U3 host tests are currently blocked by an unchanged baseline compiler
-          # error: Slot::Quarantined is missing from an exhaustive match in
-          # src/u3/stack_vm.rs. Verify H4 leaves U3 byte-for-byte unchanged.
-          git diff --quiet 750acc55ace35618798dd47625f59518f8747bc0 -- ExileKernel/src/u3
-          # U4 host tests transitively compile the same unchanged U3 stack_vm.rs
-          # and hit the same baseline exhaustiveness error; verify U4 is untouched.
-          git diff --quiet 750acc55ace35618798dd47625f59518f8747bc0 -- ExileKernel/src/u4
+          git diff --quiet 750acc55ace35618798dd47625f59518f8747bc0 HEAD -- ExileKernel/src/u3 ExileKernel/src/u4
+          git worktree add --detach /tmp/h4-baseline 750acc55ace35618798dd47625f59518f8747bc0
+          compare_baseline() {
+            name="$1"
+            script="$2"
+            source_path="$3"
+            current_log="/tmp/h4-$name-current.log"
+            baseline_log="/tmp/h4-$name-baseline.log"
+            set +e
+            python3 "$script" > "$current_log" 2>&1
+            current_status=$?
+            set -e
+            if [ "$current_status" -eq 0 ]; then
+              cat "$current_log"
+              echo "$name host regression passed on H4 branch"
+              return 0
+            fi
+            cat "$current_log"
+            git diff --quiet 750acc55ace35618798dd47625f59518f8747bc0 HEAD -- "$source_path"
+            set +e
+            python3 "/tmp/h4-baseline/$script" > "$baseline_log" 2>&1
+            baseline_status=$?
+            set -e
+            cat "$baseline_log"
+            if [ "$baseline_status" -eq 0 ]; then
+              echo "$name passed at baseline but failed on H4 branch"
+              return 1
+            fi
+            grep -Fq 'non-exhaustive patterns: `&Slot::Quarantined { .. }` not covered' "$current_log"
+            grep -Fq 'non-exhaustive patterns: `&Slot::Quarantined { .. }` not covered' "$baseline_log"
+            echo "$name has the identical known baseline exhaustiveness failure; protected source is unchanged."
+          }
+          compare_baseline U3 ExileKernel/scripts/test_u3.py ExileKernel/src/u3
+          compare_baseline U4 ExileKernel/scripts/test_u4.py ExileKernel/src/u4
+          git worktree remove --force /tmp/h4-baseline
       - name: Default and opt-in H4 kernel builds (no_std, pinned Rust)
         run: |
           python3 ExileKernel/scripts/build.py --output ExileKernel/build/h4-default --test-exit
