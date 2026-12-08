@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Safely apply a H4 overlay ZIP to the intended checkout; never touches Kernel/ or main."""
 import argparse
+import hashlib
 import pathlib
 import subprocess
 import zipfile
@@ -32,18 +33,36 @@ def verify_checkout(root: pathlib.Path) -> None:
         raise SystemExit(f"refusing to apply on {branch!r}; expected {BRANCH!r}")
     subprocess.run(["git", "merge-base", "--is-ancestor", BASELINE, "HEAD"], cwd=root, check=True)
 
+def verify_archive(bundle: zipfile.ZipFile):
+    if bundle.testzip() is not None:
+        raise ValueError("ZIP CRC validation failed")
+    expected = {}
+    for line in bundle.read("H4_SHA256SUMS.txt").decode("utf-8").splitlines():
+        digest, name = line.split("  ", 1)
+        expected[name] = digest
+    verified = []
+    for item in bundle.infolist():
+        if item.is_dir() or item.filename in ("H4_SHA256SUMS.txt", "H4_DELIVERY.txt"):
+            continue
+        path = safe_member_path(item.filename)
+        data = bundle.read(item)
+        actual = hashlib.sha256(data).hexdigest()
+        if expected.get(item.filename) != actual:
+            raise ValueError(f"SHA256 mismatch: {item.filename}")
+        verified.append((path, data))
+    if set(expected) != {path.as_posix() for path, _ in verified}:
+        raise ValueError("checksum manifest and ZIP inventory differ")
+    return verified
+
 def apply_archive(root: pathlib.Path, archive: pathlib.Path) -> None:
     verify_checkout(root)
     with zipfile.ZipFile(archive) as bundle:
-        if bundle.testzip() is not None:
-            raise SystemExit("ZIP CRC validation failed")
-        members = [(item, safe_member_path(item.filename)) for item in bundle.infolist()
-                   if not item.is_dir()]
-        for item, path in members:
+        members = verify_archive(bundle)
+        for path, data in members:
             destination = root.joinpath(*path.parts)
             destination.parent.mkdir(parents=True, exist_ok=True)
-            destination.write_bytes(bundle.read(item))
-    print(f"Applied {len(members)} allowlisted H4 overlay files")
+            destination.write_bytes(data)
+    print(f"Applied {len(members)} checksum-verified H4 overlay files")
 
 def main() -> None:
     parser = argparse.ArgumentParser()
