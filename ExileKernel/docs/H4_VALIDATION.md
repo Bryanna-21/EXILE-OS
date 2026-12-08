@@ -14,3 +14,8 @@
 | ZIP extraction/checksums | python3 ExileKernel/scripts/package_h4.py | package script output |
 
 Host tests are not kernel runtime evidence. The H4 milestone does not claim QEMU hardware teardown behavior or SMP reclamation.
+
+
+## Baseline-only U3 host-test exception
+
+The U3 host test runner is not executed by this H4 workflow because the reviewed H4 baseline already contains a Rust exhaustiveness error in `src/u3/stack_vm.rs`: `Slot::Quarantined` is not covered in the match at line 382. The file is byte-for-byte identical to baseline commit `750acc55ace35618798dd47625f59518f8747bc0`. H4 does not alter U3 production sources; CI verifies that the entire `ExileKernel/src/u3` tree remains unchanged and runs the U4 suite. This is disclosed as a pre-existing U3 validation blocker, not reported as a passing U3 test.
