@@ -1,6 +1,6 @@
 use crate::{
     h2::{FrameOwner, H2FrameHandle},
-    h3::{AllocationId, H3Config, H3Error, Priority, Reclaimer},
+    h3::{AllocationId, H3Error, Priority, Reclaimer},
 };
 use super::{
     error::H4Error, lifecycle::Lifecycle, registry::Registry, statistics::H4Statistics,

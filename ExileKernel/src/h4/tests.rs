@@ -1,5 +1,6 @@
-use super::*;
-use super::{lifecycle::Lifecycle, registry::Registry, types::{ResourceIdentity, ResourceKind, SourceLeaseIdentity}};
+use super::{d5_adapter, error::H4Error, lifecycle::Lifecycle, registry::Registry,
+    teardown::H4Session, transaction, validation,
+    types::{ResourceIdentity, ResourceKind, SourceLeaseIdentity}};
 use crate::{
     e3::vm::{backend::MockBackend, h2_frame_source::{H2FrameHandoff, H2FrameSource}, space::{PageTableVm, VmConfig}, tlb::MockTlb},
     frame_alloc::{FrameAllocator, FrameRange},
@@ -31,7 +32,7 @@ fn lifecycle_rejects_skipped_and_terminal_transitions() {
 #[test]
 fn registry_rejects_duplicate_identity_and_stale_generation() {
     let identity = ResourceIdentity { slot: 1, generation: 7, lease_id: 9,
-        instance_id: 3, physical: 0x4000, pages: 1 };
+        instance_id: 3, physical: 0x4000, pages: 1, source: None };
     let mut registry = Registry::<1>::new();
     let id = registry.insert(identity, FrameOwner::PageTable, ResourceKind::E3PageTable,
         Lifecycle::RegistrationPending, 1, 0).unwrap();
