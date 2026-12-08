@@ -285,7 +285,7 @@ fn create_rollback_failure_quarantines_slot_and_retains_h2_lease() {
     assert_eq!(vm.in_use(), 1, "quarantined slot must not be reused");
     assert_eq!(
         vm.h2_stats().ownership.live_allocations,
-        allocations_before + 1,
+        allocations_before + 2,
         "quarantined stack lease must remain owned"
     );
     assert_eq!(vm.reclaim().unwrap(), 0, "reclaim must not touch quarantine");

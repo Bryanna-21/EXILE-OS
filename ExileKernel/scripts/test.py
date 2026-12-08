@@ -129,7 +129,7 @@ a2_decls += (
     f'#[path = "{rust_path(root / "src" / "frame_alloc.rs")}"]\npub mod frame_alloc;\n'
     'pub mod e3 { pub mod vm {\n'
     f'#[path = "{rust_path(root / "src" / "e3" / "vm" / "frame_source.rs")}"]\n'
-    'pub mod frame_source;\n} }\n'
+    '#[allow(dead_code)]\npub mod frame_source;\n} }\n'
 )
 
 print("== Host tests: A2 (memory, ranges, reservations, allocator, handoff)", flush=True)
