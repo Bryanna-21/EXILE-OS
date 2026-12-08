@@ -1,0 +1,73 @@
+name: Exile Kernel Image Verification
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "Meta/Exile/build/**"
+      - "Meta/Experiments/OMNI-Kernel-Batch-7/**"
+      - "Meta/Experiments/OMNI-Kernel-Batch-8/**"
+      - "Meta/Experiments/OMNI-Kernel-Batch-10/**"
+      - ".github/workflows/exile-image-verify.yml"
+  pull_request:
+    paths:
+      - "Meta/Exile/build/**"
+      - "Meta/Experiments/OMNI-Kernel-Batch-7/**"
+      - "Meta/Experiments/OMNI-Kernel-Batch-8/**"
+      - "Meta/Experiments/OMNI-Kernel-Batch-10/**"
+      - ".github/workflows/exile-image-verify.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install image construction and inspection tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc binutils objcopy grub-pc-bin grub-common xorriso mtools
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          targets: x86_64-unknown-none
+
+      - name: Install pinned Zig regression toolchain
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.2
+
+      - name: Build all supported kernel variants and GRUB ISOs
+        run: |
+          python3 Meta/Exile/build/exile_build.py all \
+            --out "$RUNNER_TEMP/exile-images" --repro
+
+      - name: Independently re-verify build manifest and artifact hashes
+        run: |
+          python3 Meta/Exile/build/exile_build.py verify-manifest \
+            "$RUNNER_TEMP/exile-images/build-manifest.json"
+
+      - name: Upload verified images and manifests
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exile-kernel-images-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/exile-images/build-manifest.json
+            ${{ runner.temp }}/exile-images/SHA256SUMS
+            ${{ runner.temp }}/exile-images/variants/
+            ${{ runner.temp }}/exile-images/iso/
+          if-no-files-found: warn
+          retention-days: 14
