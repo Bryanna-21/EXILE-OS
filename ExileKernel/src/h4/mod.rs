@@ -20,5 +20,5 @@ pub mod validation;
 
 pub use error::H4Error;
 pub use teardown::{H4BuildFailure, H4Session};
-#[cfg(test)]
-mod tests;
+#[cfg(any(test, euk_h4_test))]
+pub mod tests;

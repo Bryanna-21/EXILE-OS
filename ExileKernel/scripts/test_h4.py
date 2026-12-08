@@ -35,10 +35,10 @@ declarations = "#![allow(dead_code)]\n" + "".join(
     for name, relative in modules.items()
 )
 harness = BUILD / "h4_host_root.rs"
-harness.write_text(declarations, encoding="utf-8")
+harness.write_text(declarations + chr(10) + 'fn main() { h4::tests::run_all(); println!("H4 ownership integration tests passed"); }' + chr(10), encoding="utf-8")
 binary = BUILD / ("h4-tests.exe" if os.name == "nt" else "h4-tests")
 print(f"== H4 production integration host tests ({version})", flush=True)
-subprocess.run([rustc, "--edition=2024", "--test",
+subprocess.run([rustc, "--edition=2024", "--cfg", "euk_h4_test",
                 str(harness), "-o", str(binary)], check=True)
 subprocess.run([str(binary)], check=True)
 print("H4 HOST + E3/H2/H3 OWNERSHIP TESTS PASSED", flush=True)

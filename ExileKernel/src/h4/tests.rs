@@ -14,7 +14,6 @@ fn allocator(pages: u64) -> FrameAllocator<8, 32> {
     value
 }
 
-#[test]
 fn lifecycle_rejects_skipped_and_terminal_transitions() {
     let mut state = Lifecycle::Active;
     assert_eq!(state.transition(Lifecycle::Registered), Err(H4Error::InvalidTransition));
@@ -29,7 +28,6 @@ fn lifecycle_rejects_skipped_and_terminal_transitions() {
     assert_eq!(state.transition(Lifecycle::Registered), Err(H4Error::InvalidTransition));
 }
 
-#[test]
 fn registry_rejects_duplicate_identity_and_stale_generation() {
     let identity = ResourceIdentity { slot: 1, generation: 7, lease_id: 9,
         instance_id: 3, physical: 0x4000, pages: 1, source: None };
@@ -46,7 +44,6 @@ fn registry_rejects_duplicate_identity_and_stale_generation() {
     assert_eq!(registry.snapshot(id), Err(H4Error::StaleGeneration));
 }
 
-#[test]
 fn e3_consumes_source_ends_borrow_and_h3_reclaims_original_handles() {
     let mut physical = allocator(64);
     let free_before = physical.free_pages();
@@ -94,7 +91,6 @@ fn e3_consumes_source_ends_borrow_and_h3_reclaims_original_handles() {
     assert_eq!(physical.free_pages(), free_before);
 }
 
-#[test]
 fn partial_backend_detachment_is_recoverable_without_losing_handles() {
     let mut physical = allocator(64);
     let mut memory = H2Memory::<8, 32, 64>::new(&mut physical);
@@ -124,7 +120,6 @@ fn partial_backend_detachment_is_recoverable_without_losing_handles() {
     memory.shutdown().unwrap();
 }
 
-#[test]
 fn h3_registration_failure_returns_the_same_live_handle_for_retry() {
     let mut physical = allocator(8);
     let mut memory = H2Memory::<8, 32, 4>::new(&mut physical);
@@ -145,7 +140,6 @@ fn h3_registration_failure_returns_the_same_live_handle_for_retry() {
     memory.shutdown().unwrap();
 }
 
-#[test]
 fn h3_rejects_pinned_and_referenced_resources_until_released() {
     let mut physical = allocator(8);
     let mut memory = H2Memory::<8, 32, 4>::new(&mut physical);
@@ -164,13 +158,11 @@ fn h3_rejects_pinned_and_referenced_resources_until_released() {
     memory.shutdown().unwrap();
 }
 
-#[test]
 fn d5_adapter_is_hard_disabled() {
     assert!(!d5_adapter::D5_INTEGRATION_ENABLED);
     assert_eq!(d5_adapter::require_h2_capability(), Err(H4Error::D5Deferred));
 }
 
-#[test]
 fn ownership_validation_rejects_owner_mismatch() {
     let mut physical = allocator(8);
     let mut memory = H2Memory::<8, 32, 4>::new(&mut physical);
@@ -184,3 +176,47 @@ fn ownership_validation_rejects_owner_mismatch() {
     memory.audit().unwrap();
     memory.shutdown().unwrap();
 }
+
+pub fn run_all() {
+    crate::e3::vm::h2_frame_source::run_h4_handoff_preflight_tests();
+    lifecycle_rejects_skipped_and_terminal_transitions();
+    registry_rejects_duplicate_identity_and_stale_generation();
+    e3_consumes_source_ends_borrow_and_h3_reclaims_original_handles();
+    partial_backend_detachment_is_recoverable_without_losing_handles();
+    h3_registration_failure_returns_the_same_live_handle_for_retry();
+    h3_rejects_pinned_and_referenced_resources_until_released();
+    d5_adapter_is_hard_disabled();
+    ownership_validation_rejects_owner_mismatch();
+}
+
+#[cfg(test)]
+#[test]
+fn lifecycle_rejects_skipped_and_terminal_transitions_test() { lifecycle_rejects_skipped_and_terminal_transitions(); }
+
+#[cfg(test)]
+#[test]
+fn registry_rejects_duplicate_identity_and_stale_generation_test() { registry_rejects_duplicate_identity_and_stale_generation(); }
+
+#[cfg(test)]
+#[test]
+fn e3_consumes_source_ends_borrow_and_h3_reclaims_original_handles_test() { e3_consumes_source_ends_borrow_and_h3_reclaims_original_handles(); }
+
+#[cfg(test)]
+#[test]
+fn partial_backend_detachment_is_recoverable_without_losing_handles_test() { partial_backend_detachment_is_recoverable_without_losing_handles(); }
+
+#[cfg(test)]
+#[test]
+fn h3_registration_failure_returns_the_same_live_handle_for_retry_test() { h3_registration_failure_returns_the_same_live_handle_for_retry(); }
+
+#[cfg(test)]
+#[test]
+fn h3_rejects_pinned_and_referenced_resources_until_released_test() { h3_rejects_pinned_and_referenced_resources_until_released(); }
+
+#[cfg(test)]
+#[test]
+fn d5_adapter_is_hard_disabled_test() { d5_adapter_is_hard_disabled(); }
+
+#[cfg(test)]
+#[test]
+fn ownership_validation_rejects_owner_mismatch_test() { ownership_validation_rejects_owner_mismatch(); }

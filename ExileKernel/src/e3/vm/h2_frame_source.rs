@@ -418,7 +418,7 @@ mod tests {
 }
 
 
-#[cfg(test)]
+#[cfg(any(test, euk_h4_test))]
 mod h4_handoff_preflight_tests {
     use super::*;
     use crate::frame_alloc::{FrameAllocator, FrameRange};
@@ -429,7 +429,16 @@ mod h4_handoff_preflight_tests {
         a
     }
 
+    pub(super) fn run() {
+        duplicate_lease_and_stale_generation_are_rejected();
+        shared_and_pinned_h2_allocations_are_rejected_without_consumption();
+    }
+
+    #[cfg(test)]
     #[test]
+    fn duplicate_lease_and_stale_generation_test() {
+        duplicate_lease_and_stale_generation_are_rejected();
+    }
     fn duplicate_lease_and_stale_generation_are_rejected() {
         let mut a = allocator();
         let mut memory = H2Memory::<8, 32, 16>::new(&mut a);
@@ -443,7 +452,11 @@ mod h4_handoff_preflight_tests {
         source.release(next).unwrap();
     }
 
+    #[cfg(test)]
     #[test]
+    fn shared_and_pinned_h2_allocations_test() {
+        shared_and_pinned_h2_allocations_are_rejected_without_consumption();
+    }
     fn shared_and_pinned_h2_allocations_are_rejected_without_consumption() {
         let mut a = allocator();
         let mut memory = H2Memory::<8, 32, 16>::new(&mut a);
@@ -463,4 +476,9 @@ mod h4_handoff_preflight_tests {
         source.memory.audit().unwrap();
         source.memory.shutdown().unwrap();
     }
+}
+
+#[cfg(euk_h4_test)]
+pub(crate) fn run_h4_handoff_preflight_tests() {
+    h4_handoff_preflight_tests::run();
 }
