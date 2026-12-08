@@ -1,0 +1,77 @@
+name: Exile Full Validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "Meta/Exile/**"
+      - "Meta/Experiments/OMNI-Kernel-Batch-*/**"
+      - "ExileKernel/**"
+      - "Kernel/**"
+      - "AK/**"
+      - "Userland/**"
+      - ".github/workflows/exile-validation.yml"
+  pull_request:
+    paths:
+      - "Meta/Exile/**"
+      - "Meta/Experiments/OMNI-Kernel-Batch-*/**"
+      - "ExileKernel/**"
+      - "Kernel/**"
+      - "AK/**"
+      - "Userland/**"
+      - ".github/workflows/exile-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: exile-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install host, image and emulator tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential binutils clang cmake ninja-build python3 \
+            qemu-system-x86 grub-pc-bin grub-common xorriso mtools ovmf \
+            nasm lld file
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          targets: x86_64-unknown-none
+          components: rustfmt, clippy
+
+      - name: Install pinned Zig toolchain
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.2
+
+      - name: Run authoritative validation ladder
+        run: |
+          python3 Meta/Exile/validation/exile_validate.py \
+            --out "$RUNNER_TEMP/exile-validation" \
+            --kernel-syntax full --deny-warnings
+
+      - name: Upload validation report, logs and artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exile-validation-${{ github.run_id }}
+          path: ${{ runner.temp }}/exile-validation/
+          if-no-files-found: warn
+          retention-days: 30
