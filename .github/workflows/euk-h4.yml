@@ -1,4 +1,5 @@
 name: EUK H4 Ownership-Safe Teardown
+# The H4 branch is validated independently; this workflow never merges into main.
 on:
   workflow_dispatch:
   push:

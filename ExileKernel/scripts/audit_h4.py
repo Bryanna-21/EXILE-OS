@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import re
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
@@ -24,6 +25,14 @@ def main() -> None:
             "manifest baseline mismatch")
     require(manifest["target_branch"] == "delivery/euk-h4-teardown-integration-2026-12-08",
             "manifest target branch mismatch")
+    changed = subprocess.check_output(
+        ["git", "diff", "--name-status", manifest["baseline"] + "...HEAD"],
+        cwd=REPO, text=True).splitlines()
+    added = sorted(line.split("\\t", 1)[1] for line in changed if line.startswith("A\\t"))
+    modified = sorted(line.split("\\t", 1)[1] for line in changed if line.startswith("M\\t"))
+    require(added == sorted(manifest["new_files"]), "tracked new-file inventory differs from manifest")
+    require(modified == sorted(manifest["modified_files"]), "modified-file inventory differs from manifest")
+    require(len(added) >= manifest["minimum_new_tracked_files"], "minimum new tracked file count not met")
     for name in REQUIRED:
         path = H4 / name
         require(path.is_file() and path.stat().st_size > 150,
