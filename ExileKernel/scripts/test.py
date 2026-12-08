@@ -401,6 +401,7 @@ c5_modules = {
     "stacks": "src/stacks.rs",
     "page_perms": "src/page_perms.rs",
     "frame_alloc": "src/frame_alloc.rs",
+    "h2": "src/h2/mod.rs",
     "virt_addr": "src/virt_addr.rs",
     "e3": "src/e3/mod.rs",
     "smp": "src/smp/mod.rs",
