@@ -1,0 +1,57 @@
+name: Exile Dependency and Source Audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "ExileKernel/**"
+      - "Meta/Exile/platform/**"
+      - "Meta/Experiments/OMNI-Kernel-Batch-*/Cargo.toml"
+      - "Meta/Experiments/OMNI-Kernel-Batch-*/Cargo.lock"
+      - "Toolchain/**"
+      - ".gitmodules"
+      - ".github/workflows/exile-dependency-audit.yml"
+  pull_request:
+    paths:
+      - "ExileKernel/**"
+      - "Meta/Exile/platform/**"
+      - "Meta/Experiments/OMNI-Kernel-Batch-*/Cargo.toml"
+      - "Meta/Experiments/OMNI-Kernel-Batch-*/Cargo.lock"
+      - "Toolchain/**"
+      - ".gitmodules"
+      - ".github/workflows/exile-dependency-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.91.1
+
+      - name: Run EUK source, dependency and license audit
+        run: python3 ExileKernel/scripts/audit.py
+
+      - name: Validate locked platform dependency graph without network resolution
+        run: cargo metadata --locked --offline --manifest-path Meta/Exile/platform/Cargo.toml --format-version 1 > "$RUNNER_TEMP/platform-metadata.json"
+
+      - name: Verify submodule declarations are clean
+        shell: bash
+        run: |
+          if [ -f .gitmodules ]; then
+            git config --file .gitmodules --get-regexp '^submodule\..*\.path$'
+            git submodule status --recursive
+          else
+            echo "No Git submodules declared."
+          fi
+
+      - name: Ensure audit did not modify tracked source
+        run: git diff --exit-code
