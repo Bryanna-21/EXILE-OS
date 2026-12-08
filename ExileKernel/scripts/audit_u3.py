@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""U3 static audit against the reviewed U2/H3 repair baseline."""
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+REPO = ROOT.parent
+SRC = ROOT / "src"
+BASE = os.environ.get("EUK_U3_BASE", "55065c08")
+REPAIR = os.environ.get("EUK_U2_REPAIR", "55065c08")
+REPAIR_PARENT = os.environ.get("EUK_U2_REPAIR_PARENT", "146b6795")
+fails = []
+
+
+def check(name, ok, detail=""):
+    print(("PASS " if ok else "FAIL ") + name +
+          ((" :: " + detail) if detail and not ok else ""))
+    if not ok:
+        fails.append(name)
+
+
+def git(*args):
+    return subprocess.run(
+        ["git", *args], cwd=REPO, capture_output=True, text=True
+    )
+
+
+def unchanged(revision, *paths):
+    return git("diff", "--quiet", revision, "--", *paths).returncode == 0
+
+
+check("U3 baseline exists",
+      git("cat-file", "-e", BASE + "^{commit}").returncode == 0)
+check("U2 repair commit exists",
+      git("cat-file", "-e", REPAIR + "^{commit}").returncode == 0)
+check("U2 repair parent exists",
+      git("cat-file", "-e", REPAIR_PARENT + "^{commit}").returncode == 0)
+
+repair_files = {
+    "ExileKernel/src/u2/mapping_transaction.rs",
+    "ExileKernel/src/u2/mock.rs",
+    "ExileKernel/src/u2/table_allocator.rs",
+    "ExileKernel/src/u2/tests.rs",
+}
+repair_diff = git(
+    "diff", "--name-only", REPAIR_PARENT, REPAIR
+).stdout.splitlines()
+check("U2 repair commit changes exactly the four reviewed files",
+      set(repair_diff) == repair_files,
+      str(repair_diff))
+
+protected = (
+    "ExileKernel/src/frame_alloc.rs",
+    "ExileKernel/src/h2",
+    "ExileKernel/src/e3",
+    "ExileKernel/src/e4",
+    "ExileKernel/src/u2",
+    "Kernel",
+    "ExileKernel/src/arch/x86_64",
+    "ExileKernel/src/uefi_boot.rs",
+)
+check("H1/H2/E3/E4/U2 and protected boot sources unchanged since U3 baseline",
+      unchanged(BASE, *protected))
+
+check("no Cargo.toml in ExileKernel",
+      not any(ROOT.rglob("Cargo.toml")))
+
+u3 = ROOT / "src" / "u3"
+files = {f.name: f.read_text(encoding="utf-8")
+         for f in sorted(u3.glob("*.rs"))}
+required = {
+    "mod.rs", "geometry.rs", "pt.rs",
+    "stack_vm.rs", "hw.rs", "tests.rs"
+}
+check("U3 production and test modules present",
+      required <= set(files))
+check("no empty or stub U3 files",
+      all(len(t) > 400 for t in files.values()))
+
+prod = {n: t for n, t in files.items() if n != "tests.rs"}
+for pattern, label in (
+    (r"\b(unimplemented|todo)!|\bTODO\b|\bFIXME\b", "placeholders"),
+    (r"\bstatic\s+mut\b", "static mut"),
+    (r"\bFrameToken\b|\ballocate_aligned\b|\balloc_pages\b|\bFrameAllocator\b",
+     "direct H1 allocator access"),
+    (r"\bunwrap\(\)|\bexpect\(", "production unwrap/expect"),
+):
+    bad = [n for n, source in prod.items()
+           if re.search(pattern, re.sub(r"//.*", "", source))]
+    check("no " + label + " in U3 production modules", not bad, str(bad))
+
+bad_unsafe = []
+for name, source in prod.items():
+    lines = source.splitlines()
+    for index, line in enumerate(lines):
+        if re.search(r"\bunsafe\s*(\{|fn)", line):
+            context = "\n".join(lines[max(0, index - 8):index + 1])
+            if "SAFETY" not in context and "# Safety" not in context:
+                bad_unsafe.append(f"{name}:{index + 1}")
+check("unsafe blocks/functions have safety documentation",
+      not bad_unsafe, str(bad_unsafe))
+
+stack = files.get("stack_vm.rs", "")
+check("page-table and stack ownership use U2/H2",
+      "TableFrames" in stack and "FrameOwner::Kernel" in stack)
+check("guard page excluded from stack mapping",
+      "map_page(txn, root, base + i * PAGE" in stack
+      and "guard" in stack.lower())
+check("stack mappings use supervisor RW+NX permissions",
+      "PERMS_DATA" in stack
+      and not re.search(r"PERMS_TEXT|user:\s*true", stack))
+check("single-CPU limitation documented",
+      "single CPU" in files.get("mod.rs", "").lower()
+      or "no shootdown" in files.get("mod.rs", "").lower())
+
+# The rollback-failure paths must quarantine rather than release possibly
+# referenced page-table or stack frames.
+check("create rollback failure has quarantine coverage",
+      "create_rollback_failure_quarantines_slot_and_retains_h2_lease"
+      in files.get("tests.rs", ""))
+check("destroy rollback failure has quarantine coverage",
+      "destroy_rollback_failure_consumes_handle_and_quarantines_lease"
+      in files.get("tests.rs", ""))
+check("quarantine state is represented in production code",
+      "Quarantined" in stack and "TableCorrupt" in stack)
+
+tests = files.get("tests.rs", "")
+check("at least 19 U3 host tests with rollback/stale/audit cases",
+      len(re.findall(r"#\[test\]", tests)) >= 19
+      and all(token in tests for token in
+              ("rolls_back", "stale", "audit_detects",
+               "create_rollback_failure", "destroy_rollback_failure")))
+
+# Opt-in build integration and live high-half boot hook.
+build = (ROOT / "scripts" / "build.py").read_text(encoding="utf-8")
+kernel = (SRC / "kernel.rs").read_text(encoding="utf-8")
+
+check("build exposes opt-in U3 and overflow fault flags",
+      "--u3" in build and "u3_overflow" in build)
+check("U3 build requires high-half mode",
+      "if a.u3 and not a.high_half:" in build
+      and "'--u3 requires --high-half'" in build)
+check("U3 overflow fault requires U3",
+      "if a.hh_fault == 'u3_overflow' and not a.u3:" in build
+      and "'--hh-fault u3_overflow requires --u3'" in build)
+check("U3 cfg is emitted only when requested",
+      "['--cfg','euk_u3'] if a.u3 else []" in build)
+
+module_gate = re.search(
+    r"#\[cfg\(euk_u3\)\]\s*#\[allow\(dead_code\)\]\s*mod u3;",
+    kernel
+)
+hook = kernel.find("super::u3_run(&mut adapter, outcome.root);")
+u2_probe = kernel.find('serial("EUK: U2 probes ok')
+fault_probe = kernel.find("fault_probe();", hook if hook >= 0 else 0)
+check("kernel U3 module is cfg-gated", module_gate is not None)
+check("U3 runner is called after U2 probes and before fault probe",
+      u2_probe >= 0 and hook > u2_probe and fault_probe > hook)
+check("U3 runner and overflow probe are cfg-gated",
+      "#[cfg(euk_u3)]" in kernel
+      and "#[cfg(all(euk_u3, euk_hh_fault_u3_overflow))]" in kernel
+      and "fn u3_run" in kernel
+      and "fn u3_overflow" in kernel)
+check("U3 runtime success marker is present",
+      '"EUK: U3 selftest ok' in kernel)
+print("U3 audit FAIL: " + ", ".join(fails) if fails
+      else "U3 audit PASS (source and baseline checks only)")
+sys.exit(1 if fails else 0)
