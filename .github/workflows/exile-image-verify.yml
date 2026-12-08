@@ -67,7 +67,6 @@ jobs:
           path: |
             ${{ runner.temp }}/exile-images/build-manifest.json
             ${{ runner.temp }}/exile-images/SHA256SUMS
-            ${{ runner.temp }}/exile-images/variants/
-            ${{ runner.temp }}/exile-images/iso/
+            ${{ runner.temp }}/exile-images/
           if-no-files-found: warn
           retention-days: 14
