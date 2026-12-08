@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""U4 static audit: structural and architectural invariants. Compares against the pushed
+pre-U4 repair baseline (EUK_U4_BASE) and upstream main (EUK_U4_UPSTREAM). Needs full git history
+(CI uses fetch-depth 0). The only H3 delta allowed is the missing ReclaimPolicy trait import in
+the H3 host tests; no H3 production source or behavior is changed."""
+import os, pathlib, py_compile, re, subprocess, sys, tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+REPO = ROOT.parent
+BASE = os.environ.get("EUK_U4_BASE", "09bc964c134ad9615a3ea88cafdeec8bf4b5aad9")
+UPSTREAM = os.environ.get("EUK_U4_UPSTREAM", "b08e117f3d87be5bb3dbb26a4236ddc9144030ba")
+U4 = ROOT / "src" / "u4"
+fails = []
+
+
+def check(name, ok, detail=""):
+    print(("PASS " if ok else "FAIL ") + name + ((" :: " + detail) if (detail and not ok) else ""))
+    if not ok:
+        fails.append(name)
+
+
+def git(*a):
+    return subprocess.run(["git", *a], cwd=REPO, capture_output=True, text=True)
+
+
+def unchanged(base, *paths):
+    return git("diff", "--quiet", base, "--", *paths).returncode == 0
+
+
+def read(p):
+    return pathlib.Path(p).read_text(encoding="utf-8")
+
+
+# ---- baseline and protected paths -------------------------------------------------------------
+for ref in (BASE, UPSTREAM):
+    check(f"baseline commit {ref} is present", git("cat-file", "-e", ref + "^{commit}").returncode == 0)
+check("no Cargo.toml in ExileKernel and none added since the baseline",
+      not any(ROOT.rglob("Cargo.toml")) and "Cargo.toml" not in git("diff", "--name-only", BASE).stdout)
+check("Serenity Kernel/ unchanged versus upstream main", unchanged(UPSTREAM, "Kernel"))
+check("H1 frame_alloc.rs unchanged versus upstream main", unchanged(UPSTREAM, "ExileKernel/src/frame_alloc.rs"))
+check("H2 sources unchanged versus upstream main", unchanged(UPSTREAM, "ExileKernel/src/h2"))
+h3_root = REPO / "ExileKernel" / "src" / "h3"
+h3_protected = [p.relative_to(REPO).as_posix() for p in h3_root.rglob("*")
+                if p.is_file() and p.relative_to(REPO).as_posix() != "ExileKernel/src/h3/tests.rs"]
+check("H3 production and non-test sources unchanged since the baseline",
+      unchanged(BASE, *h3_protected))
+h3_diff = git("diff", BASE, "--", "ExileKernel/src/h3/tests.rs").stdout
+h3_changes = [line for line in h3_diff.splitlines()
+              if line.startswith(("+", "-")) and not line.startswith(("+++", "---"))]
+check("H3 host tests only add the missing ReclaimPolicy trait import",
+      h3_changes == [
+          "-use super::{candidate::Candidate, policy::ConservativePolicy};",
+          "+use super::{candidate::Candidate, policy::{ConservativePolicy, ReclaimPolicy}};",
+      ], str(h3_changes))
+check("U2 and U3 sources unchanged since the baseline", unchanged(BASE, "ExileKernel/src/u2", "ExileKernel/src/u3"))
+check("boot assembly and all linker scripts unchanged (default, U1 and U2 boot paths)",
+      unchanged(BASE, "ExileKernel/src/arch/x86_64"))
+check("UEFI loader unchanged", unchanged(BASE, "ExileKernel/src/uefi_boot.rs", "ExileKernel/uefi"))
+check("syscall ABI source unchanged", unchanged(BASE, "ExileKernel/src/syscall.rs"))
+check("idt.rs and gdt.rs unchanged (gate/descriptor encodings)", unchanged(BASE, "ExileKernel/src/idt.rs", "ExileKernel/src/gdt.rs"))
+check("exceptions.S / handler stubs unchanged", unchanged(BASE, "ExileKernel/src/arch"))
+check("previous delivery scripts unchanged (python infrastructure preserved)",
+      unchanged(BASE, *[f"ExileKernel/scripts/{n}" for n in os.listdir(ROOT / "scripts")
+                        if (n.startswith(("test_", "audit_", "check", "boot_test", "u3_", "apply_u2", "apply_u3"))
+                            and "u4" not in n and (REPO / "ExileKernel/scripts" / n).exists()
+                            and git("ls-files", "--error-unmatch", f"ExileKernel/scripts/{n}").returncode == 0)]))
+
+# The only edits allowed in existing Rust files, as small additive accessors.
+d = git("diff", BASE, "--", "ExileKernel/src/stacks.rs").stdout
+check("stacks.rs change is only the read-only layout accessor",
+      d.count("\n-") == d.count("\n---") and "bsp_layout" in d and "pub fn install_bsp" not in d.split("+++")[-1].split("bsp_layout")[0],
+      "stacks.rs removes lines or touches install_bsp")
+d = git("diff", BASE, "--", "ExileKernel/src/traps.rs").stdout
+check("traps.rs change is only the read-only idt_layout accessor",
+      d.count("\n-") == d.count("\n---") and "idt_layout" in d)
+
+# ---- module graph -----------------------------------------------------------------------------
+mod = read(U4 / "mod.rs")
+declared = set(re.findall(r"^\s*pub mod (\w+);|^\s*mod (\w+);", mod, re.M))
+declared = {a or b for a, b in declared}
+files = {p.stem for p in U4.glob("*.rs") if p.stem != "mod"}
+check("every module declared in u4/mod.rs has a file", declared <= files, str(declared - files))
+check("every u4 source file is declared in u4/mod.rs", files <= declared, str(files - declared))
+missing = [p for p in re.findall(r'#\[path\s*=\s*"([^"]+)"\]', mod) if not (U4 / p).exists()]
+check("no #[path] references to missing files", not missing, str(missing))
+
+# ---- source hygiene (non-test code) -----------------------------------------------------------
+prod = [p for p in U4.glob("*.rs") if p.stem != "tests"]
+bad = []
+for p in prod:
+    for i, line in enumerate(read(p).splitlines(), 1):
+        code = line.split("//")[0]
+        if re.search(r"\b(todo!|unimplemented!|dbg!|panic!|unreachable!)\s*\(|\.unwrap\(\)|\.expect\(", code):
+            bad.append(f"{p.name}:{i}")
+check("no todo!/unimplemented!/panic!/unwrap/expect in production U4 code", not bad, ", ".join(bad))
+
+unsafe_missing = []
+for p in prod:
+    lines = read(p).splitlines()
+    for i, line in enumerate(lines):
+        if re.search(r"\bunsafe\s*\{", line) and "unsafe fn" not in line:
+            window = "\n".join(lines[max(0, i - 4):i + 1])
+            if "SAFETY" not in window and "Safety" not in window:
+                unsafe_missing.append(f"{p.name}:{i + 1}")
+check("every unsafe block in U4 has a SAFETY comment within four lines", not unsafe_missing, ", ".join(unsafe_missing))
+check("hardware access is confined to runtime.rs and probes.rs",
+      not [p.name for p in prod if p.name not in ("runtime.rs", "probes.rs") and re.search(r"\basm!|\bunsafe\b", re.sub(r"//.*", "", read(p)))])
+check("U4 declares no static frame allocator or physical-frame handling (H1 stays sole allocator)",
+      not [p.name for p in prod if re.search(r"FrameAllocator|FrameToken|alloc_frame|H2Memory|H3", read(p))])
+check("U4 contains no Serenity/AK/LibC dependency", not [p.name for p in prod if re.search(r"\bAK/|Kernel/|serenity", read(p), re.I)])
+check("U4 tests cover at least 30 cases", len(re.findall(r"#\[test\]", read(U4 / "tests.rs"))) >= 30)
+
+# ---- integration and opt-in -------------------------------------------------------------------
+k = read(ROOT / "src/kernel.rs")
+check("u4 module is compiled only under cfg(euk_u4)", re.search(r"#\[cfg\(euk_u4\)\]\s*#\[allow\(dead_code\)\]\s*mod u4;", k) is not None)
+check("trap_selftest (identity-mapped C2 path) is excluded from high-half builds",
+      "#[cfg(all(euk_traps, not(euk_high_half)))]\n    trap_selftest();" in k)
+kl = k.splitlines()
+ungated = [i + 1 for i, l in enumerate(kl) if re.search(r"\bu4::|\bu4_run\b|\bu4_probe\b", l) and not l.lstrip().startswith("//")
+           and not any("euk_u4" in x for x in kl[max(0, i - 60):i + 1])]
+check("every U4 reference in kernel.rs is within 60 lines of a cfg(euk_u4...) gate", not ungated, str(ungated))
+check("U4 diagnosis never alters the trap action (only fires on Fatal and only prints)",
+      "if matches!(action, traps::Action::Fatal)" in k and "traps::Action::Fatal => finish(false)" in k)
+b = read(ROOT / "scripts/build.py")
+check("build.py --u4 requires --high-half", "'--u4 requires --high-half'" in b)
+check("--u4 is not part of any default cfg", "if a.u4 else []" in b and "['--cfg','euk_u4'] if a.u4" in b)
+check("--high-half still rejects --traps/--irq", "--high-half cannot be combined with" in b and "a.traps or a.irq" in b)
+
+with tempfile.TemporaryDirectory(prefix="euk-u4-audit-") as t:
+    env = dict(os.environ, EUK_ALLOW_UNPINNED_RUSTC="1")
+    for args, msg in ((["--u4"], "requires --high-half"), (["--high-half", "--u4-probe", "null"], "requires --u4"),
+                      (["--high-half", "--traps"], "cannot be combined")):
+        r = subprocess.run([sys.executable, str(ROOT / "scripts/build.py"), "--output", t, *args], capture_output=True, text=True, env=env)
+        check(f"build.py {' '.join(args)} is rejected", r.returncode != 0 and msg in r.stdout + r.stderr)
+
+# ---- deliverables -----------------------------------------------------------------------------
+for rel in ("scripts/audit_u4.py", "scripts/test_u4.py", "scripts/u4_qemu_test.py", "scripts/apply_u4.py", "scripts/test_apply_u4.py", "scripts/make_u4_manifest.py",
+            "docs/U4_IMPLEMENTATION_PLAN.md", "docs/U4_IMPLEMENTATION_REPORT.md", "docs/U4_HIGH_HALF_TRAPS.md", "u4_manifest.json"):
+    check(f"deliverable {rel} exists", (ROOT / rel).is_file())
+wf = REPO / ".github/workflows/euk-u4.yml"
+check("dedicated U4 CI workflow exists and runs the U4 test, audit and QEMU scripts",
+      wf.is_file() and all(s in read(wf) for s in ("test_u4.py", "audit_u4.py", "u4_qemu_test.py")))
+for p in (ROOT / "scripts").glob("*u4*.py"):
+    try:
+        compile(read(p), str(p), "exec")
+        ok = True
+    except SyntaxError:
+        ok = False
+    check(f"{p.name} compiles", ok)
+
+if fails:
+    print("U4 AUDIT FAIL:", "; ".join(fails))
+    sys.exit(1)
+print("U4 audit: all checks PASS")

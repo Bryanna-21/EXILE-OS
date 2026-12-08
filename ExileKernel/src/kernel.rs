@@ -30,6 +30,10 @@ mod u2;
 #[cfg(euk_u3)]
 #[allow(dead_code)]
 mod u3;
+// U4: high-half trap and fault readiness; opt-in only.
+#[cfg(euk_u4)]
+#[allow(dead_code)]
+mod u4;
 #[allow(dead_code)]
 mod heap;
 #[allow(dead_code)]
@@ -373,6 +377,16 @@ fn trap_dispatch_body(frame: &mut frame::TrapFrame) {
     let report = unsafe { traps::trap_report() };
     let action = traps::handle(frame, cr2, report);
     serial(report.as_str());
+    // U4 adds a diagnosis only after the unchanged C2 fatal report; it never changes the action.
+    #[cfg(euk_u4)]
+    if matches!(action, traps::Action::Fatal) {
+        let cr2_for_u4 = if frame.vector == 8 { unsafe { traps::read_cr2() } } else { cr2 };
+        let diag = unsafe { traps::trap_report() };
+        diag.clear();
+        if u4::runtime::diagnose_into(frame.vector, frame.error_code, cr2_for_u4, frame.rip, frame.rsp, diag) {
+            serial(diag.as_str());
+        }
+    }
 
     match action {
         traps::Action::Resume => traps::leave_trap(),
@@ -571,7 +585,7 @@ fn irq_selftest() {
     serial("EUK: irq selftest ok\n");
 }
 
-#[cfg(euk_traps)]
+#[cfg(all(euk_traps, not(euk_high_half)))]
 fn trap_selftest() {
     if unsafe { traps::init_bsp(MAP_LIMIT as u64) }.is_err() {
         fail("trap setup");
@@ -769,7 +783,7 @@ fn boot_tail(
     #[cfg(euk_vm_selftest)]
     vm_selftest::run(frames, MAP_LIMIT as u64);
 
-    #[cfg(euk_traps)]
+    #[cfg(all(euk_traps, not(euk_high_half)))]
     trap_selftest();
     #[cfg(euk_irq)]
     irq_selftest();
@@ -2059,6 +2073,9 @@ mod hh {
         }
 
         serial("EUK: U2 probes ok (data, stack, direct-map, serial)\n");
+    #[cfg(euk_u4)]
+    super::u4_run(outcome.root);
+
     #[cfg(euk_u3)]
     super::u3_run(&mut adapter, outcome.root);
 
@@ -2245,4 +2262,57 @@ fn u3_run<const N: usize>(
     text("EUK: U3 guards unmapped, stacks released, audits ok tables=");
     hh::dec(vm.table_frames() as u64);
     text("\nEUK: U3 selftest ok\n");
+}
+
+
+// ---- U4: trap and fault readiness (cfg euk_u4 only) ----
+#[cfg(euk_u4)]
+#[inline(never)]
+fn u4_run(root: u64) {
+    let geometry = match u3::Geometry::new(16384, 4) {
+        Ok(g) => g,
+        Err(_) => fail("U4 geometry"),
+    };
+    // SAFETY: called once from hh::activate: ring 0, IF=0, BSP only, `root` is the live U2 root.
+    let summary = match unsafe { u4::runtime::init(root, Some(geometry)) } {
+        Ok(s) => s,
+        Err(e) => {
+            serial("EUK: U4 preflight refused: ");
+            serial(e.as_str());
+            serial("\n");
+            fail("U4 trap bring-up");
+        }
+    };
+    serial("EUK: U4 preflight ok objects=");
+    hh::dec(summary.objects as u64);
+    serial(" pages=");
+    hh::dec(summary.pages);
+    serial(" handler-pages=");
+    hh::dec(summary.handler_pages);
+    serial("\nEUK: U4 IDT/GDT/TSS loaded in the high half\n");
+    // runtime::init has already completed the real #BP round-trip.
+    serial("EUK: U4 breakpoint returned\n");
+    u4_probe();
+    u4::probes::touch();
+    serial("EUK: U4 selftest ok\n");
+}
+
+#[cfg(euk_u4)]
+#[inline(never)]
+fn u4_probe() {
+    #[cfg(euk_u4_probe_text_write)]
+    { serial("EUK: U4 probe text_write\n"); u4::probes::text_write(); }
+    #[cfg(euk_u4_probe_rodata_write)]
+    { serial("EUK: U4 probe rodata_write\n"); u4::probes::rodata_write(); }
+    #[cfg(euk_u4_probe_data_exec)]
+    { serial("EUK: U4 probe data_exec\n"); u4::probes::data_exec(); }
+    #[cfg(euk_u4_probe_null)]
+    { serial("EUK: U4 probe null\n"); u4::probes::null_deref(); }
+    #[cfg(euk_u4_probe_gp)]
+    { serial("EUK: U4 probe gp\n"); u4::probes::general_protection(); }
+    #[cfg(euk_u4_probe_boot_overflow)]
+    { serial("EUK: U4 probe boot_overflow\n"); u4::probes::boot_overflow(); }
+    #[cfg(any(euk_u4_probe_text_write, euk_u4_probe_rodata_write, euk_u4_probe_data_exec,
+        euk_u4_probe_null, euk_u4_probe_gp, euk_u4_probe_boot_overflow))]
+    fail("U4 probe did not fault");
 }

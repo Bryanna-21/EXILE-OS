@@ -401,6 +401,7 @@ c5_modules = {
     "stacks": "src/stacks.rs",
     "page_perms": "src/page_perms.rs",
     "frame_alloc": "src/frame_alloc.rs",
+    "h2": "src/h2/mod.rs",
     "virt_addr": "src/virt_addr.rs",
     "e3": "src/e3/mod.rs",
     "smp": "src/smp/mod.rs",
@@ -547,6 +548,8 @@ subprocess.run([sys.executable, str(root / "scripts" / "test_f3_config.py")], ch
 print("== no_std compile check: Mission F (warnings are errors)", flush=True)
 mission_f_nostd_decls = "".join(
     (
+        "#[allow(dead_code)]\n"
+        if name == "frame_alloc" else
         "#[allow(unused_attributes)]\n"
         if name == "virt_addr" else ""
     )

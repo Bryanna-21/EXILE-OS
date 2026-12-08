@@ -1,6 +1,7 @@
 use crate::{frame_alloc::{FrameAllocator, FrameRange}, h2::{constraints::AllocationConstraints,
     owner::FrameOwner, ownership::H2Memory}};
 use super::*;
+use super::{candidate::Candidate, policy::{ConservativePolicy, ReclaimPolicy}};
 
 fn setup() -> FrameAllocator<8, 8> {
     let mut allocator = FrameAllocator::new();
