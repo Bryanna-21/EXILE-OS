@@ -59,6 +59,8 @@ with tempfile.TemporaryDirectory(prefix="euk-h3-") as td:
     print("== H1/H2/H3 no_std compile check (-D warnings)", flush=True)
     nostd_root = build / "h3_nostd_root.rs"
     nostd_declarations = declarations + (
+        f'#[path = r#"{rust_path(ROOT / "src" / "bootinfo.rs")}"#] pub mod bootinfo;\n'
+        f'#[path = r#"{rust_path(ROOT / "src" / "memory.rs")}"#] pub mod memory;\n'
         f'#[path = r#"{rust_path(ROOT / "src" / "range.rs")}"#] pub mod range;\n'
         f'#[path = r#"{rust_path(ROOT / "src" / "reserve.rs")}"#] pub mod reserve;\n'
         f'#[path = r#"{rust_path(ROOT / "src" / "memmap_norm.rs")}"#] pub mod memmap_norm;\n'
