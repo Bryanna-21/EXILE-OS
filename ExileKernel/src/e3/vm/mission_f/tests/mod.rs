@@ -14,6 +14,7 @@ use crate::page_perms::Perms;
 
 mod boot_selftest;
 mod hardware;
+mod huge_model;
 mod huge_page;
 mod hw_selftest;
 mod inactive_tlb;

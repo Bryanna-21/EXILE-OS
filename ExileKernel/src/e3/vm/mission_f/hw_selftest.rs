@@ -331,6 +331,7 @@ pub fn run<const R: usize, const A: usize, const K: usize, const M: usize>(
     let mut flush_seen = false;
     let split_ran = M >= SPLIT_MIN_MAPPINGS;
 
+    root_policy_lifecycle(&mut ctx)?;
     create_failures::<R, A, K, M>(allocator, window, cfg, baseline, &mut ctx)?;
     stages += 1;
     progress(Stage::CreateFailures);
@@ -380,6 +381,46 @@ pub fn run<const R: usize, const A: usize, const K: usize, const M: usize>(
         sweep_points: sweep.points,
         sweep_runs: sweep.runs,
     })
+}
+
+/// The root every stage below builds is an INACTIVE root. The pure lifecycle policy
+/// must walk constructed -> prepared -> retired, must refuse activation at every
+/// point, and must refuse to resurrect a retired root. No hardware is touched.
+fn root_policy_lifecycle(ctx: &mut Ctx) -> Result<(), Failure> {
+    use super::root_policy::{RootLifecycle, RootPolicy, RootPolicyError};
+    ctx.stage = Stage::Root;
+    let mut policy = RootPolicy::new();
+    ctx.ok(
+        policy.state() == RootLifecycle::ConstructedInactive,
+        "a new root starts constructed-inactive",
+    )?;
+    ctx.ok(
+        policy.request_activation() == Err(RootPolicyError::ActivationForbidden),
+        "activation refused when constructed",
+    )?;
+    ctx.ok(
+        policy.mark_prepared().is_ok(),
+        "root can be marked prepared",
+    )?;
+    ctx.ok(
+        policy.mark_prepared().is_ok() && policy.state() == RootLifecycle::PreparedInactive,
+        "mark_prepared is idempotent",
+    )?;
+    ctx.ok(
+        policy.request_activation() == Err(RootPolicyError::ActivationForbidden),
+        "activation refused when prepared",
+    )?;
+    ctx.ok(policy.retire().is_ok(), "root can be retired")?;
+    ctx.ok(
+        policy.state() == RootLifecycle::RetiredInactive
+            && policy.retire() == Err(RootPolicyError::AlreadyRetired)
+            && policy.mark_prepared() == Err(RootPolicyError::AlreadyRetired),
+        "a retired root cannot be retired again or re-prepared",
+    )?;
+    ctx.ok(
+        policy.request_activation() == Err(RootPolicyError::ActivationForbidden),
+        "activation refused when retired",
+    )
 }
 
 pub(super) fn expect_allocator_baseline<const R: usize, const A: usize>(

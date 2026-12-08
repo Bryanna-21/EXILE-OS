@@ -131,6 +131,8 @@ mod tests {
     fn rejects_bad_windows() {
         let mut w = window(2);
         let p = w.as_mut_ptr().cast::<u8>();
+        // SAFETY: each call is expected to be rejected by validation before any access;
+        // `p` points into `w`, a live, 4096-aligned buffer that outlives the calls.
         unsafe {
             assert_eq!(
                 DirectMapBackend::<2>::new(core::ptr::null_mut(), 0x1000, 1).err(),
@@ -161,6 +163,7 @@ mod tests {
     #[test]
     fn zeroes_validates_and_isolates() {
         let mut w = window(2);
+        // SAFETY: `w` is a live, 4096-aligned, writable 2-page buffer used only through `b`.
         let mut b =
             unsafe { DirectMapBackend::<2>::new(w.as_mut_ptr().cast(), 0x10_0000, 2).unwrap() };
         assert_eq!(b.read_entry(0x10_0000, 0), Err(BackendError::UnknownTable)); // unregistered
@@ -188,6 +191,7 @@ mod tests {
     #[test]
     fn capacity_and_release() {
         let mut w = window(3);
+        // SAFETY: `w` is a live, 4096-aligned, writable 3-page buffer used only through `b`.
         let mut b =
             unsafe { DirectMapBackend::<2>::new(w.as_mut_ptr().cast(), 0x1000, 3).unwrap() };
         b.zero_table(0x1000).unwrap();

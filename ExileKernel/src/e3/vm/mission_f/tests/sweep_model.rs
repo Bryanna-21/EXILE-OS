@@ -19,6 +19,7 @@ extern crate std;
 use std::{boxed::Box, vec::Vec};
 
 #[repr(align(4096))]
+#[allow(dead_code)] // backing storage: only reached through the raw window pointer
 struct Page([u8; 4096]);
 
 const PHYS: u64 = 0x0200_0000;

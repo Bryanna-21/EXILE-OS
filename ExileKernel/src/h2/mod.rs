@@ -27,4 +27,6 @@ pub use error::H2Error;
 pub use handle::H2FrameHandle;
 pub use owner::FrameOwner;
 pub use ownership::H2Memory;
+// Public API re-export; unused while this layer is inert in the boot path.
+#[allow(unused_imports)]
 pub use pin::PinGuard;

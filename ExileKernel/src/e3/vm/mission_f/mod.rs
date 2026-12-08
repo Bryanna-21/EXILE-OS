@@ -16,7 +16,11 @@ pub mod inactive_tlb;
 pub mod mapped_window;
 pub mod root_policy;
 
+// Public API re-export; unused while this layer is inert in the boot path.
+#[allow(unused_imports)]
 pub use inactive_tlb::{DeferredTlb, DeferredTlbSnapshot, InactiveRootTlb};
+// Public API re-export; unused while this layer is inert in the boot path.
+#[allow(unused_imports)]
 pub use root_policy::{RootLifecycle, RootPolicyError};
 
 #[cfg(test)]

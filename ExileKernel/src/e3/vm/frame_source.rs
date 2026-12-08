@@ -9,11 +9,23 @@ pub struct FrameLease {
     phys: u64,
 }
 impl FrameLease {
+    /// Only frame sources inside `e3::vm` may mint leases; callers cannot forge one
+    /// from an address.
+    pub(super) const fn new(slot: u16, generation: u32, phys: u64) -> Self {
+        Self {
+            slot,
+            generation,
+            phys,
+        }
+    }
     pub const fn physical(self) -> u64 {
         self.phys
     }
     pub const fn generation(self) -> u32 {
         self.generation
+    }
+    pub(super) const fn slot_index(self) -> usize {
+        self.slot as usize
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,6 +37,9 @@ pub enum FrameSourceError {
     Allocator(ExistingError),
     GenerationExhausted,
     InjectedFailure,
+    /// The owning layer (H2) refused the operation: wrong owner, closed manager,
+    /// busy or invariant failure. The frame's ownership state is unchanged.
+    Ownership,
 }
 /// Supplies one owned physical frame per lease. A lease is returned exactly once;
 /// implementations must reject stale or duplicate releases.

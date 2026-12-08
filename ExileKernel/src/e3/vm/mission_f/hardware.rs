@@ -28,7 +28,11 @@ pub struct MappedWindowBackend<const N: usize> {
 }
 
 impl<const N: usize> MappedWindowBackend<N> {
-    /// The supplied window must satisfy `MappedPhysicalWindow::new`'s safety contract.
+    /// # Safety
+    /// `window` must satisfy `MappedPhysicalWindow::new`'s contract (valid, writable,
+    /// permanently mapped, matching its physical range), and nothing else may access
+    /// the registered table frames except through this backend while they are
+    /// registered: the backend performs volatile reads and writes on them.
     pub unsafe fn new(window: MappedPhysicalWindow) -> Self {
         Self {
             window,
