@@ -31,7 +31,7 @@ def main() -> None:
 
     source = {p.name: p.read_text(encoding="utf-8") for p in H4.glob("*.rs")}
     production = "\n".join(value for name, value in source.items() if name != "tests.rs")
-    require("Reclaimer::new" in source["e3_adapter.rs"]
+    require(("Reclaimer::try_new" in source["e3_adapter.rs"] or "Reclaimer::new" in source["e3_adapter.rs"])
             and ".register(" in source["teardown.rs"]
             and ".reclaim(" in source["teardown.rs"]
             and ".recover(" in source["recovery.rs"],
