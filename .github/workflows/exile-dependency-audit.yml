@@ -3,7 +3,7 @@ name: Exile Dependency and Source Audit
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, "ci/**"]
     paths:
       - "ExileKernel/**"
       - "Meta/Exile/platform/**"
