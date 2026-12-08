@@ -548,6 +548,8 @@ subprocess.run([sys.executable, str(root / "scripts" / "test_f3_config.py")], ch
 print("== no_std compile check: Mission F (warnings are errors)", flush=True)
 mission_f_nostd_decls = "".join(
     (
+        "#[allow(dead_code)]\n"
+        if name == "frame_alloc" else
         "#[allow(unused_attributes)]\n"
         if name == "virt_addr" else ""
     )
