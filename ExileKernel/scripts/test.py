@@ -503,6 +503,10 @@ for label, prefix in (
     ("hardware_backend", "e3::vm::mission_f::tests::hardware::"),
     ("protect", "e3::vm::mission_f::tests::protect::"),
     ("fault_sweep_model", "e3::vm::mission_f::tests::sweep_model::"),
+    ("huge_model", "e3::vm::mission_f::tests::huge_model::"),
+    ("root_policy", "e3::vm::mission_f::tests::root_policy::"),
+    ("h2_frame_source", "e3::vm::h2_frame_source::tests::"),
+    ("h2_provider", "e3::vm::h2_provider::tests::"),
 ):
     f3_counts[label] = sum(1 for line in listed if line.startswith(prefix))
     if f3_counts[label] == 0:

@@ -1,0 +1,47 @@
+name: EUK Mission F5 Validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "repair/euk-u3-h3-integration-2026-12-07"
+    paths:
+      - "ExileKernel/src/e3/**"
+      - "ExileKernel/src/e4/**"
+      - "ExileKernel/src/h2/**"
+      - "ExileKernel/scripts/mission_f_*.py"
+      - "ExileKernel/scripts/test.py"
+      - "ExileKernel/scripts/test_f*.py"
+      - ".github/workflows/euk-f5.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.91.1
+
+      - name: Mission F5 host tests and no_std validation
+        run: python3 ExileKernel/scripts/test_f5.py
+
+      - name: H2 regression audit and tests
+        run: |
+          python3 ExileKernel/scripts/audit_h2.py
+          python3 ExileKernel/scripts/test_h2.py
+
+      - name: Verify patch whitespace
+        run: git diff --check HEAD^ HEAD

@@ -38,13 +38,29 @@ pub mod tlb;
 pub mod tlb_generation;
 pub mod unmapping;
 
+// Public API re-export; unused while this layer is inert in the boot path.
+#[allow(unused_imports)]
 pub use canonical::{AddrError, Half, VaRange};
+// Public API re-export; unused while this layer is inert in the boot path.
+#[allow(unused_imports)]
 pub use generation::{Epoch, Generation, GenerationError};
+// Public API re-export; unused while this layer is inert in the boot path.
+#[allow(unused_imports)]
 pub use identity::{HandleError, SpaceHandle, SpaceTable};
+// Public API re-export; unused while this layer is inert in the boot path.
+#[allow(unused_imports)]
 pub use lifecycle::{Lifecycle, LifecycleError, LifecycleState};
+// Public API re-export; unused while this layer is inert in the boot path.
+#[allow(unused_imports)]
 pub use permissions::{Access, Protection, ProtectionError};
+// Public API re-export; unused while this layer is inert in the boot path.
+#[allow(unused_imports)]
 pub use region::{Backing, Region, RegionError, RegionId, RegionKind};
+// Public API re-export; unused while this layer is inert in the boot path.
+#[allow(unused_imports)]
 pub use region_policy::{PolicyError, RegionPolicy};
+// Public API re-export; unused while this layer is inert in the boot path.
+#[allow(unused_imports)]
 pub use region_tree::RegionMap;
 
 /// Maximum CPUs tracked for per-CPU TLB state. Matches the size of the activation
@@ -107,8 +123,14 @@ from_error! {
     fault_context::FaultContextError => Fault,
 }
 
+// Public API re-export; unused while this layer is inert in the boot path.
+#[allow(unused_imports)]
 pub use address_space::{AddressSpace, CreateFailure, DestroyReport, Leftovers};
+// Public API re-export; unused while this layer is inert in the boot path.
+#[allow(unused_imports)]
 pub use mapping::NewRegion;
+// Public API re-export; unused while this layer is inert in the boot path.
+#[allow(unused_imports)]
 pub use scrub::{FrameScrubber, ScrubError, WindowScrubber};
 
 #[cfg(test)]

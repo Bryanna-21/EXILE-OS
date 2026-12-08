@@ -29,7 +29,10 @@ impl LocalTlb {
 }
 #[cfg(all(target_arch = "x86_64", target_os = "none"))]
 impl LocalTlb {
-    /// Reads CR3. Caller must execute at CPL0 with paging enabled.
+    /// Reads CR3.
+    ///
+    /// # Safety
+    /// The caller must execute at CPL0 with paging enabled.
     pub unsafe fn read_cr3() -> Cr3 {
         let value: u64; // SAFETY: privileged operation; caller guarantees CPL0.
         unsafe {
@@ -37,7 +40,11 @@ impl LocalTlb {
         }
         Cr3(value & !0xfff)
     }
-    /// Loads CR3, switching the active root. Caller must ensure the root is valid and mapped.
+    /// Loads CR3, switching the active root.
+    ///
+    /// # Safety
+    /// The caller must execute at CPL0 and `value` must be a valid, fully constructed
+    /// page-table root that maps the currently executing code, stack and data.
     pub unsafe fn write_cr3(value: Cr3) {
         // SAFETY: privileged operation; caller guarantees CPL0 and a valid page-table root.
         unsafe {
@@ -45,6 +52,9 @@ impl LocalTlb {
         }
     }
     /// Invalidates one local translation. This is not an SMP shootdown.
+    ///
+    /// # Safety
+    /// The caller must execute at CPL0 and `address` must be canonical.
     pub unsafe fn invlpg(address: u64) {
         // SAFETY: privileged instruction; caller guarantees CPL0 and canonical address.
         unsafe {

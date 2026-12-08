@@ -1373,3 +1373,111 @@ mod hardware_model {
         });
     }
 }
+
+// ----------------------------------------------- E3/E4 over H2-owned frames
+mod h2_owned {
+    use super::*;
+    use crate::e3::vm::h2_frame_source::H2FrameSource;
+    use crate::frame_alloc::{FrameAllocator, FrameRange};
+    use crate::h2::{FrameOwner, H2Memory};
+
+    type Sp<'m, 'a> = AddressSpace<
+        H2FrameSource<'m, 'a, 8, 32, 64, 48>,
+        MockBackend<48>,
+        RecordingTlb,
+        RecScrub,
+        48,
+        128,
+        32,
+    >;
+
+    fn allocator(pages: u64) -> FrameAllocator<8, 32> {
+        let mut a = FrameAllocator::new();
+        a.add_range(FrameRange::new(0x40_0000, pages).unwrap())
+            .unwrap();
+        a
+    }
+
+    fn create<'m, 'a>(
+        m: &'m mut H2Memory<'a, 8, 32, 64>,
+    ) -> (Box<SpaceTable<Sp<'m, 'a>, 2>>, SpaceHandle) {
+        let mut t: Box<SpaceTable<Sp<'m, 'a>, 2>> = Box::new(SpaceTable::new());
+        let h = t
+            .insert_with(|h| {
+                Sp::create(
+                    h,
+                    H2FrameSource::new(m, FrameOwner::Process(1)),
+                    MockBackend::new(),
+                    RecordingTlb::default(),
+                    RecScrub::default(),
+                    CFG,
+                    policy(),
+                    TableQuota::new(40),
+                    0,
+                )
+                .map_err(|f| f.error)
+            })
+            .unwrap();
+        (t, h)
+    }
+
+    #[test]
+    fn an_address_space_runs_on_h2_frames_and_returns_every_frame() {
+        big(|| {
+            let mut a = allocator(32);
+            let baseline = a.free_pages();
+            {
+                let mut m = H2Memory::<8, 32, 64>::new(&mut a);
+                {
+                    let (mut t, h) = create(&mut m);
+                    let s = t.get_mut(h).unwrap();
+                    s.map_region(data(0x20_0000, 3, Protection::RW)).unwrap();
+                    assert_eq!(s.scrubber().cleared.len(), 3, "every data frame scrubbed");
+                    for va in [0x20_0000u64, 0x20_1000, 0x20_2000] {
+                        let phys = s.vm().translate(va).unwrap().physical;
+                        assert!(s.scrubber().cleared.contains(&phys));
+                    }
+                    s.reclaim().unwrap();
+                    let r = s.unmap_region(0x20_0000).unwrap();
+                    assert_eq!((r.pages, r.frames_released), (3, 3));
+                    s.map_region(data(0x40_0000, 2, Protection::RW)).unwrap();
+                    let d = s.destroy().unwrap();
+                    assert_eq!(d.frames_released, 2);
+                }
+                assert_eq!(m.stats().ownership.live_allocations, 0);
+                m.audit().unwrap();
+                m.shutdown().unwrap();
+            }
+            assert_eq!(a.free_pages(), baseline, "H1 allocator fully restored");
+        });
+    }
+
+    #[test]
+    fn h2_exhaustion_mid_population_rolls_back_and_leaks_nothing() {
+        big(|| {
+            // root + PDPT + PD + PT = 4 table frames, leaving 2 for data.
+            let mut a = allocator(6);
+            let baseline = a.free_pages();
+            {
+                let mut m = H2Memory::<8, 32, 64>::new(&mut a);
+                {
+                    let (mut t, h) = create(&mut m);
+                    let s = t.get_mut(h).unwrap();
+                    let err = s.map_region(data(0x20_0000, 4, Protection::RW));
+                    assert!(err.is_err(), "4 data pages cannot fit in 2 frames");
+                    assert_eq!(s.vm().mapping_count(), 0, "no partial population");
+                    assert_eq!(s.vm().health(), VmHealth::Healthy);
+                    s.reclaim().unwrap();
+                    assert!(
+                        s.map_region(data(0x20_0000, 2, Protection::RW)).is_ok(),
+                        "the space is still usable after the rollback"
+                    );
+                    s.destroy().unwrap();
+                }
+                assert_eq!(m.stats().ownership.live_allocations, 0);
+                m.shutdown().unwrap();
+            }
+            assert_eq!(a.free_pages(), baseline);
+        });
+    }
+}
