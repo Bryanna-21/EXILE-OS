@@ -1,0 +1,70 @@
+name: Exile Bare-Metal Kernel Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "ci/**"]
+    paths:
+      - "Meta/Exile/build/**"
+      - "Meta/Experiments/OMNI-Kernel-Batch-7/**"
+      - "Meta/Experiments/OMNI-Kernel-Batch-8/**"
+      - "Meta/Experiments/OMNI-Kernel-Batch-10/**"
+      - ".github/workflows/exile-build.yml"
+  pull_request:
+    paths:
+      - "Meta/Exile/build/**"
+      - "Meta/Experiments/OMNI-Kernel-Batch-7/**"
+      - "Meta/Experiments/OMNI-Kernel-Batch-8/**"
+      - "Meta/Experiments/OMNI-Kernel-Batch-10/**"
+      - ".github/workflows/exile-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned build toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc binutils
+
+      - uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          targets: x86_64-unknown-none
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.2
+
+      - name: Build all seven bare-metal variants
+        run: |
+          python3 Meta/Exile/build/exile_build.py build \
+            --out "$RUNNER_TEMP/exile-build" --repro
+
+      - name: Re-verify build provenance and checksums
+        run: |
+          python3 Meta/Exile/build/exile_build.py verify-manifest \
+            "$RUNNER_TEMP/exile-build/build-manifest.json"
+
+      - name: Upload build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exile-bare-metal-build-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/exile-build/build-manifest.json
+            ${{ runner.temp }}/exile-build/SHA256SUMS
+            ${{ runner.temp }}/exile-build/variants/
+          if-no-files-found: warn
+          retention-days: 14
