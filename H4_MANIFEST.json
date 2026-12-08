@@ -46,7 +46,8 @@
     "ExileKernel/docs/H4_OWNERSHIP_HANDOFF.md",
     "ExileKernel/docs/H4_FAILURE_RECOVERY.md",
     "ExileKernel/docs/H4_POWERSHELL_APPLY.md",
-    ".github/workflows/euk-h4.yml"
+    ".github/workflows/euk-h4.yml",
+    "H4_MANIFEST.json"
   ],
   "modified_files": [
     "ExileKernel/src/h2/handle.rs",
