@@ -216,6 +216,43 @@ unsafe fn load_gdt_and_tss(gdtr: &Gdtr) {
     }
 }
 
+/// Where the BSP's GDT, TSS and IST stacks live, as `(base, byte length)` pairs. Read-only: it
+/// lets layers above (U4) validate those objects against the live page tables by virtual
+/// address, which `map_limit` (an identity-map bound) cannot express for a high-half image.
+pub struct BspLayout {
+    pub gdt: (u64, u64),
+    pub tss: (u64, u64),
+    pub stacks: [(StackId, u64, u64); 4],
+}
+
+pub fn bsp_layout() -> BspLayout {
+    let stack = |id: StackId| {
+        // Taking a raw address of a `static mut` needs no unsafe; nothing is read or referenced.
+        let base = (&raw const BSP_STACKS) as u64 + stack_offset(id);
+        (id, base, STACK_SIZE as u64)
+    };
+    BspLayout {
+        gdt: ((&raw const BSP_GDT) as u64, core::mem::size_of::<Gdt>() as u64),
+        tss: ((&raw const BSP_TSS) as u64, core::mem::size_of::<AlignedTss>() as u64),
+        stacks: [
+            stack(StackId::Kernel),
+            stack(StackId::DoubleFault),
+            stack(StackId::Nmi),
+            stack(StackId::MachineCheck),
+        ],
+    }
+}
+
+/// Offset of each stack inside `StackSet` (`repr(C)`, four equally sized members in order).
+const fn stack_offset(id: StackId) -> u64 {
+    (match id {
+        StackId::Kernel => 0,
+        StackId::DoubleFault => 1,
+        StackId::Nmi => 2,
+        StackId::MachineCheck => 3,
+    }) * STACK_SIZE as u64
+}
+
 /// Configures stacks, builds and loads the GDT and TSS for the bootstrap CPU. Call once.
 ///
 /// `map_limit` is the end of the identity-mapped region (the bootstrap maps the first GiB).

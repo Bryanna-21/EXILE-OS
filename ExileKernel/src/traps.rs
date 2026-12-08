@@ -109,6 +109,19 @@ static IDT_LOADED: AtomicBool = AtomicBool::new(false);
 /// Everything fallible and pure is checked *before* any CPU state changes. Interrupts are not
 /// enabled; they must stay off until IRQ routing exists.
 ///
+/// `(base, length)` of the BSP IDT and the 256 handler addresses it will reference. Read-only;
+/// used by U4 to validate them against the live page tables by virtual address.
+pub fn idt_layout() -> ((u64, u64), &'static [u64; VECTORS]) {
+    // SAFETY: only the address of BSP_IDT is taken; `euk_isr_table` is an immutable
+    // 256-entry table emitted by exceptions.S.
+    unsafe {
+        (
+            ((&raw const BSP_IDT) as u64, core::mem::size_of::<Idt>() as u64),
+            &euk_isr_table,
+        )
+    }
+}
+
 /// # Safety
 /// Ring 0, interrupts disabled, bootstrap page tables active and identity-mapping
 /// `0..map_limit`. Call once.
