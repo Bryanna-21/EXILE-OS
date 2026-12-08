@@ -37,6 +37,41 @@ impl<'a, 'h, const R: usize, const A: usize, const N: usize>
         self.chunks.iter().flatten().count()
     }
 
+    /// Allocates an H2-owned lease without exposing the underlying H2Memory.
+    pub fn allocate_owned(
+        &mut self,
+        owner: FrameOwner,
+        constraints: AllocationConstraints,
+    ) -> Result<H2FrameHandle, crate::h2::H2Error> {
+        self.memory.allocate(owner, constraints)
+    }
+
+    /// Releases an H2-owned lease.
+    pub fn release_owned(
+        &mut self,
+        handle: &mut H2FrameHandle,
+    ) -> Result<(), crate::h2::H2Error> {
+        self.memory.release(handle)
+    }
+
+    /// Returns the owner recorded by H2 for this lease.
+    pub fn owner_of(
+        &self,
+        handle: &H2FrameHandle,
+    ) -> Result<FrameOwner, crate::h2::H2Error> {
+        self.memory.owner(handle)
+    }
+
+    /// Audits H2 ownership invariants.
+    pub fn audit_ownership(&self) -> Result<(), crate::h2::H2Error> {
+        self.memory.audit()
+    }
+
+    /// Returns the H2 ownership and H1 frame accounting snapshot.
+    pub fn ownership_stats(&self) -> crate::h2::stats::H2Stats {
+        self.memory.stats()
+    }
+
     fn in_chunk(&self, pa: u64) -> bool {
         self.chunks.iter().flatten().any(|h| {
             let start = h.physical();

@@ -57,13 +57,48 @@ protected = (
     "ExileKernel/src/h2",
     "ExileKernel/src/e3",
     "ExileKernel/src/e4",
-    "ExileKernel/src/u2",
     "Kernel",
     "ExileKernel/src/arch/x86_64",
     "ExileKernel/src/uefi_boot.rs",
 )
-check("H1/H2/E3/E4/U2 and protected boot sources unchanged since U3 baseline",
+check("H1/H2/E3/E4 and protected boot sources unchanged since U3 baseline",
       unchanged(BASE, *protected))
+
+adapter_path = "ExileKernel/src/u2/boot_adapter.rs"
+stack_path = "ExileKernel/src/u3/stack_vm.rs"
+u2_changed = set(git("diff", "--name-only", BASE, "--",
+                     "ExileKernel/src/u2").stdout.splitlines())
+u3_changed = set(git("diff", "--name-only", BASE, "--",
+                     "ExileKernel/src/u3").stdout.splitlines())
+
+check("U2 changes are limited to boot_adapter.rs",
+      u2_changed == {adapter_path}, str(u2_changed))
+check("U3 changes are limited to stack_vm.rs",
+      u3_changed == {stack_path}, str(u3_changed))
+
+adapter_source = (REPO / adapter_path).read_text(encoding="utf-8")
+stack_source = (REPO / stack_path).read_text(encoding="utf-8")
+
+for signature in (
+    "pub fn allocate_owned(",
+    "pub fn release_owned(",
+    "pub fn owner_of(",
+    "pub fn audit_ownership(",
+    "pub fn ownership_stats(",
+):
+    check("KernelFrames exposes " + signature,
+          signature in adapter_source)
+
+check("KernelFrames does not expose raw memory_mut",
+      "pub fn memory_mut" not in adapter_source)
+
+check("U3 uses only the narrow KernelFrames ownership API",
+      "memory_mut()" not in stack_source
+      and "allocate_owned(" in stack_source
+      and stack_source.count("release_owned(") == 2
+      and "owner_of(" in stack_source
+      and "audit_ownership()" in stack_source
+      and "ownership_stats()" in stack_source)
 
 check("no Cargo.toml in ExileKernel",
       not any(ROOT.rglob("Cargo.toml")))
