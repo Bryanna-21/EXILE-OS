@@ -37,7 +37,7 @@ jobs:
       - name: Install Clang analysis and build prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang clang-tidy cppcheck cmake ninja-build
+          sudo apt-get install -y --no-install-recommends clang cmake ninja-build
 
       - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@1.91.1
