@@ -62,6 +62,7 @@
     "ExileKernel/src/e3/vm/backend.rs",
     "ExileKernel/src/e3/vm/tlb.rs",
     "ExileKernel/src/e3/vm/frame_source.rs",
-    "ExileKernel/scripts/test_h3.py"
+    "ExileKernel/scripts/test_h3.py",
+    "ExileKernel/scripts/test_u2.py"
   ]
 }
