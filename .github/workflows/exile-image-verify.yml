@@ -37,7 +37,7 @@ jobs:
       - name: Install image construction and inspection tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc binutils objcopy grub-pc-bin grub-common xorriso mtools
+          sudo apt-get install -y --no-install-recommends gcc binutils grub-pc-bin grub-common xorriso mtools
 
       - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@1.91.1
