@@ -404,6 +404,7 @@ impl<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, 
                         }
                     }
                 }
+                Slot::Quarantined { .. } => return Err(Error::Verify),
             }
         }
         if live != self.pool.in_use() {
