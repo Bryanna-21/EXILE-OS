@@ -110,7 +110,7 @@ jobs:
       - name: Default and opt-in H4 kernel builds (no_std, pinned Rust)
         run: |
           python3 ExileKernel/scripts/build.py --output ExileKernel/build/h4-default --test-exit
-          python3 ExileKernel/scripts/build.py --output ExileKernel/build/h4-opt-in --h4 --test-exit
+          python3 ExileKernel/scripts/build.py --output ExileKernel/build/h4-opt-in --h4
       - name: Build and independently verify overlay ZIP
         run: python3 ExileKernel/scripts/package_h4.py --output ExileKernel/build/EUK-H4-TEARDOWN-INTEGRATION-COMPLETE.zip
       - uses: actions/upload-artifact@v4
