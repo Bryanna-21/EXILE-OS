@@ -9,9 +9,9 @@ pub fn begin<'m, 'a, const R: usize, const A: usize, const N: usize, const S: us
         return Err(H4BuildFailure { error: H4Error::HandoffValidation,
             handoff: H2FrameHandoff::from_parts(memory, owner, handles, len) });
     }
-    let reclaimer = match Reclaimer::new(&mut *memory, config) {
+    let reclaimer = match Reclaimer::try_new(&mut *memory, config) {
         Ok(value) => value,
-        Err(error) => return Err(H4BuildFailure { error: H4Error::H3(error),
+        Err((error, memory)) => return Err(H4BuildFailure { error: H4Error::H3(error),
             handoff: H2FrameHandoff::from_parts(memory, owner, handles, len) }),
     };
     Ok(H4Session::from_parts(reclaimer, owner, handles, len))

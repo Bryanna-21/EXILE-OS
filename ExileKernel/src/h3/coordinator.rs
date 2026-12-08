@@ -42,11 +42,24 @@ pub struct Reclaimer<'m, 'a, const R: usize, const A: usize, const N: usize> {
 }
 impl<'m, 'a, const R: usize, const A: usize, const N: usize> Reclaimer<'m, 'a, R, A, N> {
     pub fn new(memory: &'m mut H2Memory<'a, R, A, N>, config: H3Config) -> Result<Self, H3Error> {
-        if !config.validate() { return Err(H3Error::InvalidTransition); }
+        Self::try_new(memory, config).map_err(|(error, _memory)| error)
+    }
+
+    /// Constructor variant for ownership-sensitive callers. On failure it returns the
+    /// original exclusive H2Memory borrow, allowing the caller to reconstruct its handoff.
+    pub fn try_new(
+        memory: &'m mut H2Memory<'a, R, A, N>,
+        config: H3Config,
+    ) -> Result<Self, (H3Error, &'m mut H2Memory<'a, R, A, N>)> {
+        if !config.validate() { return Err((H3Error::InvalidTransition, memory)); }
         let queue_capacity = config.queue_capacity.min(N);
+        let queue = match ReclaimQueue::with_limit(queue_capacity) {
+            Ok(queue) => queue,
+            Err(error) => return Err((error, memory)),
+        };
         Ok(Self { memory, registry: Registry::new(),
             pins: core::array::from_fn(|_| None), pin_generations: [1; N], pin_retired: [false; N],
-            reservations: ReservationBook::new(), queue: ReclaimQueue::with_limit(queue_capacity)?,
+            reservations: ReservationBook::new(), queue,
             config, next_transaction: 1, accounting: Accounting::default() })
     }
     pub fn register(&mut self, handle: H2FrameHandle, owner: FrameOwner,

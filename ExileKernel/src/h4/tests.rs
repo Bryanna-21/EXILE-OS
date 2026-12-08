@@ -1,4 +1,5 @@
 use super::*;
+use super::{lifecycle::Lifecycle, registry::Registry, types::{ResourceIdentity, ResourceKind}};
 use crate::{
     e3::vm::{backend::MockBackend, h2_frame_source::{H2FrameHandoff, H2FrameSource}, space::{PageTableVm, VmConfig}, tlb::MockTlb},
     frame_alloc::{FrameAllocator, FrameRange},
@@ -93,7 +94,7 @@ fn partial_backend_detachment_is_recoverable_without_losing_handles() {
         Err(failure) => failure,
     };
     let mut vm = failure.vm;
-    assert!(vm.store.live() > 0);
+    assert!(vm.audit().unwrap().tables > 0);
     vm.backend_mut().clear_failures();
     let handoff = match vm.into_h2_handoff() {
         Ok(value) => value,
