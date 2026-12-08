@@ -22,3 +22,14 @@ pub fn begin<'m, 'a, const R: usize, const A: usize, const N: usize, const S: us
 pub fn genuine_handle_count<const S: usize>(handles: &[Option<H2FrameHandle>; S]) -> usize {
     handles.iter().filter(|h| h.is_some()).count()
 }
+
+impl<'m, 'a, const R: usize, const A: usize, const N: usize, const S: usize>
+    H4Session<'m, 'a, R, A, N, S>
+{
+    pub fn from_handoff(
+        handoff: H2FrameHandoff<'m, 'a, R, A, N, S>,
+        config: H3Config,
+    ) -> Result<Self, H4BuildFailure<H2FrameHandoff<'m, 'a, R, A, N, S>>> {
+        begin(handoff, config)
+    }
+}
