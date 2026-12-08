@@ -3,7 +3,7 @@ name: Exile Kernel Image Verification
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, "ci/**"]
     paths:
       - "Meta/Exile/build/**"
       - "Meta/Experiments/OMNI-Kernel-Batch-7/**"
