@@ -496,7 +496,7 @@ def make_iso(repo, variant_dir, iso_path, tools):
 def inspect_iso(iso_path, expect_elf_sha, tools, workdir):
     """Reads the ISO back with xorriso and checks content + boot catalog. Returns (ok, checks)."""
     checks = []
-    rc, out = run([tools["xorriso"], "-indev", iso_path, "-find"], timeout=120)
+    rc, out = run([tools["xorriso"], "-indev", iso_path, "-find", "/"], timeout=120)
     paths = parse_xorriso_find(out) if rc == 0 else []
     for need in ("/boot/omni8.elf", "/boot/grub/grub.cfg"):
         checks.append({"name": f"ISO contains {need}", "ok": need in paths, "detail": f"{len(paths)} paths listed (rc={rc})"})
