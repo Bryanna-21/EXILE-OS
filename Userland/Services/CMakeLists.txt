@@ -1,3 +1,4 @@
+# Register every service: libraries and components generate IPC endpoints from these directories.
 add_subdirectory(AudioServer)
 add_subdirectory(Clipboard)
 add_subdirectory(ConfigServer)
