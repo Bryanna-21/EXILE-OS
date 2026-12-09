@@ -109,11 +109,7 @@ fn full_frames(start: u64, end: u64, ceiling: u64) -> Result<u64, HandoffError> 
 /// Derives whole-frame accounting from the already normalized, disjoint map.
 /// Adjacent usable intervals are unioned before rounding, matching EarlyAllocator's
 /// union semantics. Partial frames at category boundaries are not double-counted.
-fn covered_by_usable_map(
-    intervals: &[crate::memmap_norm::Interval],
-    start: u64,
-    end: u64,
-) -> bool {
+fn covered_by_usable_map(intervals: &[crate::memmap_norm::Interval], start: u64, end: u64) -> bool {
     if start >= end {
         return false;
     }
@@ -131,6 +127,19 @@ fn covered_by_usable_map(
         }
     }
     false
+}
+
+fn add_run_pages(
+    total: &mut u64,
+    run: Option<(u64, u64)>,
+    ceiling: u64,
+) -> Result<(), HandoffError> {
+    if let Some((start, end)) = run {
+        *total = total
+            .checked_add(full_frames(start, end, ceiling)?)
+            .ok_or(HandoffError::InventoryOverflow)?;
+    }
+    Ok(())
 }
 
 fn inventory_from_map<const F: usize, const R: usize, const A: usize>(
@@ -158,22 +167,17 @@ fn inventory_from_map<const F: usize, const R: usize, const A: usize>(
         || alloc.allocated_bytes() % PAGE_SIZE != 0
         || alloc.withdrawn_bytes() % PAGE_SIZE != 0
     {
-        return Err(HandoffError::InvalidMap("early allocator byte accounting is not page aligned"));
+        return Err(HandoffError::InvalidMap(
+            "early allocator byte accounting is not page aligned",
+        ));
     }
 
     let mut usable_pages = 0u64;
     let mut reserved_map_pages = 0u64;
     let mut unusable_pages = 0u64;
     let mut usable_run: Option<(u64, u64)> = None;
-
-    let mut flush_usable = |run: Option<(u64, u64)>| -> Result<(), HandoffError> {
-        if let Some((start, end)) = run {
-            usable_pages = usable_pages
-                .checked_add(full_frames(start, end, ceiling)?)
-                .ok_or(HandoffError::InventoryOverflow)?;
-        }
-        Ok(())
-    };
+    let mut reserved_run: Option<(u64, u64)> = None;
+    let mut unusable_run: Option<(u64, u64)> = None;
 
     for interval in intervals {
         if interval.start >= interval.end {
@@ -181,34 +185,54 @@ fn inventory_from_map<const F: usize, const R: usize, const A: usize>(
         }
         match interval.kind {
             crate::memmap_norm::Kind::Usable => {
+                add_run_pages(&mut reserved_map_pages, reserved_run.take(), ceiling)?;
+                add_run_pages(&mut unusable_pages, unusable_run.take(), ceiling)?;
                 match usable_run {
                     Some((start, end)) if end == interval.start => {
                         usable_run = Some((start, interval.end));
                     }
                     Some(previous) => {
-                        flush_usable(Some(previous))?;
+                        add_run_pages(&mut usable_pages, Some(previous), ceiling)?;
                         usable_run = Some((interval.start, interval.end));
                     }
                     None => usable_run = Some((interval.start, interval.end)),
                 }
             }
             crate::memmap_norm::Kind::Reserved => {
-                flush_usable(usable_run.take())?;
-                reserved_map_pages = reserved_map_pages
-                    .checked_add(full_frames(interval.start, interval.end, ceiling)?)
-                    .ok_or(HandoffError::InventoryOverflow)?;
+                add_run_pages(&mut usable_pages, usable_run.take(), ceiling)?;
+                add_run_pages(&mut unusable_pages, unusable_run.take(), ceiling)?;
+                match reserved_run {
+                    Some((start, end)) if end == interval.start => {
+                        reserved_run = Some((start, interval.end));
+                    }
+                    Some(previous) => {
+                        add_run_pages(&mut reserved_map_pages, Some(previous), ceiling)?;
+                        reserved_run = Some((interval.start, interval.end));
+                    }
+                    None => reserved_run = Some((interval.start, interval.end)),
+                }
             }
             crate::memmap_norm::Kind::Unusable
             | crate::memmap_norm::Kind::AcpiReclaim
             | crate::memmap_norm::Kind::Bad => {
-                flush_usable(usable_run.take())?;
-                unusable_pages = unusable_pages
-                    .checked_add(full_frames(interval.start, interval.end, ceiling)?)
-                    .ok_or(HandoffError::InventoryOverflow)?;
+                add_run_pages(&mut usable_pages, usable_run.take(), ceiling)?;
+                add_run_pages(&mut reserved_map_pages, reserved_run.take(), ceiling)?;
+                match unusable_run {
+                    Some((start, end)) if end == interval.start => {
+                        unusable_run = Some((start, interval.end));
+                    }
+                    Some(previous) => {
+                        add_run_pages(&mut unusable_pages, Some(previous), ceiling)?;
+                        unusable_run = Some((interval.start, interval.end));
+                    }
+                    None => unusable_run = Some((interval.start, interval.end)),
+                }
             }
         }
     }
-    flush_usable(usable_run)?;
+    add_run_pages(&mut usable_pages, usable_run, ceiling)?;
+    add_run_pages(&mut reserved_map_pages, reserved_run, ceiling)?;
+    add_run_pages(&mut unusable_pages, unusable_run, ceiling)?;
 
     let initially_managed = alloc.managed_bytes() / PAGE_SIZE;
     if usable_pages < initially_managed {
@@ -423,17 +447,25 @@ mod tests {
     use std::vec::Vec;
 
     type Al = EarlyAllocator<8, 8, 16>;
-    fn r(s: u64, e: u64) -> PhysRange { PhysRange::new(s, e).unwrap() }
+    fn r(s: u64, e: u64) -> PhysRange {
+        PhysRange::new(s, e).unwrap()
+    }
     fn active() -> Al {
         let mut reservations = ReservationSet::<8>::new();
-        reservations.add(r(0x8000, 0x9000), ReserveKind::KernelImage).unwrap();
+        reservations
+            .add(r(0x8000, 0x9000), ReserveKind::KernelImage)
+            .unwrap();
         let mut allocator = Al::new();
-        allocator.init([r(0, 0x20_000)], reservations, u64::MAX).unwrap();
+        allocator
+            .init([r(0, 0x20_000)], reservations, u64::MAX)
+            .unwrap();
         allocator
     }
     struct Refuse;
     impl FrameSink for Refuse {
-        fn accept_all(&mut self, _: &[PhysRange]) -> Result<(), SinkError> { Err(SinkError(7)) }
+        fn accept_all(&mut self, _: &[PhysRange]) -> Result<(), SinkError> {
+            Err(SinkError(7))
+        }
     }
 
     #[test]
@@ -443,10 +475,15 @@ mod tests {
         let mut sink = RecordingSink::<8>::new();
         let report = handoff(&mut a, &mut sink).unwrap();
         assert_eq!(report.allocated_bytes, 0x2000);
-        assert!(sink.ranges().iter().all(|g| {
-            !g.overlaps(&allocated) && !g.overlaps(&r(0x8000, 0x9000))
-        }));
-        assert_eq!(sink.ranges().iter().map(|g| g.len()).sum::<u64>(), report.bytes);
+        assert!(
+            sink.ranges()
+                .iter()
+                .all(|g| { !g.overlaps(&allocated) && !g.overlaps(&r(0x8000, 0x9000)) })
+        );
+        assert_eq!(
+            sink.ranges().iter().map(|g| g.len()).sum::<u64>(),
+            report.bytes
+        );
         assert_eq!(a.state(), State::Sealed);
         a.check_invariants().unwrap();
     }
@@ -455,18 +492,27 @@ mod tests {
     fn refusing_receiver_and_capacity_failure_are_atomic() {
         let mut a = active();
         let before = (a.free_ranges().to_vec(), a.allocated_bytes(), a.state());
-        assert_eq!(handoff(&mut a, &mut Refuse), Err(HandoffError::Sink(SinkError(7))));
-        assert_eq!((a.free_ranges().to_vec(), a.allocated_bytes(), a.state()), before);
+        assert_eq!(
+            handoff(&mut a, &mut Refuse),
+            Err(HandoffError::Sink(SinkError(7)))
+        );
+        assert_eq!(
+            (a.free_ranges().to_vec(), a.allocated_bytes(), a.state()),
+            before
+        );
         let mut small = FrameAllocator::<1, 8>::new();
-        let offered_frames = a.free_ranges().iter().map(|range| range.len()).sum::<u64>()
-            / PAGE_SIZE;
+        let offered_frames =
+            a.free_ranges().iter().map(|range| range.len()).sum::<u64>() / PAGE_SIZE;
         assert_eq!(
             handoff(&mut a, &mut small),
             Err(HandoffError::MetadataCapacity {
                 rejected_frames: offered_frames,
             })
         );
-        assert_eq!((a.free_ranges().to_vec(), a.allocated_bytes(), a.state()), before);
+        assert_eq!(
+            (a.free_ranges().to_vec(), a.allocated_bytes(), a.state()),
+            before
+        );
         a.check_invariants().unwrap();
     }
 
@@ -491,12 +537,31 @@ mod tests {
     fn normalized_map_inventory_separates_usable_reserved_and_unusable() {
         let mut early = Al::new();
         let mut reservations = ReservationSet::<8>::new();
-        reservations.add(r(0x3000, 0x4000), ReserveKind::KernelImage).unwrap();
-        early.init([r(0x1000, 0x9000)], reservations, 0x11000).unwrap();
+        reservations
+            .add(r(0x3000, 0x4000), ReserveKind::KernelImage)
+            .unwrap();
+        early
+            .init([r(0x1000, 0x9000)], reservations, 0x11000)
+            .unwrap();
         let map = [
-            Interval { start: 0x1000, end: 0x9000, kind: Kind::Usable, source: 0 },
-            Interval { start: 0x9000, end: 0xD000, kind: Kind::Reserved, source: 1 },
-            Interval { start: 0xD000, end: 0x11000, kind: Kind::Bad, source: 2 },
+            Interval {
+                start: 0x1000,
+                end: 0x9000,
+                kind: Kind::Usable,
+                source: 0,
+            },
+            Interval {
+                start: 0x9000,
+                end: 0xD000,
+                kind: Kind::Reserved,
+                source: 1,
+            },
+            Interval {
+                start: 0xD000,
+                end: 0x11000,
+                kind: Kind::Bad,
+                source: 2,
+            },
         ];
         let inventory = inventory_from_map(&early, &map, 0x11000).unwrap();
         assert_eq!(inventory.reserved_frames, 5); // 1 in usable + 4 firmware-reserved
@@ -507,12 +572,31 @@ mod tests {
     fn production_map_handoff_never_offers_reserved_or_unusable_frames() {
         let mut early = Al::new();
         let mut reservations = ReservationSet::<8>::new();
-        reservations.add(r(0x3000, 0x4000), ReserveKind::KernelImage).unwrap();
-        early.init([r(0x1000, 0x9000)], reservations, 0x11000).unwrap();
+        reservations
+            .add(r(0x3000, 0x4000), ReserveKind::KernelImage)
+            .unwrap();
+        early
+            .init([r(0x1000, 0x9000)], reservations, 0x11000)
+            .unwrap();
         let map = [
-            Interval { start: 0x1000, end: 0x9000, kind: Kind::Usable, source: 0 },
-            Interval { start: 0x9000, end: 0xD000, kind: Kind::Reserved, source: 1 },
-            Interval { start: 0xD000, end: 0x11000, kind: Kind::Bad, source: 2 },
+            Interval {
+                start: 0x1000,
+                end: 0x9000,
+                kind: Kind::Usable,
+                source: 0,
+            },
+            Interval {
+                start: 0x9000,
+                end: 0xD000,
+                kind: Kind::Reserved,
+                source: 1,
+            },
+            Interval {
+                start: 0xD000,
+                end: 0x11000,
+                kind: Kind::Bad,
+                source: 2,
+            },
         ];
         let mut frames = FrameAllocator::<8, 8>::new();
         let report = handoff_with_map(&mut early, &mut frames, &map, 0x11000).unwrap();
@@ -558,12 +642,67 @@ mod tests {
     }
 
     #[test]
+    fn adjacent_reserved_and_unusable_entries_are_unioned_before_page_rounding() {
+        let mut early = Al::new();
+        early
+            .init([r(0x1000, 0x2000)], ReservationSet::new(), 0x7000)
+            .unwrap();
+        let map = [
+            Interval {
+                start: 0x1000,
+                end: 0x3000,
+                kind: Kind::Usable,
+                source: 0,
+            },
+            Interval {
+                start: 0x3000,
+                end: 0x3800,
+                kind: Kind::Reserved,
+                source: 1,
+            },
+            Interval {
+                start: 0x3800,
+                end: 0x5000,
+                kind: Kind::Reserved,
+                source: 2,
+            },
+            Interval {
+                start: 0x5000,
+                end: 0x5800,
+                kind: Kind::Bad,
+                source: 3,
+            },
+            Interval {
+                start: 0x5800,
+                end: 0x7000,
+                kind: Kind::AcpiReclaim,
+                source: 4,
+            },
+        ];
+        let inventory = inventory_from_map(&early, &map, 0x7000).unwrap();
+        assert_eq!(inventory.reserved_frames, 3); // 1 initially reserved usable frame + 2 firmware-reserved
+        assert_eq!(inventory.unusable_frames, 2);
+    }
+
+    #[test]
     fn adjacent_usable_map_entries_are_unioned_before_page_rounding() {
         let mut early = Al::new();
-        early.init([r(0x1000, 0x3000)], ReservationSet::new(), 0x3000).unwrap();
+        early
+            .init([r(0x1000, 0x3000)], ReservationSet::new(), 0x3000)
+            .unwrap();
         let map = [
-            Interval { start: 0x1000, end: 0x1800, kind: Kind::Usable, source: 0 },
-            Interval { start: 0x1800, end: 0x3000, kind: Kind::Usable, source: 1 },
+            Interval {
+                start: 0x1000,
+                end: 0x1800,
+                kind: Kind::Usable,
+                source: 0,
+            },
+            Interval {
+                start: 0x1800,
+                end: 0x3000,
+                kind: Kind::Usable,
+                source: 1,
+            },
         ];
         let inventory = inventory_from_map(&early, &map, 0x3000).unwrap();
         assert_eq!(inventory.reserved_frames, 0);
@@ -605,7 +744,10 @@ mod tests {
         let mut sink = RecordingSink::<8>::new();
         handoff(&mut early, &mut sink).unwrap();
         let mut second = RecordingSink::<8>::new();
-        assert_eq!(handoff(&mut early, &mut second), Err(HandoffError::NotActive(State::Sealed)));
+        assert_eq!(
+            handoff(&mut early, &mut second),
+            Err(HandoffError::NotActive(State::Sealed))
+        );
         assert!(second.ranges().is_empty());
     }
 }
