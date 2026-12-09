@@ -213,7 +213,11 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::identify_and_init_namespaces()
                 return EFAULT;
             }
             auto [block_counts, lba_size] = get_ns_features(id_ns);
-            auto block_size = 1 << lba_size;
+            if (block_counts == 0 || lba_size < 9 || lba_size > PAGE_SHIFT) {
+                dmesgln_pci(*this, "Unsupported NVMe namespace geometry: {} blocks, LBA exponent {}", block_counts, lba_size);
+                return ENOTSUP;
+            }
+            auto block_size = static_cast<size_t>(1u << lba_size);
 
             dbgln_if(NVME_DEBUG, "NVMe: Block count is {} and Block size is {}", block_counts, block_size);
 
