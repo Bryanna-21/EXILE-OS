@@ -70,7 +70,8 @@ static constexpr u16 UHCI_NUMBER_OF_FRAMES = 1024;
 
 ErrorOr<NonnullLockRefPtr<UHCIController>> UHCIController::try_to_initialize(PCI::DeviceIdentifier const& pci_device_identifier)
 {
-    // NOTE: This assumes that address is pointing to a valid UHCI controller.
+    // UHCI exposes its register bank through an I/O BAR.
+    PCI::enable_io_space(pci_device_identifier);
     auto registers_io_window = TRY(IOWindow::create_for_pci_device_bar(pci_device_identifier, PCI::HeaderType0BaseRegister::BAR4));
     auto controller = TRY(adopt_nonnull_lock_ref_or_enomem(new (nothrow) UHCIController(pci_device_identifier, move(registers_io_window))));
     TRY(controller->initialize());
@@ -261,10 +262,14 @@ ErrorOr<void> UHCIController::stop()
 {
     write_usbcmd(read_usbcmd() & ~UHCI_USBCMD_RUN);
     for (size_t attempt = 0; attempt < 1000; ++attempt) {
-        if (read_usbsts() & UHCI_USBSTS_HOST_CONTROLLER_HALTED)
+        if (read_usbsts() & UHCI_USBSTS_HOST_CONTROLLER_HALTED) {
+            PCI::disable_bus_mastering(device_identifier());
             return {};
+        }
         microseconds_delay(1000);
     }
+    // If the controller is wedged, block further bus-master transactions before returning.
+    PCI::disable_bus_mastering(device_identifier());
     dmesgln("UHCI: Controller did not halt");
     return ETIMEDOUT;
 }
@@ -273,6 +278,7 @@ ErrorOr<void> UHCIController::start()
 {
     // The controller must see the complete schedule before it is allowed to fetch descriptors.
     store_memory_fence();
+    PCI::enable_bus_mastering(device_identifier());
     write_usbcmd(read_usbcmd() | UHCI_USBCMD_RUN);
     bool controller_started = false;
     for (size_t attempt = 0; attempt < 1000; ++attempt) {
@@ -284,6 +290,7 @@ ErrorOr<void> UHCIController::start()
     }
     if (!controller_started) {
         dmesgln("UHCI: Controller failed to start");
+        PCI::disable_bus_mastering(device_identifier());
         return ETIMEDOUT;
     }
     dbgln("UHCI: Started");
