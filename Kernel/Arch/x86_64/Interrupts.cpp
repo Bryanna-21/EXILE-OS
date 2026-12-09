@@ -358,42 +358,39 @@ static bool is_unused_handler(GenericInterruptHandler* handler_slot)
 // a contiguous range.
 ErrorOr<InterruptNumber> reserve_interrupt_handlers(size_t number_of_irqs)
 {
-    bool found_range = false;
-    InterruptNumber first_irq = 0;
+    constexpr size_t handler_count = GENERIC_INTERRUPT_HANDLERS_COUNT;
+    if (number_of_irqs == 0 || number_of_irqs > handler_count)
+        return Error::from_errno(EINVAL);
+
     SpinlockLocker locker(s_interrupt_handler_lock);
-    for (int start_irq = 0; start_irq < GENERIC_INTERRUPT_HANDLERS_COUNT; start_irq++) {
-        auto*& handler_slot = s_interrupt_handler[start_irq];
-        VERIFY(handler_slot != nullptr);
-
-        if (!is_unused_handler(handler_slot))
-            continue;
-
-        found_range = true;
-        for (size_t off = 1; off < number_of_irqs; off++) {
-            auto*& handler = s_interrupt_handler[start_irq + off];
-            VERIFY(handler_slot != nullptr);
-
+    Optional<size_t> first_index;
+    for (size_t start_irq = 0; start_irq <= handler_count - number_of_irqs; ++start_irq) {
+        bool found_range = true;
+        for (size_t offset = 0; offset < number_of_irqs; ++offset) {
+            auto* handler = s_interrupt_handler[start_irq + offset];
+            VERIFY(handler != nullptr);
             if (!is_unused_handler(handler)) {
                 found_range = false;
                 break;
             }
         }
 
-        if (found_range == true) {
-            first_irq = start_irq;
+        if (found_range) {
+            first_index = start_irq;
             break;
         }
     }
 
-    if (!found_range)
+    if (!first_index.has_value())
         return Error::from_errno(EAGAIN);
 
-    for (auto irq = first_irq; irq < number_of_irqs; irq++) {
-        auto*& handler_slot = s_interrupt_handler[irq.value()];
-        handler_slot->set_reserved();
+    for (size_t offset = 0; offset < number_of_irqs; ++offset) {
+        auto* handler = s_interrupt_handler[first_index.value() + offset];
+        VERIFY(handler != nullptr);
+        handler->set_reserved();
     }
 
-    return first_irq;
+    return InterruptNumber { first_index.value() };
 }
 
 void register_disabled_interrupt_handler(InterruptNumber number, GenericInterruptHandler& handler)
