@@ -24,13 +24,40 @@ enum DeliveryMode {
     External = 7
 };
 
-UNMAP_AFTER_INIT IOAPIC::IOAPIC(PhysicalAddress address, u32 gsi_base)
+UNMAP_AFTER_INIT ErrorOr<NonnullLockRefPtr<IOAPIC>> IOAPIC::create(PhysicalAddress address, u32 gsi_base)
+{
+    if (address.is_null() || address.offset_in_page() != 0)
+        return EINVAL;
+
+    auto regs_or_error = Memory::map_typed_writable<ioapic_mmio_regs>(address);
+    if (regs_or_error.is_error())
+        return regs_or_error.release_error();
+    auto regs = regs_or_error.release_value();
+
+    // The IOAPIC version register has an 8-bit version and an 8-bit maximum
+    // redirection-entry index. Reject reserved bits and absent/unresponsive
+    // MMIO instead of trusting them as an arbitrarily large register count.
+    regs->select = 0x1;
+    auto version_register = regs->window;
+    auto version = static_cast<u8>(version_register & 0xff);
+    auto maximum_redirection_entry = static_cast<u8>((version_register >> 16) & 0xff);
+    if (version == 0 || version == 0xff || (version_register & 0xff00ff00u) != 0)
+        return EINVAL;
+
+    auto redirection_entries_count = static_cast<size_t>(maximum_redirection_entry) + 1;
+    if (gsi_base > (~0u - static_cast<u32>(redirection_entries_count - 1)))
+        return EINVAL;
+
+    return adopt_nonnull_lock_ref_or_enomem(new (nothrow) IOAPIC(address, gsi_base, move(regs), version, redirection_entries_count));
+}
+
+UNMAP_AFTER_INIT IOAPIC::IOAPIC(PhysicalAddress address, u32 gsi_base, Memory::TypedMapping<ioapic_mmio_regs>&& regs, u8 version, size_t redirection_entries_count)
     : m_address(address)
-    , m_regs(Memory::map_typed_writable<ioapic_mmio_regs>(m_address).release_value_but_fixme_should_propagate_errors())
+    , m_regs(move(regs))
     , m_gsi_base(gsi_base)
     , m_id((read_register(0x0) >> 24) & 0xFF)
-    , m_version(read_register(0x1) & 0xFF)
-    , m_redirection_entries_count((read_register(0x1) >> 16) + 1)
+    , m_version(version)
+    , m_redirection_entries_count(redirection_entries_count)
 {
     InterruptDisabler disabler;
     dmesgln("IOAPIC ID: {:#x}", m_id);
