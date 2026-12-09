@@ -29,10 +29,11 @@ public:
     void start_request(AsyncBlockDeviceRequest& request) override;
 
 private:
-    NVMeNameSpace(LUNAddress, u32 hardware_relative_controller_id, Vector<NonnullLockRefPtr<NVMeQueue>> queues, size_t storage_size, size_t lba_size, u16 nsid);
+    NVMeNameSpace(LUNAddress, u32 hardware_relative_controller_id, Vector<NonnullLockRefPtr<NVMeQueue>> queues, Vector<NonnullOwnPtr<Memory::Region>> dma_regions, size_t storage_size, size_t lba_size, u16 nsid);
 
     u16 m_nsid;
     Vector<NonnullLockRefPtr<NVMeQueue>> m_queues;
+    Vector<NonnullOwnPtr<Memory::Region>> m_rw_dma_regions;
 };
 
 }
