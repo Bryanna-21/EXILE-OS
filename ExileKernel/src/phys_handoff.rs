@@ -572,12 +572,31 @@ mod tests {
     fn production_map_handoff_never_offers_reserved_or_unusable_frames() {
         let mut early = Al::new();
         let mut reservations = ReservationSet::<8>::new();
-        reservations.add(r(0x3000, 0x4000), ReserveKind::KernelImage).unwrap();
-        early.init([r(0x1000, 0x9000)], reservations, 0x11000).unwrap();
+        reservations
+            .add(r(0x3000, 0x4000), ReserveKind::KernelImage)
+            .unwrap();
+        early
+            .init([r(0x1000, 0x9000)], reservations, 0x11000)
+            .unwrap();
         let map = [
-            Interval { start: 0x1000, end: 0x9000, kind: Kind::Usable, source: 0 },
-            Interval { start: 0x9000, end: 0xD000, kind: Kind::Reserved, source: 1 },
-            Interval { start: 0xD000, end: 0x11000, kind: Kind::Bad, source: 2 },
+            Interval {
+                start: 0x1000,
+                end: 0x9000,
+                kind: Kind::Usable,
+                source: 0,
+            },
+            Interval {
+                start: 0x9000,
+                end: 0xD000,
+                kind: Kind::Reserved,
+                source: 1,
+            },
+            Interval {
+                start: 0xD000,
+                end: 0x11000,
+                kind: Kind::Bad,
+                source: 2,
+            },
         ];
         let mut frames = FrameAllocator::<8, 8>::new();
         let report = handoff_with_map(&mut early, &mut frames, &map, 0x11000).unwrap();
