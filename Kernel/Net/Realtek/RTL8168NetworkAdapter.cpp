@@ -1266,6 +1266,8 @@ UNMAP_AFTER_INIT void RTL8168NetworkAdapter::initialize_rx_descriptors()
         descriptor.buffer_address_high = (u64)physical_address >> 32; // cast to prevent shift count >= with of type warnings in 32 bit systems
     }
     m_rx_descriptors[number_of_rx_descriptors - 1].flags = m_rx_descriptors[number_of_rx_descriptors - 1].flags | RXDescriptor::EndOfRing;
+    // Publish receive descriptors and backing buffers before the NIC is allowed to consume them.
+    store_memory_fence();
 }
 
 UNMAP_AFTER_INIT void RTL8168NetworkAdapter::initialize_tx_descriptors()
@@ -1282,6 +1284,8 @@ UNMAP_AFTER_INIT void RTL8168NetworkAdapter::initialize_tx_descriptors()
         descriptor.buffer_address_high = (u64)physical_address >> 32;
     }
     m_tx_descriptors[number_of_tx_descriptors - 1].flags = m_tx_descriptors[number_of_tx_descriptors - 1].flags | TXDescriptor::EndOfRing;
+    // Publish transmit descriptors and backing buffers before the NIC is allowed to consume them.
+    store_memory_fence();
 }
 
 UNMAP_AFTER_INIT RTL8168NetworkAdapter::~RTL8168NetworkAdapter() = default;
@@ -1382,6 +1386,8 @@ void RTL8168NetworkAdapter::send_raw(ReadonlyBytes payload)
 
     free_descriptor.frame_length = payload.size() & 0x3FFF;
     free_descriptor.flags = free_descriptor.flags | TXDescriptor::Ownership;
+    // Publish packet bytes and descriptor ownership before kicking the transmit engine.
+    store_memory_fence();
 
     out8(REG_TXSTART, TXSTART_START); // FIXME: this shouldn't be done so often, we should look into doing this using the watchdog timer
 }
@@ -1397,6 +1403,8 @@ void RTL8168NetworkAdapter::receive()
             break;
         }
 
+        // NIC cleared Ownership after writing the descriptor and receive buffer.
+        load_memory_fence();
         u16 flags = descriptor.flags;
         u16 length = descriptor.buffer_size & 0x3FFF;
 
@@ -1418,6 +1426,8 @@ void RTL8168NetworkAdapter::receive()
             flags |= RXDescriptor::EndOfRing;
         descriptor.flags = flags; // let the NIC know it can use this descriptor again
     }
+    // Publish returned descriptor ownership before the NIC revisits the ring.
+    store_memory_fence();
 }
 
 void RTL8168NetworkAdapter::out8(u16 address, u8 data)
