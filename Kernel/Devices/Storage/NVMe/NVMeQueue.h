@@ -41,6 +41,11 @@ enum class QueueType {
 
 class AsyncBlockDeviceRequest;
 
+struct NVMeCompletionInfo {
+    u16 cmdid;
+    u16 status;
+};
+
 struct NVMeIO {
     void clear()
     {
@@ -65,7 +70,8 @@ public:
     virtual ~NVMeQueue();
 
 protected:
-    u32 process_cq();
+    Optional<NVMeCompletionInfo> process_one_cq();
+    bool request_is_pending(u16 cmdid);
 
     // Updates the shadow buffer and returns if mmio is needed
     bool update_shadow_buf(u16 new_value, u32* dbbuf, u32* ei)
@@ -117,6 +123,7 @@ private:
     u32 m_qdepth {};
     u32 m_tag { 0 }; // accessed under m_requests lock; reserves unique command IDs
     Spinlock<LockRank::Interrupts> m_sq_lock {};
+    Spinlock<LockRank::Interrupts> m_cq_lock {};
     OwnPtr<Memory::Region> m_cq_dma_region;
     Span<NVMeSubmission> m_sqe_array;
     OwnPtr<Memory::Region> m_sq_dma_region;
