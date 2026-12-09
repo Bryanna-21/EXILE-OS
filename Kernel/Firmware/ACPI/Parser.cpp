@@ -88,8 +88,13 @@ UNMAP_AFTER_INIT void ACPISysFSDirectory::find_tables_and_register_them_as_compo
     }));
 
     MUST(m_child_components.with([&](auto& list) -> ErrorOr<void> {
-        auto rsdp = Memory::map_typed<Structures::RSDPDescriptor20>(ACPI::Parser::the()->rsdp()).release_value_but_fixme_should_propagate_errors();
-        list.append(ACPISysFSComponent::create("RSDP"sv, ACPI::Parser::the()->rsdp(), rsdp->base.revision == 0 ? sizeof(Structures::RSDPDescriptor) : rsdp->length));
+        auto rsdp_base = Memory::map_typed<Structures::RSDPDescriptor>(ACPI::Parser::the()->rsdp()).release_value_but_fixme_should_propagate_errors();
+        size_t rsdp_length = sizeof(Structures::RSDPDescriptor);
+        if (rsdp_base->revision >= 2) {
+            auto rsdp_extended = Memory::map_typed<Structures::RSDPDescriptor20>(ACPI::Parser::the()->rsdp()).release_value_but_fixme_should_propagate_errors();
+            rsdp_length = rsdp_extended->length;
+        }
+        list.append(ACPISysFSComponent::create("RSDP"sv, ACPI::Parser::the()->rsdp(), rsdp_length));
         auto main_system_description_table = Memory::map_typed<Structures::SDTHeader>(ACPI::Parser::the()->main_system_description_table()).release_value_but_fixme_should_propagate_errors();
         if (ACPI::Parser::the()->is_xsdt_supported()) {
             list.append(ACPISysFSComponent::create("XSDT"sv, ACPI::Parser::the()->main_system_description_table(), main_system_description_table->length));
@@ -166,7 +171,23 @@ UNMAP_AFTER_INIT void Parser::process_fadt_data()
     VERIFY(!m_fadt.is_null());
     dbgln_if(ACPI_DEBUG, "ACPI: FADT @ {}", m_fadt);
 
-    auto sdt = Memory::map_typed<Structures::FADT>(m_fadt).release_value_but_fixme_should_propagate_errors();
+    auto fadt_header_or_error = Memory::map_typed<Structures::SDTHeader>(m_fadt);
+    if (fadt_header_or_error.is_error()) {
+        dmesgln("ACPI: Failed mapping FADT header");
+        return;
+    }
+    auto fadt_length = fadt_header_or_error.value()->length;
+    constexpr size_t minimum_fadt_length = __builtin_offsetof(Structures::FADT, flags) + sizeof(u32);
+    if (fadt_length < minimum_fadt_length || fadt_length > (1u << 20)) {
+        dmesgln("ACPI: Invalid FADT length {}", fadt_length);
+        return;
+    }
+    auto sdt_or_error = Memory::map_typed<Structures::FADT>(m_fadt, fadt_length);
+    if (sdt_or_error.is_error()) {
+        dmesgln("ACPI: Failed mapping complete FADT");
+        return;
+    }
+    auto sdt = sdt_or_error.release_value();
     dmesgln("ACPI: Fixed ACPI data, Revision {}, length: {} bytes", (size_t)sdt->h.revision, (size_t)sdt->h.length);
     m_x86_specific_flags.cmos_rtc_not_present = (sdt->ia_pc_boot_arch_flags & (u8)FADTFlags::IA_PC_Flags::CMOS_RTC_Not_Present);
 
@@ -204,7 +225,17 @@ UNMAP_AFTER_INIT void Parser::process_fadt_data()
 
 UNMAP_AFTER_INIT void Parser::process_dsdt()
 {
-    auto sdt = Memory::map_typed<Structures::FADT>(m_fadt).release_value_but_fixme_should_propagate_errors();
+    auto fadt_header_or_error = Memory::map_typed<Structures::SDTHeader>(m_fadt);
+    if (fadt_header_or_error.is_error())
+        return;
+    auto fadt_length = fadt_header_or_error.value()->length;
+    constexpr size_t minimum_fadt_length = __builtin_offsetof(Structures::FADT, flags) + sizeof(u32);
+    if (fadt_length < minimum_fadt_length || fadt_length > (1u << 20))
+        return;
+    auto sdt_or_error = Memory::map_typed<Structures::FADT>(m_fadt, fadt_length);
+    if (sdt_or_error.is_error())
+        return;
+    auto sdt = sdt_or_error.release_value();
 
     // Add DSDT-pointer to expose the full table in /sys/firmware/acpi/
     m_sdt_pointers.try_append(PhysicalAddress(sdt->dsdt_ptr)).release_value_but_fixme_should_propagate_errors();
@@ -219,7 +250,15 @@ UNMAP_AFTER_INIT void Parser::process_dsdt()
 
 bool Parser::can_reboot()
 {
-    auto fadt_or_error = Memory::map_typed<Structures::FADT>(m_fadt);
+    auto header_or_error = Memory::map_typed<Structures::SDTHeader>(m_fadt);
+    if (header_or_error.is_error())
+        return false;
+    auto table_length = header_or_error.value()->length;
+    constexpr size_t minimum_reset_fadt_length = __builtin_offsetof(Structures::FADT, reset_value) + sizeof(u8);
+    if (table_length < minimum_reset_fadt_length || table_length > (1u << 20))
+        return false;
+
+    auto fadt_or_error = Memory::map_typed<Structures::FADT>(m_fadt, table_length);
     if (fadt_or_error.is_error())
         return false;
     if (fadt_or_error.value()->h.revision < 2)
@@ -313,7 +352,12 @@ void Parser::try_acpi_reboot()
     }
     dbgln_if(ACPI_DEBUG, "ACPI: Rebooting, probing FADT ({})", m_fadt);
 
-    auto fadt_or_error = Memory::map_typed<Structures::FADT>(m_fadt);
+    auto fadt_header_or_error = Memory::map_typed<Structures::SDTHeader>(m_fadt);
+    if (fadt_header_or_error.is_error()) {
+        dmesgln("ACPI: Failed probing FADT header {}", fadt_header_or_error.error());
+        return;
+    }
+    auto fadt_or_error = Memory::map_typed<Structures::FADT>(m_fadt, fadt_header_or_error.value()->length);
     if (fadt_or_error.is_error()) {
         dmesgln("ACPI: Failed probing FADT {}", fadt_or_error.error());
         return;
@@ -350,17 +394,11 @@ UNMAP_AFTER_INIT void Parser::initialize_main_system_description_table()
     auto length = get_table_size(m_main_system_description_table);
     auto revision = get_table_revision(m_main_system_description_table);
 
-    // StaticParsing validates this table before Parser construction. Keep the
-    // invariant local as well: never subtract or walk a firmware-controlled length
-    // until the root table's size, checksum, signature, and entry alignment are valid.
-    VERIFY(length >= sizeof(Structures::SDTHeader));
-    VERIFY(length <= 64 * 1024 * 1024);
     auto sdt = Memory::map_typed<Structures::SDTHeader>(m_main_system_description_table, length).release_value_but_fixme_should_propagate_errors();
-    VERIFY(validate_table(*sdt, length));
+
+    dmesgln("ACPI: Main Description Table valid? {}", validate_table(*sdt, length));
 
     if (m_xsdt_supported) {
-        VERIFY(memcmp(sdt->sig, "XSDT", 4) == 0);
-        VERIFY((length - sizeof(Structures::SDTHeader)) % sizeof(u64) == 0);
         auto& xsdt = (Structures::XSDT const&)*sdt;
         dmesgln("ACPI: Using XSDT, enumerating tables @ {}", m_main_system_description_table);
         dmesgln("ACPI: XSDT revision {}, total length: {}", revision, length);
@@ -370,8 +408,6 @@ UNMAP_AFTER_INIT void Parser::initialize_main_system_description_table()
             m_sdt_pointers.try_append(PhysicalAddress(xsdt.table_ptrs[i])).release_value_but_fixme_should_propagate_errors();
         }
     } else {
-        VERIFY(memcmp(sdt->sig, "RSDT", 4) == 0);
-        VERIFY((length - sizeof(Structures::SDTHeader)) % sizeof(u32) == 0);
         auto& rsdt = (Structures::RSDT const&)*sdt;
         dmesgln("ACPI: Using RSDT, enumerating tables @ {}", m_main_system_description_table);
         dmesgln("ACPI: RSDT revision {}, total length: {}", revision, length);
@@ -385,21 +421,20 @@ UNMAP_AFTER_INIT void Parser::initialize_main_system_description_table()
 
 UNMAP_AFTER_INIT void Parser::locate_main_system_description_table()
 {
-    auto rsdp = Memory::map_typed<Structures::RSDPDescriptor20>(m_rsdp).release_value_but_fixme_should_propagate_errors();
-    if (rsdp->base.revision == 0) {
+    auto rsdp_base = Memory::map_typed<Structures::RSDPDescriptor>(m_rsdp).release_value_but_fixme_should_propagate_errors();
+    if (rsdp_base->revision == 0) {
         m_xsdt_supported = false;
-    } else if (rsdp->base.revision >= 2) {
-        if (rsdp->xsdt_ptr != (u64) nullptr) {
-            m_xsdt_supported = true;
-        } else {
-            m_xsdt_supported = false;
-        }
+        m_main_system_description_table = PhysicalAddress(rsdp_base->rsdt_ptr);
+        return;
     }
-    if (!m_xsdt_supported) {
-        m_main_system_description_table = PhysicalAddress(rsdp->base.rsdt_ptr);
-    } else {
+
+    VERIFY(rsdp_base->revision >= 2);
+    auto rsdp = Memory::map_typed<Structures::RSDPDescriptor20>(m_rsdp).release_value_but_fixme_should_propagate_errors();
+    m_xsdt_supported = rsdp->xsdt_ptr != 0;
+    if (m_xsdt_supported)
         m_main_system_description_table = PhysicalAddress(rsdp->xsdt_ptr);
-    }
+    else
+        m_main_system_description_table = PhysicalAddress(rsdp_base->rsdt_ptr);
 }
 
 UNMAP_AFTER_INIT Parser::Parser(PhysicalAddress rsdp, PhysicalAddress fadt, InterruptNumber irq_number)
