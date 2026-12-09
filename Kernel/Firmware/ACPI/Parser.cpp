@@ -343,8 +343,13 @@ bool Parser::validate_reset_register(Memory::TypedMapping<Structures::FADT> cons
     auto const& reset_register = fadt->reset_reg;
     if (reset_register.address == 0 || reset_register.bit_width != 8 || reset_register.bit_offset != 0)
         return false;
-    if (reset_register.address_space == (u8)GenericAddressStructure::AddressSpace::SystemIO)
-        return reset_register.address <= 0xffff && ARCH(X86_64);
+    if (reset_register.address_space == (u8)GenericAddressStructure::AddressSpace::SystemIO) {
+#if ARCH(X86_64)
+        return reset_register.address <= 0xffff;
+#else
+        return false;
+#endif
+    }
     if (reset_register.address_space == (u8)GenericAddressStructure::AddressSpace::SystemMemory)
         return true;
     // PCI Configuration Space reset GAS is permitted by ACPI but not yet
