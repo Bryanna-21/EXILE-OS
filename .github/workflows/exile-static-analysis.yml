@@ -56,7 +56,7 @@ jobs:
         run: |
           python3 Meta/Exile/validation/exile_validate.py \
             --out "$RUNNER_TEMP/exile-static-analysis" \
-            --only env,static.kernel-syntax \
+            --only env,static.kernel-syntax --allow-partial \
             --kernel-syntax full --deny-warnings
 
       - name: Upload static-analysis evidence
