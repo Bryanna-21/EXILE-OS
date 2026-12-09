@@ -100,6 +100,7 @@ void AHCIPort::handle_interrupt()
             if (work_item_creation_result.is_error()) {
                 auto current_request = m_current_request;
                 m_current_request.clear();
+                m_current_scatter_list = nullptr;
                 current_request->complete(AsyncDeviceRequest::OutOfMemory);
             }
         } else {
