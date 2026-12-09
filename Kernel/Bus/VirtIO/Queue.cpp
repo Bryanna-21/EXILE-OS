@@ -19,7 +19,10 @@ ErrorOr<NonnullOwnPtr<Queue>> Queue::try_create(u16 queue_size, u16 notify_offse
     size_t size_of_descriptors = sizeof(QueueDescriptor) * queue_size;
     size_t size_of_driver = sizeof(QueueDriver) + queue_size * sizeof(u16);
     size_t size_of_device = sizeof(QueueDevice) + queue_size * sizeof(QueueDeviceItem);
-    auto queue_region_size = TRY(Memory::page_round_up(size_of_descriptors + size_of_driver + size_of_device));
+    // The device area requires 4-byte alignment even when the driver ring has
+    // an odd number of 16-bit entries.
+    auto device_offset = (size_of_descriptors + size_of_driver + 3) & ~static_cast<size_t>(3);
+    auto queue_region_size = TRY(Memory::page_round_up(device_offset + size_of_device));
     auto queue_region = TRY(MM.allocate_dma_buffer_pages(queue_region_size, "VirtIO Queue"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
     return adopt_nonnull_own_or_enomem(new (nothrow) Queue(move(queue_region), queue_size, notify_offset));
 }
@@ -32,12 +35,12 @@ Queue::Queue(NonnullOwnPtr<Memory::Region> queue_region, u16 queue_size, u16 not
 {
     size_t size_of_descriptors = sizeof(QueueDescriptor) * queue_size;
     size_t size_of_driver = sizeof(QueueDriver) + queue_size * sizeof(u16);
-    // TODO: ensure alignment!!!
+    auto device_offset = (size_of_descriptors + size_of_driver + 3) & ~static_cast<size_t>(3);
     u8* ptr = m_queue_region->vaddr().as_ptr();
     memset(ptr, 0, m_queue_region->size());
     m_descriptors = reinterpret_cast<QueueDescriptor*>(ptr);
     m_driver = reinterpret_cast<QueueDriver*>(ptr + size_of_descriptors);
-    m_device = reinterpret_cast<QueueDevice*>(ptr + size_of_descriptors + size_of_driver);
+    m_device = reinterpret_cast<QueueDevice*>(ptr + device_offset);
 
     for (auto i = 0; i + 1 < queue_size; i++)
         m_descriptors[i].next = i + 1; // link all the descriptors in a line
