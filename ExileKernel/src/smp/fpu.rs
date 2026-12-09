@@ -18,7 +18,7 @@ use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 pub const FXSAVE_BYTES: usize = 512;
 pub const XSAVE_HEADER_BYTES: usize = 64;
-pub const XSAVE_SSE_BYTES: usize = 576;
+pub const XSAVE_SSE_BYTES: usize = FXSAVE_BYTES + XSAVE_HEADER_BYTES;
 pub const FPU_AREA_BYTES: usize = 1024;
 
 pub const XCR0_X87: u64 = 1 << 0;
