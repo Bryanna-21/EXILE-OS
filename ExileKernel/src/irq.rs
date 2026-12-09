@@ -81,7 +81,9 @@ pub const UNHANDLED_MASK_THRESHOLD: u64 = 16;
 pub const DEREGISTER_SPIN_LIMIT: u32 = 50_000_000;
 /// High bit closes dispatch admission while a vector is unregistered or being removed.
 const ACTIVE_CLOSED: u32 = 1 << 31;
-const ACTIVE_COUNT_MASK: u32 = !ACTIVE_CLOSED;
+/// Serializes the final owner/cookie release when multiple callers deregister the same vector.
+const ACTIVE_FINALIZING: u32 = 1 << 30;
+const ACTIVE_COUNT_MASK: u32 = !(ACTIVE_CLOSED | ACTIVE_FINALIZING);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VectorClass {
@@ -309,10 +311,23 @@ impl IrqTable {
         self.active[v].fetch_or(ACTIVE_CLOSED, Ordering::SeqCst);
         for _ in 0..spin_limit {
             if self.active[v].load(Ordering::SeqCst) & ACTIVE_COUNT_MASK == 0 {
+                if self.active[v]
+                    .compare_exchange(
+                        ACTIVE_CLOSED,
+                        ACTIVE_CLOSED | ACTIVE_FINALIZING,
+                        Ordering::SeqCst,
+                        Ordering::SeqCst,
+                    )
+                    .is_err()
+                {
+                    // Another deregistration caller owns finalization.
+                    return Err(IrqError::Busy);
+                }
                 self.cookie[v].store(0, Ordering::Relaxed);
+                // Keep admission closed before releasing ownership. A new registration may claim
+                // the vector only after owner becomes zero, and will reopen admission last.
+                self.active[v].store(ACTIVE_CLOSED, Ordering::Release);
                 self.owner[v].store(0, Ordering::Release);
-                // Leave admission closed. The next registration opens it only after publishing
-                // its own handler and cookie.
                 return Ok(());
             }
             core::hint::spin_loop();
@@ -350,7 +365,9 @@ impl IrqTable {
     fn try_enter(&self, vector: usize) -> bool {
         let mut state = self.active[vector].load(Ordering::SeqCst);
         loop {
-            if state & ACTIVE_CLOSED != 0 || state & ACTIVE_COUNT_MASK == ACTIVE_COUNT_MASK {
+            if state & (ACTIVE_CLOSED | ACTIVE_FINALIZING) != 0
+                || state & ACTIVE_COUNT_MASK == ACTIVE_COUNT_MASK
+            {
                 return false;
             }
             match self.active[vector].compare_exchange_weak(
