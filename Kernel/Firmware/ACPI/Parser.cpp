@@ -407,6 +407,34 @@ u8 Parser::get_table_revision(PhysicalAddress table_header)
     return Memory::map_typed<Structures::SDTHeader>(table_header).release_value_but_fixme_should_propagate_errors()->revision;
 }
 
+static void append_validated_sdt_table(Vector<PhysicalAddress>& table_pointers, PhysicalAddress table_address)
+{
+    if (table_address.is_null()) {
+        dmesgln("ACPI: Ignoring null SDT pointer");
+        return;
+    }
+
+    auto header_or_error = Memory::map_typed<Structures::SDTHeader>(table_address);
+    if (header_or_error.is_error()) {
+        dmesgln("ACPI: Ignoring unmappable SDT header at {}", table_address);
+        return;
+    }
+
+    auto length = static_cast<size_t>(header_or_error.value()->length);
+    if (length < sizeof(Structures::SDTHeader) || length > (64u * 1024u * 1024u)) {
+        dmesgln("ACPI: Ignoring SDT at {} with invalid length {}", table_address, length);
+        return;
+    }
+
+    auto table_or_error = Memory::map_typed<Structures::SDTHeader>(table_address, length);
+    if (table_or_error.is_error() || !validate_table(*table_or_error.value(), length)) {
+        dmesgln("ACPI: Ignoring unmappable or checksum-invalid SDT at {}", table_address);
+        return;
+    }
+
+    table_pointers.try_append(table_address).release_value_but_fixme_should_propagate_errors();
+}
+
 UNMAP_AFTER_INIT void Parser::initialize_main_system_description_table()
 {
     dbgln_if(ACPI_DEBUG, "ACPI: Checking Main SDT Length to choose the correct mapping size");
@@ -448,7 +476,7 @@ UNMAP_AFTER_INIT void Parser::initialize_main_system_description_table()
         dbgln_if(ACPI_DEBUG, "ACPI: XSDT pointer @ {}", VirtualAddress { &xsdt });
         for (u32 i = 0; i < ((length - sizeof(Structures::SDTHeader)) / sizeof(u64)); i++) {
             dbgln_if(ACPI_DEBUG, "ACPI: Found new table [{0}], @ V{1:p} - P{1:p}", i, &xsdt.table_ptrs[i]);
-            m_sdt_pointers.try_append(PhysicalAddress(xsdt.table_ptrs[i])).release_value_but_fixme_should_propagate_errors();
+            append_validated_sdt_table(m_sdt_pointers, PhysicalAddress(xsdt.table_ptrs[i]));
         }
     } else {
         auto& rsdt = (Structures::RSDT const&)*sdt;
@@ -457,7 +485,7 @@ UNMAP_AFTER_INIT void Parser::initialize_main_system_description_table()
         dbgln_if(ACPI_DEBUG, "ACPI: RSDT pointer @ V{}", &rsdt);
         for (u32 i = 0; i < ((length - sizeof(Structures::SDTHeader)) / sizeof(u32)); i++) {
             dbgln_if(ACPI_DEBUG, "ACPI: Found new table [{0}], @ V{1:p} - P{1:p}", i, &rsdt.table_ptrs[i]);
-            m_sdt_pointers.try_append(PhysicalAddress(rsdt.table_ptrs[i])).release_value_but_fixme_should_propagate_errors();
+            append_validated_sdt_table(m_sdt_pointers, PhysicalAddress(rsdt.table_ptrs[i]));
         }
     }
 }
