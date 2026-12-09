@@ -45,9 +45,13 @@ void NVMeNameSpace::start_request(AsyncBlockDeviceRequest& request)
         return;
     }
     auto dma_region = dma_region_or_error.release_value();
-    // TODO: For now we support only IO transfers of size PAGE_SIZE (Going along with the current constraint in the block layer)
-    // Eventually remove this constraint by using the PRP2 field in the submission struct and remove block layer constraint for NVMe driver.
-    VERIFY(request.block_count() <= (PAGE_SIZE / block_size()));
+    // This driver currently programs only PRP1, so requests must fit in the
+    // single DMA page owned by the command. Reject oversized requests instead
+    // of panicking or allowing the controller to DMA beyond that page.
+    if (request.block_count() == 0 || request.block_count() > (PAGE_SIZE / block_size())) {
+        request.complete(AsyncDeviceRequest::Failure);
+        return;
+    }
 
     if (request.request_type() == AsyncBlockDeviceRequest::Read) {
         queue->read(request, m_nsid, request.block_index(), request.block_count(), move(dma_region));
