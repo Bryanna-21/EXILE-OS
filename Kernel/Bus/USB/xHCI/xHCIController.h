@@ -62,7 +62,7 @@ protected:
 private:
     void handle_interrupt(u16 interrupter_id);
 
-    void take_exclusive_control_from_bios();
+    ErrorOr<void> take_exclusive_control_from_bios();
     ErrorOr<void> find_port_max_speeds();
 
     void event_handling_thread();
