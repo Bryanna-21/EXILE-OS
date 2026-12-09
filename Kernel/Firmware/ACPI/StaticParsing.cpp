@@ -63,6 +63,10 @@ static bool validate_madt_entries(u8 const* table, size_t table_length)
             if (entry_length < sizeof(Structures::MADTEntries::ProcessorLocalX2APIC))
                 return false;
             break;
+        case Structures::MADTEntryType::LocalAPIC_Address_Override:
+            if (entry_length != sizeof(Structures::MADTEntries::LocalAPICAddressOverride))
+                return false;
+            break;
         default:
             break;
         }
