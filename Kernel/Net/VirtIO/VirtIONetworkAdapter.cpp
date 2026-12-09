@@ -205,12 +205,26 @@ void VirtIONetworkAdapter::handle_queue_update(u16 queue_index)
         VirtIO::QueueChain popped_chain = queue.pop_used_buffer_chain(used);
 
         while (!popped_chain.is_empty()) {
-            VERIFY(popped_chain.length() == 1);
-            popped_chain.for_each([&](PhysicalAddress addr, size_t length) {
-                size_t offset = addr.as_ptr() - m_rx_buffers->start_of_region().as_ptr();
-                auto* message = reinterpret_cast<VirtIONetHdr*>(m_rx_buffers->vaddr().offset(offset).as_ptr());
-                did_receive({ message->frame, length - sizeof(VirtIONetHdr) });
-            });
+            if (popped_chain.length() != 1 || used < sizeof(VirtIONetHdr) || used > RX_BUFFER_SIZE) {
+                dmesgln("VirtIONetworkAdapter: dropping malformed RX completion (descriptors={}, used={})", popped_chain.length(), used);
+            } else {
+                popped_chain.for_each([&](PhysicalAddress addr, size_t descriptor_length) {
+                    auto region_start = m_rx_buffers->start_of_region().get();
+                    auto physical_address = addr.get();
+                    auto capacity = m_rx_buffers->used_bytes() + m_rx_buffers->available_bytes();
+                    if (physical_address < region_start || descriptor_length < used || descriptor_length > capacity
+                        || physical_address - region_start > capacity || descriptor_length > capacity - (physical_address - region_start)) {
+                        dmesgln("VirtIONetworkAdapter: dropping RX completion with invalid DMA range");
+                        return;
+                    }
+
+                    size_t offset = physical_address - region_start;
+                    auto* message = reinterpret_cast<VirtIONetHdr*>(m_rx_buffers->vaddr().offset(offset).as_ptr());
+                    // The used-ring length is the number of bytes actually written by
+                    // the device; descriptor_length is only the posted buffer capacity.
+                    did_receive({ message->frame, used - sizeof(VirtIONetHdr) });
+                });
+            }
 
             supply_chain_and_notify(RECEIVEQ, popped_chain);
             popped_chain = queue.pop_used_buffer_chain(used);
