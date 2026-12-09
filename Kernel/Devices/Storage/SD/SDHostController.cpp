@@ -380,8 +380,11 @@ ErrorOr<SDHostController::Response> SDHostController::wait_for_response()
 
     // 1. Wait for the Command Complete Interrupt. If the Command Complete
     // Interrupt has occurred, go to step (2).
-    if (!retry_with_timeout(
-            [&]() { return m_registers->interrupt_status.command_complete; })) {
+    if (!retry_with_timeout([&]() { return m_registers->interrupt_status.command_complete || m_registers->interrupt_status.error_interrupt; }))
+        return EIO;
+    if (m_registers->interrupt_status.error_interrupt) {
+        auto error_status = m_registers->interrupt_status.raw;
+        m_registers->interrupt_status.raw = error_status;
         return EIO;
     }
 
@@ -414,8 +417,13 @@ ErrorOr<SDHostController::Response> SDHostController::wait_for_response()
     // 4. Judge whether the command uses the Transfer Complete Interrupt or not.
     //    If it uses Transfer Complete, go to step (5). If not, go to step (7).
     if (last_sent_command().uses_transfer_complete_interrupt()) {
-        if (!retry_with_timeout([&]() { return m_registers->interrupt_status.transfer_complete; }))
+        if (!retry_with_timeout([&]() { return m_registers->interrupt_status.transfer_complete || m_registers->interrupt_status.error_interrupt; }))
             return EIO;
+        if (m_registers->interrupt_status.error_interrupt) {
+            auto error_status = m_registers->interrupt_status.raw;
+            m_registers->interrupt_status.raw = error_status;
+            return EIO;
+        }
         m_registers->interrupt_status.raw = transfer_complete;
     }
 
