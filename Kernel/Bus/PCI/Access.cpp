@@ -251,13 +251,18 @@ UNMAP_AFTER_INIT void Access::rescan_hardware()
     SpinlockLocker scan_locker(m_scan_lock);
     VERIFY(m_device_identifiers.is_empty());
     for (auto& [_, host_controller] : m_host_controllers) {
-        host_controller->enumerate_attached_devices([this](EnumerableDeviceIdentifier const& device_identifier) {
+        host_controller->enumerate_attached_devices([this, &host_controller](EnumerableDeviceIdentifier const& device_identifier) {
             auto device_identifier_or_error = DeviceIdentifier::from_enumerable_identifier(device_identifier);
             if (device_identifier_or_error.is_error()) {
                 dmesgln("PCI: Skipping malformed device {}: {}", device_identifier.address(), device_identifier_or_error.error());
                 return;
             }
-            if (m_device_identifiers.try_append(device_identifier_or_error.release_value()).is_error())
+            auto identifier = device_identifier_or_error.release_value();
+            if (!(identifier->class_code().value() == to_underlying(ClassID::Bridge) && identifier->subclass_code().value() == 0)) {
+                auto command = host_controller->read16_field(identifier->address().bus(), identifier->address().device(), identifier->address().function(), RegisterOffset::COMMAND);
+                host_controller->write16_field(identifier->address().bus(), identifier->address().device(), identifier->address().function(), RegisterOffset::COMMAND, command & ~0x4u);
+            }
+            if (m_device_identifiers.try_append(move(identifier)).is_error())
                 dmesgln("PCI: Out of memory while recording device {}", device_identifier.address());
         });
     }
