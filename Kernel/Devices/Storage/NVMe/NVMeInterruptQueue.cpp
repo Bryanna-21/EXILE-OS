@@ -32,7 +32,10 @@ void NVMeInterruptQueue::initialize_interrupt_queue()
 bool NVMeInterruptQueue::handle_irq()
 {
     bool handled = false;
-    while (auto completion = process_one_cq()) {
+    for (;;) {
+        auto completion = process_one_cq();
+        if (!completion.has_value())
+            break;
         if (request_is_pending(completion->cmdid))
             complete_current_request(completion->cmdid, completion->status, completion->result);
         else
