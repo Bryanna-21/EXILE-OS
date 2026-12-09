@@ -454,7 +454,7 @@ impl<const P: usize> ProcessTable<P> {
         }
         match self.create(parent, limits, space) {
             Ok(h) => Ok((h, loaded)),
-            Err((e, space)) => {
+            Err((e, mut space)) => {
                 let (mem, frames) = env.phys();
                 let _ = space.destroy(mem, frames);
                 Err(e)
@@ -691,7 +691,7 @@ impl<const P: usize> ProcessTable<P> {
                 return Err(Error::SpaceActive);
             }
         }
-        if let Some(space) = p.space.take() {
+        if let Some(mut space) = p.space.take() {
             let (mem, frames) = env.phys();
             space.destroy(mem, frames)?;
         }

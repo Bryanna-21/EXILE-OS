@@ -1,11 +1,6 @@
 use crate::{
     address_space::AddressSpace,
-    g4::{
-        error::Error,
-        image::ExecutableImage,
-        load_plan,
-        loader,
-    },
+    g4::{error::Error, image::ExecutableImage, load_plan, loader},
     process::{Limits, ProcHandle, ProcessEnv, ProcessTable},
 };
 
@@ -26,11 +21,9 @@ pub fn spawn<E: ProcessEnv, const P: usize>(
     let plan = load_plan::build(bytes)?;
 
     if plan.mapped_pages > limits.max_pages {
-        return Err(Error::Process(
-            crate::process::Error::Limit(
-                crate::process::LimitKind::Pages,
-            ),
-        ));
+        return Err(Error::Process(crate::process::Error::Limit(
+            crate::process::LimitKind::Pages,
+        )));
     }
 
     let (mem, frames) = env.phys();
@@ -48,18 +41,16 @@ pub fn spawn<E: ProcessEnv, const P: usize>(
 
     if space.mapped_pages() > limits.max_pages {
         return match space.destroy(mem, frames) {
-            Ok(()) => Err(Error::Process(
-                crate::process::Error::Limit(
-                    crate::process::LimitKind::Pages,
-                ),
-            )),
+            Ok(()) => Err(Error::Process(crate::process::Error::Limit(
+                crate::process::LimitKind::Pages,
+            ))),
             Err(cleanup) => Err(Error::AddressSpace(cleanup)),
         };
     }
 
     let process = match table.create(parent, limits, space) {
         Ok(handle) => handle,
-        Err((error, space)) => {
+        Err((error, mut space)) => {
             return match space.destroy(mem, frames) {
                 Ok(()) => Err(Error::Process(error)),
                 Err(cleanup) => Err(Error::AddressSpace(cleanup)),
