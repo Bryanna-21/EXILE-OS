@@ -223,14 +223,20 @@ mod tests {
             }
             std::thread::yield_now();
         }
-        assert!(lock.contended() >= 4, "all four workers must reach the contended path");
+        assert!(
+            lock.contended() >= 4,
+            "all four workers must reach the contended path"
+        );
         drop(held);
         for h in hs {
             h.join().unwrap();
         }
         let g = lock.lock();
         assert_eq!(unsafe { *g.0.get() }, 80_000);
-        assert!(lock.contended() >= 4, "all four workers must have contended");
+        assert!(
+            lock.contended() >= 4,
+            "all four workers must have contended"
+        );
     }
 
     #[test]
