@@ -221,7 +221,9 @@ UNMAP_AFTER_INIT ErrorOr<void> E1000NetworkAdapter::initialize(Badge<NetworkingM
         PCI::enable_memory_space(device_identifier());
     else
         return ENOTSUP;
-    PCI::enable_bus_mastering(device_identifier());
+
+    // Quiesce firmware-owned DMA before replacing the descriptor rings.
+    PCI::disable_bus_mastering(device_identifier());
 
     // Ensure that interrupts are disabled during initialization.
     out32(REG_INTERRUPT_MASK_CLEAR, 0xffff'ffff);
@@ -240,6 +242,9 @@ UNMAP_AFTER_INIT ErrorOr<void> E1000NetworkAdapter::initialize(Badge<NetworkingM
 
     initialize_rx_descriptors();
     initialize_tx_descriptors();
+
+    // Both descriptor rings are fully initialized and published before DMA is re-enabled.
+    PCI::enable_bus_mastering(device_identifier());
 
     setup_link();
     TRY(setup_interrupts());
