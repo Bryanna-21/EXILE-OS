@@ -293,6 +293,9 @@ UNMAP_AFTER_INIT ErrorOr<void> RTL8168NetworkAdapter::initialize(Badge<Networkin
     else
         return ENOTSUP;
 
+    // Stop any firmware-owned DMA before resetting the NIC and replacing its rings.
+    PCI::disable_bus_mastering(device_identifier());
+
     identify_chip_version();
     dmesgln_pci(*this, "Version detected - {} ({}{})", possible_device_name(), (u8)m_version, m_version_uncertain ? "?" : "");
 
@@ -376,8 +379,6 @@ UNMAP_AFTER_INIT ErrorOr<void> RTL8168NetworkAdapter::initialize(Badge<Networkin
 
     // software reset
     TRY(reset());
-
-    PCI::enable_bus_mastering(device_identifier());
 
     read_mac_address();
     dmesgln_pci(*this, "MAC address: {}", mac_address().to_string());
@@ -466,6 +467,9 @@ ErrorOr<void> RTL8168NetworkAdapter::startup()
         phy_out(0x0E, 0);
     }
     phy_out(PHY_REG_BMCR, BMCR_AUTO_NEGOTIATE); // send known good phy write (acts as a phy barrier)
+    // Publish the fully initialized RX/TX rings before allowing the NIC to DMA.
+    store_memory_fence();
+    PCI::enable_bus_mastering(device_identifier());
     start_hardware();
     pci_commit();
 
