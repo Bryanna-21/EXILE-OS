@@ -217,9 +217,13 @@ mod tests {
         }
         // The held guard prevents any worker from completing an acquisition before each one
         // has incremented the contention counter. This makes the contention assertion deterministic.
-        while lock.contended() < 4 {
+        for _ in 0..100_000 {
+            if lock.contended() >= 4 {
+                break;
+            }
             std::thread::yield_now();
         }
+        assert!(lock.contended() >= 4, "all four workers must reach the contended path");
         drop(held);
         for h in hs {
             h.join().unwrap();
