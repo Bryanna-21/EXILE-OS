@@ -761,7 +761,7 @@ impl AddressSpace {
     ///
     /// An active space must first be switched out by its owner. On `Error::Active`, no page
     /// table or mapped frame has been freed.
-    pub fn destroy<M, A>(self, mem: &mut M, frames: &mut A) -> Result<(), Error>
+    pub fn destroy<M, A>(&mut self, mem: &mut M, frames: &mut A) -> Result<(), Error>
     where
         M: PhysMem + ?Sized,
         A: FrameAlloc + ?Sized,
@@ -770,7 +770,7 @@ impl AddressSpace {
     }
 
     fn destroy_with_current_cr3<M, A>(
-        mut self,
+        &mut self,
         mem: &mut M,
         frames: &mut A,
         current: Option<u64>,
@@ -779,6 +779,9 @@ impl AddressSpace {
         M: PhysMem + ?Sized,
         A: FrameAlloc + ?Sized,
     {
+        if self.pml4 == 0 {
+            return Err(Error::Corrupt);
+        }
         if current.is_some_and(|cr3| cr3 & ADDR_MASK == self.pml4) {
             return Err(Error::Active);
         }
@@ -808,7 +811,8 @@ impl AddressSpace {
         if frames.free_frame(self.pml4).is_err() {
             first.get_or_insert(Error::FreeFailed);
         }
-        self.tables -= 1;
+        self.tables = 0;
+        self.pml4 = 0;
         match first {
             Some(e) => Err(e),
             None => Ok(()),
@@ -1148,11 +1152,11 @@ mod tests {
     #[test]
     fn destroy_refuses_to_free_a_space_loaded_in_cr3() {
         let mut fx = Fx::new(64);
-        let s = fx.space();
+        let mut s = fx.space();
         let root = s.cr3_value();
         let in_use = fx.frames.in_use();
         assert_eq!(
-            s.destroy_with_current_cr3(&mut fx.mem, &mut fx.frames, Some(root | 0x5A)),
+            s.destroy_with_current_cr3(&mut fx.mem, &mut fx.frames, Some(root | 0x5A)), 
             Err(Error::Active)
         );
         assert_eq!(
@@ -1164,6 +1168,15 @@ mod tests {
             fx.mem.read_u64(root).unwrap(),
             0,
             "the active PML4 remains readable and unchanged"
+        );
+        assert_eq!(s.cr3_value(), root, "the owner retains the address-space handle");
+        // Once switched away, the same owner can retry destruction successfully.
+        s.destroy_with_current_cr3(&mut fx.mem, &mut fx.frames, None).unwrap();
+        assert_eq!(fx.frames.in_use(), 1);
+        assert_eq!(s.cr3_value(), 0, "destroyed spaces are marked unusable");
+        assert_eq!(
+            s.destroy_with_current_cr3(&mut fx.mem, &mut fx.frames, None),
+            Err(Error::Corrupt)
         );
     }
 
