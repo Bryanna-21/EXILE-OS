@@ -139,14 +139,26 @@ UNMAP_AFTER_INIT Optional<PhysicalAddress> Parser::find_table(StringView signatu
 {
     dbgln_if(ACPI_DEBUG, "ACPI: Calling Find Table method!");
     for (auto p_sdt : m_sdt_pointers) {
-        auto sdt_or_error = Memory::map_typed<Structures::SDTHeader>(p_sdt);
-        if (sdt_or_error.is_error()) {
+        auto header_or_error = Memory::map_typed<Structures::SDTHeader>(p_sdt);
+        if (header_or_error.is_error()) {
             dbgln_if(ACPI_DEBUG, "ACPI: Failed mapping Table @ {}", p_sdt);
             continue;
         }
-        dbgln_if(ACPI_DEBUG, "ACPI: Examining Table @ {}", p_sdt);
-        if (!strncmp(sdt_or_error.value()->sig, signature.characters_without_null_termination(), 4)) {
-            dbgln_if(ACPI_DEBUG, "ACPI: Found Table @ {}", p_sdt);
+
+        auto length = static_cast<size_t>(header_or_error.value()->length);
+        if (length < sizeof(Structures::SDTHeader) || length > (64u * 1024u * 1024u)) {
+            dbgln_if(ACPI_DEBUG, "ACPI: Ignoring table with invalid length {}", length);
+            continue;
+        }
+
+        auto table_or_error = Memory::map_typed<Structures::SDTHeader>(p_sdt, length);
+        if (table_or_error.is_error() || !validate_table(*table_or_error.value(), length)) {
+            dbgln_if(ACPI_DEBUG, "ACPI: Ignoring unmappable or checksum-invalid table @ {}", p_sdt);
+            continue;
+        }
+
+        if (!strncmp(table_or_error.value()->sig, signature.characters_without_null_termination(), 4)) {
+            dbgln_if(ACPI_DEBUG, "ACPI: Found validated Table @ {}", p_sdt);
             return p_sdt;
         }
     }
@@ -237,15 +249,36 @@ UNMAP_AFTER_INIT void Parser::process_dsdt()
         return;
     auto sdt = sdt_or_error.release_value();
 
-    // Add DSDT-pointer to expose the full table in /sys/firmware/acpi/
-    m_sdt_pointers.try_append(PhysicalAddress(sdt->dsdt_ptr)).release_value_but_fixme_should_propagate_errors();
-
-    auto dsdt_or_error = Memory::map_typed<Structures::DSDT>(PhysicalAddress(sdt->dsdt_ptr));
-    if (dsdt_or_error.is_error()) {
-        dmesgln("ACPI: DSDT is unmappable");
+    // ACPI 2.0+ provides the 64-bit X_DSDT pointer. Prefer it when present;
+    // the legacy 32-bit DSDT pointer cannot address tables above 4 GiB.
+    auto dsdt_address = sdt->x_dsdt != 0 ? sdt->x_dsdt : static_cast<u64>(sdt->dsdt_ptr);
+    if (dsdt_address == 0) {
+        dmesgln("ACPI: FADT does not provide a DSDT pointer");
         return;
     }
-    dmesgln("ACPI: Using DSDT @ {} with {} bytes", PhysicalAddress(sdt->dsdt_ptr), dsdt_or_error.value()->h.length);
+    PhysicalAddress dsdt_physical_address(dsdt_address);
+    auto dsdt_header_or_error = Memory::map_typed<Structures::SDTHeader>(dsdt_physical_address);
+    if (dsdt_header_or_error.is_error()) {
+        dmesgln("ACPI: DSDT header is unmappable");
+        return;
+    }
+    auto dsdt_length = static_cast<size_t>(dsdt_header_or_error.value()->length);
+    if (dsdt_length < sizeof(Structures::SDTHeader) || dsdt_length > (64u * 1024u * 1024u)) {
+        dmesgln("ACPI: Invalid DSDT length {}", dsdt_length);
+        return;
+    }
+    auto dsdt_or_error = Memory::map_typed<Structures::SDTHeader>(dsdt_physical_address, dsdt_length);
+    if (dsdt_or_error.is_error() || !validate_table(*dsdt_or_error.value(), dsdt_length)) {
+        dmesgln("ACPI: DSDT is unmappable or has an invalid checksum");
+        return;
+    }
+
+    // Add the validated DSDT pointer to expose the full table in /sys/firmware/acpi/.
+    if (m_sdt_pointers.try_append(dsdt_physical_address).is_error()) {
+        dmesgln("ACPI: Unable to register DSDT table");
+        return;
+    }
+    dmesgln("ACPI: Using DSDT @ {} with {} bytes", dsdt_physical_address, dsdt_length);
 }
 
 bool Parser::can_reboot()
@@ -391,12 +424,35 @@ UNMAP_AFTER_INIT void Parser::initialize_main_system_description_table()
 {
     dbgln_if(ACPI_DEBUG, "ACPI: Checking Main SDT Length to choose the correct mapping size");
     VERIFY(!m_main_system_description_table.is_null());
-    auto length = get_table_size(m_main_system_description_table);
-    auto revision = get_table_revision(m_main_system_description_table);
 
-    auto sdt = Memory::map_typed<Structures::SDTHeader>(m_main_system_description_table, length).release_value_but_fixme_should_propagate_errors();
+    auto header_or_error = Memory::map_typed<Structures::SDTHeader>(m_main_system_description_table);
+    if (header_or_error.is_error()) {
+        dmesgln("ACPI: Failed mapping root SDT header");
+        m_main_system_description_table = {};
+        return;
+    }
+    auto length = static_cast<size_t>(header_or_error.value()->length);
+    auto revision = header_or_error.value()->revision;
+    auto pointer_size = m_xsdt_supported ? sizeof(u64) : sizeof(u32);
+    if (length < sizeof(Structures::SDTHeader) || length > (64u * 1024u * 1024u)
+        || ((length - sizeof(Structures::SDTHeader)) % pointer_size) != 0) {
+        dmesgln("ACPI: Invalid root SDT length {}", length);
+        m_main_system_description_table = {};
+        return;
+    }
 
-    dmesgln("ACPI: Main Description Table valid? {}", validate_table(*sdt, length));
+    auto sdt_or_error = Memory::map_typed<Structures::SDTHeader>(m_main_system_description_table, length);
+    if (sdt_or_error.is_error()) {
+        dmesgln("ACPI: Failed mapping complete root SDT");
+        m_main_system_description_table = {};
+        return;
+    }
+    auto sdt = sdt_or_error.release_value();
+    if (!validate_table(*sdt, length)) {
+        dmesgln("ACPI: Root SDT checksum is invalid");
+        m_main_system_description_table = {};
+        return;
+    }
 
     if (m_xsdt_supported) {
         auto& xsdt = (Structures::XSDT const&)*sdt;
