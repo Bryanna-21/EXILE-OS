@@ -29,6 +29,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@v7
         with:
@@ -42,46 +44,19 @@ jobs:
       - name: Check EUK Rust formatting for changed files
         shell: bash
         env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PUSH_BASE_SHA: ${{ github.event.before }}
+          PR_BASE_SHA: \${{ github.event.pull_request.base.sha }}
+          PUSH_BASE_SHA: \${{ github.event.before }}
         run: |
-          base="${PR_BASE_SHA:-${PUSH_BASE_SHA}}"
+          base="\${PR_BASE_SHA:-\${PUSH_BASE_SHA}}"
           if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
             base="$(git rev-parse HEAD^)"
           fi
           mapfile -t rust_files < <(
             git diff --name-only "$base" "$GITHUB_SHA" |
-              grep -E '^ExileKernel/src/.*\.rs
-
-      - name: Check Cargo workspace formatting
-        shell: bash
-        run: |
-          for manifest in \
-            Meta/Experiments/OMNI-Kernel-Batch-7/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-8/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-9/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-10/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-11/Cargo.toml \
-            Meta/Exile/platform/Cargo.toml; do
-            cargo fmt --check --manifest-path "$manifest"
-          done
-
-      - name: Check Python syntax
-        run: python3 -m compileall -q ExileKernel/scripts Meta/Exile
-
-      - name: Check shell syntax
-        shell: bash
-        run: |
-          while IFS= read -r -d '' script; do
-            bash -n "$script"
-          done < <(find Meta/Exile -type f -name '*.sh' -print0)
-
-      - name: Check whitespace and patch hygiene
-        run: git diff --check
- || true
+              grep -E '^ExileKernel/src/.*\\.rs$' || true
           )
-          if (("${#rust_files[@]}" > 0)); then
-            rustfmt --edition 2024 --check "${rust_files[@]}"
+          if (("\${#rust_files[@]}" > 0)); then
+            rustfmt --edition 2024 --check "\${rust_files[@]}"
           else
             echo "No EUK Rust source changes in this revision; formatting check skipped."
           fi
@@ -89,12 +64,12 @@ jobs:
       - name: Check Cargo workspace formatting
         shell: bash
         run: |
-          for manifest in \
-            Meta/Experiments/OMNI-Kernel-Batch-7/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-8/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-9/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-10/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-11/Cargo.toml \
+          for manifest in \\
+            Meta/Experiments/OMNI-Kernel-Batch-7/Cargo.toml \\
+            Meta/Experiments/OMNI-Kernel-Batch-8/Cargo.toml \\
+            Meta/Experiments/OMNI-Kernel-Batch-9/Cargo.toml \\
+            Meta/Experiments/OMNI-Kernel-Batch-10/Cargo.toml \\
+            Meta/Experiments/OMNI-Kernel-Batch-11/Cargo.toml \\
             Meta/Exile/platform/Cargo.toml; do
             cargo fmt --check --manifest-path "$manifest"
           done
