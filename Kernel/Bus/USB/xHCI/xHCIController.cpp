@@ -908,7 +908,8 @@ ErrorOr<size_t> xHCIController::submit_control_transfer(Transfer& transfer)
 
     SyncPendingTransfer pending_transfer;
     TRY(enqueue_transfer(slot, 0, Pipe::Direction::Bidirectional, { transfer_request_blocks, trb_index }, pending_transfer));
-    pending_transfer.wait_queue.wait_forever();
+    while (!pending_transfer.completed.load())
+        (void)pending_transfer.wait_queue.wait_until([&] { return pending_transfer.completed.load(); });
     VERIFY(!pending_transfer.endpoint_list_node.is_in_list());
 
     if (pending_transfer.completion_code == TransferRequestBlock::CompletionCode::Stall_Error) {
@@ -1373,7 +1374,8 @@ void xHCIController::handle_interrupt(u16 interrupter_id)
         return;
     }
     if (usb_status.event_interrupt) {
-        m_event_queue.wake_all();
+        m_event_pending.store(true);
+    m_event_queue.notify_all();
         return;
     }
 }
@@ -1481,7 +1483,8 @@ void xHCIController::handle_transfer_event(TransferRequestBlock const& transfer_
             }
 
             full_memory_fence();
-            sync_pending_transfer.wait_queue.wake_all();
+            sync_pending_transfer.completed.store(true);
+            sync_pending_transfer.wait_queue.notify_all();
         } else {
             auto& periodic_pending_transfer = static_cast<PeriodicPendingTransfer&>(pending_transfer);
             periodic_pending_transfer.original_transfer->invoke_async_callback();
@@ -1513,7 +1516,11 @@ void xHCIController::handle_transfer_event(TransferRequestBlock const& transfer_
 void xHCIController::event_handling_thread()
 {
     while (!Process::current().is_dying()) {
-        m_event_queue.wait_forever("xHCI"sv);
+        while (!m_event_pending.exchange(false)) {
+            (void)m_event_queue.wait_until([this] { return m_event_pending.load() || Process::current().is_dying(); });
+            if (Process::current().is_dying())
+                return;
+        }
 
         // The controller publishes event TRBs before raising the interrupt; order DMA reads after wakeup.
         full_memory_fence();
