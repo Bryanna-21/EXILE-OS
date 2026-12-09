@@ -161,6 +161,8 @@ void AHCIPort::handle_interrupt()
                     return;
                 }
                 if (m_current_request->request_type() == AsyncBlockDeviceRequest::Read) {
+                    // The HBA completion interrupt follows its DMA writes to the non-cacheable scatter buffer.
+                    load_memory_fence();
                     if (auto result = m_current_request->write_to_buffer(m_current_request->buffer(), m_current_scatter_list->dma_region().as_ptr(), m_connected_device->block_size() * m_current_request->block_count()); result.is_error()) {
                         dbgln_if(AHCI_DEBUG, "AHCI Port {}: Request failure, memory fault occurred when reading in data.", representative_port_index());
                         m_current_scatter_list = nullptr;
@@ -501,17 +503,14 @@ void AHCIPort::complete_current_request(AsyncDeviceRequest::RequestResult result
 bool AHCIPort::spin_until_ready() const
 {
     VERIFY(m_lock.is_locked());
-    size_t spin = 0;
     dbgln_if(AHCI_DEBUG, "AHCI Port {}: Spinning until ready.", representative_port_index());
-    while ((m_port_registers.tfd & (ATA_SR_BSY | ATA_SR_DRQ)) && spin <= 100) {
+    for (size_t spin = 0; spin < 100; ++spin) {
+        if ((m_port_registers.tfd & (ATA_SR_BSY | ATA_SR_DRQ)) == 0)
+            return true;
         microseconds_delay(1000);
-        spin++;
     }
-    if (spin == 100) {
-        dbgln_if(AHCI_DEBUG, "AHCI Port {}: SPIN exceeded 100 milliseconds threshold", representative_port_index());
-        return false;
-    }
-    return true;
+    dbgln_if(AHCI_DEBUG, "AHCI Port {}: Timed out waiting for task-file readiness", representative_port_index());
+    return (m_port_registers.tfd & (ATA_SR_BSY | ATA_SR_DRQ)) == 0;
 }
 
 bool AHCIPort::access_device(AsyncBlockDeviceRequest::RequestType direction, u64 lba, u16 block_count)
@@ -689,6 +688,8 @@ bool AHCIPort::identify_device()
     m_interrupt_status.clear();
     m_interrupt_enable.set_all();
 
+    if (success)
+        load_memory_fence();
     return success;
 }
 
@@ -802,9 +803,12 @@ bool AHCIPort::initiate_sata_reset()
 
     // Note: The AHCI specification says to wait now a 500 milliseconds
     // Try to wait 1 second for HBA to clear Command List Running
-    wait_until_condition_met_or_timeout(100, 5000, [this]() -> bool {
-        return !(m_port_registers.cmd & (1 << 15));
-    });
+    if (!wait_until_condition_met_or_timeout(100, 5000, [this]() -> bool {
+            return !(m_port_registers.cmd & (1 << 15));
+        })) {
+        dmesgln("AHCI Port {}: Timed out waiting for command engine to stop before SATA reset", representative_port_index());
+        return false;
+    }
 
     full_memory_fence();
     spin_up();
