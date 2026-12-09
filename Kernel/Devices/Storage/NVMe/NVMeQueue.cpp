@@ -190,7 +190,7 @@ u16 NVMeQueue::submit_sync_sqe(NVMeSubmission& sub, u32* result_out)
     return cmd_status;
 }
 
-void NVMeQueue::read(AsyncBlockDeviceRequest& request, u16 nsid, u64 index, u32 count, Memory::Region& dma_region)
+void NVMeQueue::read(AsyncBlockDeviceRequest& request, u16 nsid, u64 index, u32 count, NonnullOwnPtr<Memory::Region> dma_region)
 {
     NVMeSubmission sub {};
     sub.op = OP_NVME_READ;
@@ -198,8 +198,8 @@ void NVMeQueue::read(AsyncBlockDeviceRequest& request, u16 nsid, u64 index, u32 
     sub.rw.slba = AK::convert_between_host_and_little_endian(index);
     // No. of lbas is 0 based
     sub.rw.length = AK::convert_between_host_and_little_endian((count - 1) & 0xFFFF);
-    sub.rw.data_ptr.prp1 = reinterpret_cast<u64>(AK::convert_between_host_and_little_endian(dma_region.physical_page(0)->paddr().as_ptr()));
-    auto cid = reserve_request_cid({ request, nullptr, &dma_region });
+    sub.rw.data_ptr.prp1 = reinterpret_cast<u64>(AK::convert_between_host_and_little_endian(dma_region->physical_page(0)->paddr().as_ptr()));
+    auto cid = reserve_request_cid({ request, nullptr, move(dma_region) });
     if (!cid.has_value()) {
         request.complete(AsyncDeviceRequest::OutOfMemory);
         return;
@@ -210,7 +210,7 @@ void NVMeQueue::read(AsyncBlockDeviceRequest& request, u16 nsid, u64 index, u32 
     submit_sqe(sub);
 }
 
-void NVMeQueue::write(AsyncBlockDeviceRequest& request, u16 nsid, u64 index, u32 count, Memory::Region& dma_region)
+void NVMeQueue::write(AsyncBlockDeviceRequest& request, u16 nsid, u64 index, u32 count, NonnullOwnPtr<Memory::Region> dma_region)
 {
     NVMeSubmission sub {};
 
@@ -219,13 +219,13 @@ void NVMeQueue::write(AsyncBlockDeviceRequest& request, u16 nsid, u64 index, u32
     sub.rw.slba = AK::convert_between_host_and_little_endian(index);
     // No. of lbas is 0 based
     sub.rw.length = AK::convert_between_host_and_little_endian((count - 1) & 0xFFFF);
-    sub.rw.data_ptr.prp1 = reinterpret_cast<u64>(AK::convert_between_host_and_little_endian(dma_region.physical_page(0)->paddr().as_ptr()));
-    if (auto result = request.read_from_buffer(request.buffer(), dma_region.vaddr().as_ptr(), request.buffer_size()); result.is_error()) {
+    sub.rw.data_ptr.prp1 = reinterpret_cast<u64>(AK::convert_between_host_and_little_endian(dma_region->physical_page(0)->paddr().as_ptr()));
+    if (auto result = request.read_from_buffer(request.buffer(), dma_region->vaddr().as_ptr(), request.buffer_size()); result.is_error()) {
         request.complete(AsyncDeviceRequest::MemoryFault);
         return;
     }
 
-    auto cid = reserve_request_cid({ request, nullptr, &dma_region });
+    auto cid = reserve_request_cid({ request, nullptr, move(dma_region) });
     if (!cid.has_value()) {
         request.complete(AsyncDeviceRequest::OutOfMemory);
         return;
