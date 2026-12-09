@@ -59,7 +59,7 @@ pub fn spawn<E: ProcessEnv, const P: usize>(
 
     let process = match table.create(parent, limits, space) {
         Ok(handle) => handle,
-        Err((error, space)) => {
+        Err((error, mut space)) => {
             return match space.destroy(mem, frames) {
                 Ok(()) => Err(Error::Process(error)),
                 Err(cleanup) => Err(Error::AddressSpace(cleanup)),
