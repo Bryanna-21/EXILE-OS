@@ -46,15 +46,17 @@ void NVMeInterruptQueue::complete_current_request(u16 cmdid, u16 status)
     });
 
     if (work_item_creation_result.is_error()) {
-        m_requests.with([cmdid, status](auto& requests) {
-            auto& request_pdu = requests.get(cmdid).release_value();
-            auto current_request = request_pdu.request;
-
-            current_request->complete(AsyncDeviceRequest::OutOfMemory);
-            if (request_pdu.end_io_handler)
-                request_pdu.end_io_handler(status);
-            request_pdu.clear();
+        Optional<NVMeIO> request_pdu;
+        m_requests.with([cmdid, &request_pdu](auto& requests) {
+            request_pdu = requests.take(cmdid);
         });
+        if (!request_pdu.has_value())
+            return;
+        if (request_pdu->request)
+            request_pdu->request->complete(AsyncDeviceRequest::OutOfMemory);
+        if (request_pdu->end_io_handler)
+            request_pdu->end_io_handler(status);
+        request_pdu->clear();
     }
 }
 }
