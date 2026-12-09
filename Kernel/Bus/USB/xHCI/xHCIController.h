@@ -14,7 +14,7 @@
 #include <Kernel/Bus/USB/xHCI/xHCIRootHub.h>
 #include <Kernel/Interrupts/GenericInterruptHandler.h>
 #include <Kernel/Memory/TypedMapping.h>
-#include <Kernel/Tasks/DeprecatedWaitQueue.h>
+#include <Kernel/Tasks/WaitQueue.h>
 
 namespace Kernel::USB::xHCI {
 
@@ -234,8 +234,9 @@ private:
 
     Vector<NonnullOwnPtr<PeriodicPendingTransfer>> m_active_periodic_transfers;
 
-    Spinlock<LockRank::None> m_command_lock;
-    DeprecatedWaitQueue m_command_completion_queue;
+    Mutex m_command_lock;
+    WaitQueue m_command_completion_queue;
+    Atomic<bool> m_command_completion_received { false };
     TransferRequestBlock m_command_result_transfer_request_block {};
     u32 m_command_ring_enqueue_index { 0 };
     u8 m_command_ring_producer_cycle_state { 1 };
