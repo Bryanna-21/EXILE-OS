@@ -285,6 +285,8 @@ UNMAP_AFTER_INIT RTL8168NetworkAdapter::RTL8168NetworkAdapter(StringView interfa
 
 UNMAP_AFTER_INIT ErrorOr<void> RTL8168NetworkAdapter::initialize(Badge<NetworkingManagement>)
 {
+    // Each initialization attempt starts with a clean hardware-timeout state.
+    m_hardware_access_failed = false;
     auto bar0_type = PCI::get_BAR_space_type(PCI::get_BAR(device_identifier(), PCI::HeaderType0BaseRegister::BAR0));
     if (bar0_type == PCI::BARSpaceType::IOSpace)
         PCI::enable_io_space(device_identifier());
