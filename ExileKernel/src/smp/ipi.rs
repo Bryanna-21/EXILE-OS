@@ -331,9 +331,11 @@ pub fn wait_call(target: CpuId, spin_limit: u64) -> Result<(), SmpError> {
                 }
             }
             MB_DONE => {
-                if mb.state.compare_exchange(
-                    MB_DONE, MB_IDLE, Ordering::AcqRel, Ordering::Acquire
-                ).is_ok() {
+                if mb
+                    .state
+                    .compare_exchange(MB_DONE, MB_IDLE, Ordering::AcqRel, Ordering::Acquire)
+                    .is_ok()
+                {
                     return Ok(());
                 }
             }
@@ -755,7 +757,10 @@ mod tests {
         assert_eq!(CALLED.load(Ordering::SeqCst), 0);
         cpu_local::sim_set_cpu(0);
         // And the slot is free again.
-        assert_eq!(call_on(&mut s, 1, target_fn, 5, 10_000), Err(SmpError::Timeout));
+        assert_eq!(
+            call_on(&mut s, 1, target_fn, 5, 10_000),
+            Err(SmpError::Timeout)
+        );
     }
 
     static BLOCK_STARTED: AtomicU32 = AtomicU32::new(0);
