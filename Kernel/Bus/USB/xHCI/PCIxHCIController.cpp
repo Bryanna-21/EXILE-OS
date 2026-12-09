@@ -84,7 +84,14 @@ ErrorOr<NonnullLockRefPtr<PCIxHCIController>> PCIxHCIController::try_to_initiali
     auto interrupt_type = TRY(controller->reserve_irqs(1, PCI::AllowedInterruptTypes::PinAndMSIAndMSIX)); // TODO: Support more than one interrupter using MSI/MSI-X
     controller->m_using_message_signalled_interrupts = interrupt_type != PCI::InterruptType::PIN;
 
-    TRY(controller->initialize());
+    auto initialization_result = controller->initialize();
+    if (initialization_result.is_error()) {
+        // Initialization may fail after the controller has been started. Stop
+        // it and revoke bus mastering before the controller object releases DMA rings.
+        (void)controller->stop();
+        PCI::disable_bus_mastering(pci_device_identifier);
+        return initialization_result.release_error();
+    }
     return controller;
 }
 
