@@ -32,6 +32,7 @@ UNMAP_AFTER_INIT NVMeQueue::NVMeQueue(u16 qid, u32 q_depth, OwnPtr<Memory::Regio
     , m_sq_dma_region(move(sq_dma_region))
     , m_db_regs(move(db_regs))
 {
+    VERIFY(q_depth >= 2);
     m_requests.with([q_depth](auto& requests) {
         requests.try_ensure_capacity(q_depth).release_value_but_fixme_should_propagate_errors();
     });
@@ -103,7 +104,7 @@ void NVMeQueue::submit_sqe(NVMeSubmission& sub)
     update_sq_doorbell();
 }
 
-void NVMeQueue::complete_current_request_impl(u16 cmdid, u16 status, NVMeIO& request_pdu)
+void NVMeQueue::complete_current_request_impl(u16 status, NVMeIO& request_pdu)
 {
     auto current_request = request_pdu.request;
     AsyncDeviceRequest::RequestResult req_result = AsyncDeviceRequest::Success;
@@ -145,7 +146,7 @@ void NVMeQueue::complete_current_request(u16 cmdid, u16 status)
         dmesgln("NVMe: Completion for command identifier {} was already retired", cmdid);
         return;
     }
-    complete_current_request_impl(cmdid, status, request_pdu.value());
+    complete_current_request_impl(status, request_pdu.value());
 }
 
 Optional<u16> NVMeQueue::reserve_request_cid(NVMeIO request_pdu)
