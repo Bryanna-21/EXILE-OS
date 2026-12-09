@@ -59,6 +59,11 @@ ErrorOr<NonnullLockRefPtr<PCIxHCIController>> PCIxHCIController::try_to_initiali
 {
     // Map and validate the controller register layout before enabling PCI
     // decoding or bus mastering. A malformed BAR/offset must not become an MMIO fault.
+    auto bar0_value = PCI::get_BAR(pci_device_identifier, PCI::HeaderType0BaseRegister::BAR0);
+    auto bar0_memory_type = (bar0_value >> 1) & 0b11u;
+    if (bar0_value == 0 || (bar0_value & 1u) != 0 || bar0_memory_type == 1 || bar0_memory_type == 3)
+        return EINVAL;
+
     auto registers_mapping = TRY(PCI::map_bar<u8>(pci_device_identifier, PCI::HeaderType0BaseRegister::BAR0));
     TRY(validate_xhci_register_layout(registers_mapping));
 
