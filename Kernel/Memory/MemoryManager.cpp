@@ -615,33 +615,50 @@ UNMAP_AFTER_INIT void MemoryManager::parse_memory_map_fdt(MemoryManager::GlobalD
                     if (state.depth != 1)
                         break;
                     if (property_name == "#address-cells"sv) {
+                        if (data.size() != sizeof(u32))
+                            return EINVAL;
                         BigEndian<u32> data_as_int;
                         __builtin_memcpy(&data_as_int, data.data(), sizeof(u32));
                         state.address_cells = data_as_int;
-                        VERIFY(state.address_cells != 0);
-                        VERIFY(state.address_cells <= 2);
+                        if (state.address_cells == 0 || state.address_cells > 2)
+                            return EINVAL;
                     } else if (property_name == "#size-cells"sv) {
+                        if (data.size() != sizeof(u32))
+                            return EINVAL;
                         BigEndian<u32> data_as_int;
                         __builtin_memcpy(&data_as_int, data.data(), sizeof(u32));
                         state.size_cells = data_as_int;
-                        VERIFY(state.size_cells != 0);
-                        VERIFY(state.size_cells <= 2);
+                        if (state.size_cells == 0 || state.size_cells > 2)
+                            return EINVAL;
                     }
                     break;
                 case State::InReservedMemory:
-                    // FIXME: We could check and verify that the address and size cells
-                    //        are the same as in the root node
-                    // FIXME: Handle the ranges attribute if not empty
-                    if (property_name == "ranges"sv && data.size() != 0)
-                        TODO();
+                    if (property_name == "#address-cells"sv || property_name == "#size-cells"sv) {
+                        if (data.size() != sizeof(u32))
+                            return EINVAL;
+                        BigEndian<u32> data_as_int;
+                        __builtin_memcpy(&data_as_int, data.data(), sizeof(u32));
+                        auto expected = property_name == "#address-cells"sv ? state.address_cells : state.size_cells;
+                        if (data_as_int != expected)
+                            return EINVAL;
+                    } else if (property_name == "ranges"sv && data.size() != 0) {
+                        // The reserved-memory binding requires an empty ranges
+                        // property. Reject a non-conforming tree rather than
+                        // misinterpreting child addresses and exposing reserved
+                        // pages to the allocator.
+                        dmesgln("DeviceTree: /reserved-memory ranges must be empty");
+                        return EINVAL;
+                    }
                     break;
                 case State::InReservedMemoryChild:
                 case State::InMemory:
                     if (property_name == "reg"sv) {
-                        VERIFY(state.address_cells);
-                        VERIFY(state.size_cells);
-
-                        state.reg.try_ensure_capacity(data.size() / ((state.address_cells + state.size_cells) * sizeof(u32))).release_value_but_fixme_should_propagate_errors();
+                        if (state.address_cells == 0 || state.size_cells == 0)
+                            return EINVAL;
+                        auto entry_size = (state.address_cells + state.size_cells) * sizeof(u32);
+                        if (data.size() == 0 || data.size() % entry_size != 0)
+                            return EINVAL;
+                        TRY(state.reg.try_ensure_capacity(data.size() / entry_size));
 
                         FixedMemoryStream reg_stream { data };
 
@@ -649,19 +666,21 @@ UNMAP_AFTER_INIT void MemoryManager::parse_memory_map_fdt(MemoryManager::GlobalD
                             RegEntry reg_entry;
 
                             if (state.address_cells == 1)
-                                reg_entry.start_addr = MUST(reg_stream.read_value<BigEndian<u32>>());
+                                reg_entry.start_addr = TRY(reg_stream.read_value<BigEndian<u32>>());
                             else if (state.address_cells == 2)
-                                reg_entry.start_addr = MUST(reg_stream.read_value<BigEndian<u64>>());
+                                reg_entry.start_addr = TRY(reg_stream.read_value<BigEndian<u64>>());
                             else
-                                VERIFY_NOT_REACHED();
+                                return EINVAL;
 
                             if (state.size_cells == 1)
-                                reg_entry.size = MUST(reg_stream.read_value<BigEndian<u32>>());
+                                reg_entry.size = TRY(reg_stream.read_value<BigEndian<u32>>());
                             else if (state.size_cells == 2)
-                                reg_entry.size = MUST(reg_stream.read_value<BigEndian<u64>>());
+                                reg_entry.size = TRY(reg_stream.read_value<BigEndian<u64>>());
                             else
-                                VERIFY_NOT_REACHED();
+                                return EINVAL;
 
+                            if (reg_entry.size == 0 || reg_entry.start_addr > NumericLimits<u64>::max() - reg_entry.size)
+                                return EINVAL;
                             state.reg.unchecked_append(reg_entry);
                         }
                     } else {
