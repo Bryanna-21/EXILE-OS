@@ -81,7 +81,7 @@ jobs:
           EXILE_TOOLCHAIN: GNU
         run: |
           set -euo pipefail
-          Meta/exile.sh test x86_64 GNU
+          bash Meta/exile.sh test x86_64 GNU
 
       - name: Upload full OS build and boot evidence
         if: always()
