@@ -285,6 +285,14 @@ UNMAP_AFTER_INIT RTL8168NetworkAdapter::RTL8168NetworkAdapter(StringView interfa
 
 UNMAP_AFTER_INIT ErrorOr<void> RTL8168NetworkAdapter::initialize(Badge<NetworkingManagement>)
 {
+    auto bar0_type = PCI::get_BAR_space_type(PCI::get_BAR(device_identifier(), PCI::HeaderType0BaseRegister::BAR0));
+    if (bar0_type == PCI::BARSpaceType::IOSpace)
+        PCI::enable_io_space(device_identifier());
+    else if (bar0_type == PCI::BARSpaceType::Memory16BitSpace || bar0_type == PCI::BARSpaceType::Memory32BitSpace || bar0_type == PCI::BARSpaceType::Memory64BitSpace)
+        PCI::enable_memory_space(device_identifier());
+    else
+        return ENOTSUP;
+
     identify_chip_version();
     dmesgln_pci(*this, "Version detected - {} ({}{})", possible_device_name(), (u8)m_version, m_version_uncertain ? "?" : "");
 
