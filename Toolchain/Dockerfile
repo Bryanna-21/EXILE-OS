@@ -40,8 +40,10 @@ RUN apt-get update \
         libpixman-1-dev \
         libslirp-dev \
         make \
+        mtools \
         nasm \
         ninja-build \
+        ovmf \
         pkg-config \
         python3 \
         python3-pip \
@@ -87,9 +89,10 @@ rustc --version | grep -F "rustc ${expected_rust} "
 test "$(zig version)" = "${expected_zig}"
 sysroot="$(rustc --print sysroot)"
 test -d "${sysroot}/lib/rustlib/${expected_target}/lib"
-for tool in gcc ld objcopy clang qemu-system-x86_64 qemu-system-aarch64 grub-mkrescue xorriso; do
+for tool in gcc ld objcopy clang qemu-system-x86_64 qemu-system-aarch64 grub-mkrescue xorriso mformat; do
     command -v "${tool}" >/dev/null
 done
+test -d /usr/share/OVMF
 python3 --version
 printf 'Exile toolchain: PASS (rustc %s, target %s, zig %s)\n' "${expected_rust}" "${expected_target}" "${expected_zig}"
 EOF
