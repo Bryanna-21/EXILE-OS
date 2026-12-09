@@ -5,6 +5,7 @@
  */
 
 #include <Kernel/Arch/Delay.h>
+#include <Kernel/Arch/Processor.h>
 #include <Kernel/Devices/BlockDevice.h>
 #include <Kernel/Devices/Storage/NVMe/NVMeDefinitions.h>
 #include <Kernel/Devices/Storage/NVMe/NVMePollQueue.h>
@@ -24,8 +25,16 @@ UNMAP_AFTER_INIT NVMePollQueue::NVMePollQueue(u16 qid, u32 q_depth, OwnPtr<Memor
 void NVMePollQueue::submit_sqe(NVMeSubmission& sub)
 {
     NVMeQueue::submit_sqe(sub);
-    SpinlockLocker lock_cq(m_cq_lock);
-    while (!process_cq()) {
+    for (;;) {
+        u32 processed;
+        {
+            // Poll queues are CPU-affine; disabling interrupts prevents another
+            // request on this CPU from concurrently consuming the same CQ.
+            InterruptDisabler disabler;
+            processed = process_cq();
+        }
+        if (processed)
+            break;
         microseconds_delay(1);
     }
 }
