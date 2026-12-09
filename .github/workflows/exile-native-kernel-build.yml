@@ -30,7 +30,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: exile-native-kernel-\${{ github.workflow }}-\${{ github.ref }}
+  group: exile-native-kernel-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -60,7 +60,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: Toolchain/Local/x86_64
-          key: \${{ runner.os }}-exile-gcc-x86_64-\${{ hashFiles('Toolchain/BuildGNU.sh', 'Toolchain/Patches/binutils/*.patch', 'Toolchain/Patches/gcc/*.patch') }}
+          key: ${{ runner.os }}-exile-gcc-x86_64-${{ hashFiles('Toolchain/BuildGNU.sh', 'Toolchain/Patches/binutils/*.patch', 'Toolchain/Patches/gcc/*.patch') }}
 
       - name: Build the complete native OS target
         shell: bash
@@ -72,7 +72,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: exile-native-kernel-build-\${{ github.run_id }}
-          path: \${{ runner.temp }}/exile-native-kernel-build.log
+          name: exile-native-kernel-build-${{ github.run_id }}
+          path: ${{ runner.temp }}/exile-native-kernel-build.log
           if-no-files-found: warn
           retention-days: 30
