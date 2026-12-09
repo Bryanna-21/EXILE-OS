@@ -88,8 +88,13 @@ UNMAP_AFTER_INIT void ACPISysFSDirectory::find_tables_and_register_them_as_compo
     }));
 
     MUST(m_child_components.with([&](auto& list) -> ErrorOr<void> {
-        auto rsdp = Memory::map_typed<Structures::RSDPDescriptor20>(ACPI::Parser::the()->rsdp()).release_value_but_fixme_should_propagate_errors();
-        list.append(ACPISysFSComponent::create("RSDP"sv, ACPI::Parser::the()->rsdp(), rsdp->base.revision == 0 ? sizeof(Structures::RSDPDescriptor) : rsdp->length));
+        auto rsdp_base = Memory::map_typed<Structures::RSDPDescriptor>(ACPI::Parser::the()->rsdp()).release_value_but_fixme_should_propagate_errors();
+        size_t rsdp_length = sizeof(Structures::RSDPDescriptor);
+        if (rsdp_base->revision >= 2) {
+            auto rsdp_extended = Memory::map_typed<Structures::RSDPDescriptor20>(ACPI::Parser::the()->rsdp()).release_value_but_fixme_should_propagate_errors();
+            rsdp_length = rsdp_extended->length;
+        }
+        list.append(ACPISysFSComponent::create("RSDP"sv, ACPI::Parser::the()->rsdp(), rsdp_length));
         auto main_system_description_table = Memory::map_typed<Structures::SDTHeader>(ACPI::Parser::the()->main_system_description_table()).release_value_but_fixme_should_propagate_errors();
         if (ACPI::Parser::the()->is_xsdt_supported()) {
             list.append(ACPISysFSComponent::create("XSDT"sv, ACPI::Parser::the()->main_system_description_table(), main_system_description_table->length));
@@ -377,21 +382,20 @@ UNMAP_AFTER_INIT void Parser::initialize_main_system_description_table()
 
 UNMAP_AFTER_INIT void Parser::locate_main_system_description_table()
 {
-    auto rsdp = Memory::map_typed<Structures::RSDPDescriptor20>(m_rsdp).release_value_but_fixme_should_propagate_errors();
-    if (rsdp->base.revision == 0) {
+    auto rsdp_base = Memory::map_typed<Structures::RSDPDescriptor>(m_rsdp).release_value_but_fixme_should_propagate_errors();
+    if (rsdp_base->revision == 0) {
         m_xsdt_supported = false;
-    } else if (rsdp->base.revision >= 2) {
-        if (rsdp->xsdt_ptr != (u64) nullptr) {
-            m_xsdt_supported = true;
-        } else {
-            m_xsdt_supported = false;
-        }
+        m_main_system_description_table = PhysicalAddress(rsdp_base->rsdt_ptr);
+        return;
     }
-    if (!m_xsdt_supported) {
-        m_main_system_description_table = PhysicalAddress(rsdp->base.rsdt_ptr);
-    } else {
+
+    VERIFY(rsdp_base->revision >= 2);
+    auto rsdp = Memory::map_typed<Structures::RSDPDescriptor20>(m_rsdp).release_value_but_fixme_should_propagate_errors();
+    m_xsdt_supported = rsdp->xsdt_ptr != 0;
+    if (m_xsdt_supported)
         m_main_system_description_table = PhysicalAddress(rsdp->xsdt_ptr);
-    }
+    else
+        m_main_system_description_table = PhysicalAddress(rsdp_base->rsdt_ptr);
 }
 
 UNMAP_AFTER_INIT Parser::Parser(PhysicalAddress rsdp, PhysicalAddress fadt, InterruptNumber irq_number)
