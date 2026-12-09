@@ -1417,7 +1417,7 @@ void xHCIController::handle_transfer_event(TransferRequestBlock const& transfer_
     auto slot = transfer_request_block.transfer_event.slot_id;
     VERIFY(slot > 0 && slot <= m_device_slots);
     auto& slot_state = m_slots_state[slot - 1];
-    SpinlockLocker const locker(slot_state.lock);
+    SpinlockLocker locker(slot_state.lock);
 
     auto endpoint = transfer_request_block.transfer_event.endpoint_id;
     VERIFY(endpoint > 0 && endpoint <= max_endpoints);
@@ -1480,6 +1480,15 @@ void xHCIController::handle_transfer_event(TransferRequestBlock const& transfer_
 
         pending_transfer.endpoint_list_node.remove();
 
+        if (transfer_request_block.transfer_event.completion_code == TransferRequestBlock::CompletionCode::Short_Packet) {
+            endpoint_ring.last_short_transfer = EndpointRing::LastShortTransfer {
+                .start_transfer_trb_index = pending_transfer.start_index,
+                .end_transfer_trb_index = pending_transfer.end_index,
+            };
+        } else {
+            endpoint_ring.last_short_transfer.clear();
+        }
+
         PeriodicPendingTransfer* cancelled_periodic_transfer = nullptr;
         if (endpoint_ring.type == Pipe::Type::Control || endpoint_ring.type == Pipe::Type::Bulk) {
             auto& sync_pending_transfer = static_cast<SyncPendingTransfer&>(pending_transfer);
@@ -1526,21 +1535,22 @@ void xHCIController::handle_transfer_event(TransferRequestBlock const& transfer_
                 cancelled = periodic_pending_transfer.cancelled;
             }
             if (!cancelled) {
-                periodic_pending_transfer.original_transfer->invoke_async_callback();
-                // The endpoint lock is already held by this event handler.
-                MUST(enqueue_transfer_locked(slot, periodic_pending_transfer.original_transfer->pipe().endpoint_number(), periodic_pending_transfer.original_transfer->pipe().direction(), periodic_pending_transfer.transfer_request_blocks, periodic_pending_transfer));
-            } else {
-                cancelled_periodic_transfer = &periodic_pending_transfer;
-            }
-        }
+                auto callback_transfer = periodic_pending_transfer.original_transfer;
+                // User/driver callbacks may submit or cancel transfers on this endpoint.
+                // Never invoke them while holding the endpoint spinlock.
+                locker.unlock();
+                callback_transfer->invoke_async_callback();
+                locker.lock();
 
-        if (transfer_request_block.transfer_event.completion_code == TransferRequestBlock::CompletionCode::Short_Packet) {
-            endpoint_ring.last_short_transfer = EndpointRing::LastShortTransfer {
-                .start_transfer_trb_index = pending_transfer.start_index,
-                .end_transfer_trb_index = pending_transfer.end_index,
-            };
-        } else {
-            endpoint_ring.last_short_transfer.clear();
+                {
+                    SpinlockLocker const active_lock(m_active_periodic_transfers_lock);
+                    cancelled = periodic_pending_transfer.cancelled;
+                }
+            }
+            if (!cancelled)
+                MUST(enqueue_transfer_locked(slot, periodic_pending_transfer.original_transfer->pipe().endpoint_number(), periodic_pending_transfer.original_transfer->pipe().direction(), periodic_pending_transfer.transfer_request_blocks, periodic_pending_transfer));
+            else
+                cancelled_periodic_transfer = &periodic_pending_transfer;
         }
 
         if (cancelled_periodic_transfer) {
