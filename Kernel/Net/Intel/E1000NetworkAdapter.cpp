@@ -484,15 +484,22 @@ void E1000NetworkAdapter::send_raw(ReadonlyBytes payload)
     dbgln_if(E1000_DEBUG, "E1000: Sending packet ({} bytes)", payload.size());
     auto& descriptor = m_tx_descriptors[m_tx_tail];
 
-    if (descriptor.status == 0) {
-        // Someone is still using the descriptor, let's wait until it's free.
-        m_wait_queue.wait_until([&descriptor]() {
-                        return descriptor.status == 0;
-                    })
-            .release_value_but_fixme_should_propagate_errors();
+    if (!(descriptor.status & TSTA_DD)) {
+        // DD is set by the NIC when it has finished consuming this descriptor.
+        auto wait_result = m_wait_queue.wait_until([&descriptor]() {
+            return (descriptor.status & TSTA_DD) != 0;
+        });
+        if (wait_result.is_error())
+            return;
     }
 
-    VERIFY(payload.size() <= tx_buffer_size);
+    // Order the NIC's descriptor completion write before reusing its buffer.
+    load_memory_fence();
+
+    if (payload.size() > tx_buffer_size) {
+        dmesgln("E1000: Dropping oversized transmit frame ({} bytes, maximum {})", payload.size(), tx_buffer_size);
+        return;
+    }
     void* vptr = m_tx_buffers[m_tx_tail];
     memcpy(vptr, payload.data(), payload.size());
     descriptor.length = payload.size();
