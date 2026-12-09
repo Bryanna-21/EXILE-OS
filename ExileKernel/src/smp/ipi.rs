@@ -11,10 +11,10 @@
 //! (`preempt::irq_enter`), must not block, and end with EOI. The spurious vector gets no EOI.
 //!
 //! Call-function mailbox: one slot per *target* CPU, driven by an atomic state machine
-//! (IDLE -> FILLING -> POSTED -> RUNNING -> DONE -> IDLE). The callee is a plain `fn(usize)`
-//! and the argument a plain integer, so even a call that outlives a timed-out sender touches no
-//! sender stack. A sender that times out first tries to cancel (POSTED -> IDLE); if the target is
-//! already RUNNING it waits for completion.
+//! (IDLE -> FILLING -> POSTED -> RUNNING -> DONE -> IDLE). A timed-out sender can mark a
+//! running call ABANDONED; the target returns that slot to IDLE when the call completes. The
+//! callee is a plain `fn(usize)` and the argument a plain integer, so a late call never touches
+//! the sender's stack.
 use super::cpu_local::{self, CpuLocal, CpuState};
 use super::local_apic::{self, Delivery, Target};
 use super::{CpuId, MAX_CPUS, SmpError, preempt};
@@ -160,6 +160,7 @@ const MB_POSTED: u32 = 1;
 const MB_DONE: u32 = 2;
 const MB_FILLING: u32 = 3;
 const MB_RUNNING: u32 = 4;
+const MB_ABANDONED: u32 = 5;
 
 struct Mailbox {
     state: AtomicU32,
@@ -223,41 +224,87 @@ pub fn post_call<S: IpiSender>(
     mb.arg.store(arg, Ordering::Relaxed);
     mb.state.store(MB_POSTED, Ordering::Release);
     if let Err(e) = send(s, IpiKind::CallFunction, target) {
-        // Never reached the target: withdraw.
-        let _ = mb.state.compare_exchange(MB_POSTED, MB_IDLE, Ordering::AcqRel, Ordering::Relaxed);
+        // The IPI send may race with delivery: cancel a queued call, or arrange for a running
+        // call to release its slot when it finishes.
+        withdraw_or_abandon(mb);
         return Err(e);
     }
     Ok(())
 }
 
+/// Withdraws a posted call, or marks a running call so its target reclaims the slot on return.
+fn withdraw_or_abandon(mb: &Mailbox) {
+    loop {
+        match mb.state.load(Ordering::Acquire) {
+            MB_POSTED => {
+                if mb.state.compare_exchange(
+                    MB_POSTED, MB_IDLE, Ordering::AcqRel, Ordering::Acquire
+                ).is_ok() {
+                    return;
+                }
+            }
+            MB_RUNNING => {
+                if mb.state.compare_exchange(
+                    MB_RUNNING, MB_ABANDONED, Ordering::AcqRel, Ordering::Acquire
+                ).is_ok() {
+                    return;
+                }
+            }
+            MB_DONE => {
+                if mb.state.compare_exchange(
+                    MB_DONE, MB_IDLE, Ordering::AcqRel, Ordering::Acquire
+                ).is_ok() {
+                    return;
+                }
+            }
+            MB_IDLE | MB_FILLING | MB_ABANDONED => return,
+            _ => return,
+        }
+    }
+}
+
 /// Waits for a call posted with [`post_call`] to finish. Must be called by the poster.
 pub fn wait_call(target: CpuId, spin_limit: u64) -> Result<(), SmpError> {
     let mb = mailboxes().get(target as usize).ok_or(SmpError::BadCpu)?;
-    let mut spins = 0u64;
-    loop {
-        if mb.state.load(Ordering::Acquire) == MB_DONE {
-            mb.state.store(MB_IDLE, Ordering::Release);
-            return Ok(());
-        }
-        spins += 1;
-        if spins > spin_limit {
-            break;
-        }
-        core::hint::spin_loop();
-    }
-    // Timed out: cancel if the target has not started it.
-    if mb.state.compare_exchange(MB_POSTED, MB_IDLE, Ordering::AcqRel, Ordering::Acquire).is_ok() {
-        return Err(SmpError::Timeout);
-    }
-    // It is RUNNING (or just finished): wait for it, bounded again.
     for _ in 0..spin_limit {
         if mb.state.load(Ordering::Acquire) == MB_DONE {
-            mb.state.store(MB_IDLE, Ordering::Release);
-            return Ok(());
+            if mb.state.compare_exchange(
+                MB_DONE, MB_IDLE, Ordering::AcqRel, Ordering::Acquire
+            ).is_ok() {
+                return Ok(());
+            }
         }
         core::hint::spin_loop();
     }
-    Err(SmpError::Timeout)
+    // Cancel a queued call. If it is already running, leave a marker for the target to reclaim.
+    loop {
+        match mb.state.load(Ordering::Acquire) {
+            MB_POSTED => {
+                if mb.state.compare_exchange(
+                    MB_POSTED, MB_IDLE, Ordering::AcqRel, Ordering::Acquire
+                ).is_ok() {
+                    return Err(SmpError::Timeout);
+                }
+            }
+            MB_RUNNING => {
+                if mb.state.compare_exchange(
+                    MB_RUNNING, MB_ABANDONED, Ordering::AcqRel, Ordering::Acquire
+                ).is_ok() {
+                    return Err(SmpError::Timeout);
+                }
+            }
+            MB_DONE => {
+                if mb.state.compare_exchange(
+                    MB_DONE, MB_IDLE, Ordering::AcqRel, Ordering::Acquire
+                ).is_ok() {
+                    return Ok(());
+                }
+            }
+            MB_IDLE | MB_ABANDONED => return Err(SmpError::Timeout),
+            MB_FILLING => return Err(SmpError::Busy),
+            _ => return Err(SmpError::Timeout),
+        }
+    }
 }
 
 /// Runs `f(arg)` on `target` (in its interrupt context) and waits for it to finish.
@@ -284,7 +331,14 @@ fn run_mailbox(cpu: &CpuLocal) {
         let f: fn(usize) = unsafe { core::mem::transmute(f) };
         f(arg);
     }
-    mb.state.store(MB_DONE, Ordering::Release);
+    if mb.state.compare_exchange(
+        MB_RUNNING, MB_DONE, Ordering::Release, Ordering::Relaxed
+    ).is_err() {
+        // The sender timed out while this callback was running. No sender remains to reclaim it.
+        let _ = mb.state.compare_exchange(
+            MB_ABANDONED, MB_IDLE, Ordering::Release, Ordering::Relaxed
+        );
+    }
 }
 
 // --- CPU-online announcements ------------------------------------------------------------------
@@ -602,6 +656,58 @@ mod tests {
         cpu_local::sim_set_cpu(0);
         // And the slot is free again.
         assert_eq!(call_on(&mut s, 1, target_fn, 5, 10_000), Err(SmpError::Timeout));
+    }
+
+    static BLOCK_STARTED: AtomicU32 = AtomicU32::new(0);
+    static BLOCK_RELEASE: AtomicU32 = AtomicU32::new(0);
+
+    fn blocked_target_fn(arg: usize) {
+        BLOCK_STARTED.store(1, Ordering::Release);
+        while BLOCK_RELEASE.load(Ordering::Acquire) == 0 {
+            core::hint::spin_loop();
+        }
+        CALLED.fetch_add(arg as u32, Ordering::SeqCst);
+    }
+
+    #[test]
+    fn timed_out_running_call_releases_mailbox_after_target_finishes() {
+        let _guard = CALL_TEST_LOCK.lock().unwrap();
+        let w = world_with_online(2);
+        let bus = Bus::new();
+        let b2 = bus.clone();
+        let h = std::thread::spawn(move || {
+            cpu_local::sim_adopt(w, 1);
+            cpu_loop(&b2, 1);
+        });
+        cpu_local::sim_set_cpu(0);
+        let mut s = BusSender(bus.clone());
+        CALLED.store(0, Ordering::SeqCst);
+        BLOCK_STARTED.store(0, Ordering::SeqCst);
+        BLOCK_RELEASE.store(0, Ordering::SeqCst);
+
+        post_call(&mut s, 1, blocked_target_fn, 3, CALL_SPIN_LIMIT).unwrap();
+        for _ in 0..1_000_000 {
+            if BLOCK_STARTED.load(Ordering::Acquire) != 0 {
+                break;
+            }
+            std::thread::yield_now();
+        }
+        assert_eq!(BLOCK_STARTED.load(Ordering::Acquire), 1, "target entered callback");
+        assert_eq!(wait_call(1, 1), Err(SmpError::Timeout));
+
+        BLOCK_RELEASE.store(1, Ordering::Release);
+        for _ in 0..1_000_000 {
+            if mailboxes()[1].state.load(Ordering::Acquire) == MB_IDLE {
+                break;
+            }
+            std::thread::yield_now();
+        }
+        assert_eq!(mailboxes()[1].state.load(Ordering::Acquire), MB_IDLE);
+        call_on(&mut s, 1, target_fn, 7, CALL_SPIN_LIMIT).unwrap();
+        assert_eq!(CALLED.load(Ordering::SeqCst), 10);
+
+        bus.stop.store(true, Ordering::SeqCst);
+        h.join().unwrap();
     }
 
     #[test]
