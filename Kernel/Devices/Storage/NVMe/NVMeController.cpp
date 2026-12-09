@@ -214,7 +214,7 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::identify_and_init_namespaces()
                 return EFAULT;
             }
             auto [block_counts, lba_size] = get_ns_features(id_ns);
-            if (block_counts == 0 || lba_size < 9 || lba_size > PAGE_SHIFT) {
+            if (block_counts == 0 || lba_size < 9 || lba_size >= sizeof(size_t) * 8 || (static_cast<size_t>(1) << lba_size) > PAGE_SIZE) {
                 dmesgln_pci(*this, "Unsupported NVMe namespace geometry: {} blocks, LBA exponent {}", block_counts, lba_size);
                 return ENOTSUP;
             }
