@@ -70,16 +70,26 @@ UNMAP_AFTER_INIT void IOAPIC::initialize()
 {
 }
 
+u64 IOAPIC::global_system_interrupt_for_irq(InterruptNumber irq) const
+{
+    for (auto const& override : InterruptManagement::the().isa_overrides()) {
+        if (override.source() == irq)
+            return override.gsi();
+    }
+    return irq.value();
+}
+
 void IOAPIC::map_interrupt_redirection(InterruptNumber interrupt_vector)
 {
     InterruptDisabler disabler;
+    auto gsi = global_system_interrupt_for_irq(interrupt_vector);
+    auto gsi_end = static_cast<u64>(gsi_base()) + interrupt_vectors_count();
+    VERIFY(gsi >= gsi_base() && gsi < gsi_end);
+
     for (auto redirection_override : InterruptManagement::the().isa_overrides()) {
         if (redirection_override.source() != interrupt_vector)
             continue;
-        auto override_gsi = static_cast<u64>(redirection_override.gsi());
-        auto gsi_end = static_cast<u64>(gsi_base()) + interrupt_vectors_count();
-        if (override_gsi < gsi_base() || override_gsi >= gsi_end)
-            continue;
+        auto override_gsi = gsi;
         bool active_low = false;
         // See https://uefi.org/specs/ACPI/6.5/05_ACPI_Software_Programming_Model.html#interrupt-source-override-structure
         // to learn more about Interrupt Overriding Flags.
@@ -120,7 +130,7 @@ void IOAPIC::map_interrupt_redirection(InterruptNumber interrupt_vector)
         configure_redirection_entry(redirection_override.gsi() - gsi_base(), InterruptManagement::acquire_mapped_interrupt_number(redirection_override.source()) + IRQ_VECTOR_BASE, DeliveryMode::Normal, false, active_low, trigger_level_mode, true, Processor::by_id(0).info().apic_id());
         return;
     }
-    isa_identity_map(interrupt_vector.value());
+    isa_identity_map(static_cast<size_t>(gsi));
 }
 
 void IOAPIC::isa_identity_map(size_t index)
@@ -220,8 +230,11 @@ void IOAPIC::unmask_redirection_entry(u8 index) const
 bool IOAPIC::is_vector_enabled(InterruptNumber interrupt_vector) const
 {
     InterruptDisabler disabler;
-    VERIFY(interrupt_vector >= gsi_base() && interrupt_vector < gsi_base() + interrupt_vectors_count());
-    auto redirection_index = static_cast<u8>(interrupt_vector.value() - gsi_base());
+    auto gsi = global_system_interrupt_for_irq(interrupt_vector);
+    auto gsi_end = static_cast<u64>(gsi_base()) + interrupt_vectors_count();
+    if (gsi < gsi_base() || gsi >= gsi_end)
+        return false;
+    auto redirection_index = static_cast<u8>(gsi - gsi_base());
     return !is_hard_disabled() && !is_redirection_entry_masked(redirection_index);
 }
 
@@ -248,7 +261,9 @@ void IOAPIC::disable(GenericInterruptHandler const& handler)
     InterruptDisabler disabler;
     VERIFY(!is_hard_disabled());
     InterruptNumber interrupt_vector = handler.interrupt_number();
-    VERIFY(interrupt_vector >= gsi_base() && interrupt_vector < gsi_base() + interrupt_vectors_count());
+    auto gsi = global_system_interrupt_for_irq(interrupt_vector);
+    auto gsi_end = static_cast<u64>(gsi_base()) + interrupt_vectors_count();
+    VERIFY(gsi >= gsi_base() && gsi < gsi_end);
     auto found_index = find_redirection_entry_by_vector(interrupt_vector);
     if (!found_index.has_value()) {
         map_interrupt_redirection(interrupt_vector);
@@ -263,7 +278,9 @@ void IOAPIC::enable(GenericInterruptHandler const& handler)
     InterruptDisabler disabler;
     VERIFY(!is_hard_disabled());
     InterruptNumber interrupt_vector = handler.interrupt_number();
-    VERIFY(interrupt_vector >= gsi_base() && interrupt_vector < gsi_base() + interrupt_vectors_count());
+    auto gsi = global_system_interrupt_for_irq(interrupt_vector);
+    auto gsi_end = static_cast<u64>(gsi_base()) + interrupt_vectors_count();
+    VERIFY(gsi >= gsi_base() && gsi < gsi_end);
     auto found_index = find_redirection_entry_by_vector(interrupt_vector);
     if (!found_index.has_value()) {
         map_interrupt_redirection(interrupt_vector);
@@ -277,7 +294,9 @@ void IOAPIC::eoi(GenericInterruptHandler const& handler) const
 {
     InterruptDisabler disabler;
     VERIFY(!is_hard_disabled());
-    VERIFY(handler.interrupt_number() >= gsi_base() && handler.interrupt_number() < gsi_base() + interrupt_vectors_count());
+    auto gsi = global_system_interrupt_for_irq(handler.interrupt_number());
+    auto gsi_end = static_cast<u64>(gsi_base()) + interrupt_vectors_count();
+    VERIFY(gsi >= gsi_base() && gsi < gsi_end);
     VERIFY(handler.type() != HandlerType::SpuriousInterruptHandler);
     APIC::the().eoi();
 }
