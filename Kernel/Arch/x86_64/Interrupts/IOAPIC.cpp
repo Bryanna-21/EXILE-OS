@@ -91,7 +91,9 @@ void IOAPIC::map_interrupt_redirection(InterruptNumber interrupt_vector)
             active_low = false;
             break;
         case 2:
-            VERIFY_NOT_REACHED(); // Reserved value
+            dmesgln("IOAPIC: Reserved polarity flags for IRQ {}; using conforming polarity", redirection_override.source());
+            active_low = false;
+            break;
         case 3:
             active_low = true;
             break;
@@ -108,7 +110,9 @@ void IOAPIC::map_interrupt_redirection(InterruptNumber interrupt_vector)
             trigger_level_mode = false;
             break;
         case 2:
-            VERIFY_NOT_REACHED(); // Reserved value
+            dmesgln("IOAPIC: Reserved trigger-mode flags for IRQ {}; using conforming edge mode", redirection_override.source());
+            trigger_level_mode = false;
+            break;
         case 3:
             trigger_level_mode = true;
             break;
