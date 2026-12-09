@@ -233,6 +233,7 @@ private:
     Atomic<bool> m_event_pending { false };
 
     bool m_using_message_signalled_interrupts { false };
+    bool m_os_owns_controller { false };
     bool m_large_contexts { false };
     u8 m_device_slots { 0 };
     Array<SlotState, max_devices> m_slots_state;
