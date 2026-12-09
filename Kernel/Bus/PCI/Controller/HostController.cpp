@@ -287,6 +287,11 @@ void HostController::configure_attached_devices(PCIConfiguration& config)
                 dmesgln("PCI: Ignoring invalid BAR encoding on {}", device_identifier.address());
                 continue;
             }
+            if (bar_space_type == BARSpaceType::Memory16BitSpace) {
+                bar_assignment_failed = true;
+                dmesgln("PCI: Unsupported 16-bit memory BAR on {}", device_identifier.address());
+                continue;
+            }
             auto bar_prefetchable = (bar_value >> 3) & 1;
 
             if (bar_space_type == BARSpaceType::Memory32BitSpace) {
@@ -387,8 +392,11 @@ void HostController::configure_attached_devices(PCIConfiguration& config)
         // Enable decode only when every BAR was assigned safely. A partially
         // configured device stays disabled instead of decoding stale addresses.
         command_value = read16_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), PCI::RegisterOffset::COMMAND);
-        if (!bar_assignment_failed)
-            command_value |= 0x3u; // I/O space and memory space enable
+        if (!bar_assignment_failed) {
+            command_value |= 1u << 1; // memory space enable
+            if (!is_host_bridge)
+                command_value |= 1u << 0; // I/O space enable
+        }
         write16_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), PCI::RegisterOffset::COMMAND, command_value);
 
         // assign interrupt number
