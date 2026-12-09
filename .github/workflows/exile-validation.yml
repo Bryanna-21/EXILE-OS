@@ -47,7 +47,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential binutils clang cmake ninja-build python3 \
-            qemu-system-x86 grub-pc-bin grub-common xorriso mtools ovmf \
+            qemu-system-x86 qemu-system-arm grub-pc-bin grub-common xorriso mtools ovmf \
             nasm lld file
 
       - name: Install pinned Rust toolchain
