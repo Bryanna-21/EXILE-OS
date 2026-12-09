@@ -402,7 +402,7 @@ UNMAP_AFTER_INIT void E1000NetworkAdapter::initialize_rx_descriptors()
     // Publish RX descriptors and buffers before enabling the receive engine.
     store_memory_fence();
     out32(REG_RXDESCLO, m_rx_descriptors.paddr.get());
-    out32(REG_RXDESCHI, 0);
+    out32(REG_RXDESCHI, m_rx_descriptors.paddr.get() >> 32);
     out32(REG_RXDESCLEN, number_of_rx_descriptors * sizeof(RxDescriptor));
     out32(REG_RXDESCHEAD, 0);
 
@@ -438,7 +438,7 @@ UNMAP_AFTER_INIT void E1000NetworkAdapter::initialize_tx_descriptors()
     // Publish TX descriptors and buffers before enabling the transmit engine.
     store_memory_fence();
     out32(REG_TXDESCLO, m_tx_descriptors.paddr.get());
-    out32(REG_TXDESCHI, 0);
+    out32(REG_TXDESCHI, m_tx_descriptors.paddr.get() >> 32);
     out32(REG_TXDESCLEN, number_of_tx_descriptors * sizeof(TxDescriptor));
     out32(REG_TXDESCHEAD, 0);
     out32(REG_TXDESCTAIL, 0);
