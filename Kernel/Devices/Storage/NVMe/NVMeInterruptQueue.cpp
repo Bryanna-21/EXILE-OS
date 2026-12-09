@@ -34,7 +34,7 @@ bool NVMeInterruptQueue::handle_irq()
     bool handled = false;
     while (auto completion = process_one_cq()) {
         if (request_is_pending(completion->cmdid))
-            complete_current_request(completion->cmdid, completion->status);
+            complete_current_request(completion->cmdid, completion->status, completion->result);
         else
             dmesgln("NVMe: Ignoring completion for unknown command identifier {}", completion->cmdid);
         handled = true;
@@ -47,7 +47,7 @@ void NVMeInterruptQueue::submit_sqe(NVMeSubmission& sub)
     NVMeQueue::submit_sqe(sub);
 }
 
-void NVMeInterruptQueue::complete_current_request(u16 cmdid, u16 status)
+void NVMeInterruptQueue::complete_current_request(u16 cmdid, u16 status, u32 result)
 {
     auto work_item_creation_result = g_io_work->try_queue([this, cmdid, status]() {
         NVMeQueue::complete_current_request(cmdid, status);
@@ -63,7 +63,7 @@ void NVMeInterruptQueue::complete_current_request(u16 cmdid, u16 status)
         if (request_pdu->request)
             request_pdu->request->complete(AsyncDeviceRequest::OutOfMemory);
         if (request_pdu->end_io_handler)
-            request_pdu->end_io_handler(status);
+            request_pdu->end_io_handler(status, result);
         request_pdu->clear();
     }
 }
