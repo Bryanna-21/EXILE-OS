@@ -378,7 +378,7 @@ class EndToEnd(unittest.TestCase):
         tx = os.path.join(tempfile.mkdtemp(), "tx.txt")
         open(tx, "w").write(transcript("base"))
         self.addCleanup(lambda: os.remove(tx))
-        fake_qemu = f"""#!/usr/bin/env python3
+        fake_qemu = f"""#!{sys.executable}
 import sys
 a = sys.argv[1:]
 if '--version' in a:
@@ -389,7 +389,7 @@ dbg = a[a.index('-D') + 1]
 open(dbg, 'w').write('CPU Reset (CPU 0)\n')
 sys.exit(33)
 """
-        fake_grub = """#!/usr/bin/env python3
+        fake_grub = f"""#!{sys.executable}
 import sys
 if '--version' in sys.argv: print('grub-mkrescue (GRUB) 2.12 FAKE'); sys.exit(0)
 o = sys.argv[sys.argv.index('-o') + 1]
@@ -399,6 +399,7 @@ open(o, 'wb').write(b'FAKE-ISO')
         r, rep, out = self.run_cli(["--only", "env,build.base,image.base,iso.base,boot.base,integrity"],
                                    fakes={"qemu-system-x86_64": fake_qemu, "grub-mkrescue": fake_grub, "xorriso": fake_xorriso})
         self.assertEqual(self.st(rep, "image.base")["status"], ev.PASS, self.st(rep, "image.base")["detail"])
+        self.assertEqual(self.st(rep, "env.runtime-tools")["status"], ev.PASS, self.st(rep, "env.runtime-tools")["detail"])
         self.assertEqual(self.st(rep, "boot.base")["status"], ev.PASS, self.st(rep, "boot.base")["detail"])
         # Only one of seven variants ran, so the report must not claim runtime validation.
         self.assertFalse(rep["summary"]["runtime_validated"])
@@ -407,7 +408,7 @@ open(o, 'wb').write(b'FAKE-ISO')
 
     @unittest.skipUnless(ELF_LINKER_AVAILABLE, "requires an x86-64 ELF-capable linker")
     def test_fake_boot_wrong_status_fails_and_overall_fail(self):
-        fake_qemu = """#!/usr/bin/env python3
+        fake_qemu = f"""#!{sys.executable}
 import sys
 a = sys.argv[1:]
 if '--version' in a:
@@ -416,7 +417,7 @@ ser = [x for x in a if x.startswith('file:')][0][5:]
 open(ser, 'w').write('OMNI8 BOOT: start\n')
 sys.exit(1)
 """
-        fake_grub = "#!/usr/bin/env python3\nimport sys\nif '--version' in sys.argv: print('grub 2.12'); sys.exit(0)\nopen(sys.argv[sys.argv.index('-o')+1],'wb').write(b'X')\n"
+        fake_grub = f"#!{sys.executable}\nimport sys\nif '--version' in sys.argv: print('grub 2.12'); sys.exit(0)\nopen(sys.argv[sys.argv.index('-o')+1],'wb').write(b'X')\n"
         r, rep, out = self.run_cli(["--only", "env,build.base,image.base,iso.base,boot.base"],
                                    fakes={"qemu-system-x86_64": fake_qemu, "grub-mkrescue": fake_grub, "xorriso": "#!/bin/sh\necho xorriso 1.5\n"})
         self.assertEqual(self.st(rep, "boot.base")["status"], ev.FAIL)
@@ -491,7 +492,7 @@ sys.exit(1)
 import subprocess, sys
 a = sys.argv[1:]
 if a == ['-vV']:
-    print('rustc 1.91.1 (shim)\nhost: x86_64-unknown-linux-gnu\nrelease: 1.91.1'); sys.exit(0)
+    print('rustc 1.91.1 (shim)\\nhost: x86_64-unknown-linux-gnu\\nrelease: 1.91.1'); sys.exit(0)
 if a == ['-V']:
     print('rustc 1.91.1 (shim)'); sys.exit(0)
 if a[:2] == ['--print', 'sysroot']:
