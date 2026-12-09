@@ -271,8 +271,11 @@ void HostController::configure_attached_devices(PCIConfiguration& config)
         auto subclass_code = read8_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), PCI::RegisterOffset::SUBCLASS);
         bool is_host_bridge = class_code == to_underlying(PCI::ClassID::Bridge) && subclass_code == 0;
         auto command_value = read16_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), PCI::RegisterOffset::COMMAND);
-        if (!is_host_bridge)
-            write16_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), PCI::RegisterOffset::COMMAND, command_value & ~0x3u);
+        if (!is_host_bridge) {
+            // Keep bus mastering disabled until a device driver has installed
+            // valid DMA buffers and explicitly enables it.
+            write16_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), PCI::RegisterOffset::COMMAND, command_value & ~0x7u);
+        }
         bool bar_assignment_failed = false;
 
         auto header_type = read8_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), PCI::RegisterOffset::HEADER_TYPE);
