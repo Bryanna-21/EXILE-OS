@@ -135,6 +135,8 @@ ErrorOr<void> NVMeController::start_controller()
     cc = cc | (CQ_WIDTH << CC_IOCQES_BIT);
     cc = cc | (SQ_WIDTH << CC_IOSQES_BIT);
 
+    // Make all queue and DMA structures visible before enabling the controller.
+    store_memory_fence();
     m_controller_regs->cc = cc;
 
     full_memory_fence();
@@ -162,8 +164,8 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::identify_and_init_namespaces()
     u32 active_namespace_list[NVMe_IDENTIFY_SIZE / sizeof(u32)];
 
     {
-        // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-        auto buffer = TRY(MM.allocate_dma_buffer_page("Identify PRP"sv, Memory::Region::Access::ReadWrite, prp_dma_buffer, Memory::MemoryType::IO));
+        // DMA memory is explicitly non-cacheable; queue handoffs are fenced.
+        auto buffer = TRY(MM.allocate_dma_buffer_page("Identify PRP"sv, Memory::Region::Access::ReadWrite, prp_dma_buffer, Memory::MemoryType::NonCacheable));
         prp_dma_region = move(buffer);
     }
 
@@ -226,8 +228,8 @@ ErrorOr<void> NVMeController::identify_and_init_controller()
     IdentifyController ctrl {};
 
     {
-        // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-        auto buffer = TRY(MM.allocate_dma_buffer_page("Identify PRP"sv, Memory::Region::Access::ReadWrite, prp_dma_buffer, Memory::MemoryType::IO));
+        // DMA memory is explicitly non-cacheable; queue handoffs are fenced.
+        auto buffer = TRY(MM.allocate_dma_buffer_page("Identify PRP"sv, Memory::Region::Access::ReadWrite, prp_dma_buffer, Memory::MemoryType::NonCacheable));
         prp_dma_region = move(buffer);
     }
 
@@ -253,15 +255,15 @@ ErrorOr<void> NVMeController::identify_and_init_controller()
         OwnPtr<Memory::Region> eventidx_dma_region;
 
         {
-            // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-            auto buffer = TRY(MM.allocate_dma_buffer_page("shadow dbbuf"sv, Memory::Region::Access::ReadWrite, m_dbbuf_shadow_page, Memory::MemoryType::IO));
+            // DMA memory is explicitly non-cacheable; queue handoffs are fenced.
+            auto buffer = TRY(MM.allocate_dma_buffer_page("shadow dbbuf"sv, Memory::Region::Access::ReadWrite, m_dbbuf_shadow_page, Memory::MemoryType::NonCacheable));
             dbbuf_dma_region = move(buffer);
             memset(dbbuf_dma_region->vaddr().as_ptr(), 0, PAGE_SIZE);
         }
 
         {
-            // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-            auto buffer = TRY(MM.allocate_dma_buffer_page("eventidx"sv, Memory::Region::Access::ReadWrite, m_dbbuf_eventidx_page, Memory::MemoryType::IO));
+            // DMA memory is explicitly non-cacheable; queue handoffs are fenced.
+            auto buffer = TRY(MM.allocate_dma_buffer_page("eventidx"sv, Memory::Region::Access::ReadWrite, m_dbbuf_eventidx_page, Memory::MemoryType::NonCacheable));
             eventidx_dma_region = move(buffer);
             memset(eventidx_dma_region->vaddr().as_ptr(), 0, PAGE_SIZE);
         }
@@ -330,8 +332,8 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::create_admin_queue(QueueType queu
         return maybe_error;
     }
     {
-        // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-        auto buffer = TRY(MM.allocate_dma_buffer_pages(cq_size, "Admin CQ queue"sv, Memory::Region::Access::ReadWrite, cq_dma_pages, Memory::MemoryType::IO));
+        // DMA memory is explicitly non-cacheable; queue handoffs are fenced.
+        auto buffer = TRY(MM.allocate_dma_buffer_pages(cq_size, "Admin CQ queue"sv, Memory::Region::Access::ReadWrite, cq_dma_pages, Memory::MemoryType::NonCacheable));
         cq_dma_region = move(buffer);
     }
 
@@ -340,8 +342,8 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::create_admin_queue(QueueType queu
     memset(cq_dma_region->vaddr().as_ptr(), 0, cq_size);
 
     {
-        // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-        auto buffer = TRY(MM.allocate_dma_buffer_pages(sq_size, "Admin SQ queue"sv, Memory::Region::Access::ReadWrite, sq_dma_pages, Memory::MemoryType::IO));
+        // DMA memory is explicitly non-cacheable; queue handoffs are fenced.
+        auto buffer = TRY(MM.allocate_dma_buffer_pages(sq_size, "Admin SQ queue"sv, Memory::Region::Access::ReadWrite, sq_dma_pages, Memory::MemoryType::NonCacheable));
         sq_dma_region = move(buffer);
     }
     auto doorbell_regs = TRY(Memory::map_typed_writable<DoorbellRegister volatile>(m_bar.offset(REG_SQ0TDBL_START)));
@@ -351,6 +353,8 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::create_admin_queue(QueueType queu
         .dbbuf_eventidx = {},
     };
 
+    // Publish the initialized admin queues before handing their addresses to the controller.
+    store_memory_fence();
     m_controller_regs->acq = reinterpret_cast<u64>(AK::convert_between_host_and_little_endian(cq_dma_pages.first()->paddr().as_ptr()));
     m_controller_regs->asq = reinterpret_cast<u64>(AK::convert_between_host_and_little_endian(sq_dma_pages.first()->paddr().as_ptr()));
 
@@ -380,8 +384,8 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::create_io_queue(u8 qid, QueueType
     auto sq_size = round_up_to_power_of_two(SQ_SIZE(IO_QUEUE_SIZE), 4096);
 
     {
-        // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-        auto buffer = TRY(MM.allocate_dma_buffer_pages(cq_size, "IO CQ queue"sv, Memory::Region::Access::ReadWrite, cq_dma_pages, Memory::MemoryType::IO));
+        // DMA memory is explicitly non-cacheable; queue handoffs are fenced.
+        auto buffer = TRY(MM.allocate_dma_buffer_pages(cq_size, "IO CQ queue"sv, Memory::Region::Access::ReadWrite, cq_dma_pages, Memory::MemoryType::NonCacheable));
         cq_dma_region = move(buffer);
     }
 
@@ -390,8 +394,8 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::create_io_queue(u8 qid, QueueType
     memset(cq_dma_region->vaddr().as_ptr(), 0, cq_size);
 
     {
-        // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-        auto buffer = TRY(MM.allocate_dma_buffer_pages(sq_size, "IO SQ queue"sv, Memory::Region::Access::ReadWrite, sq_dma_pages, Memory::MemoryType::IO));
+        // DMA memory is explicitly non-cacheable; queue handoffs are fenced.
+        auto buffer = TRY(MM.allocate_dma_buffer_pages(sq_size, "IO SQ queue"sv, Memory::Region::Access::ReadWrite, sq_dma_pages, Memory::MemoryType::NonCacheable));
         sq_dma_region = move(buffer);
     }
 
