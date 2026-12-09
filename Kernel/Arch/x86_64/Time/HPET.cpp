@@ -227,7 +227,7 @@ void HPET::update_non_periodic_comparator_value(HPETComparator const& comparator
 {
     VERIFY_INTERRUPTS_DISABLED();
     VERIFY(!comparator.is_periodic());
-    VERIFY(comparator.comparator_number() <= m_comparators.size());
+    VERIFY(comparator.comparator_number() < m_comparators.size());
     auto& regs = registers();
     auto& timer = regs.timers[comparator.comparator_number()];
     u64 value = frequency() / comparator.ticks_per_second();
@@ -295,7 +295,7 @@ void HPET::enable_periodic_interrupt(HPETComparator const& comparator)
 {
     dbgln_if(HPET_DEBUG, "HPET: Set comparator {} to be periodic.", comparator.comparator_number());
     disable(comparator);
-    VERIFY(comparator.comparator_number() <= m_comparators.size());
+    VERIFY(comparator.comparator_number() < m_comparators.size());
     auto& timer = registers().timers[comparator.comparator_number()];
     auto capabilities = timer.capabilities;
     VERIFY(capabilities & (u32)HPETFlags::TimerConfiguration::PeriodicInterruptCapable);
@@ -307,7 +307,7 @@ void HPET::disable_periodic_interrupt(HPETComparator const& comparator)
 {
     dbgln_if(HPET_DEBUG, "HPET: Disable periodic interrupt in comparator {}", comparator.comparator_number());
     disable(comparator);
-    VERIFY(comparator.comparator_number() <= m_comparators.size());
+    VERIFY(comparator.comparator_number() < m_comparators.size());
     auto& timer = registers().timers[comparator.comparator_number()];
     auto capabilities = timer.capabilities;
     VERIFY(capabilities & (u32)HPETFlags::TimerConfiguration::PeriodicInterruptCapable);
@@ -319,21 +319,21 @@ void HPET::disable_periodic_interrupt(HPETComparator const& comparator)
 void HPET::disable(HPETComparator const& comparator)
 {
     dbgln_if(HPET_DEBUG, "HPET: Disable comparator {}", comparator.comparator_number());
-    VERIFY(comparator.comparator_number() <= m_comparators.size());
+    VERIFY(comparator.comparator_number() < m_comparators.size());
     auto& timer = registers().timers[comparator.comparator_number()];
     timer.capabilities = timer.capabilities & ~(u32)HPETFlags::TimerConfiguration::InterruptEnable;
 }
 void HPET::enable(HPETComparator const& comparator)
 {
     dbgln_if(HPET_DEBUG, "HPET: Enable comparator {}", comparator.comparator_number());
-    VERIFY(comparator.comparator_number() <= m_comparators.size());
+    VERIFY(comparator.comparator_number() < m_comparators.size());
     auto& timer = registers().timers[comparator.comparator_number()];
     timer.capabilities = timer.capabilities | (u32)HPETFlags::TimerConfiguration::InterruptEnable;
 }
 
 Vector<unsigned> HPET::capable_interrupt_numbers(HPETComparator const& comparator)
 {
-    VERIFY(comparator.comparator_number() <= m_comparators.size());
+    VERIFY(comparator.comparator_number() < m_comparators.size());
     Vector<unsigned> capable_interrupts;
     auto& comparator_registers = registers().timers[comparator.comparator_number()];
     u32 interrupt_bitfield = comparator_registers.interrupt_routing;
