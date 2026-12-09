@@ -20,9 +20,10 @@
 //! and allocation-free. `register` is a compare-exchange claim, so concurrent registrations on
 //! different CPUs cannot both win a vector. Every dispatch increments a per-vector in-flight
 //! counter *before* it reads the handler, and `deregister` clears the handler and then waits
-//! (bounded) for that counter to drain, so once `deregister` returns no CPU is still running, or
-//! about to run, the old handler and its cookie may be freed. `deregister` must not be called
-//! from the handler it removes (it would wait for itself and return [`IrqError::Busy`]).
+//! (bounded) for that counter to drain. It returns `Ok` only after the old handler can no longer
+//! run and its cookie may be freed. On `Busy`, ownership remains claimed and the cookie must stay
+//! alive until the owner retries successfully. `deregister` must not be called from the handler
+//! it removes (it will exhaust the bounded wait and return [`IrqError::Busy`]).
 //!
 //! Policy:
 //! * Spurious: the controller decides (`InterruptController::is_spurious`); the interrupt is
@@ -78,6 +79,13 @@ pub const fn is_reserved_vector(vector: u8) -> bool {
 pub const UNHANDLED_MASK_THRESHOLD: u64 = 16;
 /// Spins `deregister` waits for in-flight handlers on other CPUs.
 pub const DEREGISTER_SPIN_LIMIT: u32 = 50_000_000;
+/// High bit closes dispatch admission while a vector is unregistered or being removed.
+const ACTIVE_CLOSED: u32 = 1 << 31;
+/// Serializes registration before publishing its owner, handler and cookie.
+const ACTIVE_INSTALLING: u32 = 1 << 30;
+/// Serializes the final owner/cookie release when multiple callers deregister the same vector.
+const ACTIVE_FINALIZING: u32 = 1 << 29;
+const ACTIVE_COUNT_MASK: u32 = !(ACTIVE_CLOSED | ACTIVE_INSTALLING | ACTIVE_FINALIZING);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VectorClass {
@@ -158,7 +166,8 @@ pub enum IrqError {
     /// No free dynamic vector.
     Exhausted,
     /// `deregister`: a handler was still running after the bounded wait (or the caller is the
-    /// handler itself). The vector is released but the cookie must not be freed yet.
+    /// handler itself). The handler is unpublished, but ownership remains claimed; keep the
+    /// cookie alive and retry deregistration after in-flight dispatches drain.
     Busy,
 }
 
@@ -230,7 +239,7 @@ impl IrqTable {
             handled: [const { AtomicU64::new(0) }; 256],
             unhandled: [const { AtomicU64::new(0) }; 256],
             storm: [const { AtomicU64::new(0) }; 256],
-            active: [const { AtomicU32::new(0) }; 256],
+            active: [const { AtomicU32::new(ACTIVE_CLOSED) }; 256],
             spurious: AtomicU64::new(0),
             bad_frames: AtomicU64::new(0),
         }
@@ -249,12 +258,26 @@ impl IrqTable {
             return Err(IrqError::NotRegistrable);
         }
         let v = vector as usize;
-        self.owner[v]
-            .compare_exchange(0, owner.id(), Ordering::AcqRel, Ordering::Acquire)
+        self.active[v]
+            .compare_exchange(
+                ACTIVE_CLOSED,
+                ACTIVE_CLOSED | ACTIVE_INSTALLING,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            )
             .map_err(|_| IrqError::InUse)?;
+        if self.owner[v]
+            .compare_exchange(0, owner.id(), Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            self.active[v].store(ACTIVE_CLOSED, Ordering::Release);
+            return Err(IrqError::InUse);
+        }
         self.cookie[v].store(cookie, Ordering::Relaxed);
         self.storm[v].store(0, Ordering::Relaxed);
         self.handler[v].store(handler as usize, Ordering::Release);
+        // Open dispatch only after both the handler and cookie are fully published.
+        self.active[v].store(0, Ordering::Release);
         Ok(())
     }
 
@@ -277,32 +300,63 @@ impl IrqTable {
 
     /// Releases a vector. Only its owner may. The handler is unpublished first; the call then
     /// waits (bounded by [`DEREGISTER_SPIN_LIMIT`]) for handlers already running on other CPUs
-    /// to finish. On `Ok` the cookie may be freed. On `Err(Busy)` the vector *is* released (no new
-    /// dispatch will run the handler) but a handler is still executing.
+    /// to finish. On `Ok` the cookie may be freed and the vector is released. On `Err(Busy)` the
+    /// handler is unpublished but the owner claim remains, preventing a new handler from reusing
+    /// the vector while an old dispatch is still in flight. Keep the cookie alive and retry.
     pub fn deregister(&self, vector: u8, owner: Owner) -> Result<(), IrqError> {
+        self.deregister_bounded(vector, owner, DEREGISTER_SPIN_LIMIT)
+    }
+
+    fn deregister_bounded(
+        &self,
+        vector: u8,
+        owner: Owner,
+        spin_limit: u32,
+    ) -> Result<(), IrqError> {
         let v = vector as usize;
         if self.owner[v].load(Ordering::Acquire) != owner.id() {
             return Err(IrqError::NotOwner);
         }
-        // SeqCst pairs with the SeqCst increment-then-load in `dispatch`: either the dispatcher
-        // sees the cleared handler, or this side sees its in-flight increment.
+        if self.active[v].load(Ordering::SeqCst) & ACTIVE_INSTALLING != 0 {
+            return Err(IrqError::Busy);
+        }
+        // SeqCst pairs with dispatch admission: either the dispatcher entered before the close
+        // and is counted, or it observes CLOSED and cannot read a replacement handler.
         self.handler[v].store(0, Ordering::SeqCst);
-        let mut drained = false;
-        for _ in 0..DEREGISTER_SPIN_LIMIT {
-            if self.active[v].load(Ordering::SeqCst) == 0 {
-                drained = true;
-                break;
+        // Close dispatch admission before observing the in-flight count. New dispatches that
+        // race this transition either enter before the close and are waited for, or see CLOSED.
+        self.active[v].fetch_or(ACTIVE_CLOSED, Ordering::SeqCst);
+        for _ in 0..spin_limit {
+            if self.active[v].load(Ordering::SeqCst) & ACTIVE_COUNT_MASK == 0 {
+                if self.active[v]
+                    .compare_exchange(
+                        ACTIVE_CLOSED,
+                        ACTIVE_CLOSED | ACTIVE_FINALIZING,
+                        Ordering::SeqCst,
+                        Ordering::SeqCst,
+                    )
+                    .is_err()
+                {
+                    // Another deregistration caller owns finalization.
+                    return Err(IrqError::Busy);
+                }
+                self.cookie[v].store(0, Ordering::Relaxed);
+                // Keep admission closed before releasing ownership. A new registration may claim
+                // the vector only after owner becomes zero, and will reopen admission last.
+                self.active[v].store(ACTIVE_CLOSED, Ordering::Release);
+                self.owner[v].store(0, Ordering::Release);
+                return Ok(());
             }
             core::hint::spin_loop();
         }
-        self.cookie[v].store(0, Ordering::Relaxed);
-        self.owner[v].store(0, Ordering::Release);
-        if drained { Ok(()) } else { Err(IrqError::Busy) }
+        // Keep both the owner claim and CLOSED gate on timeout. The owner must retry after
+        // existing dispatches drain; no delayed old dispatch can observe a replacement handler.
+        Err(IrqError::Busy)
     }
 
     /// Handlers currently executing on `vector` (diagnostics and tests).
     pub fn in_flight(&self, vector: u8) -> u32 {
-        self.active[vector as usize].load(Ordering::SeqCst)
+        self.active[vector as usize].load(Ordering::SeqCst) & ACTIVE_COUNT_MASK
     }
 
     pub fn owner_of(&self, vector: u8) -> Option<Owner> {
@@ -323,6 +377,26 @@ impl IrqTable {
 
     pub fn bad_frame_count(&self) -> u64 {
         self.bad_frames.load(Ordering::Relaxed)
+    }
+
+    fn try_enter(&self, vector: usize) -> bool {
+        let mut state = self.active[vector].load(Ordering::SeqCst);
+        loop {
+            if state & (ACTIVE_CLOSED | ACTIVE_INSTALLING | ACTIVE_FINALIZING) != 0
+                || state & ACTIVE_COUNT_MASK == ACTIVE_COUNT_MASK
+            {
+                return false;
+            }
+            match self.active[vector].compare_exchange_weak(
+                state,
+                state + 1,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ) {
+                Ok(_) => return true,
+                Err(observed) => state = observed,
+            }
+        }
     }
 
     fn lookup(&self, vector: u8) -> Option<(Handler, usize)> {
@@ -353,13 +427,19 @@ pub fn dispatch<C: InterruptController + ?Sized>(
         return Outcome::Spurious;
     }
     let v = vector as usize;
-    // Announce the dispatch *before* reading the handler (see `deregister`).
-    table.active[v].fetch_add(1, Ordering::SeqCst);
-    let handled = match table.lookup(vector) {
-        Some((handler, cookie)) => handler(vector, cookie) == HandlerResult::Handled,
-        None => false,
+    // Enter only while the vector admits dispatch. The close bit prevents a delayed dispatch
+    // from observing a replacement handler after deregistration releases the owner.
+    let entered = table.try_enter(v);
+    let handled = if entered {
+        let handled = match table.lookup(vector) {
+            Some((handler, cookie)) => handler(vector, cookie) == HandlerResult::Handled,
+            None => false,
+        };
+        table.active[v].fetch_sub(1, Ordering::SeqCst);
+        handled
+    } else {
+        false
     };
-    table.active[v].fetch_sub(1, Ordering::SeqCst);
     let outcome = if handled {
         table.handled[v].fetch_add(1, Ordering::Relaxed);
         Outcome::Handled
@@ -614,6 +694,32 @@ mod tests {
         assert_eq!(t.owner_of(0x21), None);
         assert_eq!(t.deregister(0x21, A), Err(IrqError::NotOwner)); // double release
         t.register(0x21, B, handled, 3).unwrap(); // reusable after release
+    }
+
+    #[test]
+    fn busy_deregister_keeps_vector_claimed_until_old_dispatches_drain() {
+        let t = IrqTable::new();
+        t.register(0x35, A, handled, 0xAA).unwrap();
+        t.active[0x35].store(1, Ordering::SeqCst);
+        assert_eq!(t.deregister_bounded(0x35, A, 0), Err(IrqError::Busy));
+        assert_eq!(t.owner_of(0x35), Some(A));
+        assert_eq!(t.register(0x35, B, handled, 0xBB), Err(IrqError::InUse));
+        let mut controller = Fake::default();
+        assert_eq!(
+            dispatch(&t, &mut controller, 0x35),
+            Outcome::Unhandled,
+            "a delayed dispatch must not enter while the vector is closed"
+        );
+        assert!(seen().is_empty());
+        assert_eq!(controller.eois, vec![0x35]);
+
+        t.active[0x35].store(ACTIVE_CLOSED, Ordering::SeqCst);
+        t.deregister(0x35, A).unwrap();
+        assert_eq!(t.owner_of(0x35), None);
+        t.register(0x35, B, handled, 0xBB).unwrap();
+        let mut controller = Fake::default();
+        assert_eq!(dispatch(&t, &mut controller, 0x35), Outcome::Handled);
+        assert_eq!(seen(), vec![(0x35, 0xBB)]);
     }
 
     #[test]
