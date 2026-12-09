@@ -619,7 +619,8 @@ bool AHCIPort::identify_device()
         return false;
 
     auto unused_command_header = try_to_find_unused_command_header();
-    VERIFY(unused_command_header.has_value());
+    if (!unused_command_header.has_value())
+        return false;
     auto* command_list_entries = (volatile AHCI::CommandHeader*)m_command_list_region->vaddr().as_ptr();
     auto command_table_address = m_command_table_pages[unused_command_header.value()]->paddr().get();
     command_list_entries[unused_command_header.value()].ctba = static_cast<u32>(command_table_address);
