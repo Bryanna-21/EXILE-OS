@@ -35,8 +35,10 @@ ErrorOr<void> Pipe::clear_halt()
 
 ErrorOr<NonnullOwnPtr<ControlPipe>> ControlPipe::create(USBController const& controller, Device& device, u8 endpoint_number, u16 max_packet_size, size_t buffer_size)
 {
-    // DMA buffers are allocated non-cacheable; fences publish descriptors and payloads before device ownership.
-    auto dma_buffer = TRY(MM.allocate_dma_buffer_pages(TRY(Memory::page_round_up(buffer_size)), "USB device DMA buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
+    // The setup packet occupies the first eight bytes of the DMA region.
+    if (buffer_size > static_cast<size_t>(-1) - sizeof(USBRequestData))
+        return EOVERFLOW;
+    auto dma_buffer = TRY(MM.allocate_dma_buffer_pages(TRY(Memory::page_round_up(buffer_size + sizeof(USBRequestData))), "USB device DMA buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
     return adopt_nonnull_own_or_enomem(new (nothrow) ControlPipe(controller, device, endpoint_number, max_packet_size, move(dma_buffer)));
 }
 
@@ -47,7 +49,8 @@ ControlPipe::ControlPipe(USBController const& controller, Device& device, u8 end
 
 ErrorOr<size_t> ControlPipe::submit_control_transfer(u8 request_type, u8 request, u16 value, u16 index, size_t length, void* data)
 {
-    VERIFY(length <= m_dma_buffer->size());
+    if (m_dma_buffer->size() < sizeof(USBRequestData) || length > m_dma_buffer->size() - sizeof(USBRequestData))
+        return EINVAL;
 
     MutexLocker lock(m_dma_buffer_lock);
 
@@ -61,6 +64,9 @@ ErrorOr<size_t> ControlPipe::submit_control_transfer(u8 request_type, u8 request
 
     auto transfer = TRY(Transfer::create(*this, length, *m_dma_buffer));
     transfer->set_setup_packet(usb_request);
+    bool const direction_in = (request_type & USB_REQUEST_TRANSFER_DIRECTION_DEVICE_TO_HOST) == USB_REQUEST_TRANSFER_DIRECTION_DEVICE_TO_HOST;
+    if (length > 0 && !direction_in)
+        memcpy(transfer->buffer().as_ptr() + sizeof(USBRequestData), data, length);
 
     dbgln_if(USB_DEBUG, "ControlPipe: Transfer allocated @ {}", transfer->buffer_physical());
     // Publish the setup packet and transfer buffer before the controller is notified.
@@ -70,7 +76,7 @@ ErrorOr<size_t> ControlPipe::submit_control_transfer(u8 request_type, u8 request
     full_memory_fence();
 
     // TODO: Check transfer for completion and copy data from transfer buffer into data
-    if (length > 0)
+    if (length > 0 && direction_in)
         memcpy(reinterpret_cast<u8*>(data), transfer->buffer().as_ptr() + sizeof(USBRequestData), length);
 
     dbgln_if(USB_DEBUG, "Pipe: Control Transfer complete!");
@@ -195,9 +201,13 @@ InterruptInPipe::InterruptInPipe(USBController const& controller, Device& device
 
 ErrorOr<NonnullLockRefPtr<Transfer>> InterruptInPipe::submit_interrupt_in_transfer(size_t length, u16 ms_interval, USBAsyncCallback callback)
 {
-    VERIFY(length <= m_dma_buffer->size());
+    if (length == 0 || length > NumericLimits<u16>::max())
+        return EINVAL;
 
-    auto transfer = TRY(Transfer::create(*this, length, *m_dma_buffer, move(callback)));
+    // Async transfers may overlap on one endpoint. Each owns a distinct DMA
+    // region until its completion callback has finished.
+    auto dma_buffer = TRY(MM.allocate_dma_buffer_pages(TRY(Memory::page_round_up(length)), "USB interrupt transfer DMA"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
+    auto transfer = TRY(Transfer::create(*this, static_cast<u16>(length), move(dma_buffer), move(callback)));
     dbgln_if(USB_DEBUG, "Pipe: Interrupt in transfer allocated @ {}", transfer->buffer_physical());
     full_memory_fence();
     TRY(m_controller->submit_async_interrupt_transfer(transfer, ms_interval));
