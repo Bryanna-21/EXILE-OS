@@ -7,6 +7,7 @@
 #pragma once
 
 #include <Kernel/Arch/x86_64/IRQController.h>
+#include <Kernel/Locking/Spinlock.h>
 #include <Kernel/Memory/TypedMapping.h>
 
 namespace Kernel {
@@ -68,6 +69,8 @@ private:
 
     void write_register(u32 index, u32 value) const;
     u32 read_register(u32 index) const;
+    void write_register_locked(u32 index, u32 value) const;
+    u32 read_register_locked(u32 index) const;
 
     virtual void initialize() override;
     void isa_identity_map(size_t index);
@@ -75,6 +78,7 @@ private:
     PhysicalAddress m_address;
     mutable Memory::TypedMapping<ioapic_mmio_regs> m_regs;
     u32 m_gsi_base;
+    mutable Spinlock<LockRank::None> m_register_lock {};
     u8 m_id;
     u8 m_version;
     size_t m_redirection_entries_count;
