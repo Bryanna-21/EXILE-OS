@@ -104,10 +104,17 @@ NonnullLockRefPtr<IRQController> InterruptManagement::get_responsible_irq_contro
         if (irq_controller->is_hard_disabled())
             continue;
 
-        auto gsi_base = irq_controller->gsi_base();
+        u64 gsi = interrupt_vector.value();
+        for (auto const& override : m_isa_interrupt_overrides) {
+            if (override.source() == interrupt_vector) {
+                gsi = override.gsi();
+                break;
+            }
+        }
+        auto gsi_base = static_cast<u64>(irq_controller->gsi_base());
         auto gsi_end = gsi_base + irq_controller->interrupt_vectors_count();
 
-        if (interrupt_vector >= gsi_base && interrupt_vector < gsi_end)
+        if (gsi >= gsi_base && gsi < gsi_end)
             return irq_controller;
     }
 
@@ -270,6 +277,9 @@ UNMAP_AFTER_INIT ErrorOr<void> InterruptManagement::locate_apic_data()
             ByteReader::load<u32>(reinterpret_cast<u8 const*>(&interrupt_override_entry->global_system_interrupt), global_system_interrupt);
             u16 flags = 0;
             ByteReader::load<u16>(reinterpret_cast<u8 const*>(&interrupt_override_entry->flags), flags);
+            if (interrupt_override_entry->bus != 0 || interrupt_override_entry->source > 15
+                || (flags & 0xfff0) != 0 || (flags & 0b11) == 0b10 || ((flags >> 2) & 0b11) == 0b10)
+                return EINVAL;
             TRY(m_isa_interrupt_overrides.try_empend(
                 interrupt_override_entry->bus,
                 interrupt_override_entry->source,
@@ -284,6 +294,29 @@ UNMAP_AFTER_INIT ErrorOr<void> InterruptManagement::locate_apic_data()
         madt_entry = reinterpret_cast<ACPI::Structures::MADTEntryHeader*>(reinterpret_cast<u8*>(madt_entry) + entry_length);
         entries_length -= entry_length;
         entry_index++;
+    }
+
+    for (size_t index = 0; index < m_isa_interrupt_overrides.size(); ++index) {
+        auto const& override = m_isa_interrupt_overrides[index];
+        for (size_t previous = 0; previous < index; ++previous) {
+            if (m_isa_interrupt_overrides[previous].source() == override.source())
+                return EINVAL;
+        }
+
+        bool gsi_is_covered = false;
+        auto gsi = static_cast<u64>(override.gsi());
+        for (auto const& controller : m_interrupt_controllers) {
+            if (controller->type() != IRQControllerType::i82093AA)
+                continue;
+            auto range_start = static_cast<u64>(controller->gsi_base());
+            auto range_end = range_start + controller->interrupt_vectors_count();
+            if (gsi >= range_start && gsi < range_end) {
+                gsi_is_covered = true;
+                break;
+            }
+        }
+        if (!gsi_is_covered)
+            return EINVAL;
     }
     return {};
 }
