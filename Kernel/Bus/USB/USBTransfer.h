@@ -7,6 +7,7 @@
 #pragma once
 
 #include <AK/AtomicRefCounted.h>
+#include <AK/NonnullOwnPtr.h>
 #include <AK/OwnPtr.h>
 #include <Kernel/Bus/USB/PacketTypes.h>
 #include <Kernel/Bus/USB/USBPipe.h>
@@ -21,6 +22,7 @@ namespace Kernel::USB {
 class Transfer final : public AtomicRefCounted<Transfer> {
 public:
     static ErrorOr<NonnullLockRefPtr<Transfer>> create(Pipe&, u16 length, Memory::Region& dma_buffer, USBAsyncCallback callback = nullptr);
+    static ErrorOr<NonnullLockRefPtr<Transfer>> create(Pipe&, u16 length, NonnullOwnPtr<Memory::Region> dma_buffer, USBAsyncCallback callback = nullptr);
 
     Transfer() = delete;
     ~Transfer();
@@ -46,7 +48,9 @@ public:
 
 private:
     Transfer(Pipe& pipe, u16 len, Memory::Region& dma_buffer, USBAsyncCallback callback);
+    Transfer(Pipe& pipe, u16 len, NonnullOwnPtr<Memory::Region> dma_buffer, USBAsyncCallback callback);
     Pipe& m_pipe;                    // Pipe that initiated this transfer
+    OwnPtr<Memory::Region> m_owned_dma_buffer; // Owned by asynchronous transfers.
     Memory::Region& m_dma_buffer;    // DMA buffer
     USBRequestData m_request;        // USB request
     u16 m_transfer_data_size { 0 };  // Size of the transfer's data stage
