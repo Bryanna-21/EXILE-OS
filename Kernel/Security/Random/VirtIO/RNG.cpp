@@ -7,6 +7,7 @@
 #include <Kernel/Bus/PCI/Driver.h>
 #include <Kernel/Bus/PCI/IDs.h>
 #include <Kernel/Bus/VirtIO/Transport/PCIe/TransportLink.h>
+#include <Kernel/Memory/MemoryManager.h>
 #include <Kernel/Sections.h>
 #include <Kernel/Security/Random/VirtIO/RNG.h>
 
@@ -26,7 +27,7 @@ UNMAP_AFTER_INIT ErrorOr<void> RNG::initialize_virtio_resources()
     }));
     TRY(setup_queues(1));
     finish_init();
-    m_entropy_buffer = TRY(MM.allocate_contiguous_kernel_region(PAGE_SIZE, "VirtIO::RNG"sv, Memory::Region::Access::ReadWrite));
+    m_entropy_buffer = TRY(MM.allocate_contiguous_kernel_region(PAGE_SIZE, "VirtIO::RNG"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
     memset(m_entropy_buffer->vaddr().as_ptr(), 0, m_entropy_buffer->size());
     request_entropy_from_host();
     return {};
