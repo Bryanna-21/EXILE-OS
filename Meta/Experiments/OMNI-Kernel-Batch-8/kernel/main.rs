@@ -906,7 +906,8 @@ mod ring3 {
     use omni_kernel7::sched::RunExit;
     use omni_kernel7::syscall::{PerCpu, install_kernel};
 
-    static SYSCALL_STACK: Stack = Stack::new();
+    // Writable backing is required because SYSCALL switches RSP to this stack on CPL3 entry.
+    static SYSCALL_STACK: Global<Stack> = Global::new(Stack::new());
     static PERCPU: Global<PerCpu> = Global::new(PerCpu {
         kernel_rsp: 0,
         user_rsp: 0,
@@ -986,15 +987,16 @@ mod ring3 {
 
         // SAFETY: single CPU; tables are 'static.
         unsafe {
+            let syscall_stack_top = SYSCALL_STACK.get().top();
             let tss = TSS
                 .get()
                 .as_mut()
-                .map(|t| t.0.set_rsp0(SYSCALL_STACK.top()));
+                .map(|t| t.0.set_rsp0(syscall_stack_top));
             if !matches!(tss, Some(Ok(()))) {
                 fail("tss rsp0");
             }
             let pc = PERCPU.get();
-            pc.kernel_rsp = SYSCALL_STACK.top();
+            pc.kernel_rsp = syscall_stack_top;
             pc.user_rsp = 0;
             msr::init_syscall(pc as *mut PerCpu);
         }
