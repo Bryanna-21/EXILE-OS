@@ -294,7 +294,7 @@ size_t get_BAR_space_size(DeviceIdentifier const& identifier, HeaderType0BaseReg
 
     // PCI BAR sizing must not leave the device decoding the all-ones probe value.
     u16 decode_enable = space_type == BARSpaceType::IOSpace ? (1u << 0) : (1u << 1);
-    write16_locked(identifier, PCI::RegisterOffset::COMMAND, original_command & ~decode_enable);
+    write16_locked(identifier, PCI::RegisterOffset::COMMAND, original_command & ~(decode_enable | (1u << 2)));
 
     write32_offsetted(identifier, field, 0xffffffffu);
     if (is_64_bit)
@@ -346,7 +346,7 @@ size_t get_expansion_rom_space_size(DeviceIdentifier const& identifier)
     auto original_command = read16_locked(identifier, PCI::RegisterOffset::COMMAND);
 
     // Disable memory decoding while the ROM BAR contains the all-ones sizing value.
-    write16_locked(identifier, PCI::RegisterOffset::COMMAND, original_command & ~(1u << 1));
+    write16_locked(identifier, PCI::RegisterOffset::COMMAND, original_command & ~((1u << 1) | (1u << 2)));
     write32_offsetted(identifier, field, 0xffffffffu);
     auto rom_mask = read32_offsetted(identifier, field);
     write32_offsetted(identifier, field, original_rom_bar);
