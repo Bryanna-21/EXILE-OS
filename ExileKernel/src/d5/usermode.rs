@@ -21,10 +21,9 @@
 //! GS convention: while in the kernel `IA32_GS_BASE` holds the kernel's per-CPU pointer
 //! (`SYSCALL_CPU`) and `IA32_KERNEL_GS_BASE` holds the user's GS base (see `tls.rs`).
 //!
-//! INTEGRATION REQUIREMENTS (not provided by this file, see docs): `exceptions.S` currently has
-//! no `swapgs`; it must swapgs on entry from and exit to ring 3 (CS.RPL == 3), otherwise a trap
-//! taken from user mode leaves the GS bases swapped the wrong way. The TSS RSP0 must be set to the
-//! same kernel stack as `set_kernel_stack`. Single CPU only: `SYSCALL_CPU` is one global.
+//! INTEGRATION REQUIREMENTS (not provided by this file, see docs): `exceptions.S` conditionally
+//! swaps GS on entry from and return to ring 3; the TSS RSP0 must still be set to the same kernel
+//! stack as `set_kernel_stack`. Single CPU only: `SYSCALL_CPU` is one global.
 #![allow(dead_code)]
 
 use crate::frame::{RFLAGS_DF, RFLAGS_IF, TrapFrame};
