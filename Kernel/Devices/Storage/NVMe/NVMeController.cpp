@@ -424,24 +424,40 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::create_admin_queue(QueueType queu
         .dbbuf_eventidx = {},
     };
 
+    Optional<InterruptNumber> irq;
+    if (queue_type == QueueType::IRQ)
+        irq = TRY(allocate_irq(0)); // Admin queue always uses the 0th index when using MSIx
+
+    // Allocate and construct the software queue before exposing its DMA pages
+    // to the controller. Queue construction can fail under memory pressure.
+    auto admin_queue = TRY(NVMeQueue::try_create(*this, 0, irq, ADMIN_QUEUE_SIZE, move(cq_dma_region), move(sq_dma_region), move(doorbell), queue_type));
+
     // Publish the initialized admin queues before handing their addresses to the controller.
     store_memory_fence();
     m_controller_regs->acq = reinterpret_cast<u64>(AK::convert_between_host_and_little_endian(cq_dma_pages.first()->paddr().as_ptr()));
     m_controller_regs->asq = reinterpret_cast<u64>(AK::convert_between_host_and_little_endian(sq_dma_pages.first()->paddr().as_ptr()));
 
-    Optional<InterruptNumber> irq;
-    if (queue_type == QueueType::IRQ)
-        irq = TRY(allocate_irq(0)); // Admin queue always uses the 0th index when using MSIx
+    bool start_attempted = false;
+    ScopeGuard cleanup = [&] {
+        if (!start_attempted)
+            return;
+        PCI::disable_bus_mastering(device_identifier());
+        auto reset_result = reset_controller();
+        if (reset_result.is_error())
+            dmesgln_pci(*this, "Failed to quiesce NVMe controller after admin queue start failure");
+    };
 
     PCI::enable_bus_mastering(device_identifier());
+    start_attempted = true;
     maybe_error = start_controller();
     if (maybe_error.is_error()) {
-        PCI::disable_bus_mastering(device_identifier());
         dmesgln_pci(*this, "Failed to restart the NVMe controller");
         return maybe_error;
     }
+
+    m_admin_queue = move(admin_queue);
     set_admin_queue_ready_flag();
-    m_admin_queue = TRY(NVMeQueue::try_create(*this, 0, irq, ADMIN_QUEUE_SIZE, move(cq_dma_region), move(sq_dma_region), move(doorbell), queue_type));
+    start_attempted = false;
 
     dbgln_if(NVME_DEBUG, "NVMe: Admin queue created");
     return {};
