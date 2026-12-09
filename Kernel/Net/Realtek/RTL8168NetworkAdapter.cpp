@@ -6,6 +6,7 @@
 
 #include <AK/Array.h>
 #include <AK/MACAddress.h>
+#include <Kernel/Arch/Delay.h>
 #include <Kernel/Arch/MemoryFences.h>
 #include <Kernel/Bus/PCI/API.h>
 #include <Kernel/Bus/PCI/IDs.h>
@@ -15,6 +16,17 @@
 #include <Kernel/Sections.h>
 
 namespace Kernel {
+
+template<typename Predicate>
+static bool wait_for_hardware_condition(Predicate&& predicate, size_t attempts = 10000)
+{
+    for (size_t attempt = 0; attempt < attempts; ++attempt) {
+        if (predicate())
+            return true;
+        microseconds_delay(10);
+    }
+    return predicate();
+}
 
 #define REG_MAC 0x00
 #define REG_MAR0 0x08
@@ -301,8 +313,10 @@ UNMAP_AFTER_INIT ErrorOr<void> RTL8168NetworkAdapter::initialize(Badge<Networkin
         // disable CMAC
         out8(REG_IBCR2, in8(REG_IBCR2) & ~1);
 
-        while ((in8(REG_IBISR0) & 0x2) != 0)
-            Processor::wait_check();
+        if (!wait_for_hardware_condition([&] { return (in8(REG_IBISR0) & 0x2) == 0; })) {
+            dmesgln("RTL8168: Timed out waiting for CMAC disable");
+            return ETIMEDOUT;
+        }
 
         out8(REG_IBISR0, in8(REG_IBISR0) | 0x20);
         out8(REG_IBCR0, in8(REG_IBCR0) & ~1);
@@ -313,11 +327,15 @@ UNMAP_AFTER_INIT ErrorOr<void> RTL8168NetworkAdapter::initialize(Badge<Networkin
         // enable RXDV gate
         out32(REG_MISC, in32(REG_MISC) | MISC_RXDV_GATE_ENABLE);
 
-        while ((in32(REG_TXCFG) & TXCFG_EMPTY) == 0)
-            Processor::wait_check();
+        if (!wait_for_hardware_condition([&] { return (in32(REG_TXCFG) & TXCFG_EMPTY) != 0; })) {
+            dmesgln("RTL8168: Timed out waiting for TX FIFO to empty");
+            return ETIMEDOUT;
+        }
 
-        while ((in8(REG_MCU) & (MCU_RX_EMPTY | MCU_TX_EMPTY)) == 0)
-            Processor::wait_check();
+        if (!wait_for_hardware_condition([&] { return (in8(REG_MCU) & (MCU_RX_EMPTY | MCU_TX_EMPTY)) == (MCU_RX_EMPTY | MCU_TX_EMPTY); })) {
+            dmesgln("RTL8168: Timed out waiting for RX/TX MCU FIFOs to empty");
+            return ETIMEDOUT;
+        }
 
         out8(REG_COMMAND, in8(REG_COMMAND) & ~(COMMAND_RX_ENABLE | COMMAND_TX_ENABLE));
         out8(REG_MCU, in8(REG_MCU) & ~MCU_NOW_IS_OOB);
@@ -327,8 +345,10 @@ UNMAP_AFTER_INIT ErrorOr<void> RTL8168NetworkAdapter::initialize(Badge<Networkin
         data &= ~(1 << 14);
         ocp_out(0xe8de, data);
 
-        while ((in8(REG_MCU) & MCU_LINK_LIST_READY) == 0)
-            Processor::wait_check();
+        if (!wait_for_hardware_condition([&] { return (in8(REG_MCU) & MCU_LINK_LIST_READY) != 0; })) {
+            dmesgln("RTL8168: Timed out waiting for MCU link-list readiness");
+            return ETIMEDOUT;
+        }
 
         // vendor magic values ???
         data = ocp_in(0xe8de);
@@ -345,7 +365,7 @@ UNMAP_AFTER_INIT ErrorOr<void> RTL8168NetworkAdapter::initialize(Badge<Networkin
     pci_commit();
 
     // software reset
-    reset();
+    TRY(reset());
 
     PCI::enable_bus_mastering(device_identifier());
 
@@ -363,11 +383,11 @@ UNMAP_AFTER_INIT ErrorOr<void> RTL8168NetworkAdapter::initialize(Badge<Networkin
         TODO();
     }
 
-    startup();
+    TRY(startup());
     return {};
 }
 
-void RTL8168NetworkAdapter::startup()
+ErrorOr<void> RTL8168NetworkAdapter::startup()
 {
     // initialize descriptors
     initialize_rx_descriptors();
@@ -388,14 +408,24 @@ void RTL8168NetworkAdapter::startup()
     // send stop command
     out8(REG_COMMAND, COMMAND_STOP);
 
-    reset();
+    TRY(reset());
 
     // software reset phy
     phy_out(PHY_REG_BMCR, phy_in(PHY_REG_BMCR) | BMCR_RESET);
-    while ((phy_in(PHY_REG_BMCR) & BMCR_RESET) != 0)
-        Processor::wait_check();
+    if (m_hardware_access_failed
+        || !wait_for_hardware_condition([&] {
+            if (m_hardware_access_failed)
+                return true;
+            return (phy_in(PHY_REG_BMCR) & BMCR_RESET) == 0;
+        })
+        || m_hardware_access_failed) {
+        dmesgln("RTL8168: Timed out resetting PHY");
+        return ETIMEDOUT;
+    }
 
     set_phy_speed();
+    if (m_hardware_access_failed)
+        return ETIMEDOUT;
 
     // set C+ command
     auto cplus_command = in16(REG_CPLUS_COMMAND) | CPLUS_COMMAND_VERIFY_CHECKSUM | CPLUS_COMMAND_VLAN_STRIP;
@@ -1341,11 +1371,14 @@ bool RTL8168NetworkAdapter::handle_irq()
     return was_handled;
 }
 
-void RTL8168NetworkAdapter::reset()
+ErrorOr<void> RTL8168NetworkAdapter::reset()
 {
     out8(REG_COMMAND, COMMAND_RESET);
-    while ((in8(REG_COMMAND) & COMMAND_RESET) != 0)
-        Processor::wait_check();
+    if (!wait_for_hardware_condition([&] { return (in8(REG_COMMAND) & COMMAND_RESET) == 0; })) {
+        dmesgln("RTL8168: Hardware reset timed out");
+        return ETIMEDOUT;
+    }
+    return {};
 }
 
 void RTL8168NetworkAdapter::pci_commit()
@@ -1488,8 +1521,10 @@ void RTL8168NetworkAdapter::phy_out(u8 address, u16 data)
     } else {
         VERIFY((address & 0xE0) == 0); // register address is only 5 bit
         out32(REG_PHYACCESS, PHY_FLAG | (address & 0x1F) << 16 | (data & 0xFFFF));
-        while ((in32(REG_PHYACCESS) & PHY_FLAG) != 0)
-            Processor::wait_check();
+        if (!wait_for_hardware_condition([&] { return (in32(REG_PHYACCESS) & PHY_FLAG) == 0; })) {
+            m_hardware_access_failed = true;
+            dmesgln("RTL8168: PHY write timed out");
+        }
     }
 }
 
@@ -1507,8 +1542,11 @@ u16 RTL8168NetworkAdapter::phy_in(u8 address)
     } else {
         VERIFY((address & 0xE0) == 0); // register address is only 5 bit
         out32(REG_PHYACCESS, (address & 0x1F) << 16);
-        while ((in32(REG_PHYACCESS) & PHY_FLAG) == 0)
-            Processor::wait_check();
+        if (!wait_for_hardware_condition([&] { return (in32(REG_PHYACCESS) & PHY_FLAG) != 0; })) {
+            m_hardware_access_failed = true;
+            dmesgln("RTL8168: PHY read timed out");
+            return 0xffff;
+        }
         return in32(REG_PHYACCESS) & 0xFFFF;
     }
 }
@@ -1530,16 +1568,21 @@ void RTL8168NetworkAdapter::extended_phy_out(u8 address, u16 data)
 {
     VERIFY((address & 0xE0) == 0); // register address is only 5 bit
     out32(REG_EPHYACCESS, EPHY_FLAG | (address & 0x1F) << 16 | (data & 0xFFFF));
-    while ((in32(REG_EPHYACCESS) & EPHY_FLAG) != 0)
-        Processor::wait_check();
+    if (!wait_for_hardware_condition([&] { return (in32(REG_EPHYACCESS) & EPHY_FLAG) == 0; })) {
+        m_hardware_access_failed = true;
+        dmesgln("RTL8168: Extended PHY write timed out");
+    }
 }
 
 u16 RTL8168NetworkAdapter::extended_phy_in(u8 address)
 {
     VERIFY((address & 0xE0) == 0); // register address is only 5 bit
     out32(REG_EPHYACCESS, (address & 0x1F) << 16);
-    while ((in32(REG_EPHYACCESS) & EPHY_FLAG) == 0)
-        Processor::wait_check();
+    if (!wait_for_hardware_condition([&] { return (in32(REG_EPHYACCESS) & EPHY_FLAG) != 0; })) {
+        m_hardware_access_failed = true;
+        dmesgln("RTL8168: Extended PHY read timed out");
+        return 0xffff;
+    }
     return in32(REG_EPHYACCESS) & 0xFFFF;
 }
 
@@ -1555,15 +1598,20 @@ void RTL8168NetworkAdapter::eri_out(u32 address, u32 mask, u32 data, u32 type)
 {
     out32(REG_ERI_DATA, data);
     out32(REG_ERI_ADDR, ERI_FLAG | type | mask | address);
-    while ((in32(REG_ERI_ADDR) & ERI_FLAG) != 0)
-        Processor::wait_check();
+    if (!wait_for_hardware_condition([&] { return (in32(REG_ERI_ADDR) & ERI_FLAG) == 0; })) {
+        m_hardware_access_failed = true;
+        dmesgln("RTL8168: ERI write timed out");
+    }
 }
 
 u32 RTL8168NetworkAdapter::eri_in(u32 address, u32 type)
 {
     out32(REG_ERI_ADDR, type | ERI_MASK_1111 | address);
-    while ((in32(REG_ERI_ADDR) & ERI_FLAG) == 0)
-        Processor::wait_check();
+    if (!wait_for_hardware_condition([&] { return (in32(REG_ERI_ADDR) & ERI_FLAG) != 0; })) {
+        m_hardware_access_failed = true;
+        dmesgln("RTL8168: ERI read timed out");
+        return 0xffffffff;
+    }
     return in32(REG_ERI_DATA);
 }
 
@@ -1591,8 +1639,10 @@ void RTL8168NetworkAdapter::csi_out(u32 address, u32 data)
         modifier |= CSI_FUNC_NIC2;
     }
     out32(REG_CSI_ADDR, CSI_FLAG | (address & 0xFFF) | modifier);
-    while ((in32(REG_CSI_ADDR) & CSI_FLAG) != 0)
-        Processor::wait_check();
+    if (!wait_for_hardware_condition([&] { return (in32(REG_CSI_ADDR) & CSI_FLAG) == 0; })) {
+        m_hardware_access_failed = true;
+        dmesgln("RTL8168: CSI write timed out");
+    }
 }
 
 u32 RTL8168NetworkAdapter::csi_in(u32 address)
@@ -1605,8 +1655,11 @@ u32 RTL8168NetworkAdapter::csi_in(u32 address)
         modifier |= CSI_FUNC_NIC2;
     }
     out32(REG_CSI_ADDR, (address & 0xFFF) | modifier);
-    while ((in32(REG_CSI_ADDR) & CSI_FLAG) == 0)
-        Processor::wait_check();
+    if (!wait_for_hardware_condition([&] { return (in32(REG_CSI_ADDR) & CSI_FLAG) != 0; })) {
+        m_hardware_access_failed = true;
+        dmesgln("RTL8168: CSI read timed out");
+        return 0xffffffff;
+    }
     return in32(REG_CSI_DATA) & 0xFFFF;
 }
 
@@ -1633,16 +1686,21 @@ void RTL8168NetworkAdapter::ocp_phy_out(u32 address, u32 data)
 {
     VERIFY((address & 0xFFFF0001) == 0);
     out32(REG_GPHY_OCP, OCP_FLAG | (address << 15) | data);
-    while ((in32(REG_GPHY_OCP) & OCP_FLAG) != 0)
-        Processor::wait_check();
+    if (!wait_for_hardware_condition([&] { return (in32(REG_GPHY_OCP) & OCP_FLAG) == 0; })) {
+        m_hardware_access_failed = true;
+        dmesgln("RTL8168: OCP PHY write timed out");
+    }
 }
 
 u16 RTL8168NetworkAdapter::ocp_phy_in(u32 address)
 {
     VERIFY((address & 0xFFFF0001) == 0);
     out32(REG_GPHY_OCP, address << 15);
-    while ((in32(REG_GPHY_OCP) & OCP_FLAG) == 0)
-        Processor::wait_check();
+    if (!wait_for_hardware_condition([&] { return (in32(REG_GPHY_OCP) & OCP_FLAG) != 0; })) {
+        m_hardware_access_failed = true;
+        dmesgln("RTL8168: OCP PHY read timed out");
+        return 0xffff;
+    }
     return in32(REG_GPHY_OCP) & 0xFFFF;
 }
 
