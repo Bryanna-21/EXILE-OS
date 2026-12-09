@@ -797,9 +797,17 @@ ErrorOr<void> xHCIController::initialize_device(USB::Device& device)
     return {};
 }
 
-void xHCIController::cancel_async_transfer(NonnullLockRefPtr<Transfer>)
+void xHCIController::cancel_async_transfer(NonnullLockRefPtr<Transfer> transfer)
 {
-    TODO();
+    SpinlockLocker const locker(m_active_periodic_transfers_lock);
+    for (auto& pending_transfer : m_active_periodic_transfers) {
+        if (pending_transfer->original_transfer.ptr() == transfer.ptr()) {
+            // Let the currently-owned TRB complete, then retire it without re-enqueueing.
+            // This keeps the transfer object and DMA buffer alive until hardware releases them.
+            pending_transfer->cancelled = true;
+            return;
+        }
+    }
 }
 
 ErrorOr<void> xHCIController::enqueue_transfer(u8 slot, u8 endpoint, Pipe::Direction direction, Span<TransferRequestBlock> transfer_request_blocks, PendingTransfer& pending_transfer)
@@ -1031,8 +1039,22 @@ ErrorOr<void> xHCIController::submit_async_interrupt_transfer(NonnullLockRefPtr<
     auto transfer_request_blocks = TRY(prepare_normal_transfer(transfer));
 
     NonnullOwnPtr<PeriodicPendingTransfer> pending_transfer = TRY(adopt_nonnull_own_or_enomem(new (nothrow) PeriodicPendingTransfer({}, move(transfer_request_blocks), move(transfer))));
-    TRY(enqueue_transfer(pending_transfer->original_transfer->pipe().device().controller_identifier(), pending_transfer->original_transfer->pipe().endpoint_number(), pending_transfer->original_transfer->pipe().direction(), pending_transfer->transfer_request_blocks, *pending_transfer));
-    TRY(m_active_periodic_transfers.try_append(move(pending_transfer)));
+    auto* pending_transfer_ptr = pending_transfer.ptr();
+    {
+        SpinlockLocker const locker(m_active_periodic_transfers_lock);
+        TRY(m_active_periodic_transfers.try_append(move(pending_transfer)));
+    }
+    auto enqueue_result = enqueue_transfer(pending_transfer_ptr->original_transfer->pipe().device().controller_identifier(), pending_transfer_ptr->original_transfer->pipe().endpoint_number(), pending_transfer_ptr->original_transfer->pipe().direction(), pending_transfer_ptr->transfer_request_blocks, *pending_transfer_ptr);
+    if (enqueue_result.is_error()) {
+        SpinlockLocker const locker(m_active_periodic_transfers_lock);
+        for (size_t i = 0; i < m_active_periodic_transfers.size(); ++i) {
+            if (m_active_periodic_transfers[i].ptr() == pending_transfer_ptr) {
+                m_active_periodic_transfers.remove(i);
+                break;
+            }
+        }
+        return enqueue_result.release_error();
+    }
 
     return {};
 }
@@ -1493,9 +1515,16 @@ void xHCIController::handle_transfer_event(TransferRequestBlock const& transfer_
             sync_pending_transfer.wait_queue.notify_all();
         } else {
             auto& periodic_pending_transfer = static_cast<PeriodicPendingTransfer&>(pending_transfer);
-            periodic_pending_transfer.original_transfer->invoke_async_callback();
-            // Reschedule the periodic transfer (NOTE: We MUST() here since a re-enqueue should never fail)
-            MUST(enqueue_transfer_locked(slot, periodic_pending_transfer.original_transfer->pipe().endpoint_number(), periodic_pending_transfer.original_transfer->pipe().direction(), periodic_pending_transfer.transfer_request_blocks, periodic_pending_transfer));
+            bool cancelled;
+            {
+                SpinlockLocker const active_lock(m_active_periodic_transfers_lock);
+                cancelled = periodic_pending_transfer.cancelled;
+            }
+            if (!cancelled) {
+                periodic_pending_transfer.original_transfer->invoke_async_callback();
+                // The endpoint lock is already held by this event handler.
+                MUST(enqueue_transfer_locked(slot, periodic_pending_transfer.original_transfer->pipe().endpoint_number(), periodic_pending_transfer.original_transfer->pipe().direction(), periodic_pending_transfer.transfer_request_blocks, periodic_pending_transfer));
+            }
         }
 
         if (transfer_request_block.transfer_event.completion_code == TransferRequestBlock::CompletionCode::Short_Packet) {
