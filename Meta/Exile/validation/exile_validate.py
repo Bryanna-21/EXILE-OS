@@ -734,7 +734,7 @@ class Orchestrator:
         iso = os.path.join(adir, "omni8.iso")
         args = [serial if a == "@SERIAL@" else a for a in qemu_args]
         args = [("file:" + serial) if a == serial else a for a in args]
-        cmd = [qemu["path"], *args, "-d", "cpu_reset,guest_errors", "-D", qlog, "-cdrom", iso]
+        cmd = [qemu["path"], *args, "-d", "int,cpu_reset,guest_errors", "-D", qlog, "-cdrom", iso]
         s["command"] = " ".join(shlex.quote(a) for a in cmd)
         for p in (serial, qlog):
             if os.path.exists(p):
