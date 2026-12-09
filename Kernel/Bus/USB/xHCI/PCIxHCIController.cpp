@@ -103,6 +103,16 @@ UNMAP_AFTER_INIT PCIxHCIController::PCIxHCIController(PCI::DeviceIdentifier cons
         intel_quirk_enable_xhci_ports();
 }
 
+void PCIxHCIController::enable_dma()
+{
+    PCI::enable_bus_mastering(device_identifier());
+}
+
+void PCIxHCIController::disable_dma()
+{
+    PCI::disable_bus_mastering(device_identifier());
+}
+
 void PCIxHCIController::intel_quirk_enable_xhci_ports()
 {
     // Intel chipsets that include both xHCI and EHCI USB controllers default to configuring their USB ports to be attached to the EHCI controller,
