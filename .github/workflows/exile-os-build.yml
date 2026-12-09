@@ -17,6 +17,7 @@ on:
       - "Meta/exile.sh"
       - ".github/workflows/exile-os-build.yml"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "Kernel/**"
       - "Bootloader/**"
