@@ -248,7 +248,12 @@ void VirtIONetworkAdapter::handle_queue_update(u16 queue_index)
     }
 }
 
-static bool copy_data_to_chain(VirtIO::QueueChain& chain, Memory::RingBuffer& ring, u8 const* data, size_t length)
+struct ReservedRingBufferChunk {
+    PhysicalAddress start;
+    size_t length;
+};
+
+static bool copy_data_to_chain(VirtIO::QueueChain& chain, Memory::RingBuffer& ring, u8 const* data, size_t length, Span<ReservedRingBufferChunk> reserved_chunks, size_t& reserved_chunk_count)
 {
     UserOrKernelBuffer buf = UserOrKernelBuffer::for_kernel_buffer(const_cast<u8*>(data));
 
@@ -256,12 +261,14 @@ static bool copy_data_to_chain(VirtIO::QueueChain& chain, Memory::RingBuffer& ri
     while (offset < length) {
         PhysicalAddress start_of_chunk;
         size_t length_of_chunk;
-        VERIFY(ring.copy_data_in(buf, offset, length - offset, start_of_chunk, length_of_chunk));
-        if (!chain.add_buffer_to_chain(start_of_chunk, length_of_chunk, VirtIO::BufferType::DeviceReadable)) {
-            // FIXME: Rewind the RingBuffer.
-            // We are leaving the RingBuffer in an inconsistent state, but interface doesn't allow to undo pushes :(.
+        if (!ring.copy_data_in(buf, offset, length - offset, start_of_chunk, length_of_chunk))
             return false;
-        }
+
+        VERIFY(reserved_chunk_count < reserved_chunks.size());
+        reserved_chunks[reserved_chunk_count++] = { start_of_chunk, length_of_chunk };
+        if (!chain.add_buffer_to_chain(start_of_chunk, length_of_chunk, VirtIO::BufferType::DeviceReadable))
+            return false;
+
         offset += length_of_chunk;
     }
     return true;
@@ -282,10 +289,23 @@ void VirtIONetworkAdapter::send_raw(ReadonlyBytes payload)
         return;
     }
 
-    // FIXME: Handle errors from pushing to the chain and rewind the RingBuffer.
+    // A wrapped ring buffer can require multiple descriptors. Track every reserved
+    // chunk so a queue-capacity or copy failure can roll back without leaking space.
+    Array<ReservedRingBufferChunk, 4> reserved_chunks {};
+    size_t reserved_chunk_count = 0;
+    auto rollback = [&] {
+        for (size_t i = 0; i < reserved_chunk_count; ++i)
+            m_tx_buffers->reclaim_space(reserved_chunks[i].start, reserved_chunks[i].length);
+        chain.release_buffer_slots_to_queue();
+    };
+
     VirtIONetHdr hdr {};
-    VERIFY(copy_data_to_chain(chain, *m_tx_buffers, reinterpret_cast<u8*>(&hdr), sizeof(hdr)));
-    VERIFY(copy_data_to_chain(chain, *m_tx_buffers, payload.data(), payload.size()));
+    if (!copy_data_to_chain(chain, *m_tx_buffers, reinterpret_cast<u8*>(&hdr), sizeof(hdr), reserved_chunks, reserved_chunk_count)
+        || !copy_data_to_chain(chain, *m_tx_buffers, payload.data(), payload.size(), reserved_chunks, reserved_chunk_count)) {
+        rollback();
+        dmesgln("VirtIONetworkAdapter: unable to construct TX descriptor chain; dropping packet");
+        return;
+    }
 
     supply_chain_and_notify(TRANSMITQ, chain);
 }
