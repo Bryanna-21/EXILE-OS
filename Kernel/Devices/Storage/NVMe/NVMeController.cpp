@@ -100,11 +100,13 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::initialize(bool is_queue_polled)
     TRY(identify_and_init_controller());
     TRY(m_queues.try_ensure_capacity(m_nr_io_queues));
     if (queue_type == QueueType::IRQ) {
-        m_irq_type = TRY(reserve_irqs(m_nr_io_queues, PCI::AllowedInterruptTypes::PinAndMSIAndMSIX));
-        if (m_irq_type.value() == PCI::InterruptType::PIN && device_identifier().interrupt_line().value() == 0xff) {
-            dmesgln_pci(*this, "No usable PCI interrupt line; falling back to polled NVMe queues");
+        auto irq_type_or_error = reserve_irqs(m_nr_io_queues, PCI::AllowedInterruptTypes::PinAndMSIAndMSIX);
+        if (irq_type_or_error.is_error()) {
+            dmesgln_pci(*this, "No usable NVMe interrupt route; falling back to polled queues");
             m_irq_type.clear();
             queue_type = QueueType::Polled;
+        } else {
+            m_irq_type = irq_type_or_error.release_value();
         }
     }
 
