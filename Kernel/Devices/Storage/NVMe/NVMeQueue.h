@@ -46,9 +46,11 @@ struct NVMeIO {
     {
         request = nullptr;
         end_io_handler = nullptr;
+        dma_region.clear();
     }
     RefPtr<AsyncBlockDeviceRequest> request;
     Function<void(u16 status)> end_io_handler;
+    OwnPtr<Memory::Region> dma_region;
 };
 
 class NVMeController;
@@ -85,7 +87,7 @@ protected:
             m_db_regs.mmio_reg->sq_tail = m_sq_tail;
     }
 
-    NVMeQueue(NonnullOwnPtr<Memory::Region> rw_dma_region, Memory::PhysicalRAMPage const& rw_dma_page, u16 qid, u32 q_depth, OwnPtr<Memory::Region> cq_dma_region, OwnPtr<Memory::Region> sq_dma_region, Doorbell db_regs);
+    NVMeQueue(u16 qid, u32 q_depth, OwnPtr<Memory::Region> cq_dma_region, OwnPtr<Memory::Region> sq_dma_region, Doorbell db_regs);
 
     [[nodiscard]] u32 get_request_cid()
     {
@@ -116,7 +118,6 @@ private:
 
 protected:
     SpinlockProtected<HashMap<u16, NVMeIO>, LockRank::None> m_requests;
-    NonnullOwnPtr<Memory::Region> m_rw_dma_region;
 
 private:
     u16 m_qid {};
@@ -133,6 +134,5 @@ private:
     Span<NVMeCompletion> m_cqe_array;
     DeprecatedWaitQueue m_sync_wait_queue;
     Doorbell m_db_regs;
-    NonnullRefPtr<Memory::PhysicalRAMPage const> const m_rw_dma_page;
 };
 }
