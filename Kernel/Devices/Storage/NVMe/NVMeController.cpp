@@ -495,8 +495,11 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::create_io_queue(u8 qid, QueueType
     };
 
     Optional<InterruptNumber> irq;
-    if (queue_type == QueueType::IRQ)
-        irq = TRY(allocate_irq(qid - 1));
+    if (queue_type == QueueType::IRQ) {
+        // MSI-X has one vector per queue. MSI and legacy INTx share vector 0.
+        auto irq_index = m_irq_type.has_value() && m_irq_type.value() == PCI::InterruptType::MSIX ? qid - 1 : 0;
+        irq = TRY(allocate_irq(irq_index));
+    }
 
     OwnPtr<Memory::Region> cq_dma_region;
     Vector<NonnullRefPtr<Memory::PhysicalRAMPage>> cq_dma_pages;
@@ -538,7 +541,7 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::create_io_queue(u8 qid, QueueType
         sub.create_cq.qsize = AK::convert_between_host_and_little_endian(IO_QUEUE_SIZE - 1);
         auto flags = (queue_type == QueueType::IRQ) ? QUEUE_IRQ_ENABLED : QUEUE_IRQ_DISABLED;
         flags |= QUEUE_PHY_CONTIGUOUS;
-        if (m_irq_type.has_value() && m_irq_type.value() != PCI::InterruptType::PIN)
+        if (m_irq_type.has_value() && m_irq_type.value() == PCI::InterruptType::MSIX)
             sub.create_cq.irq_vector = qid - 1;
         else
             sub.create_cq.irq_vector = 0;
