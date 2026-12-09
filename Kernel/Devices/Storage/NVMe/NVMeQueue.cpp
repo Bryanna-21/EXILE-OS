@@ -157,13 +157,13 @@ Optional<u16> NVMeQueue::reserve_request_cid(NVMeIO request_pdu)
             return;
 
         for (u32 offset = 0; offset < m_qdepth; ++offset) {
-            auto candidate = (m_tag + offset) % m_qdepth;
+            auto candidate = static_cast<u16>((m_tag + offset) % m_qdepth);
             if (requests.contains(candidate))
                 continue;
 
             requests.set(candidate, move(request_pdu));
-            m_tag = (candidate + 1) % m_qdepth;
-            reserved_cid = static_cast<u16>(candidate);
+            m_tag = (static_cast<u32>(candidate) + 1) % m_qdepth;
+            reserved_cid = candidate;
             return;
         }
     });
