@@ -7,12 +7,15 @@
 
 #pragma once
 
+#include <AK/Atomic.h>
 #include <AK/StdLibExtras.h>
 #include <Kernel/Bus/USB/USBController.h>
 #include <Kernel/Bus/USB/xHCI/DataStructures.h>
 #include <Kernel/Bus/USB/xHCI/Registers.h>
 #include <Kernel/Bus/USB/xHCI/xHCIRootHub.h>
 #include <Kernel/Interrupts/GenericInterruptHandler.h>
+#include <Kernel/Locking/Mutex.h>
+#include <Kernel/Locking/Spinlock.h>
 #include <Kernel/Memory/TypedMapping.h>
 #include <Kernel/Tasks/WaitQueue.h>
 
