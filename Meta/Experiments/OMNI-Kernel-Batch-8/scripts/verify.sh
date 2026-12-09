@@ -22,6 +22,7 @@
 #
 # Environment:
 #   OMNI_RUSTC_EXPECTED  pinned rustc version (default 1.91.1); a mismatch is a WARN
+  OMNI8_TARGET         optional rust target (CI uses x86_64-unknown-none for boot evidence)
 #   ZIG                  zig executable for the regression step (default: zig on PATH)
 #   OMNI_BASE_REF        optional git ref; only this package may differ from it
 #   CARGO_TARGET_DIR     hosted-test build directory (default: a temporary directory)
@@ -123,7 +124,7 @@ done
 # ---- 6. image builds and static checks ---------------------------------------
 for v in base ring3 preempt ring3-fault trap-fault magic-fault cpu-fault; do
   if scripts/build.sh "${TARGET_ARGS[@]}" --variant "$v" --test-exit --out "$TMP/img-$v" >"$TMP/build-$v.log" 2>&1; then
-    ok "kernel image builds: variant $v (host-target fallback)"
+    if [ -n "${OMNI8_TARGET:-}" ]; then ok "kernel image builds: variant $v ($OMNI8_TARGET)"; else ok "kernel image builds: variant $v (host-target fallback)"; fi
   else
     bad "kernel image build: variant $v (output follows)"; tail -n 40 "$TMP/build-$v.log"
   fi
