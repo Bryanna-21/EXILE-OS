@@ -350,12 +350,21 @@ static uint64_t find_rsdp(EFI_SYSTEM_TABLE *st) {
         for (i = 0; i < st->NumberOfTableEntries; i++) {
             const EFI_CONFIGURATION_TABLE *t = &st->ConfigurationTable[i];
             if (!guid_eq(&t->VendorGuid, pass == 0 ? &acpi20 : &acpi10)) continue;
+            uint64_t addr;
             if (!t->VendorTable) continue;
-            if (rsdp_valid((const uint8_t *)t->VendorTable, 36)) {
+            addr = (uint64_t)(uintptr_t)t->VendorTable;
+            /* The kernel's UEFI adapter can read only the first GiB identity map. An optional
+             * firmware pointer outside that window must not be advertised as a usable handoff. */
+            if (addr < EFI_PAGE_SIZE || addr >= KERNEL_MAX_PHYS ||
+                KERNEL_MAX_PHYS - addr < 36) {
+                LOG("RSDP candidate outside kernel identity map: ignored");
+                continue;
+            }
+            if (rsdp_valid((const uint8_t *)(uintptr_t)addr, 36)) {
                 puts_("EUK-UEFI: ACPI RSDP at ");
-                put_hex((uint64_t)(uintptr_t)t->VendorTable);
+                put_hex(addr);
                 puts_(pass == 0 ? " (ACPI 2.0+)\n" : " (ACPI 1.0)\n");
-                return (uint64_t)(uintptr_t)t->VendorTable;
+                return addr;
             }
             LOG("RSDP candidate failed validation: ignored");
         }
