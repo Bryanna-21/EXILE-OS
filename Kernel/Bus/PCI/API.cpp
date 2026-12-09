@@ -261,7 +261,7 @@ size_t get_BAR_space_size(DeviceIdentifier const& identifier, HeaderType0BaseReg
 {
     SpinlockLocker locker(identifier.operation_lock());
     VERIFY(to_underlying(pci_bar) < 6);
-    auto header_type = read8_offsetted(identifier, PCI::RegisterOffset::HEADER_TYPE) & 0x7f;
+    auto header_type = read8_locked(identifier, PCI::RegisterOffset::HEADER_TYPE) & 0x7f;
     HeaderType0BaseRegister maximum_bar;
     if (header_type == 0)
         maximum_bar = HeaderType0BaseRegister::BAR5;
