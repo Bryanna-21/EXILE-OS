@@ -1156,7 +1156,7 @@ mod tests {
         let root = s.cr3_value();
         let in_use = fx.frames.in_use();
         assert_eq!(
-            s.destroy_with_current_cr3(&mut fx.mem, &mut fx.frames, Some(root | 0x5A)), 
+            s.destroy_with_current_cr3(&mut fx.mem, &mut fx.frames, Some(root | 0x5A)),
             Err(Error::Active)
         );
         assert_eq!(
@@ -1169,11 +1169,20 @@ mod tests {
             0,
             "the active PML4 remains readable and unchanged"
         );
-        assert_eq!(s.cr3_value(), root, "the owner retains the address-space handle");
+        assert_eq!(
+            s.cr3_value(),
+            root,
+            "the owner retains the address-space handle"
+        );
         // Once switched away, the same owner can retry destruction successfully.
-        s.destroy_with_current_cr3(&mut fx.mem, &mut fx.frames, None).unwrap();
+        s.destroy_with_current_cr3(&mut fx.mem, &mut fx.frames, None)
+            .unwrap();
         assert_eq!(fx.frames.in_use(), 1);
-        assert_eq!(s.cr3_value(), 0, "destroyed spaces are marked unusable");
+        assert_eq!(
+            s.cr3_value(),
+            0,
+            "destroyed spaces are marked unusable"
+        );
         assert_eq!(
             s.destroy_with_current_cr3(&mut fx.mem, &mut fx.frames, None),
             Err(Error::Corrupt)
