@@ -39,8 +39,10 @@ xHCIController::~xHCIController()
 // 4.22.1 Pre-OS to OS Handoff Synchronization
 ErrorOr<void> xHCIController::take_exclusive_control_from_bios()
 {
-    if (m_capability_registers.capability_parameters_1.xHCI_extended_capabilities_pointer == 0)
+    if (m_capability_registers.capability_parameters_1.xHCI_extended_capabilities_pointer == 0) {
+        m_os_owns_controller = true;
         return {};
+    }
     auto const extended_capabilities_length = m_registers_mapping.length;
     auto extended_capability_offset = static_cast<size_t>(m_capability_registers.capability_parameters_1.xHCI_extended_capabilities_pointer) * sizeof(u32);
     if (extended_capability_offset > extended_capabilities_length || sizeof(ExtendedCapability) > extended_capabilities_length - extended_capability_offset) {
@@ -64,8 +66,10 @@ ErrorOr<void> xHCIController::take_exclusive_control_from_bios()
             break;
         }
         auto const next_extended_capability_offset = static_cast<size_t>(extended_capability->next_xHCI_extended_capability_pointer) * sizeof(u32);
-        if (next_extended_capability_offset == 0)
+        if (next_extended_capability_offset == 0) {
+            m_os_owns_controller = true;
             return {};
+        }
         if (next_extended_capability_offset < sizeof(ExtendedCapability)
             || next_extended_capability_offset > extended_capabilities_length - extended_capability_offset
             || ++visited_capabilities > extended_capabilities_length / sizeof(ExtendedCapability)) {
@@ -76,10 +80,7 @@ ErrorOr<void> xHCIController::take_exclusive_control_from_bios()
     }
 
     auto* usb_legacy_support_extended_capability = reinterpret_cast<USBLegacySupportExtendedCapability volatile*>(extended_capability);
-    if (!usb_legacy_support_extended_capability->usb_legacy_support_capability.host_controller_bios_owned_semaphore)
-        return {};
-
-    dmesgln_xhci("Controller is owned by BIOS - taking ownership");
+    dmesgln_xhci("Requesting exclusive xHCI ownership from firmware");
     usb_legacy_support_extended_capability->usb_legacy_support_capability.host_controller_os_owned_semaphore = 1;
     for (auto attempts = 0; attempts < 20; ++attempts) {
         if (!usb_legacy_support_extended_capability->usb_legacy_support_capability.host_controller_bios_owned_semaphore)
@@ -95,6 +96,7 @@ ErrorOr<void> xHCIController::take_exclusive_control_from_bios()
         return EIO;
     }
     dmesgln_xhci("Took ownership of controller successfully");
+    m_os_owns_controller = true;
     usb_legacy_support_extended_capability->usb_legacy_support_control_status.usb_smi_enable = 0;
     usb_legacy_support_extended_capability->usb_legacy_support_control_status.smi_on_host_system_error_enable = 0;
     usb_legacy_support_extended_capability->usb_legacy_support_control_status.smi_on_os_ownership_enable = 0;
@@ -380,6 +382,9 @@ ErrorOr<void> xHCIController::start()
 
 ErrorOr<void> xHCIController::stop()
 {
+    // Never modify operational registers if firmware refused to hand over the controller.
+    if (!m_os_owns_controller)
+        return {};
     m_operational_registers.usb_command.run_stop = 0;
     for (auto attempts = 0; attempts < 1000; ++attempts) {
         microseconds_delay(1000);
