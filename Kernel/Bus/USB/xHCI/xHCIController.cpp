@@ -40,18 +40,34 @@ void xHCIController::take_exclusive_control_from_bios()
 {
     if (m_capability_registers.capability_parameters_1.xHCI_extended_capabilities_pointer == 0)
         return;
-    auto* extended_capabilities_pointer = m_registers_mapping.ptr() + (m_capability_registers.capability_parameters_1.xHCI_extended_capabilities_pointer << 2);
+    auto const extended_capabilities_length = m_registers_mapping.length;
+    auto extended_capability_offset = static_cast<size_t>(m_capability_registers.capability_parameters_1.xHCI_extended_capabilities_pointer) * sizeof(u32);
+    if (extended_capability_offset > extended_capabilities_length || sizeof(ExtendedCapability) > extended_capabilities_length - extended_capability_offset) {
+        dmesgln_xhci("Invalid xHCI extended-capability offset");
+        return;
+    }
 
     ExtendedCapability volatile* extended_capability = nullptr;
+    size_t visited_capabilities = 0;
     while (true) {
-        extended_capability = reinterpret_cast<ExtendedCapability volatile*>(extended_capabilities_pointer);
+        if (extended_capability_offset > extended_capabilities_length || sizeof(ExtendedCapability) > extended_capabilities_length - extended_capability_offset) {
+            dmesgln_xhci("xHCI extended-capability chain exceeds the mapped BAR");
+            return;
+        }
+        extended_capability = reinterpret_cast<ExtendedCapability volatile*>(m_registers_mapping.ptr() + extended_capability_offset);
         if (extended_capability->capability_id == ExtendedCapability::CapabilityID::USB_Legacy_Support)
             break;
-        u32 const next_extended_capability_offset = extended_capability->next_xHCI_extended_capability_pointer << 2;
+        auto const next_extended_capability_offset = static_cast<size_t>(extended_capability->next_xHCI_extended_capability_pointer) * sizeof(u32);
         if (next_extended_capability_offset == 0)
             return;
-        extended_capabilities_pointer += next_extended_capability_offset;
-    };
+        if (next_extended_capability_offset < sizeof(ExtendedCapability)
+            || next_extended_capability_offset > extended_capabilities_length - extended_capability_offset
+            || ++visited_capabilities > extended_capabilities_length / sizeof(ExtendedCapability)) {
+            dmesgln_xhci("Invalid or cyclic xHCI extended-capability chain");
+            return;
+        }
+        extended_capability_offset += next_extended_capability_offset;
+    }
 
     auto* usb_legacy_support_extended_capability = reinterpret_cast<USBLegacySupportExtendedCapability volatile*>(extended_capability);
     if (!usb_legacy_support_extended_capability->usb_legacy_support_capability.host_controller_bios_owned_semaphore)
@@ -86,19 +102,29 @@ ErrorOr<void> xHCIController::find_port_max_speeds()
     // At least one of these capability structures is required for all xHCI implementations.
     if (m_capability_registers.capability_parameters_1.xHCI_extended_capabilities_pointer == 0)
         return EINVAL;
-    auto* extended_capabilities_pointer = m_registers_mapping.ptr() + (m_capability_registers.capability_parameters_1.xHCI_extended_capabilities_pointer << 2);
+    auto const extended_capabilities_length = m_registers_mapping.length;
+    auto extended_capability_offset = static_cast<size_t>(m_capability_registers.capability_parameters_1.xHCI_extended_capabilities_pointer) * sizeof(u32);
+    if (extended_capability_offset > extended_capabilities_length || sizeof(ExtendedCapability) > extended_capabilities_length - extended_capability_offset)
+        return EINVAL;
 
     ExtendedCapability volatile* extended_capability = nullptr;
     Vector<SupportedProtocolExtendedCapability volatile*> supported_protocol_capabilities;
+    size_t visited_capabilities = 0;
     while (true) {
-        extended_capability = reinterpret_cast<ExtendedCapability volatile*>(extended_capabilities_pointer);
+        if (extended_capability_offset > extended_capabilities_length || sizeof(ExtendedCapability) > extended_capabilities_length - extended_capability_offset)
+            return EINVAL;
+        extended_capability = reinterpret_cast<ExtendedCapability volatile*>(m_registers_mapping.ptr() + extended_capability_offset);
         if (extended_capability->capability_id == ExtendedCapability::CapabilityID::Supported_Protocols)
             TRY(supported_protocol_capabilities.try_append(reinterpret_cast<SupportedProtocolExtendedCapability volatile*>(extended_capability)));
-        u32 const next_extended_capability_offset = extended_capability->next_xHCI_extended_capability_pointer << 2;
+        auto const next_extended_capability_offset = static_cast<size_t>(extended_capability->next_xHCI_extended_capability_pointer) * sizeof(u32);
         if (next_extended_capability_offset == 0)
             break;
-        extended_capabilities_pointer += next_extended_capability_offset;
-    };
+        if (next_extended_capability_offset < sizeof(ExtendedCapability)
+            || next_extended_capability_offset > extended_capabilities_length - extended_capability_offset
+            || ++visited_capabilities > extended_capabilities_length / sizeof(ExtendedCapability))
+            return EINVAL;
+        extended_capability_offset += next_extended_capability_offset;
+    }
 
     if (supported_protocol_capabilities.is_empty())
         return EINVAL;
