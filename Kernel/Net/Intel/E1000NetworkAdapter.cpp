@@ -344,7 +344,7 @@ bool E1000NetworkAdapter::handle_interrupt()
     }
 
     // There is at most one waiter as the wait queue itself is behind the mutex.
-    m_wait_queue.notify_one();
+    m_wait_queue.wake_one();
 
     out32(REG_INTERRUPT_CAUSE_READ, 0xffffffff);
     return true;
@@ -484,13 +484,14 @@ void E1000NetworkAdapter::send_raw(ReadonlyBytes payload)
     dbgln_if(E1000_DEBUG, "E1000: Sending packet ({} bytes)", payload.size());
     auto& descriptor = m_tx_descriptors[m_tx_tail];
 
-    if (!(descriptor.status & TSTA_DD)) {
+    while (!(descriptor.status & TSTA_DD)) {
         // DD is set by the NIC when it has finished consuming this descriptor.
-        auto wait_result = m_wait_queue.wait_until([&descriptor]() {
-            return (descriptor.status & TSTA_DD) != 0;
-        });
-        if (wait_result.is_error())
+        auto timeout = Duration::from_seconds(5);
+        auto wait_result = m_wait_queue.wait_on(Thread::BlockTimeout(false, &timeout), "E1000 TX descriptor"sv);
+        if (wait_result == Thread::BlockResult::InterruptedByTimeout || wait_result.was_interrupted()) {
+            dmesgln("E1000: Timed out waiting for a transmit descriptor; dropping packet");
             return;
+        }
     }
 
     // Order the NIC's descriptor completion write before reusing its buffer.
