@@ -20,9 +20,10 @@
 //! and allocation-free. `register` is a compare-exchange claim, so concurrent registrations on
 //! different CPUs cannot both win a vector. Every dispatch increments a per-vector in-flight
 //! counter *before* it reads the handler, and `deregister` clears the handler and then waits
-//! (bounded) for that counter to drain, so once `deregister` returns no CPU is still running, or
-//! about to run, the old handler and its cookie may be freed. `deregister` must not be called
-//! from the handler it removes (it would wait for itself and return [`IrqError::Busy`]).
+//! (bounded) for that counter to drain. It returns `Ok` only after the old handler can no longer
+//! run and its cookie may be freed. On `Busy`, ownership remains claimed and the cookie must stay
+//! alive until the owner retries successfully. `deregister` must not be called from the handler
+//! it removes (it will exhaust the bounded wait and return [`IrqError::Busy`]).
 //!
 //! Policy:
 //! * Spurious: the controller decides (`InterruptController::is_spurious`); the interrupt is
