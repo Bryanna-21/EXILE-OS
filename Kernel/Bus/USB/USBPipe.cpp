@@ -142,7 +142,7 @@ ErrorOr<size_t> BulkInPipe::submit_bulk_in_transfer(size_t length, UserOrKernelB
 
 ErrorOr<NonnullOwnPtr<BulkOutPipe>> BulkOutPipe::create(USBController const& controller, Device& device, u8 endpoint_number, u16 max_packet_size, size_t buffer_size)
 {
-    if (endpoint_number == 0 || endpoint_number > 0xf || max_packet_size == 0 || poll_interval == 0 || buffer_size < max_packet_size)
+    if (endpoint_number == 0 || endpoint_number > 0xf || max_packet_size == 0 || buffer_size < max_packet_size)
         return EINVAL;
     // DMA buffers are allocated non-cacheable; fences publish descriptors and payloads before device ownership.
     auto dma_buffer = TRY(MM.allocate_dma_buffer_pages(TRY(Memory::page_round_up(buffer_size)), "USB pipe DMA buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
@@ -196,7 +196,8 @@ ErrorOr<size_t> BulkOutPipe::submit_bulk_out_transfer(size_t length, UserOrKerne
 
 ErrorOr<NonnullOwnPtr<InterruptInPipe>> InterruptInPipe::create(USBController const& controller, Device& device, u8 endpoint_number, u16 max_packet_size, u16 poll_interval, size_t buffer_size)
 {
-    VERIFY(buffer_size >= max_packet_size);
+    if (endpoint_number == 0 || endpoint_number > 0xf || max_packet_size == 0 || poll_interval == 0 || buffer_size < max_packet_size)
+        return EINVAL;
     // DMA buffers are allocated non-cacheable; fences publish descriptors and payloads before device ownership.
     auto dma_buffer = TRY(MM.allocate_dma_buffer_pages(TRY(Memory::page_round_up(buffer_size)), "USB pipe DMA buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
     return adopt_nonnull_own_or_enomem(new (nothrow) InterruptInPipe(controller, device, endpoint_number, max_packet_size, poll_interval, move(dma_buffer)));
@@ -210,7 +211,7 @@ InterruptInPipe::InterruptInPipe(USBController const& controller, Device& device
 
 ErrorOr<NonnullLockRefPtr<Transfer>> InterruptInPipe::submit_interrupt_in_transfer(size_t length, u16 ms_interval, USBAsyncCallback callback)
 {
-    if (length == 0 || length > 0xffffu)
+    if (length == 0 || length > 0xffffu || ms_interval == 0)
         return EINVAL;
 
     // Async transfers may overlap on one endpoint. Each owns a distinct DMA
@@ -225,7 +226,8 @@ ErrorOr<NonnullLockRefPtr<Transfer>> InterruptInPipe::submit_interrupt_in_transf
 
 ErrorOr<NonnullOwnPtr<InterruptOutPipe>> InterruptOutPipe::create(USBController const& controller, Device& device, u8 endpoint_number, u16 max_packet_size, u16 poll_interval, size_t buffer_size)
 {
-    VERIFY(buffer_size >= max_packet_size);
+    if (endpoint_number == 0 || endpoint_number > 0xf || max_packet_size == 0 || poll_interval == 0 || buffer_size < max_packet_size)
+        return EINVAL;
     // DMA buffers are allocated non-cacheable; fences publish descriptors and payloads before device ownership.
     auto dma_buffer = TRY(MM.allocate_dma_buffer_pages(TRY(Memory::page_round_up(buffer_size)), "USB pipe DMA buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
     return adopt_nonnull_own_or_enomem(new (nothrow) InterruptOutPipe(controller, device, endpoint_number, max_packet_size, poll_interval, move(dma_buffer)));
