@@ -258,6 +258,11 @@ class HostBuildsAreRejected(unittest.TestCase):
         self.assertEqual((m["status"], m["accepted"], v["status"]), (eb.REJECTED, False, eb.REJECTED))
         self.assertTrue(any("pinned target triple" in x for x in v["reasons"]), v["reasons"])
         self.assertTrue(any("host target triple" in x for x in v["reasons"]), v["reasons"])
+        self.assertTrue(v["artifacts"], "the rejected build should still record its generated artifacts")
+        self.assertTrue(
+            all(a["path"].startswith("variants/base/") for a in v["artifacts"]),
+            v["artifacts"],
+        )
         # an attacker who edits the manifest to say PASS is still caught on verification
         m["status"], m["accepted"] = eb.PASS, True
         m["variants"][0]["status"] = eb.PASS
@@ -266,6 +271,7 @@ class HostBuildsAreRejected(unittest.TestCase):
         ok, problems = eb.verify_manifest(mp, REPO)
         self.assertFalse(ok)
         self.assertTrue(any("pinned target triple" in p for p in problems), problems)
+        self.assertFalse(any("missing artifact" in p for p in problems), problems)
 
 
 class Judge(unittest.TestCase):
