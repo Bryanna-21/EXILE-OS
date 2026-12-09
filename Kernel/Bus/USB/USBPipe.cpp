@@ -36,6 +36,8 @@ ErrorOr<void> Pipe::clear_halt()
 ErrorOr<NonnullOwnPtr<ControlPipe>> ControlPipe::create(USBController const& controller, Device& device, u8 endpoint_number, u16 max_packet_size, size_t buffer_size)
 {
     // The setup packet occupies the first eight bytes of the DMA region.
+    if (endpoint_number > 0xf || max_packet_size == 0)
+        return EINVAL;
     if (buffer_size > static_cast<size_t>(-1) - sizeof(USBRequestData))
         return EOVERFLOW;
     auto dma_buffer = TRY(MM.allocate_dma_buffer_pages(TRY(Memory::page_round_up(buffer_size + sizeof(USBRequestData))), "USB device DMA buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
@@ -49,7 +51,8 @@ ControlPipe::ControlPipe(USBController const& controller, Device& device, u8 end
 
 ErrorOr<size_t> ControlPipe::submit_control_transfer(u8 request_type, u8 request, u16 value, u16 index, size_t length, void* data)
 {
-    if (m_dma_buffer->size() < sizeof(USBRequestData) || length > m_dma_buffer->size() - sizeof(USBRequestData))
+    if (length > 0xffffu || m_dma_buffer->size() < sizeof(USBRequestData)
+        || length > m_dma_buffer->size() - sizeof(USBRequestData) || (length > 0 && !data))
         return EINVAL;
 
     MutexLocker lock(m_dma_buffer_lock);
@@ -85,7 +88,8 @@ ErrorOr<size_t> ControlPipe::submit_control_transfer(u8 request_type, u8 request
 
 ErrorOr<NonnullOwnPtr<BulkInPipe>> BulkInPipe::create(USBController const& controller, Device& device, u8 endpoint_number, u16 max_packet_size, size_t buffer_size)
 {
-    VERIFY(buffer_size >= max_packet_size);
+    if (endpoint_number == 0 || endpoint_number > 0xf || max_packet_size == 0 || buffer_size < max_packet_size)
+        return EINVAL;
     // DMA buffers are allocated non-cacheable; fences publish descriptors and payloads before device ownership.
     auto dma_buffer = TRY(MM.allocate_dma_buffer_pages(TRY(Memory::page_round_up(buffer_size)), "USB pipe DMA buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
     return adopt_nonnull_own_or_enomem(new (nothrow) BulkInPipe(controller, device, endpoint_number, max_packet_size, move(dma_buffer)));
@@ -98,7 +102,8 @@ BulkInPipe::BulkInPipe(USBController const& controller, Device& device, u8 endpo
 
 ErrorOr<size_t> BulkInPipe::submit_bulk_in_transfer(size_t length, void* data)
 {
-    VERIFY(length <= m_dma_buffer->size());
+    if (length > 0xffffu || length > m_dma_buffer->size() || (length > 0 && !data))
+        return EINVAL;
 
     MutexLocker lock(m_dma_buffer_lock);
 
@@ -118,7 +123,8 @@ ErrorOr<size_t> BulkInPipe::submit_bulk_in_transfer(size_t length, void* data)
 
 ErrorOr<size_t> BulkInPipe::submit_bulk_in_transfer(size_t length, UserOrKernelBuffer data)
 {
-    VERIFY(length <= m_dma_buffer->size());
+    if (length > 0xffffu || length > m_dma_buffer->size())
+        return EINVAL;
 
     MutexLocker lock(m_dma_buffer_lock);
 
@@ -136,7 +142,8 @@ ErrorOr<size_t> BulkInPipe::submit_bulk_in_transfer(size_t length, UserOrKernelB
 
 ErrorOr<NonnullOwnPtr<BulkOutPipe>> BulkOutPipe::create(USBController const& controller, Device& device, u8 endpoint_number, u16 max_packet_size, size_t buffer_size)
 {
-    VERIFY(buffer_size >= max_packet_size);
+    if (endpoint_number == 0 || endpoint_number > 0xf || max_packet_size == 0 || poll_interval == 0 || buffer_size < max_packet_size)
+        return EINVAL;
     // DMA buffers are allocated non-cacheable; fences publish descriptors and payloads before device ownership.
     auto dma_buffer = TRY(MM.allocate_dma_buffer_pages(TRY(Memory::page_round_up(buffer_size)), "USB pipe DMA buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
     return adopt_nonnull_own_or_enomem(new (nothrow) BulkOutPipe(controller, device, endpoint_number, max_packet_size, move(dma_buffer)));
@@ -150,7 +157,8 @@ BulkOutPipe::BulkOutPipe(USBController const& controller, Device& device, u8 end
 
 ErrorOr<size_t> BulkOutPipe::submit_bulk_out_transfer(size_t length, void const* data)
 {
-    VERIFY(length <= m_dma_buffer->size());
+    if (length > 0xffffu || length > m_dma_buffer->size() || (length > 0 && !data))
+        return EINVAL;
 
     MutexLocker lock(m_dma_buffer_lock);
 
@@ -169,7 +177,8 @@ ErrorOr<size_t> BulkOutPipe::submit_bulk_out_transfer(size_t length, void const*
 
 ErrorOr<size_t> BulkOutPipe::submit_bulk_out_transfer(size_t length, UserOrKernelBuffer const data)
 {
-    VERIFY(length <= m_dma_buffer->size());
+    if (length > 0xffffu || length > m_dma_buffer->size())
+        return EINVAL;
 
     MutexLocker lock(m_dma_buffer_lock);
 
