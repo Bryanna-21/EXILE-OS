@@ -106,6 +106,8 @@ UNMAP_AFTER_INIT ErrorOr<void> AC97::initialize(Badge<AudioManagement>)
 {
     // AC'97 mixer and bus registers are exposed through I/O BARs.
     PCI::enable_io_space(device_identifier());
+    // Stop firmware-owned audio DMA until our BDL and sample buffers are ready.
+    PCI::disable_bus_mastering(device_identifier());
 
     dbgln_if(AC97_DEBUG, "AC97 @ {}: mixer base: {:#04x}", device_identifier().address(), m_mixer_io_window);
     dbgln_if(AC97_DEBUG, "AC97 @ {}: bus base: {:#04x}", device_identifier().address(), m_bus_io_window);
@@ -123,7 +125,6 @@ UNMAP_AFTER_INIT ErrorOr<void> AC97::initialize(Badge<AudioManagement>)
 
     // Bus cold reset, enable interrupts
     enable_pin_based_interrupts();
-    PCI::enable_bus_mastering(device_identifier());
     auto control = m_bus_io_window->read32(NativeAudioBusRegister::GlobalControl);
     control |= GlobalControlFlag::GPIInterruptEnable;
     control |= GlobalControlFlag::AC97ColdReset;
@@ -313,6 +314,8 @@ ErrorOr<void> AC97::write_single_buffer(UserOrKernelBuffer const& data, size_t o
     // Publish the audio payload and descriptor before updating the device-visible last-valid index.
     store_memory_fence();
 
+    // Enable bus mastering only after the descriptor and sample data are valid.
+    PCI::enable_bus_mastering(device_identifier());
     auto buffer_address = static_cast<u32>(m_buffer_descriptor_list->physical_page(0)->paddr().get());
     m_pcm_out_channel->set_last_valid_index(buffer_address, m_buffer_descriptor_list_index);
 
