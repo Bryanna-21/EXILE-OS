@@ -9,6 +9,7 @@
 
 #include <AK/Atomic.h>
 #include <AK/StdLibExtras.h>
+#include <Kernel/Bus/PCI/Definitions.h>
 #include <Kernel/Bus/USB/USBController.h>
 #include <Kernel/Bus/USB/xHCI/DataStructures.h>
 #include <Kernel/Bus/USB/xHCI/Registers.h>
@@ -58,6 +59,7 @@ protected:
     virtual bool using_message_signalled_interrupts() const = 0;
     virtual ErrorOr<NonnullOwnPtr<xHCIInterrupter>> create_interrupter(u16 interrupter_id) = 0;
     virtual ErrorOr<void> write_dmesgln_prefix(StringBuilder&) const = 0;
+    virtual PCI::DeviceIdentifier const& pci_device_identifier() const = 0;
 
 private:
     void handle_interrupt(u16 interrupter_id);
