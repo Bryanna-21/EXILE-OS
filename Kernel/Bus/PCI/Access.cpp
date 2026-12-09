@@ -221,10 +221,11 @@ ErrorOr<void> Access::add_host_controller_and_scan_for_devices(NonnullOwnPtr<Hos
     m_host_controllers.get(domain_number).value()->enumerate_attached_devices([&](EnumerableDeviceIdentifier const& device_identifier) {
         auto device_identifier_or_error = DeviceIdentifier::from_enumerable_identifier(device_identifier);
         if (device_identifier_or_error.is_error()) {
-            dmesgln("Failed during PCI Access::rescan_hardware due to {}", device_identifier_or_error.error());
-            VERIFY_NOT_REACHED();
+            dmesgln("PCI: Skipping malformed device {}: {}", device_identifier.address(), device_identifier_or_error.error());
+            return;
         }
-        m_device_identifiers.try_append(device_identifier_or_error.release_value()).release_value_but_fixme_should_propagate_errors();
+        if (m_device_identifiers.try_append(device_identifier_or_error.release_value()).is_error())
+            dmesgln("PCI: Out of memory while recording device {}", device_identifier.address());
     });
     return {};
 }
@@ -253,10 +254,11 @@ UNMAP_AFTER_INIT void Access::rescan_hardware()
         host_controller->enumerate_attached_devices([this](EnumerableDeviceIdentifier const& device_identifier) {
             auto device_identifier_or_error = DeviceIdentifier::from_enumerable_identifier(device_identifier);
             if (device_identifier_or_error.is_error()) {
-                dmesgln("Failed during PCI Access::rescan_hardware due to {}", device_identifier_or_error.error());
-                VERIFY_NOT_REACHED();
+                dmesgln("PCI: Skipping malformed device {}: {}", device_identifier.address(), device_identifier_or_error.error());
+                return;
             }
-            m_device_identifiers.try_append(device_identifier_or_error.release_value()).release_value_but_fixme_should_propagate_errors();
+            if (m_device_identifiers.try_append(device_identifier_or_error.release_value()).is_error())
+                dmesgln("PCI: Out of memory while recording device {}", device_identifier.address());
         });
     }
 }
