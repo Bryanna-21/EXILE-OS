@@ -42,6 +42,11 @@ warned() { printf 'WARN    %s\n' "$1"; warn=$((warn + 1)); }
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$TMP/target}"
+TARGET_ARGS=()
+if [ -n "${OMNI8_TARGET:-}" ]; then
+  TARGET_ARGS+=(--target "$OMNI8_TARGET")
+  echo "kernel target: $OMNI8_TARGET"
+fi
 
 echo "== OMNI-Kernel Batch 8 verification =="
 echo "root: $ROOT"
@@ -117,7 +122,7 @@ done
 
 # ---- 6. image builds and static checks ---------------------------------------
 for v in base ring3 preempt ring3-fault trap-fault magic-fault cpu-fault; do
-  if scripts/build.sh --variant "$v" --test-exit --out "$TMP/img-$v" >"$TMP/build-$v.log" 2>&1; then
+  if scripts/build.sh "${TARGET_ARGS[@]}" --variant "$v" --test-exit --out "$TMP/img-$v" >"$TMP/build-$v.log" 2>&1; then
     ok "kernel image builds: variant $v (host-target fallback)"
   else
     bad "kernel image build: variant $v (output follows)"; tail -n 40 "$TMP/build-$v.log"
@@ -134,16 +139,16 @@ for v in base ring3 preempt; do
   fi
 done
 # reproducibility: the same inputs must give byte-identical images
-if scripts/build.sh --variant base --test-exit --out "$TMP/img-base-2" >"$TMP/build-base-2.log" 2>&1 \
+if scripts/build.sh "${TARGET_ARGS[@]}" --variant base --test-exit --out "$TMP/img-base-2" >"$TMP/build-base-2.log" 2>&1 \
    && cmp -s "$TMP/img-base/kernel.elf" "$TMP/img-base-2/kernel.elf"; then
   ok "two independent builds of the base image are byte-identical"
 else
   bad "two builds of the base image differ (or the second build failed)"
 fi
 # the non-test-exit image (what an interactive boot uses) must also build
-if scripts/build.sh --variant base --out "$TMP/img-plain" >"$TMP/build-plain.log" 2>&1; then ok "kernel image builds without --test-exit"
+if scripts/build.sh "${TARGET_ARGS[@]}" --variant base --out "$TMP/img-plain" >"$TMP/build-plain.log" 2>&1; then ok "kernel image builds without --test-exit"
 else bad "kernel image build without --test-exit"; tail -n 20 "$TMP/build-plain.log"; fi
-if scripts/build.sh --variant ring3 --profile debug --out "$TMP/img-dbg" >"$TMP/build-dbg.log" 2>&1; then ok "kernel image builds with --profile debug"
+if scripts/build.sh "${TARGET_ARGS[@]}" --variant ring3 --profile debug --out "$TMP/img-dbg" >"$TMP/build-dbg.log" 2>&1; then ok "kernel image builds with --profile debug"
 else bad "kernel image build with --profile debug"; tail -n 20 "$TMP/build-dbg.log"; fi
 
 # ---- 7. QEMU -----------------------------------------------------------------
