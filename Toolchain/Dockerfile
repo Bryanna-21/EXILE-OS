@@ -13,7 +13,7 @@ ENV DEBIAN_FRONTEND=${DEBIAN_FRONTEND} \
     RUSTUP_HOME=/opt/rustup \
     CARGO_HOME=/opt/cargo \
     RUSTUP_TOOLCHAIN=${RUST_TOOLCHAIN} \
-    PATH=/opt/cargo/bin:/usr/local/zig:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    PATH=/opt/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     CARGO_INCREMENTAL=0 \
     CARGO_TERM_COLOR=always
 
@@ -73,7 +73,7 @@ RUN curl --proto '=https' --tlsv1.2 --retry 5 --retry-connrefused -fsSLo /tmp/zi
     && echo "${ZIG_SHA256}  /tmp/zig.tar.xz" | sha256sum --check --status \
     && mkdir -p /opt/zig \
     && tar -xJf /tmp/zig.tar.xz --strip-components=1 -C /opt/zig \
-    && ln -s /opt/zig/zig /usr/local/zig \
+    && ln -s /opt/zig/zig /usr/local/bin/zig \
     && test "$(zig version)" = "${ZIG_VERSION}" \
     && rm -f /tmp/zig.tar.xz
 
