@@ -350,11 +350,17 @@ UNMAP_AFTER_INIT void Parser::initialize_main_system_description_table()
     auto length = get_table_size(m_main_system_description_table);
     auto revision = get_table_revision(m_main_system_description_table);
 
+    // StaticParsing validates this table before Parser construction. Keep the
+    // invariant local as well: never subtract or walk a firmware-controlled length
+    // until the root table's size, checksum, signature, and entry alignment are valid.
+    VERIFY(length >= sizeof(Structures::SDTHeader));
+    VERIFY(length <= 64 * 1024 * 1024);
     auto sdt = Memory::map_typed<Structures::SDTHeader>(m_main_system_description_table, length).release_value_but_fixme_should_propagate_errors();
-
-    dmesgln("ACPI: Main Description Table valid? {}", validate_table(*sdt, length));
+    VERIFY(validate_table(*sdt, length));
 
     if (m_xsdt_supported) {
+        VERIFY(memcmp(sdt->sig, "XSDT", 4) == 0);
+        VERIFY((length - sizeof(Structures::SDTHeader)) % sizeof(u64) == 0);
         auto& xsdt = (Structures::XSDT const&)*sdt;
         dmesgln("ACPI: Using XSDT, enumerating tables @ {}", m_main_system_description_table);
         dmesgln("ACPI: XSDT revision {}, total length: {}", revision, length);
@@ -364,6 +370,8 @@ UNMAP_AFTER_INIT void Parser::initialize_main_system_description_table()
             m_sdt_pointers.try_append(PhysicalAddress(xsdt.table_ptrs[i])).release_value_but_fixme_should_propagate_errors();
         }
     } else {
+        VERIFY(memcmp(sdt->sig, "RSDT", 4) == 0);
+        VERIFY((length - sizeof(Structures::SDTHeader)) % sizeof(u32) == 0);
         auto& rsdt = (Structures::RSDT const&)*sdt;
         dmesgln("ACPI: Using RSDT, enumerating tables @ {}", m_main_system_description_table);
         dmesgln("ACPI: RSDT revision {}, total length: {}", revision, length);
