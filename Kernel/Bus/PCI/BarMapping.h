@@ -23,6 +23,8 @@ inline ErrorOr<u64> get_bar_bus_address(DeviceIdentifier const& device, HeaderTy
 
     u64 pci_bar_value = get_BAR(device, bar);
     auto pci_bar_space_type = get_BAR_space_type(pci_bar_value);
+    if (pci_bar_space_type == BARSpaceType::Invalid)
+        return Error::from_errno(EINVAL);
 
     if (pci_bar_space_type == BARSpaceType::IOSpace)
         return pci_bar_value & BAR_IO_ADDRESS_MASK;
