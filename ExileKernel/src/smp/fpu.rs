@@ -149,7 +149,7 @@ impl FpuState {
         let mut s = Self::zeroed();
         s.area[0..2].copy_from_slice(&FCW_DEFAULT.to_le_bytes());
         s.area[24..28].copy_from_slice(&MXCSR_DEFAULT.to_le_bytes());
-        s.area[28..32].copy_from_slice(&0xFFFFu32.to_le_bytes());
+        s.area[28..32].copy_from_slice(&MXCSR_MASK_FALLBACK.to_le_bytes());
         s
     }
 
@@ -527,6 +527,20 @@ mod tests {
         assert_eq!(s.validate(&xs), Err(FpuError::InvalidState));
         // The same bytes are irrelevant to FXSAVE mode.
         assert_eq!(s.validate(&fx), Ok(()));
+    }
+
+    #[test]
+    fn reset_image_uses_conservative_mxcsr_mask() {
+        let mut state = FpuState::reset_image();
+        assert_eq!(state.mxcsr_mask(), MXCSR_MASK_FALLBACK);
+
+        let fx = FpuPlan {
+            mode: FpuMode::Fxsave,
+            xcr0: 0,
+            area: FXSAVE_BYTES,
+        };
+        state.set_mxcsr(MXCSR_DEFAULT | (1 << 6)); // Reserved MXCSR bit.
+        assert_eq!(state.validate(&fx), Err(FpuError::InvalidState));
     }
 
     #[test]
