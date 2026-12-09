@@ -101,12 +101,31 @@ UNMAP_AFTER_INIT Vector<Capability> HostController::get_capabilities_for_functio
     }
     Vector<Capability> capabilities;
     auto capability_pointer = capabilities_pointer.value();
+    u8 visited_capabilities[256] {};
     while (capability_pointer != 0) {
+        // Conventional PCI capabilities live in the 256-byte configuration
+        // header, are DWORD-aligned, and cannot overlap the fixed header.
+        if (capability_pointer < 0x40 || capability_pointer > 0xfc || (capability_pointer & 0x3) != 0) {
+            dbgln("PCI: Invalid capability-list pointer {:#x} on {}:{}:{}.{}",
+                capability_pointer, domain_number(), bus, device, function);
+            break;
+        }
+        if (visited_capabilities[capability_pointer]) {
+            dbgln("PCI: Cyclic capability list on {}:{}:{}.{}",
+                domain_number(), bus, device, function);
+            break;
+        }
+        visited_capabilities[capability_pointer] = 1;
+
         u16 capability_header = read16_field(bus, device, function, capability_pointer);
         u8 capability_id = capability_header & 0xff;
 
         // FIXME: Don't attach a PCI address to a capability object
-        capabilities.try_append({ Address(domain_number(), bus.value(), device.value(), function.value()), capability_id, capability_pointer }).release_value_but_fixme_should_propagate_errors();
+        if (capabilities.try_append({ Address(domain_number(), bus.value(), device.value(), function.value()), capability_id, capability_pointer }).is_error()) {
+            dbgln("PCI: Out of memory while collecting capabilities for {}:{}:{}.{}",
+                domain_number(), bus, device, function);
+            break;
+        }
         capability_pointer = capability_header >> 8;
     }
     return capabilities;
