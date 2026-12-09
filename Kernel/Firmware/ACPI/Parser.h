@@ -94,7 +94,7 @@ private:
     void process_dsdt();
 
     bool validate_reset_register(Memory::TypedMapping<Structures::FADT> const&);
-    void access_generic_address(Structures::GenericAddressStructure const&, u32 value);
+    bool access_generic_address(Structures::GenericAddressStructure const&, u32 value);
 
     PhysicalAddress m_rsdp;
     PhysicalAddress m_main_system_description_table;
