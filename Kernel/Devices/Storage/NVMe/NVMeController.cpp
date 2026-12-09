@@ -178,6 +178,7 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::identify_and_init_namespaces()
     {
         NVMeSubmission sub {};
         u16 status = 0;
+        memset(prp_dma_region->vaddr().as_ptr(), 0, NVMe_IDENTIFY_SIZE);
         sub.op = OP_ADMIN_IDENTIFY;
         sub.identify.data_ptr.prp1 = reinterpret_cast<u64>(AK::convert_between_host_and_little_endian(prp_dma_buffer->paddr().as_ptr()));
         sub.identify.cns = NVMe_CNS_ID_ACTIVE_NS & 0xff;
@@ -247,6 +248,7 @@ ErrorOr<void> NVMeController::identify_and_init_controller()
     {
         NVMeSubmission sub {};
         u16 status = 0;
+        memset(prp_dma_region->vaddr().as_ptr(), 0, NVMe_IDENTIFY_SIZE);
         sub.op = OP_ADMIN_IDENTIFY;
         sub.identify.data_ptr.prp1 = reinterpret_cast<u64>(AK::convert_between_host_and_little_endian(prp_dma_buffer->paddr().as_ptr()));
         sub.identify.cns = NVMe_CNS_ID_CTRL & 0xff;
