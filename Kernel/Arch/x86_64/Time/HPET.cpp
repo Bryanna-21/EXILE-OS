@@ -95,11 +95,11 @@ static u64 read_register_safe64(HPETRegister const& reg)
 }
 
 static HPET* s_hpet;
-static bool hpet_initialized { false };
+static bool hpet_initialization_attempted { false };
 
 bool HPET::initialized()
 {
-    return hpet_initialized;
+    return s_hpet != nullptr;
 }
 
 HPET& HPET::the()
@@ -111,21 +111,49 @@ HPET& HPET::the()
 
 UNMAP_AFTER_INIT bool HPET::test_and_initialize()
 {
-    VERIFY(!HPET::initialized());
-    hpet_initialized = true;
+    VERIFY(!hpet_initialization_attempted);
+    hpet_initialization_attempted = true;
     auto hpet_table = ACPI::Parser::the()->find_table("HPET"sv);
     if (!hpet_table.has_value())
         return false;
     dmesgln("HPET @ {}", hpet_table.value());
 
-    auto sdt_or_error = Memory::map_typed<ACPI::Structures::HPET>(hpet_table.value());
+    auto hpet_header_or_error = Memory::map_typed<ACPI::Structures::SDTHeader>(hpet_table.value());
+    if (hpet_header_or_error.is_error()) {
+        dbgln("Failed mapping HPET table header");
+        return false;
+    }
+    if (hpet_header_or_error.value()->length < sizeof(ACPI::Structures::HPET) || hpet_header_or_error.value()->length > (1u << 20)) {
+        dbgln("Invalid HPET table length {}", hpet_header_or_error.value()->length);
+        return false;
+    }
+    auto sdt_or_error = Memory::map_typed<ACPI::Structures::HPET>(hpet_table.value(), hpet_header_or_error.value()->length);
     if (sdt_or_error.is_error()) {
         dbgln("Failed mapping HPET table");
         return false;
     }
+    auto sdt = sdt_or_error.release_value();
 
-    // Note: HPET is only usable from System Memory
-    VERIFY(sdt_or_error.value()->event_timer_block.address_space == (u8)ACPI::GenericAddressStructure::AddressSpace::SystemMemory);
+    // HPET register blocks are memory mapped; unsupported GAS address spaces
+    // must disable HPET rather than panic during early hardware initialization.
+    if (sdt->event_timer_block.address_space != (u8)ACPI::GenericAddressStructure::AddressSpace::SystemMemory
+        || sdt->event_timer_block.address == 0) {
+        dbgln("HPET: Unsupported or empty register GAS");
+        return false;
+    }
+
+    auto registers_or_error = Memory::map_typed<HPETRegistersBlock>(PhysicalAddress(sdt->event_timer_block.address));
+    if (registers_or_error.is_error()) {
+        dbgln("HPET: Failed mapping register block");
+        return false;
+    }
+    auto registers = registers_or_error.release_value();
+    auto timers_count = ((registers->capabilities.attributes >> 8) & 0x1f) + 1;
+    auto tick_period = registers->capabilities.main_counter_tick_period;
+    if (timers_count < 2 || tick_period == 0 || tick_period > ABSOLUTE_MAXIMUM_COUNTER_TICK_PERIOD) {
+        dbgln("HPET: Invalid timer count or main-counter period");
+        return false;
+    }
 
     if (TimeManagement::is_hpet_periodic_mode_allowed()) {
         if (!check_for_exisiting_periodic_timers()) {
@@ -147,7 +175,9 @@ UNMAP_AFTER_INIT bool HPET::check_for_exisiting_periodic_timers()
     if (sdt_or_error.is_error())
         return false;
     auto sdt = sdt_or_error.release_value();
-    VERIFY(sdt->event_timer_block.address_space == 0);
+    if (sdt->event_timer_block.address_space != (u8)ACPI::GenericAddressStructure::AddressSpace::SystemMemory
+        || sdt->event_timer_block.address == 0)
+        return false;
     auto registers_or_error = Memory::map_typed<HPETRegistersBlock>(PhysicalAddress(sdt->event_timer_block.address));
     if (registers_or_error.is_error())
         return false;
