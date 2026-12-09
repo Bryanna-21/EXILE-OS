@@ -804,9 +804,14 @@ void xHCIController::cancel_async_transfer(NonnullLockRefPtr<Transfer>)
 
 ErrorOr<void> xHCIController::enqueue_transfer(u8 slot, u8 endpoint, Pipe::Direction direction, Span<TransferRequestBlock> transfer_request_blocks, PendingTransfer& pending_transfer)
 {
+    SpinlockLocker const locker(m_slots_state[slot - 1].lock);
+    return enqueue_transfer_locked(slot, endpoint, direction, transfer_request_blocks, pending_transfer);
+}
+
+ErrorOr<void> xHCIController::enqueue_transfer_locked(u8 slot, u8 endpoint, Pipe::Direction direction, Span<TransferRequestBlock> transfer_request_blocks, PendingTransfer& pending_transfer)
+{
     VERIFY(transfer_request_blocks.size() > 0);
     VERIFY(transfer_request_blocks.size() < endpoint_ring_size);
-    SpinlockLocker const locker(m_slots_state[slot - 1].lock);
 
     auto& endpoint_ring = m_slots_state[slot - 1].endpoint_rings[endpoint_index(endpoint, direction) - 1];
     VERIFY(endpoint_ring.region);
@@ -1490,7 +1495,7 @@ void xHCIController::handle_transfer_event(TransferRequestBlock const& transfer_
             auto& periodic_pending_transfer = static_cast<PeriodicPendingTransfer&>(pending_transfer);
             periodic_pending_transfer.original_transfer->invoke_async_callback();
             // Reschedule the periodic transfer (NOTE: We MUST() here since a re-enqueue should never fail)
-            MUST(enqueue_transfer(slot, periodic_pending_transfer.original_transfer->pipe().endpoint_number(), periodic_pending_transfer.original_transfer->pipe().direction(), periodic_pending_transfer.transfer_request_blocks, periodic_pending_transfer));
+            MUST(enqueue_transfer_locked(slot, periodic_pending_transfer.original_transfer->pipe().endpoint_number(), periodic_pending_transfer.original_transfer->pipe().direction(), periodic_pending_transfer.transfer_request_blocks, periodic_pending_transfer));
         }
 
         if (transfer_request_block.transfer_event.completion_code == TransferRequestBlock::CompletionCode::Short_Packet) {
