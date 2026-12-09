@@ -158,7 +158,13 @@ UNMAP_AFTER_INIT void InterruptManagement::switch_to_ioapic_mode()
     }
 
     dbgln("Interrupts: MADT @ P {}", m_madt_physical_address.value().as_ptr());
-    locate_apic_data();
+    if (!locate_apic_data()) {
+        dbgln("Interrupts: Malformed or unmappable MADT, reverting to PIC mode");
+        m_interrupt_controllers.clear();
+        m_isa_interrupt_overrides.clear();
+        switch_to_pic_mode();
+        return;
+    }
     if (m_interrupt_controllers.size() == 1) {
         if (get_interrupt_controller(0).type() == IRQControllerType::i8259) {
             dmesgln("Interrupts: NO IOAPIC detected, Reverting to PIC mode.");
@@ -184,24 +190,47 @@ UNMAP_AFTER_INIT void InterruptManagement::switch_to_ioapic_mode()
     APIC::the().init_bsp();
 }
 
-UNMAP_AFTER_INIT void InterruptManagement::locate_apic_data()
+UNMAP_AFTER_INIT bool InterruptManagement::locate_apic_data()
 {
     VERIFY(m_madt_physical_address.has_value());
-    auto madt = Memory::map_typed<ACPI::Structures::MADT>(m_madt_physical_address.value()).release_value_but_fixme_should_propagate_errors();
 
+    auto madt_header_or_error = Memory::map_typed<ACPI::Structures::SDTHeader>(m_madt_physical_address.value());
+    if (madt_header_or_error.is_error())
+        return false;
+
+    auto madt_length = madt_header_or_error.value()->length;
+    if (madt_length < sizeof(ACPI::Structures::MADT) || madt_length > (1u << 20))
+        return false;
+
+    auto madt_or_error = Memory::map_typed<ACPI::Structures::MADT>(m_madt_physical_address.value(), madt_length);
+    if (madt_or_error.is_error())
+        return false;
+
+    auto madt = madt_or_error.release_value();
     if (madt->flags & PCAT_COMPAT_FLAG)
         m_interrupt_controllers.try_append(adopt_lock_ref(*new PIC())).release_value_but_fixme_should_propagate_errors();
+
     size_t entry_index = 0;
-    size_t entries_length = madt->h.length - sizeof(ACPI::Structures::MADT);
+    size_t entries_length = madt_length - sizeof(ACPI::Structures::MADT);
     auto* madt_entry = madt->entries;
     while (entries_length > 0) {
+        if (entries_length < sizeof(ACPI::Structures::MADTEntryHeader))
+            return false;
+
         size_t entry_length = madt_entry->length;
+        if (entry_length < sizeof(ACPI::Structures::MADTEntryHeader) || entry_length > entries_length)
+            return false;
+
         if (madt_entry->type == (u8)ACPI::Structures::MADTEntryType::IOAPIC) {
+            if (entry_length < sizeof(ACPI::Structures::MADTEntries::IOAPIC))
+                return false;
             auto* ioapic_entry = (const ACPI::Structures::MADTEntries::IOAPIC*)madt_entry;
             dbgln("IOAPIC found @ MADT entry {}, MMIO Registers @ {}", entry_index, PhysicalAddress(ioapic_entry->ioapic_address));
             m_interrupt_controllers.try_append(adopt_lock_ref(*new IOAPIC(PhysicalAddress(ioapic_entry->ioapic_address), ioapic_entry->gsi_base))).release_value_but_fixme_should_propagate_errors();
         }
         if (madt_entry->type == (u8)ACPI::Structures::MADTEntryType::InterruptSourceOverride) {
+            if (entry_length < sizeof(ACPI::Structures::MADTEntries::InterruptSourceOverride))
+                return false;
             auto* interrupt_override_entry = (const ACPI::Structures::MADTEntries::InterruptSourceOverride*)madt_entry;
             u32 global_system_interrupt = 0;
             ByteReader::load<u32>(reinterpret_cast<u8 const*>(&interrupt_override_entry->global_system_interrupt), global_system_interrupt);
@@ -218,10 +247,12 @@ UNMAP_AFTER_INIT void InterruptManagement::locate_apic_data()
                 global_system_interrupt,
                 interrupt_override_entry->bus);
         }
-        madt_entry = (ACPI::Structures::MADTEntryHeader*)(VirtualAddress(madt_entry).offset(entry_length).get());
+
+        madt_entry = reinterpret_cast<ACPI::Structures::MADTEntryHeader*>(reinterpret_cast<u8*>(madt_entry) + entry_length);
         entries_length -= entry_length;
         entry_index++;
     }
-}
 
+    return true;
+}
 }
