@@ -445,6 +445,7 @@ mod tests {
     #[test]
     fn missing_clock_aborts_and_resets_started_ap() {
         let mut m = Mock::new();
+        m.behaviour[1] = Behaviour::Dead;
         m.clock_error = true;
         assert_eq!(
             start_ap(&mut m, 1, 1, &Timeouts::DEFAULT),
