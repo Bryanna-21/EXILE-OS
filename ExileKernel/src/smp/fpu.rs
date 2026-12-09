@@ -18,14 +18,11 @@ use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 pub const FXSAVE_BYTES: usize = 512;
 pub const XSAVE_HEADER_BYTES: usize = 64;
-/// x87 + SSE + AVX standard-format XSAVE area: 512 + 64 + 256.
-pub const XSAVE_AVX_BYTES: usize = 832;
 pub const XSAVE_SSE_BYTES: usize = 576;
 pub const FPU_AREA_BYTES: usize = 1024;
 
 pub const XCR0_X87: u64 = 1 << 0;
 pub const XCR0_SSE: u64 = 1 << 1;
-pub const XCR0_AVX: u64 = 1 << 2;
 
 pub const MXCSR_DEFAULT: u32 = 0x1F80;
 pub const FCW_DEFAULT: u16 = 0x037F;
@@ -111,11 +108,8 @@ pub fn plan(caps: &FpuCaps, mut area_for: impl FnMut(u64) -> u32) -> Result<FpuP
     // AVX-using code when a Rust interrupt handler executes. Keep the architectural state
     // contract to x87/SSE until entry.S gains an aligned XSAVE/XRSTOR frame.
     let size = area_for(xcr0);
-    let minimum = if xcr0 & XCR0_AVX != 0 {
-        XSAVE_AVX_BYTES
-    } else {
-        XSAVE_SSE_BYTES
-    } as u32;
+    // AVX remains disabled until interrupt entry saves the complete extended state.
+    let minimum = XSAVE_SSE_BYTES as u32;
     if size < minimum {
         return Err(FpuError::AreaTooSmall(size));
     }
