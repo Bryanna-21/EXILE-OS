@@ -168,6 +168,8 @@ ErrorOr<PhysicalAddress> Device::msix_table_entry_address(InterruptNumber irq)
 // this function will just return the irq used for pin based interrupt.
 ErrorOr<InterruptNumber> Device::allocate_irq(size_t index)
 {
+    if (index >= m_interrupt_range.m_irq_count.value())
+        return Error::from_errno(EINVAL);
     if (Checked<size_t>::addition_would_overflow(m_interrupt_range.m_start_irq.value(), index))
         return Error::from_errno(EINVAL);
 
