@@ -178,6 +178,16 @@ void VMWareGraphicsAdapter::modeset_primary_screen_resolution(size_t width, size
 
 UNMAP_AFTER_INIT ErrorOr<void> VMWareGraphicsAdapter::initialize_adapter()
 {
+    auto bar0_type = PCI::get_BAR_space_type(PCI::get_BAR(device_identifier(), PCI::HeaderType0BaseRegister::BAR0));
+    auto bar2_type = PCI::get_BAR_space_type(PCI::get_BAR(device_identifier(), PCI::HeaderType0BaseRegister::BAR2));
+    if (bar0_type == PCI::BARSpaceType::IOSpace || bar2_type == PCI::BARSpaceType::IOSpace)
+        PCI::enable_io_space(device_identifier());
+    if (bar0_type == PCI::BARSpaceType::Memory16BitSpace || bar0_type == PCI::BARSpaceType::Memory32BitSpace || bar0_type == PCI::BARSpaceType::Memory64BitSpace
+        || bar2_type == PCI::BARSpaceType::Memory16BitSpace || bar2_type == PCI::BARSpaceType::Memory32BitSpace || bar2_type == PCI::BARSpaceType::Memory64BitSpace)
+        PCI::enable_memory_space(device_identifier());
+    if (bar0_type == PCI::BARSpaceType::Invalid || bar2_type == PCI::BARSpaceType::Invalid)
+        return ENOTSUP;
+
     TRY(negotiate_device_version());
     print_svga_capabilities();
     TRY(initialize_fifo_registers());
