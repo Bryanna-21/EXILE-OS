@@ -18,14 +18,11 @@ use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 pub const FXSAVE_BYTES: usize = 512;
 pub const XSAVE_HEADER_BYTES: usize = 64;
-/// x87 + SSE + AVX standard-format XSAVE area: 512 + 64 + 256.
-pub const XSAVE_AVX_BYTES: usize = 832;
-pub const XSAVE_SSE_BYTES: usize = 576;
+pub const XSAVE_SSE_BYTES: usize = FXSAVE_BYTES + XSAVE_HEADER_BYTES;
 pub const FPU_AREA_BYTES: usize = 1024;
 
 pub const XCR0_X87: u64 = 1 << 0;
 pub const XCR0_SSE: u64 = 1 << 1;
-pub const XCR0_AVX: u64 = 1 << 2;
 
 pub const MXCSR_DEFAULT: u32 = 0x1F80;
 pub const FCW_DEFAULT: u16 = 0x037F;
@@ -110,13 +107,9 @@ pub fn plan(caps: &FpuCaps, mut area_for: impl FnMut(u64) -> u32) -> Result<FpuP
     // which cannot preserve YMM upper halves. Enabling AVX here would corrupt interrupted
     // AVX-using code when a Rust interrupt handler executes. Keep the architectural state
     // contract to x87/SSE until entry.S gains an aligned XSAVE/XRSTOR frame.
-    let _avx_available_but_deferred = caps.avx && caps.xcr0_supported & XCR0_AVX != 0;
     let size = area_for(xcr0);
-    let minimum = if xcr0 & XCR0_AVX != 0 {
-        XSAVE_AVX_BYTES
-    } else {
-        XSAVE_SSE_BYTES
-    } as u32;
+    // AVX remains disabled until interrupt entry saves the complete extended state.
+    let minimum = XSAVE_SSE_BYTES as u32;
     if size < minimum {
         return Err(FpuError::AreaTooSmall(size));
     }
@@ -149,7 +142,7 @@ impl FpuState {
         let mut s = Self::zeroed();
         s.area[0..2].copy_from_slice(&FCW_DEFAULT.to_le_bytes());
         s.area[24..28].copy_from_slice(&MXCSR_DEFAULT.to_le_bytes());
-        s.area[28..32].copy_from_slice(&0xFFFFu32.to_le_bytes());
+        s.area[28..32].copy_from_slice(&MXCSR_MASK_FALLBACK.to_le_bytes());
         s
     }
 
@@ -527,6 +520,20 @@ mod tests {
         assert_eq!(s.validate(&xs), Err(FpuError::InvalidState));
         // The same bytes are irrelevant to FXSAVE mode.
         assert_eq!(s.validate(&fx), Ok(()));
+    }
+
+    #[test]
+    fn reset_image_uses_conservative_mxcsr_mask() {
+        let mut state = FpuState::reset_image();
+        assert_eq!(state.mxcsr_mask(), MXCSR_MASK_FALLBACK);
+
+        let fx = FpuPlan {
+            mode: FpuMode::Fxsave,
+            xcr0: 0,
+            area: FXSAVE_BYTES,
+        };
+        state.set_mxcsr(MXCSR_DEFAULT | (1 << 6)); // Reserved MXCSR bit.
+        assert_eq!(state.validate(&fx), Err(FpuError::InvalidState));
     }
 
     #[test]
