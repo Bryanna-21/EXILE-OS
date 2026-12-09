@@ -268,7 +268,10 @@ bool AHCIPort::initialize()
     u64 max_addressable_sector = 0;
 
     if (identify_device()) {
-        auto identify_buffer_region = MM.allocate_kernel_region_with_physical_pages({ &m_identify_buffer_page }, "AHCI Identify Buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable).release_value_but_fixme_should_propagate_errors();
+        auto identify_buffer_region_or_error = MM.allocate_kernel_region_with_physical_pages({ &m_identify_buffer_page }, "AHCI Identify Buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable);
+        if (identify_buffer_region_or_error.is_error())
+            return false;
+        auto identify_buffer_region = identify_buffer_region_or_error.release_value();
         auto* identify_block = reinterpret_cast<ATAIdentifyBlock*>(identify_buffer_region->vaddr().as_ptr());
         // Check if word 106 is valid before using it!
         if ((identify_block->physical_sector_size_to_logical_sector_size >> 14) == 1) {
