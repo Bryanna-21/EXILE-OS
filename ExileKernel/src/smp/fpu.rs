@@ -38,6 +38,7 @@ pub enum FpuError {
     /// This CPU's configuration differs from the one the first CPU published.
     Mismatch,
     InvalidState,
+    InvalidRegister(usize),
     NotInitialised,
 }
 
@@ -160,13 +161,25 @@ impl FpuState {
     pub fn xstate_bv(&self) -> u64 {
         u64::from_le_bytes(self.area[512..520].try_into().unwrap_or([0; 8]))
     }
-    pub fn xmm(&self, n: usize) -> [u8; 16] {
-        let o = 160 + 16 * n;
-        self.area[o..o + 16].try_into().unwrap_or([0; 16])
+    /// Reads one of the sixteen architectural XMM registers from an FXSAVE image.
+    pub fn xmm(&self, n: usize) -> Result<[u8; 16], FpuError> {
+        if n >= 16 {
+            return Err(FpuError::InvalidRegister(n));
+        }
+        let offset = 160 + 16 * n;
+        let mut value = [0; 16];
+        value.copy_from_slice(&self.area[offset..offset + 16]);
+        Ok(value)
     }
-    pub fn set_xmm(&mut self, n: usize, v: [u8; 16]) {
-        let o = 160 + 16 * n;
-        self.area[o..o + 16].copy_from_slice(&v);
+
+    /// Updates one of the sixteen architectural XMM registers in an FXSAVE image.
+    pub fn set_xmm(&mut self, n: usize, value: [u8; 16]) -> Result<(), FpuError> {
+        if n >= 16 {
+            return Err(FpuError::InvalidRegister(n));
+        }
+        let offset = 160 + 16 * n;
+        self.area[offset..offset + 16].copy_from_slice(&value);
+        Ok(())
     }
 
     /// Rejects images that would fault (#GP) when restored.
@@ -541,9 +554,13 @@ mod tests {
         assert_eq!(core::mem::align_of::<FpuState>(), 64);
         assert_eq!(core::mem::size_of::<FpuState>(), FPU_AREA_BYTES);
         let mut s = FpuState::zeroed();
-        s.set_xmm(3, [7; 16]);
-        assert_eq!(s.xmm(3), [7; 16]);
-        assert_eq!(s.xmm(2), [0; 16]);
+        assert_eq!(s.set_xmm(3, [7; 16]), Ok(()));
+        assert_eq!(s.xmm(3), Ok([7; 16]));
+        assert_eq!(s.xmm(2), Ok([0; 16]));
+        let header_before = s.area[512..576].to_vec();
+        assert_eq!(s.set_xmm(16, [9; 16]), Err(FpuError::InvalidRegister(16)));
+        assert_eq!(s.xmm(16), Err(FpuError::InvalidRegister(16)));
+        assert_eq!(&s.area[512..576], &header_before[..]);
     }
 
     #[test]
@@ -612,14 +629,14 @@ mod tests {
                 options(nostack, preserves_flags),
             );
 
-            assert_eq!(state_a.xmm(5), a_val);
+            assert_eq!(state_a.xmm(5), Ok(a_val));
             assert_eq!(
                 clean.xmm(5),
-                [0; 16],
+                Ok([0; 16]),
                 "a fresh thread must not see A's xmm5"
             );
-            assert_eq!(state_b.xmm(5), b_val);
-            assert_eq!(check.xmm(5), a_val);
+            assert_eq!(state_b.xmm(5), Ok(b_val));
+            assert_eq!(check.xmm(5), Ok(a_val));
         }
     }
 }
