@@ -230,10 +230,20 @@ impl AddressSpace {
         }
         let pml4 = alloc_table(mem, frames)?;
         for i in KERNEL_HALF_FIRST..ENTRIES {
-            let copied = mem
-                .read_u64(kernel_pml4 + 8 * i as u64)
-                .and_then(|e| mem.write_u64(pml4 + 8 * i as u64, e));
-            if copied.is_err() {
+            let entry = match mem.read_u64(kernel_pml4 + 8 * i as u64) {
+                Ok(entry) => entry,
+                Err(_) => {
+                    let _ = frames.free_frame(pml4);
+                    return Err(Error::Phys);
+                }
+            };
+            // A user PML4 entry in the copied kernel half would expose every reachable
+            // lower-level user-accessible mapping to ring 3.
+            if entry & US != 0 {
+                let _ = frames.free_frame(pml4);
+                return Err(Error::Corrupt);
+            }
+            if mem.write_u64(pml4 + 8 * i as u64, entry).is_err() {
                 let _ = frames.free_frame(pml4);
                 return Err(Error::Phys);
             }
