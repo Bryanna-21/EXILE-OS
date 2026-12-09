@@ -23,7 +23,7 @@ namespace Kernel {
 
 UNMAP_AFTER_INIT ErrorOr<NonnullLockRefPtr<AHCIPort>> AHCIPort::create(AHCIController const& controller, AHCI::HBADefinedCapabilities hba_capabilities, volatile AHCI::PortRegisters& registers, u32 port_index)
 {
-    auto identify_buffer_page = MUST(MM.allocate_physical_page());
+    auto identify_buffer_page = MUST(MM.allocate_physical_page(Memory::MemoryManager::ShouldZeroFill::Yes, nullptr, Memory::MemoryType::NonCacheable));
     auto port = TRY(adopt_nonnull_lock_ref_or_enomem(new (nothrow) AHCIPort(controller, move(identify_buffer_page), hba_capabilities, registers, port_index)));
     TRY(port->allocate_resources_and_initialize_ports());
     return port;
@@ -36,14 +36,14 @@ ErrorOr<void> AHCIPort::allocate_resources_and_initialize_ports()
         return {};
     }
 
-    m_fis_receive_page = TRY(MM.allocate_physical_page());
+    m_fis_receive_page = TRY(MM.allocate_physical_page(Memory::MemoryManager::ShouldZeroFill::Yes, nullptr, Memory::MemoryType::NonCacheable));
 
     for (size_t index = 0; index < 1; index++) {
-        auto dma_page = TRY(MM.allocate_physical_page());
+        auto dma_page = TRY(MM.allocate_physical_page(Memory::MemoryManager::ShouldZeroFill::Yes, nullptr, Memory::MemoryType::NonCacheable));
         TRY(m_dma_buffers.try_append(move(dma_page)));
     }
     for (size_t index = 0; index < 1; index++) {
-        auto command_table_page = TRY(MM.allocate_physical_page());
+        auto command_table_page = TRY(MM.allocate_physical_page(Memory::MemoryManager::ShouldZeroFill::Yes, nullptr, Memory::MemoryType::NonCacheable));
         TRY(m_command_table_pages.try_append(move(command_table_page)));
     }
 
@@ -254,7 +254,8 @@ bool AHCIPort::initialize()
     u64 max_addressable_sector = 0;
 
     if (identify_device()) {
-        auto identify_block = Memory::map_typed<ATAIdentifyBlock>(m_identify_buffer_page->paddr()).release_value_but_fixme_should_propagate_errors();
+        auto identify_buffer_region = MM.allocate_kernel_region_with_physical_pages({ &m_identify_buffer_page }, "AHCI Identify Buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable).release_value_but_fixme_should_propagate_errors();
+        auto* identify_block = reinterpret_cast<ATAIdentifyBlock*>(identify_buffer_region->vaddr().as_ptr());
         // Check if word 106 is valid before using it!
         if ((identify_block->physical_sector_size_to_logical_sector_size >> 14) == 1) {
             if (identify_block->physical_sector_size_to_logical_sector_size & (1 << 12)) {
