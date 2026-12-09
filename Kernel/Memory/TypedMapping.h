@@ -83,6 +83,24 @@ ErrorOr<TypedMapping<T>> map_typed(PhysicalAddress paddr, size_t length, Region:
 }
 
 template<typename T>
+ErrorOr<TypedMapping<T>> map_typed(PhysicalAddress paddr, size_t length, Region::Access access, MemoryType memory_type)
+{
+    TypedMapping<T> table;
+    auto mapping_length = TRY(page_round_up(paddr.offset_in_page() + length));
+    table.region = TRY(MM.allocate_mmio_kernel_region(paddr.page_base(), mapping_length, {}, access, memory_type));
+    table.offset = paddr.offset_in_page();
+    table.paddr = paddr;
+    table.length = length;
+    return table;
+}
+
+template<typename T>
+ErrorOr<TypedMapping<T>> map_typed(PhysicalAddress paddr, MemoryType memory_type)
+{
+    return map_typed<T>(paddr, sizeof(T), Region::Access::Read, memory_type);
+}
+
+template<typename T>
 ErrorOr<TypedMapping<T>> map_typed(PhysicalAddress paddr)
 {
     return map_typed<T>(paddr, sizeof(T));
@@ -92,6 +110,12 @@ template<typename T>
 ErrorOr<TypedMapping<T>> map_typed_writable(PhysicalAddress paddr)
 {
     return map_typed<T>(paddr, sizeof(T), Region::Access::Read | Region::Access::Write);
+}
+
+template<typename T>
+ErrorOr<TypedMapping<T>> map_typed_writable(PhysicalAddress paddr, MemoryType memory_type)
+{
+    return map_typed<T>(paddr, sizeof(T), Region::Access::Read | Region::Access::Write, memory_type);
 }
 
 template<typename T>
