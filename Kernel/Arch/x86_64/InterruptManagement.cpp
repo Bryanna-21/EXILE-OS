@@ -94,6 +94,30 @@ InterruptNumber InterruptManagement::get_irq_vector(InterruptNumber mapped_inter
     return mapped_interrupt_vector;
 }
 
+bool InterruptManagement::is_irq_supported(InterruptNumber original_irq) const
+{
+    if (m_interrupt_controllers.size() == 1 && m_interrupt_controllers[0]->type() == IRQControllerType::i8259)
+        return original_irq.value() < 16;
+
+    u64 gsi = original_irq.value();
+    for (auto const& override : m_isa_interrupt_overrides) {
+        if (override.source() == original_irq) {
+            gsi = override.gsi();
+            break;
+        }
+    }
+
+    for (auto const& controller : m_interrupt_controllers) {
+        if (controller->is_hard_disabled() || controller->type() != IRQControllerType::i82093AA)
+            continue;
+        auto range_start = static_cast<u64>(controller->gsi_base());
+        auto range_end = range_start + controller->interrupt_vectors_count();
+        if (gsi >= range_start && gsi < range_end)
+            return true;
+    }
+    return false;
+}
+
 NonnullLockRefPtr<IRQController> InterruptManagement::get_responsible_irq_controller(InterruptNumber interrupt_vector)
 {
     if (m_interrupt_controllers.size() == 1 && m_interrupt_controllers[0]->type() == IRQControllerType::i8259) {
