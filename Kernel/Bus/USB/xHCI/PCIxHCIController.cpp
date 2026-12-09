@@ -74,7 +74,7 @@ ErrorOr<NonnullLockRefPtr<PCIxHCIController>> PCIxHCIController::try_to_initiali
     PCI::enable_memory_space(pci_device_identifier);
     if (auto validation = validate_xhci_register_layout(registers_mapping); validation.is_error()) {
         SpinlockLocker locker(pci_device_identifier.operation_lock());
-        PCI::write16_locked(pci_device_identifier, PCI::RegisterOffset::COMMAND, original_command);
+        PCI::write16_locked(pci_device_identifier, PCI::RegisterOffset::COMMAND, original_command & ~(1u << 2));
         return validation.release_error();
     }
     // Stop firmware-owned DMA while the OS takes ownership and rebuilds the rings.
