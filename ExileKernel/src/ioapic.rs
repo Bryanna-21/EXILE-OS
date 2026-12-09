@@ -696,7 +696,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            max.mmio_mut().log.iter().map(|(reg, _)| *reg).collect::<Vec<_>>(),
+            max.mmio_mut()
+                .log
+                .iter()
+                .map(|(reg, _)| *reg)
+                .collect::<Vec<_>>(),
             vec![0xFE, 0xFF, 0xFE],
             "the highest supported pin must use the final IOREGSEL pair"
         );
