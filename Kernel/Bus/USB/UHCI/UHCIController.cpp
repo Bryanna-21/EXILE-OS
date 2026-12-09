@@ -120,6 +120,8 @@ ErrorOr<void> UHCIController::reset()
     // Let's allocate the physical page for the Frame List (which is 4KiB aligned)
     // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
     m_framelist = TRY(MM.allocate_dma_buffer_page("UHCI Framelist"sv, Memory::Region::Access::Write, Memory::MemoryType::NonCacheable));
+    if (m_framelist->physical_page(0)->paddr().get() > 0xfffff000ull)
+        return EOVERFLOW;
     dbgln("UHCI: Allocated framelist at physical address {}", m_framelist->physical_page(0)->paddr());
     dbgln("UHCI: Framelist is at virtual address {}", m_framelist->vaddr());
     write_sofmod(64); // 1mS frame time
@@ -571,6 +573,11 @@ ErrorOr<size_t> UHCIController::submit_control_transfer(Transfer& transfer)
     // Short-circuit the root hub.
     if (pipe.device().address() == m_root_hub->device_address())
         return m_root_hub->handle_control_transfer(transfer);
+
+    auto buffer_physical = transfer.buffer_physical().get();
+    auto total_buffer_size = sizeof(USBRequestData) + transfer.transfer_data_size();
+    if (buffer_physical > 0xffffffffull || total_buffer_size > 0x1'0000'0000ull - buffer_physical)
+        return EOVERFLOW;
 
     TransferDescriptor* setup_td = create_transfer_descriptor(pipe, PacketID::SETUP, sizeof(USBRequestData));
     if (!setup_td)
