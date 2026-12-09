@@ -13,6 +13,7 @@
 #include <Kernel/Interrupts/IRQHandler.h>
 #include <Kernel/Library/IOWindow.h>
 #include <Kernel/Net/NetworkAdapter.h>
+#include <Kernel/Locking/Mutex.h>
 #include <Kernel/Security/Random.h>
 
 namespace Kernel {
@@ -223,5 +224,6 @@ private:
     bool m_discarding_rx_packet { false };
     EntropySource m_entropy_source;
     DeprecatedWaitQueue m_wait_queue;
+    Mutex m_transmit_mutex;
 };
 }
