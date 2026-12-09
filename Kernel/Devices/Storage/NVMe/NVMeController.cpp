@@ -24,8 +24,19 @@ namespace Kernel {
 
 UNMAP_AFTER_INIT ErrorOr<NonnullRefPtr<NVMeController>> NVMeController::try_initialize(Kernel::PCI::DeviceIdentifier const& device_identifier, bool is_queue_polled)
 {
+    // Stop firmware-owned DMA before inspecting or resetting the controller.
+    PCI::disable_bus_mastering(device_identifier);
     auto controller = TRY(adopt_nonnull_ref_or_enomem(new NVMeController(device_identifier, StorageManagement::generate_relative_nvme_controller_id({}))));
-    TRY(controller->initialize(is_queue_polled));
+    auto initialization_result = controller->initialize(is_queue_polled);
+    if (initialization_result.is_error()) {
+        PCI::disable_bus_mastering(device_identifier);
+        if (!controller->m_controller_regs.paddr.is_null()) {
+            auto reset_result = controller->reset_controller();
+            if (reset_result.is_error())
+                dmesgln_pci(*controller, "Failed to quiesce NVMe controller after initialization failure");
+        }
+        return initialization_result.release_error();
+    }
     return controller;
 }
 
