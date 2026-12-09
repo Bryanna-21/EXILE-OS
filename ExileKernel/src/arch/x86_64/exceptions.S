@@ -15,8 +15,9 @@
  * Software `int N` for a vector that expects an error code does NOT push one and would corrupt
  * this layout; those gates are DPL 0 (see idt.rs default_dpl) so ring 3 cannot do it.
  *
- * swapgs is intentionally absent: there is no user mode yet. It becomes mandatory on entry and
- * exit when a ring 3 frame can arrive (CS.RPL == 3).
+ * If an interrupt or exception arrives from ring 3, the common path swaps to the kernel GS
+ * base before calling Rust and swaps back immediately before iretq. Kernel-originated traps do
+ * not swap GS. This is required by the D5 user-mode GS convention.
  * Rust handlers must not use SSE/x87: only general-purpose registers are saved here.
  */
 .code64
@@ -43,6 +44,11 @@ euk_isr_stubs:
 .global euk_isr_common
 .type euk_isr_common,@function
 euk_isr_common:
+    /* Stub stack: vector, error, RIP, CS. Switch GS only for a ring-3 origin. */
+    testb $3, 24(%rsp)
+    jz 1f
+    swapgs
+1:
     push %rax
     push %rbx
     push %rcx
@@ -76,7 +82,12 @@ euk_isr_common:
     pop %rcx
     pop %rbx
     pop %rax
-    add $16, %rsp               /* discard vector and error code */
+    add $16, %rsp               /* discard vector and error code; RSP now points at RIP */
+    /* CS is now at +8. Restore the user GS base only when returning to ring 3. */
+    testb $3, 8(%rsp)
+    jz 2f
+    swapgs
+2:
     iretq
 .size euk_isr_common, . - euk_isr_common
 
