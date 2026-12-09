@@ -70,7 +70,10 @@ impl Stack {
 }
 
 static GDT: Global<Option<Gdt>> = Global::new(None);
-static TSS: Global<Option<Tss>> = Global::new(None);
+/// Keep the packed architectural TSS layout while guaranteeing the descriptor base is 8-aligned.
+#[repr(C, align(8))]
+struct AlignedTss(Tss);
+static TSS: Global<Option<AlignedTss>> = Global::new(None);
 static IDT: Global<Idt> = Global::new(Idt::new());
 static FRAMES: Global<FrameAllocator> = Global::new(FrameAllocator::new());
 static RSP0_STACK: Stack = Stack::new();
@@ -405,10 +408,10 @@ fn install_gdt_tss() {
     };
     // SAFETY: single CPU, before any interrupt can use these tables.
     let (tss_ref, gdt_ref) = unsafe { (TSS.get(), GDT.get()) };
-    *tss_ref = Some(tss);
+    *tss_ref = Some(AlignedTss(tss));
     let tss_base = tss_ref
         .as_ref()
-        .map(|t| t as *const Tss as u64)
+        .map(|t| &t.0 as *const Tss as u64)
         .unwrap_or(0);
     let gdt = match Gdt::new(tss_base) {
         Ok(g) => g,
@@ -973,7 +976,7 @@ mod ring3 {
 
         // SAFETY: single CPU; tables are 'static.
         unsafe {
-            let tss = TSS.get().as_mut().map(|t| t.set_rsp0(SYSCALL_STACK.top()));
+            let tss = TSS.get().as_mut().map(|t| t.0.set_rsp0(SYSCALL_STACK.top()));
             if !matches!(tss, Some(Ok(()))) {
                 fail("tss rsp0");
             }
