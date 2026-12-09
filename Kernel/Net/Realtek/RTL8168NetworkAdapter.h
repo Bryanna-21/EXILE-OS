@@ -42,8 +42,6 @@ private:
     static constexpr size_t number_of_rx_descriptors = 64;
     static constexpr size_t number_of_tx_descriptors = 16;
 
-    RTL8168NetworkAdapter(StringView, PCI::DeviceIdentifier const&, InterruptNumber irq, NonnullOwnPtr<IOWindow> registers_io_window, Memory::TypedMapping<RXDescriptor volatile[]> rx_descriptors, Memory::TypedMapping<TXDescriptor volatile[]> tx_descriptors);
-
     virtual bool handle_irq() override;
     virtual StringView class_name() const override { return "RTL8168NetworkAdapter"sv; }
 
@@ -90,6 +88,9 @@ private:
     };
 
     static_assert(AssertSize<RXDescriptor, 16u>());
+
+    RTL8168NetworkAdapter(StringView, PCI::DeviceIdentifier const&, InterruptNumber irq, NonnullOwnPtr<IOWindow> registers_io_window, Memory::TypedMapping<RXDescriptor volatile[]> rx_descriptors, Memory::TypedMapping<TXDescriptor volatile[]> tx_descriptors);
+
 
     enum class ChipVersion : u8 {
         Unknown = 0,
