@@ -398,6 +398,8 @@ UNMAP_AFTER_INIT void E1000NetworkAdapter::initialize_rx_descriptors()
         descriptor.status = 0;
     }
 
+    // Publish RX descriptors and buffers before enabling the receive engine.
+    store_memory_fence();
     out32(REG_RXDESCLO, m_rx_descriptors.paddr.get());
     out32(REG_RXDESCHI, 0);
     out32(REG_RXDESCLEN, number_of_rx_descriptors * sizeof(RxDescriptor));
@@ -432,6 +434,8 @@ UNMAP_AFTER_INIT void E1000NetworkAdapter::initialize_tx_descriptors()
         descriptor.status = TSTA_DD;
     }
 
+    // Publish TX descriptors and buffers before enabling the transmit engine.
+    store_memory_fence();
     out32(REG_TXDESCLO, m_tx_descriptors.paddr.get());
     out32(REG_TXDESCHI, 0);
     out32(REG_TXDESCLEN, number_of_tx_descriptors * sizeof(TxDescriptor));
@@ -478,6 +482,8 @@ void E1000NetworkAdapter::send_raw(ReadonlyBytes payload)
     descriptor.length = payload.size();
     descriptor.status = 0;
     descriptor.cmd = CMD_EOP | CMD_IFCS | CMD_RS;
+    // Make the packet payload and descriptor visible before advancing the hardware tail.
+    store_memory_fence();
     dbgln_if(E1000_DEBUG, "E1000: Using tx descriptor {} (head is at {})", m_tx_tail, in32(REG_TXDESCHEAD));
     m_tx_tail = (m_tx_tail + 1) % number_of_tx_descriptors;
     out32(REG_TXDESCTAIL, m_tx_tail);
@@ -491,6 +497,8 @@ void E1000NetworkAdapter::receive()
         u32 next_rx = (m_rx_tail + 1) % number_of_rx_descriptors;
         if (!(m_rx_descriptors[next_rx].status & 1))
             break;
+        // DD indicates the NIC finished writing the descriptor and packet buffer.
+        load_memory_fence();
         m_rx_tail = next_rx;
         auto* buffer = m_rx_buffers[m_rx_tail];
         u16 length = m_rx_descriptors[m_rx_tail].length;
@@ -499,6 +507,8 @@ void E1000NetworkAdapter::receive()
         did_receive({ buffer, length });
         m_rx_descriptors[m_rx_tail].status = 0;
     }
+    // Return ownership of completed RX descriptors before advancing the hardware tail.
+    store_memory_fence();
     out32(REG_RXDESCTAIL, m_rx_tail);
 }
 
