@@ -189,11 +189,13 @@ void IOAPIC::mask_all_redirection_entries() const
 
 void IOAPIC::mask_redirection_entry(u8 index) const
 {
+    InterruptDisabler disabler;
+    SpinlockLocker locker(m_register_lock);
     VERIFY(index < m_redirection_entries_count);
-    u32 redirection_entry = read_register((index << 1) + IOAPIC_REDIRECTION_ENTRY_OFFSET);
+    u32 redirection_entry = read_register_locked((index << 1) + IOAPIC_REDIRECTION_ENTRY_OFFSET);
     if (redirection_entry & (1 << 16))
         return;
-    write_register((index << 1) + IOAPIC_REDIRECTION_ENTRY_OFFSET, redirection_entry | (1 << 16));
+    write_register_locked((index << 1) + IOAPIC_REDIRECTION_ENTRY_OFFSET, redirection_entry | (1 << 16));
 }
 
 bool IOAPIC::is_redirection_entry_masked(u8 index) const
