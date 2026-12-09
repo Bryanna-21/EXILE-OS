@@ -131,6 +131,7 @@ enum IOCommandOpcode {
 static constexpr u8 QUEUE_PHY_CONTIGUOUS = (1 << 0);
 static constexpr u8 QUEUE_IRQ_ENABLED = (1 << 1);
 static constexpr u8 QUEUE_IRQ_DISABLED = (0 << 1);
+static constexpr u8 FEATURE_NUMBER_OF_QUEUES = 0x07;
 
 struct [[gnu::packed]] NVMeCompletion {
     LittleEndian<u32> cmd_spec;
