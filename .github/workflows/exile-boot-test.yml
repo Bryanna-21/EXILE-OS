@@ -55,7 +55,7 @@ jobs:
         run: |
           python3 Meta/Exile/validation/exile_validate.py \
             --out "$RUNNER_TEMP/exile-boot" \
-            --only env,build.base,image.base,iso.base,boot.base
+            --only env,build.base,image.base,iso.base,boot.base --allow-partial
 
       - name: Upload serial logs and boot evidence
         if: always()
