@@ -22,7 +22,7 @@ Device::Device(DeviceIdentifier const& pci_identifier)
 {
     m_pci_identifier->initialize();
     m_interrupt_range.m_start_irq = m_pci_identifier->interrupt_line().value();
-    m_interrupt_range.m_irq_count = 1;
+    m_interrupt_range.m_irq_count = InterruptNumber { 1 };
 }
 
 bool Device::is_msi_capable() const
