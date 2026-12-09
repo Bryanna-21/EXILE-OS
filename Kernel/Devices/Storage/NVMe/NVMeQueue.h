@@ -32,8 +32,8 @@ struct DoorbellRegister {
 struct Doorbell {
     Memory::TypedMapping<u32 volatile> mmio_sq_tail;
     Memory::TypedMapping<u32 volatile> mmio_cq_head;
-    Memory::TypedMapping<DoorbellRegister> dbbuf_shadow;
-    Memory::TypedMapping<DoorbellRegister> dbbuf_eventidx;
+    Memory::TypedMapping<DoorbellRegister volatile> dbbuf_shadow;
+    Memory::TypedMapping<DoorbellRegister volatile> dbbuf_eventidx;
 };
 
 enum class QueueType {
@@ -77,7 +77,7 @@ protected:
     bool request_is_pending(u16 cmdid);
 
     // Updates the shadow buffer and returns if mmio is needed
-    bool update_shadow_buf(u16 new_value, u32* dbbuf, u32* ei)
+    bool update_shadow_buf(u16 new_value, volatile u32* dbbuf, volatile u32* ei)
     {
         u32 const old = *dbbuf;
 
