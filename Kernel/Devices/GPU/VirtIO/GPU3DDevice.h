@@ -108,11 +108,11 @@ private:
     public:
         static ErrorOr<NonnullRefPtr<PerContextState>> try_create(OpenFileDescription& description, Graphics::VirtIOGPU::ContextID context_id)
         {
-            auto region_result = TRY(MM.allocate_kernel_region(
+            auto region_result = TRY(MM.allocate_contiguous_kernel_region(
                 NUM_TRANSFER_REGION_PAGES * PAGE_SIZE,
                 "VIRGL3D userspace upload buffer"sv,
                 Memory::Region::Access::ReadWrite,
-                AllocationStrategy::AllocateNow));
+                Memory::MemoryType::NonCacheable));
             return TRY(adopt_nonnull_ref_or_enomem(new (nothrow) PerContextState(description, context_id, move(region_result))));
         }
         Graphics::VirtIOGPU::ContextID context_id() { return m_context_id; }
