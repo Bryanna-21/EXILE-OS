@@ -19,6 +19,17 @@ struct LocalAPIC {
     u32 apic_id;
 };
 
+namespace APICDetails {
+// IA32_APIC_BASE stores the physical base in bits 12..MAXPHYADDR-1 (up to bit 51).
+constexpr u64 BASE_ADDRESS_MASK = 0x000f'ffff'ffff'f000ull;
+constexpr u64 base_address_from_msr(u64 value)
+{
+    return value & BASE_ADDRESS_MASK;
+}
+static_assert(base_address_from_msr(0x0000'0001'fee0'0000ull) == 0x0000'0001'fee0'0000ull);
+static_assert(base_address_from_msr(0x0000'0000'fee0'0000ull) == 0x0000'0000'fee0'0000ull);
+}
+
 class APIC {
 public:
     static APIC& the();
