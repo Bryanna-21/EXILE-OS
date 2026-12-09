@@ -37,8 +37,12 @@ UNMAP_AFTER_INIT NVMeController::NVMeController(const PCI::DeviceIdentifier& dev
 
 UNMAP_AFTER_INIT ErrorOr<void> NVMeController::initialize(bool is_queue_polled)
 {
-    // Nr of queues = one queue per core
-    auto nr_of_queues = Processor::count();
+    // Request at most one queue per CPU. The controller may grant fewer;
+    // Set Features negotiation below determines the actual number.
+    auto requested_queue_count = min(Processor::count(), 255u);
+    if (requested_queue_count == 0)
+        return ENOTSUP;
+    m_nr_io_queues = static_cast<u16>(requested_queue_count);
     auto queue_type = is_queue_polled ? QueueType::Polled : QueueType::IRQ;
 
     PCI::enable_memory_space(device_identifier());
@@ -55,12 +59,9 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::initialize(bool is_queue_polled)
     m_ready_timeout = Duration::from_milliseconds((CAP_TO(caps) + 1) * 500); // CAP.TO is in 500ms units
 
     calculate_doorbell_stride();
-    if (queue_type == QueueType::IRQ) {
-        // IO queues + 1 admin queue
-        m_irq_type = TRY(reserve_irqs(nr_of_queues + 1, PCI::AllowedInterruptTypes::PinAndMSIAndMSIX));
-    }
-
-    TRY(create_admin_queue(queue_type));
+    // Keep the admin queue polled during initialization. This lets us negotiate
+    // the actual I/O queue count before reserving interrupt vectors.
+    TRY(create_admin_queue(QueueType::Polled));
     VERIFY(m_admin_queue_ready == true);
 
     // CAP.MQES is zero-based; MQES() converts it to the actual maximum depth.
@@ -71,11 +72,11 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::initialize(bool is_queue_polled)
     dbgln_if(NVME_DEBUG, "NVMe: IO queue depth is: {}", IO_QUEUE_SIZE);
 
     TRY(identify_and_init_controller());
-    // Create an IO queue per core
-    for (u32 cpuid = 0; cpuid < nr_of_queues; ++cpuid) {
-        // qid is zero is used for admin queue
-        TRY(create_io_queue(cpuid + 1, queue_type));
-    }
+    if (queue_type == QueueType::IRQ)
+        m_irq_type = TRY(reserve_irqs(m_nr_io_queues, PCI::AllowedInterruptTypes::PinAndMSIAndMSIX));
+
+    for (u16 qid = 1; qid <= m_nr_io_queues; ++qid)
+        TRY(create_io_queue(static_cast<u8>(qid), queue_type));
     TRY(identify_and_init_namespaces());
     return {};
 }
@@ -416,9 +417,9 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::create_io_queue(u8 qid, QueueType
         sub.create_cq.qsize = AK::convert_between_host_and_little_endian(IO_QUEUE_SIZE - 1);
         auto flags = (queue_type == QueueType::IRQ) ? QUEUE_IRQ_ENABLED : QUEUE_IRQ_DISABLED;
         flags |= QUEUE_PHY_CONTIGUOUS;
-        // When using MSIx interrupts, qid is used as an index into the interrupt table
+        // The admin queue is polled; I/O queue vectors are indexed from zero.
         if (m_irq_type.has_value() && m_irq_type.value() != PCI::InterruptType::PIN)
-            sub.create_cq.irq_vector = qid;
+            sub.create_cq.irq_vector = qid - 1;
         else
             sub.create_cq.irq_vector = 0;
         sub.create_cq.cq_flags = AK::convert_between_host_and_little_endian(flags & 0xFFFF);
@@ -453,7 +454,7 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::create_io_queue(u8 qid, QueueType
         .dbbuf_eventidx = move(eventidx_doorbell_regs),
     };
 
-    auto irq = TRY(allocate_irq(qid));
+    auto irq = TRY(allocate_irq(qid - 1));
 
     TRY(m_queues.try_append(TRY(NVMeQueue::try_create(*this, qid, irq, IO_QUEUE_SIZE, move(cq_dma_region), move(sq_dma_region), move(doorbell), queue_type))));
     dbgln_if(NVME_DEBUG, "NVMe: Created IO Queue with QID{}", m_queues.size());
