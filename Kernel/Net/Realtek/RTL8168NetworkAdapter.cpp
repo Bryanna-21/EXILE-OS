@@ -1370,6 +1370,9 @@ bool RTL8168NetworkAdapter::handle_irq()
         }
         if (status & INT_TXERR) {
             dbgln_if(RTL8168_DEBUG, "RTL8168: TX error - invalid packet");
+            // Error completions also release descriptors; wake transmitters so
+            // they can re-check ownership and avoid sleeping indefinitely.
+            m_wait_queue.wake_one();
         }
         if (status & INT_RX_OVERFLOW) {
             dmesgln_pci(*this, "RX descriptor unavailable (packet lost)");
