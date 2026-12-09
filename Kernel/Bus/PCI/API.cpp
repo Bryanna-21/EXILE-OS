@@ -270,7 +270,9 @@ size_t get_BAR_space_size(DeviceIdentifier const& identifier, HeaderType0BaseReg
     if (space_type == BARSpaceType::Invalid)
         return 0;
     bool is_64_bit = space_type == BARSpaceType::Memory64BitSpace;
-    if (is_64_bit && pci_bar == HeaderType0BaseRegister::BAR5)
+    auto header_type = read8_offsetted(identifier, PCI::RegisterOffset::HEADER_TYPE) & 0x7f;
+    auto maximum_bar = header_type == 0 ? HeaderType0BaseRegister::BAR5 : HeaderType0BaseRegister::BAR1;
+    if (is_64_bit && pci_bar == maximum_bar)
         return 0;
 
     u32 original_high = is_64_bit ? read32_offsetted(identifier, field + sizeof(u32)) : 0;
