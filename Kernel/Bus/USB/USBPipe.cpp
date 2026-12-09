@@ -6,6 +6,7 @@
  */
 
 #include <AK/StdLibExtras.h>
+#include <Kernel/Arch/MemoryFences.h>
 #include <Kernel/Bus/USB/PacketTypes.h>
 #include <Kernel/Bus/USB/USBController.h>
 #include <Kernel/Bus/USB/USBPipe.h>
@@ -35,7 +36,7 @@ ErrorOr<void> Pipe::clear_halt()
 ErrorOr<NonnullOwnPtr<ControlPipe>> ControlPipe::create(USBController const& controller, Device& device, u8 endpoint_number, u16 max_packet_size, size_t buffer_size)
 {
     // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    auto dma_buffer = TRY(MM.allocate_dma_buffer_pages(TRY(Memory::page_round_up(buffer_size)), "USB device DMA buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::IO));
+    auto dma_buffer = TRY(MM.allocate_dma_buffer_pages(TRY(Memory::page_round_up(buffer_size)), "USB device DMA buffer"sv, Memory::Region::Access::ReadWrite));
     return adopt_nonnull_own_or_enomem(new (nothrow) ControlPipe(controller, device, endpoint_number, max_packet_size, move(dma_buffer)));
 }
 
@@ -62,7 +63,11 @@ ErrorOr<size_t> ControlPipe::submit_control_transfer(u8 request_type, u8 request
     transfer->set_setup_packet(usb_request);
 
     dbgln_if(USB_DEBUG, "ControlPipe: Transfer allocated @ {}", transfer->buffer_physical());
+    // Publish the setup packet and transfer buffer before the controller is notified.
+    full_memory_fence();
     auto transfer_length = TRY(m_controller->submit_control_transfer(*transfer));
+    // The controller has completed the transfer; make its DMA writes visible before reading them.
+    full_memory_fence();
 
     // TODO: Check transfer for completion and copy data from transfer buffer into data
     if (length > 0)
@@ -76,7 +81,7 @@ ErrorOr<NonnullOwnPtr<BulkInPipe>> BulkInPipe::create(USBController const& contr
 {
     VERIFY(buffer_size >= max_packet_size);
     // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    auto dma_buffer = TRY(MM.allocate_dma_buffer_pages(TRY(Memory::page_round_up(buffer_size)), "USB pipe DMA buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::IO));
+    auto dma_buffer = TRY(MM.allocate_dma_buffer_pages(TRY(Memory::page_round_up(buffer_size)), "USB pipe DMA buffer"sv, Memory::Region::Access::ReadWrite));
     return adopt_nonnull_own_or_enomem(new (nothrow) BulkInPipe(controller, device, endpoint_number, max_packet_size, move(dma_buffer)));
 }
 
@@ -96,7 +101,9 @@ ErrorOr<size_t> BulkInPipe::submit_bulk_in_transfer(size_t length, void* data)
     auto transfer = TRY(Transfer::create(*this, length, *m_dma_buffer));
 
     dbgln_if(USB_DEBUG, "Pipe: Bulk in transfer allocated @ {}", transfer->buffer_physical());
+    full_memory_fence();
     transfer_length = TRY(m_controller->submit_bulk_transfer(*transfer));
+    full_memory_fence();
     memcpy(data, transfer->buffer().as_ptr(), min(length, transfer_length));
     dbgln_if(USB_DEBUG, "Pipe: Bulk in transfer complete!");
 
@@ -112,7 +119,9 @@ ErrorOr<size_t> BulkInPipe::submit_bulk_in_transfer(size_t length, UserOrKernelB
     auto transfer = TRY(Transfer::create(*this, length, *m_dma_buffer));
 
     dbgln_if(USB_DEBUG, "Pipe: Bulk in transfer allocated @ {}", transfer->buffer_physical());
+    full_memory_fence();
     size_t transfer_length = TRY(m_controller->submit_bulk_transfer(*transfer));
+    full_memory_fence();
     TRY(data.write(transfer->buffer().as_ptr(), min(length, transfer_length)));
     dbgln_if(USB_DEBUG, "Pipe: Bulk in transfer complete!");
 
@@ -123,7 +132,7 @@ ErrorOr<NonnullOwnPtr<BulkOutPipe>> BulkOutPipe::create(USBController const& con
 {
     VERIFY(buffer_size >= max_packet_size);
     // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    auto dma_buffer = TRY(MM.allocate_dma_buffer_pages(TRY(Memory::page_round_up(buffer_size)), "USB pipe DMA buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::IO));
+    auto dma_buffer = TRY(MM.allocate_dma_buffer_pages(TRY(Memory::page_round_up(buffer_size)), "USB pipe DMA buffer"sv, Memory::Region::Access::ReadWrite));
     return adopt_nonnull_own_or_enomem(new (nothrow) BulkOutPipe(controller, device, endpoint_number, max_packet_size, move(dma_buffer)));
 }
 
@@ -170,7 +179,7 @@ ErrorOr<NonnullOwnPtr<InterruptInPipe>> InterruptInPipe::create(USBController co
 {
     VERIFY(buffer_size >= max_packet_size);
     // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    auto dma_buffer = TRY(MM.allocate_dma_buffer_pages(TRY(Memory::page_round_up(buffer_size)), "USB pipe DMA buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::IO));
+    auto dma_buffer = TRY(MM.allocate_dma_buffer_pages(TRY(Memory::page_round_up(buffer_size)), "USB pipe DMA buffer"sv, Memory::Region::Access::ReadWrite));
     return adopt_nonnull_own_or_enomem(new (nothrow) InterruptInPipe(controller, device, endpoint_number, max_packet_size, poll_interval, move(dma_buffer)));
 }
 
@@ -186,6 +195,7 @@ ErrorOr<NonnullLockRefPtr<Transfer>> InterruptInPipe::submit_interrupt_in_transf
 
     auto transfer = TRY(Transfer::create(*this, length, *m_dma_buffer, move(callback)));
     dbgln_if(USB_DEBUG, "Pipe: Interrupt in transfer allocated @ {}", transfer->buffer_physical());
+    full_memory_fence();
     TRY(m_controller->submit_async_interrupt_transfer(transfer, ms_interval));
     return transfer;
 }
@@ -194,7 +204,7 @@ ErrorOr<NonnullOwnPtr<InterruptOutPipe>> InterruptOutPipe::create(USBController 
 {
     VERIFY(buffer_size >= max_packet_size);
     // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    auto dma_buffer = TRY(MM.allocate_dma_buffer_pages(TRY(Memory::page_round_up(buffer_size)), "USB pipe DMA buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::IO));
+    auto dma_buffer = TRY(MM.allocate_dma_buffer_pages(TRY(Memory::page_round_up(buffer_size)), "USB pipe DMA buffer"sv, Memory::Region::Access::ReadWrite));
     return adopt_nonnull_own_or_enomem(new (nothrow) InterruptOutPipe(controller, device, endpoint_number, max_packet_size, poll_interval, move(dma_buffer)));
 }
 
