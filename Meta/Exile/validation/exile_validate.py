@@ -88,6 +88,24 @@ def load_module(path, name):
     return mod
 
 
+def copy_euk_host_test_tree(repo, work):
+    """Copy EUK plus the shared platform source reached by its relative PCI module path."""
+    src = os.path.join(repo, "ExileKernel")
+    copy = os.path.join(work, "ExileKernel")
+    pci_src = os.path.join(repo, "Meta", "Exile", "platform", "src", "hal", "pci.rs")
+    if not os.path.isdir(src):
+        raise FileNotFoundError(f"EUK source tree missing: {src}")
+    if not os.path.isfile(pci_src):
+        raise FileNotFoundError(f"shared platform PCI source missing: {pci_src}")
+    os.makedirs(work, exist_ok=True)
+    shutil.rmtree(copy, ignore_errors=True)
+    shutil.copytree(src, copy, ignore=shutil.ignore_patterns("build", "__pycache__"))
+    pci_dst = os.path.join(work, "Meta", "Exile", "platform", "src", "hal", "pci.rs")
+    os.makedirs(os.path.dirname(pci_dst), exist_ok=True)
+    shutil.copy2(pci_src, pci_dst)
+    return copy
+
+
 def read_pin(repo):
     """toolchain.pin of Batch 10: name=value lines, need_tool repeated."""
     pin = {"need_tool": []}
@@ -481,15 +499,17 @@ class Orchestrator:
             if not os.path.isdir(src) or not rustc:
                 self.finish(s, BLOCKED, "ExileKernel or rustc missing")
             else:
-                copy = os.path.join(self.work, "ExileKernel")
-                shutil.rmtree(copy, ignore_errors=True)
-                shutil.copytree(src, copy, ignore=shutil.ignore_patterns("build", "__pycache__"))
-                rc, text = self.run(s, [sys.executable, "scripts/test.py"], cwd=copy, env={"EUK_HOST_RUSTC": rustc}, log_name="host.euk.tests")
-                passed = sum(int(x) for x in re.findall(r"test result: \w+\. (\d+) passed", text))
-                rc2, text2 = self.run(s, [sys.executable, "scripts/audit.py"], cwd=copy, log_name="host.euk.audit")
-                ok = rc == 0 and rc2 == 0 and passed > 0
-                s["data"] = {"passed": passed, "audit_rc": rc2, "note": "run on a copy so the work tree is untouched; bare-metal build needs the pinned toolchain"}
-                self.finish(s, PASS if ok else FAIL, f"{passed} tests passed; audit rc={rc2}")
+                try:
+                    copy = copy_euk_host_test_tree(self.repo, self.work)
+                except FileNotFoundError as exc:
+                    self.finish(s, BLOCKED, str(exc))
+                else:
+                    rc, text = self.run(s, [sys.executable, "scripts/test.py"], cwd=copy, env={"EUK_HOST_RUSTC": rustc}, log_name="host.euk.tests")
+                    passed = sum(int(x) for x in re.findall(r"test result: \\w+\\. (\\d+) passed", text))
+                    rc2, text2 = self.run(s, [sys.executable, "scripts/audit.py"], cwd=copy, log_name="host.euk.audit")
+                    ok = rc == 0 and rc2 == 0 and passed > 0
+                    s["data"] = {"passed": passed, "audit_rc": rc2, "note": "run on a copy with the shared PCI source staged; bare-metal build needs the pinned toolchain"}
+                    self.finish(s, PASS if ok else FAIL, f"{passed} tests passed; audit rc={rc2}")
 
     def stage_static(self):
         s = self.stage("static.kernel-syntax", "Kernel/ syntax + type check with host clang (static only; no build)", "static")
