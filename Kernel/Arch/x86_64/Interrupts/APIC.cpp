@@ -164,7 +164,7 @@ PhysicalAddress APIC::get_base()
 {
     MSR msr(APIC_BASE_MSR);
     auto base = msr.get();
-    return PhysicalAddress(base & 0xfffff000);
+    return PhysicalAddress(APICDetails::base_address_from_msr(base));
 }
 
 void APIC::set_base(PhysicalAddress const& base)
