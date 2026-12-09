@@ -1178,11 +1178,7 @@ mod tests {
         s.destroy_with_current_cr3(&mut fx.mem, &mut fx.frames, None)
             .unwrap();
         assert_eq!(fx.frames.in_use(), 1);
-        assert_eq!(
-            s.cr3_value(),
-            0,
-            "destroyed spaces are marked unusable"
-        );
+        assert_eq!(s.cr3_value(), 0, "destroyed spaces are marked unusable");
         assert_eq!(
             s.destroy_with_current_cr3(&mut fx.mem, &mut fx.frames, None),
             Err(Error::Corrupt)
