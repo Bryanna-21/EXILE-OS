@@ -207,7 +207,7 @@ static PLAN_MODE: AtomicU32 = AtomicU32::new(0); // 0 none, 1 fxsave, 2 xsave
 static PLAN_XCR0: AtomicU64 = AtomicU64::new(0);
 static PLAN_AREA: AtomicU32 = AtomicU32::new(0);
 
-pub fn published_plan() -> Option<FpuPlan> {
+fn published_plan() -> Option<FpuPlan> {
     let mode = match PLAN_MODE.load(Ordering::Acquire) {
         1 => FpuMode::Fxsave,
         2 => FpuMode::Xsave,
@@ -221,7 +221,7 @@ pub fn published_plan() -> Option<FpuPlan> {
 }
 
 /// First caller publishes; later callers must match exactly.
-pub fn publish_or_match(p: &FpuPlan) -> Result<(), FpuError> {
+fn publish_or_match(p: &FpuPlan) -> Result<(), FpuError> {
     let m = if p.mode == FpuMode::Xsave { 2 } else { 1 };
     match PLAN_MODE.compare_exchange(0, m, Ordering::AcqRel, Ordering::Acquire) {
         Ok(_) => {
