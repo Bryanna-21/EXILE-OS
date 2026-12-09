@@ -7,6 +7,7 @@
 #include "Stream.h"
 
 #include <AK/Optional.h>
+#include <Kernel/Arch/MemoryFences.h>
 #include <Kernel/Devices/Audio/IntelHDA/Controller.h>
 #include <Kernel/Devices/Audio/IntelHDA/Format.h>
 #include <Kernel/Devices/Audio/IntelHDA/Timing.h>
@@ -137,6 +138,8 @@ void Stream::start()
     auto control = read_control();
     control |= StreamControlFlag::StreamRun;
     control |= StreamControlFlag::InterruptOnCompletionEnable;
+    // Publish the cyclic buffer and BDL before the stream controller starts DMA.
+    store_memory_fence();
     write_control(control);
     m_running = true;
 }
@@ -260,6 +263,9 @@ ErrorOr<size_t> OutputStream::write(UserOrKernelBuffer const& data, size_t lengt
         data_offset += length_to_write;
         length_remaining -= length_to_write;
     }
+
+    // Make newly written PCM samples visible even when the cyclic DMA engine is already running.
+    store_memory_fence();
 
     // Start this stream if not already running
     // 3.3.39: LVI must be at least 1; i.e., there must be at least two valid entries in
