@@ -304,36 +304,74 @@ UNMAP_AFTER_INIT bool APIC::init_bsp()
     }
 
     if (kernel_command_line().is_smp_enabled()) {
-        auto madt_or_error = Memory::map_typed<ACPI::Structures::MADT>(possible_apic_physical_address.value());
-        if (madt_or_error.is_error()) {
-            dbgln("APIC: Failed to map MADT table");
-            return false;
-        }
-        auto madt = madt_or_error.release_value();
-        size_t entry_index = 0;
-        size_t entries_length = madt->h.length - sizeof(ACPI::Structures::MADT);
-        auto* madt_entry = madt->entries;
-        while (entries_length > 0) {
-            size_t entry_length = madt_entry->length;
-            if (madt_entry->type == (u8)ACPI::Structures::MADTEntryType::LocalAPIC) {
-                auto* plapic_entry = (const ACPI::Structures::MADTEntries::ProcessorLocalAPIC*)madt_entry;
-                dbgln_if(APIC_DEBUG, "APIC: AP found @ MADT entry {}, processor ID: {}, xAPIC ID: {}, flags: {:#08x}", entry_index, plapic_entry->acpi_processor_id, plapic_entry->apic_id, plapic_entry->flags);
-                m_processor_cnt++;
-                if ((plapic_entry->flags & 0x1) != 0)
-                    m_processor_enabled_cnt++;
-            } else if (madt_entry->type == (u8)ACPI::Structures::MADTEntryType::Local_x2APIC) {
-                // Only used for APID IDs >= 255
-                auto* plx2apic_entry = (const ACPI::Structures::MADTEntries::ProcessorLocalX2APIC*)madt_entry;
-                dbgln_if(APIC_DEBUG, "APIC: AP found @ MADT entry {}, processor ID: {}, x2APIC ID: {}, flags: {:#08x}", entry_index, plx2apic_entry->acpi_processor_id, plx2apic_entry->apic_id, plx2apic_entry->flags);
-                m_processor_cnt++;
-                if ((plx2apic_entry->flags & 0x1) != 0)
-                    m_processor_enabled_cnt++;
+        auto madt_header_or_error = Memory::map_typed<ACPI::Structures::SDTHeader>(possible_apic_physical_address.value());
+        if (madt_header_or_error.is_error()) {
+            dbgln("APIC: Failed to map MADT header; disabling SMP");
+            m_processor_cnt = 1;
+            m_processor_enabled_cnt = 1;
+        } else {
+            auto madt_length = madt_header_or_error.value()->length;
+            if (madt_length < sizeof(ACPI::Structures::MADT) || madt_length > (1u << 20)) {
+                dbgln("APIC: Invalid MADT length {}; disabling SMP", madt_length);
+                m_processor_cnt = 1;
+                m_processor_enabled_cnt = 1;
+            } else {
+                auto madt_or_error = Memory::map_typed<ACPI::Structures::MADT>(possible_apic_physical_address.value(), madt_length);
+                if (madt_or_error.is_error()) {
+                    dbgln("APIC: Failed to map complete MADT table; disabling SMP");
+                    m_processor_cnt = 1;
+                    m_processor_enabled_cnt = 1;
+                } else {
+                    auto madt = madt_or_error.release_value();
+                    size_t entry_index = 0;
+                    size_t entries_length = madt_length - sizeof(ACPI::Structures::MADT);
+                    auto* madt_entry = madt->entries;
+                    bool malformed_madt = false;
+                    while (entries_length > 0) {
+                        if (entries_length < sizeof(ACPI::Structures::MADTEntryHeader)) {
+                            malformed_madt = true;
+                            break;
+                        }
+                        size_t entry_length = madt_entry->length;
+                        if (entry_length < sizeof(ACPI::Structures::MADTEntryHeader) || entry_length > entries_length) {
+                            malformed_madt = true;
+                            break;
+                        }
+                        if (madt_entry->type == (u8)ACPI::Structures::MADTEntryType::LocalAPIC) {
+                            if (entry_length < sizeof(ACPI::Structures::MADTEntries::ProcessorLocalAPIC)) {
+                                malformed_madt = true;
+                                break;
+                            }
+                            auto* plapic_entry = (const ACPI::Structures::MADTEntries::ProcessorLocalAPIC*)madt_entry;
+                            dbgln_if(APIC_DEBUG, "APIC: AP found @ MADT entry {}, processor ID: {}, xAPIC ID: {}, flags: {:#08x}", entry_index, plapic_entry->acpi_processor_id, plapic_entry->apic_id, plapic_entry->flags);
+                            m_processor_cnt++;
+                            if ((plapic_entry->flags & 0x1) != 0)
+                                m_processor_enabled_cnt++;
+                        } else if (madt_entry->type == (u8)ACPI::Structures::MADTEntryType::Local_x2APIC) {
+                            if (entry_length < sizeof(ACPI::Structures::MADTEntries::ProcessorLocalX2APIC)) {
+                                malformed_madt = true;
+                                break;
+                            }
+                            auto* plx2apic_entry = (const ACPI::Structures::MADTEntries::ProcessorLocalX2APIC*)madt_entry;
+                            dbgln_if(APIC_DEBUG, "APIC: AP found @ MADT entry {}, processor ID: {}, x2APIC ID: {}, flags: {:#08x}", entry_index, plx2apic_entry->acpi_processor_id, plx2apic_entry->apic_id, plx2apic_entry->flags);
+                            m_processor_cnt++;
+                            if ((plx2apic_entry->flags & 0x1) != 0)
+                                m_processor_enabled_cnt++;
+                        }
+                        madt_entry = reinterpret_cast<ACPI::Structures::MADTEntryHeader*>(reinterpret_cast<u8*>(madt_entry) + entry_length);
+                        entries_length -= entry_length;
+                        entry_index++;
+                    }
+                    if (malformed_madt) {
+                        dbgln("APIC: Malformed MADT entry; disabling SMP");
+                        m_processor_cnt = 1;
+                        m_processor_enabled_cnt = 1;
+                    } else {
+                        dbgln("APIC processors found: {}, enabled: {}", m_processor_cnt, m_processor_enabled_cnt);
+                    }
+                }
             }
-            madt_entry = (ACPI::Structures::MADTEntryHeader*)(VirtualAddress(madt_entry).offset(entry_length).get());
-            entries_length -= entry_length;
-            entry_index++;
         }
-        dbgln("APIC processors found: {}, enabled: {}", m_processor_cnt, m_processor_enabled_cnt);
     }
 
     if (m_processor_enabled_cnt < 1)
