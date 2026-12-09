@@ -160,8 +160,11 @@ UNMAP_AFTER_INIT ErrorOr<void> UHCIController::create_structures()
     // Now the Transfer Descriptor pool
     m_transfer_descriptor_pool = TRY(UHCIDescriptorPool<TransferDescriptor>::try_create("Transfer Descriptor Pool"sv));
 
-    // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    m_isochronous_transfer_pool = TRY(MM.allocate_dma_buffer_page("UHCI Isochronous Descriptor Pool"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
+    auto isochronous_pool_size = TRY(Memory::page_round_up(UHCI_NUMBER_OF_ISOCHRONOUS_TDS * sizeof(Kernel::USB::TransferDescriptor)));
+    m_isochronous_transfer_pool = TRY(MM.allocate_dma_buffer_pages(isochronous_pool_size, "UHCI Isochronous Descriptor Pool"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
+    auto isochronous_pool_base = m_isochronous_transfer_pool->physical_page(0)->paddr().get();
+    if (isochronous_pool_base > 0x1'0000'0000ull || isochronous_pool_size > 0x1'0000'0000ull - isochronous_pool_base)
+        return EOVERFLOW;
 
     // Set up the Isochronous Transfer Descriptor list
     TRY(m_iso_td_list.try_resize(UHCI_NUMBER_OF_ISOCHRONOUS_TDS));
