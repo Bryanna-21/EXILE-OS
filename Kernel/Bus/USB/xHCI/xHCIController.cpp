@@ -210,6 +210,8 @@ ErrorOr<void> xHCIController::initialize()
     m_large_contexts = m_capability_registers.capability_parameters_1.context_size;
     m_ports = m_capability_registers.structural_parameters.number_of_ports;
     m_device_slots = min((u8)m_capability_registers.structural_parameters.number_of_device_slots, max_devices);
+    // Reserve one owner slot per endpoint before taking the spinlock in periodic-transfer paths.
+    TRY(m_active_periodic_transfers.try_ensure_capacity(static_cast<size_t>(m_device_slots) * max_endpoints));
     // 4.2 Host Controller Initialization
     // 1. Program the Max Device Slots Enabled (MaxSlotsEn) field in the CONFIG register (5.4.7) to enable the device slots that system software is going to use.
     m_operational_registers.configure.max_device_slots_enabled = m_device_slots;
@@ -1042,6 +1044,8 @@ ErrorOr<void> xHCIController::submit_async_interrupt_transfer(NonnullLockRefPtr<
     auto* pending_transfer_ptr = pending_transfer.ptr();
     {
         SpinlockLocker const locker(m_active_periodic_transfers_lock);
+        if (m_active_periodic_transfers.size() == m_active_periodic_transfers.capacity())
+            return ENOBUFS;
         TRY(m_active_periodic_transfers.try_append(move(pending_transfer)));
     }
     auto enqueue_result = enqueue_transfer(pending_transfer_ptr->original_transfer->pipe().device().controller_identifier(), pending_transfer_ptr->original_transfer->pipe().endpoint_number(), pending_transfer_ptr->original_transfer->pipe().direction(), pending_transfer_ptr->transfer_request_blocks, *pending_transfer_ptr);
