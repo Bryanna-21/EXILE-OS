@@ -68,6 +68,7 @@ Optional<NVMeCompletionInfo> NVMeQueue::process_one_cq()
     NVMeCompletionInfo completion {
         .cmdid = m_cqe_array[m_cq_head].command_id,
         .status = CQ_STATUS_FIELD(m_cqe_array[m_cq_head].status),
+        .result = m_cqe_array[m_cq_head].cmd_spec,
     };
     dbgln_if(NVME_DEBUG, "NVMe: Completion with status {:x} and command identifier {}. CQ_HEAD: {}", completion.status, completion.cmdid, m_cq_head);
 
@@ -102,16 +103,16 @@ void NVMeQueue::submit_sqe(NVMeSubmission& sub)
     update_sq_doorbell();
 }
 
-void NVMeQueue::complete_current_request_impl(u16 status, NVMeIO& request_pdu)
+void NVMeQueue::complete_current_request_impl(u16 status, u32 result, NVMeIO& request_pdu)
 {
     auto current_request = request_pdu.request;
     AsyncDeviceRequest::RequestResult req_result = AsyncDeviceRequest::Success;
 
-    ScopeGuard guard = [&req_result, status, &request_pdu] {
+    ScopeGuard guard = [&req_result, status, result, &request_pdu] {
         if (request_pdu.request)
             request_pdu.request->complete(req_result);
         if (request_pdu.end_io_handler)
-            request_pdu.end_io_handler(status);
+            request_pdu.end_io_handler(status, result);
         request_pdu.clear();
     };
 
@@ -134,7 +135,7 @@ void NVMeQueue::complete_current_request_impl(u16 status, NVMeIO& request_pdu)
     }
 }
 
-void NVMeQueue::complete_current_request(u16 cmdid, u16 status)
+void NVMeQueue::complete_current_request(u16 cmdid, u16 status, u32 result)
 {
     Optional<NVMeIO> request_pdu;
     m_requests.with([cmdid, &request_pdu](auto& requests) {
@@ -144,7 +145,7 @@ void NVMeQueue::complete_current_request(u16 cmdid, u16 status)
         dmesgln("NVMe: Completion for command identifier {} was already retired", cmdid);
         return;
     }
-    complete_current_request_impl(status, request_pdu.value());
+    complete_current_request_impl(status, result, request_pdu.value());
 }
 
 Optional<u16> NVMeQueue::reserve_request_cid(NVMeIO request_pdu)
@@ -170,17 +171,22 @@ Optional<u16> NVMeQueue::reserve_request_cid(NVMeIO request_pdu)
     return reserved_cid;
 }
 
-u16 NVMeQueue::submit_sync_sqe(NVMeSubmission& sub)
+u16 NVMeQueue::submit_sync_sqe(NVMeSubmission& sub, u32* result_out)
 {
-    u16 cmd_status;
-    auto cid = reserve_request_cid({ nullptr, [this, &cmd_status](u16 status) mutable { cmd_status = status; m_sync_wait_queue.wake_all(); }, nullptr });
+    u16 cmd_status = 0;
+    auto cid = reserve_request_cid({ nullptr, [this, &cmd_status, result_out](u16 status, u32 result) mutable {
+        cmd_status = status;
+        if (result_out)
+            *result_out = result;
+        m_sync_wait_queue.wake_all();
+    }, nullptr });
     VERIFY(cid.has_value());
     sub.cmdid = cid.value();
     submit_sqe(sub);
 
-    // FIXME: Only sync submissions (usually used for admin commands) use a DeprecatedWaitQueue based IO. Eventually we need to
-    //  move this logic into the block layer instead of sprinkling them in the driver code.
-    m_sync_wait_queue.wait_forever("NVMe sync submit"sv);
+    // Polled queues complete inside submit_sqe; IRQ queues complete asynchronously.
+    if (request_is_pending(sub.cmdid))
+        m_sync_wait_queue.wait_forever("NVMe sync submit"sv);
     return cmd_status;
 }
 
