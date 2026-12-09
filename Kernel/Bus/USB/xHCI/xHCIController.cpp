@@ -1415,23 +1415,38 @@ void xHCIController::handle_interrupt(u16 interrupter_id)
 void xHCIController::handle_transfer_event(TransferRequestBlock const& transfer_request_block)
 {
     auto slot = transfer_request_block.transfer_event.slot_id;
-    VERIFY(slot > 0 && slot <= m_device_slots);
+    if (slot == 0 || slot > m_device_slots) {
+        dmesgln_xhci("Transfer event contains invalid slot ID {}", slot);
+        return;
+    }
     auto& slot_state = m_slots_state[slot - 1];
     SpinlockLocker locker(slot_state.lock);
 
     auto endpoint = transfer_request_block.transfer_event.endpoint_id;
-    VERIFY(endpoint > 0 && endpoint <= max_endpoints);
+    if (endpoint == 0 || endpoint > max_endpoints) {
+        dmesgln_xhci("Transfer event on slot {} contains invalid endpoint ID {}", slot, endpoint);
+        return;
+    }
     auto& endpoint_ring = slot_state.endpoint_rings[endpoint - 1];
-    VERIFY(endpoint_ring.region);
+    if (!endpoint_ring.region) {
+        dmesgln_xhci("Transfer event references unconfigured slot {} endpoint {}", slot, endpoint);
+        return;
+    }
 
     if (transfer_request_block.transfer_event.completion_code != TransferRequestBlock::CompletionCode::Success
         && transfer_request_block.transfer_event.completion_code != TransferRequestBlock::CompletionCode::Short_Packet)
         dmesgln_xhci("Transfer error on slot {} endpoint {}: {}", slot, endpoint, enum_to_string(transfer_request_block.transfer_event.completion_code));
 
-    VERIFY(transfer_request_block.transfer_event.event_data == 0); // The Pointer points to the interrupting TRB
+    if (transfer_request_block.transfer_event.event_data != 0) {
+        dmesgln_xhci("Transfer event uses unsupported Event Data pointer on slot {} endpoint {}", slot, endpoint);
+        return;
+    }
     auto transfer_request_block_pointer = ((u64)transfer_request_block.transfer_event.transfer_request_block_pointer_high << 32) | transfer_request_block.transfer_event.transfer_request_block_pointer_low;
-    VERIFY(transfer_request_block_pointer % sizeof(TransferRequestBlock) == 0);
-    if (transfer_request_block_pointer < endpoint_ring.ring_paddr() || (transfer_request_block_pointer - endpoint_ring.ring_paddr()) > (endpoint_ring_size * sizeof(TransferRequestBlock))) {
+    if (transfer_request_block_pointer % sizeof(TransferRequestBlock) != 0) {
+        dmesgln_xhci("Transfer event on slot {} endpoint {} contains an unaligned TRB pointer", slot, endpoint);
+        return;
+    }
+    if (transfer_request_block_pointer < endpoint_ring.ring_paddr() || (transfer_request_block_pointer - endpoint_ring.ring_paddr()) >= (endpoint_ring_size * sizeof(TransferRequestBlock))) {
         dmesgln_xhci("Transfer event on slot {} endpoint {} points to unknown TRB", slot, endpoint);
         return;
     }
