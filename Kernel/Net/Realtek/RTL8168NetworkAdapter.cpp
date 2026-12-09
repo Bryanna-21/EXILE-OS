@@ -1432,7 +1432,12 @@ void RTL8168NetworkAdapter::send_raw(ReadonlyBytes payload)
 
     while ((free_descriptor.flags & TXDescriptor::Ownership) != 0) {
         dbgln_if(RTL8168_DEBUG, "RTL8168: No free TX buffers, sleeping until one is available");
-        m_wait_queue.wait_forever("RTL8168NetworkAdapter"sv);
+        auto timeout = Duration::from_seconds(5);
+        auto wait_result = m_wait_queue.wait_on(Thread::BlockTimeout(false, &timeout), "RTL8168NetworkAdapter"sv);
+        if (wait_result == Thread::BlockResult::InterruptedByTimeout || wait_result.was_interrupted()) {
+            dmesgln_pci(*this, "Timed out waiting for a transmit descriptor; dropping packet");
+            return;
+        }
     }
 
     // The NIC cleared Ownership after consuming the previous descriptor contents.
