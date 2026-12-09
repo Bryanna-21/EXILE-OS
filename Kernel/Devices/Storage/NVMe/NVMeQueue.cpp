@@ -180,7 +180,8 @@ u16 NVMeQueue::submit_sync_sqe(NVMeSubmission& sub, u32* result_out)
             *result_out = result;
         m_sync_wait_queue.wake_all();
     }, nullptr });
-    VERIFY(cid.has_value());
+    if (!cid.has_value())
+        return 0xffff;
     sub.cmdid = cid.value();
     submit_sqe(sub);
 
