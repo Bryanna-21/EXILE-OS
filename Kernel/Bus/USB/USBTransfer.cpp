@@ -5,6 +5,7 @@
  */
 
 #include <Kernel/Bus/USB/USBTransfer.h>
+#include <Kernel/Arch/MemoryFences.h>
 #include <Kernel/Library/StdLib.h>
 #include <Kernel/Library/UserOrKernelBuffer.h>
 #include <Kernel/Memory/MemoryManager.h>
@@ -63,8 +64,11 @@ void Transfer::invoke_async_callback()
 {
     if (transfer_data_size() == 0)
         return;
-    if (m_callback)
+    if (m_callback) {
+        // The controller has completed DMA writes before raising the completion event.
+        full_memory_fence();
         m_callback(this);
+    }
 }
 
 }
