@@ -246,7 +246,21 @@ UNMAP_AFTER_INIT ErrorOr<void> InterruptManagement::locate_apic_data()
                 return EINVAL;
             auto* ioapic_entry = reinterpret_cast<ACPI::Structures::MADTEntries::IOAPIC const*>(madt_entry);
             dbgln("IOAPIC found @ MADT entry {}, MMIO Registers @ {}", entry_index, PhysicalAddress(ioapic_entry->ioapic_address));
-            TRY(m_interrupt_controllers.try_append(adopt_lock_ref(*new IOAPIC(PhysicalAddress(ioapic_entry->ioapic_address), ioapic_entry->gsi_base))));
+            auto ioapic_or_error = IOAPIC::create(PhysicalAddress(ioapic_entry->ioapic_address), ioapic_entry->gsi_base);
+            if (ioapic_or_error.is_error())
+                return ioapic_or_error.release_error();
+            auto ioapic = ioapic_or_error.release_value();
+            auto new_range_start = static_cast<u64>(ioapic->gsi_base());
+            auto new_range_end = new_range_start + ioapic->interrupt_vectors_count();
+            for (auto const& existing : m_interrupt_controllers) {
+                if (existing->type() != IRQControllerType::i82093AA)
+                    continue;
+                auto existing_start = static_cast<u64>(existing->gsi_base());
+                auto existing_end = existing_start + existing->interrupt_vectors_count();
+                if (new_range_start < existing_end && existing_start < new_range_end)
+                    return EINVAL;
+            }
+            TRY(m_interrupt_controllers.try_append(static_ptr_cast<IRQController>(move(ioapic))));
         }
         if (madt_entry->type == (u8)ACPI::Structures::MADTEntryType::InterruptSourceOverride) {
             if (entry_length < sizeof(ACPI::Structures::MADTEntries::InterruptSourceOverride))
