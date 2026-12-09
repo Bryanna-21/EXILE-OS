@@ -12,15 +12,58 @@
 #include <Kernel/Bus/PCI/IDs.h>
 #include <Kernel/Bus/USB/USBManagement.h>
 #include <Kernel/Bus/USB/xHCI/PCIxHCIController.h>
+#include <Kernel/Bus/USB/xHCI/Registers.h>
 
 namespace Kernel::USB::xHCI {
 
+static ErrorOr<void> validate_xhci_register_layout(Memory::TypedMapping<u8> const& mapping)
+{
+    if (mapping.length < sizeof(CapabilityRegisters))
+        return EINVAL;
+
+    auto const* capabilities = reinterpret_cast<CapabilityRegisters const volatile*>(mapping.ptr());
+    auto capability_length = static_cast<size_t>(capabilities->capability_register_length);
+    auto port_count = static_cast<size_t>(capabilities->structural_parameters.number_of_ports);
+    auto slot_count = static_cast<size_t>(capabilities->structural_parameters.number_of_device_slots);
+    auto interrupter_count = static_cast<size_t>(capabilities->structural_parameters.number_of_interrupters);
+
+    if (capability_length < sizeof(CapabilityRegisters) || (capability_length & 0x3) != 0
+        || capability_length > mapping.length || port_count == 0 || slot_count == 0 || interrupter_count == 0)
+        return EINVAL;
+
+    // This implementation programs 64-bit DMA addresses. Do not run a controller
+    // that cannot address the physical pages returned by the current DMA allocator.
+    if (!capabilities->capability_parameters_1._64bit_addressing_capability)
+        return ENOTSUP;
+
+    auto operational_offset = capability_length;
+    auto operational_length = __builtin_offsetof(OperationalRegisters, port_registers) + port_count * sizeof(PortRegisters);
+    if (operational_offset > mapping.length || operational_length > mapping.length - operational_offset)
+        return EINVAL;
+
+    auto runtime_offset = static_cast<size_t>(capabilities->runtime_register_space_offset);
+    auto runtime_length = __builtin_offsetof(RuntimeRegisters, interrupter_registers) + sizeof(InterrupterRegisters);
+    if ((runtime_offset & 0x1f) != 0 || runtime_offset > mapping.length || runtime_length > mapping.length - runtime_offset)
+        return EINVAL;
+
+    auto doorbell_offset = static_cast<size_t>(capabilities->doorbell_offset);
+    auto doorbell_count = slot_count + 1;
+    auto doorbell_length = doorbell_count * sizeof(DoorbellRegister);
+    if ((doorbell_offset & 0x3) != 0 || doorbell_offset > mapping.length || doorbell_length > mapping.length - doorbell_offset)
+        return EINVAL;
+
+    return {};
+}
+
 ErrorOr<NonnullLockRefPtr<PCIxHCIController>> PCIxHCIController::try_to_initialize(PCI::DeviceIdentifier const& pci_device_identifier)
 {
-    PCI::enable_bus_mastering(pci_device_identifier);
-    PCI::enable_memory_space(pci_device_identifier);
-
+    // Map and validate the controller register layout before enabling PCI
+    // decoding or bus mastering. A malformed BAR/offset must not become an MMIO fault.
     auto registers_mapping = TRY(PCI::map_bar<u8>(pci_device_identifier, PCI::HeaderType0BaseRegister::BAR0));
+    TRY(validate_xhci_register_layout(registers_mapping));
+
+    PCI::enable_memory_space(pci_device_identifier);
+    PCI::enable_bus_mastering(pci_device_identifier);
     auto controller = TRY(adopt_nonnull_lock_ref_or_enomem(new (nothrow) PCIxHCIController(pci_device_identifier, move(registers_mapping))));
 
     auto interrupt_type = TRY(controller->reserve_irqs(1, PCI::AllowedInterruptTypes::PinAndMSIAndMSIX)); // TODO: Support more than one interrupter using MSI/MSI-X
