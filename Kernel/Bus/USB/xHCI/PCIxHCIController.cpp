@@ -65,9 +65,18 @@ ErrorOr<NonnullLockRefPtr<PCIxHCIController>> PCIxHCIController::try_to_initiali
         return EINVAL;
 
     auto registers_mapping = TRY(PCI::map_bar<u8>(pci_device_identifier, PCI::HeaderType0BaseRegister::BAR0));
-    TRY(validate_xhci_register_layout(registers_mapping));
 
+    u16 original_command;
+    {
+        SpinlockLocker locker(pci_device_identifier.operation_lock());
+        original_command = PCI::read16_locked(pci_device_identifier, PCI::RegisterOffset::COMMAND);
+    }
     PCI::enable_memory_space(pci_device_identifier);
+    if (auto validation = validate_xhci_register_layout(registers_mapping); validation.is_error()) {
+        SpinlockLocker locker(pci_device_identifier.operation_lock());
+        PCI::write16_locked(pci_device_identifier, PCI::RegisterOffset::COMMAND, original_command);
+        return validation.release_error();
+    }
     PCI::enable_bus_mastering(pci_device_identifier);
     auto controller = TRY(adopt_nonnull_lock_ref_or_enomem(new (nothrow) PCIxHCIController(pci_device_identifier, move(registers_mapping))));
 
