@@ -111,9 +111,9 @@ UNMAP_AFTER_INIT ErrorOr<void> VirtIOBlockDevice::initialize_virtio_resources()
     TRY(VirtIO::Device::initialize_virtio_resources());
 
     m_header_buf = TRY(MM.allocate_contiguous_kernel_region(
-        PAGE_SIZE, "VirtIOBlockDevice header_buf"sv, Memory::Region::Access::Read | Memory::Region::Access::Write));
+        PAGE_SIZE, "VirtIOBlockDevice header_buf"sv, Memory::Region::Access::Read | Memory::Region::Access::Write, Memory::MemoryType::NonCacheable));
     m_data_buf = TRY(MM.allocate_contiguous_kernel_region(
-        INFLIGHT_BUFFER_SIZE, "VirtIOBlockDevice data_buf"sv, Memory::Region::Access::Read | Memory::Region::Access::Write));
+        INFLIGHT_BUFFER_SIZE, "VirtIOBlockDevice data_buf"sv, Memory::Region::Access::Read | Memory::Region::Access::Write, Memory::MemoryType::NonCacheable));
 
     TRY(negotiate_features([&](u64) {
         return 0; // We rely on the basic feature set.
