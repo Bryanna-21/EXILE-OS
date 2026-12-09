@@ -62,7 +62,7 @@ private:
     void try_disambiguate_sata_error();
 
     bool initiate_sata_reset();
-    void rebase();
+    bool rebase();
     void recover_from_fatal_error();
     bool shutdown();
     ALWAYS_INLINE void spin_up() const;
@@ -96,7 +96,7 @@ private:
 
     ALWAYS_INLINE bool is_interface_disabled() const { return (m_port_registers.ssts & 0xf) == 4; }
 
-    ALWAYS_INLINE void wait_until_condition_met_or_timeout(size_t delay_in_microseconds, size_t retries, Function<bool(void)> condition_being_met) const;
+    ALWAYS_INLINE bool wait_until_condition_met_or_timeout(size_t delay_in_microseconds, size_t retries, Function<bool(void)> condition_being_met) const;
 
     // Data members
 
