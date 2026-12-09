@@ -261,15 +261,6 @@ size_t get_BAR_space_size(DeviceIdentifier const& identifier, HeaderType0BaseReg
 {
     SpinlockLocker locker(identifier.operation_lock());
     VERIFY(to_underlying(pci_bar) < 6);
-    if (is_upper_half_of_64_bit_bar(identifier, pci_bar))
-        return 0;
-
-    u32 field = to_underlying(PCI::RegisterOffset::BAR0) + (to_underlying(pci_bar) << 2);
-    u32 original_low = read32_offsetted(identifier, field);
-    auto space_type = get_BAR_space_type(original_low);
-    if (space_type == BARSpaceType::Invalid)
-        return 0;
-    bool is_64_bit = space_type == BARSpaceType::Memory64BitSpace;
     auto header_type = read8_offsetted(identifier, PCI::RegisterOffset::HEADER_TYPE) & 0x7f;
     HeaderType0BaseRegister maximum_bar;
     if (header_type == 0)
@@ -280,7 +271,16 @@ size_t get_BAR_space_size(DeviceIdentifier const& identifier, HeaderType0BaseReg
         maximum_bar = HeaderType0BaseRegister::BAR0;
     else
         return 0;
-    if (pci_bar > maximum_bar || (is_64_bit && pci_bar == maximum_bar))
+    if (pci_bar > maximum_bar || is_upper_half_of_64_bit_bar(identifier, pci_bar))
+        return 0;
+
+    u32 field = to_underlying(PCI::RegisterOffset::BAR0) + (to_underlying(pci_bar) << 2);
+    u32 original_low = read32_offsetted(identifier, field);
+    auto space_type = get_BAR_space_type(original_low);
+    if (space_type == BARSpaceType::Invalid)
+        return 0;
+    bool is_64_bit = space_type == BARSpaceType::Memory64BitSpace;
+    if (is_64_bit && pci_bar == maximum_bar)
         return 0;
 
     u32 original_high = is_64_bit ? read32_offsetted(identifier, field + sizeof(u32)) : 0;
