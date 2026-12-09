@@ -815,8 +815,16 @@ class Orchestrator:
             limits.append(f"Builds used toolchain class '{self.toolchain_class}', not the pinned bare-metal toolchain; "
                           "results are not evidence for the pinned compiler.")
         limits.append("Static (syntax/ELF/Multiboot) and host-test results are not runtime evidence.")
-        return {"overall": overall, "counts": counts, "runtime_validated": runtime, "toolchain_class": self.toolchain_class,
-                "limits": limits}
+        selected_required = [self.stages[i]["status"] for i in self.order
+                             if self.stages[i]["required"] and self.selected(i)]
+        selected_overall = (FAIL if FAIL in selected_required else
+                            BLOCKED if BLOCKED in selected_required else
+                            "INCOMPLETE" if NOT_RUN in selected_required or not selected_required else PASS)
+        return {"overall": overall, "counts": counts, "runtime_validated": runtime,
+                "selected_scope": {"overall": selected_overall,
+                                   "stages": [i for i in self.order
+                                              if self.stages[i]["required"] and self.selected(i)]},
+                "toolchain_class": self.toolchain_class, "limits": limits}
 
     def write_reports(self, git_before, git_after, started):
         summ = self.summary()
@@ -923,6 +931,8 @@ def main(argv=None):
     ap.add_argument("--out", help="output directory (default: <repo>/Build/exile-validation/<UTC timestamp>)")
     ap.add_argument("--only", default="", help="comma-separated stage ids or prefixes to run (others are reported NOT_RUN)")
     ap.add_argument("--skip", default="", help="comma-separated stage ids or prefixes to skip (reported NOT_RUN)")
+    ap.add_argument("--allow-partial", action="store_true",
+                    help="return success when every selected required stage passes; the report remains INCOMPLETE unless the full ladder passes")
     ap.add_argument("--timeout", type=int, default=90, help="per-variant QEMU deadline in seconds (default 90)")
     ap.add_argument("--kernel-syntax", choices=["scheduler", "full", "skip"], default="scheduler")
     ap.add_argument("--deny-warnings", action="store_true", help="fail a build stage that emits compiler warnings")
@@ -937,6 +947,8 @@ def main(argv=None):
         return 0
     a.only = [x for x in a.only.split(",") if x]
     a.skip = [x for x in a.skip.split(",") if x]
+    if a.allow_partial and not (a.only or a.skip):
+        ap.error("--allow-partial requires --only or --skip to define an explicit validation scope")
     ids = stage_ids()
     for sel in a.only + a.skip:
         if not any(i == sel or i.startswith(sel) for i in ids):
@@ -952,6 +964,10 @@ def main(argv=None):
     s = report["summary"]
     print(f"\nOVERALL {s['overall']}  runtime_validated={s['runtime_validated']}  counts={s['counts']}")
     print(f"reports: {os.path.join(out, 'reports')}   manifest: {os.path.join(out, 'MANIFEST.sha256')}")
+    if a.allow_partial:
+        scoped = s["selected_scope"]["overall"]
+        print(f"SELECTED SCOPE {scoped}  stages={len(s['selected_scope']['stages'])}")
+        return 0 if scoped == PASS else 4 if scoped == FAIL else 3
     return {PASS: 0, FAIL: 4}.get(s["overall"], 3)
 
 
