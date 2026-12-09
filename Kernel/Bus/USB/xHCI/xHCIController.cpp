@@ -185,6 +185,12 @@ ErrorOr<void> xHCIController::initialize()
     }
     dmesgln_xhci("Interface version: {}.{}.{}", interface_version >> 8, (interface_version >> 4) & 0xF, interface_version & 0xF);
     dbgln_if(XHCI_DEBUG, "xHCI: Using {}-bit addressing", m_capability_registers.capability_parameters_1._64bit_addressing_capability ? 64 : 32);
+    if (!m_capability_registers.capability_parameters_1._64bit_addressing_capability) {
+        // This driver currently allocates DMA pages without a 32-bit address constraint.
+        // Do not let the controller truncate a high physical address and DMA into unrelated RAM.
+        dmesgln("xHCI: Controller lacks 64-bit DMA support; refusing unsafe DMA initialization");
+        return ENOTSUP;
+    }
 
     take_exclusive_control_from_bios();
 
