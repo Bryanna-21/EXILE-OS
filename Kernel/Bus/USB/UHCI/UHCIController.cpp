@@ -735,6 +735,8 @@ ErrorOr<void> UHCIController::spawn_async_poll_process()
                         poll_interval_ms = min(poll_interval_ms, handle->ms_poll_interval);
                         QueueHead* qh = handle->qh;
                         for (auto td = qh->get_first_td(); td != nullptr && !td->active(); td = td->next_td()) {
+                            // The controller clears Active only after writing the TD completion status and DMA payload.
+                            load_memory_fence();
                             if (td->next_td() == nullptr) { // Finished QH
                                 handle->transfer->invoke_async_callback();
                                 qh->reinitialize(); // Set the QH to be active again
