@@ -133,6 +133,19 @@ fn covered_by_usable_map(
     false
 }
 
+fn add_run_pages(
+    total: &mut u64,
+    run: Option<(u64, u64)>,
+    ceiling: u64,
+) -> Result<(), HandoffError> {
+    if let Some((start, end)) = run {
+        *total = total
+            .checked_add(full_frames(start, end, ceiling)?)
+            .ok_or(HandoffError::InventoryOverflow)?;
+    }
+    Ok(())
+}
+
 fn inventory_from_map<const F: usize, const R: usize, const A: usize>(
     alloc: &EarlyAllocator<F, R, A>,
     intervals: &[crate::memmap_norm::Interval],
@@ -165,15 +178,8 @@ fn inventory_from_map<const F: usize, const R: usize, const A: usize>(
     let mut reserved_map_pages = 0u64;
     let mut unusable_pages = 0u64;
     let mut usable_run: Option<(u64, u64)> = None;
-
-    let mut flush_usable = |run: Option<(u64, u64)>| -> Result<(), HandoffError> {
-        if let Some((start, end)) = run {
-            usable_pages = usable_pages
-                .checked_add(full_frames(start, end, ceiling)?)
-                .ok_or(HandoffError::InventoryOverflow)?;
-        }
-        Ok(())
-    };
+    let mut reserved_run: Option<(u64, u64)> = None;
+    let mut unusable_run: Option<(u64, u64)> = None;
 
     for interval in intervals {
         if interval.start >= interval.end {
@@ -181,34 +187,54 @@ fn inventory_from_map<const F: usize, const R: usize, const A: usize>(
         }
         match interval.kind {
             crate::memmap_norm::Kind::Usable => {
+                add_run_pages(&mut reserved_map_pages, reserved_run.take(), ceiling)?;
+                add_run_pages(&mut unusable_pages, unusable_run.take(), ceiling)?;
                 match usable_run {
                     Some((start, end)) if end == interval.start => {
                         usable_run = Some((start, interval.end));
                     }
                     Some(previous) => {
-                        flush_usable(Some(previous))?;
+                        add_run_pages(&mut usable_pages, Some(previous), ceiling)?;
                         usable_run = Some((interval.start, interval.end));
                     }
                     None => usable_run = Some((interval.start, interval.end)),
                 }
             }
             crate::memmap_norm::Kind::Reserved => {
-                flush_usable(usable_run.take())?;
-                reserved_map_pages = reserved_map_pages
-                    .checked_add(full_frames(interval.start, interval.end, ceiling)?)
-                    .ok_or(HandoffError::InventoryOverflow)?;
+                add_run_pages(&mut usable_pages, usable_run.take(), ceiling)?;
+                add_run_pages(&mut unusable_pages, unusable_run.take(), ceiling)?;
+                match reserved_run {
+                    Some((start, end)) if end == interval.start => {
+                        reserved_run = Some((start, interval.end));
+                    }
+                    Some(previous) => {
+                        add_run_pages(&mut reserved_map_pages, Some(previous), ceiling)?;
+                        reserved_run = Some((interval.start, interval.end));
+                    }
+                    None => reserved_run = Some((interval.start, interval.end)),
+                }
             }
             crate::memmap_norm::Kind::Unusable
             | crate::memmap_norm::Kind::AcpiReclaim
             | crate::memmap_norm::Kind::Bad => {
-                flush_usable(usable_run.take())?;
-                unusable_pages = unusable_pages
-                    .checked_add(full_frames(interval.start, interval.end, ceiling)?)
-                    .ok_or(HandoffError::InventoryOverflow)?;
+                add_run_pages(&mut usable_pages, usable_run.take(), ceiling)?;
+                add_run_pages(&mut reserved_map_pages, reserved_run.take(), ceiling)?;
+                match unusable_run {
+                    Some((start, end)) if end == interval.start => {
+                        unusable_run = Some((start, interval.end));
+                    }
+                    Some(previous) => {
+                        add_run_pages(&mut unusable_pages, Some(previous), ceiling)?;
+                        unusable_run = Some((interval.start, interval.end));
+                    }
+                    None => unusable_run = Some((interval.start, interval.end)),
+                }
             }
         }
     }
-    flush_usable(usable_run)?;
+    add_run_pages(&mut usable_pages, usable_run, ceiling)?;
+    add_run_pages(&mut reserved_map_pages, reserved_run, ceiling)?;
+    add_run_pages(&mut unusable_pages, unusable_run, ceiling)?;
 
     let initially_managed = alloc.managed_bytes() / PAGE_SIZE;
     if usable_pages < initially_managed {
@@ -555,6 +581,22 @@ mod tests {
         ));
         assert_eq!(early.state(), State::Active);
         assert_eq!(frames.managed_pages(), 0);
+    }
+
+    #[test]
+    fn adjacent_reserved_and_unusable_entries_are_unioned_before_page_rounding() {
+        let mut early = Al::new();
+        early.init([r(0x1000, 0x2000)], ReservationSet::new(), 0x7000).unwrap();
+        let map = [
+            Interval { start: 0x1000, end: 0x3000, kind: Kind::Usable, source: 0 },
+            Interval { start: 0x3000, end: 0x3800, kind: Kind::Reserved, source: 1 },
+            Interval { start: 0x3800, end: 0x5000, kind: Kind::Reserved, source: 2 },
+            Interval { start: 0x5000, end: 0x5800, kind: Kind::Bad, source: 3 },
+            Interval { start: 0x5800, end: 0x7000, kind: Kind::AcpiReclaim, source: 4 },
+        ];
+        let inventory = inventory_from_map(&early, &map, 0x7000).unwrap();
+        assert_eq!(inventory.reserved_frames, 2);
+        assert_eq!(inventory.unusable_frames, 2);
     }
 
     #[test]
