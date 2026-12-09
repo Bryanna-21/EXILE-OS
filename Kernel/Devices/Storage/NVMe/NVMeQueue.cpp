@@ -57,34 +57,32 @@ void NVMeQueue::update_cqe_head()
     }
 }
 
-u32 NVMeQueue::process_cq()
+Optional<NVMeCompletionInfo> NVMeQueue::process_one_cq()
 {
+    SpinlockLocker lock(m_cq_lock);
     // Completion entries are written by the controller through DMA.
     full_memory_fence();
-    u32 nr_of_processed_cqes = 0;
-    while (cqe_available()) {
-        auto status = CQ_STATUS_FIELD(m_cqe_array[m_cq_head].status);
-        auto cmdid = m_cqe_array[m_cq_head].command_id;
-        dbgln_if(NVME_DEBUG, "NVMe: Completion with status {:x} and command identifier {}. CQ_HEAD: {}", status, cmdid, m_cq_head);
+    if (!cqe_available())
+        return {};
 
-        bool request_exists = m_requests.with([cmdid](auto& requests) {
-            return requests.contains(cmdid);
-        });
+    NVMeCompletionInfo completion {
+        .cmdid = m_cqe_array[m_cq_head].command_id,
+        .status = CQ_STATUS_FIELD(m_cqe_array[m_cq_head].status),
+    };
+    dbgln_if(NVME_DEBUG, "NVMe: Completion with status {:x} and command identifier {}. CQ_HEAD: {}", completion.status, completion.cmdid, m_cq_head);
 
-        // Release the completion entry before completing the request. Completion
-        // may synchronously start the next request for this device.
-        update_cqe_head();
-        update_cq_doorbell();
-        ++nr_of_processed_cqes;
+    // Release the CQ entry before running callbacks. A callback can start another
+    // request and re-enter the polling path on this CPU.
+    update_cqe_head();
+    update_cq_doorbell();
+    return completion;
+}
 
-        if (!request_exists) {
-            dmesgln("NVMe: Ignoring completion for unknown command identifier {}", cmdid);
-            continue;
-        }
-
-        complete_current_request(cmdid, status);
-    }
-    return nr_of_processed_cqes;
+bool NVMeQueue::request_is_pending(u16 cmdid)
+{
+    return m_requests.with([cmdid](auto& requests) {
+        return requests.contains(cmdid);
+    });
 }
 
 void NVMeQueue::submit_sqe(NVMeSubmission& sub)
