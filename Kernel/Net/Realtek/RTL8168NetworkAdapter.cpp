@@ -1301,6 +1301,7 @@ void RTL8168NetworkAdapter::set_phy_speed()
 
 UNMAP_AFTER_INIT ErrorOr<void> RTL8168NetworkAdapter::initialize_rx_descriptors()
 {
+    m_discarding_rx_packet = false;
     for (size_t i = 0; i < number_of_rx_descriptors; ++i) {
         auto& descriptor = m_rx_descriptors[i];
         auto region = TRY(MM.allocate_contiguous_kernel_region(TRY(Memory::page_round_up(RX_BUFFER_SIZE)), "RTL8168 RX buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
