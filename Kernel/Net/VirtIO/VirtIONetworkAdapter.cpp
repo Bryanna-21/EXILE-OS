@@ -152,10 +152,14 @@ UNMAP_AFTER_INIT ErrorOr<void> VirtIONetworkAdapter::initialize_virtio_resources
         auto& rx_queue = get_queue(RECEIVEQ);
         SpinlockLocker queue_lock(rx_queue.lock());
         VirtIO::QueueChain chain(rx_queue);
-        while (m_rx_buffers->available_bytes() > RX_BUFFER_SIZE) {
-            // We know that the RingBuffer will not wraparound in this loop. But it's still awkward.
-            auto buffer_start = MUST(m_rx_buffers->reserve_space(RX_BUFFER_SIZE));
-            VERIFY(chain.add_buffer_to_chain(buffer_start, RX_BUFFER_SIZE, VirtIO::BufferType::DeviceWritable));
+        while (m_rx_buffers->available_bytes() > RX_BUFFER_SIZE && rx_queue.has_free_slots()) {
+            // The device may expose fewer queue descriptors than our backing buffer pool.
+            // Stop posting when the ring is full instead of panicking during initialization.
+            auto buffer_start = TRY(m_rx_buffers->reserve_space(RX_BUFFER_SIZE));
+            if (!chain.add_buffer_to_chain(buffer_start, RX_BUFFER_SIZE, VirtIO::BufferType::DeviceWritable)) {
+                m_rx_buffers->reclaim_space(buffer_start, RX_BUFFER_SIZE);
+                break;
+            }
             supply_chain_and_notify(RECEIVEQ, chain);
         }
     }
