@@ -157,8 +157,8 @@ private:
     void hardware_quirks_e_2();
     void hardware_quirks_h();
 
-    void initialize_rx_descriptors();
-    void initialize_tx_descriptors();
+    ErrorOr<void> initialize_rx_descriptors();
+    ErrorOr<void> initialize_tx_descriptors();
 
     void receive();
 
