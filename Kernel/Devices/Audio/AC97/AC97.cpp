@@ -75,7 +75,8 @@ bool AC97::handle_irq()
     bool current_equals_last_valid = (pcm_out_status & AudioStatusRegisterFlag::CurrentEqualsLastValid) > 0;
     bool is_completion_interrupt = (pcm_out_status & AudioStatusRegisterFlag::BufferCompletionInterruptStatus) > 0;
     bool is_fifo_error = (pcm_out_status & AudioStatusRegisterFlag::FIFOError) > 0;
-    VERIFY(!is_fifo_error);
+    if (is_fifo_error)
+        dmesgln("AC97 @ {}: FIFO error reported by hardware", device_identifier().address());
 
     // If there is no buffer completion, we're not going to do anything
     if (!is_completion_interrupt)
@@ -88,7 +89,8 @@ bool AC97::handle_irq()
     m_pcm_out_channel->io_window().write16(AC97Channel::Register::Status, pcm_out_status);
 
     if (is_dma_halted) {
-        VERIFY(current_equals_last_valid);
+        if (!current_equals_last_valid)
+            dmesgln("AC97 @ {}: DMA halted before the last valid buffer", device_identifier().address());
         m_pcm_out_channel->handle_dma_stopped();
     }
 
@@ -146,7 +148,7 @@ UNMAP_AFTER_INIT ErrorOr<void> AC97::initialize(Badge<AudioManagement>)
     set_master_output_volume(0, 0, Muted::No);
     set_pcm_output_volume(0, 0, Muted::No);
 
-    m_pcm_out_channel->reset();
+    TRY(m_pcm_out_channel->reset());
     enable_irq();
 
     m_audio_channel = TRY(AudioChannel::create(*this, 0));
@@ -234,9 +236,16 @@ ErrorOr<size_t> AC97::write(size_t channel_index, UserOrKernelBuffer const& data
     if (!m_buffer_descriptor_list) {
         size_t buffer_descriptor_list_size = buffer_descriptor_list_max_entries * sizeof(BufferDescriptorListEntry);
         buffer_descriptor_list_size = TRY(Memory::page_round_up(buffer_descriptor_list_size));
-        // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
         m_buffer_descriptor_list = TRY(MM.allocate_dma_buffer_pages(buffer_descriptor_list_size, "AC97 Buffer Descriptor List"sv, Memory::Region::Access::Write, Memory::MemoryType::NonCacheable));
     }
+
+    // AC'97 BDL entries and the BDL base register contain only 32-bit DMA addresses.
+    auto output_buffer_base = m_output_buffer->physical_page(0)->paddr().get();
+    if (output_buffer_base > 0x1'0000'0000ull || m_output_buffer->size() > 0x1'0000'0000ull - output_buffer_base)
+        return EOVERFLOW;
+    auto descriptor_list_base = m_buffer_descriptor_list->physical_page(0)->paddr().get();
+    if (descriptor_list_base > 0xfffff000ull)
+        return EOVERFLOW;
 
     Checked<size_t> remaining = length;
     size_t offset = 0;
@@ -322,18 +331,29 @@ void AC97::AC97Channel::handle_dma_stopped()
     });
 }
 
-void AC97::AC97Channel::reset()
+ErrorOr<void> AC97::AC97Channel::reset()
 {
     dbgln_if(AC97_DEBUG, "AC97 @ {}: channel {}: resetting", m_device_pci_address, name());
 
     m_channel_io_window->write8(Register::Control, AudioControlRegisterFlag::ResetRegisters);
 
-    while ((m_channel_io_window->read8(Register::Control) & AudioControlRegisterFlag::ResetRegisters) > 0)
+    bool reset_completed = false;
+    for (size_t attempt = 0; attempt < 1000; ++attempt) {
+        if ((m_channel_io_window->read8(Register::Control) & AudioControlRegisterFlag::ResetRegisters) == 0) {
+            reset_completed = true;
+            break;
+        }
         microseconds_delay(50);
+    }
+    if (!reset_completed) {
+        dmesgln("AC97 @ {}: channel {} reset timed out", m_device_pci_address, name());
+        return ETIMEDOUT;
+    }
 
     m_dma_running.with([](auto& dma_running) {
         dma_running = false;
     });
+    return {};
 }
 
 void AC97::AC97Channel::set_last_valid_index(u32 buffer_address, u8 last_valid_index)
