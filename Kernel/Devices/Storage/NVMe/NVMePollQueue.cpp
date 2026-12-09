@@ -25,17 +25,16 @@ UNMAP_AFTER_INIT NVMePollQueue::NVMePollQueue(u16 qid, u32 q_depth, OwnPtr<Memor
 void NVMePollQueue::submit_sqe(NVMeSubmission& sub)
 {
     NVMeQueue::submit_sqe(sub);
-    for (;;) {
-        u32 processed;
-        {
-            // Poll queues are CPU-affine; disabling interrupts prevents another
-            // request on this CPU from concurrently consuming the same CQ.
-            InterruptDisabler disabler;
-            processed = process_cq();
+    while (request_is_pending(sub.cmdid)) {
+        auto completion = process_one_cq();
+        if (completion.has_value()) {
+            if (request_is_pending(completion->cmdid))
+                complete_current_request(completion->cmdid, completion->status);
+            else
+                dmesgln("NVMe: Ignoring completion for unknown command identifier {}", completion->cmdid);
+        } else {
+            microseconds_delay(1);
         }
-        if (processed)
-            break;
-        microseconds_delay(1);
     }
 }
 
