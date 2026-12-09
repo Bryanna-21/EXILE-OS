@@ -30,7 +30,8 @@ struct DoorbellRegister {
 };
 
 struct Doorbell {
-    Memory::TypedMapping<DoorbellRegister volatile> mmio_reg;
+    Memory::TypedMapping<u32 volatile> mmio_sq_tail;
+    Memory::TypedMapping<u32 volatile> mmio_cq_head;
     Memory::TypedMapping<DoorbellRegister> dbbuf_shadow;
     Memory::TypedMapping<DoorbellRegister> dbbuf_eventidx;
 };
@@ -92,7 +93,7 @@ protected:
         full_memory_fence();
         if (m_db_regs.dbbuf_shadow.paddr.is_null()
             || update_shadow_buf(m_sq_tail, &m_db_regs.dbbuf_shadow->sq_tail, &m_db_regs.dbbuf_eventidx->sq_tail))
-            m_db_regs.mmio_reg->sq_tail = m_sq_tail;
+            *m_db_regs.mmio_sq_tail = m_sq_tail;
     }
 
     NVMeQueue(u16 qid, u32 q_depth, OwnPtr<Memory::Region> cq_dma_region, OwnPtr<Memory::Region> sq_dma_region, Doorbell db_regs);
@@ -110,7 +111,7 @@ private:
         full_memory_fence();
         if (m_db_regs.dbbuf_shadow.paddr.is_null()
             || update_shadow_buf(m_cq_head, &m_db_regs.dbbuf_shadow->cq_head, &m_db_regs.dbbuf_eventidx->cq_head))
-            m_db_regs.mmio_reg->cq_head = m_cq_head;
+            *m_db_regs.mmio_cq_head = m_cq_head;
     }
 
 protected:
