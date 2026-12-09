@@ -39,6 +39,7 @@ public:
     static bool initialized();
 
     bool init_bsp();
+    bool is_enabled() const { return m_is_enabled; }
     void eoi();
     void setup_ap_boot_environment();
     void boot_aps();
@@ -114,6 +115,7 @@ private:
     u32 m_processor_enabled_cnt { 0 };
     APICTimer* m_apic_timer { nullptr };
     SetOnce m_is_x2;
+    bool m_is_enabled { false };
 
     static PhysicalAddress get_base();
     void set_base(PhysicalAddress const& base);
