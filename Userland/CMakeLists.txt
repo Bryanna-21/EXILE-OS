@@ -16,6 +16,9 @@ if (ENABLE_USERSPACE_COVERAGE_COLLECTION)
     endif()
 endif()
 
+# Services generate IPC endpoint targets consumed by libraries and applications.
+# Configure them first so exile_generated_sources() can resolve every endpoint.
+add_subdirectory(Services)
 add_subdirectory(Applications)
 add_subdirectory(Demos)
 add_subdirectory(DevTools)
@@ -23,6 +26,5 @@ add_subdirectory(DynamicLoader)
 add_subdirectory(Libraries)
 add_subdirectory(BuggieBox)
 add_subdirectory(Applets)
-add_subdirectory(Services)
 add_subdirectory(Shell)
 add_subdirectory(Utilities)
