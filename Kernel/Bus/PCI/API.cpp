@@ -327,14 +327,36 @@ size_t get_BAR_space_size(DeviceIdentifier const& identifier, HeaderType0BaseReg
 size_t get_expansion_rom_space_size(DeviceIdentifier const& identifier)
 {
     SpinlockLocker locker(identifier.operation_lock());
-    u8 field = to_underlying(PCI::RegisterOffset::EXPANSION_ROM_POINTER);
-    u32 bar_reserved = read32_offsetted(identifier, field);
-    write32_offsetted(identifier, field, 0xFFFFFFFF);
-    u32 space_size = read32_offsetted(identifier, field);
-    write32_offsetted(identifier, field, bar_reserved);
-    space_size &= BAR_ADDRESS_MASK;
-    space_size = (~space_size) + 1;
-    return space_size;
+
+    auto header_type = read8_offsetted(identifier, to_underlying(PCI::RegisterOffset::HEADER_TYPE)) & 0x7f;
+    u32 field;
+    if (header_type == 0)
+        field = to_underlying(PCI::RegisterOffset::EXPANSION_ROM_POINTER);
+    else if (header_type == 1)
+        field = to_underlying(PCI::RegisterOffset::BRIDGE_EXPANSION_ROM_POINTER);
+    else
+        return 0;
+
+    // Do not probe a host bridge: its resource windows are platform-critical.
+    if (identifier.class_code().value() == to_underlying(ClassID::Bridge)
+        && identifier.subclass_code().value() == 0)
+        return 0;
+
+    auto original_rom_bar = read32_offsetted(identifier, field);
+    auto original_command = read16_locked(identifier, PCI::RegisterOffset::COMMAND);
+
+    // Disable memory decoding while the ROM BAR contains the all-ones sizing value.
+    write16_locked(identifier, PCI::RegisterOffset::COMMAND, original_command & ~(1u << 1));
+    write32_offsetted(identifier, field, 0xffffffffu);
+    auto rom_mask = read32_offsetted(identifier, field);
+    write32_offsetted(identifier, field, original_rom_bar);
+    write16_locked(identifier, PCI::RegisterOffset::COMMAND, original_command);
+
+    // PCI expansion ROM BARs use bits 31:11 for the address; bit 0 is the enable bit.
+    rom_mask &= 0xfffff800u;
+    if (rom_mask == 0)
+        return 0;
+    return (static_cast<u64>(~rom_mask) & 0xfffff800ull) + 1;
 }
 
 void raw_access(DeviceIdentifier const& identifier, u32 field, size_t access_size, u32 value)
