@@ -6,6 +6,7 @@
 
 #include <AK/Format.h>
 #include <Kernel/Arch/Delay.h>
+#include <Kernel/Arch/MemoryFences.h>
 #include <Kernel/Devices/Audio/AC97/AC97.h>
 #include <Kernel/Devices/Device.h>
 #include <Kernel/Interrupts/InterruptDisabler.h>
@@ -289,6 +290,9 @@ ErrorOr<void> AC97::write_single_buffer(UserOrKernelBuffer const& data, size_t o
     auto list_entry = &list_entries[m_buffer_descriptor_list_index];
     list_entry->buffer_pointer = static_cast<u32>(m_output_buffer->physical_page(m_output_buffer_page_index)->paddr().get());
     list_entry->control_and_length = number_of_samples | BufferDescriptorListEntryFlags::InterruptOnCompletion;
+
+    // Publish the audio payload and descriptor before updating the device-visible last-valid index.
+    store_memory_fence();
 
     auto buffer_address = static_cast<u32>(m_buffer_descriptor_list->physical_page(0)->paddr().get());
     m_pcm_out_channel->set_last_valid_index(buffer_address, m_buffer_descriptor_list_index);
