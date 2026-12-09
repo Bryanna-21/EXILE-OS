@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/ScopeGuard.h>
 #include <Kernel/Arch/x86_64/Interrupts/APIC.h>
 #include <Kernel/Arch/x86_64/Time/APICTimer.h>
 #include <Kernel/Library/Panic.h>
@@ -82,25 +83,43 @@ UNMAP_AFTER_INIT bool APICTimer::calibrate(HardwareTimerBase& calibration_source
 
     // Setup a counter that should be much longer than our calibration time.
     // We don't want the APIC timer to actually fire. We do however want the
-    // calbibration_source timer to fire so that we can read the current
-    // tick count from the APIC timer
+    // calibration_source timer to fire so that we can read the current
+    // tick count from the APIC timer.
     auto original_callback = set_callback([&]() {
-        // TODO: How should we handle this?
         PANIC("APICTimer: Timer fired during calibration!");
     });
+    bool callbacks_restored = false;
+    ScopeGuard restore_callbacks = [&] {
+        if (callbacks_restored)
+            return;
+        calibration_source.set_callback(move(original_source_callback));
+        set_callback(move(original_callback));
+        disable_local_timer();
+    };
     state.apic.setup_local_timer(0xffffffff, APIC::TimerMode::Periodic, true);
 
+    auto calibration_start_tsc = state.supports_tsc ? read_tsc() : 0;
+    u64 spin_count = 0;
     sti();
-    // Loop for about 100 ms
-    while (state.calibration_ticks.load() <= state.ticks_in_100ms)
+    // Loop for about 100 ms, but do not hang boot if the reference timer stops.
+    while (state.calibration_ticks.load() <= state.ticks_in_100ms) {
+        if (state.supports_tsc && read_tsc() - calibration_start_tsc > 10'000'000'000ull) {
+            cli();
+            return false;
+        }
+        if (!state.supports_tsc && ++spin_count > 100'000'000ull) {
+            cli();
+            return false;
+        }
         Processor::wait_check();
+    }
     cli();
 
     // Restore timer callbacks
     calibration_source.set_callback(move(original_source_callback));
     set_callback(move(original_callback));
-
     disable_local_timer();
+    callbacks_restored = true;
 
     if (state.query_reference) {
         u64 one_tick_ns = calibration_source.raw_to_ns((state.end_reference - state.start_reference) / state.ticks_in_100ms);
