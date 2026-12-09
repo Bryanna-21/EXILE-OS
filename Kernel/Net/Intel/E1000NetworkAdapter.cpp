@@ -525,9 +525,13 @@ void E1000NetworkAdapter::receive()
         m_rx_tail = next_rx;
         auto* buffer = m_rx_buffers[m_rx_tail];
         u16 length = m_rx_descriptors[m_rx_tail].length;
-        VERIFY(length <= rx_buffer_size);
-        dbgln_if(E1000_DEBUG, "E1000: Received 1 packet @ {:p} ({} bytes)", buffer, length);
-        did_receive({ buffer, length });
+        if (length > rx_buffer_size) {
+            dmesgln("E1000: Dropping malformed receive descriptor ({} bytes, maximum {})", length, rx_buffer_size);
+        } else {
+            dbgln_if(E1000_DEBUG, "E1000: Received 1 packet @ {:p} ({} bytes)", buffer, length);
+            did_receive({ buffer, length });
+        }
+        // Return even malformed descriptors to the NIC so one bad frame cannot stall RX.
         m_rx_descriptors[m_rx_tail].status = 0;
     }
     // Return ownership of completed RX descriptors before advancing the hardware tail.
