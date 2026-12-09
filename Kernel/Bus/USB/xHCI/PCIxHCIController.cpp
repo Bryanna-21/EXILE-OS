@@ -77,7 +77,8 @@ ErrorOr<NonnullLockRefPtr<PCIxHCIController>> PCIxHCIController::try_to_initiali
         PCI::write16_locked(pci_device_identifier, PCI::RegisterOffset::COMMAND, original_command);
         return validation.release_error();
     }
-    PCI::enable_bus_mastering(pci_device_identifier);
+    // Stop firmware-owned DMA while the OS takes ownership and rebuilds the rings.
+    PCI::disable_bus_mastering(pci_device_identifier);
     auto controller = TRY(adopt_nonnull_lock_ref_or_enomem(new (nothrow) PCIxHCIController(pci_device_identifier, move(registers_mapping))));
 
     auto interrupt_type = TRY(controller->reserve_irqs(1, PCI::AllowedInterruptTypes::PinAndMSIAndMSIX)); // TODO: Support more than one interrupter using MSI/MSI-X
