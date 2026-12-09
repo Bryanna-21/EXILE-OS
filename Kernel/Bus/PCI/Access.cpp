@@ -102,7 +102,9 @@ UNMAP_AFTER_INIT bool Access::find_and_register_pci_host_bridges_from_acpi_mcfg_
         revision = mapped_mcfg_table->revision;
     }
 
-    if (length == sizeof(ACPI::Structures::SDTHeader))
+    if (length < sizeof(ACPI::Structures::MCFG))
+        return false;
+    if ((length - sizeof(ACPI::Structures::MCFG)) % sizeof(ACPI::Structures::PCI_MMIO_Descriptor) != 0)
         return false;
 
     dbgln("PCI: MCFG, length: {}, revision: {}", length, revision);
