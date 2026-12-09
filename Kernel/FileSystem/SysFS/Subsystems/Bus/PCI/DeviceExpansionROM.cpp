@@ -58,14 +58,24 @@ ErrorOr<NonnullOwnPtr<KBuffer>> PCIDeviceExpansionROMSysFSComponent::try_to_gene
     // we should not allow mapping.
     // 2. Option ROM exists but for some (odd) reason, it is found in non-reserved (usable) physical memory
     // region, so access to it should be forbidden from this sysfs node.
-    auto pci_option_rom_physical_pointer = PCI::read32_locked(m_device->device_identifier(), PCI::RegisterOffset::EXPANSION_ROM_POINTER);
-    if (pci_option_rom_physical_pointer == 0)
+    auto header_type = PCI::read8_locked(m_device->device_identifier(), PCI::RegisterOffset::HEADER_TYPE) & 0x7f;
+    PCI::RegisterOffset rom_bar;
+    if (header_type == 0)
+        rom_bar = PCI::RegisterOffset::EXPANSION_ROM_POINTER;
+    else if (header_type == 1)
+        rom_bar = PCI::RegisterOffset::BRIDGE_EXPANSION_ROM_POINTER;
+    else
+        return Error::from_errno(ENOTSUP);
+
+    auto pci_option_rom_register = PCI::read32_locked(m_device->device_identifier(), rom_bar);
+    auto pci_option_rom_base = pci_option_rom_register & 0xfffff800u;
+    if (pci_option_rom_base == 0)
         return Error::from_errno(EIO);
 
-    if (pci_option_rom_physical_pointer & 1)
+    if (pci_option_rom_register & 1)
         dbgln("SysFS DeviceExpansionROM: Possible firmware bug! PCI option ROM was found already to be enabled.");
 
-    auto offested_option_rom_memory_mapped_start_address = PhysicalAddress(pci_option_rom_physical_pointer + offset_in_rom);
+    auto offested_option_rom_memory_mapped_start_address = PhysicalAddress(pci_option_rom_base + offset_in_rom);
     auto mapping_size = min(static_cast<off_t>(m_option_rom_size - offset_in_rom), static_cast<off_t>(count));
     if (!MM.is_allowed_to_read_physical_memory_for_userspace(offested_option_rom_memory_mapped_start_address, mapping_size))
         return Error::from_errno(EPERM);
@@ -78,10 +88,10 @@ ErrorOr<NonnullOwnPtr<KBuffer>> PCIDeviceExpansionROMSysFSComponent::try_to_gene
         // NOTE: It might be that in the future some driver will need to have the expansion ROM
         // being present in the physical address space. If that's the case then we should add a flag
         // to the PCI::DeviceIdentifier to indicate this condition!
-        PCI::write32_locked(m_device->device_identifier(), PCI::RegisterOffset::EXPANSION_ROM_POINTER, pci_option_rom_physical_pointer);
+        PCI::write32_locked(m_device->device_identifier(), rom_bar, pci_option_rom_register);
     });
     // Note: Write the original value ORed with 1 to enable mapping into physical memory
-    PCI::write32_locked(m_device->device_identifier(), PCI::RegisterOffset::EXPANSION_ROM_POINTER, pci_option_rom_physical_pointer | 1);
+    PCI::write32_locked(m_device->device_identifier(), rom_bar, pci_option_rom_register | 1);
 
     auto do_io_transaction = [](Bytes bytes_buffer, Memory::TypedMapping<u8> const& mapping, size_t length_to_map) {
         VERIFY(length_to_map <= PAGE_SIZE);
