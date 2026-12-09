@@ -81,9 +81,11 @@ pub const UNHANDLED_MASK_THRESHOLD: u64 = 16;
 pub const DEREGISTER_SPIN_LIMIT: u32 = 50_000_000;
 /// High bit closes dispatch admission while a vector is unregistered or being removed.
 const ACTIVE_CLOSED: u32 = 1 << 31;
+/// Serializes registration before publishing its owner, handler and cookie.
+const ACTIVE_INSTALLING: u32 = 1 << 30;
 /// Serializes the final owner/cookie release when multiple callers deregister the same vector.
-const ACTIVE_FINALIZING: u32 = 1 << 30;
-const ACTIVE_COUNT_MASK: u32 = !(ACTIVE_CLOSED | ACTIVE_FINALIZING);
+const ACTIVE_FINALIZING: u32 = 1 << 29;
+const ACTIVE_COUNT_MASK: u32 = !(ACTIVE_CLOSED | ACTIVE_INSTALLING | ACTIVE_FINALIZING);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VectorClass {
@@ -256,9 +258,21 @@ impl IrqTable {
             return Err(IrqError::NotRegistrable);
         }
         let v = vector as usize;
-        self.owner[v]
-            .compare_exchange(0, owner.id(), Ordering::AcqRel, Ordering::Acquire)
+        self.active[v]
+            .compare_exchange(
+                ACTIVE_CLOSED,
+                ACTIVE_CLOSED | ACTIVE_INSTALLING,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            )
             .map_err(|_| IrqError::InUse)?;
+        if self.owner[v]
+            .compare_exchange(0, owner.id(), Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            self.active[v].store(ACTIVE_CLOSED, Ordering::Release);
+            return Err(IrqError::InUse);
+        }
         self.cookie[v].store(cookie, Ordering::Relaxed);
         self.storm[v].store(0, Ordering::Relaxed);
         self.handler[v].store(handler as usize, Ordering::Release);
@@ -303,8 +317,11 @@ impl IrqTable {
         if self.owner[v].load(Ordering::Acquire) != owner.id() {
             return Err(IrqError::NotOwner);
         }
-        // SeqCst pairs with the SeqCst increment-then-load in `dispatch`: either the dispatcher
-        // sees the cleared handler, or this side sees its in-flight increment.
+        if self.active[v].load(Ordering::SeqCst) & ACTIVE_INSTALLING != 0 {
+            return Err(IrqError::Busy);
+        }
+        // SeqCst pairs with dispatch admission: either the dispatcher entered before the close
+        // and is counted, or it observes CLOSED and cannot read a replacement handler.
         self.handler[v].store(0, Ordering::SeqCst);
         // Close dispatch admission before observing the in-flight count. New dispatches that
         // race this transition either enter before the close and are waited for, or see CLOSED.
@@ -365,7 +382,7 @@ impl IrqTable {
     fn try_enter(&self, vector: usize) -> bool {
         let mut state = self.active[vector].load(Ordering::SeqCst);
         loop {
-            if state & (ACTIVE_CLOSED | ACTIVE_FINALIZING) != 0
+            if state & (ACTIVE_CLOSED | ACTIVE_INSTALLING | ACTIVE_FINALIZING) != 0
                 || state & ACTIVE_COUNT_MASK == ACTIVE_COUNT_MASK
             {
                 return false;
