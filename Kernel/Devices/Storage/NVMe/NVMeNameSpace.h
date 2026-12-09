@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <AK/NonnullOwnPtr.h>
 #include <AK/OwnPtr.h>
 #include <AK/Types.h>
 #include <AK/kmalloc.h>
@@ -29,11 +30,11 @@ public:
     void start_request(AsyncBlockDeviceRequest& request) override;
 
 private:
-    NVMeNameSpace(LUNAddress, u32 hardware_relative_controller_id, Vector<NonnullLockRefPtr<NVMeQueue>> queues, Vector<NonnullOwnPtr<Memory::Region>> dma_regions, size_t storage_size, size_t lba_size, u16 nsid);
+    NVMeNameSpace(LUNAddress, u32 hardware_relative_controller_id, Vector<NonnullLockRefPtr<NVMeQueue>> queues, NonnullOwnPtr<Memory::Region> dma_region, size_t storage_size, size_t lba_size, u16 nsid);
 
     u16 m_nsid;
     Vector<NonnullLockRefPtr<NVMeQueue>> m_queues;
-    Vector<NonnullOwnPtr<Memory::Region>> m_rw_dma_regions;
+    NonnullOwnPtr<Memory::Region> m_rw_dma_region;
 };
 
 }
