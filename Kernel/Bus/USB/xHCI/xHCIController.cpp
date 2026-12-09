@@ -166,14 +166,14 @@ ErrorOr<void> xHCIController::initialize()
     m_operational_registers.configure.max_device_slots_enabled = m_device_slots;
 
     // 2. Program the Device Context Base Address Array Pointer (DCBAAP) register (5.4.6) with a 64-bit address pointing to where the Device Context Base Address Array is located.
-    // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    m_device_context_base_address_array_region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up((m_device_slots + 1) * sizeof(u64))), "xHCI Device Context Base Address Array"sv, Memory::Region::Access::ReadWrite));
+    // DMA structures are allocated non-cacheable and fenced before controller ownership.
+    m_device_context_base_address_array_region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up((m_device_slots + 1) * sizeof(u64))), "xHCI Device Context Base Address Array"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
     dbgln_if(XHCI_DEBUG, "xHCI: Device Context Base Address Array - {} / {}", m_device_context_base_address_array_region->vaddr(), m_device_context_base_address_array_region->physical_page(0)->paddr());
     m_device_context_base_address_array = reinterpret_cast<u64*>(m_device_context_base_address_array_region->vaddr().as_ptr());
     auto requested_scratchpad_buffers = (m_capability_registers.structural_parameters.max_scratchpad_buffers_high << 5) | m_capability_registers.structural_parameters.max_scratchpad_buffers_low;
     if (requested_scratchpad_buffers > 0) {
         dbgln_if(XHCI_DEBUG, "xHCI: Allocating {} scratchpad buffers", requested_scratchpad_buffers);
-        m_scratchpad_buffers_array_region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(requested_scratchpad_buffers * sizeof(u64))), "xHCI Scratchpad Buffers Array"sv, Memory::Region::Access::ReadWrite));
+        m_scratchpad_buffers_array_region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(requested_scratchpad_buffers * sizeof(u64))), "xHCI Scratchpad Buffers Array"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
         auto* scratchpad_buffers_array = reinterpret_cast<u64*>(m_scratchpad_buffers_array_region->vaddr().as_ptr());
         for (auto i = 0; i < requested_scratchpad_buffers; ++i) {
             auto page = TRY(MM.allocate_physical_page(Memory::MemoryManager::ShouldZeroFill::Yes, nullptr, Memory::MemoryType::NonCacheable));
@@ -194,8 +194,8 @@ ErrorOr<void> xHCIController::initialize()
     m_operational_registers.device_context_base_address_array_pointer.high = device_context_base_address_array_pointer >> 32;
 
     // 3. Define the Command Ring Dequeue Pointer by programming the Command Ring Control Register (5.4.5) with a 64-bit address pointing to the starting address of the first TRB of the Command Ring.
-    // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    m_command_and_event_rings_region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(sizeof(CommandAndEventRings))), "xHCI Command and Event Rings"sv, Memory::Region::Access::ReadWrite));
+    // DMA structures are allocated non-cacheable and fenced before controller ownership.
+    m_command_and_event_rings_region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(sizeof(CommandAndEventRings))), "xHCI Command and Event Rings"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
     dbgln_if(XHCI_DEBUG, "xHCI: Command and Event Rings - {} / {}", m_command_and_event_rings_region->vaddr(), m_command_and_event_rings_region->physical_page(0)->paddr());
     auto command_and_event_rings_region_virtual_address = m_command_and_event_rings_region->vaddr().get();
     m_command_ring = reinterpret_cast<TransferRequestBlock*>(command_and_event_rings_region_virtual_address + __builtin_offsetof(CommandAndEventRings, command_ring));
@@ -205,6 +205,9 @@ ErrorOr<void> xHCIController::initialize()
     m_command_ring[command_ring_size - 1].link.ring_segment_pointer_low = command_ring_pointer;
     m_command_ring[command_ring_size - 1].link.ring_segment_pointer_high = command_ring_pointer >> 32;
     m_command_ring[command_ring_size - 1].link.toggle_cycle = 1;
+
+    // The command ring is now initialized; publish it before handing its address to the controller.
+    store_memory_fence();
 
     // Must be written as 2 whole 32-bit writes, since reads always return 0 (so RMW won't work)
     CommandRingControlRegister command_ring_control_register;
@@ -230,6 +233,9 @@ ErrorOr<void> xHCIController::initialize()
     event_ring_segment_table->ring_segment_base_address_low = m_event_ring_segment_pointer;
     event_ring_segment_table->ring_segment_base_address_high = m_event_ring_segment_pointer >> 32;
     event_ring_segment_table->ring_segment_size = event_ring_segment_size;
+
+    // Publish the event ring and its segment table before programming the runtime registers.
+    store_memory_fence();
 
     //     3. Program the Interrupter Event Ring Segment Table Size (ERSTSZ) register (5.5.2.3.1) with the number of segments described by the Event Ring Segment Table.
     m_runtime_registers.interrupter_registers[0].even_ring_segment_table_size = 1;
@@ -292,6 +298,8 @@ ErrorOr<void> xHCIController::reset()
 
 ErrorOr<void> xHCIController::start()
 {
+    // All controller structures and runtime registers must be visible before run/stop is asserted.
+    store_memory_fence();
     m_operational_registers.usb_command.run_stop = 1;
     for (auto attempts = 0; attempts < 1000; ++attempts) {
         microseconds_delay(1000);
@@ -516,8 +524,8 @@ ErrorOr<void> xHCIController::initialize_device(USB::Device& device)
 
     // 5. After successfully obtaining a Device Slot, system software shall initialize the data structures associated with the slot as described in section 4.3.3.
     //   1. Allocate an Input Context data structure (6.2.5) and initialize all fields to ‘0’.
-    // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    slot_state.input_context_region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(input_context_size())), "xHCI Input Context"sv, Memory::Region::ReadWrite));
+    // DMA structures are allocated non-cacheable and fenced before controller ownership.
+    slot_state.input_context_region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(input_context_size())), "xHCI Input Context"sv, Memory::Region::ReadWrite, Memory::MemoryType::NonCacheable));
 
     //   2. Initialize the Input Control Context (6.2.5.1) of the Input Context by setting the A0 and A1 flags to ‘1’.
     // These flags indicate that the Slot Context and the Endpoint 0 Context of the Input Context are affected by the command.
@@ -595,8 +603,8 @@ ErrorOr<void> xHCIController::initialize_device(USB::Device& device)
 
     //   4.  Allocate and initialize the Transfer Ring for the Default Control Endpoint.
     //   Refer to section 4.9 for TRB Ring initialization requirements and to section 6.4 for the formats of TRBs
-    // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    slot_state.endpoint_rings[0].region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(endpoint_ring_size * sizeof(TransferRequestBlock))), "xHCI Endpoint Rings"sv, Memory::Region::ReadWrite));
+    // DMA structures are allocated non-cacheable and fenced before controller ownership.
+    slot_state.endpoint_rings[0].region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(endpoint_ring_size * sizeof(TransferRequestBlock))), "xHCI Endpoint Rings"sv, Memory::Region::ReadWrite, Memory::MemoryType::NonCacheable));
     auto* endpoint_ring_memory = slot_state.endpoint_rings[0].ring_vaddr();
     endpoint_ring_memory[endpoint_ring_size - 1].generic.transfer_request_block_type = TransferRequestBlock::TRBType::Link;
     auto endpoint_ring_address = slot_state.endpoint_rings[0].ring_paddr();
@@ -644,8 +652,8 @@ ErrorOr<void> xHCIController::initialize_device(USB::Device& device)
     endpoint_context->average_transfer_request_block = 8;
 
     //   6. Allocate the Output Device Context data structure (6.2.1) and initialize it to ‘0’.
-    // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    slot_state.device_context_region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(device_context_size())), "xHCI Device Context"sv, Memory::Region::ReadWrite));
+    // DMA structures are allocated non-cacheable and fenced before controller ownership.
+    slot_state.device_context_region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(device_context_size())), "xHCI Device Context"sv, Memory::Region::ReadWrite, Memory::MemoryType::NonCacheable));
 
     //   7. Load the appropriate (Device Slot ID) entry in the Device Context Base Address Array (5.4.6) with a pointer to the Output Device Context data structure (6.2.1).
     m_device_context_base_address_array[slot] = slot_state.device_context_region->physical_page(0)->paddr().get();
@@ -1024,8 +1032,8 @@ ErrorOr<void> xHCIController::initialize_endpoint_if_needed(Pipe const& pipe)
     if (endpoint_ring.region)
         return {}; // Already initialized
 
-    // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    endpoint_ring.region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(endpoint_ring_size * sizeof(TransferRequestBlock))), "xHCI Endpoint Rings"sv, Memory::Region::ReadWrite));
+    // DMA structures are allocated non-cacheable and fenced before controller ownership.
+    endpoint_ring.region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(endpoint_ring_size * sizeof(TransferRequestBlock))), "xHCI Endpoint Rings"sv, Memory::Region::ReadWrite, Memory::MemoryType::NonCacheable));
     auto* endpoint_ring_memory = endpoint_ring.ring_vaddr();
     endpoint_ring_memory[endpoint_ring_size - 1].generic.transfer_request_block_type = TransferRequestBlock::TRBType::Link;
     auto endpoint_ring_address = endpoint_ring.ring_paddr();
