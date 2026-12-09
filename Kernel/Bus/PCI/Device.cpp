@@ -95,11 +95,17 @@ ErrorOr<InterruptType> Device::reserve_irqs(size_t number_of_irqs, AllowedInterr
     // MSI-X is usable only when the requested vector count fits the table
     // and the table BAR resolves to a valid memory BAR.
     bool msix_table_is_valid = false;
-    if (is_msix_capable() && number_of_irqs <= m_pci_identifier->get_msix_table_size()) {
+    auto msix_table_bar_index = m_pci_identifier->get_msix_table_bar();
+    if (is_msix_capable() && number_of_irqs > 0 && number_of_irqs <= m_pci_identifier->get_msix_table_size()
+        && msix_table_bar_index < 6) {
         auto table_bytes = static_cast<u64>(m_pci_identifier->get_msix_table_size()) * sizeof(MSIxTableEntry);
         auto table_end = static_cast<u64>(m_pci_identifier->get_msix_table_offset()) + table_bytes;
-        auto table_bar = PCI::get_bar_address(device_identifier(), static_cast<PCI::HeaderType0BaseRegister>(m_pci_identifier->get_msix_table_bar()));
-        msix_table_is_valid = table_end <= (1ull << 32) && !table_bar.is_error();
+        auto table_bar = static_cast<PCI::HeaderType0BaseRegister>(msix_table_bar_index);
+        auto bar_type = PCI::get_BAR_space_type(PCI::get_BAR(device_identifier(), table_bar));
+        auto bar_size = PCI::get_BAR_space_size(device_identifier(), table_bar);
+        auto table_address = PCI::get_bar_address(device_identifier(), table_bar);
+        msix_table_is_valid = bar_type != PCI::BARSpaceType::IOSpace
+            && table_end <= (1ull << 32) && table_end <= bar_size && !table_address.is_error();
     }
     // Let us not allow partial allocation of IRQs for MSIx.
     if (has_flag(allowed_interrupt_types, AllowedInterruptTypes::MSIX) && msix_table_is_valid) {
