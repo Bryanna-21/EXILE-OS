@@ -17,8 +17,8 @@ ErrorOr<NonnullLockRefPtr<NVMeQueue>> NVMeQueue::try_create(NVMeController& devi
 {
     // Note: Allocate DMA region for RW operation. For now the requests don't exceed more than 4096 bytes (Storage device takes care of it)
     RefPtr<Memory::PhysicalRAMPage> rw_dma_page;
-    // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    auto rw_dma_region = TRY(MM.allocate_dma_buffer_page("NVMe Queue Read/Write DMA"sv, Memory::Region::Access::ReadWrite, rw_dma_page, Memory::MemoryType::IO));
+    // DMA memory is explicitly non-cacheable; queue handoffs are fenced.
+    auto rw_dma_region = TRY(MM.allocate_dma_buffer_page("NVMe Queue Read/Write DMA"sv, Memory::Region::Access::ReadWrite, rw_dma_page, Memory::MemoryType::NonCacheable));
 
     if (rw_dma_page.is_null())
         return ENOMEM;
@@ -69,6 +69,8 @@ void NVMeQueue::update_cqe_head()
 
 u32 NVMeQueue::process_cq()
 {
+    // Completion entries are written by the controller through DMA.
+    full_memory_fence();
     u32 nr_of_processed_cqes = 0;
     m_requests.with([this, &nr_of_processed_cqes](auto& requests) {
         while (cqe_available()) {
