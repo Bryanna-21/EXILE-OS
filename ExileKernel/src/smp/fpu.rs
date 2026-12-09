@@ -489,7 +489,11 @@ mod tests {
             Err(FpuError::Mismatch)
         );
         assert_eq!(
-            publish_or_match(&FpuPlan { mode: FpuMode::Xsave, xcr0: 3, area: 576 }),
+            publish_or_match(&FpuPlan {
+                mode: FpuMode::Xsave,
+                xcr0: 3,
+                area: 576,
+            }),
             Err(FpuError::Mismatch)
         );
         reset_published_for_tests();
@@ -532,7 +536,11 @@ mod tests {
             );
 
             assert_eq!(state_a.xmm(5), a_val);
-            assert_eq!(clean.xmm(5), [0; 16], "a fresh thread must not see A's xmm5");
+            assert_eq!(
+                clean.xmm(5),
+                [0; 16],
+                "a fresh thread must not see A's xmm5"
+            );
             assert_eq!(state_b.xmm(5), b_val);
             assert_eq!(check, a_val);
         }
