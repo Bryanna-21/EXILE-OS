@@ -55,8 +55,13 @@ void xHCIController::take_exclusive_control_from_bios()
             return;
         }
         extended_capability = reinterpret_cast<ExtendedCapability volatile*>(m_registers_mapping.ptr() + extended_capability_offset);
-        if (extended_capability->capability_id == ExtendedCapability::CapabilityID::USB_Legacy_Support)
+        if (extended_capability->capability_id == ExtendedCapability::CapabilityID::USB_Legacy_Support) {
+            if (sizeof(USBLegacySupportExtendedCapability) > extended_capabilities_length - extended_capability_offset) {
+                dmesgln_xhci("Truncated USB legacy-support capability");
+                return;
+            }
             break;
+        }
         auto const next_extended_capability_offset = static_cast<size_t>(extended_capability->next_xHCI_extended_capability_pointer) * sizeof(u32);
         if (next_extended_capability_offset == 0)
             return;
@@ -114,12 +119,19 @@ ErrorOr<void> xHCIController::find_port_max_speeds()
         if (extended_capability_offset > extended_capabilities_length || sizeof(ExtendedCapability) > extended_capabilities_length - extended_capability_offset)
             return EINVAL;
         extended_capability = reinterpret_cast<ExtendedCapability volatile*>(m_registers_mapping.ptr() + extended_capability_offset);
-        if (extended_capability->capability_id == ExtendedCapability::CapabilityID::Supported_Protocols)
-            TRY(supported_protocol_capabilities.try_append(reinterpret_cast<SupportedProtocolExtendedCapability volatile*>(extended_capability)));
+        size_t current_capability_length = sizeof(ExtendedCapability);
+        if (extended_capability->capability_id == ExtendedCapability::CapabilityID::Supported_Protocols) {
+            auto* supported_protocol = reinterpret_cast<SupportedProtocolExtendedCapability volatile*>(extended_capability);
+            current_capability_length = __builtin_offsetof(SupportedProtocolExtendedCapability, protocol_speed_ids)
+                + static_cast<size_t>(supported_protocol->protocol_speed_id_count) * sizeof(ProtocolSpeedID);
+            if (current_capability_length > extended_capabilities_length - extended_capability_offset)
+                return EINVAL;
+            TRY(supported_protocol_capabilities.try_append(supported_protocol));
+        }
         auto const next_extended_capability_offset = static_cast<size_t>(extended_capability->next_xHCI_extended_capability_pointer) * sizeof(u32);
         if (next_extended_capability_offset == 0)
             break;
-        if (next_extended_capability_offset < sizeof(ExtendedCapability)
+        if (next_extended_capability_offset < current_capability_length
             || next_extended_capability_offset > extended_capabilities_length - extended_capability_offset
             || ++visited_capabilities > extended_capabilities_length / sizeof(ExtendedCapability))
             return EINVAL;
