@@ -64,7 +64,7 @@ ErrorOr<void> xHCIController::take_exclusive_control_from_bios()
         }
         auto const next_extended_capability_offset = static_cast<size_t>(extended_capability->next_xHCI_extended_capability_pointer) * sizeof(u32);
         if (next_extended_capability_offset == 0)
-            return EINVAL;
+            return {};
         if (next_extended_capability_offset < sizeof(ExtendedCapability)
             || next_extended_capability_offset > extended_capabilities_length - extended_capability_offset
             || ++visited_capabilities > extended_capabilities_length / sizeof(ExtendedCapability)) {
