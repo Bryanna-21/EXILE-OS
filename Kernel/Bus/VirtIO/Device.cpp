@@ -112,6 +112,10 @@ ErrorOr<void> Device::setup_queues(u16 requested_queue_count)
     for (u16 i = 0; i < m_queue_count; i++)
         TRY(setup_queue(i));
 
+    // All DMA-backed queue structures now exist. Enable PCI bus mastering
+    // only before the first queue is made visible to the device.
+    m_transport_entity->enable_dma({});
+
     // NOTE: Queues can only be activated *after* all others queues were also configured
     for (u16 i = 0; i < m_queue_count; i++)
         TRY(m_transport_entity->activate_queue({}, i));
