@@ -76,14 +76,16 @@ struct AlignedTss(Tss);
 static TSS: Global<Option<AlignedTss>> = Global::new(None);
 static IDT: Global<Idt> = Global::new(Idt::new());
 static FRAMES: Global<FrameAllocator> = Global::new(FrameAllocator::new());
-static RSP0_STACK: Stack = Stack::new();
-static IST_STACKS: [Stack; 5] = [
+// UnsafeCell-backed globals force writable .data/.bss placement; immutable statics land in
+// .rodata, which the CPU cannot write when it pushes an interrupt frame onto an IST stack.
+static RSP0_STACK: Global<Stack> = Global::new(Stack::new());
+static IST_STACKS: Global<[Stack; 5]> = Global::new([
     Stack::new(),
     Stack::new(),
     Stack::new(),
     Stack::new(),
     Stack::new(),
-];
+]);
 static TICKS: Ticks = Ticks::new();
 /// Time-slice accounting for deferred preemption: only the timer interrupt writes it, atomics only.
 static PREEMPT: Preempt = match Preempt::new(2) {
@@ -385,15 +387,23 @@ struct DescPtr {
 }
 
 fn install_gdt_tss() {
-    let ist_tops = [
-        IST_STACKS[0].top(),
-        IST_STACKS[1].top(),
-        IST_STACKS[2].top(),
-        IST_STACKS[3].top(),
-        IST_STACKS[4].top(),
-        0,
-        0,
-    ];
+    // SAFETY: single CPU, interrupts disabled, before any trap can use these stacks.
+    let (ist_tops, rsp0_top) = unsafe {
+        let stacks = IST_STACKS.get();
+        let rsp0 = RSP0_STACK.get();
+        (
+            [
+                stacks[0].top(),
+                stacks[1].top(),
+                stacks[2].top(),
+                stacks[3].top(),
+                stacks[4].top(),
+                0,
+                0,
+            ],
+            rsp0.top(),
+        )
+    };
     // IST numbering: 1 fatal, 2 #DF, 3 NMI, 4 #MC, 5 IRQ (see omni8::desc).
     debug_assert!(
         IST_FATAL == 1
@@ -402,7 +412,7 @@ fn install_gdt_tss() {
             && IST_MACHINE_CHECK == 4
             && IST_IRQ == 5
     );
-    let tss = match Tss::new(RSP0_STACK.top(), ist_tops) {
+    let tss = match Tss::new(rsp0_top, ist_tops) {
         Ok(t) => t,
         Err(_) => fail("tss construction"),
     };
