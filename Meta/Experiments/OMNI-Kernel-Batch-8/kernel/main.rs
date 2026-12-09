@@ -776,6 +776,16 @@ fn selftest_traps() {
 
 // ---- scheduler, timer --------------------------------------------------------------------
 
+fn mask_legacy_pic() {
+    let pic = match timer::pic_sequence(0x20, 0x28, 0xFF, 0xFF) {
+        Ok(sequence) => sequence,
+        Err(_) => fail("early PIC mask sequence"),
+    };
+    for (port, value) in pic {
+        outb(port, value);
+    }
+}
+
 fn selftest_sched() {
     let sched: &Sched = &KERNEL.sched;
     match selftest::run_order_scenario(sched, &ORDER_LOG) {
@@ -1054,6 +1064,8 @@ pub extern "C" fn omni8_main(magic: u32, info: u32) -> ! {
     let ram_top = init_memory(info as u64);
     install_gdt_tss();
     install_idt();
+    // New scheduler contexts start with IF set; remap and mask the legacy PIC before any thread runs.
+    mask_legacy_pic();
     #[cfg(omni8_fault_trap)]
     {
         // SAFETY: deliberate: nothing expects this #UD, so the fatal path must run.
