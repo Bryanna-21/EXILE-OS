@@ -224,8 +224,10 @@ LockRefPtr<StorageDevice> AHCIController::device_by_port(u32 port_index) const
 
 LockRefPtr<StorageDevice> AHCIController::device(u32 index) const
 {
-    Vector<NonnullLockRefPtr<StorageDevice>> connected_devices;
+    // This lookup runs from storage enumeration paths; avoid allocating a temporary
+    // vector merely to resolve one port, especially while memory is under pressure.
     u32 pi = hba().control_regs.pi;
+    u32 connected_device_index = 0;
     u32 bit = bit_scan_forward(pi);
     while (bit) {
         dbgln_if(AHCI_DEBUG, "Checking implemented port {}, pi {:b}", bit - 1, pi);
@@ -234,12 +236,12 @@ LockRefPtr<StorageDevice> AHCIController::device(u32 index) const
         bit = bit_scan_forward(pi);
         if (checked_device.is_null())
             continue;
-        connected_devices.try_append(checked_device.release_nonnull()).release_value_but_fixme_should_propagate_errors();
+        if (connected_device_index == index)
+            return checked_device;
+        ++connected_device_index;
     }
-    dbgln_if(AHCI_DEBUG, "Connected device count: {}, Index: {}", connected_devices.size(), index);
-    if (index >= connected_devices.size())
-        return nullptr;
-    return connected_devices[index];
+    dbgln_if(AHCI_DEBUG, "Connected device count: {}, requested index: {}", connected_device_index, index);
+    return nullptr;
 }
 
 }
