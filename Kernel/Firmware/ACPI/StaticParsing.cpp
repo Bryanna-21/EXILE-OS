@@ -90,17 +90,28 @@ ErrorOr<Optional<PhysicalAddress>> find_table(PhysicalAddress rsdp_address, Stri
 {
     VERIFY(signature.length() == 4);
 
-    auto rsdp = TRY(Memory::map_typed<Structures::RSDPDescriptor20>(rsdp_address));
+    auto rsdp_base = TRY(Memory::map_typed<Structures::RSDPDescriptor>(rsdp_address));
+    if (memcmp(rsdp_base->sig, "RSD PTR ", 8) != 0 || !checksum_valid(reinterpret_cast<u8 const*>(rsdp_base.ptr()), sizeof(Structures::RSDPDescriptor)))
+        return Error::from_errno(EINVAL);
 
-    if (rsdp->base.revision == 0)
-        return search_table_in_rsdt(PhysicalAddress(rsdp->base.rsdt_ptr), signature);
+    if (rsdp_base->revision == 0)
+        return search_table_in_rsdt(PhysicalAddress(rsdp_base->rsdt_ptr), signature);
 
-    if (rsdp->base.revision >= 2) {
+    if (rsdp_base->revision >= 2) {
+        auto rsdp = TRY(Memory::map_typed<Structures::RSDPDescriptor20>(rsdp_address));
+        if (rsdp->length < sizeof(Structures::RSDPDescriptor20) || rsdp->length > MAX_ACPI_TABLE_LENGTH)
+            return Error::from_errno(EINVAL);
+
+        auto full_rsdp = TRY(Memory::map_typed<u8 const>(rsdp_address, rsdp->length));
+        if (!checksum_valid(full_rsdp.ptr(), rsdp->length))
+            return Error::from_errno(EINVAL);
+
         if (rsdp->xsdt_ptr)
             return search_table_in_xsdt(PhysicalAddress(rsdp->xsdt_ptr), signature);
         return search_table_in_rsdt(PhysicalAddress(rsdp->base.rsdt_ptr), signature);
     }
-    VERIFY_NOT_REACHED();
+
+    return Error::from_errno(EINVAL);
 }
 
 ErrorOr<Optional<PhysicalAddress>> search_table_in_rsdt(PhysicalAddress rsdt_address, StringView signature)
