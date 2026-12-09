@@ -87,6 +87,7 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::initialize(bool is_queue_polled)
     dbgln_if(NVME_DEBUG, "NVMe: IO queue depth is: {}", IO_QUEUE_SIZE);
 
     TRY(identify_and_init_controller());
+    TRY(m_queues.try_ensure_capacity(m_nr_io_queues));
     if (queue_type == QueueType::IRQ)
         m_irq_type = TRY(reserve_irqs(m_nr_io_queues, PCI::AllowedInterruptTypes::PinAndMSIAndMSIX));
 
@@ -437,59 +438,6 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::create_admin_queue(QueueType queu
 
 UNMAP_AFTER_INIT ErrorOr<void> NVMeController::create_io_queue(u8 qid, QueueType queue_type)
 {
-    OwnPtr<Memory::Region> cq_dma_region;
-    Vector<NonnullRefPtr<Memory::PhysicalRAMPage>> cq_dma_pages;
-    OwnPtr<Memory::Region> sq_dma_region;
-    Vector<NonnullRefPtr<Memory::PhysicalRAMPage>> sq_dma_pages;
-    auto cq_size = round_up_to_power_of_two(CQ_SIZE(IO_QUEUE_SIZE), 4096);
-    auto sq_size = round_up_to_power_of_two(SQ_SIZE(IO_QUEUE_SIZE), 4096);
-
-    {
-        // DMA memory is explicitly non-cacheable; queue handoffs are fenced.
-        auto buffer = TRY(MM.allocate_dma_buffer_pages(cq_size, "IO CQ queue"sv, Memory::Region::Access::ReadWrite, cq_dma_pages, Memory::MemoryType::NonCacheable));
-        cq_dma_region = move(buffer);
-    }
-
-    // Phase bit is important to determine completion, so zero out the space
-    // so that we don't get any garbage phase bit value
-    memset(cq_dma_region->vaddr().as_ptr(), 0, cq_size);
-
-    {
-        // DMA memory is explicitly non-cacheable; queue handoffs are fenced.
-        auto buffer = TRY(MM.allocate_dma_buffer_pages(sq_size, "IO SQ queue"sv, Memory::Region::Access::ReadWrite, sq_dma_pages, Memory::MemoryType::NonCacheable));
-        sq_dma_region = move(buffer);
-    }
-
-    {
-        NVMeSubmission sub {};
-        sub.op = OP_ADMIN_CREATE_COMPLETION_QUEUE;
-        sub.create_cq.prp1 = reinterpret_cast<u64>(AK::convert_between_host_and_little_endian(cq_dma_pages.first()->paddr().as_ptr()));
-        sub.create_cq.cqid = qid;
-        // The queue size is 0 based
-        sub.create_cq.qsize = AK::convert_between_host_and_little_endian(IO_QUEUE_SIZE - 1);
-        auto flags = (queue_type == QueueType::IRQ) ? QUEUE_IRQ_ENABLED : QUEUE_IRQ_DISABLED;
-        flags |= QUEUE_PHY_CONTIGUOUS;
-        // The admin queue is polled; I/O queue vectors are indexed from zero.
-        if (m_irq_type.has_value() && m_irq_type.value() != PCI::InterruptType::PIN)
-            sub.create_cq.irq_vector = qid - 1;
-        else
-            sub.create_cq.irq_vector = 0;
-        sub.create_cq.cq_flags = AK::convert_between_host_and_little_endian(flags & 0xFFFF);
-        submit_admin_command(sub, true);
-    }
-    {
-        NVMeSubmission sub {};
-        sub.op = OP_ADMIN_CREATE_SUBMISSION_QUEUE;
-        sub.create_sq.prp1 = reinterpret_cast<u64>(AK::convert_between_host_and_little_endian(sq_dma_pages.first()->paddr().as_ptr()));
-        sub.create_sq.sqid = qid;
-        // The queue size is 0 based
-        sub.create_sq.qsize = AK::convert_between_host_and_little_endian(IO_QUEUE_SIZE - 1);
-        auto flags = QUEUE_PHY_CONTIGUOUS;
-        sub.create_sq.cqid = qid;
-        sub.create_sq.sq_flags = AK::convert_between_host_and_little_endian(flags);
-        submit_admin_command(sub, true);
-    }
-
     auto doorbell_stride = static_cast<size_t>(4u) << m_dbl_stride;
     auto queue_doorbell_offset = (2 * static_cast<size_t>(qid)) * doorbell_stride;
     auto sq_doorbell_offset = static_cast<size_t>(REG_SQ0TDBL_START) + queue_doorbell_offset;
@@ -519,10 +467,77 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::create_io_queue(u8 qid, QueueType
         .dbbuf_eventidx = move(eventidx_doorbell_regs),
     };
 
-    auto irq = TRY(allocate_irq(qid - 1));
+    Optional<InterruptNumber> irq;
+    if (queue_type == QueueType::IRQ)
+        irq = TRY(allocate_irq(qid - 1));
 
-    TRY(m_queues.try_append(TRY(NVMeQueue::try_create(*this, qid, irq, IO_QUEUE_SIZE, move(cq_dma_region), move(sq_dma_region), move(doorbell), queue_type))));
-    dbgln_if(NVME_DEBUG, "NVMe: Created IO Queue with QID{}", m_queues.size());
+    OwnPtr<Memory::Region> cq_dma_region;
+    Vector<NonnullRefPtr<Memory::PhysicalRAMPage>> cq_dma_pages;
+    OwnPtr<Memory::Region> sq_dma_region;
+    Vector<NonnullRefPtr<Memory::PhysicalRAMPage>> sq_dma_pages;
+    auto cq_size = round_up_to_power_of_two(CQ_SIZE(IO_QUEUE_SIZE), 4096);
+    auto sq_size = round_up_to_power_of_two(SQ_SIZE(IO_QUEUE_SIZE), 4096);
+
+    {
+        auto buffer = TRY(MM.allocate_dma_buffer_pages(cq_size, "IO CQ queue"sv, Memory::Region::Access::ReadWrite, cq_dma_pages, Memory::MemoryType::NonCacheable));
+        cq_dma_region = move(buffer);
+    }
+    memset(cq_dma_region->vaddr().as_ptr(), 0, cq_size);
+
+    {
+        auto buffer = TRY(MM.allocate_dma_buffer_pages(sq_size, "IO SQ queue"sv, Memory::Region::Access::ReadWrite, sq_dma_pages, Memory::MemoryType::NonCacheable));
+        sq_dma_region = move(buffer);
+    }
+
+    // Construct all software state before asking the controller to DMA to the
+    // queue pages. If allocation fails, no hardware queue has been created.
+    auto queue = TRY(NVMeQueue::try_create(*this, qid, irq, IO_QUEUE_SIZE, move(cq_dma_region), move(sq_dma_region), move(doorbell), queue_type));
+
+    bool completion_queue_created = false;
+    ScopeGuard cleanup = [&] {
+        if (!completion_queue_created)
+            return;
+        PCI::disable_bus_mastering(device_identifier());
+        auto reset_result = reset_controller();
+        if (reset_result.is_error())
+            dmesgln_pci(*this, "Failed to reset NVMe controller after partial I/O queue creation");
+    };
+
+    {
+        NVMeSubmission sub {};
+        sub.op = OP_ADMIN_CREATE_COMPLETION_QUEUE;
+        sub.create_cq.prp1 = reinterpret_cast<u64>(AK::convert_between_host_and_little_endian(cq_dma_pages.first()->paddr().as_ptr()));
+        sub.create_cq.cqid = qid;
+        sub.create_cq.qsize = AK::convert_between_host_and_little_endian(IO_QUEUE_SIZE - 1);
+        auto flags = (queue_type == QueueType::IRQ) ? QUEUE_IRQ_ENABLED : QUEUE_IRQ_DISABLED;
+        flags |= QUEUE_PHY_CONTIGUOUS;
+        if (m_irq_type.has_value() && m_irq_type.value() != PCI::InterruptType::PIN)
+            sub.create_cq.irq_vector = qid - 1;
+        else
+            sub.create_cq.irq_vector = 0;
+        sub.create_cq.cq_flags = AK::convert_between_host_and_little_endian(flags & 0xFFFF);
+        if (submit_admin_command(sub, true) != 0)
+            return EIO;
+        completion_queue_created = true;
+    }
+
+    {
+        NVMeSubmission sub {};
+        sub.op = OP_ADMIN_CREATE_SUBMISSION_QUEUE;
+        sub.create_sq.prp1 = reinterpret_cast<u64>(AK::convert_between_host_and_little_endian(sq_dma_pages.first()->paddr().as_ptr()));
+        sub.create_sq.sqid = qid;
+        sub.create_sq.qsize = AK::convert_between_host_and_little_endian(IO_QUEUE_SIZE - 1);
+        auto flags = QUEUE_PHY_CONTIGUOUS;
+        sub.create_sq.cqid = qid;
+        sub.create_sq.sq_flags = AK::convert_between_host_and_little_endian(flags);
+        if (submit_admin_command(sub, true) != 0)
+            return EIO;
+    }
+
+    if (m_queues.try_append(move(queue)).is_error())
+        return ENOMEM;
+    completion_queue_created = false;
+    dbgln_if(NVME_DEBUG, "NVMe: Created IO Queue with QID{}", qid);
     return {};
 }
 }
