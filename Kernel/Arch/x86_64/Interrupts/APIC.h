@@ -26,8 +26,10 @@ constexpr u64 base_address_from_msr(u64 value)
 {
     return value & BASE_ADDRESS_MASK;
 }
-static_assert(base_address_from_msr(0x0000'0001'fee0'0000ull) == 0x0000'0001'fee0'0000ull);
-static_assert(base_address_from_msr(0x0000'0000'fee0'0000ull) == 0x0000'0000'fee0'0000ull);
+static_assert(
+    base_address_from_msr(0x0000'0001'fee0'0000ull) == 0x0000'0001'fee0'0000ull);
+static_assert(
+    base_address_from_msr(0x0000'0000'fee0'0000ull) == 0x0000'0000'fee0'0000ull);
 }
 
 class APIC {
