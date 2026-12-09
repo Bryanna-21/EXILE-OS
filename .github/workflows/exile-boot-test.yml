@@ -38,7 +38,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            gcc binutils clang qemu-system-x86 grub-pc-bin grub-common xorriso mtools
+            gcc binutils clang qemu-system-x86 qemu-system-arm \
+            grub-pc-bin grub-common xorriso mtools
 
       - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@1.91.1
