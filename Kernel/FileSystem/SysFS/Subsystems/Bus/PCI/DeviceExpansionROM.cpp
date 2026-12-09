@@ -67,6 +67,10 @@ ErrorOr<NonnullOwnPtr<KBuffer>> PCIDeviceExpansionROMSysFSComponent::try_to_gene
     else
         return Error::from_errno(ENOTSUP);
 
+    auto command = PCI::read16_locked(m_device->device_identifier(), PCI::RegisterOffset::COMMAND);
+    if ((command & (1u << 1)) == 0)
+        return Error::from_errno(EIO);
+
     auto pci_option_rom_register = PCI::read32_locked(m_device->device_identifier(), rom_bar);
     auto pci_option_rom_base = pci_option_rom_register & 0xfffff800u;
     if (pci_option_rom_base == 0)
