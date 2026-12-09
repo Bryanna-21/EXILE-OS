@@ -133,7 +133,7 @@ mod tests {
     /// A machine whose slots carry their own ids (as `init_slot` does at boot).
     fn machine() -> &'static [cpu_local::CpuLocal; super::super::MAX_CPUS] {
         let w = cpu_local::sim_world();
-        for i in 0..4u32 {
+        for i in 0..5u32 {
             cpu_local::init_slot(i, i, 0x1000 * (i as u64 + 1)).unwrap();
         }
         w
@@ -193,7 +193,11 @@ mod tests {
         struct Shared(UnsafeCell<u64>);
         unsafe impl Sync for Shared {}
         let world = machine();
+        // Reserve a distinct simulated CPU for the test coordinator so it can hold the lock
+        // while all four workers take tickets and enter the contended path.
+        cpu_local::sim_adopt(world, 4);
         let lock = Arc::new(TicketLock::new(Shared(UnsafeCell::new(0))));
+        let held = lock.lock();
         let mut hs = vec![];
         for cpu in 0..4u32 {
             let lock = lock.clone();
@@ -211,12 +215,18 @@ mod tests {
                 assert_eq!(preempt::count(), 0);
             }));
         }
+        // The held guard prevents any worker from completing an acquisition before each one
+        // has incremented the contention counter. This makes the contention assertion deterministic.
+        while lock.contended() < 4 {
+            std::thread::yield_now();
+        }
+        drop(held);
         for h in hs {
             h.join().unwrap();
         }
         let g = lock.lock();
         assert_eq!(unsafe { *g.0.get() }, 80_000);
-        assert!(lock.contended() > 0, "four threads must have contended at least once");
+        assert!(lock.contended() >= 4, "all four workers must have contended");
     }
 
     #[test]
