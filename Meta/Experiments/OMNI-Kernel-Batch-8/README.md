@@ -1,9 +1,9 @@
-# OMNI-Kernel Batch 8: bootable execution foundation (experimental, never booted)
+# OMNI-Kernel Batch 8: bootable execution foundation (experimental; QEMU-validated, hardware untested)
 
-A bare-metal x86-64 kernel image, the CPU structures behind it, a hosted test suite, and QEMU test scripts. **The image
-has been built, linked and statically checked, but it has not been booted: QEMU, GRUB and the pinned bare-metal toolchain
-were not available in the authoring environment.** Read `REPORT.md` first; it separates what is implemented, compiled,
-unit-tested, QEMU-tested and hardware-tested.
+A bare-metal x86-64 kernel image, the CPU structures behind it, a hosted test suite, and QEMU test scripts. **Pinned-target
+QEMU validation passed in GitHub Actions on 2026-12-09** using Rust 1.91.1 with `x86_64-unknown-none`. All seven variants
+(base, ring3, preempt, ring3-fault, trap-fault, magic-fault and cpu-fault) matched their expected serial transcripts.
+This is emulator evidence, not physical-hardware validation. Read `REPORT.md` for the evidence and remaining limits.
 
 ## What is here
 
@@ -38,6 +38,7 @@ Keep build output outside the repository (`CARGO_TARGET_DIR`, `--out`).
 
 ## Honest status
 
-Not booted. No instruction of the kernel has run on a CPU or emulator. The image is built with a host-target fallback,
-not rustc 1.91.1 with `x86_64-unknown-none`. No asynchronous preemption (the `preempt` variant adds tick-driven preemption requests honoured at safe points; hosted-tested, not booted), no SMP, no ARM64, no integration with ExileKernel or
-`Kernel/`. See `docs/SECURITY.md` for limits.
+QEMU-booted with the pinned `x86_64-unknown-none` target; physical hardware remains untested. The `preempt` variant's
+tick-driven safe-point preemption path passed its QEMU transcript. There is no interrupt-time context switch, SMP or ARM64
+support, and no integration with ExileKernel or `Kernel/`. The standalone offline build can still use the documented
+host-target fallback; the CI boot workflow explicitly selects the bare-metal target. See `docs/SECURITY.md` for limits.
