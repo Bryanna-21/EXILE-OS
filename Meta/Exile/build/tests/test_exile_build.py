@@ -374,6 +374,7 @@ class IsoStage(unittest.TestCase):
 import shutil, sys
 a = sys.argv[1:]
 if '-find' in a:
+    assert a[a.index('-find') + 1] == '/'
     print({listing!r}); sys.exit(0)
 if '-report_el_torito' in a:
     print('El Torito boot img : 1  BIOS  y   none   0x0000  0x00  2048  1  0'); sys.exit(0)
