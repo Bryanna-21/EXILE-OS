@@ -302,81 +302,54 @@ bool Parser::can_reboot()
     return m_hardware_flags.reset_register_supported;
 }
 
-void Parser::access_generic_address(Structures::GenericAddressStructure const& structure, u32 value)
+bool Parser::access_generic_address(Structures::GenericAddressStructure const& structure, u32 value)
 {
-    switch ((GenericAddressStructure::AddressSpace)structure.address_space) {
+    // The FADT Reset Register is an 8-bit register with bit offset zero.
+    // Ignore legacy AccessSize encodings and perform a byte access as required
+    // by the ACPI reset-register definition.
+    if (structure.address == 0 || structure.bit_width != 8 || structure.bit_offset != 0)
+        return false;
+
+    switch (static_cast<GenericAddressStructure::AddressSpace>(structure.address_space)) {
     case GenericAddressStructure::AddressSpace::SystemIO: {
 #if ARCH(X86_64)
-        IOAddress address(structure.address);
-        dbgln("ACPI: Sending value {:x} to {}", value, address);
-        switch (structure.access_size) {
-        case (u8)GenericAddressStructure::AccessSize::QWord: {
-            dbgln("Trying to send QWord to IO port");
-            VERIFY_NOT_REACHED();
-            break;
-        }
-        case (u8)GenericAddressStructure::AccessSize::Undefined: {
-            dbgln("ACPI Warning: Unknown access size {}", structure.access_size);
-            VERIFY(structure.bit_width != (u8)GenericAddressStructure::BitWidth::QWord);
-            VERIFY(structure.bit_width != (u8)GenericAddressStructure::BitWidth::Undefined);
-            dbgln("ACPI: Bit Width - {} bits", structure.bit_width);
-            address.out(value, structure.bit_width);
-            break;
-        }
-        default:
-            address.out(value, (8 << (structure.access_size - 1)));
-            break;
-        }
+        if (structure.address > 0xffff)
+            return false;
+        IOAddress address(static_cast<u16>(structure.address));
+        address.out(value, 8);
+        return true;
+#else
+        return false;
 #endif
-        return;
     }
     case GenericAddressStructure::AddressSpace::SystemMemory: {
-        dbgln("ACPI: Sending value {:x} to {}", value, PhysicalAddress(structure.address));
-        switch ((GenericAddressStructure::AccessSize)structure.access_size) {
-        case GenericAddressStructure::AccessSize::Byte:
-            *Memory::map_typed<u8>(PhysicalAddress(structure.address)).release_value_but_fixme_should_propagate_errors() = value;
-            break;
-        case GenericAddressStructure::AccessSize::Word:
-            *Memory::map_typed<u16>(PhysicalAddress(structure.address)).release_value_but_fixme_should_propagate_errors() = value;
-            break;
-        case GenericAddressStructure::AccessSize::DWord:
-            *Memory::map_typed<u32>(PhysicalAddress(structure.address)).release_value_but_fixme_should_propagate_errors() = value;
-            break;
-        case GenericAddressStructure::AccessSize::QWord: {
-            *Memory::map_typed<u64>(PhysicalAddress(structure.address)).release_value_but_fixme_should_propagate_errors() = value;
-            break;
-        }
-        default:
-            VERIFY_NOT_REACHED();
-        }
-        return;
+        auto register_or_error = Memory::map_typed<u8>(PhysicalAddress(structure.address));
+        if (register_or_error.is_error())
+            return false;
+        *register_or_error.value() = static_cast<u8>(value);
+        return true;
     }
-    case GenericAddressStructure::AddressSpace::PCIConfigurationSpace: {
-        // According to https://uefi.org/specs/ACPI/6.5/05_ACPI_Software_Programming_Model.html#address-space-format,
-        // PCI addresses must be confined to devices on Segment group 0, bus 0.
-        auto pci_address = PCI::Address(0, 0, ((structure.address >> 24) & 0xFF), ((structure.address >> 16) & 0xFF));
-        dbgln("ACPI: Sending value {:x} to {}", value, pci_address);
-        u32 offset_in_pci_address = structure.address & 0xFFFF;
-        if (structure.access_size == (u8)GenericAddressStructure::AccessSize::QWord) {
-            dbgln("Trying to send QWord to PCI configuration space");
-            VERIFY_NOT_REACHED();
-        }
-        VERIFY(structure.access_size != (u8)GenericAddressStructure::AccessSize::Undefined);
-        auto& pci_device_identifier = PCI::get_device_identifier(pci_address);
-        PCI::raw_access(pci_device_identifier, offset_in_pci_address, (1 << (structure.access_size - 1)), value);
-        return;
-    }
+    case GenericAddressStructure::AddressSpace::PCIConfigurationSpace:
+        // PCI GAS encoding is not implemented yet. Refuse the reset method
+        // instead of guessing at a device address or panicking.
+        return false;
     default:
-        VERIFY_NOT_REACHED();
+        return false;
     }
-    VERIFY_NOT_REACHED();
 }
 
 bool Parser::validate_reset_register(Memory::TypedMapping<Structures::FADT> const& fadt)
 {
-    // According to https://uefi.org/specs/ACPI/6.5/04_ACPI_Hardware_Specification.html#reset-register,
-    // the reset register can only be located in I/O bus, PCI bus or memory-mapped.
-    return (fadt->reset_reg.address_space == (u8)GenericAddressStructure::AddressSpace::PCIConfigurationSpace || fadt->reset_reg.address_space == (u8)GenericAddressStructure::AddressSpace::SystemMemory || fadt->reset_reg.address_space == (u8)GenericAddressStructure::AddressSpace::SystemIO);
+    auto const& reset_register = fadt->reset_reg;
+    if (reset_register.address == 0 || reset_register.bit_width != 8 || reset_register.bit_offset != 0)
+        return false;
+    if (reset_register.address_space == (u8)GenericAddressStructure::AddressSpace::SystemIO)
+        return reset_register.address <= 0xffff && ARCH(X86_64);
+    if (reset_register.address_space == (u8)GenericAddressStructure::AddressSpace::SystemMemory)
+        return true;
+    // PCI Configuration Space reset GAS is permitted by ACPI but not yet
+    // implemented by this kernel.
+    return false;
 }
 
 void Parser::try_acpi_reboot()
@@ -399,8 +372,14 @@ void Parser::try_acpi_reboot()
         return;
     }
     auto fadt = fadt_or_error.release_value();
-    VERIFY(validate_reset_register(fadt));
-    access_generic_address(fadt->reset_reg, fadt->reset_value);
+    if (!validate_reset_register(fadt)) {
+        dmesgln("ACPI: Unsupported or invalid reset register");
+        return;
+    }
+    if (!access_generic_address(fadt->reset_reg, fadt->reset_value)) {
+        dmesgln("ACPI: Unable to access reset register");
+        return;
+    }
     Processor::halt();
 }
 
