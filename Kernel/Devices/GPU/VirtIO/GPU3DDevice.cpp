@@ -26,11 +26,11 @@ VirtIOGPU3DDevice::PerContextState::PerContextState(OpenFileDescription& descrip
 ErrorOr<NonnullRefPtr<VirtIOGPU3DDevice>> VirtIOGPU3DDevice::create(VirtIOGraphicsAdapter& adapter)
 {
     // Setup memory transfer region
-    auto region_result = TRY(MM.allocate_kernel_region(
+    auto region_result = TRY(MM.allocate_contiguous_kernel_region(
         NUM_TRANSFER_REGION_PAGES * PAGE_SIZE,
         "VIRGL3D kernel upload buffer"sv,
         Memory::Region::Access::ReadWrite,
-        AllocationStrategy::AllocateNow));
+        Memory::MemoryType::NonCacheable));
     auto kernel_context_id = TRY(adapter.create_context());
     return TRY(Device::try_create_device<VirtIOGPU3DDevice>(adapter, move(region_result), kernel_context_id));
 }
