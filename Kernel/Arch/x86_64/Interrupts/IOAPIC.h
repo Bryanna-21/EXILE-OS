@@ -39,7 +39,7 @@ private:
 
 class IOAPIC final : public IRQController {
 public:
-    IOAPIC(PhysicalAddress, u32 gsi_base);
+    static ErrorOr<NonnullLockRefPtr<IOAPIC>> create(PhysicalAddress, u32 gsi_base);
     virtual void enable(GenericInterruptHandler const&) override;
     virtual void disable(GenericInterruptHandler const&) override;
     virtual void hard_disable() override;
