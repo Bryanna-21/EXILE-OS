@@ -60,6 +60,8 @@ protected:
     virtual u16 read_phy_register(u8 phy_id, MDIO::Clause22::RegisterAddress address) override;
     virtual void write_phy_register(u8 phy_id, MDIO::Clause22::RegisterAddress address, u16 value) override;
 
+    bool wait_for_mdio_idle() const;
+
 private:
     bool m_link_up { false };
 
