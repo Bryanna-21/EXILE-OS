@@ -31,7 +31,11 @@ pub struct Timeouts {
 }
 
 impl Timeouts {
-    pub const DEFAULT: Self = Self { init_delay_us: 10_000, sipi_gap_us: 200, ack_timeout_us: 500_000 };
+    pub const DEFAULT: Self = Self {
+        init_delay_us: 10_000,
+        sipi_gap_us: 200,
+        ack_timeout_us: 500_000,
+    };
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,7 +91,10 @@ pub fn start_ap<P: Platform>(
         return Err(StartError::BadState);
     }
     let fail = |slot: &cpu_local::CpuLocal, e: StartError| {
-        slot.state.store(CpuState::Failed as u8, core::sync::atomic::Ordering::Release);
+        slot.state.store(
+            CpuState::Failed as u8,
+            core::sync::atomic::Ordering::Release,
+        );
         Err(e)
     };
     if let Err(e) = p.prepare(cpu, apic_id) {
@@ -145,7 +152,12 @@ pub struct Report {
 
 /// Starts every non-boot CPU of `topo`, sequentially. Failures are recorded, never fatal.
 pub fn start_all<P: Platform>(p: &mut P, topo: &Topology, t: &Timeouts) -> Report {
-    let mut r = Report { attempted: 0, online: 0, failed: 0, errors: [None; MAX_CPUS] };
+    let mut r = Report {
+        attempted: 0,
+        online: 0,
+        failed: 0,
+        errors: [None; MAX_CPUS],
+    };
     for (i, c) in topo.cpus().iter().enumerate().skip(1) {
         r.attempted += 1;
         match start_ap(p, i as CpuId, c.apic_id, t) {
@@ -162,8 +174,12 @@ pub fn start_all<P: Platform>(p: &mut P, topo: &Topology, t: &Timeouts) -> Repor
 /// True if `[base, base+len)` lies inside a single available region of the firmware map.
 /// `regions` is `(start, end_exclusive, available)`.
 pub fn region_available(regions: &[(u64, u64, bool)], base: u64, len: u64) -> bool {
-    let Some(end) = base.checked_add(len) else { return false };
-    regions.iter().any(|&(s, e, ok)| ok && s <= base && end <= e)
+    let Some(end) = base.checked_add(len) else {
+        return false;
+    };
+    regions
+        .iter()
+        .any(|&(s, e, ok)| ok && s <= base && end <= e)
         && !regions.iter().any(|&(s, e, ok)| !ok && s < end && base < e)
 }
 
@@ -229,16 +245,23 @@ mod hw {
     fn read_cr3() -> u64 {
         let v: u64;
         // SAFETY: reading CR3 is side-effect free in ring 0.
-        unsafe { core::arch::asm!("mov {}, cr3", out(reg) v, options(nomem, nostack, preserves_flags)) };
+        unsafe {
+            core::arch::asm!("mov {}, cr3", out(reg) v, options(nomem, nostack, preserves_flags))
+        };
         v
     }
 
     impl Platform for HwPlatform {
         fn prepare(&mut self, cpu: CpuId, apic_id: u32) -> Result<(), SmpError> {
             let top = cpu_local::prepare_ap(cpu, apic_id, self.map_limit)?;
-            let cr3 = u32::try_from(read_cr3() & 0x000F_FFFF_FFFF_F000).map_err(|_| SmpError::Hardware)?;
+            let cr3 = u32::try_from(read_cr3() & 0x000F_FFFF_FFFF_F000)
+                .map_err(|_| SmpError::Hardware)?;
             let off = (&raw const ap_param_block as usize) - (&raw const ap_tramp_start as usize);
-            let p = Params { cr3, cpu, stack: top };
+            let p = Params {
+                cr3,
+                cpu,
+                stack: top,
+            };
             // SAFETY: the trampoline page was installed; no AP is reading the block (one AP at a
             // time, the previous one checked in after it finished with the block).
             unsafe {
@@ -270,7 +293,9 @@ mod hw {
     /// First Rust code on an AP (called by the trampoline on the AP's boot stack, IF=0).
     #[unsafe(no_mangle)]
     pub extern "C" fn euk_ap_main(cpu: u32) -> ! {
-        let Some(slot) = cpu_local::cpu(cpu) else { park() };
+        let Some(slot) = cpu_local::cpu(cpu) else {
+            park()
+        };
         let bad = |slot: &cpu_local::CpuLocal| -> ! {
             slot.transition(CpuState::Starting, CpuState::Failed);
             park()
@@ -279,7 +304,9 @@ mod hw {
         if unsafe { cpu_local::load_this_cpu(cpu) }.is_err() {
             bad(slot);
         }
-        let (Some(mode), base) = (local_apic::hw_mode(), local_apic::DEFAULT_APIC_BASE) else { bad(slot) };
+        let (Some(mode), base) = (local_apic::hw_mode(), local_apic::DEFAULT_APIC_BASE) else {
+            bad(slot)
+        };
         // SAFETY: same mode/base as the BSP; IDT is loaded (spurious gate present).
         match unsafe { local_apic::init_this_cpu(mode, base, false) } {
             Ok(id) if id == slot.apic() => {}
@@ -342,9 +369,16 @@ mod tests {
     impl Mock {
         fn new() -> Self {
             Self {
-                now: 0, sipis: [0; 8], inits: vec![], behaviour: [Behaviour::OnlineAfter(1); 8],
-                late_at: [None; 8], prepared: vec![], fail_prepare: None,
-                fail_second_sipi: None, delay_error: false, clock_error: false,
+                now: 0,
+                sipis: [0; 8],
+                inits: vec![],
+                behaviour: [Behaviour::OnlineAfter(1); 8],
+                late_at: [None; 8],
+                prepared: vec![],
+                fail_prepare: None,
+                fail_second_sipi: None,
+                delay_error: false,
+                clock_error: false,
                 late_checkin_result: [None; 8],
             }
         }
@@ -385,7 +419,9 @@ mod tests {
                 Behaviour::OnlineAfter(n) if self.sipis[i] == n => {
                     assert!(ap_checkin(Self::cpu_of(apic)));
                 }
-                Behaviour::LateByUs(d) if self.sipis[i] == 1 => self.late_at[i] = Some(self.now + d),
+                Behaviour::LateByUs(d) if self.sipis[i] == 1 => {
+                    self.late_at[i] = Some(self.now + d)
+                }
                 _ => {}
             }
             if self.fail_second_sipi == Some(apic) && self.sipis[i] == 2 {
@@ -413,7 +449,13 @@ mod tests {
 
     fn topo(n: u32) -> Topology {
         let e: Vec<_> = (0..n)
-            .map(|i| CpuEntry { acpi_id: i, apic_id: i, enabled: true, online_capable: false, x2apic: false })
+            .map(|i| CpuEntry {
+                acpi_id: i,
+                apic_id: i,
+                enabled: true,
+                online_capable: false,
+                x2apic: false,
+            })
             .collect();
         Topology::build(&e, 0xFEE0_0000, 0, Mode::XApic, 8).unwrap()
     }
@@ -438,7 +480,11 @@ mod tests {
             Err(StartError::Delay(SmpError::Hardware))
         );
         assert_eq!(cpu_local::cpu(1).unwrap().state(), CpuState::Failed);
-        assert_eq!(m.inits, vec![1, 1], "failed timing resets the AP after INIT");
+        assert_eq!(
+            m.inits,
+            vec![1, 1],
+            "failed timing resets the AP after INIT"
+        );
         assert_eq!(m.sipis[1], 0, "no SIPI is sent without the INIT delay");
     }
 
@@ -479,23 +525,46 @@ mod tests {
         assert_eq!((r.online, r.failed), (2, 1));
         assert_eq!(r.errors[2], Some(StartError::Timeout));
         assert_eq!(cpu_local::cpu(2).unwrap().state(), CpuState::Failed);
-        assert_eq!(m.inits.iter().filter(|&&a| a == 2).count(), 2, "second INIT parks it");
-        assert!(m.now < 10_000 + 200 + 600_000 + 3 * 20_000, "total time is bounded: {}", m.now);
-        assert_eq!(cpu_local::cpu(3).unwrap().state(), CpuState::Online, "later CPUs still start");
-        assert_eq!(cpu_local::cpu(0).unwrap().state(), CpuState::Offline, "BSP slot untouched");
+        assert_eq!(
+            m.inits.iter().filter(|&&a| a == 2).count(),
+            2,
+            "second INIT parks it"
+        );
+        assert!(
+            m.now < 10_000 + 200 + 600_000 + 3 * 20_000,
+            "total time is bounded: {}",
+            m.now
+        );
+        assert_eq!(
+            cpu_local::cpu(3).unwrap().state(),
+            CpuState::Online,
+            "later CPUs still start"
+        );
+        assert_eq!(
+            cpu_local::cpu(0).unwrap().state(),
+            CpuState::Offline,
+            "BSP slot untouched"
+        );
     }
 
     #[test]
     fn late_ap_cannot_come_online_after_timeout() {
         let mut m = Mock::new();
         m.behaviour[1] = Behaviour::LateByUs(2_000_000);
-        let t = Timeouts { ack_timeout_us: 100_000, ..Timeouts::DEFAULT };
+        let t = Timeouts {
+            ack_timeout_us: 100_000,
+            ..Timeouts::DEFAULT
+        };
         let r = start_all(&mut m, &topo(2), &t);
         assert_eq!(r.errors[1], Some(StartError::Timeout));
         // Time passes; the AP finally tries to check in:
         m.now += 3_000_000;
         m.tick_aps();
-        assert_eq!(m.late_checkin_result[1], Some(false), "late check-in is refused");
+        assert_eq!(
+            m.late_checkin_result[1],
+            Some(false),
+            "late check-in is refused"
+        );
         assert_eq!(cpu_local::cpu(1).unwrap().state(), CpuState::Failed);
         assert_eq!(cpu_local::online_count(), 0);
     }
@@ -510,7 +579,11 @@ mod tests {
         assert!(r.errors[1].is_none() || r.errors[1] == Some(StartError::Timeout));
         let st = cpu_local::cpu(1).unwrap().state();
         assert!(st == CpuState::Online || st == CpuState::Failed);
-        assert_eq!(r.online == 1, st == CpuState::Online, "report always matches slot state");
+        assert_eq!(
+            r.online == 1,
+            st == CpuState::Online,
+            "report always matches slot state"
+        );
     }
 
     #[test]
@@ -522,15 +595,24 @@ mod tests {
         assert_eq!(r.errors[1], Some(StartError::Prepare(SmpError::Hardware)));
         assert_eq!(r.errors[2], Some(StartError::Ipi(SmpError::Timeout)));
         assert_eq!(r.online, 1);
-        assert!(m.inits.is_empty() || !m.inits.contains(&1), "no IPI is sent after a failed prepare");
+        assert!(
+            m.inits.is_empty() || !m.inits.contains(&1),
+            "no IPI is sent after a failed prepare"
+        );
     }
 
     #[test]
     fn cannot_start_bsp_or_twice() {
         let mut m = Mock::new();
-        assert_eq!(start_ap(&mut m, 0, 0, &Timeouts::DEFAULT), Err(StartError::BadState));
+        assert_eq!(
+            start_ap(&mut m, 0, 0, &Timeouts::DEFAULT),
+            Err(StartError::BadState)
+        );
         assert!(start_ap(&mut m, 1, 1, &Timeouts::DEFAULT).is_ok());
-        assert_eq!(start_ap(&mut m, 1, 1, &Timeouts::DEFAULT), Err(StartError::BadState));
+        assert_eq!(
+            start_ap(&mut m, 1, 1, &Timeouts::DEFAULT),
+            Err(StartError::BadState)
+        );
         assert_eq!(m.sipis[1], 2, "no SIPI for an already-running CPU");
     }
 
@@ -546,12 +628,25 @@ mod tests {
 
     #[test]
     fn trampoline_region_checks() {
-        let map = [(0, 0x9_FC00, true), (0x9_FC00, 0x10_0000, false), (0x10_0000, 1 << 30, true)];
+        let map = [
+            (0, 0x9_FC00, true),
+            (0x9_FC00, 0x10_0000, false),
+            (0x10_0000, 1 << 30, true),
+        ];
         assert!(region_available(&map, 0x8000, 0x1000));
-        assert!(!region_available(&map, 0x9_F000, 0x2000), "crosses into reserved");
-        assert!(!region_available(&[(0, 0x8800, true)], 0x8000, 0x1000), "too short");
+        assert!(
+            !region_available(&map, 0x9_F000, 0x2000),
+            "crosses into reserved"
+        );
+        assert!(
+            !region_available(&[(0, 0x8800, true)], 0x8000, 0x1000),
+            "too short"
+        );
         let hole = [(0, 0x10_0000, true), (0x8000, 0x9000, false)];
-        assert!(!region_available(&hole, 0x8000, 0x1000), "reserved hole inside");
+        assert!(
+            !region_available(&hole, 0x8000, 0x1000),
+            "reserved hole inside"
+        );
         assert!(!region_available(&map, u64::MAX - 10, 0x1000), "overflow");
         assert_eq!(SIPI_VECTOR, 8);
     }
