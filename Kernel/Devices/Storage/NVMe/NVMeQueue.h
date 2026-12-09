@@ -89,23 +89,12 @@ protected:
 
     NVMeQueue(u16 qid, u32 q_depth, OwnPtr<Memory::Region> cq_dma_region, OwnPtr<Memory::Region> sq_dma_region, Doorbell db_regs);
 
-    [[nodiscard]] u32 get_request_cid()
-    {
-        u32 expected_tag = m_tag.load(AK::memory_order_acquire);
-
-        for (;;) {
-            u32 cid = expected_tag + 1;
-            if (cid == m_qdepth)
-                cid = 0;
-            if (m_tag.compare_exchange_strong(expected_tag, cid, AK::memory_order_acquire))
-                return cid;
-        }
-    }
+    Optional<u16> reserve_request_cid(NVMeIO request_pdu);
 
     virtual void complete_current_request(u16 cmdid, u16 status);
 
 private:
-    void complete_current_request_impl(u16 cmdid, u16 status, HashMap<u16, NVMeIO>& requests);
+    void complete_current_request_impl(u16 cmdid, u16 status, NVMeIO& request_pdu);
     bool cqe_available();
     void update_cqe_head();
     void update_cq_doorbell()
@@ -126,7 +115,7 @@ private:
     u16 m_cq_head {};
     bool m_admin_queue { false };
     u32 m_qdepth {};
-    Atomic<u32> m_tag { 0 }; // used for the cid in a submission queue entry
+    u32 m_tag { 0 }; // accessed under m_requests lock; reserves unique command IDs
     Spinlock<LockRank::Interrupts> m_sq_lock {};
     OwnPtr<Memory::Region> m_cq_dma_region;
     Span<NVMeSubmission> m_sqe_array;
