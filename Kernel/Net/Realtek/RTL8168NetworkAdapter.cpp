@@ -487,6 +487,7 @@ ErrorOr<void> RTL8168NetworkAdapter::startup()
     // update link status
     m_link_up = (in8(REG_PHYSTATUS) & PHY_LINK_STATUS) != 0;
     autoconfigure_link_local_ipv6();
+    return {};
 }
 
 void RTL8168NetworkAdapter::configure_phy()
