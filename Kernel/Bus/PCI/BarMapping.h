@@ -23,7 +23,7 @@ inline ErrorOr<u64> get_bar_bus_address(DeviceIdentifier const& device, HeaderTy
 
     u64 pci_bar_value = get_BAR(device, bar);
     auto pci_bar_space_type = get_BAR_space_type(pci_bar_value);
-    if (pci_bar_space_type == BARSpaceType::Invalid)
+    if (pci_bar_space_type == BARSpaceType::Invalid || get_BAR_space_size(device, bar) == 0)
         return Error::from_errno(EINVAL);
 
     if (pci_bar_space_type == BARSpaceType::IOSpace)
@@ -32,7 +32,7 @@ inline ErrorOr<u64> get_bar_bus_address(DeviceIdentifier const& device, HeaderTy
     if (pci_bar_space_type == BARSpaceType::Memory64BitSpace) {
         // A zero size also covers a 64-bit BAR placed in the final slot of
         // a type-0/type-1 header, where the next register is not a BAR.
-        if (bar == HeaderType0BaseRegister::BAR5 || get_BAR_space_size(device, bar) == 0)
+        if (bar == HeaderType0BaseRegister::BAR5)
             return Error::from_errno(EINVAL);
         u64 next_pci_bar_value = get_BAR(device, static_cast<PCI::HeaderType0BaseRegister>(to_underlying(bar) + 1));
         pci_bar_value |= next_pci_bar_value << 32;
