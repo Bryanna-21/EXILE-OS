@@ -46,7 +46,9 @@ UNMAP_AFTER_INIT ErrorOr<bool> AC97::probe(PCI::DeviceIdentifier const& device_i
     // it occupies BAR0 and BAR1 and hence BAR1 isn't present on its own.
     u64 pci_bar0_value = PCI::get_BAR(device_identifier, PCI::HeaderType0BaseRegister::BAR0);
     auto pci_bar0_type = PCI::get_BAR_space_type(pci_bar0_value);
-    if (pci_bar0_type == PCI::BARSpaceType::Invalid || pci_bar0_type == PCI::BARSpaceType::Memory64BitSpace)
+    if (pci_bar0_type != PCI::BARSpaceType::IOSpace)
+        return Error::from_errno(EIO);
+    if (PCI::get_BAR_space_type(PCI::get_BAR(device_identifier, PCI::HeaderType0BaseRegister::BAR1)) != PCI::BARSpaceType::IOSpace)
         return Error::from_errno(EIO);
 
     if (PCI::get_BAR_space_size(device_identifier, PCI::HeaderType0BaseRegister::BAR1) <= NativeAudioBusRegister::MaxUsedBusOffset)
