@@ -219,24 +219,34 @@ static u32 read32_offsetted(DeviceIdentifier const& identifier, u32 field)
 
 static constexpr u64 bar_size_from_32_bit_mask(u32 mask, u32 address_mask)
 {
-    return (static_cast<u64>(~(mask & address_mask)) & 0xffffffffull) + 1;
+    u32 masked_address = mask & address_mask;
+    if (masked_address == 0)
+        return 0;
+    return (static_cast<u64>(~masked_address) & 0xffffffffull) + 1;
 }
 
 static constexpr u64 bar_size_from_16_bit_mask(u32 mask)
 {
-    return (static_cast<u64>(~(mask & 0x000ffff0u)) & 0x000fffffull) + 1;
+    u32 masked_address = mask & 0x000ffff0u;
+    if (masked_address == 0)
+        return 0;
+    return (static_cast<u64>(~masked_address) & 0x000fffffull) + 1;
 }
 
 static constexpr u64 bar_size_from_64_bit_mask(u32 low_mask, u32 high_mask)
 {
-    u64 address_mask = (static_cast<u64>(high_mask) << 32) | (low_mask & static_cast<u32>(BAR_ADDRESS_MASK));
-    return ~address_mask + 1;
+    u64 masked_address = (static_cast<u64>(high_mask) << 32) | (low_mask & static_cast<u32>(BAR_ADDRESS_MASK));
+    if (masked_address == 0)
+        return 0;
+    return ~masked_address + 1;
 }
 
 static_assert(bar_size_from_32_bit_mask(0xff000000u, 0xfffffff0u) == 0x01000000ull);
-static_assert(bar_size_from_32_bit_mask(0x00000000u, 0xfffffff0u) == 0x100000000ull);
+static_assert(bar_size_from_32_bit_mask(0x00000000u, 0xfffffff0u) == 0);
 static_assert(bar_size_from_16_bit_mask(0x000f0000u) == 0x00010000ull);
+static_assert(bar_size_from_16_bit_mask(0) == 0);
 static_assert(bar_size_from_64_bit_mask(0x00000004u, 0xfffffffeu) == 0x200000000ull);
+static_assert(bar_size_from_64_bit_mask(0, 0) == 0);
 
 size_t get_BAR_space_size(DeviceIdentifier const& identifier, HeaderType0BaseRegister pci_bar)
 {
