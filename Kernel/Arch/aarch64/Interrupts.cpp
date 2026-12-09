@@ -269,7 +269,7 @@ ErrorOr<InterruptNumber> reserve_interrupt_handlers(size_t number_of_irqs)
         return Error::from_errno(EINVAL);
 
     SpinlockLocker locker(s_interrupt_handler_lock);
-    Optional<size_t> first_index;
+    size_t first_index = handler_count;
     for (size_t start_irq = 0; start_irq <= handler_count - number_of_irqs; ++start_irq) {
         bool found_range = true;
         for (size_t offset = 0; offset < number_of_irqs; ++offset) {
@@ -287,16 +287,16 @@ ErrorOr<InterruptNumber> reserve_interrupt_handlers(size_t number_of_irqs)
         }
     }
 
-    if (!first_index.has_value())
+    if (first_index == handler_count)
         return Error::from_errno(EAGAIN);
 
     for (size_t offset = 0; offset < number_of_irqs; ++offset) {
-        auto* handler = s_interrupt_handlers[first_index.value() + offset];
+        auto* handler = s_interrupt_handlers[first_index + offset];
         VERIFY(handler != nullptr);
         handler->set_reserved();
     }
 
-    return InterruptNumber { first_index.value() };
+    return InterruptNumber { first_index };
 }
 
 }
