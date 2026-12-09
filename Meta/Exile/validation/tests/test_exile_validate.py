@@ -355,6 +355,23 @@ class EndToEnd(unittest.TestCase):
         self.assertNotEqual(rep["summary"]["overall"], ev.PASS)
         self.assertEqual(r.returncode, 3 if rep["summary"]["overall"] != ev.FAIL else 4)
         self.assertEqual(self.st(rep, "integrity.tracked-files")["status"], ev.PASS)
+ 
+    def test_allow_partial_returns_success_only_for_a_passing_selected_scope(self):
+        fakes = {
+            "qemu-system-x86_64": "#!/bin/sh\\necho 'QEMU emulator version 8.2.0 (FAKE)'\\n",
+            "grub-mkrescue": "#!/bin/sh\\necho 'grub-mkrescue (GRUB) 2.12 (FAKE)'\\n",
+            "xorriso": "#!/bin/sh\\necho 'xorriso 1.5.6 (FAKE)'\\n",
+        }
+        r, rep, out = self.run_cli(
+            ["--only", "env.runtime-tools", "--allow-partial"],
+            fakes=fakes,
+        )
+        self.assertEqual(self.st(rep, "env.runtime-tools")["status"], ev.PASS)
+        self.assertEqual(rep["summary"]["selected_scope"]["overall"], ev.PASS)
+        self.assertEqual(rep["summary"]["overall"], "INCOMPLETE")
+        self.assertFalse(rep["summary"]["runtime_validated"])
+        self.assertEqual(r.returncode, 0)
+
 
     @unittest.skipUnless(ELF_LINKER_AVAILABLE, "requires an x86-64 ELF-capable linker")
     def test_fake_boot_pass_is_not_runtime_validated_overall(self):
