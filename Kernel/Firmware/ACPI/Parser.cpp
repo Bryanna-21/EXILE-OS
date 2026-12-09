@@ -323,7 +323,7 @@ bool Parser::access_generic_address(Structures::GenericAddressStructure const& s
 #endif
     }
     case GenericAddressStructure::AddressSpace::SystemMemory: {
-        auto register_or_error = Memory::map_typed<u8>(PhysicalAddress(structure.address));
+        auto register_or_error = Memory::map_typed_writable<u8>(PhysicalAddress(structure.address));
         if (register_or_error.is_error())
             return false;
         *register_or_error.value() = static_cast<u8>(value);
