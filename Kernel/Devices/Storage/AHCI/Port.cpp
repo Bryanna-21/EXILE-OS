@@ -24,6 +24,8 @@ namespace Kernel {
 UNMAP_AFTER_INIT ErrorOr<NonnullLockRefPtr<AHCIPort>> AHCIPort::create(AHCIController const& controller, AHCI::HBADefinedCapabilities hba_capabilities, volatile AHCI::PortRegisters& registers, u32 port_index)
 {
     auto identify_buffer_page = MUST(MM.allocate_physical_page(Memory::MemoryManager::ShouldZeroFill::Yes, nullptr, Memory::MemoryType::NonCacheable));
+    if (!hba_capabilities.addressing_64_bit_supported && identify_buffer_page->paddr().get() > 0xfffff000ull)
+        return EOVERFLOW;
     auto port = TRY(adopt_nonnull_lock_ref_or_enomem(new (nothrow) AHCIPort(controller, move(identify_buffer_page), hba_capabilities, registers, port_index)));
     TRY(port->allocate_resources_and_initialize_ports());
     return port;
@@ -37,18 +39,26 @@ ErrorOr<void> AHCIPort::allocate_resources_and_initialize_ports()
     }
 
     m_fis_receive_page = TRY(MM.allocate_physical_page(Memory::MemoryManager::ShouldZeroFill::Yes, nullptr, Memory::MemoryType::NonCacheable));
+    if (!m_hba_capabilities.addressing_64_bit_supported && m_fis_receive_page->paddr().get() > 0xfffff000ull)
+        return EOVERFLOW;
 
     for (size_t index = 0; index < 1; index++) {
         auto dma_page = TRY(MM.allocate_physical_page(Memory::MemoryManager::ShouldZeroFill::Yes, nullptr, Memory::MemoryType::NonCacheable));
+        if (!m_hba_capabilities.addressing_64_bit_supported && dma_page->paddr().get() > 0xfffff000ull)
+            return EOVERFLOW;
         TRY(m_dma_buffers.try_append(move(dma_page)));
     }
     for (size_t index = 0; index < 1; index++) {
         auto command_table_page = TRY(MM.allocate_physical_page(Memory::MemoryManager::ShouldZeroFill::Yes, nullptr, Memory::MemoryType::NonCacheable));
+        if (!m_hba_capabilities.addressing_64_bit_supported && command_table_page->paddr().get() > 0xfffff000ull)
+            return EOVERFLOW;
         TRY(m_command_table_pages.try_append(move(command_table_page)));
     }
 
     // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
     m_command_list_region = TRY(MM.allocate_dma_buffer_page("AHCI Port Command List"sv, Memory::Region::Access::ReadWrite, m_command_list_page, Memory::MemoryType::NonCacheable));
+    if (!m_hba_capabilities.addressing_64_bit_supported && m_command_list_page->paddr().get() > 0xfffff000ull)
+        return EOVERFLOW;
 
     dbgln_if(AHCI_DEBUG, "AHCI Port {}: Command list page at {}", representative_port_index(), m_command_list_page->paddr());
     dbgln_if(AHCI_DEBUG, "AHCI Port {}: FIS receive page at {}", representative_port_index(), m_fis_receive_page->paddr());
@@ -373,10 +383,12 @@ void AHCIPort::rebase()
         return !(m_port_registers.cmd & (1 << 15)) && !(m_port_registers.cmd & (1 << 14));
     });
     full_memory_fence();
-    m_port_registers.clbu = 0;
-    m_port_registers.clb = m_command_list_page->paddr().get();
-    m_port_registers.fbu = 0;
-    m_port_registers.fb = m_fis_receive_page->paddr().get();
+    auto command_list_address = m_command_list_page->paddr().get();
+    m_port_registers.clbu = m_hba_capabilities.addressing_64_bit_supported ? static_cast<u32>(command_list_address >> 32) : 0;
+    m_port_registers.clb = static_cast<u32>(command_list_address);
+    auto fis_receive_address = m_fis_receive_page->paddr().get();
+    m_port_registers.fbu = m_hba_capabilities.addressing_64_bit_supported ? static_cast<u32>(fis_receive_address >> 32) : 0;
+    m_port_registers.fb = static_cast<u32>(fis_receive_address);
 }
 
 bool AHCIPort::is_operable() const
@@ -513,8 +525,9 @@ bool AHCIPort::access_device(AsyncBlockDeviceRequest::RequestType direction, u64
     auto unused_command_header = try_to_find_unused_command_header();
     VERIFY(unused_command_header.has_value());
     auto* command_list_entries = (volatile AHCI::CommandHeader*)m_command_list_region->vaddr().as_ptr();
-    command_list_entries[unused_command_header.value()].ctba = m_command_table_pages[unused_command_header.value()]->paddr().get();
-    command_list_entries[unused_command_header.value()].ctbau = 0;
+    auto command_table_address = m_command_table_pages[unused_command_header.value()]->paddr().get();
+    command_list_entries[unused_command_header.value()].ctba = static_cast<u32>(command_table_address);
+    command_list_entries[unused_command_header.value()].ctbau = m_hba_capabilities.addressing_64_bit_supported ? static_cast<u32>(command_table_address >> 32) : 0;
     command_list_entries[unused_command_header.value()].prdbc = 0;
     command_list_entries[unused_command_header.value()].prdtl = m_current_scatter_list->scatters_count();
 
@@ -539,8 +552,9 @@ bool AHCIPort::access_device(AsyncBlockDeviceRequest::RequestType direction, u64
         VERIFY(data_transfer_count != 0);
         VERIFY(scatter_page);
         dbgln_if(AHCI_DEBUG, "AHCI Port {}: Add a transfer scatter entry @ {}", representative_port_index(), scatter_page->paddr());
-        command_table.descriptors[scatter_entry_index].base_high = 0;
-        command_table.descriptors[scatter_entry_index].base_low = scatter_page->paddr().get();
+        auto scatter_address = scatter_page->paddr().get();
+        command_table.descriptors[scatter_entry_index].base_high = m_hba_capabilities.addressing_64_bit_supported ? static_cast<u32>(scatter_address >> 32) : 0;
+        command_table.descriptors[scatter_entry_index].base_low = static_cast<u32>(scatter_address);
         if (data_transfer_count <= PAGE_SIZE) {
             command_table.descriptors[scatter_entry_index].byte_count = data_transfer_count - 1;
             data_transfer_count = 0;
@@ -604,8 +618,9 @@ bool AHCIPort::identify_device()
     auto unused_command_header = try_to_find_unused_command_header();
     VERIFY(unused_command_header.has_value());
     auto* command_list_entries = (volatile AHCI::CommandHeader*)m_command_list_region->vaddr().as_ptr();
-    command_list_entries[unused_command_header.value()].ctba = m_command_table_pages[unused_command_header.value()]->paddr().get();
-    command_list_entries[unused_command_header.value()].ctbau = 0;
+    auto command_table_address = m_command_table_pages[unused_command_header.value()]->paddr().get();
+    command_list_entries[unused_command_header.value()].ctba = static_cast<u32>(command_table_address);
+    command_list_entries[unused_command_header.value()].ctbau = m_hba_capabilities.addressing_64_bit_supported ? static_cast<u32>(command_table_address >> 32) : 0;
     command_list_entries[unused_command_header.value()].prdbc = 512;
     command_list_entries[unused_command_header.value()].prdtl = 1;
 
@@ -616,8 +631,9 @@ bool AHCIPort::identify_device()
     auto command_table_region = MM.allocate_kernel_region_with_physical_pages({ &m_command_table_pages[unused_command_header.value()], 1 }, "AHCI Command Table"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable).release_value();
     auto& command_table = *(volatile AHCI::CommandTable*)command_table_region->vaddr().as_ptr();
     memset(const_cast<u8*>(command_table.command_fis), 0, 64);
-    command_table.descriptors[0].base_high = 0;
-    command_table.descriptors[0].base_low = m_identify_buffer_page->paddr().get();
+    auto identify_buffer_address = m_identify_buffer_page->paddr().get();
+    command_table.descriptors[0].base_high = m_hba_capabilities.addressing_64_bit_supported ? static_cast<u32>(identify_buffer_address >> 32) : 0;
+    command_table.descriptors[0].base_low = static_cast<u32>(identify_buffer_address);
     command_table.descriptors[0].byte_count = 512 - 1;
     auto& fis = *(volatile FIS::HostToDevice::Register*)command_table.command_fis;
     fis.header.fis_type = (u8)FIS::Type::RegisterHostToDevice;
