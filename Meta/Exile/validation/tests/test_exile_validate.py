@@ -279,10 +279,10 @@ def write_exe(path, body):
         if not runner:
             raise RuntimeError("bash is required for shell test shims")
         with open(launcher, "w", encoding="utf-8", newline="") as f:
-            f.write('@echo off\\r\\n')
-            f.write('"%s" "%s" %%*\\r\\n' % (runner, script) if is_python
-                    else '"%s" "%s" %%*\\r\\n' % (runner, script))
-            f.write('exit /b %%ERRORLEVEL%%\\r\\n')
+            f.write('@echo off\\r\n')
+            f.write('"%s" "%s" %%*\\r\n' % (runner, script) if is_python
+                    else '"%s" "%s" %%*\\r\n' % (runner, script))
+            f.write('exit /b %%ERRORLEVEL%%\\r\n')
         return
     with open(path, "w", encoding="utf-8") as f:
         f.write(body)
@@ -312,7 +312,7 @@ class EndToEnd(unittest.TestCase):
             for name in blocked:
                 write_exe(
                     os.path.join(bin_dir, name),
-                    "#!/usr/bin/env python3\\nimport sys\\nsys.exit(127)\\n"
+                    "#!/usr/bin/env python3\nimport sys\nsys.exit(127)\n"
                 )
         else:
             # Linux retains the original isolated tool environment.
@@ -358,9 +358,9 @@ class EndToEnd(unittest.TestCase):
  
     def test_allow_partial_returns_success_only_for_a_passing_selected_scope(self):
         fakes = {
-            "qemu-system-x86_64": "#!/bin/sh\\necho 'QEMU emulator version 8.2.0 (FAKE)'\\n",
-            "grub-mkrescue": "#!/bin/sh\\necho 'grub-mkrescue (GRUB) 2.12 (FAKE)'\\n",
-            "xorriso": "#!/bin/sh\\necho 'xorriso 1.5.6 (FAKE)'\\n",
+            "qemu-system-x86_64": "#!/bin/sh\necho 'QEMU emulator version 8.2.0 (FAKE)'\n",
+            "grub-mkrescue": "#!/bin/sh\necho 'grub-mkrescue (GRUB) 2.12 (FAKE)'\n",
+            "xorriso": "#!/bin/sh\necho 'xorriso 1.5.6 (FAKE)'\n",
         }
         r, rep, out = self.run_cli(
             ["--only", "env.runtime-tools", "--allow-partial"],
@@ -491,7 +491,7 @@ sys.exit(1)
 import subprocess, sys
 a = sys.argv[1:]
 if a == ['-vV']:
-    print('rustc 1.91.1 (shim)\\nhost: x86_64-unknown-linux-gnu\\nrelease: 1.91.1'); sys.exit(0)
+    print('rustc 1.91.1 (shim)\nhost: x86_64-unknown-linux-gnu\nrelease: 1.91.1'); sys.exit(0)
 if a == ['-V']:
     print('rustc 1.91.1 (shim)'); sys.exit(0)
 if a[:2] == ['--print', 'sysroot']:
