@@ -6,6 +6,7 @@
 
 #include <AK/Array.h>
 #include <AK/MACAddress.h>
+#include <Kernel/Arch/MemoryFences.h>
 #include <Kernel/Bus/PCI/API.h>
 #include <Kernel/Bus/PCI/IDs.h>
 #include <Kernel/Debug.h>
