@@ -31,7 +31,15 @@ void NVMeInterruptQueue::initialize_interrupt_queue()
 
 bool NVMeInterruptQueue::handle_irq()
 {
-    return process_cq() ? true : false;
+    bool handled = false;
+    while (auto completion = process_one_cq()) {
+        if (request_is_pending(completion->cmdid))
+            complete_current_request(completion->cmdid, completion->status);
+        else
+            dmesgln("NVMe: Ignoring completion for unknown command identifier {}", completion->cmdid);
+        handled = true;
+    }
+    return handled;
 }
 
 void NVMeInterruptQueue::submit_sqe(NVMeSubmission& sub)
