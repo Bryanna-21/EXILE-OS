@@ -134,11 +134,12 @@ ErrorOr<InterruptType> Device::reserve_irqs(size_t number_of_irqs, AllowedInterr
     if (has_flag(allowed_interrupt_types, AllowedInterruptTypes::Pin)) {
 #if ARCH(X86_64)
         auto legacy_irq = m_pci_identifier->interrupt_line();
-        if (legacy_irq.value() == 0xff || !InterruptManagement::initialized() || !InterruptManagement::the().is_irq_supported(legacy_irq))
+        auto interrupt_number = InterruptNumber(legacy_irq.value());
+        if (legacy_irq.value() == 0xff || !InterruptManagement::initialized() || !InterruptManagement::the().is_irq_supported(interrupt_number))
             return ENOTSUP;
 #endif
         m_interrupt_range.m_type = InterruptType::PIN;
-        m_interrupt_range.m_start_irq = InterruptNumber(legacy_irq.value());
+        m_interrupt_range.m_start_irq = interrupt_number;
         m_interrupt_range.m_irq_count = 1;
         return m_interrupt_range.m_type;
     }
