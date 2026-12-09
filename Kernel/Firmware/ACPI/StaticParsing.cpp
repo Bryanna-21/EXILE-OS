@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-#include <AK/ByteReader.h>
 #include <Kernel/Firmware/ACPI/Definitions.h>
 #include <Kernel/Firmware/ACPI/StaticParsing.h>
 #include <Kernel/Library/StdLib.h>
@@ -114,6 +113,18 @@ static bool match_table_signature(PhysicalAddress table_address, StringView sign
         return false;
     if (signature == "APIC"sv && !validate_madt_entries(table_bytes, length))
         return false;
+    if (signature == "FACP"sv) {
+        constexpr auto flags_end = __builtin_offsetof(Structures::FADT, flags) + sizeof(u32);
+        if (length < flags_end)
+            return false;
+
+        auto const* fadt = reinterpret_cast<Structures::FADT const*>(table_bytes);
+        if (fadt->flags & static_cast<u32>(FADTFlags::FeatureFlags::RESET_REG_SUPPORTED)) {
+            constexpr auto reset_register_end = __builtin_offsetof(Structures::FADT, reset_reg) + sizeof(Structures::GenericAddressStructure) + sizeof(u8);
+            if (length < reset_register_end)
+                return false;
+        }
+    }
     return true;
 }
 
