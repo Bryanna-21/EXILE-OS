@@ -22,7 +22,7 @@
 #
 # Environment:
 #   OMNI_RUSTC_EXPECTED  pinned rustc version (default 1.91.1); a mismatch is a WARN
-  OMNI8_TARGET         optional rust target (CI uses x86_64-unknown-none for boot evidence)
+#   OMNI8_TARGET         optional rust target (CI uses x86_64-unknown-none for boot evidence)
 #   ZIG                  zig executable for the regression step (default: zig on PATH)
 #   OMNI_BASE_REF        optional git ref; only this package may differ from it
 #   CARGO_TARGET_DIR     hosted-test build directory (default: a temporary directory)
