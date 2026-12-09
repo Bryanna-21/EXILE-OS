@@ -15,6 +15,12 @@ namespace Kernel::PCI {
 
 inline ErrorOr<u64> get_bar_bus_address(DeviceIdentifier const& device, HeaderType0BaseRegister bar)
 {
+    if (bar != HeaderType0BaseRegister::BAR0) {
+        auto previous_bar = get_BAR(device, static_cast<HeaderType0BaseRegister>(to_underlying(bar) - 1));
+        if ((previous_bar & 1u) == 0 && ((previous_bar >> 1) & 0b11u) == 0b10u)
+            return Error::from_errno(EINVAL);
+    }
+
     u64 pci_bar_value = get_BAR(device, bar);
     auto pci_bar_space_type = get_BAR_space_type(pci_bar_value);
 
@@ -48,10 +54,10 @@ inline ErrorOr<PhysicalAddress> get_bar_address(DeviceIdentifier const& device, 
 template<typename T>
 inline ErrorOr<Memory::TypedMapping<T>> map_bar(DeviceIdentifier const& device, HeaderType0BaseRegister bar, size_t size, Memory::Region::Access access = IsConst<T> ? Memory::Region::Access::Read : Memory::Region::Access::ReadWrite)
 {
+    auto bar_address = TRY(get_bar_address(device, bar));
     u64 pci_bar_value = get_BAR(device, bar);
     auto pci_bar_space_type = get_BAR_space_type(pci_bar_value);
 
-    auto bar_address = TRY(get_bar_address(device, bar));
 
     auto pci_bar_space_size = PCI::get_BAR_space_size(device, bar);
     if (pci_bar_space_size < size)
