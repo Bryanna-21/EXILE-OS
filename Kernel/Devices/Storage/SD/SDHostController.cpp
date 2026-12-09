@@ -125,9 +125,15 @@ void SDHostController::try_enable_dma()
                 m_mode = OperatingMode::ADMA2_64;
                 m_registers->host_configuration_0 = m_registers->host_configuration_0 | dma_select_adma2_64;
             } else {
-                // FIXME: Use a way that guarantees memory addresses below the 32 bit threshold
-                VERIFY(m_dma_region->physical_page(0)->paddr().get() >> 32 == 0);
-                VERIFY(m_dma_region->physical_page(dma_region_size / PAGE_SIZE - 1)->paddr().get() >> 32 == 0);
+                // This controller mode can only address the first 4 GiB. If the allocator
+                // cannot provide a low DMA region, keep the controller in PIO mode instead
+                // of truncating the address or panicking the kernel.
+                if ((m_dma_region->physical_page(0)->paddr().get() >> 32) != 0
+                    || (m_dma_region->physical_page(dma_region_size / PAGE_SIZE - 1)->paddr().get() >> 32) != 0) {
+                    dmesgln("SDHostController: DMA buffer is above 4 GiB; falling back to PIO");
+                    m_dma_region = nullptr;
+                    return;
+                }
 
                 dbgln("Setting SDHostController to operate using ADMA2 with 32 bit addressing");
                 m_mode = OperatingMode::ADMA2_32;
