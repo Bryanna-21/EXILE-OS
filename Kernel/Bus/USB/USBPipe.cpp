@@ -75,10 +75,11 @@ ErrorOr<size_t> ControlPipe::submit_control_transfer(u8 request_type, u8 request
     // Publish the setup packet and transfer buffer before the controller is notified.
     full_memory_fence();
     auto transfer_length = TRY(m_controller->submit_control_transfer(*transfer));
+    if (transfer_length > length)
+        return EIO;
     // The controller has completed the transfer; make its DMA writes visible before reading them.
     full_memory_fence();
 
-    // TODO: Check transfer for completion and copy data from transfer buffer into data
     if (length > 0 && direction_in)
         memcpy(reinterpret_cast<u8*>(data), transfer->buffer().as_ptr() + sizeof(USBRequestData), length);
 
@@ -114,8 +115,11 @@ ErrorOr<size_t> BulkInPipe::submit_bulk_in_transfer(size_t length, void* data)
     dbgln_if(USB_DEBUG, "Pipe: Bulk in transfer allocated @ {}", transfer->buffer_physical());
     full_memory_fence();
     transfer_length = TRY(m_controller->submit_bulk_transfer(*transfer));
+    if (transfer_length > length)
+        return EIO;
     full_memory_fence();
-    memcpy(data, transfer->buffer().as_ptr(), min(length, transfer_length));
+    if (transfer_length > 0)
+        memcpy(data, transfer->buffer().as_ptr(), transfer_length);
     dbgln_if(USB_DEBUG, "Pipe: Bulk in transfer complete!");
 
     return transfer_length;
@@ -133,8 +137,10 @@ ErrorOr<size_t> BulkInPipe::submit_bulk_in_transfer(size_t length, UserOrKernelB
     dbgln_if(USB_DEBUG, "Pipe: Bulk in transfer allocated @ {}", transfer->buffer_physical());
     full_memory_fence();
     size_t transfer_length = TRY(m_controller->submit_bulk_transfer(*transfer));
+    if (transfer_length > length)
+        return EIO;
     full_memory_fence();
-    TRY(data.write(transfer->buffer().as_ptr(), min(length, transfer_length)));
+    TRY(data.write(transfer->buffer().as_ptr(), transfer_length));
     dbgln_if(USB_DEBUG, "Pipe: Bulk in transfer complete!");
 
     return transfer_length;
@@ -170,6 +176,8 @@ ErrorOr<size_t> BulkOutPipe::submit_bulk_out_transfer(size_t length, void const*
     // Publish the outbound payload before the controller is notified.
     full_memory_fence();
     transfer_length = TRY(m_controller->submit_bulk_transfer(*transfer));
+    if (transfer_length > length)
+        return EIO;
     dbgln_if(USB_DEBUG, "Pipe: Bulk out transfer complete!");
 
     return transfer_length;
@@ -189,6 +197,8 @@ ErrorOr<size_t> BulkOutPipe::submit_bulk_out_transfer(size_t length, UserOrKerne
     // Publish the outbound payload before the controller is notified.
     full_memory_fence();
     size_t transfer_length = TRY(m_controller->submit_bulk_transfer(*transfer));
+    if (transfer_length > length)
+        return EIO;
     dbgln_if(USB_DEBUG, "Pipe: Bulk out transfer complete!");
 
     return transfer_length;
