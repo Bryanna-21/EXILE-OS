@@ -79,6 +79,9 @@ pub const fn is_reserved_vector(vector: u8) -> bool {
 pub const UNHANDLED_MASK_THRESHOLD: u64 = 16;
 /// Spins `deregister` waits for in-flight handlers on other CPUs.
 pub const DEREGISTER_SPIN_LIMIT: u32 = 50_000_000;
+/// High bit closes dispatch admission while a vector is unregistered or being removed.
+const ACTIVE_CLOSED: u32 = 1 << 31;
+const ACTIVE_COUNT_MASK: u32 = !ACTIVE_CLOSED;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VectorClass {
@@ -232,7 +235,7 @@ impl IrqTable {
             handled: [const { AtomicU64::new(0) }; 256],
             unhandled: [const { AtomicU64::new(0) }; 256],
             storm: [const { AtomicU64::new(0) }; 256],
-            active: [const { AtomicU32::new(0) }; 256],
+            active: [const { AtomicU32::new(ACTIVE_CLOSED) }; 256],
             spurious: AtomicU64::new(0),
             bad_frames: AtomicU64::new(0),
         }
@@ -257,6 +260,8 @@ impl IrqTable {
         self.cookie[v].store(cookie, Ordering::Relaxed);
         self.storm[v].store(0, Ordering::Relaxed);
         self.handler[v].store(handler as usize, Ordering::Release);
+        // Open dispatch only after both the handler and cookie are fully published.
+        self.active[v].store(0, Ordering::Release);
         Ok(())
     }
 
@@ -299,23 +304,27 @@ impl IrqTable {
         // SeqCst pairs with the SeqCst increment-then-load in `dispatch`: either the dispatcher
         // sees the cleared handler, or this side sees its in-flight increment.
         self.handler[v].store(0, Ordering::SeqCst);
+        // Close dispatch admission before observing the in-flight count. New dispatches that
+        // race this transition either enter before the close and are waited for, or see CLOSED.
+        self.active[v].fetch_or(ACTIVE_CLOSED, Ordering::SeqCst);
         for _ in 0..spin_limit {
-            if self.active[v].load(Ordering::SeqCst) == 0 {
+            if self.active[v].load(Ordering::SeqCst) & ACTIVE_COUNT_MASK == 0 {
                 self.cookie[v].store(0, Ordering::Relaxed);
                 self.owner[v].store(0, Ordering::Release);
+                // Leave admission closed. The next registration opens it only after publishing
+                // its own handler and cookie.
                 return Ok(());
             }
             core::hint::spin_loop();
         }
-        // Do not release ownership on timeout. A dispatch that incremented before the handler
-        // was cleared may not have loaded the old handler yet; allowing immediate reuse could
-        // make that old interrupt invoke a newly registered handler.
+        // Keep both the owner claim and CLOSED gate on timeout. The owner must retry after
+        // existing dispatches drain; no delayed old dispatch can observe a replacement handler.
         Err(IrqError::Busy)
     }
 
     /// Handlers currently executing on `vector` (diagnostics and tests).
     pub fn in_flight(&self, vector: u8) -> u32 {
-        self.active[vector as usize].load(Ordering::SeqCst)
+        self.active[vector as usize].load(Ordering::SeqCst) & ACTIVE_COUNT_MASK
     }
 
     pub fn owner_of(&self, vector: u8) -> Option<Owner> {
@@ -336,6 +345,24 @@ impl IrqTable {
 
     pub fn bad_frame_count(&self) -> u64 {
         self.bad_frames.load(Ordering::Relaxed)
+    }
+
+    fn try_enter(&self, vector: usize) -> bool {
+        let mut state = self.active[vector].load(Ordering::SeqCst);
+        loop {
+            if state & ACTIVE_CLOSED != 0 || state & ACTIVE_COUNT_MASK == ACTIVE_COUNT_MASK {
+                return false;
+            }
+            match self.active[vector].compare_exchange_weak(
+                state,
+                state + 1,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ) {
+                Ok(_) => return true,
+                Err(observed) => state = observed,
+            }
+        }
     }
 
     fn lookup(&self, vector: u8) -> Option<(Handler, usize)> {
@@ -366,13 +393,19 @@ pub fn dispatch<C: InterruptController + ?Sized>(
         return Outcome::Spurious;
     }
     let v = vector as usize;
-    // Announce the dispatch *before* reading the handler (see `deregister`).
-    table.active[v].fetch_add(1, Ordering::SeqCst);
-    let handled = match table.lookup(vector) {
-        Some((handler, cookie)) => handler(vector, cookie) == HandlerResult::Handled,
-        None => false,
+    // Enter only while the vector admits dispatch. The close bit prevents a delayed dispatch
+    // from observing a replacement handler after deregistration releases the owner.
+    let entered = table.try_enter(v);
+    let handled = if entered {
+        let handled = match table.lookup(vector) {
+            Some((handler, cookie)) => handler(vector, cookie) == HandlerResult::Handled,
+            None => false,
+        };
+        table.active[v].fetch_sub(1, Ordering::SeqCst);
+        handled
+    } else {
+        false
     };
-    table.active[v].fetch_sub(1, Ordering::SeqCst);
     let outcome = if handled {
         table.handled[v].fetch_add(1, Ordering::Relaxed);
         Outcome::Handled
@@ -638,7 +671,7 @@ mod tests {
         assert_eq!(t.owner_of(0x35), Some(A));
         assert_eq!(t.register(0x35, B, handled, 0xBB), Err(IrqError::InUse));
 
-        t.active[0x35].store(0, Ordering::SeqCst);
+        t.active[0x35].store(ACTIVE_CLOSED, Ordering::SeqCst);
         t.deregister(0x35, A).unwrap();
         assert_eq!(t.owner_of(0x35), None);
         t.register(0x35, B, handled, 0xBB).unwrap();
