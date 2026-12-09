@@ -318,6 +318,32 @@ UNMAP_AFTER_INIT ErrorOr<void> InterruptManagement::locate_apic_data()
         if (!gsi_is_covered)
             return EINVAL;
     }
+
+    // Every legacy ISA source must resolve to a GSI owned by one of the
+    // discovered IOAPICs. Otherwise driver IRQ registration would later fail
+    // when the PIC has already been disabled.
+    for (u8 source_irq = 0; source_irq < 16; ++source_irq) {
+        u64 gsi = source_irq;
+        for (auto const& override : m_isa_interrupt_overrides) {
+            if (override.source().value() == source_irq) {
+                gsi = override.gsi();
+                break;
+            }
+        }
+        bool gsi_is_covered = false;
+        for (auto const& controller : m_interrupt_controllers) {
+            if (controller->type() != IRQControllerType::i82093AA)
+                continue;
+            auto range_start = static_cast<u64>(controller->gsi_base());
+            auto range_end = range_start + controller->interrupt_vectors_count();
+            if (gsi >= range_start && gsi < range_end) {
+                gsi_is_covered = true;
+                break;
+            }
+        }
+        if (!gsi_is_covered)
+            return EINVAL;
+    }
     return {};
 }
 
