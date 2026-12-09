@@ -587,8 +587,14 @@ UNMAP_AFTER_INIT void MemoryManager::parse_memory_map_fdt(MemoryManager::GlobalD
 
                     break;
                 case State::InReservedMemoryChild:
-                    if (state.reg.is_empty())
-                        dbgln("MM: Skipping dynamically allocated reserved memory region {}", node_name);
+                    if (state.reg.is_empty()) {
+                        // Dynamic reserved-memory pools (size/alloc-ranges) are
+                        // not implemented. Never continue with these ranges
+                        // unreserved: that could let the page allocator hand
+                        // firmware/device-owned memory to the kernel.
+                        dmesgln("MM: Unsupported dynamic reserved-memory region {}; refusing unsafe memory map", node_name);
+                        return ENOTSUP;
+                    }
 
                     global_data.physical_memory_ranges.try_grow_capacity(global_data.physical_memory_ranges.size() + state.reg.size()).release_value_but_fixme_should_propagate_errors();
                     global_data.used_memory_ranges.try_grow_capacity(global_data.used_memory_ranges.size() + state.reg.size()).release_value_but_fixme_should_propagate_errors();
