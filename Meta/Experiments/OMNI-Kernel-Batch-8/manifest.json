@@ -23,8 +23,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "a5904f0c6457495794b851b2f162fddee1b269dbcce243300929896faddd9359",
-      "bytes": 2953
+      "sha256": "d7f4c98694948327ffdf2db9e05d9f3c678c374598af5a8609507715a223ebd1",
+      "bytes": 3123
     },
     {
       "path": "REPORT.md",
@@ -143,8 +143,8 @@
     },
     {
       "path": "scripts/verify.sh",
-      "sha256": "dd816b8d9d0abb94eeec2ee661ffdd24ca7f62ad52f6f97751b13668b69c5034",
-      "bytes": 14127
+      "sha256": "5bae3d83994c5d1d1ed64b596e3ef3f23d6c25923eeb7d3829b6b3e368411fb2",
+      "bytes": 14129
     },
     {
       "path": "src/desc.rs",
