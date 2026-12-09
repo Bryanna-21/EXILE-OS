@@ -201,7 +201,7 @@ InterruptInPipe::InterruptInPipe(USBController const& controller, Device& device
 
 ErrorOr<NonnullLockRefPtr<Transfer>> InterruptInPipe::submit_interrupt_in_transfer(size_t length, u16 ms_interval, USBAsyncCallback callback)
 {
-    if (length == 0 || length > NumericLimits<u16>::max())
+    if (length == 0 || length > 0xffffu)
         return EINVAL;
 
     // Async transfers may overlap on one endpoint. Each owns a distinct DMA
