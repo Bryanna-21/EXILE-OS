@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <Kernel/Arch/MemoryFences.h>
 #include <Kernel/Devices/Audio/IntelHDA/Timing.h>
 #include <Kernel/Library/IOWindow.h>
 
@@ -68,6 +69,8 @@ public:
             return Optional<T> {};
 
         m_current_pointer = (m_current_pointer + 1) % m_capacity;
+        // The controller published its write pointer; make its preceding DMA writes visible before reading the entry.
+        load_memory_fence();
         return Optional<T> { *(reinterpret_cast<T*>(m_buffer->vaddr().get()) + m_current_pointer) };
     }
 
@@ -113,6 +116,8 @@ public:
         if constexpr (U == RingBufferType::Input)
             m_register_window->write16(RingBufferRegisterOffset::ResponseInterruptCount, 0xff);
 
+        // Publish the ring contents and base-address setup before allowing controller DMA.
+        store_memory_fence();
         TRY(set_dma_engine_running(true));
 
         return {};
@@ -132,6 +137,8 @@ public:
 
         auto* target_slot = reinterpret_cast<T*>(m_buffer->vaddr().get()) + write_pointer;
         *target_slot = value;
+        // The command entry must be visible before the controller is told to consume it.
+        store_memory_fence();
         set_write_pointer(write_pointer);
         return {};
     }
