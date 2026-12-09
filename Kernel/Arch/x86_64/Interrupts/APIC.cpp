@@ -304,9 +304,14 @@ UNMAP_AFTER_INIT bool APIC::init_bsp()
     }
 
     if (kernel_command_line().is_smp_enabled()) {
-        auto madt_or_error = Memory::map_typed<ACPI::Structures::MADT>(possible_apic_physical_address.value());
+        auto madt_header_or_error = Memory::map_typed<ACPI::Structures::SDTHeader>(possible_apic_physical_address.value());
+        if (madt_header_or_error.is_error() || madt_header_or_error.value()->length < sizeof(ACPI::Structures::MADT)) {
+            dbgln("APIC: Invalid MADT header");
+            return false;
+        }
+        auto madt_or_error = Memory::map_typed<ACPI::Structures::MADT>(possible_apic_physical_address.value(), madt_header_or_error.value()->length);
         if (madt_or_error.is_error()) {
-            dbgln("APIC: Failed to map MADT table");
+            dbgln("APIC: Failed to map complete MADT table");
             return false;
         }
         auto madt = madt_or_error.release_value();
@@ -314,15 +319,27 @@ UNMAP_AFTER_INIT bool APIC::init_bsp()
         size_t entries_length = madt->h.length - sizeof(ACPI::Structures::MADT);
         auto* madt_entry = madt->entries;
         while (entries_length > 0) {
+            if (entries_length < sizeof(ACPI::Structures::MADTEntryHeader)) {
+                dbgln("APIC: Truncated MADT entry header");
+                return false;
+            }
             size_t entry_length = madt_entry->length;
+            if (entry_length < sizeof(ACPI::Structures::MADTEntryHeader) || entry_length > entries_length) {
+                dbgln("APIC: Invalid MADT entry length {}", entry_length);
+                return false;
+            }
             if (madt_entry->type == (u8)ACPI::Structures::MADTEntryType::LocalAPIC) {
+                if (entry_length < sizeof(ACPI::Structures::MADTEntries::ProcessorLocalAPIC))
+                    return false;
                 auto* plapic_entry = (const ACPI::Structures::MADTEntries::ProcessorLocalAPIC*)madt_entry;
                 dbgln_if(APIC_DEBUG, "APIC: AP found @ MADT entry {}, processor ID: {}, xAPIC ID: {}, flags: {:#08x}", entry_index, plapic_entry->acpi_processor_id, plapic_entry->apic_id, plapic_entry->flags);
                 m_processor_cnt++;
                 if ((plapic_entry->flags & 0x1) != 0)
                     m_processor_enabled_cnt++;
             } else if (madt_entry->type == (u8)ACPI::Structures::MADTEntryType::Local_x2APIC) {
-                // Only used for APID IDs >= 255
+                // Only used for APIC IDs >= 255.
+                if (entry_length < sizeof(ACPI::Structures::MADTEntries::ProcessorLocalX2APIC))
+                    return false;
                 auto* plx2apic_entry = (const ACPI::Structures::MADTEntries::ProcessorLocalX2APIC*)madt_entry;
                 dbgln_if(APIC_DEBUG, "APIC: AP found @ MADT entry {}, processor ID: {}, x2APIC ID: {}, flags: {:#08x}", entry_index, plx2apic_entry->acpi_processor_id, plx2apic_entry->apic_id, plx2apic_entry->flags);
                 m_processor_cnt++;
