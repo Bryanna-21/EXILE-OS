@@ -44,10 +44,10 @@ jobs:
       - name: Check EUK Rust formatting for changed files
         shell: bash
         env:
-          PR_BASE_SHA: \${{ github.event.pull_request.base.sha }}
-          PUSH_BASE_SHA: \${{ github.event.before }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BASE_SHA: ${{ github.event.before }}
         run: |
-          base="\${PR_BASE_SHA:-\${PUSH_BASE_SHA}}"
+          base="${PR_BASE_SHA:-${PUSH_BASE_SHA}}"
           if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
             base="$(git rev-parse HEAD^)"
           fi
@@ -55,8 +55,8 @@ jobs:
             git diff --name-only "$base" "$GITHUB_SHA" |
               grep -E '^ExileKernel/src/.*\\.rs$' || true
           )
-          if (("\${#rust_files[@]}" > 0)); then
-            rustfmt --edition 2024 --check "\${rust_files[@]}"
+          if (("${#rust_files[@]}" > 0)); then
+            rustfmt --edition 2024 --check "${rust_files[@]}"
           else
             echo "No EUK Rust source changes in this revision; formatting check skipped."
           fi
