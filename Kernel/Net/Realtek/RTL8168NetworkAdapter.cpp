@@ -1417,6 +1417,7 @@ UNMAP_AFTER_INIT void RTL8168NetworkAdapter::read_mac_address()
 
 void RTL8168NetworkAdapter::send_raw(ReadonlyBytes payload)
 {
+    MutexLocker locker { m_transmit_mutex };
     dbgln_if(RTL8168_DEBUG, "RTL8168: send_raw length={}", payload.size());
 
     if (payload.size() > TX_BUFFER_SIZE) {
@@ -1426,14 +1427,13 @@ void RTL8168NetworkAdapter::send_raw(ReadonlyBytes payload)
 
     auto& free_descriptor = m_tx_descriptors[m_tx_free_index];
 
-    if ((free_descriptor.flags & TXDescriptor::Ownership) != 0) {
+    while ((free_descriptor.flags & TXDescriptor::Ownership) != 0) {
         dbgln_if(RTL8168_DEBUG, "RTL8168: No free TX buffers, sleeping until one is available");
         m_wait_queue.wait_forever("RTL8168NetworkAdapter"sv);
-        return send_raw(payload);
-        // if we woke up a TX descriptor is guaranteed to be available, so this should never recurse more than once
-        // but this can probably be done more cleanly
     }
 
+    // The NIC cleared Ownership after consuming the previous descriptor contents.
+    load_memory_fence();
     dbgln_if(RTL8168_DEBUG, "RTL8168: Chose descriptor {}", m_tx_free_index);
     memcpy(m_tx_buffers_regions[m_tx_free_index]->vaddr().as_ptr(), payload.data(), payload.size());
 
