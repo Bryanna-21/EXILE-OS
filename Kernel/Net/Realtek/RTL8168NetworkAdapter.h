@@ -220,6 +220,7 @@ private:
     u16 m_tx_free_index { 0 };
     bool m_link_up { false };
     bool m_hardware_access_failed { false };
+    bool m_discarding_rx_packet { false };
     EntropySource m_entropy_source;
     DeprecatedWaitQueue m_wait_queue;
 };
