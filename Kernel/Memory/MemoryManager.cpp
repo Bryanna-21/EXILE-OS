@@ -679,7 +679,7 @@ UNMAP_AFTER_INIT void MemoryManager::parse_memory_map_fdt(MemoryManager::GlobalD
                             else
                                 return EINVAL;
 
-                            if (reg_entry.size == 0 || reg_entry.start_addr > NumericLimits<u64>::max() - reg_entry.size)
+                            if (reg_entry.size == 0 || reg_entry.start_addr > (~0ull - reg_entry.size))
                                 return EINVAL;
                             state.reg.unchecked_append(reg_entry);
                         }
