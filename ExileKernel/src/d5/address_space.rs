@@ -355,6 +355,9 @@ impl AddressSpace {
                         let t = e & ADDR_MASK;
                         if Self::table_is_empty(mem, t)? {
                             mem.write_u64(slot, 0).map_err(|_| Error::Phys)?;
+                            // The active CPU may cache paging-structure references to this
+                            // table. Invalidate before returning its physical frame to the allocator.
+                            self.flush_if_current();
                             frames.free_frame(t).map_err(|_| Error::FreeFailed)?;
                             self.tables -= 1;
                         }
@@ -388,10 +391,14 @@ impl AddressSpace {
             let slot = pt + 8 * idx(va, 1);
             let e = mem.read_u64(slot).map_err(|_| Error::Phys)?;
             if e & P == 0 {
-                first.get_or_insert(Error::Corrupt);
+                // A prior interrupted cleanup may already have detached this leaf. Treat it
+                // idempotently so the owner can retry the remaining pages.
                 continue;
             }
             mem.write_u64(slot, 0).map_err(|_| Error::Phys)?;
+            // Never recycle an owned data frame while the active CPU may still have a TLB
+            // translation to it.
+            self.flush_if_current();
             if owned && frames.free_frame(e & ADDR_MASK).is_err() {
                 first.get_or_insert(Error::FreeFailed);
             }
@@ -550,7 +557,14 @@ impl AddressSpace {
         let r = self.regions[i].ok_or(Error::NoSuchRegion)?;
         let n = (r.end - r.start) / PAGE;
         let cleared = self.clear_pages(mem, frames, r.start, n, r.owned);
-        // The region is gone from the bookkeeping even if a free failed: the PTEs are cleared.
+        // A frame-release error means every PTE was detached, but one or more frames remain
+        // allocated. Other errors may leave mappings in place; retain the region so cleanup can
+        // be retried rather than silently losing ownership metadata.
+        if let Err(error) = cleared {
+            if error != Error::FreeFailed {
+                return Err(error);
+            }
+        }
         self.regions[i] = None;
         self.mapped -= n;
         let pruned = self.prune(mem, frames, r.start, r.end);
