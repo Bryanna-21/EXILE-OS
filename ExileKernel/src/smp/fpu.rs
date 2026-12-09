@@ -485,7 +485,11 @@ mod tests {
         assert_eq!(publish_or_match(&a), Ok(()));
         assert_eq!(publish_or_match(&a), Ok(()));
         assert_eq!(
-            publish_or_match(&FpuPlan { mode: FpuMode::Fxsave, xcr0: 0, area: 512 }),
+            publish_or_match(&FpuPlan {
+                mode: FpuMode::Fxsave,
+                xcr0: 0,
+                area: 512,
+            }),
             Err(FpuError::Mismatch)
         );
         assert_eq!(
