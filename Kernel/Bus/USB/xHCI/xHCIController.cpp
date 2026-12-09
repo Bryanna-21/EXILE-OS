@@ -1204,7 +1204,9 @@ ErrorOr<void> xHCIController::initialize_endpoint_if_needed(Pipe const& pipe)
     } else {
         u16 base_interval = 0;
         if (pipe.type() == Pipe::Type::Isochronous) {
-            TODO(); // TODO: Fetch Isoch interval once we support Isoch pipes
+            // Isochronous endpoint scheduling is not implemented by this controller yet.
+            // Reject the endpoint instead of panicking when a real device exposes one.
+            return ENOTSUP;
         } else if (pipe.type() == Pipe::Type::Interrupt) {
             if (pipe.direction() == Pipe::Direction::In)
                 base_interval = static_cast<InterruptInPipe const&>(pipe).poll_interval();
