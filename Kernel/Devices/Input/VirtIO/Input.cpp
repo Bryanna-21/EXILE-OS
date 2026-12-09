@@ -12,6 +12,7 @@
 #include <Kernel/Devices/Input/VirtIO/EvDevDefinitions.h>
 #include <Kernel/Devices/Input/VirtIO/Input.h>
 #include <Kernel/Devices/Input/VirtIO/KeyboardKeymap.h>
+#include <Kernel/Memory/MemoryManager.h>
 #include <Kernel/Sections.h>
 
 namespace Kernel::VirtIO {
@@ -116,7 +117,7 @@ UNMAP_AFTER_INIT ErrorOr<void> Input::initialize_virtio_resources()
     auto& event_queue = get_queue(EVENTQ);
     SpinlockLocker event_queue_lock(event_queue.lock());
 
-    m_event_buffer_region = TRY(MM.allocate_contiguous_kernel_region(TRY(Memory::page_round_up(event_queue.size() * sizeof(VirtIOInputEvent))), "VirtIO::Input eventq"sv, Memory::Region::Access::ReadWrite));
+    m_event_buffer_region = TRY(MM.allocate_contiguous_kernel_region(TRY(Memory::page_round_up(event_queue.size() * sizeof(VirtIOInputEvent))), "VirtIO::Input eventq"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
 
     QueueChain event_queue_chain(event_queue);
 
