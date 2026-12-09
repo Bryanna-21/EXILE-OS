@@ -69,6 +69,8 @@ ErrorOr<NonnullOwnPtr<IOWindow>> IOWindow::create_for_pci_device_bar(PCI::Device
 {
     u64 pci_bar_value = PCI::get_BAR(pci_device_identifier, pci_bar);
     auto pci_bar_space_type = PCI::get_BAR_space_type(pci_bar_value);
+    if (pci_bar_space_type == PCI::BARSpaceType::Invalid)
+        return Error::from_errno(EINVAL);
 
     if (pci_bar_space_type == PCI::BARSpaceType::IOSpace) {
 #if ARCH(X86_64)
