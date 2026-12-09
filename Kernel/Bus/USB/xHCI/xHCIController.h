@@ -226,7 +226,8 @@ private:
     DoorbellRegisters volatile& m_doorbell_registers;
 
     RefPtr<Process> m_process;
-    DeprecatedWaitQueue m_event_queue;
+    WaitQueue m_event_queue;
+    Atomic<bool> m_event_pending { false };
 
     bool m_using_message_signalled_interrupts { false };
     bool m_large_contexts { false };
