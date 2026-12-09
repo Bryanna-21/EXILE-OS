@@ -16,11 +16,15 @@ namespace Kernel {
 ErrorOr<NonnullLockRefPtr<NVMeQueue>> NVMeQueue::try_create(NVMeController& device, u16 qid, Optional<InterruptNumber> irq, u32 q_depth, OwnPtr<Memory::Region> cq_dma_region, OwnPtr<Memory::Region> sq_dma_region, Doorbell db_regs, QueueType queue_type)
 {
     if (queue_type == QueueType::Polled) {
-        auto queue = NVMePollQueue::try_create(qid, q_depth, move(cq_dma_region), move(sq_dma_region), move(db_regs));
+        auto queue = TRY(NVMePollQueue::try_create(qid, q_depth, move(cq_dma_region), move(sq_dma_region), move(db_regs)));
+        if (!queue->m_requests_capacity_ready)
+            return ENOMEM;
         return queue;
     }
 
-    auto queue = NVMeInterruptQueue::try_create(device, qid, irq.release_value(), q_depth, move(cq_dma_region), move(sq_dma_region), move(db_regs));
+    auto queue = TRY(NVMeInterruptQueue::try_create(device, qid, irq.release_value(), q_depth, move(cq_dma_region), move(sq_dma_region), move(db_regs)));
+    if (!queue->m_requests_capacity_ready)
+        return ENOMEM;
     return queue;
 }
 
@@ -33,8 +37,8 @@ UNMAP_AFTER_INIT NVMeQueue::NVMeQueue(u16 qid, u32 q_depth, OwnPtr<Memory::Regio
     , m_db_regs(move(db_regs))
 {
     VERIFY(q_depth >= 2);
-    m_requests.with([q_depth](auto& requests) {
-        requests.try_ensure_capacity(q_depth).release_value_but_fixme_should_propagate_errors();
+    m_requests.with([this, q_depth](auto& requests) {
+        m_requests_capacity_ready = !requests.try_ensure_capacity(q_depth).is_error();
     });
     m_sqe_array = { reinterpret_cast<NVMeSubmission*>(m_sq_dma_region->vaddr().as_ptr()), m_qdepth };
     m_cqe_array = { reinterpret_cast<NVMeCompletion*>(m_cq_dma_region->vaddr().as_ptr()), m_qdepth };
