@@ -76,7 +76,12 @@ impl<T> TicketLock<T> {
             }
         }
         self.owner.store(me, Ordering::Release);
-        TicketGuard { lock: self, ticket, irq_was_enabled: irq, _not_send: PhantomData }
+        TicketGuard {
+            lock: self,
+            ticket,
+            irq_was_enabled: irq,
+            _not_send: PhantomData,
+        }
     }
 
     pub fn try_lock(&self) -> Option<TicketGuard<'_, T>> {
@@ -85,19 +90,30 @@ impl<T> TicketLock<T> {
         // Taking ticket `serving` succeeds only if nobody holds or waits.
         if self
             .next
-            .compare_exchange(serving, serving.wrapping_add(1), Ordering::Acquire, Ordering::Relaxed)
+            .compare_exchange(
+                serving,
+                serving.wrapping_add(1),
+                Ordering::Acquire,
+                Ordering::Relaxed,
+            )
             .is_err()
         {
             preempt::irq_restore(irq);
             return None;
         }
         if preempt::disable().is_err() {
-            self.serving.store(serving.wrapping_add(1), Ordering::Release);
+            self.serving
+                .store(serving.wrapping_add(1), Ordering::Release);
             preempt::irq_restore(irq);
             return None;
         }
         self.owner.store(cpu_local::current_id(), Ordering::Release);
-        Some(TicketGuard { lock: self, ticket: serving, irq_was_enabled: irq, _not_send: PhantomData })
+        Some(TicketGuard {
+            lock: self,
+            ticket: serving,
+            irq_was_enabled: irq,
+            _not_send: PhantomData,
+        })
     }
 }
 
@@ -161,7 +177,10 @@ mod tests {
         let l = TicketLock::new(0u8);
         let was = preempt::irq_save();
         drop(l.lock());
-        assert!(!preempt::irqs_enabled(), "was disabled before, stays disabled");
+        assert!(
+            !preempt::irqs_enabled(),
+            "was disabled before, stays disabled"
+        );
         preempt::irq_restore(was);
         assert!(preempt::irqs_enabled());
     }
