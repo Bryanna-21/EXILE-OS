@@ -178,7 +178,9 @@ void IOAPIC::unmask_redirection_entry(u8 index) const
 bool IOAPIC::is_vector_enabled(InterruptNumber interrupt_vector) const
 {
     InterruptDisabler disabler;
-    return is_redirection_entry_masked(interrupt_vector.value());
+    VERIFY(interrupt_vector >= gsi_base() && interrupt_vector < gsi_base() + interrupt_vectors_count());
+    auto redirection_index = interrupt_vector.value() - gsi_base();
+    return !is_hard_disabled() && !is_redirection_entry_masked(redirection_index);
 }
 
 u8 IOAPIC::read_redirection_entry_vector(u8 index) const
