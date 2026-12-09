@@ -349,7 +349,7 @@ UNMAP_AFTER_INIT ErrorOr<void> InterruptManagement::locate_apic_data()
     for (u8 source_irq = 0; source_irq < 16; ++source_irq) {
         u64 gsi = source_irq;
         for (auto const& override : m_isa_interrupt_overrides) {
-            if (override.source().value() == source_irq) {
+            if (override.source() == source_irq) {
                 gsi = override.gsi();
                 break;
             }
