@@ -210,7 +210,8 @@ fn mailboxes() -> &'static [Mailbox; MAX_CPUS] {
 pub const CALL_SPIN_LIMIT: u64 = 200_000_000;
 
 /// Posts `f(arg)` to `target` without waiting for it. Pair with [`wait_call`]. At most one call
-/// may be outstanding per target mailbox; a second poster waits (bounded) for the slot.
+/// may be outstanding per target mailbox; a second poster waits (bounded) for the slot. If an IPI
+/// send reports an error after delivery has begun, the callback may still execute.
 pub fn post_call<S: IpiSender>(
     s: &mut S,
     target: CpuId,
@@ -290,6 +291,9 @@ fn withdraw_or_abandon(mb: &Mailbox) {
 }
 
 /// Waits for a call posted with [`post_call`] to finish. Must be called by the poster.
+/// A timeout cancels a queued callback, but cannot stop one already running; that callback may
+/// still complete after this function returns `Timeout`. Callers must treat its side effects as
+/// indeterminate and avoid blindly retrying non-idempotent work.
 pub fn wait_call(target: CpuId, spin_limit: u64) -> Result<(), SmpError> {
     let mb = mailboxes().get(target as usize).ok_or(SmpError::BadCpu)?;
     for _ in 0..spin_limit {
