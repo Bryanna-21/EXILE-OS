@@ -138,7 +138,7 @@ ErrorOr<InterruptType> Device::reserve_irqs(size_t number_of_irqs, AllowedInterr
             return ENOTSUP;
 #endif
         m_interrupt_range.m_type = InterruptType::PIN;
-        m_interrupt_range.m_start_irq = m_pci_identifier->interrupt_line();
+        m_interrupt_range.m_start_irq = InterruptNumber(legacy_irq.value());
         m_interrupt_range.m_irq_count = 1;
         return m_interrupt_range.m_type;
     }
