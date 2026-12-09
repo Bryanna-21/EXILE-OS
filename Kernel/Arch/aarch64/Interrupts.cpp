@@ -264,42 +264,39 @@ void initialize_interrupts()
 // FIXME: Share the code below with Arch/x86_64/Interrupts.cpp.
 ErrorOr<InterruptNumber> reserve_interrupt_handlers(size_t number_of_irqs)
 {
-    bool found_range = false;
-    InterruptNumber first_irq = 0;
+    auto handler_count = s_interrupt_handlers.size();
+    if (number_of_irqs == 0 || number_of_irqs > handler_count)
+        return Error::from_errno(EINVAL);
+
     SpinlockLocker locker(s_interrupt_handler_lock);
-    for (size_t start_irq = 0; start_irq < s_interrupt_handlers.size(); start_irq++) {
-        auto*& handler_slot = s_interrupt_handlers[start_irq];
-        VERIFY(handler_slot != nullptr);
-
-        if (!is_unused_handler(handler_slot))
-            continue;
-
-        found_range = true;
-        for (size_t off = 1; off < number_of_irqs; off++) {
-            auto*& handler = s_interrupt_handlers[start_irq + off];
-            VERIFY(handler_slot != nullptr);
-
+    Optional<size_t> first_index;
+    for (size_t start_irq = 0; start_irq <= handler_count - number_of_irqs; ++start_irq) {
+        bool found_range = true;
+        for (size_t offset = 0; offset < number_of_irqs; ++offset) {
+            auto* handler = s_interrupt_handlers[start_irq + offset];
+            VERIFY(handler != nullptr);
             if (!is_unused_handler(handler)) {
                 found_range = false;
                 break;
             }
         }
 
-        if (found_range == true) {
-            first_irq = start_irq;
+        if (found_range) {
+            first_index = start_irq;
             break;
         }
     }
 
-    if (!found_range)
+    if (!first_index.has_value())
         return Error::from_errno(EAGAIN);
 
-    for (auto irq = first_irq; irq < number_of_irqs; irq++) {
-        auto*& handler_slot = s_interrupt_handlers[irq.value()];
-        handler_slot->set_reserved();
+    for (size_t offset = 0; offset < number_of_irqs; ++offset) {
+        auto* handler = s_interrupt_handlers[first_index.value() + offset];
+        VERIFY(handler != nullptr);
+        handler->set_reserved();
     }
 
-    return first_irq;
+    return InterruptNumber { first_index.value() };
 }
 
 }
