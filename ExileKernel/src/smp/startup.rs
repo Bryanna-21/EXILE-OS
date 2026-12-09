@@ -574,7 +574,10 @@ mod tests {
         let mut m = Mock::new();
         // Becomes online between the final poll and the failure transition.
         m.behaviour[1] = Behaviour::LateByUs(100_000);
-        let t = Timeouts { ack_timeout_us: 100_000, ..Timeouts::DEFAULT };
+        let t = Timeouts {
+            ack_timeout_us: 100_000,
+            ..Timeouts::DEFAULT
+        };
         let r = start_all(&mut m, &topo(2), &t);
         assert!(r.errors[1].is_none() || r.errors[1] == Some(StartError::Timeout));
         let st = cpu_local::cpu(1).unwrap().state();
