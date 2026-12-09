@@ -97,13 +97,15 @@ private:
         u32 end_index { 0 };
     };
     struct SyncPendingTransfer : public PendingTransfer {
-        DeprecatedWaitQueue wait_queue;
+        WaitQueue wait_queue;
+        Atomic<bool> completed { false };
         TransferRequestBlock::CompletionCode completion_code { TransferRequestBlock::CompletionCode::Invalid };
         u32 remainder { 0 };
     };
     struct PeriodicPendingTransfer : public PendingTransfer {
         Vector<TransferRequestBlock> transfer_request_blocks;
         NonnullLockRefPtr<Transfer> original_transfer;
+        bool cancelled { false };
     };
 
     struct EndpointRing {
@@ -237,6 +239,7 @@ private:
     u8 m_ports { 0 };
     Array<USB::Device::DeviceSpeed, 255> m_port_max_speeds {};
 
+    Spinlock<LockRank::None> m_active_periodic_transfers_lock;
     Vector<NonnullOwnPtr<PeriodicPendingTransfer>> m_active_periodic_transfers;
 
     Mutex m_command_lock;
