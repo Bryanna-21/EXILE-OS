@@ -219,6 +219,7 @@ private:
     Vector<NonnullOwnPtr<Memory::Region>> m_tx_buffers_regions;
     u16 m_tx_free_index { 0 };
     bool m_link_up { false };
+    bool m_hardware_access_failed { false };
     EntropySource m_entropy_source;
     DeprecatedWaitQueue m_wait_queue;
 };
