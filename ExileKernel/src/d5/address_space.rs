@@ -1200,7 +1200,7 @@ mod tests {
     #[test]
     fn new_copies_kernel_half_and_leaves_user_half_empty() {
         let mut fx = Fx::new(64);
-        let s = fx.space();
+        let mut s = fx.space();
         for i in 0..ENTRIES as u64 {
             let e = fx.mem.read_u64(s.cr3_value() + 8 * i).unwrap();
             if i >= KERNEL_HALF_FIRST as u64 {
