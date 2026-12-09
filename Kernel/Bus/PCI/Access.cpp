@@ -260,8 +260,8 @@ UNMAP_AFTER_INIT void Access::rescan_hardware()
             }
             auto identifier = device_identifier_or_error.release_value();
             if (!(identifier->class_code().value() == to_underlying(ClassID::Bridge) && identifier->subclass_code().value() == 0)) {
-                auto command = host_controller->read16_field(identifier->address().bus(), identifier->address().device(), identifier->address().function(), RegisterOffset::COMMAND);
-                host_controller->write16_field(identifier->address().bus(), identifier->address().device(), identifier->address().function(), RegisterOffset::COMMAND, command & ~0x4u);
+                auto command = read16_field(*identifier, RegisterOffset::COMMAND);
+                write16_field(*identifier, to_underlying(RegisterOffset::COMMAND), command & ~0x4u);
             }
             if (m_device_identifiers.try_append(move(identifier)).is_error())
                 dmesgln("PCI: Out of memory while recording device {}", device_identifier.address());
