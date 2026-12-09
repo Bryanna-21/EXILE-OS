@@ -110,7 +110,6 @@ pub fn plan(caps: &FpuCaps, mut area_for: impl FnMut(u64) -> u32) -> Result<FpuP
     // which cannot preserve YMM upper halves. Enabling AVX here would corrupt interrupted
     // AVX-using code when a Rust interrupt handler executes. Keep the architectural state
     // contract to x87/SSE until entry.S gains an aligned XSAVE/XRSTOR frame.
-    let _avx_available_but_deferred = caps.avx && caps.xcr0_supported & XCR0_AVX != 0;
     let size = area_for(xcr0);
     let minimum = if xcr0 & XCR0_AVX != 0 {
         XSAVE_AVX_BYTES
