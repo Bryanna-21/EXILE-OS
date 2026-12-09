@@ -1003,7 +1003,8 @@ ErrorOr<size_t> xHCIController::submit_bulk_transfer(Transfer& transfer)
 
     SyncPendingTransfer pending_transfer;
     TRY(enqueue_transfer(transfer.pipe().device().controller_identifier(), transfer.pipe().endpoint_number(), transfer.pipe().direction(), transfer_request_blocks, pending_transfer));
-    pending_transfer.wait_queue.wait_forever();
+    while (!pending_transfer.completed.load())
+        (void)pending_transfer.wait_queue.wait_until([&] { return pending_transfer.completed.load(); });
     VERIFY(!pending_transfer.endpoint_list_node.is_in_list());
 
     if (pending_transfer.completion_code == TransferRequestBlock::CompletionCode::Stall_Error)
