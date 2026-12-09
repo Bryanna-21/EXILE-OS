@@ -284,7 +284,10 @@ bool AHCIPort::initialize()
                     return false;
                 }
                 logical_sector_size = logical_sector_size_words * sizeof(u16);
-                if (logical_sector_size < 512 || (logical_sector_size & (logical_sector_size - 1)) != 0) {
+                // The storage-device interface carries the logical sector size in u16.
+                // Reject larger values rather than silently truncating the device geometry.
+                if (logical_sector_size < 512 || logical_sector_size > 0xffff
+                    || (logical_sector_size & (logical_sector_size - 1)) != 0) {
                     dmesgln("AHCI Port {}: Unsupported logical sector size {} bytes", representative_port_index(), logical_sector_size);
                     return false;
                 }
