@@ -60,7 +60,8 @@ void Transfer::set_setup_packet(USBRequestData const& request)
 
 ErrorOr<void> Transfer::write_buffer(u16 len, void const* data)
 {
-    VERIFY(len <= m_dma_buffer.size());
+    if (len > m_dma_buffer.size() || (len > 0 && !data))
+        return EINVAL;
     m_transfer_data_size = len;
     memcpy(buffer().as_ptr(), data, len);
 
@@ -69,7 +70,8 @@ ErrorOr<void> Transfer::write_buffer(u16 len, void const* data)
 
 ErrorOr<void> Transfer::write_buffer(u16 len, UserOrKernelBuffer const data)
 {
-    VERIFY(len <= m_dma_buffer.size());
+    if (len > m_dma_buffer.size())
+        return EINVAL;
     m_transfer_data_size = len;
     return data.read(buffer().as_ptr(), len);
 }
