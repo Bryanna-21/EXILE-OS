@@ -5,6 +5,7 @@
  */
 
 #include <AK/MACAddress.h>
+#include <Kernel/Arch/Delay.h>
 #include <Kernel/Arch/MemoryFences.h>
 #include <Kernel/Bus/PCI/API.h>
 #include <Kernel/Bus/PCI/IDs.h>
@@ -348,15 +349,15 @@ u16 E1000NetworkAdapter::read_phy_register(u8 phy_id, MDIO::Clause22::RegisterAd
         mdic |= phy_id << MDIC_PHYADD_OFFSET;
     out32(REG_MDIC, mdic);
 
-    for (;;) {
+    for (size_t attempt = 0; attempt < 1000; ++attempt) {
         u32 mdic = in32(REG_MDIC);
-        if ((mdic & MDIC_R) == 0) {
-            Processor::wait_check();
-            continue;
-        }
-
-        return (mdic & MDIC_DATA_MASK) >> MDIC_DATA_OFFSET;
+        if (mdic & MDIC_R)
+            return (mdic & MDIC_DATA_MASK) >> MDIC_DATA_OFFSET;
+        microseconds_delay(10);
     }
+
+    dmesgln("E1000: Timed out reading PHY register {}", to_underlying(address));
+    return 0xffff;
 }
 
 void E1000NetworkAdapter::write_phy_register(u8 phy_id, MDIO::Clause22::RegisterAddress address, u16 value)
@@ -368,8 +369,12 @@ void E1000NetworkAdapter::write_phy_register(u8 phy_id, MDIO::Clause22::Register
         mdic |= phy_id << MDIC_PHYADD_OFFSET;
     out32(REG_MDIC, mdic);
 
-    while ((in32(REG_MDIC) & MDIC_R) == 0)
-        Processor::wait_check();
+    for (size_t attempt = 0; attempt < 1000; ++attempt) {
+        if (in32(REG_MDIC) & MDIC_R)
+            return;
+        microseconds_delay(10);
+    }
+    dmesgln("E1000: Timed out writing PHY register {}", to_underlying(address));
 }
 
 UNMAP_AFTER_INIT void E1000NetworkAdapter::read_mac_address()
