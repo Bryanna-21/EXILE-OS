@@ -366,8 +366,9 @@ def build_variant(repo, pin, variant, out_dir, env, profile="release", test_exit
     log = os.path.join(out_dir, "build.log")
     with open(log, "w", encoding="utf-8", errors="replace") as f:
         f.write("$ " + " ".join(shlex.quote(a) for a in argv) + f"\n# rc={rc}\n" + text)
+    manifest_root = os.path.dirname(os.path.dirname(out_dir))
     rec = {"variant": variant, "command": " ".join(shlex.quote(a) for a in argv), "rc": rc, "seconds": round(time.time() - t0, 1),
-           "log": os.path.relpath(log, os.path.dirname(out_dir)), "status": FAIL, "reasons": [], "artifacts": []}
+           "log": os.path.relpath(log, manifest_root), "status": FAIL, "reasons": [], "artifacts": []}
     elf = os.path.join(out_dir, "kernel.elf")
     info_p = os.path.join(out_dir, "build-info.txt")
     info = open(info_p, errors="replace").read() if os.path.isfile(info_p) else ""
@@ -391,7 +392,7 @@ def build_variant(repo, pin, variant, out_dir, env, profile="release", test_exit
     for fn in ("kernel.elf", "kernel32.elf", "build-info.txt", "build.log", "libomni8.rlib", "libomni_kernel7.rlib", "libomni8_kernel.a"):
         p = os.path.join(out_dir, fn)
         if os.path.isfile(p):
-            rec["artifacts"].append({"path": os.path.relpath(p, os.path.dirname(out_dir)), "sha256": sha256_file(p), "bytes": os.path.getsize(p)})
+            rec["artifacts"].append({"path": os.path.relpath(p, manifest_root), "sha256": sha256_file(p), "bytes": os.path.getsize(p)})
     rec["reasons"] = reasons
     rec["status"] = PASS if not reasons else REJECTED
     return rec
