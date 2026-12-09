@@ -57,6 +57,7 @@ private:
     void configure_redirection_entry(size_t index, InterruptNumber interrupt_vector, u8 delivery_mode, bool logical_destination, bool active_low, bool trigger_level_mode, bool masked, u8 destination) const;
     void reset_redirection_entry(size_t index) const;
     void map_interrupt_redirection(InterruptNumber interrupt_vector);
+    u64 global_system_interrupt_for_irq(InterruptNumber irq) const;
     void reset_all_redirection_entries() const;
 
     void mask_all_redirection_entries() const;
