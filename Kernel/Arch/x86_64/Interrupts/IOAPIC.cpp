@@ -161,18 +161,19 @@ void IOAPIC::reset_redirection_entry(size_t index) const
 void IOAPIC::configure_redirection_entry(size_t index, InterruptNumber interrupt_vector, u8 delivery_mode, bool logical_destination, bool active_low, bool trigger_level_mode, bool masked, u8 destination) const
 {
     InterruptDisabler disabler;
+    SpinlockLocker locker(m_register_lock);
     VERIFY(index < m_redirection_entries_count);
     u32 redirection_entry1 = interrupt_vector.value() | (delivery_mode & 0b111) << 8 | logical_destination << 11 | active_low << 13 | trigger_level_mode << 15 | masked << 16;
     u32 redirection_entry2 = destination << 24;
-    write_register((index << 1) + IOAPIC_REDIRECTION_ENTRY_OFFSET, redirection_entry1);
+    write_register_locked((index << 1) + IOAPIC_REDIRECTION_ENTRY_OFFSET, redirection_entry1);
 
     if constexpr (IOAPIC_DEBUG)
-        dbgln("IOAPIC Value: {:#x}", read_register((index << 1) + IOAPIC_REDIRECTION_ENTRY_OFFSET));
+        dbgln("IOAPIC Value: {:#x}", read_register_locked((index << 1) + IOAPIC_REDIRECTION_ENTRY_OFFSET));
 
-    write_register((index << 1) + IOAPIC_REDIRECTION_ENTRY_OFFSET + 1, redirection_entry2);
+    write_register_locked((index << 1) + IOAPIC_REDIRECTION_ENTRY_OFFSET + 1, redirection_entry2);
 
     if constexpr (IOAPIC_DEBUG)
-        dbgln("IOAPIC Value: {:#x}", read_register((index << 1) + 0x11));
+        dbgln("IOAPIC Value: {:#x}", read_register_locked((index << 1) + 0x11));
 }
 
 void IOAPIC::mask_all_redirection_entries() const
@@ -193,17 +194,21 @@ void IOAPIC::mask_redirection_entry(u8 index) const
 
 bool IOAPIC::is_redirection_entry_masked(u8 index) const
 {
+    InterruptDisabler disabler;
+    SpinlockLocker locker(m_register_lock);
     VERIFY(index < m_redirection_entries_count);
-    return (read_register((index << 1) + IOAPIC_REDIRECTION_ENTRY_OFFSET) & (1 << 16)) != 0;
+    return (read_register_locked((index << 1) + IOAPIC_REDIRECTION_ENTRY_OFFSET) & (1 << 16)) != 0;
 }
 
 void IOAPIC::unmask_redirection_entry(u8 index) const
 {
+    InterruptDisabler disabler;
+    SpinlockLocker locker(m_register_lock);
     VERIFY(index < m_redirection_entries_count);
-    u32 redirection_entry = read_register((index << 1) + IOAPIC_REDIRECTION_ENTRY_OFFSET);
+    u32 redirection_entry = read_register_locked((index << 1) + IOAPIC_REDIRECTION_ENTRY_OFFSET);
     if (!(redirection_entry & (1 << 16)))
         return;
-    write_register((index << 1) + IOAPIC_REDIRECTION_ENTRY_OFFSET, redirection_entry & ~(1 << 16));
+    write_register_locked((index << 1) + IOAPIC_REDIRECTION_ENTRY_OFFSET, redirection_entry & ~(1 << 16));
 }
 
 bool IOAPIC::is_vector_enabled(InterruptNumber interrupt_vector) const
@@ -216,8 +221,10 @@ bool IOAPIC::is_vector_enabled(InterruptNumber interrupt_vector) const
 
 u8 IOAPIC::read_redirection_entry_vector(u8 index) const
 {
+    InterruptDisabler disabler;
+    SpinlockLocker locker(m_register_lock);
     VERIFY(index < m_redirection_entries_count);
-    return (read_register((index << 1) + IOAPIC_REDIRECTION_ENTRY_OFFSET) & 0xFF);
+    return (read_register_locked((index << 1) + IOAPIC_REDIRECTION_ENTRY_OFFSET) & 0xFF);
 }
 
 Optional<int> IOAPIC::find_redirection_entry_by_vector(InterruptNumber vector) const
@@ -269,20 +276,32 @@ void IOAPIC::eoi(GenericInterruptHandler const& handler) const
     APIC::the().eoi();
 }
 
-void IOAPIC::write_register(u32 index, u32 value) const
+void IOAPIC::write_register_locked(u32 index, u32 value) const
 {
-    InterruptDisabler disabler;
     m_regs->select = index;
     m_regs->window = value;
-
     dbgln_if(IOAPIC_DEBUG, "IOAPIC Writing, Value {:#x} @ offset {:#x}", (u32)m_regs->window, (u32)m_regs->select);
 }
-u32 IOAPIC::read_register(u32 index) const
+
+u32 IOAPIC::read_register_locked(u32 index) const
 {
-    InterruptDisabler disabler;
     m_regs->select = index;
     dbgln_if(IOAPIC_DEBUG, "IOAPIC Reading, Value {:#x} @ offset {:#x}", (u32)m_regs->window, (u32)m_regs->select);
     return m_regs->window;
+}
+
+void IOAPIC::write_register(u32 index, u32 value) const
+{
+    InterruptDisabler disabler;
+    SpinlockLocker locker(m_register_lock);
+    write_register_locked(index, value);
+}
+
+u32 IOAPIC::read_register(u32 index) const
+{
+    InterruptDisabler disabler;
+    SpinlockLocker locker(m_register_lock);
+    return read_register_locked(index);
 }
 
 }
