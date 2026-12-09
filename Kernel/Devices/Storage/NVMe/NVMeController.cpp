@@ -67,6 +67,13 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::initialize(bool is_queue_polled)
     m_ready_timeout = Duration::from_milliseconds((CAP_TO(caps) + 1) * 500); // CAP.TO is in 500ms units
 
     calculate_doorbell_stride();
+    auto doorbell_stride = static_cast<size_t>(4u) << m_dbl_stride;
+    auto minimum_one_io_queue_end = static_cast<size_t>(REG_SQ0TDBL_START) + (3 * doorbell_stride) + sizeof(u32);
+    if (minimum_one_io_queue_end > m_bar_size)
+        return ENOTSUP;
+    auto maximum_io_queues_from_bar = (m_bar_size - static_cast<size_t>(REG_SQ0TDBL_START) - doorbell_stride - sizeof(u32)) / (2 * doorbell_stride);
+    m_nr_io_queues = min(m_nr_io_queues, static_cast<u16>(min(maximum_io_queues_from_bar, static_cast<size_t>(0xffff))));
+
     // Keep the admin queue polled during initialization. This lets us negotiate
     // the actual I/O queue count before reserving interrupt vectors.
     TRY(create_admin_queue(QueueType::Polled));
