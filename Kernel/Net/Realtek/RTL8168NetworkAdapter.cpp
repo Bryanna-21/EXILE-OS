@@ -1464,14 +1464,23 @@ void RTL8168NetworkAdapter::receive()
 
         dbgln_if(RTL8168_DEBUG, "RTL8168: receive, flags={:#04x}, length={}, descriptor={}", flags, length, descriptor_index);
 
-        if (length > RX_BUFFER_SIZE || (flags & RXDescriptor::ErrorSummary) != 0) {
+        bool const first_segment = (flags & RXDescriptor::FirstSegment) != 0;
+        bool const last_segment = (flags & RXDescriptor::LastSegment) != 0;
+        bool const malformed = length > RX_BUFFER_SIZE || (flags & RXDescriptor::ErrorSummary) != 0;
+
+        if (m_discarding_rx_packet) {
+            if (last_segment)
+                m_discarding_rx_packet = false;
+        } else if (malformed) {
             dmesgln_pci(*this, "receive got bad packet, flags={:#04x}, length={}", flags, length);
-        } else if ((flags & RXDescriptor::FirstSegment) != 0 && (flags & RXDescriptor::LastSegment) == 0) {
-            VERIFY_NOT_REACHED();
-            // Our maximum received packet size is smaller than the descriptor buffer size, so packets should never be segmented
-            // if this happens on a real NIC it might not respect that, and we will have to support packet segmentation
-        } else {
+            m_discarding_rx_packet = !last_segment;
+        } else if (first_segment && last_segment) {
             did_receive({ m_rx_buffers_regions[descriptor_index]->vaddr().as_ptr(), length });
+        } else {
+            // Reassembly is not implemented. Drop every descriptor belonging to this
+            // packet until its final segment, rather than panicking on a valid NIC frame.
+            dmesgln_pci(*this, "Dropping segmented receive packet (flags={:#04x}, length={})", flags, length);
+            m_discarding_rx_packet = !last_segment;
         }
 
         descriptor.buffer_size = RX_BUFFER_SIZE;
