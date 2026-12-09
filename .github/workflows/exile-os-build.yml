@@ -59,7 +59,7 @@ jobs:
             libmpfr-dev libmpc-dev libgmp-dev libssl-dev zlib1g-dev \
             e2fsprogs qemu-system-x86 qemu-utils ccache rsync unzip texinfo \
             gawk gperf bison flex m4 patch xz-utils pkg-config \
-            grub-pc-bin grub-efi-amd64-bin xorriso mtools ovmf
+            grub-pc-bin grub-efi-amd64-bin xorriso mtools ovmf llvm-18-dev libclang-18-dev
 
       - name: Restore full OS build and cross-toolchain cache
         uses: actions/cache@v4
