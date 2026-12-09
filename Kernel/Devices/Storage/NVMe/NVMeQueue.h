@@ -123,6 +123,7 @@ private:
     u16 m_sq_tail {};
     u16 m_cq_head {};
     bool m_admin_queue { false };
+    bool m_requests_capacity_ready { false };
     u32 m_qdepth {};
     u32 m_tag { 0 }; // accessed under m_requests lock; reserves unique command IDs
     Spinlock<LockRank::Interrupts> m_sq_lock {};
