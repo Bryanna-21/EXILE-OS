@@ -259,6 +259,29 @@ ErrorOr<void> NVMeController::identify_and_init_controller()
         }
     }
 
+    // The Number of Queues feature must be negotiated before any I/O
+    // completion or submission queues are created. Both requested fields are
+    // zero-based, as are the returned allocated counts.
+    NVMeSubmission queue_count_command {};
+    queue_count_command.op = OP_ADMIN_SET_FEATURES;
+    queue_count_command.generic.cdw10 = FEATURE_NUMBER_OF_QUEUES;
+    auto requested_zero_based = static_cast<u32>(m_nr_io_queues - 1);
+    queue_count_command.generic.cdw11 = requested_zero_based | (requested_zero_based << 16);
+    u32 queue_count_result = 0;
+    auto queue_count_status = submit_admin_command(queue_count_command, true, &queue_count_result);
+    if (queue_count_status) {
+        dmesgln_pci(*this, "NVMe controller rejected Number of Queues negotiation");
+        return ENOTSUP;
+    }
+
+    auto allocated_completion_queues = (queue_count_result & 0xffff) + 1;
+    auto allocated_submission_queues = ((queue_count_result >> 16) & 0xffff) + 1;
+    auto allocated_queue_pairs = min(allocated_completion_queues, allocated_submission_queues);
+    m_nr_io_queues = static_cast<u16>(min<u32>(m_nr_io_queues, allocated_queue_pairs));
+    if (m_nr_io_queues == 0)
+        return ENOTSUP;
+    dmesgln_pci(*this, "NVMe negotiated {} I/O queue pairs", m_nr_io_queues);
+
     if (ctrl.oacs & ID_CTRL_SHADOW_DBBUF_MASK) {
         OwnPtr<Memory::Region> dbbuf_dma_region;
         OwnPtr<Memory::Region> eventidx_dma_region;
