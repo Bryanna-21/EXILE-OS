@@ -76,6 +76,10 @@ void IOAPIC::map_interrupt_redirection(InterruptNumber interrupt_vector)
     for (auto redirection_override : InterruptManagement::the().isa_overrides()) {
         if (redirection_override.source() != interrupt_vector)
             continue;
+        auto override_gsi = static_cast<u64>(redirection_override.gsi());
+        auto gsi_end = static_cast<u64>(gsi_base()) + interrupt_vectors_count();
+        if (override_gsi < gsi_base() || override_gsi >= gsi_end)
+            continue;
         bool active_low = false;
         // See https://uefi.org/specs/ACPI/6.5/05_ACPI_Software_Programming_Model.html#interrupt-source-override-structure
         // to learn more about Interrupt Overriding Flags.
