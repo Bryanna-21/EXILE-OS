@@ -24,7 +24,12 @@ UNMAP_AFTER_INIT void initialize()
     if (!rsdp.has_value())
         return;
 
-    auto facp = MUST(StaticParsing::find_table(rsdp.value(), "FACP"sv));
+    auto facp_result = StaticParsing::find_table(rsdp.value(), "FACP"sv);
+    if (facp_result.is_error()) {
+        dmesgln("ACPI: Failed to map firmware tables; disabling ACPI initialization");
+        return;
+    }
+    auto facp = facp_result.release_value();
     if (!facp.has_value())
         return;
     auto facp_table_or_error = Memory::map_typed<Structures::FADT>(facp.value());
