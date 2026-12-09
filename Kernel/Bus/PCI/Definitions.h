@@ -39,6 +39,7 @@ enum class BARSpaceType {
     Memory16BitSpace,
     Memory32BitSpace,
     Memory64BitSpace,
+    Invalid,
 };
 
 enum class RegisterOffset : u32 {
