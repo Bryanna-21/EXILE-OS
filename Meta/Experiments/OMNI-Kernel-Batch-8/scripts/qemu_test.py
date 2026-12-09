@@ -139,8 +139,11 @@ def run_case(name, qemu, grub, out, timeout):
     variant, want_status = CASES[name]
     work = os.path.join(out, name)
     os.makedirs(work, exist_ok=True)
-    build = subprocess.run([os.path.join(HERE, "build.sh"), "--variant", variant, "--test-exit", "--out", os.path.join(work, "build")],
-                           capture_output=True, text=True)
+    build_cmd = [os.path.join(HERE, "build.sh"), "--variant", variant, "--test-exit", "--out", os.path.join(work, "build")]
+    target = os.environ.get("OMNI8_TARGET")
+    if target:
+        build_cmd.extend(["--target", target])
+    build = subprocess.run(build_cmd, capture_output=True, text=True)
     if build.returncode != 0:
         return "FAIL", f"build failed:\n{build.stderr[-2000:]}"
     elf = os.path.join(work, "build", "kernel.elf")
