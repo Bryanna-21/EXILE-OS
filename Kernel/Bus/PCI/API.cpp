@@ -172,8 +172,9 @@ void enable_bus_mastering(DeviceIdentifier const& identifier)
 {
     SpinlockLocker locker(identifier.operation_lock());
     auto value = read16_locked(identifier, PCI::RegisterOffset::COMMAND);
+    // Bus Master Enable is independent of I/O Space Enable and Memory Space
+    // Enable. Do not silently turn on a device's I/O BAR decoding here.
     value |= (1 << 2);
-    value |= (1 << 0);
     write16_locked(identifier, PCI::RegisterOffset::COMMAND, value);
 }
 
@@ -182,7 +183,6 @@ void disable_bus_mastering(DeviceIdentifier const& identifier)
     SpinlockLocker locker(identifier.operation_lock());
     auto value = read16_locked(identifier, PCI::RegisterOffset::COMMAND);
     value &= ~(1 << 2);
-    value |= (1 << 0);
     write16_locked(identifier, PCI::RegisterOffset::COMMAND, value);
 }
 
