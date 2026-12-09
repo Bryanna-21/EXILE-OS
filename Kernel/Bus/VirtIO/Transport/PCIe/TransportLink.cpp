@@ -77,7 +77,7 @@ PCIeTransportLink::PCIeTransportLink(PCI::DeviceIdentifier const& pci_identifier
 ErrorOr<void> PCIeTransportLink::locate_configurations_and_resources(Badge<VirtIO::Device>, VirtIO::Device& parent_device)
 {
     TRY(create_interrupt_handler(parent_device));
-    PCI::enable_bus_mastering(device_identifier());
+    PCI::disable_bus_mastering(device_identifier());
 
     for (auto const& capability : device_identifier().capabilities()) {
         if (capability.id().value() == PCI::Capabilities::ID::VendorSpecific) {
@@ -164,6 +164,11 @@ ErrorOr<void> PCIeTransportLink::locate_configurations_and_resources(Badge<VirtI
         m_register_bases[0] = move(mapping_io_window);
     }
     return {};
+}
+
+void PCIeTransportLink::enable_dma(Badge<VirtIO::Device>)
+{
+    PCI::enable_bus_mastering(device_identifier());
 }
 
 void PCIeTransportLink::disable_interrupts(Badge<VirtIO::Device>)
