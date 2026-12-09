@@ -403,8 +403,8 @@ UNMAP_AFTER_INIT ErrorOr<void> RTL8168NetworkAdapter::initialize(Badge<Networkin
 ErrorOr<void> RTL8168NetworkAdapter::startup()
 {
     // initialize descriptors
-    initialize_rx_descriptors();
-    initialize_tx_descriptors();
+    TRY(initialize_rx_descriptors());
+    TRY(initialize_tx_descriptors());
 
     // register irq
     enable_irq();
@@ -1299,13 +1299,13 @@ void RTL8168NetworkAdapter::set_phy_speed()
     phy_out(PHY_REG_BMCR, BMCR_AUTO_NEGOTIATE | BMCR_RESTART_AUTO_NEGOTIATE);
 }
 
-UNMAP_AFTER_INIT void RTL8168NetworkAdapter::initialize_rx_descriptors()
+UNMAP_AFTER_INIT ErrorOr<void> RTL8168NetworkAdapter::initialize_rx_descriptors()
 {
     for (size_t i = 0; i < number_of_rx_descriptors; ++i) {
         auto& descriptor = m_rx_descriptors[i];
-        auto region = MM.allocate_contiguous_kernel_region(Memory::page_round_up(RX_BUFFER_SIZE).release_value_but_fixme_should_propagate_errors(), "RTL8168 RX buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable).release_value();
+        auto region = TRY(MM.allocate_contiguous_kernel_region(TRY(Memory::page_round_up(RX_BUFFER_SIZE)), "RTL8168 RX buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
         memset(region->vaddr().as_ptr(), 0, region->size()); // MM already zeros out newly allocated pages, but we do it again in case that ever changes
-        m_rx_buffers_regions.try_append(move(region)).release_value_but_fixme_should_propagate_errors();
+        TRY(m_rx_buffers_regions.try_append(move(region)));
 
         descriptor.buffer_size = RX_BUFFER_SIZE;
         descriptor.flags = RXDescriptor::Ownership; // let the NIC know it can use this descriptor
@@ -1316,15 +1316,16 @@ UNMAP_AFTER_INIT void RTL8168NetworkAdapter::initialize_rx_descriptors()
     m_rx_descriptors[number_of_rx_descriptors - 1].flags = m_rx_descriptors[number_of_rx_descriptors - 1].flags | RXDescriptor::EndOfRing;
     // Publish receive descriptors and backing buffers before the NIC is allowed to consume them.
     store_memory_fence();
+    return {};
 }
 
-UNMAP_AFTER_INIT void RTL8168NetworkAdapter::initialize_tx_descriptors()
+UNMAP_AFTER_INIT ErrorOr<void> RTL8168NetworkAdapter::initialize_tx_descriptors()
 {
     for (size_t i = 0; i < number_of_tx_descriptors; ++i) {
         auto& descriptor = m_tx_descriptors[i];
-        auto region = MM.allocate_contiguous_kernel_region(Memory::page_round_up(TX_BUFFER_SIZE).release_value_but_fixme_should_propagate_errors(), "RTL8168 TX buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable).release_value();
+        auto region = TRY(MM.allocate_contiguous_kernel_region(TRY(Memory::page_round_up(TX_BUFFER_SIZE)), "RTL8168 TX buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
         memset(region->vaddr().as_ptr(), 0, region->size()); // MM already zeros out newly allocated pages, but we do it again in case that ever changes
-        m_tx_buffers_regions.try_append(move(region)).release_value_but_fixme_should_propagate_errors();
+        TRY(m_tx_buffers_regions.try_append(move(region)));
 
         descriptor.flags = TXDescriptor::FirstSegment | TXDescriptor::LastSegment;
         auto physical_address = m_tx_buffers_regions[i]->physical_page(0)->paddr().get();
@@ -1334,6 +1335,7 @@ UNMAP_AFTER_INIT void RTL8168NetworkAdapter::initialize_tx_descriptors()
     m_tx_descriptors[number_of_tx_descriptors - 1].flags = m_tx_descriptors[number_of_tx_descriptors - 1].flags | TXDescriptor::EndOfRing;
     // Publish transmit descriptors and backing buffers before the NIC is allowed to consume them.
     store_memory_fence();
+    return {};
 }
 
 UNMAP_AFTER_INIT RTL8168NetworkAdapter::~RTL8168NetworkAdapter() = default;
