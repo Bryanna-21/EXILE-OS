@@ -29,7 +29,9 @@ CadenceGEMNetworkAdapter::~CadenceGEMNetworkAdapter()
 
 ErrorOr<void> CadenceGEMNetworkAdapter::initialize(Badge<NetworkingManagement>)
 {
-    VERIFY_NOT_REACHED();
+    // RP1GEMNetworkAdapter initializes the shared GEM core in its factory before
+    // registration, because PHY reset and interrupt wiring are platform-specific.
+    return EALREADY;
 }
 
 i32 CadenceGEMNetworkAdapter::link_speed()
@@ -292,6 +294,18 @@ void CadenceGEMNetworkAdapter::on_phy_link_status_change(MDIO::LinkStatus link_s
     m_link_up = link_status == MDIO::LinkStatus::Up;
 }
 
+bool CadenceGEMNetworkAdapter::wait_for_mdio_idle() const
+{
+    // A missing or wedged PHY must not hang boot or the MDIO worker forever.
+    constexpr size_t max_attempts = 10000;
+    for (size_t attempt = 0; attempt < max_attempts; ++attempt) {
+        if (has_flag(m_registers->network_status, Registers::NetworkStatus::ManagementLogicIdle))
+            return true;
+        Processor::wait_check();
+    }
+    return has_flag(m_registers->network_status, Registers::NetworkStatus::ManagementLogicIdle);
+}
+
 u16 CadenceGEMNetworkAdapter::read_phy_register(u8 phy_id, MDIO::Clause22::RegisterAddress address)
 {
     // The address and PHY ID are 5 bits.
@@ -300,9 +314,10 @@ u16 CadenceGEMNetworkAdapter::read_phy_register(u8 phy_id, MDIO::Clause22::Regis
 
     // "Example: PHY Read/Write Operation"
 
-    // "1. Check to see that no MDIO operation is in progress. Read until gem.net_status[man_done] = 1."
-    while (!has_flag(m_registers->network_status, Registers::NetworkStatus::ManagementLogicIdle))
-        Processor::wait_check();
+    if (!wait_for_mdio_idle()) {
+        dmesgln("Cadence GEM: MDIO idle timeout before read of PHY {} register {}", phy_id, to_underlying(address));
+        return 0;
+    }
 
     // "2. Write data to the PHY management register (gem.phy_management). This initiates the data shift operation over MDIO."
     m_registers->phy_maintenance = 0b10 << Registers::PHY_MAINTENANCE_WRITE_10_OFFSET
@@ -311,9 +326,11 @@ u16 CadenceGEMNetworkAdapter::read_phy_register(u8 phy_id, MDIO::Clause22::Regis
         | to_underlying(Registers::PhyMaintenanceOperation::Clause22Read) << Registers::PHY_MAINTENANCE_OPERATION_OFFSET
         | 1 << Registers::PHY_MAINTENANCE_CLAUSE_22_FRAME_OFFSET;
 
-    // "3. Wait for completion of operation. Read until gem.net_status[man_done] = 1."
-    while (!has_flag(m_registers->network_status, Registers::NetworkStatus::ManagementLogicIdle))
-        Processor::wait_check();
+    // "3. Wait for completion of operation."
+    if (!wait_for_mdio_idle()) {
+        dmesgln("Cadence GEM: MDIO read timeout for PHY {} register {}", phy_id, to_underlying(address));
+        return 0;
+    }
 
     // "4. Read data bits for a read operation. The PHY register data is available in gem.phy_management[phy_write_read_data]."
     return (m_registers->phy_maintenance >> Registers::PHY_MAINTENANCE_WRITE_OR_READ_DATA_OFFSET)
@@ -328,9 +345,10 @@ void CadenceGEMNetworkAdapter::write_phy_register(u8 phy_id, MDIO::Clause22::Reg
 
     // "Example: PHY Read/Write Operation"
 
-    // "1. Check to see that no MDIO operation is in progress. Read until gem.net_status[man_done] = 1."
-    while (!has_flag(m_registers->network_status, Registers::NetworkStatus::ManagementLogicIdle))
-        Processor::wait_check();
+    if (!wait_for_mdio_idle()) {
+        dmesgln("Cadence GEM: MDIO idle timeout before write of PHY {} register {}", phy_id, to_underlying(address));
+        return;
+    }
 
     // "2. Write data to the PHY management register (gem.phy_management). This initiates the data shift operation over MDIO."
     m_registers->phy_maintenance = value << Registers::PHY_MAINTENANCE_WRITE_OR_READ_DATA_OFFSET
@@ -340,9 +358,9 @@ void CadenceGEMNetworkAdapter::write_phy_register(u8 phy_id, MDIO::Clause22::Reg
         | to_underlying(Registers::PhyMaintenanceOperation::Clause22Write) << Registers::PHY_MAINTENANCE_OPERATION_OFFSET
         | 1 << Registers::PHY_MAINTENANCE_CLAUSE_22_FRAME_OFFSET;
 
-    // "3. Wait for completion of operation. Read until gem.net_status[man_done] = 1."
-    while (!has_flag(m_registers->network_status, Registers::NetworkStatus::ManagementLogicIdle))
-        Processor::wait_check();
+    // "3. Wait for completion of operation."
+    if (!wait_for_mdio_idle())
+        dmesgln("Cadence GEM: MDIO write timeout for PHY {} register {}", phy_id, to_underlying(address));
 }
 
 CadenceGEMNetworkAdapter::RxBufferDescriptorEntry* CadenceGEMNetworkAdapter::rx_descriptor_entry(size_t index)
