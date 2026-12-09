@@ -49,8 +49,8 @@ void NVMeInterruptQueue::submit_sqe(NVMeSubmission& sub)
 
 void NVMeInterruptQueue::complete_current_request(u16 cmdid, u16 status, u32 result)
 {
-    auto work_item_creation_result = g_io_work->try_queue([this, cmdid, status]() {
-        NVMeQueue::complete_current_request(cmdid, status);
+    auto work_item_creation_result = g_io_work->try_queue([this, cmdid, status, result]() {
+        NVMeQueue::complete_current_request(cmdid, status, result);
     });
 
     if (work_item_creation_result.is_error()) {
