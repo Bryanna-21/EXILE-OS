@@ -4,11 +4,13 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Time.h>
 #include <Kernel/Arch/Delay.h>
 #include <Kernel/Arch/Processor.h>
 #include <Kernel/Devices/BlockDevice.h>
 #include <Kernel/Devices/Storage/NVMe/NVMeDefinitions.h>
 #include <Kernel/Devices/Storage/NVMe/NVMePollQueue.h>
+#include <Kernel/Time/TimeManagement.h>
 
 namespace Kernel {
 
@@ -25,6 +27,7 @@ UNMAP_AFTER_INIT NVMePollQueue::NVMePollQueue(u16 qid, u32 q_depth, OwnPtr<Memor
 void NVMePollQueue::submit_sqe(NVMeSubmission& sub)
 {
     NVMeQueue::submit_sqe(sub);
+    auto deadline = TimeManagement::the().monotonic_time() + Duration::from_seconds(5);
     while (request_is_pending(sub.cmdid)) {
         auto completion = process_one_cq();
         if (completion.has_value()) {
@@ -33,6 +36,14 @@ void NVMePollQueue::submit_sqe(NVMeSubmission& sub)
             else
                 dmesgln("NVMe: Ignoring completion for unknown command identifier {}", completion->cmdid);
         } else {
+            if (TimeManagement::the().monotonic_time() >= deadline) {
+                dmesgln("NVMe: Polled queue {} command {} timed out", qid(), sub.cmdid);
+                if (m_admin_queue)
+                    complete_current_request(sub.cmdid, 1, 0);
+                // For I/O queues, keep the request and DMA region pinned until a late
+                // completion or controller reset; never free memory the device may own.
+                return;
+            }
             microseconds_delay(1);
         }
     }
