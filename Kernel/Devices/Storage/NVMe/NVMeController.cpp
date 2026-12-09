@@ -483,8 +483,8 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::create_io_queue(u8 qid, QueueType
     if (shadow_doorbell_offset > PAGE_SIZE || sizeof(DoorbellRegister) > PAGE_SIZE - shadow_doorbell_offset)
         return ENOTSUP;
     if (!m_dbbuf_shadow_page.is_null() && !m_dbbuf_eventidx_page.is_null()) {
-        shadow_doorbell_regs = TRY(Memory::map_typed_writable<DoorbellRegister>(m_dbbuf_shadow_page->paddr().offset(shadow_doorbell_offset)));
-        eventidx_doorbell_regs = TRY(Memory::map_typed_writable<DoorbellRegister>(m_dbbuf_eventidx_page->paddr().offset(shadow_doorbell_offset)));
+        shadow_doorbell_regs = TRY(Memory::map_typed_writable<DoorbellRegister>(m_dbbuf_shadow_page->paddr().offset(shadow_doorbell_offset), Memory::MemoryType::NonCacheable));
+        eventidx_doorbell_regs = TRY(Memory::map_typed_writable<DoorbellRegister>(m_dbbuf_eventidx_page->paddr().offset(shadow_doorbell_offset), Memory::MemoryType::NonCacheable));
     }
 
     Doorbell doorbell = {
