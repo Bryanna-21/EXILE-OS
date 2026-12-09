@@ -217,19 +217,76 @@ static u32 read32_offsetted(DeviceIdentifier const& identifier, u32 field)
     return Access::the().read32_field(identifier, field);
 }
 
+static constexpr u64 bar_size_from_32_bit_mask(u32 mask, u32 address_mask)
+{
+    return (static_cast<u64>(~(mask & address_mask)) & 0xffffffffull) + 1;
+}
+
+static constexpr u64 bar_size_from_16_bit_mask(u32 mask)
+{
+    return (static_cast<u64>(~(mask & 0x000ffff0u)) & 0x000fffffull) + 1;
+}
+
+static constexpr u64 bar_size_from_64_bit_mask(u32 low_mask, u32 high_mask)
+{
+    u64 address_mask = (static_cast<u64>(high_mask) << 32) | (low_mask & static_cast<u32>(BAR_ADDRESS_MASK));
+    return ~address_mask + 1;
+}
+
+static_assert(bar_size_from_32_bit_mask(0xff000000u, 0xfffffff0u) == 0x01000000ull);
+static_assert(bar_size_from_32_bit_mask(0x00000000u, 0xfffffff0u) == 0x100000000ull);
+static_assert(bar_size_from_16_bit_mask(0x000f0000u) == 0x00010000ull);
+static_assert(bar_size_from_64_bit_mask(0x00000004u, 0xfffffffeu) == 0x200000000ull);
+
 size_t get_BAR_space_size(DeviceIdentifier const& identifier, HeaderType0BaseRegister pci_bar)
 {
     SpinlockLocker locker(identifier.operation_lock());
-    // See PCI Spec 2.3, Page 222
     VERIFY(to_underlying(pci_bar) < 6);
-    u8 field = to_underlying(PCI::RegisterOffset::BAR0) + (to_underlying(pci_bar) << 2);
-    u32 bar_reserved = read32_offsetted(identifier, field);
-    write32_offsetted(identifier, field, 0xFFFFFFFF);
-    u32 space_size = read32_offsetted(identifier, field);
-    write32_offsetted(identifier, field, bar_reserved);
-    space_size &= BAR_ADDRESS_MASK;
-    space_size = (~space_size) + 1;
-    return space_size;
+
+    u32 field = to_underlying(PCI::RegisterOffset::BAR0) + (to_underlying(pci_bar) << 2);
+    u32 original_low = read32_offsetted(identifier, field);
+    auto space_type = get_BAR_space_type(original_low);
+    bool is_64_bit = space_type == BARSpaceType::Memory64BitSpace;
+    if (is_64_bit && pci_bar == HeaderType0BaseRegister::BAR5)
+        return 0;
+
+    u32 original_high = is_64_bit ? read32_offsetted(identifier, field + sizeof(u32)) : 0;
+    u16 original_command = read16_locked(identifier, PCI::RegisterOffset::COMMAND);
+    bool is_host_bridge = identifier.class_code().value() == to_underlying(ClassID::Bridge)
+        && identifier.subclass_code().value() == 0;
+
+    // PCIe BAR sizing must not leave the device decoding the all-ones probe value.
+    // Host bridges are excluded because disabling their memory decoding can disrupt host access to RAM.
+    if (!is_host_bridge) {
+        u16 decode_enable = space_type == BARSpaceType::IOSpace ? (1u << 0) : (1u << 1);
+        write16_locked(identifier, PCI::RegisterOffset::COMMAND, original_command & ~decode_enable);
+    }
+
+    write32_offsetted(identifier, field, 0xffffffffu);
+    if (is_64_bit)
+        write32_offsetted(identifier, field + sizeof(u32), 0xffffffffu);
+
+    u32 low_mask = read32_offsetted(identifier, field);
+    u32 high_mask = is_64_bit ? read32_offsetted(identifier, field + sizeof(u32)) : 0;
+
+    if (is_64_bit)
+        write32_offsetted(identifier, field + sizeof(u32), original_high);
+    write32_offsetted(identifier, field, original_low);
+
+    if (!is_host_bridge)
+        write16_locked(identifier, PCI::RegisterOffset::COMMAND, original_command);
+
+    switch (space_type) {
+    case BARSpaceType::IOSpace:
+        return bar_size_from_32_bit_mask(low_mask, static_cast<u32>(BAR_IO_ADDRESS_MASK));
+    case BARSpaceType::Memory16BitSpace:
+        return bar_size_from_16_bit_mask(low_mask);
+    case BARSpaceType::Memory32BitSpace:
+        return bar_size_from_32_bit_mask(low_mask, static_cast<u32>(BAR_ADDRESS_MASK));
+    case BARSpaceType::Memory64BitSpace:
+        return bar_size_from_64_bit_mask(low_mask, high_mask);
+    }
+    VERIFY_NOT_REACHED();
 }
 
 size_t get_expansion_rom_space_size(DeviceIdentifier const& identifier)
