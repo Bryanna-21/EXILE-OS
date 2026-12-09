@@ -704,11 +704,22 @@ mod tests {
         assert_eq!(t.deregister_bounded(0x35, A, 0), Err(IrqError::Busy));
         assert_eq!(t.owner_of(0x35), Some(A));
         assert_eq!(t.register(0x35, B, handled, 0xBB), Err(IrqError::InUse));
+        let mut controller = Fake::default();
+        assert_eq!(
+            dispatch(&t, &mut controller, 0x35),
+            Outcome::Unhandled,
+            "a delayed dispatch must not enter while the vector is closed"
+        );
+        assert!(seen().is_empty());
+        assert_eq!(controller.eois, vec![0x35]);
 
         t.active[0x35].store(ACTIVE_CLOSED, Ordering::SeqCst);
         t.deregister(0x35, A).unwrap();
         assert_eq!(t.owner_of(0x35), None);
         t.register(0x35, B, handled, 0xBB).unwrap();
+        let mut controller = Fake::default();
+        assert_eq!(dispatch(&t, &mut controller, 0x35), Outcome::Handled);
+        assert_eq!(seen(), vec![(0x35, 0xBB)]);
     }
 
     #[test]
