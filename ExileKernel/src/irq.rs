@@ -158,7 +158,8 @@ pub enum IrqError {
     /// No free dynamic vector.
     Exhausted,
     /// `deregister`: a handler was still running after the bounded wait (or the caller is the
-    /// handler itself). The vector is released but the cookie must not be freed yet.
+    /// handler itself). The handler is unpublished, but ownership remains claimed; keep the
+    /// cookie alive and retry deregistration after in-flight dispatches drain.
     Busy,
 }
 
@@ -277,9 +278,19 @@ impl IrqTable {
 
     /// Releases a vector. Only its owner may. The handler is unpublished first; the call then
     /// waits (bounded by [`DEREGISTER_SPIN_LIMIT`]) for handlers already running on other CPUs
-    /// to finish. On `Ok` the cookie may be freed. On `Err(Busy)` the vector *is* released (no new
-    /// dispatch will run the handler) but a handler is still executing.
+    /// to finish. On `Ok` the cookie may be freed and the vector is released. On `Err(Busy)` the
+    /// handler is unpublished but the owner claim remains, preventing a new handler from reusing
+    /// the vector while an old dispatch is still in flight. Keep the cookie alive and retry.
     pub fn deregister(&self, vector: u8, owner: Owner) -> Result<(), IrqError> {
+        self.deregister_bounded(vector, owner, DEREGISTER_SPIN_LIMIT)
+    }
+
+    fn deregister_bounded(
+        &self,
+        vector: u8,
+        owner: Owner,
+        spin_limit: u32,
+    ) -> Result<(), IrqError> {
         let v = vector as usize;
         if self.owner[v].load(Ordering::Acquire) != owner.id() {
             return Err(IrqError::NotOwner);
@@ -287,17 +298,18 @@ impl IrqTable {
         // SeqCst pairs with the SeqCst increment-then-load in `dispatch`: either the dispatcher
         // sees the cleared handler, or this side sees its in-flight increment.
         self.handler[v].store(0, Ordering::SeqCst);
-        let mut drained = false;
-        for _ in 0..DEREGISTER_SPIN_LIMIT {
+        for _ in 0..spin_limit {
             if self.active[v].load(Ordering::SeqCst) == 0 {
-                drained = true;
-                break;
+                self.cookie[v].store(0, Ordering::Relaxed);
+                self.owner[v].store(0, Ordering::Release);
+                return Ok(());
             }
             core::hint::spin_loop();
         }
-        self.cookie[v].store(0, Ordering::Relaxed);
-        self.owner[v].store(0, Ordering::Release);
-        if drained { Ok(()) } else { Err(IrqError::Busy) }
+        // Do not release ownership on timeout. A dispatch that incremented before the handler
+        // was cleared may not have loaded the old handler yet; allowing immediate reuse could
+        // make that old interrupt invoke a newly registered handler.
+        Err(IrqError::Busy)
     }
 
     /// Handlers currently executing on `vector` (diagnostics and tests).
@@ -614,6 +626,21 @@ mod tests {
         assert_eq!(t.owner_of(0x21), None);
         assert_eq!(t.deregister(0x21, A), Err(IrqError::NotOwner)); // double release
         t.register(0x21, B, handled, 3).unwrap(); // reusable after release
+    }
+
+    #[test]
+    fn busy_deregister_keeps_vector_claimed_until_old_dispatches_drain() {
+        let t = IrqTable::new();
+        t.register(0x35, A, handled, 0xAA).unwrap();
+        t.active[0x35].store(1, Ordering::SeqCst);
+        assert_eq!(t.deregister_bounded(0x35, A, 0), Err(IrqError::Busy));
+        assert_eq!(t.owner_of(0x35), Some(A));
+        assert_eq!(t.register(0x35, B, handled, 0xBB), Err(IrqError::InUse));
+
+        t.active[0x35].store(0, Ordering::SeqCst);
+        t.deregister(0x35, A).unwrap();
+        assert_eq!(t.owner_of(0x35), None);
+        t.register(0x35, B, handled, 0xBB).unwrap();
     }
 
     #[test]
