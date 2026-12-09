@@ -89,12 +89,14 @@ ErrorOr<void> Access::probe_drivers()
 
 UNMAP_AFTER_INIT bool Access::find_and_register_pci_host_bridges_from_acpi_mcfg_table(PhysicalAddress mcfg_table)
 {
+    constexpr size_t MAX_MCFG_TABLE_LENGTH = 1u << 20;
+
     u32 length = 0;
     u8 revision = 0;
     {
         auto mapped_mcfg_table_or_error = Memory::map_typed<ACPI::Structures::SDTHeader>(mcfg_table);
         if (mapped_mcfg_table_or_error.is_error()) {
-            dbgln("Failed to map MCFG table");
+            dbgln("Failed to map MCFG table header");
             return false;
         }
         auto mapped_mcfg_table = mapped_mcfg_table_or_error.release_value();
@@ -102,36 +104,76 @@ UNMAP_AFTER_INIT bool Access::find_and_register_pci_host_bridges_from_acpi_mcfg_
         revision = mapped_mcfg_table->revision;
     }
 
-    if (length < sizeof(ACPI::Structures::MCFG))
-        return false;
-    if ((length - sizeof(ACPI::Structures::MCFG)) % sizeof(ACPI::Structures::PCI_MMIO_Descriptor) != 0)
-        return false;
-
-    dbgln("PCI: MCFG, length: {}, revision: {}", length, revision);
-
-    if (Checked<size_t>::addition_would_overflow(length, PAGE_SIZE)) {
-        dbgln("Overflow when adding extra page to allocation of length {}", length);
+    if (length < sizeof(ACPI::Structures::MCFG) || length > MAX_MCFG_TABLE_LENGTH) {
+        dbgln("PCI: Invalid MCFG table length {}", length);
         return false;
     }
-    length += PAGE_SIZE;
-    auto region_size_or_error = Memory::page_round_up(length);
+    if (revision != 1) {
+        dbgln("PCI: Unsupported MCFG revision {}", revision);
+        return false;
+    }
+
+    auto descriptor_bytes = length - sizeof(ACPI::Structures::MCFG);
+    if (descriptor_bytes == 0 || descriptor_bytes % sizeof(ACPI::Structures::PCI_MMIO_Descriptor) != 0) {
+        dbgln("PCI: Invalid MCFG allocation structure length");
+        return false;
+    }
+
+    auto mapping_length = static_cast<size_t>(length);
+    if (Checked<size_t>::addition_would_overflow(mapping_length, mcfg_table.offset_in_page())) {
+        dbgln("PCI: MCFG mapping length overflow");
+        return false;
+    }
+    mapping_length += mcfg_table.offset_in_page();
+    auto region_size_or_error = Memory::page_round_up(mapping_length);
     if (region_size_or_error.is_error()) {
-        dbgln("Failed to round up length of {} to pages", length);
+        dbgln("Failed to round up MCFG mapping length {}", mapping_length);
         return false;
     }
+
     auto mcfg_region_or_error = MM.allocate_mmio_kernel_region(mcfg_table.page_base(), region_size_or_error.value(), "PCI Parsing MCFG"sv, Memory::Region::Access::ReadWrite);
     if (mcfg_region_or_error.is_error())
         return false;
-    auto& mcfg = *(ACPI::Structures::MCFG*)mcfg_region_or_error.value()->vaddr().offset(mcfg_table.offset_in_page()).as_ptr();
-    dbgln_if(PCI_DEBUG, "PCI: Checking MCFG @ {}, {}", VirtualAddress(&mcfg), mcfg_table);
-    for (u32 index = 0; index < ((mcfg.header.length - sizeof(ACPI::Structures::MCFG)) / sizeof(ACPI::Structures::PCI_MMIO_Descriptor)); index++) {
-        u8 start_bus = mcfg.descriptors[index].start_pci_bus;
-        u8 end_bus = mcfg.descriptors[index].end_pci_bus;
-        u64 start_addr = mcfg.descriptors[index].base_addr;
+    auto mcfg_region = mcfg_region_or_error.release_value();
+    auto& mcfg = *(ACPI::Structures::MCFG*)mcfg_region->vaddr().offset(mcfg_table.offset_in_page()).as_ptr();
 
-        Domain pci_domain { index, start_bus, end_bus };
-        dmesgln("PCI: New PCI domain @ {}, PCI buses ({}-{})", PhysicalAddress { start_addr }, start_bus, end_bus);
-        auto host_bridge = MemoryBackedHostBridge::must_create(pci_domain, PhysicalAddress { start_addr });
+    if (mcfg.header.length != length || mcfg.reserved != 0) {
+        dbgln("PCI: MCFG header changed or reserved field is nonzero");
+        return false;
+    }
+
+    auto descriptor_count = descriptor_bytes / sizeof(ACPI::Structures::PCI_MMIO_Descriptor);
+    dbgln_if(PCI_DEBUG, "PCI: MCFG, length: {}, revision: {}, allocation structures: {}", length, revision, descriptor_count);
+
+    // Validate every allocation structure before registering any host bridge. A malformed
+    // later entry must not leave a partially initialized PCI topology behind.
+    for (size_t index = 0; index < descriptor_count; ++index) {
+        auto const& descriptor = mcfg.descriptors[index];
+        u8 start_bus = descriptor.start_pci_bus;
+        u8 end_bus = descriptor.end_pci_bus;
+        u64 start_addr = descriptor.base_addr;
+        u16 segment_group = descriptor.seg_group_number;
+
+        constexpr u64 ecam_bytes_per_bus = 1ull << 20;
+        auto ecam_end_offset = (static_cast<u64>(end_bus) + 1) * ecam_bytes_per_bus - 1;
+        if (descriptor.reserved != 0 || start_bus > end_bus || start_addr == 0 || (start_addr & (ecam_bytes_per_bus - 1)) != 0 || start_addr > (~0ull - ecam_end_offset)) {
+            dbgln("PCI: Invalid or overflowing MCFG allocation structure {}", index);
+            return false;
+        }
+
+        for (size_t previous = 0; previous < index; ++previous) {
+            if (mcfg.descriptors[previous].seg_group_number == segment_group) {
+                dbgln("PCI: Duplicate MCFG segment group {}", segment_group);
+                return false;
+            }
+        }
+    }
+
+    for (size_t index = 0; index < descriptor_count; ++index) {
+        auto const& descriptor = mcfg.descriptors[index];
+        Domain pci_domain { descriptor.seg_group_number, descriptor.start_pci_bus, descriptor.end_pci_bus };
+        dmesgln("PCI: New PCI domain {} @ {}, PCI buses ({}-{})", descriptor.seg_group_number, PhysicalAddress { descriptor.base_addr }, descriptor.start_pci_bus, descriptor.end_pci_bus);
+        auto host_bridge = MemoryBackedHostBridge::must_create(pci_domain, PhysicalAddress { descriptor.base_addr });
         add_host_controller(move(host_bridge));
     }
 
@@ -152,8 +194,12 @@ UNMAP_AFTER_INIT bool Access::initialize_for_multiple_pci_domains(PhysicalAddres
 #if ARCH(X86_64)
 UNMAP_AFTER_INIT bool Access::initialize_for_one_pci_domain()
 {
-    VERIFY(!Access::is_initialized());
     auto& access = Access::the();
+    // This can be used as a fallback after MCFG validation failed. In that case
+    // the singleton exists, but no host controllers or devices have been added.
+    VERIFY(access.m_host_controllers.is_empty());
+    VERIFY(access.m_device_identifiers.is_empty());
+
     auto host_bridge = PIIX4HostBridge::must_create_with_io_access();
     access.add_host_controller(move(host_bridge));
     access.rescan_hardware();
