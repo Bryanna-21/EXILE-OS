@@ -164,7 +164,7 @@ BARSpaceType get_BAR_space_type(u32 pci_bar_value)
     case 2:
         return BARSpaceType::Memory64BitSpace;
     default:
-        VERIFY_NOT_REACHED();
+        return BARSpaceType::Invalid;
     }
 }
 
@@ -267,6 +267,8 @@ size_t get_BAR_space_size(DeviceIdentifier const& identifier, HeaderType0BaseReg
     u32 field = to_underlying(PCI::RegisterOffset::BAR0) + (to_underlying(pci_bar) << 2);
     u32 original_low = read32_offsetted(identifier, field);
     auto space_type = get_BAR_space_type(original_low);
+    if (space_type == BARSpaceType::Invalid)
+        return 0;
     bool is_64_bit = space_type == BARSpaceType::Memory64BitSpace;
     if (is_64_bit && pci_bar == HeaderType0BaseRegister::BAR5)
         return 0;
@@ -275,13 +277,14 @@ size_t get_BAR_space_size(DeviceIdentifier const& identifier, HeaderType0BaseReg
     u16 original_command = read16_locked(identifier, PCI::RegisterOffset::COMMAND);
     bool is_host_bridge = identifier.class_code().value() == to_underlying(ClassID::Bridge)
         && identifier.subclass_code().value() == 0;
+    // Never probe a host bridge BAR: even a temporary all-ones value can disrupt
+    // host memory windows, and the platform bridge is managed by its host driver.
+    if (is_host_bridge)
+        return 0;
 
-    // PCIe BAR sizing must not leave the device decoding the all-ones probe value.
-    // Host bridges are excluded because disabling their memory decoding can disrupt host access to RAM.
-    if (!is_host_bridge) {
-        u16 decode_enable = space_type == BARSpaceType::IOSpace ? (1u << 0) : (1u << 1);
-        write16_locked(identifier, PCI::RegisterOffset::COMMAND, original_command & ~decode_enable);
-    }
+    // PCI BAR sizing must not leave the device decoding the all-ones probe value.
+    u16 decode_enable = space_type == BARSpaceType::IOSpace ? (1u << 0) : (1u << 1);
+    write16_locked(identifier, PCI::RegisterOffset::COMMAND, original_command & ~decode_enable);
 
     write32_offsetted(identifier, field, 0xffffffffu);
     if (is_64_bit)
@@ -294,8 +297,7 @@ size_t get_BAR_space_size(DeviceIdentifier const& identifier, HeaderType0BaseReg
         write32_offsetted(identifier, field + sizeof(u32), original_high);
     write32_offsetted(identifier, field, original_low);
 
-    if (!is_host_bridge)
-        write16_locked(identifier, PCI::RegisterOffset::COMMAND, original_command);
+    write16_locked(identifier, PCI::RegisterOffset::COMMAND, original_command);
 
     switch (space_type) {
     case BARSpaceType::IOSpace:
@@ -306,6 +308,8 @@ size_t get_BAR_space_size(DeviceIdentifier const& identifier, HeaderType0BaseReg
         return bar_size_from_32_bit_mask(low_mask, static_cast<u32>(BAR_ADDRESS_MASK));
     case BARSpaceType::Memory64BitSpace:
         return bar_size_from_64_bit_mask(low_mask, high_mask);
+    case BARSpaceType::Invalid:
+        return 0;
     }
     VERIFY_NOT_REACHED();
 }
