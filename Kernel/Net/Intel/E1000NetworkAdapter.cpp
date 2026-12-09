@@ -214,7 +214,13 @@ UNMAP_AFTER_INIT ErrorOr<void> E1000NetworkAdapter::initialize(Badge<NetworkingM
 {
     dmesgln_pci(*this, "Found @ {}", device_identifier().address());
 
-    PCI::enable_memory_space(device_identifier());
+    auto bar0_type = PCI::get_BAR_space_type(PCI::get_BAR(device_identifier(), PCI::HeaderType0BaseRegister::BAR0));
+    if (bar0_type == PCI::BARSpaceType::IOSpace)
+        PCI::enable_io_space(device_identifier());
+    else if (bar0_type == PCI::BARSpaceType::Memory16BitSpace || bar0_type == PCI::BARSpaceType::Memory32BitSpace || bar0_type == PCI::BARSpaceType::Memory64BitSpace)
+        PCI::enable_memory_space(device_identifier());
+    else
+        return ENOTSUP;
     PCI::enable_bus_mastering(device_identifier());
 
     // Ensure that interrupts are disabled during initialization.
