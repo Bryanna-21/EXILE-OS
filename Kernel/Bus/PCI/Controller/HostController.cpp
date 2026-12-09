@@ -324,6 +324,13 @@ void HostController::configure_attached_devices(PCIConfiguration& config)
                 bar_assignment_failed = true;
                 continue;
             } else if (bar_space_type == BARSpaceType::Memory64BitSpace) {
+                // A 64-bit BAR consumes the following BAR slot. Never read or
+                // write past the final BAR of a type-0 or type-1 header.
+                if (bar_offset + sizeof(u32) > to_underlying(max_bar)) {
+                    bar_assignment_failed = true;
+                    dmesgln("PCI: Ignoring 64-bit BAR without an available upper slot on {}", device_identifier.address());
+                    continue;
+                }
                 // 64-bit space
                 auto next_bar_value = read32_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), bar_offset + 4);
                 write32_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), bar_offset, 0xFFFFFFFF);
