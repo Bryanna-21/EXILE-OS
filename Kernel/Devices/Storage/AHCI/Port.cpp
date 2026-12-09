@@ -276,11 +276,26 @@ bool AHCIPort::initialize()
         // Check if word 106 is valid before using it!
         if ((identify_block->physical_sector_size_to_logical_sector_size >> 14) == 1) {
             if (identify_block->physical_sector_size_to_logical_sector_size & (1 << 12)) {
-                VERIFY(identify_block->logical_sector_size != 0);
-                logical_sector_size = identify_block->logical_sector_size;
+                // ATA IDENTIFY words 117-118 contain the number of 16-bit words per
+                // logical sector, not the byte count.
+                auto logical_sector_size_words = identify_block->logical_sector_size;
+                if (logical_sector_size_words == 0 || logical_sector_size_words > static_cast<u32>(-1) / sizeof(u16)) {
+                    dmesgln("AHCI Port {}: Invalid logical sector size reported by device", representative_port_index());
+                    return false;
+                }
+                logical_sector_size = logical_sector_size_words * sizeof(u16);
+                if (logical_sector_size < 512 || (logical_sector_size & (logical_sector_size - 1)) != 0) {
+                    dmesgln("AHCI Port {}: Unsupported logical sector size {} bytes", representative_port_index(), logical_sector_size);
+                    return false;
+                }
             }
             if (identify_block->physical_sector_size_to_logical_sector_size & (1 << 13)) {
-                physical_sector_size = logical_sector_size << (identify_block->physical_sector_size_to_logical_sector_size & 0xf);
+                auto physical_sector_size_shift = identify_block->physical_sector_size_to_logical_sector_size & 0xf;
+                if (logical_sector_size > (static_cast<size_t>(-1) >> physical_sector_size_shift)) {
+                    dmesgln("AHCI Port {}: Physical sector size overflows addressable size", representative_port_index());
+                    return false;
+                }
+                physical_sector_size = logical_sector_size << physical_sector_size_shift;
             }
         }
         // Check if the device supports LBA48 mode
