@@ -30,9 +30,9 @@ inline ErrorOr<u64> get_bar_bus_address(DeviceIdentifier const& device, HeaderTy
         return pci_bar_value & BAR_IO_ADDRESS_MASK;
 
     if (pci_bar_space_type == BARSpaceType::Memory64BitSpace) {
-        auto header_type = static_cast<u8>(device.header_type()) & 0x7f;
-        auto maximum_bar = header_type == 0 ? HeaderType0BaseRegister::BAR5 : HeaderType0BaseRegister::BAR1;
-        if (bar == maximum_bar || get_BAR_space_size(device, bar) == 0)
+        // A zero size also covers a 64-bit BAR placed in the final slot of
+        // a type-0/type-1 header, where the next register is not a BAR.
+        if (bar == HeaderType0BaseRegister::BAR5 || get_BAR_space_size(device, bar) == 0)
             return Error::from_errno(EINVAL);
         u64 next_pci_bar_value = get_BAR(device, static_cast<PCI::HeaderType0BaseRegister>(to_underlying(bar) + 1));
         pci_bar_value |= next_pci_bar_value << 32;
