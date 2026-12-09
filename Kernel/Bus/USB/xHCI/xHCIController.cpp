@@ -36,15 +36,15 @@ xHCIController::~xHCIController()
 }
 
 // 4.22.1 Pre-OS to OS Handoff Synchronization
-void xHCIController::take_exclusive_control_from_bios()
+ErrorOr<void> xHCIController::take_exclusive_control_from_bios()
 {
     if (m_capability_registers.capability_parameters_1.xHCI_extended_capabilities_pointer == 0)
-        return;
+        return {};
     auto const extended_capabilities_length = m_registers_mapping.length;
     auto extended_capability_offset = static_cast<size_t>(m_capability_registers.capability_parameters_1.xHCI_extended_capabilities_pointer) * sizeof(u32);
     if (extended_capability_offset > extended_capabilities_length || sizeof(ExtendedCapability) > extended_capabilities_length - extended_capability_offset) {
         dmesgln_xhci("Invalid xHCI extended-capability offset");
-        return;
+        return EINVAL;
     }
 
     ExtendedCapability volatile* extended_capability = nullptr;
@@ -52,31 +52,31 @@ void xHCIController::take_exclusive_control_from_bios()
     while (true) {
         if (extended_capability_offset > extended_capabilities_length || sizeof(ExtendedCapability) > extended_capabilities_length - extended_capability_offset) {
             dmesgln_xhci("xHCI extended-capability chain exceeds the mapped BAR");
-            return;
+            return EINVAL;
         }
         extended_capability = reinterpret_cast<ExtendedCapability volatile*>(m_registers_mapping.ptr() + extended_capability_offset);
         if (extended_capability->capability_id == ExtendedCapability::CapabilityID::USB_Legacy_Support) {
             if (sizeof(USBLegacySupportExtendedCapability) > extended_capabilities_length - extended_capability_offset) {
                 dmesgln_xhci("Truncated USB legacy-support capability");
-                return;
+                return EINVAL;
             }
             break;
         }
         auto const next_extended_capability_offset = static_cast<size_t>(extended_capability->next_xHCI_extended_capability_pointer) * sizeof(u32);
         if (next_extended_capability_offset == 0)
-            return;
+            return EINVAL;
         if (next_extended_capability_offset < sizeof(ExtendedCapability)
             || next_extended_capability_offset > extended_capabilities_length - extended_capability_offset
             || ++visited_capabilities > extended_capabilities_length / sizeof(ExtendedCapability)) {
             dmesgln_xhci("Invalid or cyclic xHCI extended-capability chain");
-            return;
+            return EINVAL;
         }
         extended_capability_offset += next_extended_capability_offset;
     }
 
     auto* usb_legacy_support_extended_capability = reinterpret_cast<USBLegacySupportExtendedCapability volatile*>(extended_capability);
     if (!usb_legacy_support_extended_capability->usb_legacy_support_capability.host_controller_bios_owned_semaphore)
-        return;
+        return {};
 
     dmesgln_xhci("Controller is owned by BIOS - taking ownership");
     usb_legacy_support_extended_capability->usb_legacy_support_capability.host_controller_os_owned_semaphore = 1;
@@ -85,12 +85,15 @@ void xHCIController::take_exclusive_control_from_bios()
             break;
         microseconds_delay(50000); // The time that OS shall wait for BIOS to respond to the request for ownership should not exceed ‘1’ second.
     }
-    if (usb_legacy_support_extended_capability->usb_legacy_support_capability.host_controller_bios_owned_semaphore)
-        dmesgln_xhci("Bios refuses to transfer ownership - ignoring");
-    else if (usb_legacy_support_extended_capability->usb_legacy_support_capability.host_controller_os_owned_semaphore)
-        dmesgln_xhci("Took ownership of controller successfully");
-    // Force disable BIOS control in case the BIOS is broken/non-responsive (disable their SMIs)
-    usb_legacy_support_extended_capability->usb_legacy_support_capability.host_controller_bios_owned_semaphore = 0;
+    if (usb_legacy_support_extended_capability->usb_legacy_support_capability.host_controller_bios_owned_semaphore) {
+        dmesgln_xhci("BIOS did not relinquish xHCI ownership within one second; refusing to touch controller");
+        return EBUSY;
+    }
+    if (!usb_legacy_support_extended_capability->usb_legacy_support_capability.host_controller_os_owned_semaphore) {
+        dmesgln_xhci("xHCI OS ownership semaphore was not retained");
+        return EIO;
+    }
+    dmesgln_xhci("Took ownership of controller successfully");
     usb_legacy_support_extended_capability->usb_legacy_support_control_status.usb_smi_enable = 0;
     usb_legacy_support_extended_capability->usb_legacy_support_control_status.smi_on_host_system_error_enable = 0;
     usb_legacy_support_extended_capability->usb_legacy_support_control_status.smi_on_os_ownership_enable = 0;
@@ -100,6 +103,7 @@ void xHCIController::take_exclusive_control_from_bios()
     usb_legacy_support_extended_capability->usb_legacy_support_control_status.smi_on_os_ownership_change = 1;
     usb_legacy_support_extended_capability->usb_legacy_support_control_status.smi_on_pci_command = 1;
     usb_legacy_support_extended_capability->usb_legacy_support_control_status.smi_on_bar = 1;
+    return {};
 }
 
 ErrorOr<void> xHCIController::find_port_max_speeds()
@@ -192,7 +196,7 @@ ErrorOr<void> xHCIController::initialize()
         return ENOTSUP;
     }
 
-    take_exclusive_control_from_bios();
+    TRY(take_exclusive_control_from_bios());
 
     TRY(find_port_max_speeds());
 
