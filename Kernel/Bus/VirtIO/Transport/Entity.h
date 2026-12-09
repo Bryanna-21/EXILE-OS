@@ -21,6 +21,8 @@ public:
     virtual ErrorOr<void> locate_configurations_and_resources(Badge<VirtIO::Device>, VirtIO::Device&) = 0;
     virtual void disable_interrupts(Badge<VirtIO::Device>) = 0;
     virtual void enable_interrupts(Badge<VirtIO::Device>) = 0;
+    // Called after all queue memory is prepared and before the device can fetch it.
+    virtual void enable_dma(Badge<VirtIO::Device>) { }
 
     virtual StringView determine_device_class_name() const = 0;
 
