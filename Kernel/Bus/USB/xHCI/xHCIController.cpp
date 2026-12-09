@@ -12,6 +12,7 @@
 #include <Kernel/Bus/USB/USBHub.h>
 #include <Kernel/Bus/USB/USBRequest.h>
 #include <Kernel/Bus/USB/xHCI/xHCIController.h>
+#include <Kernel/Bus/PCI/API.h>
 #include <Kernel/Tasks/Process.h>
 
 namespace Kernel::USB::xHCI {
@@ -353,8 +354,9 @@ ErrorOr<void> xHCIController::reset()
 
 ErrorOr<void> xHCIController::start()
 {
-    // All controller structures and runtime registers must be visible before run/stop is asserted.
+    // All controller structures and runtime registers must be visible before bus mastering and run/stop are enabled.
     store_memory_fence();
+    PCI::enable_bus_mastering(device_identifier());
     m_operational_registers.usb_command.run_stop = 1;
     for (auto attempts = 0; attempts < 1000; ++attempts) {
         microseconds_delay(1000);
@@ -362,6 +364,7 @@ ErrorOr<void> xHCIController::start()
             break;
     }
     if (m_operational_registers.usb_status.host_controller_halted) {
+        PCI::disable_bus_mastering(device_identifier());
         dmesgln_xhci("Failed starting controller");
         return EBUSY;
     }
@@ -380,9 +383,13 @@ ErrorOr<void> xHCIController::stop()
     m_operational_registers.usb_command.run_stop = 0;
     for (auto attempts = 0; attempts < 1000; ++attempts) {
         microseconds_delay(1000);
-        if (m_operational_registers.usb_status.host_controller_halted)
+        if (m_operational_registers.usb_status.host_controller_halted) {
+            PCI::disable_bus_mastering(device_identifier());
             return {};
+        }
     }
+    // Prevent further DMA even if the controller cannot report a halted state.
+    PCI::disable_bus_mastering(device_identifier());
     dmesgln_xhci("Failed stopping controller");
     return EBUSY;
 }
