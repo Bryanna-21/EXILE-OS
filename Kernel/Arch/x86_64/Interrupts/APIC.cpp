@@ -405,6 +405,7 @@ UNMAP_AFTER_INIT bool APIC::init_bsp()
 
     // Do not enable the local APIC until its MMIO mapping is ready.
     set_base(apic_base);
+    m_is_enabled = true;
 
     if (kernel_command_line().is_smp_enabled())
         dbgln("APIC processors found: {}, enabled: {}", m_processor_cnt, m_processor_enabled_cnt);
@@ -662,7 +663,7 @@ void APIC::send_ipi(u32 cpu)
 
 UNMAP_AFTER_INIT APICTimer* APIC::initialize_timers(HardwareTimerBase& calibration_timer)
 {
-    if (!m_apic_base && !m_is_x2.was_set())
+    if (!m_is_enabled)
         return nullptr;
 
     // We should only initialize and calibrate the APIC timer once on the BSP!
