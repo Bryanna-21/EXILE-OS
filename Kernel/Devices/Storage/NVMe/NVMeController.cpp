@@ -342,10 +342,15 @@ ErrorOr<void> NVMeController::identify_and_init_controller()
             sub.dbbuf_cmd.data_ptr.prp1 = reinterpret_cast<u64>(AK::convert_between_host_and_little_endian(m_dbbuf_shadow_page->paddr().as_ptr()));
             sub.dbbuf_cmd.data_ptr.prp2 = reinterpret_cast<u64>(AK::convert_between_host_and_little_endian(m_dbbuf_eventidx_page->paddr().as_ptr()));
 
-            submit_admin_command(sub, true);
+            auto dbbuf_status = submit_admin_command(sub, true);
+            if (dbbuf_status) {
+                dmesgln_pci(*this, "NVMe shadow doorbell configuration failed; using MMIO doorbells");
+                m_dbbuf_shadow_page = nullptr;
+                m_dbbuf_eventidx_page = nullptr;
+            } else {
+                dbgln_if(NVME_DEBUG, "Shadow doorbell Enabled!");
+            }
         }
-
-        dbgln_if(NVME_DEBUG, "Shadow doorbell Enabled!");
     }
 
     return {};
@@ -480,8 +485,8 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::create_io_queue(u8 qid, QueueType
 
     auto sq_doorbell = TRY(Memory::map_typed_writable<u32 volatile>(m_bar.offset(sq_doorbell_offset)));
     auto cq_doorbell = TRY(Memory::map_typed_writable<u32 volatile>(m_bar.offset(cq_doorbell_offset)));
-    Memory::TypedMapping<DoorbellRegister> shadow_doorbell_regs {};
-    Memory::TypedMapping<DoorbellRegister> eventidx_doorbell_regs {};
+    Memory::TypedMapping<DoorbellRegister volatile> shadow_doorbell_regs {};
+    Memory::TypedMapping<DoorbellRegister volatile> eventidx_doorbell_regs {};
 
     // Shadow doorbell and event-index buffers are packed u32 entries; unlike
     // MMIO doorbells, they do not use CAP.DSTRD spacing.
@@ -489,8 +494,8 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::create_io_queue(u8 qid, QueueType
     if (shadow_doorbell_offset > PAGE_SIZE || sizeof(DoorbellRegister) > PAGE_SIZE - shadow_doorbell_offset)
         return ENOTSUP;
     if (!m_dbbuf_shadow_page.is_null() && !m_dbbuf_eventidx_page.is_null()) {
-        shadow_doorbell_regs = TRY(Memory::map_typed_writable<DoorbellRegister>(m_dbbuf_shadow_page->paddr().offset(shadow_doorbell_offset), Memory::MemoryType::NonCacheable));
-        eventidx_doorbell_regs = TRY(Memory::map_typed_writable<DoorbellRegister>(m_dbbuf_eventidx_page->paddr().offset(shadow_doorbell_offset), Memory::MemoryType::NonCacheable));
+        shadow_doorbell_regs = TRY(Memory::map_typed_writable<DoorbellRegister volatile>(m_dbbuf_shadow_page->paddr().offset(shadow_doorbell_offset), Memory::MemoryType::NonCacheable));
+        eventidx_doorbell_regs = TRY(Memory::map_typed_writable<DoorbellRegister volatile>(m_dbbuf_eventidx_page->paddr().offset(shadow_doorbell_offset), Memory::MemoryType::NonCacheable));
     }
 
     Doorbell doorbell = {
