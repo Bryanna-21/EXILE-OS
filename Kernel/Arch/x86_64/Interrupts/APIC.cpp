@@ -388,7 +388,6 @@ UNMAP_AFTER_INIT bool APIC::init_bsp()
     }
 
     dbgln_if(APIC_DEBUG, "Initializing {}APIC, base: {}", m_is_x2.was_set() ? "x2" : "x", apic_base);
-    set_base(apic_base);
 
     if (!m_is_x2.was_set()) {
         auto region_or_error = MM.allocate_mmio_kernel_region(apic_base.page_base(), PAGE_SIZE, {}, Memory::Region::Access::ReadWrite);
@@ -398,6 +397,9 @@ UNMAP_AFTER_INIT bool APIC::init_bsp()
         }
         m_apic_base = region_or_error.release_value();
     }
+
+    // Do not enable the local APIC until its MMIO mapping is ready.
+    set_base(apic_base);
 
     if (kernel_command_line().is_smp_enabled())
         dbgln("APIC processors found: {}, enabled: {}", m_processor_cnt, m_processor_enabled_cnt);
