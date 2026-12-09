@@ -557,10 +557,11 @@ mod tests {
         assert_eq!(s.set_xmm(3, [7; 16]), Ok(()));
         assert_eq!(s.xmm(3), Ok([7; 16]));
         assert_eq!(s.xmm(2), Ok([0; 16]));
-        let header_before = s.area[512..576].to_vec();
+        let mut header_before = [0u8; 64];
+        header_before.copy_from_slice(&s.area[512..576]);
         assert_eq!(s.set_xmm(16, [9; 16]), Err(FpuError::InvalidRegister(16)));
         assert_eq!(s.xmm(16), Err(FpuError::InvalidRegister(16)));
-        assert_eq!(&s.area[512..576], &header_before[..]);
+        assert_eq!(&s.area[512..576], &header_before);
     }
 
     #[test]
