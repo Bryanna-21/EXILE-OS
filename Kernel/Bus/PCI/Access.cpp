@@ -155,7 +155,8 @@ UNMAP_AFTER_INIT bool Access::find_and_register_pci_host_bridges_from_acpi_mcfg_
         u16 segment_group = descriptor.seg_group_number;
 
         constexpr u64 ecam_bytes_per_bus = 1ull << 20;
-        auto ecam_end_offset = (static_cast<u64>(end_bus) + 1) * ecam_bytes_per_bus - 1;
+        auto bus_count = static_cast<u64>(end_bus) - start_bus + 1;
+        auto ecam_end_offset = bus_count * ecam_bytes_per_bus - 1;
         if (descriptor.reserved != 0 || start_bus > end_bus || start_addr == 0 || (start_addr & (ecam_bytes_per_bus - 1)) != 0 || start_addr > (~0ull - ecam_end_offset)) {
             dbgln("PCI: Invalid or overflowing MCFG allocation structure {}", index);
             return false;
