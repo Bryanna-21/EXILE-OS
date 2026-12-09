@@ -179,7 +179,7 @@ bool IOAPIC::is_vector_enabled(InterruptNumber interrupt_vector) const
 {
     InterruptDisabler disabler;
     VERIFY(interrupt_vector >= gsi_base() && interrupt_vector < gsi_base() + interrupt_vectors_count());
-    auto redirection_index = interrupt_vector.value() - gsi_base();
+    auto redirection_index = static_cast<u8>(interrupt_vector.value() - gsi_base());
     return !is_hard_disabled() && !is_redirection_entry_masked(redirection_index);
 }
 
