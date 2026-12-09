@@ -153,7 +153,13 @@ UNMAP_AFTER_INIT void InterruptManagement::switch_to_ioapic_mode()
     dmesgln("Interrupts: Switch to IOAPIC mode");
     InterruptDisabler disabler;
 
-    m_madt_physical_address = MUST(find_madt_physical_address());
+    auto madt_or_error = find_madt_physical_address();
+    if (madt_or_error.is_error()) {
+        dmesgln("Interrupts: ACPI root-table validation failed, reverting to PIC mode");
+        switch_to_pic_mode();
+        return;
+    }
+    m_madt_physical_address = madt_or_error.release_value();
 
     if (!m_madt_physical_address.has_value()) {
         dbgln("Interrupts: ACPI MADT is not available, reverting to PIC mode");
