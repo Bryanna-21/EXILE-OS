@@ -72,7 +72,7 @@ protected:
     explicit Device(DeviceIdentifier const& pci_identifier);
 
 private:
-    PhysicalAddress msix_table_entry_address(InterruptNumber irq);
+    ErrorOr<PhysicalAddress> msix_table_entry_address(InterruptNumber irq);
 
 private:
     NonnullRefPtr<DeviceIdentifier> const m_pci_identifier;
