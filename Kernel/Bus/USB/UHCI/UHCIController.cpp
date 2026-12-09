@@ -8,6 +8,7 @@
 #include <AK/Find.h>
 #include <AK/Platform.h>
 #include <Kernel/Arch/Delay.h>
+#include <Kernel/Arch/MemoryFences.h>
 #include <Kernel/Boot/CommandLine.h>
 #include <Kernel/Bus/PCI/API.h>
 #include <Kernel/Bus/PCI/Driver.h>
@@ -121,6 +122,8 @@ ErrorOr<void> UHCIController::reset()
 
     setup_schedule();
 
+    // Publish the frame list, queue heads and transfer descriptors before exposing the frame list to UHCI.
+    store_memory_fence();
     write_flbaseadd(m_framelist->physical_page(0)->paddr().get()); // Frame list (physical) address
     write_frnum(0);                                                // Set the initial frame number
 
@@ -259,6 +262,8 @@ ErrorOr<void> UHCIController::stop()
 
 ErrorOr<void> UHCIController::start()
 {
+    // The controller must see the complete schedule before it is allowed to fetch descriptors.
+    store_memory_fence();
     write_usbcmd(read_usbcmd() | UHCI_USBCMD_RUN);
     // FIXME: Timeout
     for (;;) {
@@ -466,8 +471,10 @@ void UHCIController::enqueue_qh(QueueHead* transfer_queue, QueueHead* anchor)
     SpinlockLocker locker(m_schedule_lock);
 
     auto prev_qh = anchor->prev_qh();
-    prev_qh->link_next_queue_head(transfer_queue);
+    // Fully initialize the new QH before publishing its address through the live schedule.
     transfer_queue->link_next_queue_head(anchor);
+    store_memory_fence();
+    prev_qh->link_next_queue_head(transfer_queue);
 }
 
 void UHCIController::dequeue_qh(QueueHead* transfer_queue)
@@ -673,6 +680,9 @@ size_t UHCIController::poll_transfer_queue(QueueHead& transfer_queue)
             transfer_still_in_progress = true;
             break;
         }
+
+        // The controller cleared Active after writing the completion fields and transfer data.
+        load_memory_fence();
 
         if (status & TransferDescriptor::StatusBits::ErrorMask) {
             transfer->set_complete();
