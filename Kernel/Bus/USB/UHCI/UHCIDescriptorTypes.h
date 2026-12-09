@@ -9,6 +9,7 @@
 #include <AK/OwnPtr.h>
 #include <AK/Ptr32.h>
 #include <AK/Types.h>
+#include <Kernel/Arch/MemoryFences.h>
 #include <Kernel/Bus/USB/USBTransfer.h>
 
 namespace Kernel::USB {
@@ -362,6 +363,8 @@ struct alignas(16) QueueHead {
         for (TransferDescriptor* iter = get_first_td(); iter != nullptr; iter = iter->next_td()) {
             iter->set_active();
         }
+        // Publish reactivated TDs before making the first TD visible through the QH element pointer.
+        store_memory_fence();
         attach_transfer_descriptor_chain(get_first_td());
     }
 
