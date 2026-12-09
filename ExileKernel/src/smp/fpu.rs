@@ -497,30 +497,45 @@ mod tests {
 
     /// Real FXSAVE/FXRSTOR on the host CPU: state saved for one "thread" is restored exactly, and
     /// a clean thread does not see another's registers.
+    ///
+    /// Keep each restore/save pair inside one asm block. A Rust function call or ordinary Rust
+    /// work between them may legally use caller-saved XMM registers, which would invalidate this
+    /// architectural-state test without indicating an FXSAVE/FXRSTOR defect.
     #[test]
     fn hardware_fxsave_roundtrip_isolates_threads() {
         unsafe {
-            // Thread A's register value.
             let a_val: [u8; 16] = [0xAA; 16];
             let b_val: [u8; 16] = [0xBB; 16];
+            let reset = FpuState::reset_image();
             let mut state_a = FpuState::zeroed();
             let mut state_b = FpuState::zeroed();
-            core::arch::asm!("movups xmm5, [{}]", in(reg) a_val.as_ptr(), out("xmm5") _);
-            save_fx(&mut state_a);
-            assert_eq!(state_a.xmm(5), a_val);
-            // Switch to B: load clean state, then B writes its own value.
-            restore_fx(&FpuState::reset_image());
             let mut clean = FpuState::zeroed();
-            save_fx(&mut clean);
-            assert_eq!(clean.xmm(5), [0; 16], "a fresh thread must not see A's xmm5");
-            core::arch::asm!("movups xmm5, [{}]", in(reg) b_val.as_ptr(), out("xmm5") _);
-            save_fx(&mut state_b);
-            // Back to A.
-            restore_fx(&state_a);
             let mut check = FpuState::zeroed();
-            save_fx(&mut check);
-            assert_eq!(check.xmm(5), a_val);
+
+            core::arch::asm!(
+                "movups xmm5, [{a}]",
+                "fxsave64 [{state_a}]",
+                "fxrstor64 [{reset}]",
+                "fxsave64 [{clean}]",
+                "movups xmm5, [{b}]",
+                "fxsave64 [{state_b}]",
+                "fxrstor64 [{state_a}]",
+                "fxsave64 [{check}]",
+                a = in(reg) a_val.as_ptr(),
+                b = in(reg) b_val.as_ptr(),
+                reset = in(reg) reset.area.as_ptr(),
+                state_a = in(reg) state_a.area.as_mut_ptr(),
+                state_b = in(reg) state_b.area.as_mut_ptr(),
+                clean = in(reg) clean.area.as_mut_ptr(),
+                check = in(reg) check.area.as_mut_ptr(),
+                out("xmm5") _,
+                options(nostack, preserves_flags),
+            );
+
+            assert_eq!(state_a.xmm(5), a_val);
+            assert_eq!(clean.xmm(5), [0; 16], "a fresh thread must not see A's xmm5");
             assert_eq!(state_b.xmm(5), b_val);
+            assert_eq!(check.xmm(5), a_val);
         }
     }
 }
