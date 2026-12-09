@@ -76,7 +76,12 @@ impl<T> TicketLock<T> {
             }
         }
         self.owner.store(me, Ordering::Release);
-        TicketGuard { lock: self, ticket, irq_was_enabled: irq, _not_send: PhantomData }
+        TicketGuard {
+            lock: self,
+            ticket,
+            irq_was_enabled: irq,
+            _not_send: PhantomData,
+        }
     }
 
     pub fn try_lock(&self) -> Option<TicketGuard<'_, T>> {
@@ -85,19 +90,30 @@ impl<T> TicketLock<T> {
         // Taking ticket `serving` succeeds only if nobody holds or waits.
         if self
             .next
-            .compare_exchange(serving, serving.wrapping_add(1), Ordering::Acquire, Ordering::Relaxed)
+            .compare_exchange(
+                serving,
+                serving.wrapping_add(1),
+                Ordering::Acquire,
+                Ordering::Relaxed,
+            )
             .is_err()
         {
             preempt::irq_restore(irq);
             return None;
         }
         if preempt::disable().is_err() {
-            self.serving.store(serving.wrapping_add(1), Ordering::Release);
+            self.serving
+                .store(serving.wrapping_add(1), Ordering::Release);
             preempt::irq_restore(irq);
             return None;
         }
         self.owner.store(cpu_local::current_id(), Ordering::Release);
-        Some(TicketGuard { lock: self, ticket: serving, irq_was_enabled: irq, _not_send: PhantomData })
+        Some(TicketGuard {
+            lock: self,
+            ticket: serving,
+            irq_was_enabled: irq,
+            _not_send: PhantomData,
+        })
     }
 }
 
@@ -133,7 +149,7 @@ mod tests {
     /// A machine whose slots carry their own ids (as `init_slot` does at boot).
     fn machine() -> &'static [cpu_local::CpuLocal; super::super::MAX_CPUS] {
         let w = cpu_local::sim_world();
-        for i in 0..4u32 {
+        for i in 0..5u32 {
             cpu_local::init_slot(i, i, 0x1000 * (i as u64 + 1)).unwrap();
         }
         w
@@ -161,7 +177,10 @@ mod tests {
         let l = TicketLock::new(0u8);
         let was = preempt::irq_save();
         drop(l.lock());
-        assert!(!preempt::irqs_enabled(), "was disabled before, stays disabled");
+        assert!(
+            !preempt::irqs_enabled(),
+            "was disabled before, stays disabled"
+        );
         preempt::irq_restore(was);
         assert!(preempt::irqs_enabled());
     }
@@ -193,7 +212,11 @@ mod tests {
         struct Shared(UnsafeCell<u64>);
         unsafe impl Sync for Shared {}
         let world = machine();
+        // Reserve a distinct simulated CPU for the test coordinator so it can hold the lock
+        // while all four workers take tickets and enter the contended path.
+        cpu_local::sim_adopt(world, 4);
         let lock = Arc::new(TicketLock::new(Shared(UnsafeCell::new(0))));
+        let held = lock.lock();
         let mut hs = vec![];
         for cpu in 0..4u32 {
             let lock = lock.clone();
@@ -211,12 +234,28 @@ mod tests {
                 assert_eq!(preempt::count(), 0);
             }));
         }
+        // The held guard prevents any worker from completing an acquisition before each one
+        // has incremented the contention counter. This makes the contention assertion deterministic.
+        for _ in 0..100_000 {
+            if lock.contended() >= 4 {
+                break;
+            }
+            std::thread::yield_now();
+        }
+        assert!(
+            lock.contended() >= 4,
+            "all four workers must reach the contended path"
+        );
+        drop(held);
         for h in hs {
             h.join().unwrap();
         }
         let g = lock.lock();
         assert_eq!(unsafe { *g.0.get() }, 80_000);
-        assert!(lock.contended() > 0, "four threads must have contended at least once");
+        assert!(
+            lock.contended() >= 4,
+            "all four workers must have contended"
+        );
     }
 
     #[test]
