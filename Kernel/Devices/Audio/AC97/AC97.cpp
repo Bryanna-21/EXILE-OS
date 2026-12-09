@@ -102,6 +102,9 @@ bool AC97::handle_irq()
 
 UNMAP_AFTER_INIT ErrorOr<void> AC97::initialize(Badge<AudioManagement>)
 {
+    // AC'97 mixer and bus registers are exposed through I/O BARs.
+    PCI::enable_io_space(device_identifier());
+
     dbgln_if(AC97_DEBUG, "AC97 @ {}: mixer base: {:#04x}", device_identifier().address(), m_mixer_io_window);
     dbgln_if(AC97_DEBUG, "AC97 @ {}: bus base: {:#04x}", device_identifier().address(), m_bus_io_window);
 
