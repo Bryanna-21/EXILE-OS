@@ -245,7 +245,8 @@ bool AHCIPort::initialize()
         dbgln_if(AHCI_DEBUG, "AHCI Port {}: Bailing initialization, Phy is not enabled.", representative_port_index());
         return false;
     }
-    rebase();
+    if (!rebase())
+        return false;
     power_on();
     spin_up();
     clear_sata_error_register();
@@ -367,7 +368,7 @@ void AHCIPort::try_disambiguate_sata_error()
     }
 }
 
-void AHCIPort::rebase()
+bool AHCIPort::rebase()
 {
     VERIFY(m_lock.is_locked());
     VERIFY(m_hard_lock.is_locked());
@@ -378,10 +379,13 @@ void AHCIPort::rebase()
     stop_fis_receiving();
     full_memory_fence();
 
-    // Try to wait 1 second for HBA to clear Command List Running and FIS Receive Running
-    wait_until_condition_met_or_timeout(1000, 1000, [this]() -> bool {
-        return !(m_port_registers.cmd & (1 << 15)) && !(m_port_registers.cmd & (1 << 14));
-    });
+    // Never rewrite DMA base registers while the HBA may still be fetching descriptors.
+    if (!wait_until_condition_met_or_timeout(1000, 1000, [this]() -> bool {
+            return !(m_port_registers.cmd & (1 << 15)) && !(m_port_registers.cmd & (1 << 14));
+        })) {
+        dmesgln("AHCI Port {}: Timed out waiting for command list/FIS receive engine to stop", representative_port_index());
+        return false;
+    }
     full_memory_fence();
     auto command_list_address = m_command_list_page->paddr().get();
     m_port_registers.clbu = m_hba_capabilities.addressing_64_bit_supported ? static_cast<u32>(command_list_address >> 32) : 0;
@@ -389,6 +393,7 @@ void AHCIPort::rebase()
     auto fis_receive_address = m_fis_receive_page->paddr().get();
     m_port_registers.fbu = m_hba_capabilities.addressing_64_bit_supported ? static_cast<u32>(fis_receive_address >> 32) : 0;
     m_port_registers.fb = static_cast<u32>(fis_receive_address);
+    return true;
 }
 
 bool AHCIPort::is_operable() const
@@ -688,22 +693,22 @@ bool AHCIPort::identify_device()
     return success;
 }
 
-void AHCIPort::wait_until_condition_met_or_timeout(size_t delay_in_microseconds, size_t retries, Function<bool(void)> condition_being_met) const
+bool AHCIPort::wait_until_condition_met_or_timeout(size_t delay_in_microseconds, size_t retries, Function<bool(void)> condition_being_met) const
 {
-    size_t retry = 0;
-    while (retry < retries) {
+    for (size_t retry = 0; retry < retries; ++retry) {
         if (condition_being_met())
-            break;
+            return true;
         microseconds_delay(delay_in_microseconds);
-        retry++;
     }
+    return condition_being_met();
 }
 
 bool AHCIPort::shutdown()
 {
     MutexLocker locker(m_lock);
     SpinlockLocker lock(m_hard_lock);
-    rebase();
+    if (!rebase())
+        return false;
     set_interface_state(AHCI::DeviceDetectionInitialization::DisableInterface);
     return true;
 }
