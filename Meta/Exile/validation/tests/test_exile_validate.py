@@ -279,10 +279,10 @@ def write_exe(path, body):
         if not runner:
             raise RuntimeError("bash is required for shell test shims")
         with open(launcher, "w", encoding="utf-8", newline="") as f:
-            f.write('@echo off\\r\\n')
-            f.write('"%s" "%s" %%*\\r\\n' % (runner, script) if is_python
-                    else '"%s" "%s" %%*\\r\\n' % (runner, script))
-            f.write('exit /b %%ERRORLEVEL%%\\r\\n')
+            f.write('@echo off\\r\n')
+            f.write('"%s" "%s" %%*\\r\n' % (runner, script) if is_python
+                    else '"%s" "%s" %%*\\r\n' % (runner, script))
+            f.write('exit /b %%ERRORLEVEL%%\\r\n')
         return
     with open(path, "w", encoding="utf-8") as f:
         f.write(body)
@@ -291,6 +291,20 @@ def write_exe(path, body):
 
 class EndToEnd(unittest.TestCase):
     """Runs the real orchestrator CLI against the real repo (real base build) with fake emulator tools."""
+
+    def test_euk_host_copy_stages_shared_pci_module_at_relative_include_path(self):
+        with tempfile.TemporaryDirectory(prefix="euk-host-copy-") as d:
+            repo = os.path.join(d, "repo")
+            work = os.path.join(d, "work")
+            os.makedirs(os.path.join(repo, "ExileKernel", "src"))
+            pci = os.path.join(repo, "Meta", "Exile", "platform", "src", "hal", "pci.rs")
+            os.makedirs(os.path.dirname(pci))
+            with open(pci, "w", encoding="utf-8") as f:
+                f.write("pub struct SharedPci;\n")
+            copy = ev.copy_euk_host_test_tree(repo, work)
+            include = os.path.normpath(os.path.join(copy, "src", "../../Meta/Exile/platform/src/hal/pci.rs"))
+            self.assertTrue(os.path.isfile(include))
+            self.assertEqual(open(include, encoding="utf-8").read(), "pub struct SharedPci;\n")
 
     def run_cli(self, extra, env_extra=None, fakes=None, out=None, diagnostic=True, without_tools=()):
         d = tempfile.mkdtemp(prefix="exile-val-test-")
@@ -312,7 +326,7 @@ class EndToEnd(unittest.TestCase):
             for name in blocked:
                 write_exe(
                     os.path.join(bin_dir, name),
-                    "#!/usr/bin/env python3\\nimport sys\\nsys.exit(127)\\n"
+                    "#!/usr/bin/env python3\nimport sys\nsys.exit(127)\n"
                 )
         else:
             # Linux retains the original isolated tool environment.
@@ -355,13 +369,30 @@ class EndToEnd(unittest.TestCase):
         self.assertNotEqual(rep["summary"]["overall"], ev.PASS)
         self.assertEqual(r.returncode, 3 if rep["summary"]["overall"] != ev.FAIL else 4)
         self.assertEqual(self.st(rep, "integrity.tracked-files")["status"], ev.PASS)
+ 
+    def test_allow_partial_returns_success_only_for_a_passing_selected_scope(self):
+        fakes = {
+            "qemu-system-x86_64": "#!/bin/sh\necho 'QEMU emulator version 8.2.0 (FAKE)'\n",
+            "grub-mkrescue": "#!/bin/sh\necho 'grub-mkrescue (GRUB) 2.12 (FAKE)'\n",
+            "xorriso": "#!/bin/sh\necho 'xorriso 1.5.6 (FAKE)'\n",
+        }
+        r, rep, out = self.run_cli(
+            ["--only", "env.runtime-tools", "--allow-partial"],
+            fakes=fakes,
+        )
+        self.assertEqual(self.st(rep, "env.runtime-tools")["status"], ev.PASS)
+        self.assertEqual(rep["summary"]["selected_scope"]["overall"], ev.PASS)
+        self.assertEqual(rep["summary"]["overall"], "INCOMPLETE")
+        self.assertFalse(rep["summary"]["runtime_validated"])
+        self.assertEqual(r.returncode, 0)
+
 
     @unittest.skipUnless(ELF_LINKER_AVAILABLE, "requires an x86-64 ELF-capable linker")
     def test_fake_boot_pass_is_not_runtime_validated_overall(self):
         tx = os.path.join(tempfile.mkdtemp(), "tx.txt")
         open(tx, "w").write(transcript("base"))
         self.addCleanup(lambda: os.remove(tx))
-        fake_qemu = f"""#!/usr/bin/env python3
+        fake_qemu = f"""#!{sys.executable}
 import sys
 a = sys.argv[1:]
 if '--version' in a:
@@ -369,10 +400,10 @@ if '--version' in a:
 ser = [x for x in a if x.startswith('file:')][0][5:]
 open(ser, 'w').write(open({tx!r}).read())
 dbg = a[a.index('-D') + 1]
-open(dbg, 'w').write('CPU Reset (CPU 0)\n')
+open(dbg, 'w').write('CPU Reset (CPU 0)\\n')
 sys.exit(33)
 """
-        fake_grub = """#!/usr/bin/env python3
+        fake_grub = f"""#!{sys.executable}
 import sys
 if '--version' in sys.argv: print('grub-mkrescue (GRUB) 2.12 FAKE'); sys.exit(0)
 o = sys.argv[sys.argv.index('-o') + 1]
@@ -382,6 +413,7 @@ open(o, 'wb').write(b'FAKE-ISO')
         r, rep, out = self.run_cli(["--only", "env,build.base,image.base,iso.base,boot.base,integrity"],
                                    fakes={"qemu-system-x86_64": fake_qemu, "grub-mkrescue": fake_grub, "xorriso": fake_xorriso})
         self.assertEqual(self.st(rep, "image.base")["status"], ev.PASS, self.st(rep, "image.base")["detail"])
+        self.assertEqual(self.st(rep, "env.runtime-tools")["status"], ev.PASS, self.st(rep, "env.runtime-tools")["detail"])
         self.assertEqual(self.st(rep, "boot.base")["status"], ev.PASS, self.st(rep, "boot.base")["detail"])
         # Only one of seven variants ran, so the report must not claim runtime validation.
         self.assertFalse(rep["summary"]["runtime_validated"])
@@ -390,16 +422,16 @@ open(o, 'wb').write(b'FAKE-ISO')
 
     @unittest.skipUnless(ELF_LINKER_AVAILABLE, "requires an x86-64 ELF-capable linker")
     def test_fake_boot_wrong_status_fails_and_overall_fail(self):
-        fake_qemu = """#!/usr/bin/env python3
+        fake_qemu = f"""#!{sys.executable}
 import sys
 a = sys.argv[1:]
 if '--version' in a:
     print('QEMU emulator version 8.2.0 (FAKE)'); sys.exit(0)
 ser = [x for x in a if x.startswith('file:')][0][5:]
-open(ser, 'w').write('OMNI8 BOOT: start\n')
+open(ser, 'w').write('OMNI8 BOOT: start\\n')
 sys.exit(1)
 """
-        fake_grub = "#!/usr/bin/env python3\nimport sys\nif '--version' in sys.argv: print('grub 2.12'); sys.exit(0)\nopen(sys.argv[sys.argv.index('-o')+1],'wb').write(b'X')\n"
+        fake_grub = f"#!{sys.executable}\nimport sys\nif '--version' in sys.argv: print('grub 2.12'); sys.exit(0)\nopen(sys.argv[sys.argv.index('-o')+1],'wb').write(b'X')\n"
         r, rep, out = self.run_cli(["--only", "env,build.base,image.base,iso.base,boot.base"],
                                    fakes={"qemu-system-x86_64": fake_qemu, "grub-mkrescue": fake_grub, "xorriso": "#!/bin/sh\necho xorriso 1.5\n"})
         self.assertEqual(self.st(rep, "boot.base")["status"], ev.FAIL)

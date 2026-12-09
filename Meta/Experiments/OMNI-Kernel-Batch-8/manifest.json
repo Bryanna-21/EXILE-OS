@@ -23,8 +23,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "a5904f0c6457495794b851b2f162fddee1b269dbcce243300929896faddd9359",
-      "bytes": 2953
+      "sha256": "d7f4c98694948327ffdf2db9e05d9f3c678c374598af5a8609507715a223ebd1",
+      "bytes": 3123
     },
     {
       "path": "REPORT.md",
@@ -108,8 +108,8 @@
     },
     {
       "path": "kernel/main.rs",
-      "sha256": "4547ea7109f88fa36b0865adfbf64cfbd9dcdcbb6e5f67420a15ee8ab9949feb",
-      "bytes": 35791
+      "sha256": "ef5d80bb167d846df92e40918efbe89b0e189ea9b3a2326660b0f17687d28c6c",
+      "bytes": 36640
     },
     {
       "path": "link/linker.ld",
@@ -138,13 +138,13 @@
     },
     {
       "path": "scripts/qemu_test.py",
-      "sha256": "a14f1cf53223db49de6361c7e51602216137de5b53f08fa737524d71281cfdcd",
-      "bytes": 9358
+      "sha256": "969a54d95787638976a117482c08a717fe34612882ecd25369355607143ff93b",
+      "bytes": 9463
     },
     {
       "path": "scripts/verify.sh",
-      "sha256": "ed216be5ef95a7f5b4b499e79ea0af9229bf50190af9233998abb85b7fef5013",
-      "bytes": 13722
+      "sha256": "5bae3d83994c5d1d1ed64b596e3ef3f23d6c25923eeb7d3829b6b3e368411fb2",
+      "bytes": 14129
     },
     {
       "path": "src/desc.rs",

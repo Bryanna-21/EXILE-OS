@@ -22,6 +22,7 @@ jobs:
     env:
       BATCH: Meta/Experiments/OMNI-Kernel-Batch-8
       CARGO_TARGET_DIR: ${{ github.workspace }}/../omni8-target
+      OMNI8_TARGET: x86_64-unknown-none
     steps:
       - uses: actions/checkout@v7
 

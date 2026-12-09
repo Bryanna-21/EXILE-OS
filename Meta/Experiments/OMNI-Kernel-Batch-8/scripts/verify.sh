@@ -22,6 +22,7 @@
 #
 # Environment:
 #   OMNI_RUSTC_EXPECTED  pinned rustc version (default 1.91.1); a mismatch is a WARN
+#   OMNI8_TARGET         optional rust target (CI uses x86_64-unknown-none for boot evidence)
 #   ZIG                  zig executable for the regression step (default: zig on PATH)
 #   OMNI_BASE_REF        optional git ref; only this package may differ from it
 #   CARGO_TARGET_DIR     hosted-test build directory (default: a temporary directory)
@@ -42,6 +43,11 @@ warned() { printf 'WARN    %s\n' "$1"; warn=$((warn + 1)); }
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$TMP/target}"
+TARGET_ARGS=()
+if [ -n "${OMNI8_TARGET:-}" ]; then
+  TARGET_ARGS+=(--target "$OMNI8_TARGET")
+  echo "kernel target: $OMNI8_TARGET"
+fi
 
 echo "== OMNI-Kernel Batch 8 verification =="
 echo "root: $ROOT"
@@ -117,8 +123,8 @@ done
 
 # ---- 6. image builds and static checks ---------------------------------------
 for v in base ring3 preempt ring3-fault trap-fault magic-fault cpu-fault; do
-  if scripts/build.sh --variant "$v" --test-exit --out "$TMP/img-$v" >"$TMP/build-$v.log" 2>&1; then
-    ok "kernel image builds: variant $v (host-target fallback)"
+  if scripts/build.sh "${TARGET_ARGS[@]}" --variant "$v" --test-exit --out "$TMP/img-$v" >"$TMP/build-$v.log" 2>&1; then
+    if [ -n "${OMNI8_TARGET:-}" ]; then ok "kernel image builds: variant $v ($OMNI8_TARGET)"; else ok "kernel image builds: variant $v (host-target fallback)"; fi
   else
     bad "kernel image build: variant $v (output follows)"; tail -n 40 "$TMP/build-$v.log"
   fi
@@ -134,16 +140,16 @@ for v in base ring3 preempt; do
   fi
 done
 # reproducibility: the same inputs must give byte-identical images
-if scripts/build.sh --variant base --test-exit --out "$TMP/img-base-2" >"$TMP/build-base-2.log" 2>&1 \
+if scripts/build.sh "${TARGET_ARGS[@]}" --variant base --test-exit --out "$TMP/img-base-2" >"$TMP/build-base-2.log" 2>&1 \
    && cmp -s "$TMP/img-base/kernel.elf" "$TMP/img-base-2/kernel.elf"; then
   ok "two independent builds of the base image are byte-identical"
 else
   bad "two builds of the base image differ (or the second build failed)"
 fi
 # the non-test-exit image (what an interactive boot uses) must also build
-if scripts/build.sh --variant base --out "$TMP/img-plain" >"$TMP/build-plain.log" 2>&1; then ok "kernel image builds without --test-exit"
+if scripts/build.sh "${TARGET_ARGS[@]}" --variant base --out "$TMP/img-plain" >"$TMP/build-plain.log" 2>&1; then ok "kernel image builds without --test-exit"
 else bad "kernel image build without --test-exit"; tail -n 20 "$TMP/build-plain.log"; fi
-if scripts/build.sh --variant ring3 --profile debug --out "$TMP/img-dbg" >"$TMP/build-dbg.log" 2>&1; then ok "kernel image builds with --profile debug"
+if scripts/build.sh "${TARGET_ARGS[@]}" --variant ring3 --profile debug --out "$TMP/img-dbg" >"$TMP/build-dbg.log" 2>&1; then ok "kernel image builds with --profile debug"
 else bad "kernel image build with --profile debug"; tail -n 20 "$TMP/build-dbg.log"; fi
 
 # ---- 7. QEMU -----------------------------------------------------------------

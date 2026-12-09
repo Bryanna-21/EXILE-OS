@@ -1,5 +1,4 @@
-# OMNI kernel experiments: hosted tests and conformance checks. Authored without the ability to run GitHub Actions;
-# only the YAML syntax was checked. The QEMU jobs are best-effort and are allowed to report NOT RUN.
+# OMNI kernel experiments: hosted tests and conformance checks.
 name: omni-kernel
 on:
   pull_request:
@@ -13,14 +12,26 @@ jobs:
   hosted:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      OMNI_RUSTC_EXPECTED: "1.91.1"
+      OMNI11_REQUIRE_PINNED: "1"
+      ZIG: zig
     steps:
       - uses: actions/checkout@v7
-      - name: Install Zig
+      - name: Install QEMU and ISO tools required by the pinned toolchain audit
         run: |
-          sudo snap install zig --classic --beta || true
-          zig version
-      - name: Rust toolchain
-        run: rustup toolchain install stable --profile minimal -c clippy,rustfmt && rustup default stable
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-system-arm grub-pc-bin grub-common xorriso mtools
+      - name: Install pinned Rust toolchain and bare-metal target
+        run: |
+          rustup toolchain install 1.91.1 --profile minimal -c clippy -c rustfmt -t x86_64-unknown-none
+          rustup default 1.91.1
+          rustc --version
+          rustc --print target-list | grep -Fx x86_64-unknown-none
+      - name: Install pinned Zig toolchain
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.2
       - name: Verify Batch 11
         run: bash Meta/Experiments/OMNI-Kernel-Batch-11/scripts/verify.sh
   qemu-x86:

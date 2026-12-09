@@ -70,17 +70,22 @@ impl Stack {
 }
 
 static GDT: Global<Option<Gdt>> = Global::new(None);
-static TSS: Global<Option<Tss>> = Global::new(None);
+/// Keep the packed architectural TSS layout while guaranteeing the descriptor base is 8-aligned.
+#[repr(C, align(8))]
+struct AlignedTss(Tss);
+static TSS: Global<Option<AlignedTss>> = Global::new(None);
 static IDT: Global<Idt> = Global::new(Idt::new());
 static FRAMES: Global<FrameAllocator> = Global::new(FrameAllocator::new());
-static RSP0_STACK: Stack = Stack::new();
-static IST_STACKS: [Stack; 5] = [
+// UnsafeCell-backed globals force writable .data/.bss placement; immutable statics land in
+// .rodata, which the CPU cannot write when it pushes an interrupt frame onto an IST stack.
+static RSP0_STACK: Global<Stack> = Global::new(Stack::new());
+static IST_STACKS: Global<[Stack; 5]> = Global::new([
     Stack::new(),
     Stack::new(),
     Stack::new(),
     Stack::new(),
     Stack::new(),
-];
+]);
 static TICKS: Ticks = Ticks::new();
 /// Time-slice accounting for deferred preemption: only the timer interrupt writes it, atomics only.
 static PREEMPT: Preempt = match Preempt::new(2) {
@@ -382,15 +387,23 @@ struct DescPtr {
 }
 
 fn install_gdt_tss() {
-    let ist_tops = [
-        IST_STACKS[0].top(),
-        IST_STACKS[1].top(),
-        IST_STACKS[2].top(),
-        IST_STACKS[3].top(),
-        IST_STACKS[4].top(),
-        0,
-        0,
-    ];
+    // SAFETY: single CPU, interrupts disabled, before any trap can use these stacks.
+    let (ist_tops, rsp0_top) = unsafe {
+        let stacks = IST_STACKS.get();
+        let rsp0 = RSP0_STACK.get();
+        (
+            [
+                stacks[0].top(),
+                stacks[1].top(),
+                stacks[2].top(),
+                stacks[3].top(),
+                stacks[4].top(),
+                0,
+                0,
+            ],
+            rsp0.top(),
+        )
+    };
     // IST numbering: 1 fatal, 2 #DF, 3 NMI, 4 #MC, 5 IRQ (see omni8::desc).
     debug_assert!(
         IST_FATAL == 1
@@ -399,16 +412,16 @@ fn install_gdt_tss() {
             && IST_MACHINE_CHECK == 4
             && IST_IRQ == 5
     );
-    let tss = match Tss::new(RSP0_STACK.top(), ist_tops) {
+    let tss = match Tss::new(rsp0_top, ist_tops) {
         Ok(t) => t,
         Err(_) => fail("tss construction"),
     };
     // SAFETY: single CPU, before any interrupt can use these tables.
     let (tss_ref, gdt_ref) = unsafe { (TSS.get(), GDT.get()) };
-    *tss_ref = Some(tss);
+    *tss_ref = Some(AlignedTss(tss));
     let tss_base = tss_ref
         .as_ref()
-        .map(|t| t as *const Tss as u64)
+        .map(|t| &t.0 as *const Tss as u64)
         .unwrap_or(0);
     let gdt = match Gdt::new(tss_base) {
         Ok(g) => g,
@@ -893,7 +906,8 @@ mod ring3 {
     use omni_kernel7::sched::RunExit;
     use omni_kernel7::syscall::{PerCpu, install_kernel};
 
-    static SYSCALL_STACK: Stack = Stack::new();
+    // Writable backing is required because SYSCALL switches RSP to this stack on CPL3 entry.
+    static SYSCALL_STACK: Global<Stack> = Global::new(Stack::new());
     static PERCPU: Global<PerCpu> = Global::new(PerCpu {
         kernel_rsp: 0,
         user_rsp: 0,
@@ -973,12 +987,13 @@ mod ring3 {
 
         // SAFETY: single CPU; tables are 'static.
         unsafe {
-            let tss = TSS.get().as_mut().map(|t| t.set_rsp0(SYSCALL_STACK.top()));
+            let syscall_stack_top = SYSCALL_STACK.get().top();
+            let tss = TSS.get().as_mut().map(|t| t.0.set_rsp0(syscall_stack_top));
             if !matches!(tss, Some(Ok(()))) {
                 fail("tss rsp0");
             }
             let pc = PERCPU.get();
-            pc.kernel_rsp = SYSCALL_STACK.top();
+            pc.kernel_rsp = syscall_stack_top;
             pc.user_rsp = 0;
             msr::init_syscall(pc as *mut PerCpu);
         }

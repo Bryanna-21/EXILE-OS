@@ -88,6 +88,24 @@ def load_module(path, name):
     return mod
 
 
+def copy_euk_host_test_tree(repo, work):
+    """Copy EUK plus the shared platform source reached by its relative PCI module path."""
+    src = os.path.join(repo, "ExileKernel")
+    copy = os.path.join(work, "ExileKernel")
+    pci_src = os.path.join(repo, "Meta", "Exile", "platform", "src", "hal", "pci.rs")
+    if not os.path.isdir(src):
+        raise FileNotFoundError(f"EUK source tree missing: {src}")
+    if not os.path.isfile(pci_src):
+        raise FileNotFoundError(f"shared platform PCI source missing: {pci_src}")
+    os.makedirs(work, exist_ok=True)
+    shutil.rmtree(copy, ignore_errors=True)
+    shutil.copytree(src, copy, ignore=shutil.ignore_patterns("build", "__pycache__"))
+    pci_dst = os.path.join(work, "Meta", "Exile", "platform", "src", "hal", "pci.rs")
+    os.makedirs(os.path.dirname(pci_dst), exist_ok=True)
+    shutil.copy2(pci_src, pci_dst)
+    return copy
+
+
 def read_pin(repo):
     """toolchain.pin of Batch 10: name=value lines, need_tool repeated."""
     pin = {"need_tool": []}
@@ -481,15 +499,17 @@ class Orchestrator:
             if not os.path.isdir(src) or not rustc:
                 self.finish(s, BLOCKED, "ExileKernel or rustc missing")
             else:
-                copy = os.path.join(self.work, "ExileKernel")
-                shutil.rmtree(copy, ignore_errors=True)
-                shutil.copytree(src, copy, ignore=shutil.ignore_patterns("build", "__pycache__"))
-                rc, text = self.run(s, [sys.executable, "scripts/test.py"], cwd=copy, env={"EUK_HOST_RUSTC": rustc}, log_name="host.euk.tests")
-                passed = sum(int(x) for x in re.findall(r"test result: \w+\. (\d+) passed", text))
-                rc2, text2 = self.run(s, [sys.executable, "scripts/audit.py"], cwd=copy, log_name="host.euk.audit")
-                ok = rc == 0 and rc2 == 0 and passed > 0
-                s["data"] = {"passed": passed, "audit_rc": rc2, "note": "run on a copy so the work tree is untouched; bare-metal build needs the pinned toolchain"}
-                self.finish(s, PASS if ok else FAIL, f"{passed} tests passed; audit rc={rc2}")
+                try:
+                    copy = copy_euk_host_test_tree(self.repo, self.work)
+                except FileNotFoundError as exc:
+                    self.finish(s, BLOCKED, str(exc))
+                else:
+                    rc, text = self.run(s, [sys.executable, "scripts/test.py"], cwd=copy, env={"EUK_HOST_RUSTC": rustc}, log_name="host.euk.tests")
+                    passed = sum(int(x) for x in re.findall(r"test result: \w+\. (\d+) passed", text))
+                    rc2, text2 = self.run(s, [sys.executable, "scripts/audit.py"], cwd=copy, log_name="host.euk.audit")
+                    ok = rc == 0 and rc2 == 0 and passed > 0
+                    s["data"] = {"passed": passed, "audit_rc": rc2, "note": "run on a copy with the shared PCI source staged; bare-metal build needs the pinned toolchain"}
+                    self.finish(s, PASS if ok else FAIL, f"{passed} tests passed; audit rc={rc2}")
 
     def stage_static(self):
         s = self.stage("static.kernel-syntax", "Kernel/ syntax + type check with host clang (static only; no build)", "static")
@@ -734,7 +754,7 @@ class Orchestrator:
         iso = os.path.join(adir, "omni8.iso")
         args = [serial if a == "@SERIAL@" else a for a in qemu_args]
         args = [("file:" + serial) if a == serial else a for a in args]
-        cmd = [qemu["path"], *args, "-d", "cpu_reset,guest_errors", "-D", qlog, "-cdrom", iso]
+        cmd = [qemu["path"], *args, "-d", "int,cpu_reset,guest_errors", "-D", qlog, "-cdrom", iso]
         s["command"] = " ".join(shlex.quote(a) for a in cmd)
         for p in (serial, qlog):
             if os.path.exists(p):
@@ -815,8 +835,16 @@ class Orchestrator:
             limits.append(f"Builds used toolchain class '{self.toolchain_class}', not the pinned bare-metal toolchain; "
                           "results are not evidence for the pinned compiler.")
         limits.append("Static (syntax/ELF/Multiboot) and host-test results are not runtime evidence.")
-        return {"overall": overall, "counts": counts, "runtime_validated": runtime, "toolchain_class": self.toolchain_class,
-                "limits": limits}
+        selected_required = [self.stages[i]["status"] for i in self.order
+                             if self.stages[i]["required"] and self.selected(i)]
+        selected_overall = (FAIL if FAIL in selected_required else
+                            BLOCKED if BLOCKED in selected_required else
+                            "INCOMPLETE" if NOT_RUN in selected_required or not selected_required else PASS)
+        return {"overall": overall, "counts": counts, "runtime_validated": runtime,
+                "selected_scope": {"overall": selected_overall,
+                                   "stages": [i for i in self.order
+                                              if self.stages[i]["required"] and self.selected(i)]},
+                "toolchain_class": self.toolchain_class, "limits": limits}
 
     def write_reports(self, git_before, git_after, started):
         summ = self.summary()
@@ -923,6 +951,8 @@ def main(argv=None):
     ap.add_argument("--out", help="output directory (default: <repo>/Build/exile-validation/<UTC timestamp>)")
     ap.add_argument("--only", default="", help="comma-separated stage ids or prefixes to run (others are reported NOT_RUN)")
     ap.add_argument("--skip", default="", help="comma-separated stage ids or prefixes to skip (reported NOT_RUN)")
+    ap.add_argument("--allow-partial", action="store_true",
+                    help="return success when every selected required stage passes; the report remains INCOMPLETE unless the full ladder passes")
     ap.add_argument("--timeout", type=int, default=90, help="per-variant QEMU deadline in seconds (default 90)")
     ap.add_argument("--kernel-syntax", choices=["scheduler", "full", "skip"], default="scheduler")
     ap.add_argument("--deny-warnings", action="store_true", help="fail a build stage that emits compiler warnings")
@@ -937,6 +967,8 @@ def main(argv=None):
         return 0
     a.only = [x for x in a.only.split(",") if x]
     a.skip = [x for x in a.skip.split(",") if x]
+    if a.allow_partial and not (a.only or a.skip):
+        ap.error("--allow-partial requires --only or --skip to define an explicit validation scope")
     ids = stage_ids()
     for sel in a.only + a.skip:
         if not any(i == sel or i.startswith(sel) for i in ids):
@@ -952,6 +984,10 @@ def main(argv=None):
     s = report["summary"]
     print(f"\nOVERALL {s['overall']}  runtime_validated={s['runtime_validated']}  counts={s['counts']}")
     print(f"reports: {os.path.join(out, 'reports')}   manifest: {os.path.join(out, 'MANIFEST.sha256')}")
+    if a.allow_partial:
+        scoped = s["selected_scope"]["overall"]
+        print(f"SELECTED SCOPE {scoped}  stages={len(s['selected_scope']['stages'])}")
+        return 0 if scoped == PASS else 4 if scoped == FAIL else 3
     return {PASS: 0, FAIL: 4}.get(s["overall"], 3)
 
 

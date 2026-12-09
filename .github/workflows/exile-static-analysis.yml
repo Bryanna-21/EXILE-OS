@@ -1,0 +1,69 @@
+name: Exile Static Analysis
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "ci/**"]
+    paths:
+      - "Kernel/**"
+      - "AK/**"
+      - "Meta/Exile/validation/**"
+      - "Meta/Experiments/OMNI-Kernel-Batch-*/**"
+      - ".github/workflows/exile-static-analysis.yml"
+  pull_request:
+    paths:
+      - "Kernel/**"
+      - "AK/**"
+      - "Meta/Exile/validation/**"
+      - "Meta/Experiments/OMNI-Kernel-Batch-*/**"
+      - ".github/workflows/exile-static-analysis.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  static-analysis:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install Clang analysis and validation prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build qemu-system-x86 qemu-system-arm \
+            grub-pc-bin grub-common xorriso
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          targets: x86_64-unknown-none
+          components: clippy
+
+      - name: Install pinned Zig regression toolchain
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.2
+
+      - name: Run authoritative kernel syntax analysis with warnings denied
+        run: |
+          python3 Meta/Exile/validation/exile_validate.py \
+            --out "$RUNNER_TEMP/exile-static-analysis" \
+            --only env,static.kernel-syntax --allow-partial \
+            --kernel-syntax full --deny-warnings
+
+      - name: Upload static-analysis evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exile-static-analysis-${{ github.run_id }}
+          path: ${{ runner.temp }}/exile-static-analysis/
+          if-no-files-found: warn
+          retention-days: 14

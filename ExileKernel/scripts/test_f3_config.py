@@ -21,7 +21,7 @@ def build(*flags, expect_ok=True):
         r = subprocess.run([sys.executable, str(BUILD), "--output", out, *flags],
                            env=env, capture_output=True, text=True)
         if expect_ok:
-            assert r.returncode == 0, (flags, r.stdout[-800:], r.stderr[-800:])
+            assert r.returncode == 0, (flags, "stdout:\n" + r.stdout[-8000:], "stderr:\n" + r.stderr[-12000:])
             return (Path(out) / "kernel.a").read_bytes()
         assert r.returncode != 0, (flags, "expected failure")
         return r.stdout + r.stderr

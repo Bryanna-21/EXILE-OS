@@ -366,8 +366,9 @@ def build_variant(repo, pin, variant, out_dir, env, profile="release", test_exit
     log = os.path.join(out_dir, "build.log")
     with open(log, "w", encoding="utf-8", errors="replace") as f:
         f.write("$ " + " ".join(shlex.quote(a) for a in argv) + f"\n# rc={rc}\n" + text)
+    manifest_root = os.path.dirname(os.path.dirname(out_dir))
     rec = {"variant": variant, "command": " ".join(shlex.quote(a) for a in argv), "rc": rc, "seconds": round(time.time() - t0, 1),
-           "log": os.path.relpath(log, os.path.dirname(out_dir)), "status": FAIL, "reasons": [], "artifacts": []}
+           "log": os.path.relpath(log, manifest_root), "status": FAIL, "reasons": [], "artifacts": []}
     elf = os.path.join(out_dir, "kernel.elf")
     info_p = os.path.join(out_dir, "build-info.txt")
     info = open(info_p, errors="replace").read() if os.path.isfile(info_p) else ""
@@ -391,7 +392,7 @@ def build_variant(repo, pin, variant, out_dir, env, profile="release", test_exit
     for fn in ("kernel.elf", "kernel32.elf", "build-info.txt", "build.log", "libomni8.rlib", "libomni_kernel7.rlib", "libomni8_kernel.a"):
         p = os.path.join(out_dir, fn)
         if os.path.isfile(p):
-            rec["artifacts"].append({"path": os.path.relpath(p, os.path.dirname(out_dir)), "sha256": sha256_file(p), "bytes": os.path.getsize(p)})
+            rec["artifacts"].append({"path": os.path.relpath(p, manifest_root), "sha256": sha256_file(p), "bytes": os.path.getsize(p)})
     rec["reasons"] = reasons
     rec["status"] = PASS if not reasons else REJECTED
     return rec
@@ -495,7 +496,7 @@ def make_iso(repo, variant_dir, iso_path, tools):
 def inspect_iso(iso_path, expect_elf_sha, tools, workdir):
     """Reads the ISO back with xorriso and checks content + boot catalog. Returns (ok, checks)."""
     checks = []
-    rc, out = run([tools["xorriso"], "-indev", iso_path, "-find"], timeout=120)
+    rc, out = run([tools["xorriso"], "-indev", iso_path, "-find", "/"], timeout=120)
     paths = parse_xorriso_find(out) if rc == 0 else []
     for need in ("/boot/omni8.elf", "/boot/grub/grub.cfg"):
         checks.append({"name": f"ISO contains {need}", "ok": need in paths, "detail": f"{len(paths)} paths listed (rc={rc})"})
