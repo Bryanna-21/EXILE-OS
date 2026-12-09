@@ -413,8 +413,11 @@ ErrorOr<SDHostController::Response> SDHostController::wait_for_response()
 
     // 4. Judge whether the command uses the Transfer Complete Interrupt or not.
     //    If it uses Transfer Complete, go to step (5). If not, go to step (7).
-    if (last_sent_command().uses_transfer_complete_interrupt())
-        TODO();
+    if (last_sent_command().uses_transfer_complete_interrupt()) {
+        if (!retry_with_timeout([&]() { return m_registers->interrupt_status.transfer_complete; }))
+            return EIO;
+        m_registers->interrupt_status.raw = transfer_complete;
+    }
 
     // 7. Check for errors in Response Data. If there is no error, go to step (8). If there is an error, go to step (9).
     if (cmd.response_type != SD::ResponseType::ResponseOf136Bits) {
