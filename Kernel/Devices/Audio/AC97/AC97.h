@@ -138,7 +138,7 @@ private:
         }
         void handle_dma_stopped();
         StringView name() const { return m_name; }
-        void reset();
+        ErrorOr<void> reset();
         void set_last_valid_index(u32 buffer_address, u8 last_valid_index);
         void start_dma();
 
