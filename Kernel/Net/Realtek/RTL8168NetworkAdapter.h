@@ -128,12 +128,12 @@ private:
     void identify_chip_version();
     StringView possible_device_name();
 
-    void reset();
+    ErrorOr<void> reset();
     void pci_commit();
     void read_mac_address();
     void set_phy_speed();
     void start_hardware();
-    void startup();
+    ErrorOr<void> startup();
 
     void configure_phy();
     void configure_phy_b_1();
