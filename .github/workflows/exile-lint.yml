@@ -53,7 +53,7 @@ jobs:
           fi
           mapfile -t rust_files < <(
             git diff --name-only "$base" "$GITHUB_SHA" |
-              grep -E '^ExileKernel/src/.*\\.rs$' || true
+              grep -E '^ExileKernel/src/.*\.rs$' || true
           )
           if (("${#rust_files[@]}" > 0)); then
             rustfmt --edition 2024 --check "${rust_files[@]}"
@@ -64,12 +64,12 @@ jobs:
       - name: Check Cargo workspace formatting
         shell: bash
         run: |
-          for manifest in \\
-            Meta/Experiments/OMNI-Kernel-Batch-7/Cargo.toml \\
-            Meta/Experiments/OMNI-Kernel-Batch-8/Cargo.toml \\
-            Meta/Experiments/OMNI-Kernel-Batch-9/Cargo.toml \\
-            Meta/Experiments/OMNI-Kernel-Batch-10/Cargo.toml \\
-            Meta/Experiments/OMNI-Kernel-Batch-11/Cargo.toml \\
+          for manifest in \
+            Meta/Experiments/OMNI-Kernel-Batch-7/Cargo.toml \
+            Meta/Experiments/OMNI-Kernel-Batch-8/Cargo.toml \
+            Meta/Experiments/OMNI-Kernel-Batch-9/Cargo.toml \
+            Meta/Experiments/OMNI-Kernel-Batch-10/Cargo.toml \
+            Meta/Experiments/OMNI-Kernel-Batch-11/Cargo.toml \
             Meta/Exile/platform/Cargo.toml; do
             cargo fmt --check --manifest-path "$manifest"
           done
