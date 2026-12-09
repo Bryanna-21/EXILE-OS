@@ -421,9 +421,11 @@ void xHCIController::enqueue_command(TransferRequestBlock& transfer_request_bloc
 
 void xHCIController::execute_command(TransferRequestBlock& transfer_request_block)
 {
-    SpinlockLocker const locker(m_command_lock);
+    MutexLocker const locker(m_command_lock);
+    m_command_completion_received.store(false);
     enqueue_command(transfer_request_block);
-    m_command_completion_queue.wait_forever();
+    while (!m_command_completion_received.load())
+        (void)m_command_completion_queue.wait_until([this] { return m_command_completion_received.load(); });
     transfer_request_block = m_command_result_transfer_request_block;
 }
 
@@ -1549,7 +1551,8 @@ void xHCIController::event_handling_thread()
                 // active command result.
                 m_command_result_transfer_request_block = m_event_ring_segment[m_event_ring_dequeue_index];
                 full_memory_fence();
-                m_command_completion_queue.wake_all();
+                m_command_completion_received.store(true);
+                m_command_completion_queue.notify_all();
                 break;
             case TransferRequestBlock::TRBType::Port_Status_Change_Event:
                 dbgln_if(XHCI_DEBUG, "Port status change detected by controller");
