@@ -268,7 +268,7 @@ bool AHCIPort::initialize()
     u64 max_addressable_sector = 0;
 
     if (identify_device()) {
-        auto identify_buffer_region_or_error = MM.allocate_kernel_region_with_physical_pages({ &m_identify_buffer_page }, "AHCI Identify Buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable);
+        auto identify_buffer_region_or_error = MM.allocate_kernel_region_with_physical_pages({ &m_identify_buffer_page, 1 }, "AHCI Identify Buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable);
         if (identify_buffer_region_or_error.is_error())
             return false;
         auto identify_buffer_region = identify_buffer_region_or_error.release_value();
