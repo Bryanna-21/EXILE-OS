@@ -211,12 +211,12 @@ ErrorOr<void> OutputStream::handle_interrupt(Badge<Controller>)
 
 ErrorOr<size_t> OutputStream::write(UserOrKernelBuffer const& data, size_t length)
 {
-    auto wait_until_buffer_index_can_be_written = [&](u8 buffer_index) {
+    auto wait_until_buffer_index_can_be_written = [&](u8 buffer_index) -> ErrorOr<void> {
         while (m_running) {
             m_last_link_position = m_stream_io_window->read32(StreamRegisterOffset::LinkPosition);
             auto read_buffer_index = m_last_link_position / PAGE_SIZE;
             if (read_buffer_index != buffer_index)
-                return;
+                return {};
 
             dbgln_if(INTEL_HDA_DEBUG, "IntelHDA: Waiting until buffer {} becomes writeable", buffer_index);
 
@@ -227,13 +227,14 @@ ErrorOr<size_t> OutputStream::write(UserOrKernelBuffer const& data, size_t lengt
             if (wait_result.was_interrupted())
                 return EINTR;
         }
+        return {};
     };
 
     auto write_into_single_buffer = [&](UserOrKernelBuffer const& data, size_t data_offset, size_t length, size_t offset_within_buffer) -> ErrorOr<u8> {
         u8 buffer_index = m_buffer_position / PAGE_SIZE;
         VERIFY(length <= PAGE_SIZE - offset_within_buffer);
 
-        wait_until_buffer_index_can_be_written(buffer_index);
+        TRY(wait_until_buffer_index_can_be_written(buffer_index));
 
         TRY(m_buffers.with([&](auto& buffers) -> ErrorOr<void> {
             // NOTE: if the buffers were reinitialized, we might point to an out-of-bounds page
