@@ -56,7 +56,14 @@ void ConsolePort::handle_queue_update(Badge<VirtIO::Console>, u16 queue_index)
         SpinlockLocker ringbuffer_lock(m_receive_buffer->lock());
         auto used_space_or_error = m_receive_buffer->reserve_space(used);
         if (used_space_or_error.is_error()) {
-            TODO();
+            // The device's used length cannot be represented in the remaining
+            // ring-buffer space. Drop this batch and stop re-arming the receive
+            // buffer until userspace drains the data already queued.
+            dmesgln("VirtIO Console: dropping oversized receive batch ({} bytes)", used);
+            popped_chain.release_buffer_slots_to_queue();
+            m_receive_buffer_exhausted = true;
+            evaluate_block_conditions();
+            return;
         }
         auto used_space = used_space_or_error.release_value();
         auto remaining_space = m_receive_buffer->bytes_till_end();
