@@ -104,11 +104,17 @@ ErrorOr<void> UHCIController::reset()
 
     write_usbcmd(UHCI_USBCMD_HOST_CONTROLLER_RESET);
 
-    // FIXME: Timeout
-    for (;;) {
-        if (read_usbcmd() & UHCI_USBCMD_HOST_CONTROLLER_RESET)
-            continue;
-        break;
+    bool reset_completed = false;
+    for (size_t attempt = 0; attempt < 1000; ++attempt) {
+        if ((read_usbcmd() & UHCI_USBCMD_HOST_CONTROLLER_RESET) == 0) {
+            reset_completed = true;
+            break;
+        }
+        microseconds_delay(1000);
+    }
+    if (!reset_completed) {
+        dmesgln("UHCI: Controller reset timed out");
+        return ETIMEDOUT;
     }
 
     // Let's allocate the physical page for the Frame List (which is 4KiB aligned)
@@ -252,12 +258,13 @@ TransferDescriptor* UHCIController::allocate_transfer_descriptor()
 ErrorOr<void> UHCIController::stop()
 {
     write_usbcmd(read_usbcmd() & ~UHCI_USBCMD_RUN);
-    // FIXME: Timeout
-    for (;;) {
+    for (size_t attempt = 0; attempt < 1000; ++attempt) {
         if (read_usbsts() & UHCI_USBSTS_HOST_CONTROLLER_HALTED)
-            break;
+            return {};
+        microseconds_delay(1000);
     }
-    return {};
+    dmesgln("UHCI: Controller did not halt");
+    return ETIMEDOUT;
 }
 
 ErrorOr<void> UHCIController::start()
@@ -265,10 +272,17 @@ ErrorOr<void> UHCIController::start()
     // The controller must see the complete schedule before it is allowed to fetch descriptors.
     store_memory_fence();
     write_usbcmd(read_usbcmd() | UHCI_USBCMD_RUN);
-    // FIXME: Timeout
-    for (;;) {
-        if (!(read_usbsts() & UHCI_USBSTS_HOST_CONTROLLER_HALTED))
+    bool controller_started = false;
+    for (size_t attempt = 0; attempt < 1000; ++attempt) {
+        if (!(read_usbsts() & UHCI_USBSTS_HOST_CONTROLLER_HALTED)) {
+            controller_started = true;
             break;
+        }
+        microseconds_delay(1000);
+    }
+    if (!controller_started) {
+        dmesgln("UHCI: Controller failed to start");
+        return ETIMEDOUT;
     }
     dbgln("UHCI: Started");
 
@@ -670,11 +684,6 @@ size_t UHCIController::poll_transfer_queue(QueueHead& transfer_queue)
 
     while (descriptor) {
         u32 status = descriptor->status();
-
-        if (status & TransferDescriptor::StatusBits::NAKReceived) {
-            transfer_still_in_progress = false;
-            break;
-        }
 
         if (status & TransferDescriptor::StatusBits::Active) {
             transfer_still_in_progress = true;
