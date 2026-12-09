@@ -44,6 +44,7 @@ class AsyncBlockDeviceRequest;
 struct NVMeCompletionInfo {
     u16 cmdid;
     u16 status;
+    u32 result;
 };
 
 struct NVMeIO {
@@ -54,7 +55,7 @@ struct NVMeIO {
         dma_region = nullptr;
     }
     RefPtr<AsyncBlockDeviceRequest> request;
-    Function<void(u16 status)> end_io_handler;
+    Function<void(u16 status, u32 result)> end_io_handler;
     Memory::Region* dma_region { nullptr };
 };
 
@@ -63,7 +64,7 @@ class NVMeQueue : public AtomicRefCounted<NVMeQueue> {
 public:
     static ErrorOr<NonnullLockRefPtr<NVMeQueue>> try_create(NVMeController& device, u16 qid, Optional<InterruptNumber> irq, u32 q_depth, OwnPtr<Memory::Region> cq_dma_region, OwnPtr<Memory::Region> sq_dma_region, Doorbell db_regs, QueueType queue_type);
     bool is_admin_queue() { return m_admin_queue; }
-    u16 submit_sync_sqe(NVMeSubmission&);
+    u16 submit_sync_sqe(NVMeSubmission&, u32* result_out = nullptr);
     void read(AsyncBlockDeviceRequest& request, u16 nsid, u64 index, u32 count, Memory::Region& dma_region);
     void write(AsyncBlockDeviceRequest& request, u16 nsid, u64 index, u32 count, Memory::Region& dma_region);
     virtual void submit_sqe(NVMeSubmission&);
@@ -97,10 +98,10 @@ protected:
 
     Optional<u16> reserve_request_cid(NVMeIO request_pdu);
 
-    virtual void complete_current_request(u16 cmdid, u16 status);
+    virtual void complete_current_request(u16 cmdid, u16 status, u32 result);
 
 private:
-    void complete_current_request_impl(u16 status, NVMeIO& request_pdu);
+    void complete_current_request_impl(u16 status, u32 result, NVMeIO& request_pdu);
     bool cqe_available();
     void update_cqe_head();
     void update_cq_doorbell()
