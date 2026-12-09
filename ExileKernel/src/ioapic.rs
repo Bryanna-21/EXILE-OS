@@ -46,7 +46,9 @@ const RTE_DEST_LOGICAL: u32 = 1 << 11;
 const RTE_DELIVERY_SHIFT: u32 = 8;
 const RTE_DELIVERY_STATUS: u32 = 1 << 12;
 const RTE_REMOTE_IRR: u32 = 1 << 14;
-const MAX_PINS: u32 = 240;
+// IOREGSEL is 8-bit. Redirection registers start at 0x10 and consume two
+// selector values per pin, so pin 119 is the last representable entry (0xFE/0xFF).
+const MAX_PINS: u32 = 120;
 pub const NO_GSI: u32 = u32::MAX;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -685,6 +687,26 @@ mod tests {
         old.ver = 0x05 | 23 << 16;
         assert!(matches!(
             IoApic::new(old, 0, 0),
+            Err(IoApicError::BadPinCount)
+        ));
+        let mut max = IoApic::new(ModelIo::new(120), 0, 0).unwrap();
+        max.write_rte(
+            119,
+            &Rte::fixed(0x33, 2, Polarity::ActiveHigh, Trigger::Edge, true),
+        )
+        .unwrap();
+        assert_eq!(
+            max.mmio_mut()
+                .log
+                .iter()
+                .map(|(reg, _)| *reg)
+                .collect::<Vec<_>>(),
+            vec![0xFE, 0xFF, 0xFE],
+            "the highest supported pin must use the final IOREGSEL pair"
+        );
+        let too_many = ModelIo::new(121);
+        assert!(matches!(
+            IoApic::new(too_many, 0, 0),
             Err(IoApicError::BadPinCount)
         ));
         let mut huge = ModelIo::new(24);
