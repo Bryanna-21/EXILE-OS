@@ -120,12 +120,14 @@ ErrorOr<void> xHCIController::find_port_max_speeds()
         auto count = supported_protocol_capability->compatible_port_count;
         if (count == 0 || count > (m_port_max_speeds.size() - offset + 1))
             continue;
+        auto const first_port_index = static_cast<size_t>(offset - 1);
+        auto const end_port_index = first_port_index + count;
         if (supported_protocol_capability->protocol_speed_id_count > 0) {
             dmesgln_xhci("Controller has explicit protocol speed ID definitions - this is not supported yet");
             continue;
         }
         auto max_speed = major_revision == 0x03 ? USB::Device::DeviceSpeed::SuperSpeed : USB::Device::DeviceSpeed::HighSpeed;
-        for (auto i = offset - 1; i < count; ++i)
+        for (auto i = first_port_index; i < end_port_index; ++i)
             m_port_max_speeds[i] = max_speed;
     }
     return {};
