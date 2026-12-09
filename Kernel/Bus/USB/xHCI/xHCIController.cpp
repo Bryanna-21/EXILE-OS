@@ -1407,7 +1407,7 @@ void xHCIController::handle_interrupt(u16 interrupter_id)
     }
     if (usb_status.event_interrupt) {
         m_event_pending.store(true);
-    m_event_queue.notify_all();
+        m_event_queue.notify_all();
         return;
     }
 }
