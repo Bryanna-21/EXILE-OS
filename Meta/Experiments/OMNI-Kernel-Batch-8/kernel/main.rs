@@ -988,10 +988,7 @@ mod ring3 {
         // SAFETY: single CPU; tables are 'static.
         unsafe {
             let syscall_stack_top = SYSCALL_STACK.get().top();
-            let tss = TSS
-                .get()
-                .as_mut()
-                .map(|t| t.0.set_rsp0(syscall_stack_top));
+            let tss = TSS.get().as_mut().map(|t| t.0.set_rsp0(syscall_stack_top));
             if !matches!(tss, Some(Ok(()))) {
                 fail("tss rsp0");
             }
