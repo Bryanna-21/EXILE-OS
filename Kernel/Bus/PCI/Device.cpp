@@ -104,7 +104,7 @@ ErrorOr<InterruptType> Device::reserve_irqs(size_t number_of_irqs, AllowedInterr
         auto bar_type = PCI::get_BAR_space_type(PCI::get_BAR(device_identifier(), table_bar));
         auto bar_size = PCI::get_BAR_space_size(device_identifier(), table_bar);
         auto table_address = PCI::get_bar_address(device_identifier(), table_bar);
-        msix_table_is_valid = bar_type != PCI::BARSpaceType::IOSpace
+        msix_table_is_valid = bar_type != PCI::BARSpaceType::IOSpace && bar_type != PCI::BARSpaceType::Invalid
             && table_end <= (1ull << 32) && table_end <= bar_size && !table_address.is_error();
     }
     // Let us not allow partial allocation of IRQs for MSIx.
