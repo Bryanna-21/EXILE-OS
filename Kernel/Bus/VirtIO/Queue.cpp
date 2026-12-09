@@ -76,13 +76,34 @@ QueueChain Queue::pop_used_buffer_chain(size_t& used)
     // Determine used length
     used = m_device->rings[m_used_tail % m_queue_size].length;
 
-    // Determine start, end and number of nodes in chain
+    // The device controls the used-ring head index. Validate it before
+    // indexing our descriptor table, and bound chain traversal against cycles.
     auto descriptor_index = m_device->rings[m_used_tail % m_queue_size].index;
+    if (descriptor_index >= m_queue_size) {
+        dmesgln("VirtIO: Device returned out-of-range used descriptor index {} (queue size {})", descriptor_index, m_queue_size);
+        used = 0;
+        ++m_used_tail;
+        return QueueChain(*this);
+    }
+
     size_t length_of_chain = 1;
     auto last_index = descriptor_index;
     while (m_descriptors[last_index].flags & VIRTQ_DESC_F_NEXT) {
+        if (length_of_chain >= m_queue_size) {
+            dmesgln("VirtIO: Device returned cyclic or overlong descriptor chain");
+            used = 0;
+            ++m_used_tail;
+            return QueueChain(*this);
+        }
+        auto next_index = m_descriptors[last_index].next;
+        if (next_index >= m_queue_size) {
+            dmesgln("VirtIO: Device returned out-of-range descriptor link {} (queue size {})", next_index, m_queue_size);
+            used = 0;
+            ++m_used_tail;
+            return QueueChain(*this);
+        }
+        last_index = next_index;
         ++length_of_chain;
-        last_index = m_descriptors[last_index].next;
     }
 
     // We are now done with this buffer chain
