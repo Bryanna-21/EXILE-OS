@@ -43,7 +43,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            gcc binutils qemu-system-x86 grub-pc-bin grub-common xorriso mtools ovmf
+            gcc binutils lld qemu-system-x86 grub-pc-bin grub-common xorriso mtools ovmf
+
+      - name: Verify EFI linker is available
+        run: |
+          command -v lld-link
+          lld-link --version
 
       - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@1.91.1
