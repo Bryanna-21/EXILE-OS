@@ -54,7 +54,7 @@ jobs:
             build-essential gcc-14 g++-14 cmake curl patch make ninja-build \
             libmpfr-dev libmpc-dev libgmp-dev e2fsprogs qemu-system-x86 qemu-utils \
             ccache rsync unzip texinfo libssl-dev zlib1g-dev bison flex gawk \
-            pkg-config nasm python3
+            pkg-config nasm python3 llvm-18-dev libclang-18-dev
 
       - name: Restore pinned x86-64 cross-toolchain
         uses: actions/cache@v4
