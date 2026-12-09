@@ -52,6 +52,9 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::initialize(bool is_queue_polled)
     if (m_bar_size < sizeof(ControllerRegister))
         return ENOTSUP;
     m_bar = TRY(PCI::get_bar_address(device_identifier(), PCI::HeaderType0BaseRegister::BAR0));
+    // Do not let firmware-owned queues continue DMA while the driver replaces
+    // controller state. MMIO remains enabled for the reset and capability reads.
+    PCI::disable_bus_mastering(device_identifier());
     PCI::enable_memory_space(device_identifier());
     static_assert(sizeof(ControllerRegister) == REG_SQ0TDBL_START);
     static_assert(sizeof(NVMeSubmission) == (1 << SQ_WIDTH));
