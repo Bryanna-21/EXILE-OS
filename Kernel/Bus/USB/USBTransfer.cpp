@@ -17,9 +17,23 @@ ErrorOr<NonnullLockRefPtr<Transfer>> Transfer::create(Pipe& pipe, u16 length, Me
     return adopt_nonnull_lock_ref_or_enomem(new (nothrow) Transfer(pipe, length, dma_buffer, move(callback)));
 }
 
+ErrorOr<NonnullLockRefPtr<Transfer>> Transfer::create(Pipe& pipe, u16 length, NonnullOwnPtr<Memory::Region> dma_buffer, USBAsyncCallback callback)
+{
+    return adopt_nonnull_lock_ref_or_enomem(new (nothrow) Transfer(pipe, length, move(dma_buffer), move(callback)));
+}
+
 Transfer::Transfer(Pipe& pipe, u16 len, Memory::Region& dma_buffer, USBAsyncCallback callback)
     : m_pipe(pipe)
     , m_dma_buffer(dma_buffer)
+    , m_transfer_data_size(len)
+    , m_callback(move(callback))
+{
+}
+
+Transfer::Transfer(Pipe& pipe, u16 len, NonnullOwnPtr<Memory::Region> dma_buffer, USBAsyncCallback callback)
+    : m_pipe(pipe)
+    , m_owned_dma_buffer(move(dma_buffer))
+    , m_dma_buffer(*m_owned_dma_buffer)
     , m_transfer_data_size(len)
     , m_callback(move(callback))
 {
