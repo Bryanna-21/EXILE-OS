@@ -48,7 +48,12 @@ void NVMeNameSpace::start_request(AsyncBlockDeviceRequest& request)
     // This driver currently programs only PRP1, so requests must fit in the
     // single DMA page owned by the command. Reject oversized requests instead
     // of panicking or allowing the controller to DMA beyond that page.
-    if (request.block_count() == 0 || request.block_count() > (PAGE_SIZE / block_size())) {
+    auto total_blocks = max_mathematical_addressable_block();
+    auto request_block_index = request.block_index();
+    auto request_block_count = static_cast<u64>(request.block_count());
+    if (request_block_count == 0 || request_block_count > (PAGE_SIZE / block_size())
+        || request.buffer_size() != request_block_count * block_size()
+        || request_block_index >= total_blocks || request_block_count > total_blocks - request_block_index) {
         request.complete(AsyncDeviceRequest::Failure);
         return;
     }
