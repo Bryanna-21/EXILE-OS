@@ -277,7 +277,18 @@ void HostController::configure_attached_devices(PCIConfiguration& config)
 
         auto header_type = read8_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), PCI::RegisterOffset::HEADER_TYPE);
         auto const normalized_header_type = header_type & 0x7f;
-        auto const max_bar = (normalized_header_type == 0) ? RegisterOffset::BAR5 : RegisterOffset::BAR1;
+        RegisterOffset max_bar;
+        if (normalized_header_type == 0)
+            max_bar = RegisterOffset::BAR5;
+        else if (normalized_header_type == 1)
+            max_bar = RegisterOffset::BAR1;
+        else if (normalized_header_type == 2)
+            max_bar = RegisterOffset::BAR0;
+        else {
+            dmesgln("PCI: Unsupported header type {} on {}", normalized_header_type, device_identifier.address());
+            bar_assignment_failed = true;
+            max_bar = RegisterOffset::BAR0;
+        }
 
         if (!is_host_bridge) {
         for (u32 bar_offset = to_underlying(RegisterOffset::BAR0); bar_offset <= to_underlying(max_bar); bar_offset += 4) {
