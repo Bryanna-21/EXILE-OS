@@ -29,7 +29,7 @@ void NVMePollQueue::submit_sqe(NVMeSubmission& sub)
         auto completion = process_one_cq();
         if (completion.has_value()) {
             if (request_is_pending(completion->cmdid))
-                complete_current_request(completion->cmdid, completion->status);
+                complete_current_request(completion->cmdid, completion->status, completion->result);
             else
                 dmesgln("NVMe: Ignoring completion for unknown command identifier {}", completion->cmdid);
         } else {
