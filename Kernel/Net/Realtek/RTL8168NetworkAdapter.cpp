@@ -355,8 +355,10 @@ UNMAP_AFTER_INIT ErrorOr<void> RTL8168NetworkAdapter::initialize(Badge<Networkin
         data |= (1 << 15);
         ocp_out(0xe8de, data);
 
-        while ((in8(REG_MCU) & MCU_LINK_LIST_READY) == 0)
-            Processor::wait_check();
+        if (!wait_for_hardware_condition([&] { return (in8(REG_MCU) & MCU_LINK_LIST_READY) != 0; })) {
+            dmesgln("RTL8168: Timed out waiting for MCU link-list readiness");
+            return ETIMEDOUT;
+        }
     }
 
     // clear interrupts
@@ -1325,7 +1327,8 @@ UNMAP_AFTER_INIT RTL8168NetworkAdapter::~RTL8168NetworkAdapter() = default;
 bool RTL8168NetworkAdapter::handle_irq()
 {
     bool was_handled = false;
-    for (;;) {
+    // Bound interrupt draining if a faulty device continuously reasserts status bits.
+    for (size_t attempt = 0; attempt < 64; ++attempt) {
         int status = in16(REG_ISR);
         out16(REG_ISR, status);
 
