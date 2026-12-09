@@ -215,6 +215,7 @@ private:
     ErrorOr<void> set_tr_dequeue_pointer(u8 slot, u8 endpoint, u8 stream_context_type, u16 stream, u64 new_tr_dequeue_pointer, u8 dequeue_cycle_state);
 
     ErrorOr<void> enqueue_transfer(u8 slot, u8 endpoint, Pipe::Direction direction, Span<TransferRequestBlock>, PendingTransfer&);
+    ErrorOr<void> enqueue_transfer_locked(u8 slot, u8 endpoint, Pipe::Direction direction, Span<TransferRequestBlock>, PendingTransfer&);
     void handle_transfer_event(TransferRequestBlock const&);
 
     ErrorOr<Vector<TransferRequestBlock>> prepare_normal_transfer(Transfer& transfer);
