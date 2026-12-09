@@ -499,28 +499,42 @@ mod tests {
     /// a clean thread does not see another's registers.
     #[test]
     fn hardware_fxsave_roundtrip_isolates_threads() {
+        // Keep register mutations and save/restore in one asm block. XMM registers are
+        // caller-saved under the host ABI, so a Rust call between movups and fxsave64
+        // would invalidate the test instead of testing FXSAVE.
         unsafe {
-            // Thread A's register value.
             let a_val: [u8; 16] = [0xAA; 16];
             let b_val: [u8; 16] = [0xBB; 16];
+            let reset = FpuState::reset_image();
             let mut state_a = FpuState::zeroed();
             let mut state_b = FpuState::zeroed();
-            core::arch::asm!("movups xmm5, [{}]", in(reg) a_val.as_ptr(), out("xmm5") _);
-            save_fx(&mut state_a);
-            assert_eq!(state_a.xmm(5), a_val);
-            // Switch to B: load clean state, then B writes its own value.
-            restore_fx(&FpuState::reset_image());
             let mut clean = FpuState::zeroed();
-            save_fx(&mut clean);
+            let mut check = [0u8; 16];
+
+            core::arch::asm!(
+                "movups xmm5, [{a}]",
+                "fxsave64 [{state_a}]",
+                "fxrstor64 [{reset}]",
+                "fxsave64 [{clean}]",
+                "movups xmm5, [{b}]",
+                "fxsave64 [{state_b}]",
+                "fxrstor64 [{state_a}]",
+                "movups [{check}], xmm5",
+                a = in(reg) a_val.as_ptr(),
+                b = in(reg) b_val.as_ptr(),
+                state_a = in(reg) state_a.area.as_mut_ptr(),
+                state_b = in(reg) state_b.area.as_mut_ptr(),
+                reset = in(reg) reset.area.as_ptr(),
+                clean = in(reg) clean.area.as_mut_ptr(),
+                check = in(reg) check.as_mut_ptr(),
+                out("xmm5") _,
+                options(nostack, preserves_flags),
+            );
+
+            assert_eq!(state_a.xmm(5), a_val);
             assert_eq!(clean.xmm(5), [0; 16], "a fresh thread must not see A's xmm5");
-            core::arch::asm!("movups xmm5, [{}]", in(reg) b_val.as_ptr(), out("xmm5") _);
-            save_fx(&mut state_b);
-            // Back to A.
-            restore_fx(&state_a);
-            let mut check = FpuState::zeroed();
-            save_fx(&mut check);
-            assert_eq!(check.xmm(5), a_val);
             assert_eq!(state_b.xmm(5), b_val);
+            assert_eq!(check, a_val);
         }
     }
 }
