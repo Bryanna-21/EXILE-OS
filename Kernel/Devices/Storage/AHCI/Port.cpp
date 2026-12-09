@@ -415,12 +415,20 @@ Optional<AsyncDeviceRequest::RequestResult> AHCIPort::prepare_and_set_scatter_li
     VERIFY(m_lock.is_locked());
     VERIFY(request.block_count() > 0);
 
+    auto descriptor_count = calculate_descriptors_count(request.block_count());
+    if (descriptor_count > m_dma_buffers.size())
+        return AsyncDeviceRequest::Failure;
+
     Vector<NonnullRefPtr<Memory::PhysicalRAMPage>> allocated_dma_regions;
-    for (size_t index = 0; index < calculate_descriptors_count(request.block_count()); index++) {
-        allocated_dma_regions.try_append(m_dma_buffers.at(index)).release_value_but_fixme_should_propagate_errors();
+    for (size_t index = 0; index < descriptor_count; index++) {
+        if (allocated_dma_regions.try_append(m_dma_buffers.at(index)).is_error())
+            return AsyncDeviceRequest::OutOfMemory;
     }
 
-    m_current_scatter_list = Memory::ScatterGatherList::try_create(request, allocated_dma_regions.span(), m_connected_device->block_size(), "AHCI Scattered DMA"sv).release_value_but_fixme_should_propagate_errors();
+    auto scatter_list_or_error = Memory::ScatterGatherList::try_create(request, allocated_dma_regions.span(), m_connected_device->block_size(), "AHCI Scattered DMA"sv);
+    if (scatter_list_or_error.is_error())
+        return AsyncDeviceRequest::OutOfMemory;
+    m_current_scatter_list = scatter_list_or_error.release_value();
     if (!m_current_scatter_list)
         return AsyncDeviceRequest::Failure;
     if (request.request_type() == AsyncBlockDeviceRequest::Write) {
@@ -462,6 +470,7 @@ void AHCIPort::complete_current_request(AsyncDeviceRequest::RequestResult result
     VERIFY(m_current_request);
     auto current_request = m_current_request;
     m_current_request.clear();
+    m_current_scatter_list = nullptr;
     current_request->complete(result);
 }
 
@@ -540,8 +549,11 @@ bool AHCIPort::access_device(AsyncBlockDeviceRequest::RequestType direction, u64
     auto& fis = *(volatile FIS::HostToDevice::Register*)command_table.command_fis;
     fis.header.fis_type = (u8)FIS::Type::RegisterHostToDevice;
     if (is_atapi_attached()) {
-        fis.command = ATA_CMD_PACKET;
-        TODO();
+        // ATAPI packet command submission is not implemented. Fail this I/O
+        // cleanly rather than panicking the kernel when an optical drive is
+        // present.
+        dmesgln("AHCI Port {}: ATAPI packet I/O is unsupported", representative_port_index());
+        return false;
     } else {
         if (direction == AsyncBlockDeviceRequest::RequestType::Write)
             fis.command = ATA_CMD_WRITE_DMA_EXT;
