@@ -32,6 +32,49 @@ static bool is_valid_sdt_length(u32 length)
     return length >= sizeof(Structures::SDTHeader) && length <= MAX_ACPI_TABLE_LENGTH;
 }
 
+static bool validate_madt_entries(u8 const* table, size_t table_length)
+{
+    if (table_length < sizeof(Structures::MADT))
+        return false;
+
+    auto remaining = table_length - sizeof(Structures::MADT);
+    auto* entry = reinterpret_cast<Structures::MADTEntryHeader const*>(table + sizeof(Structures::MADT));
+    while (remaining > 0) {
+        if (remaining < sizeof(Structures::MADTEntryHeader))
+            return false;
+
+        auto entry_length = static_cast<size_t>(entry->length);
+        if (entry_length < sizeof(Structures::MADTEntryHeader) || entry_length > remaining)
+            return false;
+
+        switch (static_cast<Structures::MADTEntryType>(entry->type)) {
+        case Structures::MADTEntryType::LocalAPIC:
+            if (entry_length < sizeof(Structures::MADTEntries::ProcessorLocalAPIC))
+                return false;
+            break;
+        case Structures::MADTEntryType::IOAPIC:
+            if (entry_length < sizeof(Structures::MADTEntries::IOAPIC))
+                return false;
+            break;
+        case Structures::MADTEntryType::InterruptSourceOverride:
+            if (entry_length < sizeof(Structures::MADTEntries::InterruptSourceOverride))
+                return false;
+            break;
+        case Structures::MADTEntryType::Local_x2APIC:
+            if (entry_length < sizeof(Structures::MADTEntries::ProcessorLocalX2APIC))
+                return false;
+            break;
+        default:
+            break;
+        }
+
+        remaining -= entry_length;
+        entry = reinterpret_cast<Structures::MADTEntryHeader const*>(reinterpret_cast<u8 const*>(entry) + entry_length);
+    }
+
+    return true;
+}
+
 Optional<PhysicalAddress> find_rsdp()
 {
     Optional<PhysicalAddress> rsdp;
@@ -66,7 +109,12 @@ static bool match_table_signature(PhysicalAddress table_address, StringView sign
     if (table_or_error.is_error())
         return false;
 
-    return checksum_is_valid(table_or_error.value().ptr(), length);
+    auto* table_bytes = table_or_error.value().ptr();
+    if (!checksum_is_valid(table_bytes, length))
+        return false;
+    if (signature == "APIC"sv && !validate_madt_entries(table_bytes, length))
+        return false;
+    return true;
 }
 
 ErrorOr<Optional<PhysicalAddress>> search_table_in_xsdt(PhysicalAddress xsdt_address, StringView signature)
