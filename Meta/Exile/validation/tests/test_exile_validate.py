@@ -292,6 +292,20 @@ def write_exe(path, body):
 class EndToEnd(unittest.TestCase):
     """Runs the real orchestrator CLI against the real repo (real base build) with fake emulator tools."""
 
+    def test_euk_host_copy_stages_shared_pci_module_at_relative_include_path(self):
+        with tempfile.TemporaryDirectory(prefix="euk-host-copy-") as d:
+            repo = os.path.join(d, "repo")
+            work = os.path.join(d, "work")
+            os.makedirs(os.path.join(repo, "ExileKernel", "src"))
+            pci = os.path.join(repo, "Meta", "Exile", "platform", "src", "hal", "pci.rs")
+            os.makedirs(os.path.dirname(pci))
+            with open(pci, "w", encoding="utf-8") as f:
+                f.write("pub struct SharedPci;\\n")
+            copy = ev.copy_euk_host_test_tree(repo, work)
+            include = os.path.normpath(os.path.join(copy, "src", "../../Meta/Exile/platform/src/hal/pci.rs"))
+            self.assertTrue(os.path.isfile(include))
+            self.assertEqual(open(include, encoding="utf-8").read(), "pub struct SharedPci;\\n")
+
     def run_cli(self, extra, env_extra=None, fakes=None, out=None, diagnostic=True, without_tools=()):
         d = tempfile.mkdtemp(prefix="exile-val-test-")
         self.addCleanup(lambda: shutil.rmtree(d, ignore_errors=True))
