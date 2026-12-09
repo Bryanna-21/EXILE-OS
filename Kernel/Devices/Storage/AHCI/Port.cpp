@@ -446,6 +446,13 @@ void AHCIPort::start_request(AsyncBlockDeviceRequest& request)
     VERIFY(!m_current_request);
     VERIFY(!m_current_scatter_list);
 
+    // The Register Host-to-Device FIS carries a 16-bit sector count. Reject
+    // larger requests instead of silently truncating them at the command boundary.
+    if (request.block_count() > 0xffff) {
+        request.complete(AsyncDeviceRequest::Failure);
+        return;
+    }
+
     m_current_request = request;
 
     auto result = prepare_and_set_scatter_list(request);
@@ -490,7 +497,7 @@ bool AHCIPort::spin_until_ready() const
     return true;
 }
 
-bool AHCIPort::access_device(AsyncBlockDeviceRequest::RequestType direction, u64 lba, u8 block_count)
+bool AHCIPort::access_device(AsyncBlockDeviceRequest::RequestType direction, u64 lba, u16 block_count)
 {
     VERIFY(m_connected_device);
     VERIFY(is_operable());
