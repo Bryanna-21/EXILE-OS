@@ -113,6 +113,12 @@ static bool match_table_signature(PhysicalAddress table_address, StringView sign
         return false;
     if (signature == "APIC"sv && !validate_madt_entries(table_bytes, length))
         return false;
+    if (signature == "MCFG"sv) {
+        if (length < sizeof(Structures::MCFG))
+            return false;
+        if ((length - sizeof(Structures::MCFG)) % sizeof(Structures::PCI_MMIO_Descriptor) != 0)
+            return false;
+    }
     if (signature == "FACP"sv) {
         constexpr auto flags_end = __builtin_offsetof(Structures::FADT, flags) + sizeof(u32);
         if (length < flags_end)
