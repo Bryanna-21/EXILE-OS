@@ -251,7 +251,10 @@ UNMAP_AFTER_INIT void Parser::process_dsdt()
 
     // ACPI 2.0+ provides the 64-bit X_DSDT pointer. Prefer it when present;
     // the legacy 32-bit DSDT pointer cannot address tables above 4 GiB.
-    auto dsdt_address = sdt->x_dsdt != 0 ? sdt->x_dsdt : static_cast<u64>(sdt->dsdt_ptr);
+    auto dsdt_address = static_cast<u64>(sdt->dsdt_ptr);
+    constexpr size_t x_dsdt_end = __builtin_offsetof(Structures::FADT, x_dsdt) + sizeof(u64);
+    if (fadt_length >= x_dsdt_end && sdt->x_dsdt != 0)
+        dsdt_address = sdt->x_dsdt;
     if (dsdt_address == 0) {
         dmesgln("ACPI: FADT does not provide a DSDT pointer");
         return;
