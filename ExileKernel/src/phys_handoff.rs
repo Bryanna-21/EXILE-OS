@@ -680,7 +680,7 @@ mod tests {
             },
         ];
         let inventory = inventory_from_map(&early, &map, 0x7000).unwrap();
-        assert_eq!(inventory.reserved_frames, 2);
+        assert_eq!(inventory.reserved_frames, 3); // 1 initially reserved usable frame + 2 firmware-reserved
         assert_eq!(inventory.unusable_frames, 2);
     }
 
