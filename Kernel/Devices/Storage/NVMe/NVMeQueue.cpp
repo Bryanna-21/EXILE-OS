@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Time.h>
 #include <Kernel/Arch/Delay.h>
 #include <Kernel/Arch/MemoryFences.h>
 #include <Kernel/Devices/Storage/NVMe/NVMeController.h>
@@ -189,9 +190,20 @@ u16 NVMeQueue::submit_sync_sqe(NVMeSubmission& sub, u32* result_out)
     sub.cmdid = cid.value();
     submit_sqe(sub);
 
-    // Polled queues complete inside submit_sqe; IRQ queues complete asynchronously.
-    if (request_is_pending(sub.cmdid))
-        m_sync_wait_queue.wait_forever("NVMe sync submit"sv);
+    // Admin commands must not hang boot forever if a controller never completes a command.
+    if (request_is_pending(sub.cmdid)) {
+        auto timeout = Duration::from_seconds(5);
+        (void)m_sync_wait_queue.wait_on(Thread::BlockTimeout(false, &timeout), "NVMe sync submit"sv);
+    }
+    if (request_is_pending(sub.cmdid)) {
+        // Retire the callback before returning; it captures stack state. The controller's
+        // initialization failure path disables bus mastering and resets the controller.
+        m_requests.with([cmdid = sub.cmdid](auto& requests) {
+            (void)requests.take(cmdid);
+        });
+        dmesgln("NVMe: Timed out waiting for admin command {}", sub.cmdid);
+        return 0xffff;
+    }
     return cmd_status;
 }
 
