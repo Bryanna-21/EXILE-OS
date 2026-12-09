@@ -32,6 +32,9 @@ public:
     static ErrorOr<NonnullOwnPtr<UHCIDescriptorPool<T>>> try_create(StringView name)
     {
         auto pool_memory_block = TRY(MM.allocate_dma_buffer_page("UHCI Descriptor Pool"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
+        // UHCI descriptor pointers are 32-bit physical addresses.
+        if (pool_memory_block->physical_page(0)->paddr().get() > 0xfffff000ull)
+            return EOVERFLOW;
         return adopt_nonnull_own_or_enomem(new (nothrow) UHCIDescriptorPool(move(pool_memory_block), name));
     }
 
