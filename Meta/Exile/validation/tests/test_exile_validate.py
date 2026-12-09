@@ -386,7 +386,7 @@ if '--version' in a:
 ser = [x for x in a if x.startswith('file:')][0][5:]
 open(ser, 'w').write(open({tx!r}).read())
 dbg = a[a.index('-D') + 1]
-open(dbg, 'w').write('CPU Reset (CPU 0)\n')
+open(dbg, 'w').write('CPU Reset (CPU 0)\\n')
 sys.exit(33)
 """
         fake_grub = f"""#!{sys.executable}
@@ -414,7 +414,7 @@ a = sys.argv[1:]
 if '--version' in a:
     print('QEMU emulator version 8.2.0 (FAKE)'); sys.exit(0)
 ser = [x for x in a if x.startswith('file:')][0][5:]
-open(ser, 'w').write('OMNI8 BOOT: start\n')
+open(ser, 'w').write('OMNI8 BOOT: start\\n')
 sys.exit(1)
 """
         fake_grub = f"#!{sys.executable}\nimport sys\nif '--version' in sys.argv: print('grub 2.12'); sys.exit(0)\nopen(sys.argv[sys.argv.index('-o')+1],'wb').write(b'X')\n"
