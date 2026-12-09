@@ -52,6 +52,8 @@ UNMAP_AFTER_INIT bool APICTimer::calibrate(HardwareTimerBase& calibration_source
     } state;
 
     state.ticks_in_100ms = calibration_source.ticks_per_second() / 10;
+    if (state.ticks_in_100ms == 0)
+        return false;
     state.query_reference = calibration_source.can_query_raw();
 
     // temporarily replace the timer callbacks
@@ -102,7 +104,9 @@ UNMAP_AFTER_INIT bool APICTimer::calibrate(HardwareTimerBase& calibration_source
 
     if (state.query_reference) {
         u64 one_tick_ns = calibration_source.raw_to_ns((state.end_reference - state.start_reference) / state.ticks_in_100ms);
-        m_frequency = (u32)(1000000000ull / one_tick_ns);
+        if (one_tick_ns == 0)
+            return false;
+        m_frequency = 1000000000ull / one_tick_ns;
         dmesgln("APICTimer: Ticks per second: {} ({}.{}ms)", m_frequency, one_tick_ns / 1000000, one_tick_ns % 1000000);
     } else {
         // For now, assume the frequency is exactly the same
@@ -111,9 +115,15 @@ UNMAP_AFTER_INIT bool APICTimer::calibrate(HardwareTimerBase& calibration_source
     }
 
     auto delta_apic_count = state.start_apic_count - state.end_apic_count; // The APIC current count register decrements!
-    m_timer_period = (delta_apic_count * state.apic.get_timer_divisor()) / state.ticks_in_100ms;
+    auto divisor = state.apic.get_timer_divisor();
+    auto timer_period = (static_cast<u64>(delta_apic_count) * divisor) / state.ticks_in_100ms;
+    if (m_frequency == 0 || timer_period == 0 || timer_period > 0xffffffffu)
+        return false;
+    m_timer_period = static_cast<u32>(timer_period);
 
-    u64 apic_freq = delta_apic_count * state.apic.get_timer_divisor() * 10;
+    // Widen before multiplication: a typical APIC bus clock exceeds 32-bit
+    // arithmetic when scaled to cycles per second.
+    u64 apic_freq = static_cast<u64>(delta_apic_count) * divisor * 10;
     dmesgln("APICTimer: Bus clock speed: {}.{} MHz", apic_freq / 1000000, apic_freq % 1000000);
     if (apic_freq < 1000000) {
         dmesgln("APICTimer: Frequency too slow!");
@@ -143,32 +153,33 @@ void APICTimer::disable_local_timer()
 
 void APICTimer::set_periodic()
 {
-    // FIXME: Implement it...
-    VERIFY_NOT_REACHED();
+    m_timer_mode = APIC::TimerMode::Periodic;
+    enable_local_timer();
 }
+
 void APICTimer::set_non_periodic()
 {
-    // FIXME: Implement it...
-    VERIFY_NOT_REACHED();
+    m_timer_mode = APIC::TimerMode::OneShot;
+    enable_local_timer();
 }
 
 void APICTimer::reset_to_default_ticks_per_second()
 {
 }
 
-bool APICTimer::try_to_set_frequency([[maybe_unused]] size_t frequency)
+bool APICTimer::try_to_set_frequency(size_t frequency)
 {
-    return true;
+    return frequency == m_frequency;
 }
 
-bool APICTimer::is_capable_of_frequency([[maybe_unused]] size_t frequency) const
+bool APICTimer::is_capable_of_frequency(size_t frequency) const
 {
-    return false;
+    return frequency == m_frequency;
 }
 
 size_t APICTimer::calculate_nearest_possible_frequency([[maybe_unused]] size_t frequency) const
 {
-    return 0;
+    return m_frequency;
 }
 
 }
