@@ -34,7 +34,7 @@ UNMAP_AFTER_INIT NVMeNameSpace::NVMeNameSpace(LUNAddress logical_unit_number_add
 
 void NVMeNameSpace::start_request(AsyncBlockDeviceRequest& request)
 {
-    auto index = Processor::current_id();
+    auto index = Processor::current_id() % m_queues.size();
     auto& queue = m_queues.at(index);
     auto& dma_region = *m_rw_dma_region;
     // TODO: For now we support only IO transfers of size PAGE_SIZE (Going along with the current constraint in the block layer)
