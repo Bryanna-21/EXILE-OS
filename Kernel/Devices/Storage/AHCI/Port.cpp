@@ -523,7 +523,8 @@ bool AHCIPort::access_device(AsyncBlockDeviceRequest::RequestType direction, u64
         return false;
 
     auto unused_command_header = try_to_find_unused_command_header();
-    VERIFY(unused_command_header.has_value());
+    if (!unused_command_header.has_value())
+        return false;
     auto* command_list_entries = (volatile AHCI::CommandHeader*)m_command_list_region->vaddr().as_ptr();
     auto command_table_address = m_command_table_pages[unused_command_header.value()]->paddr().get();
     command_list_entries[unused_command_header.value()].ctba = static_cast<u32>(command_table_address);
@@ -553,6 +554,8 @@ bool AHCIPort::access_device(AsyncBlockDeviceRequest::RequestType direction, u64
         VERIFY(scatter_page);
         dbgln_if(AHCI_DEBUG, "AHCI Port {}: Add a transfer scatter entry @ {}", representative_port_index(), scatter_page->paddr());
         auto scatter_address = scatter_page->paddr().get();
+        if (!m_hba_capabilities.addressing_64_bit_supported && scatter_address > 0xffffffffull)
+            return false;
         command_table.descriptors[scatter_entry_index].base_high = m_hba_capabilities.addressing_64_bit_supported ? static_cast<u32>(scatter_address >> 32) : 0;
         command_table.descriptors[scatter_entry_index].base_low = static_cast<u32>(scatter_address);
         if (data_transfer_count <= PAGE_SIZE) {
@@ -708,7 +711,7 @@ Optional<u8> AHCIPort::try_to_find_unused_command_header()
 {
     VERIFY(m_lock.is_locked());
     u32 commands_issued = m_port_registers.ci;
-    for (size_t index = 0; index < 32; index++) {
+    for (size_t index = 0; index < m_command_table_pages.size(); index++) {
         if (!(commands_issued & 1)) {
             dbgln_if(AHCI_DEBUG, "AHCI Port {}: unused command header at index {}", representative_port_index(), index);
             return index;
