@@ -138,13 +138,13 @@
     },
     {
       "path": "scripts/qemu_test.py",
-      "sha256": "a14f1cf53223db49de6361c7e51602216137de5b53f08fa737524d71281cfdcd",
-      "bytes": 9358
+      "sha256": "969a54d95787638976a117482c08a717fe34612882ecd25369355607143ff93b",
+      "bytes": 9463
     },
     {
       "path": "scripts/verify.sh",
-      "sha256": "ed216be5ef95a7f5b4b499e79ea0af9229bf50190af9233998abb85b7fef5013",
-      "bytes": 13722
+      "sha256": "dd816b8d9d0abb94eeec2ee661ffdd24ca7f62ad52f6f97751b13668b69c5034",
+      "bytes": 14127
     },
     {
       "path": "src/desc.rs",
