@@ -1092,6 +1092,23 @@ mod tests {
     const BASE: u64 = 0x40_0000;
 
     #[test]
+    fn new_rejects_user_accessible_kernel_half_entries() {
+        let mut fx = Fx::new(64);
+        let entry = fx.kernel + 8 * KERNEL_HALF_FIRST as u64;
+        fx.mem.write_u64(entry, 0x5000_0000 | P | US).unwrap();
+        let before = fx.frames.in_use();
+        assert!(matches!(
+            AddressSpace::new(&mut fx.mem, &mut fx.frames, fx.kernel),
+            Err(Error::Corrupt)
+        ));
+        assert_eq!(
+            fx.frames.in_use(),
+            before,
+            "rejected kernel-half template releases the new PML4"
+        );
+    }
+
+    #[test]
     fn new_copies_kernel_half_and_leaves_user_half_empty() {
         let mut fx = Fx::new(64);
         let s = fx.space();
