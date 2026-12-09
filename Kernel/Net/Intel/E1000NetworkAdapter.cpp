@@ -243,11 +243,11 @@ UNMAP_AFTER_INIT ErrorOr<void> E1000NetworkAdapter::initialize(Badge<NetworkingM
     initialize_rx_descriptors();
     initialize_tx_descriptors();
 
-    // Both descriptor rings are fully initialized and published before DMA is re-enabled.
-    PCI::enable_bus_mastering(device_identifier());
-
     setup_link();
     TRY(setup_interrupts());
+
+    // Both descriptor rings and interrupt routing are ready before DMA is enabled.
+    PCI::enable_bus_mastering(device_identifier());
 
     m_link_up = ((in32(REG_STATUS) & STATUS_LU) != 0);
     autoconfigure_link_local_ipv6();
