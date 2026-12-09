@@ -187,7 +187,13 @@ UNMAP_AFTER_INIT void InterruptManagement::switch_to_ioapic_mode()
     }
 
     APIC::initialize();
-    APIC::the().init_bsp();
+    if (!APIC::the().init_bsp()) {
+        dbgln("Interrupts: Local APIC initialization failed, reverting to PIC mode");
+        m_interrupt_controllers.clear();
+        m_isa_interrupt_overrides.clear();
+        switch_to_pic_mode();
+        return;
+    }
 }
 
 UNMAP_AFTER_INIT bool InterruptManagement::locate_apic_data()
