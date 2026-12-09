@@ -66,7 +66,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          Meta/exile.sh build x86_64 GNU 2>&1 | tee "$RUNNER_TEMP/exile-native-kernel-build.log"
+          bash Meta/exile.sh build x86_64 GNU 2>&1 | tee "$RUNNER_TEMP/exile-native-kernel-build.log"
 
       - name: Upload native build log
         if: always()
