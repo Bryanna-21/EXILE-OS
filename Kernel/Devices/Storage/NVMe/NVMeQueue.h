@@ -56,7 +56,7 @@ struct NVMeIO {
     }
     RefPtr<AsyncBlockDeviceRequest> request;
     Function<void(u16 status, u32 result)> end_io_handler;
-    Memory::Region* dma_region { nullptr };
+    OwnPtr<Memory::Region> dma_region;
 };
 
 class NVMeController;
@@ -65,8 +65,8 @@ public:
     static ErrorOr<NonnullLockRefPtr<NVMeQueue>> try_create(NVMeController& device, u16 qid, Optional<InterruptNumber> irq, u32 q_depth, OwnPtr<Memory::Region> cq_dma_region, OwnPtr<Memory::Region> sq_dma_region, Doorbell db_regs, QueueType queue_type);
     bool is_admin_queue() { return m_admin_queue; }
     u16 submit_sync_sqe(NVMeSubmission&, u32* result_out = nullptr);
-    void read(AsyncBlockDeviceRequest& request, u16 nsid, u64 index, u32 count, Memory::Region& dma_region);
-    void write(AsyncBlockDeviceRequest& request, u16 nsid, u64 index, u32 count, Memory::Region& dma_region);
+    void read(AsyncBlockDeviceRequest& request, u16 nsid, u64 index, u32 count, NonnullOwnPtr<Memory::Region> dma_region);
+    void write(AsyncBlockDeviceRequest& request, u16 nsid, u64 index, u32 count, NonnullOwnPtr<Memory::Region> dma_region);
     virtual void submit_sqe(NVMeSubmission&);
     virtual ~NVMeQueue();
 
