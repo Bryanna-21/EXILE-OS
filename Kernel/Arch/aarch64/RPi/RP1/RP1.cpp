@@ -79,7 +79,7 @@ ErrorOr<void> RP1::initialize()
     auto gem_interface_name = TRY(NetworkingManagement::generate_interface_name_from_pci_address(device_identifier()));
     auto gem = TRY(RP1GEMNetworkAdapter::create(*this, gpio, gem_interface_name.representable_view(), bar1_address.offset(0x10'0000), 6));
 
-    NetworkingManagement::the().register_adapter(gem).release_value_but_fixme_should_propagate_errors();
+    TRY(NetworkingManagement::the().register_adapter(gem));
 
     auto cooling_fan_status = DeviceTree::get().resolve_property("/cooling_fan/status"sv);
     if (cooling_fan_status.has_value() && cooling_fan_status->as_string() == "okay"sv) {
