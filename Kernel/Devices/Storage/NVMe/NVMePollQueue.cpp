@@ -37,8 +37,8 @@ void NVMePollQueue::submit_sqe(NVMeSubmission& sub)
                 dmesgln("NVMe: Ignoring completion for unknown command identifier {}", completion->cmdid);
         } else {
             if (TimeManagement::the().monotonic_time() >= deadline) {
-                dmesgln("NVMe: Polled queue {} command {} timed out", qid(), sub.cmdid);
-                if (m_admin_queue)
+                dmesgln("NVMe: Polled queue command {} timed out", sub.cmdid);
+                if (is_admin_queue())
                     complete_current_request(sub.cmdid, 1, 0);
                 // For I/O queues, keep the request and DMA region pinned until a late
                 // completion or controller reset; never free memory the device may own.
