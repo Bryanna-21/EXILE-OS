@@ -290,7 +290,7 @@ void HostController::configure_attached_devices(PCIConfiguration& config)
             max_bar = RegisterOffset::BAR0;
         }
 
-        if (!is_host_bridge) {
+        if (!is_host_bridge && normalized_header_type <= 2) {
         for (u32 bar_offset = to_underlying(RegisterOffset::BAR0); bar_offset <= to_underlying(max_bar); bar_offset += 4) {
             auto bar_value = read32_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), bar_offset);
             auto bar_space_type = get_BAR_space_type(bar_value);
