@@ -99,8 +99,14 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::initialize(bool is_queue_polled)
 
     TRY(identify_and_init_controller());
     TRY(m_queues.try_ensure_capacity(m_nr_io_queues));
-    if (queue_type == QueueType::IRQ)
+    if (queue_type == QueueType::IRQ) {
         m_irq_type = TRY(reserve_irqs(m_nr_io_queues, PCI::AllowedInterruptTypes::PinAndMSIAndMSIX));
+        if (m_irq_type.value() == PCI::InterruptType::PIN && device_identifier().interrupt_line().value() == 0xff) {
+            dmesgln_pci(*this, "No usable PCI interrupt line; falling back to polled NVMe queues");
+            m_irq_type.clear();
+            queue_type = QueueType::Polled;
+        }
+    }
 
     for (u16 qid = 1; qid <= m_nr_io_queues; ++qid)
         TRY(create_io_queue(static_cast<u8>(qid), queue_type));
