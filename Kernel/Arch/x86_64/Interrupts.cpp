@@ -398,10 +398,10 @@ ErrorOr<InterruptNumber> reserve_interrupt_handlers(size_t number_of_irqs)
 
 void register_disabled_interrupt_handler(InterruptNumber number, GenericInterruptHandler& handler)
 {
-    if (number == 15) {
+    if (number == 7) {
         s_disabled_interrupt_handler[0] = &handler;
         return;
-    } else if (number == 7) {
+    } else if (number == 15) {
         s_disabled_interrupt_handler[1] = &handler;
         return;
     }
