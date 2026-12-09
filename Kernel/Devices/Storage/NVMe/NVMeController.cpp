@@ -45,9 +45,14 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::initialize(bool is_queue_polled)
     m_nr_io_queues = static_cast<u16>(requested_queue_count);
     auto queue_type = is_queue_polled ? QueueType::Polled : QueueType::IRQ;
 
-    PCI::enable_memory_space(device_identifier());
-    PCI::enable_bus_mastering(device_identifier());
+    auto bar_type = PCI::get_BAR_space_type(PCI::get_BAR(device_identifier(), PCI::HeaderType0BaseRegister::BAR0));
+    if (bar_type != PCI::BARSpaceType::Memory32BitSpace && bar_type != PCI::BARSpaceType::Memory64BitSpace)
+        return ENOTSUP;
+    m_bar_size = PCI::get_BAR_space_size(device_identifier(), PCI::HeaderType0BaseRegister::BAR0);
+    if (m_bar_size < sizeof(ControllerRegister))
+        return ENOTSUP;
     m_bar = TRY(PCI::get_bar_address(device_identifier(), PCI::HeaderType0BaseRegister::BAR0));
+    PCI::enable_memory_space(device_identifier());
     static_assert(sizeof(ControllerRegister) == REG_SQ0TDBL_START);
     static_assert(sizeof(NVMeSubmission) == (1 << SQ_WIDTH));
 
@@ -361,6 +366,8 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::create_admin_queue(QueueType queu
     set_admin_q_depth();
     auto cq_size = round_up_to_power_of_two(CQ_SIZE(ADMIN_QUEUE_SIZE), 4096);
     auto sq_size = round_up_to_power_of_two(SQ_SIZE(ADMIN_QUEUE_SIZE), 4096);
+    // Stop any firmware-owned DMA before replacing its queue state.
+    PCI::disable_bus_mastering(device_identifier());
     auto maybe_error = reset_controller();
     if (maybe_error.is_error()) {
         dmesgln_pci(*this, "Failed to reset the NVMe controller");
@@ -381,9 +388,16 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::create_admin_queue(QueueType queu
         auto buffer = TRY(MM.allocate_dma_buffer_pages(sq_size, "Admin SQ queue"sv, Memory::Region::Access::ReadWrite, sq_dma_pages, Memory::MemoryType::NonCacheable));
         sq_dma_region = move(buffer);
     }
-    auto doorbell_regs = TRY(Memory::map_typed_writable<DoorbellRegister volatile>(m_bar.offset(REG_SQ0TDBL_START)));
+    auto doorbell_stride = static_cast<size_t>(4u) << m_dbl_stride;
+    auto admin_sq_doorbell_offset = static_cast<size_t>(REG_SQ0TDBL_START);
+    auto admin_cq_doorbell_offset = admin_sq_doorbell_offset + doorbell_stride;
+    if (admin_cq_doorbell_offset > m_bar_size || sizeof(u32) > m_bar_size - admin_cq_doorbell_offset)
+        return ENOTSUP;
+    auto sq_doorbell = TRY(Memory::map_typed_writable<u32 volatile>(m_bar.offset(admin_sq_doorbell_offset)));
+    auto cq_doorbell = TRY(Memory::map_typed_writable<u32 volatile>(m_bar.offset(admin_cq_doorbell_offset)));
     Doorbell doorbell = {
-        .mmio_reg = move(doorbell_regs),
+        .mmio_sq_tail = move(sq_doorbell),
+        .mmio_cq_head = move(cq_doorbell),
         .dbbuf_shadow = {},
         .dbbuf_eventidx = {},
     };
@@ -397,8 +411,10 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::create_admin_queue(QueueType queu
     if (queue_type == QueueType::IRQ)
         irq = TRY(allocate_irq(0)); // Admin queue always uses the 0th index when using MSIx
 
+    PCI::enable_bus_mastering(device_identifier());
     maybe_error = start_controller();
     if (maybe_error.is_error()) {
+        PCI::disable_bus_mastering(device_identifier());
         dmesgln_pci(*this, "Failed to restart the NVMe controller");
         return maybe_error;
     }
@@ -464,18 +480,31 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::create_io_queue(u8 qid, QueueType
         submit_admin_command(sub, true);
     }
 
-    auto queue_doorbell_offset = (2 * qid) * (4 << m_dbl_stride);
-    auto doorbell_regs = TRY(Memory::map_typed_writable<DoorbellRegister volatile>(m_bar.offset(REG_SQ0TDBL_START + queue_doorbell_offset)));
+    auto doorbell_stride = static_cast<size_t>(4u) << m_dbl_stride;
+    auto queue_doorbell_offset = (2 * static_cast<size_t>(qid)) * doorbell_stride;
+    auto sq_doorbell_offset = static_cast<size_t>(REG_SQ0TDBL_START) + queue_doorbell_offset;
+    auto cq_doorbell_offset = sq_doorbell_offset + doorbell_stride;
+    if (cq_doorbell_offset > m_bar_size || sizeof(u32) > m_bar_size - cq_doorbell_offset)
+        return ENOTSUP;
+
+    auto sq_doorbell = TRY(Memory::map_typed_writable<u32 volatile>(m_bar.offset(sq_doorbell_offset)));
+    auto cq_doorbell = TRY(Memory::map_typed_writable<u32 volatile>(m_bar.offset(cq_doorbell_offset)));
     Memory::TypedMapping<DoorbellRegister> shadow_doorbell_regs {};
     Memory::TypedMapping<DoorbellRegister> eventidx_doorbell_regs {};
 
-    if (!m_dbbuf_shadow_page.is_null()) {
-        shadow_doorbell_regs = TRY(Memory::map_typed_writable<DoorbellRegister>(m_dbbuf_shadow_page->paddr().offset(queue_doorbell_offset)));
-        eventidx_doorbell_regs = TRY(Memory::map_typed_writable<DoorbellRegister>(m_dbbuf_eventidx_page->paddr().offset(queue_doorbell_offset)));
+    // Shadow doorbell and event-index buffers are packed u32 entries; unlike
+    // MMIO doorbells, they do not use CAP.DSTRD spacing.
+    auto shadow_doorbell_offset = (2 * static_cast<size_t>(qid)) * sizeof(u32);
+    if (shadow_doorbell_offset > PAGE_SIZE || sizeof(DoorbellRegister) > PAGE_SIZE - shadow_doorbell_offset)
+        return ENOTSUP;
+    if (!m_dbbuf_shadow_page.is_null() && !m_dbbuf_eventidx_page.is_null()) {
+        shadow_doorbell_regs = TRY(Memory::map_typed_writable<DoorbellRegister>(m_dbbuf_shadow_page->paddr().offset(shadow_doorbell_offset)));
+        eventidx_doorbell_regs = TRY(Memory::map_typed_writable<DoorbellRegister>(m_dbbuf_eventidx_page->paddr().offset(shadow_doorbell_offset)));
     }
 
     Doorbell doorbell = {
-        .mmio_reg = move(doorbell_regs),
+        .mmio_sq_tail = move(sq_doorbell),
+        .mmio_cq_head = move(cq_doorbell),
         .dbbuf_shadow = move(shadow_doorbell_regs),
         .dbbuf_eventidx = move(eventidx_doorbell_regs),
     };
