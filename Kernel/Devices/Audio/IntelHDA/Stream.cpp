@@ -7,6 +7,7 @@
 #include "Stream.h"
 
 #include <AK/Optional.h>
+#include <AK/Time.h>
 #include <Kernel/Arch/MemoryFences.h>
 #include <Kernel/Devices/Audio/IntelHDA/Controller.h>
 #include <Kernel/Devices/Audio/IntelHDA/Format.h>
@@ -219,7 +220,12 @@ ErrorOr<size_t> OutputStream::write(UserOrKernelBuffer const& data, size_t lengt
 
             dbgln_if(INTEL_HDA_DEBUG, "IntelHDA: Waiting until buffer {} becomes writeable", buffer_index);
 
-            m_irq_queue.wait_forever("IntelHDA"sv);
+            auto timeout = Duration::from_seconds(5);
+            auto wait_result = m_irq_queue.wait_on(Thread::BlockTimeout(false, &timeout), "IntelHDA"sv);
+            if (wait_result == Thread::BlockResult::InterruptedByTimeout)
+                return ETIMEDOUT;
+            if (wait_result.was_interrupted())
+                return EINTR;
         }
     };
 
