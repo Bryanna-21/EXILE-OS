@@ -121,6 +121,9 @@ ErrorOr<void> xHCIController::find_port_max_speeds()
         extended_capability = reinterpret_cast<ExtendedCapability volatile*>(m_registers_mapping.ptr() + extended_capability_offset);
         size_t current_capability_length = sizeof(ExtendedCapability);
         if (extended_capability->capability_id == ExtendedCapability::CapabilityID::Supported_Protocols) {
+            constexpr size_t supported_protocol_header_length = __builtin_offsetof(SupportedProtocolExtendedCapability, protocol_speed_ids);
+            if (supported_protocol_header_length > extended_capabilities_length - extended_capability_offset)
+                return EINVAL;
             auto* supported_protocol = reinterpret_cast<SupportedProtocolExtendedCapability volatile*>(extended_capability);
             current_capability_length = __builtin_offsetof(SupportedProtocolExtendedCapability, protocol_speed_ids)
                 + static_cast<size_t>(supported_protocol->protocol_speed_id_count) * sizeof(ProtocolSpeedID);
