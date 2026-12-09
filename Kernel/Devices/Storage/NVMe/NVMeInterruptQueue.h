@@ -24,7 +24,7 @@ protected:
     NVMeInterruptQueue(PCI::Device& device, u16 qid, InterruptNumber irq, u32 q_depth, OwnPtr<Memory::Region> cq_dma_region, OwnPtr<Memory::Region> sq_dma_region, Doorbell db_regs);
 
 private:
-    virtual void complete_current_request(u16 cmdid, u16 status) override;
+    virtual void complete_current_request(u16 cmdid, u16 status, u32 result) override;
     bool handle_irq() override;
 };
 }
