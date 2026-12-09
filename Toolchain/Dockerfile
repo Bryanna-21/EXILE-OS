@@ -93,8 +93,8 @@ done
 python3 --version
 printf 'Exile toolchain: PASS (rustc %s, target %s, zig %s)\n' "${expected_rust}" "${expected_target}" "${expected_zig}"
 EOF
-    && chmod +x /usr/local/bin/exile-toolchain-check \
-    && exile-toolchain-check
+
+RUN chmod +x /usr/local/bin/exile-toolchain-check && exile-toolchain-check
 
 WORKDIR /workspace
 CMD ["exile-toolchain-check"]
