@@ -80,7 +80,11 @@ impl FpuCaps {
             sse2: l1_edx & (1 << 26) != 0,
             xsave,
             avx: xsave && l1_ecx & (1 << 28) != 0,
-            xcr0_supported: if xsave { (l0d_edx as u64) << 32 | l0d_eax as u64 } else { 0 },
+            xcr0_supported: if xsave {
+                (l0d_edx as u64) << 32 | l0d_eax as u64
+            } else {
+                0
+            },
         }
     }
 }
@@ -95,7 +99,11 @@ pub fn plan(caps: &FpuCaps, mut area_for: impl FnMut(u64) -> u32) -> Result<FpuP
         return Err(FpuError::NoSse);
     }
     if !caps.xsave || caps.xcr0_supported & (XCR0_X87 | XCR0_SSE) != (XCR0_X87 | XCR0_SSE) {
-        return Ok(FpuPlan { mode: FpuMode::Fxsave, xcr0: 0, area: FXSAVE_BYTES });
+        return Ok(FpuPlan {
+            mode: FpuMode::Fxsave,
+            xcr0: 0,
+            area: FXSAVE_BYTES,
+        });
     }
     let xcr0 = XCR0_X87 | XCR0_SSE;
     // Deliberately do not enable AVX yet. Interrupt entry currently uses FXSAVE/FXRSTOR,
@@ -104,14 +112,22 @@ pub fn plan(caps: &FpuCaps, mut area_for: impl FnMut(u64) -> u32) -> Result<FpuP
     // contract to x87/SSE until entry.S gains an aligned XSAVE/XRSTOR frame.
     let _avx_available_but_deferred = caps.avx && caps.xcr0_supported & XCR0_AVX != 0;
     let size = area_for(xcr0);
-    let minimum = if xcr0 & XCR0_AVX != 0 { XSAVE_AVX_BYTES } else { XSAVE_SSE_BYTES } as u32;
+    let minimum = if xcr0 & XCR0_AVX != 0 {
+        XSAVE_AVX_BYTES
+    } else {
+        XSAVE_SSE_BYTES
+    } as u32;
     if size < minimum {
         return Err(FpuError::AreaTooSmall(size));
     }
     if size as usize > FPU_AREA_BYTES {
         return Err(FpuError::AreaTooLarge(size));
     }
-    Ok(FpuPlan { mode: FpuMode::Xsave, xcr0, area: size as usize })
+    Ok(FpuPlan {
+        mode: FpuMode::Xsave,
+        xcr0,
+        area: size as usize,
+    })
 }
 
 /// Per-thread FPU state. 64-byte aligned as XSAVE requires.
@@ -123,7 +139,9 @@ pub struct FpuState {
 
 impl FpuState {
     pub const fn zeroed() -> Self {
-        Self { area: [0; FPU_AREA_BYTES] }
+        Self {
+            area: [0; FPU_AREA_BYTES],
+        }
     }
 
     /// Architectural reset image in FXSAVE layout (what `fninit` + default MXCSR produce).
@@ -213,7 +231,11 @@ pub fn publish_or_match(p: &FpuPlan) -> Result<(), FpuError> {
                 }
                 core::hint::spin_loop();
             }
-            if published_plan() == Some(*p) { Ok(()) } else { Err(FpuError::Mismatch) }
+            if published_plan() == Some(*p) {
+                Ok(())
+            } else {
+                Err(FpuError::Mismatch)
+            }
         }
     }
 }
@@ -235,7 +257,9 @@ pub fn reset_published_for_tests() {
 #[cfg(target_arch = "x86_64")]
 pub unsafe fn save_fx(s: &mut FpuState) {
     // SAFETY: `s` is 64-byte aligned and at least 512 bytes.
-    unsafe { core::arch::asm!("fxsave64 [{}]", in(reg) s.area.as_mut_ptr(), options(nostack, preserves_flags)) };
+    unsafe {
+        core::arch::asm!("fxsave64 [{}]", in(reg) s.area.as_mut_ptr(), options(nostack, preserves_flags))
+    };
 }
 
 /// FXRSTOR from `s`.
@@ -245,7 +269,9 @@ pub unsafe fn save_fx(s: &mut FpuState) {
 #[cfg(target_arch = "x86_64")]
 pub unsafe fn restore_fx(s: &FpuState) {
     // SAFETY: as above.
-    unsafe { core::arch::asm!("fxrstor64 [{}]", in(reg) s.area.as_ptr(), options(nostack, preserves_flags)) };
+    unsafe {
+        core::arch::asm!("fxrstor64 [{}]", in(reg) s.area.as_ptr(), options(nostack, preserves_flags))
+    };
 }
 
 /// XSAVE with `mask` (EDX:EAX).
@@ -331,13 +357,17 @@ mod hw {
     fn read_cr0() -> u64 {
         let v: u64;
         // SAFETY: ring 0 read.
-        unsafe { core::arch::asm!("mov {}, cr0", out(reg) v, options(nomem, nostack, preserves_flags)) };
+        unsafe {
+            core::arch::asm!("mov {}, cr0", out(reg) v, options(nomem, nostack, preserves_flags))
+        };
         v
     }
     fn read_cr4() -> u64 {
         let v: u64;
         // SAFETY: ring 0 read.
-        unsafe { core::arch::asm!("mov {}, cr4", out(reg) v, options(nomem, nostack, preserves_flags)) };
+        unsafe {
+            core::arch::asm!("mov {}, cr4", out(reg) v, options(nomem, nostack, preserves_flags))
+        };
         v
     }
 
@@ -351,7 +381,14 @@ mod hw {
         let (l1, l0d) = unsafe {
             let l1 = cpuid(1, 0);
             let xs = l1.ecx & (1 << 26) != 0;
-            (l1, if xs { cpuid(0xD, 0) } else { Default::default() })
+            (
+                l1,
+                if xs {
+                    cpuid(0xD, 0)
+                } else {
+                    Default::default()
+                },
+            )
         };
         let caps = FpuCaps::from_cpuid(l1.ecx, l1.edx, l0d.eax, l0d.edx);
         // Registers first, so CPUID 0xD.0:EBX reflects the enabled XCR0.
@@ -394,7 +431,14 @@ mod tests {
     use super::*;
 
     fn caps(xsave: bool, avx: bool, supported: u64) -> FpuCaps {
-        FpuCaps { fxsr: true, sse: true, sse2: true, xsave, avx, xcr0_supported: supported }
+        FpuCaps {
+            fxsr: true,
+            sse: true,
+            sse2: true,
+            xsave,
+            avx,
+            xcr0_supported: supported,
+        }
     }
 
     #[test]
@@ -436,8 +480,14 @@ mod tests {
 
     #[test]
     fn plan_rejects_bad_sizes_and_missing_features() {
-        assert_eq!(plan(&caps(true, true, 7), |_| 2688), Err(FpuError::AreaTooLarge(2688)));
-        assert_eq!(plan(&caps(true, true, 7), |_| 575), Err(FpuError::AreaTooSmall(575)));
+        assert_eq!(
+            plan(&caps(true, true, 7), |_| 2688),
+            Err(FpuError::AreaTooLarge(2688))
+        );
+        assert_eq!(
+            plan(&caps(true, true, 7), |_| 575),
+            Err(FpuError::AreaTooSmall(575))
+        );
         let mut c = caps(false, false, 0);
         c.sse2 = false;
         assert_eq!(plan(&c, |_| 0), Err(FpuError::NoSse));
@@ -445,13 +495,24 @@ mod tests {
         c.fxsr = false;
         assert_eq!(plan(&c, |_| 0), Err(FpuError::NoFxsr));
         // XSAVE advertised but x87/SSE state not supported by XCR0: fall back to FXSAVE.
-        assert_eq!(plan(&caps(true, false, 1), |_| 0).unwrap().mode, FpuMode::Fxsave);
+        assert_eq!(
+            plan(&caps(true, false, 1), |_| 0).unwrap().mode,
+            FpuMode::Fxsave
+        );
     }
 
     #[test]
     fn state_validation() {
-        let fx = FpuPlan { mode: FpuMode::Fxsave, xcr0: 0, area: 512 };
-        let xs = FpuPlan { mode: FpuMode::Xsave, xcr0: 7, area: 832 };
+        let fx = FpuPlan {
+            mode: FpuMode::Fxsave,
+            xcr0: 0,
+            area: 512,
+        };
+        let xs = FpuPlan {
+            mode: FpuMode::Xsave,
+            xcr0: 7,
+            area: 832,
+        };
         let mut s = FpuState::reset_image();
         assert_eq!(s.validate(&fx), Ok(()));
         assert_eq!(s.validate(&xs), Ok(()));
@@ -481,15 +542,27 @@ mod tests {
     #[test]
     fn plan_publication_is_first_wins_and_must_match() {
         reset_published_for_tests();
-        let a = FpuPlan { mode: FpuMode::Xsave, xcr0: 7, area: 832 };
+        let a = FpuPlan {
+            mode: FpuMode::Xsave,
+            xcr0: 7,
+            area: 832,
+        };
         assert_eq!(publish_or_match(&a), Ok(()));
         assert_eq!(publish_or_match(&a), Ok(()));
         assert_eq!(
-            publish_or_match(&FpuPlan { mode: FpuMode::Fxsave, xcr0: 0, area: 512 }),
+            publish_or_match(&FpuPlan {
+                mode: FpuMode::Fxsave,
+                xcr0: 0,
+                area: 512
+            }),
             Err(FpuError::Mismatch)
         );
         assert_eq!(
-            publish_or_match(&FpuPlan { mode: FpuMode::Xsave, xcr0: 3, area: 576 }),
+            publish_or_match(&FpuPlan {
+                mode: FpuMode::Xsave,
+                xcr0: 3,
+                area: 576
+            }),
             Err(FpuError::Mismatch)
         );
         reset_published_for_tests();
@@ -497,30 +570,49 @@ mod tests {
 
     /// Real FXSAVE/FXRSTOR on the host CPU: state saved for one "thread" is restored exactly, and
     /// a clean thread does not see another's registers.
+    ///
+    /// Keep register setup, save/restore, and capture in one asm block. XMM registers are
+    /// caller-saved under the host ABI, so separate Rust function/asm statements may legally
+    /// clobber xmm5 between them; that would test compiler register allocation, not FXSAVE.
     #[test]
     fn hardware_fxsave_roundtrip_isolates_threads() {
         unsafe {
-            // Thread A's register value.
             let a_val: [u8; 16] = [0xAA; 16];
             let b_val: [u8; 16] = [0xBB; 16];
+            let reset = FpuState::reset_image();
             let mut state_a = FpuState::zeroed();
             let mut state_b = FpuState::zeroed();
-            core::arch::asm!("movups xmm5, [{}]", in(reg) a_val.as_ptr(), out("xmm5") _);
-            save_fx(&mut state_a);
-            assert_eq!(state_a.xmm(5), a_val);
-            // Switch to B: load clean state, then B writes its own value.
-            restore_fx(&FpuState::reset_image());
             let mut clean = FpuState::zeroed();
-            save_fx(&mut clean);
-            assert_eq!(clean.xmm(5), [0; 16], "a fresh thread must not see A's xmm5");
-            core::arch::asm!("movups xmm5, [{}]", in(reg) b_val.as_ptr(), out("xmm5") _);
-            save_fx(&mut state_b);
-            // Back to A.
-            restore_fx(&state_a);
             let mut check = FpuState::zeroed();
-            save_fx(&mut check);
-            assert_eq!(check.xmm(5), a_val);
+
+            core::arch::asm!(
+                "movups xmm5, [{a_value}]",
+                "fxsave64 [{a_state}]",
+                "fxrstor64 [{reset_state}]",
+                "fxsave64 [{clean_state}]",
+                "movups xmm5, [{b_value}]",
+                "fxsave64 [{b_state}]",
+                "fxrstor64 [{a_state}]",
+                "fxsave64 [{check_state}]",
+                a_value = in(reg) a_val.as_ptr(),
+                b_value = in(reg) b_val.as_ptr(),
+                a_state = in(reg) state_a.area.as_mut_ptr(),
+                b_state = in(reg) state_b.area.as_mut_ptr(),
+                clean_state = in(reg) clean.area.as_mut_ptr(),
+                check_state = in(reg) check.area.as_mut_ptr(),
+                reset_state = in(reg) reset.area.as_ptr(),
+                out("xmm5") _,
+                options(nostack, preserves_flags),
+            );
+
+            assert_eq!(state_a.xmm(5), a_val);
+            assert_eq!(
+                clean.xmm(5),
+                [0; 16],
+                "a fresh thread must not see A's xmm5"
+            );
             assert_eq!(state_b.xmm(5), b_val);
+            assert_eq!(check.xmm(5), a_val);
         }
     }
 }
