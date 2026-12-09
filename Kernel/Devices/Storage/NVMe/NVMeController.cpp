@@ -63,7 +63,11 @@ UNMAP_AFTER_INIT ErrorOr<void> NVMeController::initialize(bool is_queue_polled)
     TRY(create_admin_queue(queue_type));
     VERIFY(m_admin_queue_ready == true);
 
-    VERIFY(IO_QUEUE_SIZE < MQES(caps));
+    // CAP.MQES is zero-based: a value of N supports N + 1 entries.
+    if (IO_QUEUE_SIZE - 1 > MQES(caps)) {
+        dmesgln_pci(*this, "NVMe controller supports only {} queue entries; {} are required", MQES(caps) + 1, IO_QUEUE_SIZE);
+        return ENOTSUP;
+    }
     dbgln_if(NVME_DEBUG, "NVMe: IO queue depth is: {}", IO_QUEUE_SIZE);
 
     TRY(identify_and_init_controller());
