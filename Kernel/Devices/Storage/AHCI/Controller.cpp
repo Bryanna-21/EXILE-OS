@@ -30,6 +30,8 @@ UNMAP_AFTER_INIT ErrorOr<NonnullRefPtr<AHCIController>> AHCIController::initiali
 
 ErrorOr<void> AHCIController::reset()
 {
+    // Stop any firmware or previous-controller DMA before rebuilding port structures.
+    PCI::disable_bus_mastering(device_identifier());
     dmesgln_pci(*this, "{}: AHCI controller reset", device_identifier().address());
     {
         SpinlockLocker locker(m_hba_control_lock);
@@ -65,10 +67,18 @@ ErrorOr<void> AHCIController::reset()
     m_ports.fill({});
 
     auto implemented_ports = AHCI::MaskedBitField((u32 volatile&)(hba().control_regs.pi));
-    for (auto index : implemented_ports.to_vector()) {
+    auto port_indices = implemented_ports.to_vector();
+
+    // Allocate every port's DMA structures before allowing any port to start DMA.
+    for (auto index : port_indices) {
         auto port = TRY(AHCIPort::create(*this, m_hba_capabilities, static_cast<volatile AHCI::PortRegisters&>(hba().port_regs[index]), index));
         m_ports[index] = port;
-        port->reset();
+    }
+
+    PCI::enable_bus_mastering(device_identifier());
+    for (auto index : port_indices) {
+        if (m_ports[index])
+            m_ports[index]->reset();
     }
     return {};
 }
@@ -159,13 +169,14 @@ AHCIController::~AHCIController() = default;
 
 UNMAP_AFTER_INIT ErrorOr<void> AHCIController::initialize_hba(PCI::DeviceIdentifier const& pci_device_identifier)
 {
+    PCI::enable_memory_space(pci_device_identifier);
+    PCI::disable_bus_mastering(pci_device_identifier);
     m_hba_mapping = TRY(map_default_hba_region(pci_device_identifier));
     m_hba_capabilities = capabilities();
 
     u32 version = hba().control_regs.version;
 
     hba().control_regs.ghc = 0x80000000; // Ensure that HBA knows we are AHCI aware.
-    PCI::enable_bus_mastering(device_identifier());
     TRY(reserve_irqs(1, PCI::AllowedInterruptTypes::PinAndMSIAndMSIX));
     auto irq = MUST(allocate_irq(0));
     enable_global_interrupts();
