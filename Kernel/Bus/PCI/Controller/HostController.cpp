@@ -264,13 +264,29 @@ void HostController::configure_attached_devices(PCIConfiguration& config)
     // Second, Assign BAR addresses & Interrupt numbers
     // TODO: We currently naively assign addresses bump-allocator style - Switch to a proper allocator if this is not good enough
     enumerate_attached_devices([this, &config](EnumerableDeviceIdentifier const& device_identifier) {
-        // device-generic handling
+        // Device-generic handling. Disable I/O and memory decoding while
+        // sizing/reassigning BARs so a live decode window never observes the
+        // all-ones sizing value. Host-bridge BARs are never probed.
+        auto class_code = read8_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), PCI::RegisterOffset::CLASS);
+        auto subclass_code = read8_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), PCI::RegisterOffset::SUBCLASS);
+        bool is_host_bridge = class_code == to_underlying(PCI::ClassID::Bridge) && subclass_code == 0;
+        auto command_value = read16_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), PCI::RegisterOffset::COMMAND);
+        if (!is_host_bridge)
+            write16_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), PCI::RegisterOffset::COMMAND, command_value & ~0x3u);
+        bool bar_assignment_failed = false;
+
         auto header_type = read8_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), PCI::RegisterOffset::HEADER_TYPE);
         auto const max_bar = (header_type == 0) ? RegisterOffset::BAR5 : RegisterOffset::BAR1;
 
+        if (!is_host_bridge) {
         for (u32 bar_offset = to_underlying(RegisterOffset::BAR0); bar_offset <= to_underlying(max_bar); bar_offset += 4) {
             auto bar_value = read32_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), bar_offset);
             auto bar_space_type = get_BAR_space_type(bar_value);
+            if (bar_space_type == BARSpaceType::Invalid) {
+                bar_assignment_failed = true;
+                dmesgln("PCI: Ignoring invalid BAR encoding on {}", device_identifier.address());
+                continue;
+            }
             auto bar_prefetchable = (bar_value >> 3) & 1;
 
             if (bar_space_type == BARSpaceType::Memory32BitSpace) {
@@ -297,8 +313,11 @@ void HostController::configure_attached_devices(PCIConfiguration& config)
                     continue;
                 }
 
-                dmesgln("PCI: Ran out of 32-bit MMIO address space");
-                VERIFY_NOT_REACHED();
+                dmesgln("PCI: No suitable MMIO window for BAR at {}:{}:{}.{} offset {:#x}",
+                    device_identifier.address().domain(), device_identifier.address().bus(),
+                    device_identifier.address().device(), device_identifier.address().function(), bar_offset);
+                bar_assignment_failed = true;
+                continue;
             } else if (bar_space_type == BARSpaceType::Memory64BitSpace) {
                 // 64-bit space
                 auto next_bar_value = read32_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), bar_offset + 4);
@@ -334,8 +353,12 @@ void HostController::configure_attached_devices(PCIConfiguration& config)
                     continue;
                 }
 
-                dmesgln("PCI: Ran out of 64-bit MMIO address space");
-                VERIFY_NOT_REACHED();
+                dmesgln("PCI: No suitable MMIO window for 64-bit BAR at {}:{}:{}.{} offset {:#x}",
+                    device_identifier.address().domain(), device_identifier.address().bus(),
+                    device_identifier.address().device(), device_identifier.address().function(), bar_offset);
+                bar_assignment_failed = true;
+                bar_offset += 4;
+                continue;
             } else if (bar_space_type == BARSpaceType::IOSpace) {
                 write32_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), bar_offset, 0xFFFFFFFF);
                 auto bar_size = read32_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), bar_offset);
@@ -352,14 +375,20 @@ void HostController::configure_attached_devices(PCIConfiguration& config)
                     continue;
                 }
 
-                dmesgln("PCI: Ran out of I/O address space");
-                VERIFY_NOT_REACHED();
+                dmesgln("PCI: No suitable I/O window for BAR at {}:{}:{}.{} offset {:#x}",
+                    device_identifier.address().domain(), device_identifier.address().bus(),
+                    device_identifier.address().device(), device_identifier.address().function(), bar_offset);
+                bar_assignment_failed = true;
+                continue;
             }
         }
+        }
 
-        // enable memory space
-        auto command_value = read16_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), PCI::RegisterOffset::COMMAND);
-        command_value |= 1 << 1; // memory space enable
+        // Enable decode only when every BAR was assigned safely. A partially
+        // configured device stays disabled instead of decoding stale addresses.
+        command_value = read16_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), PCI::RegisterOffset::COMMAND);
+        if (!bar_assignment_failed)
+            command_value |= 0x3u; // I/O space and memory space enable
         write16_field(device_identifier.address().bus(), device_identifier.address().device(), device_identifier.address().function(), PCI::RegisterOffset::COMMAND, command_value);
 
         // assign interrupt number
