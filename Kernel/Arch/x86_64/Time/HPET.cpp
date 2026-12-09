@@ -111,7 +111,8 @@ HPET& HPET::the()
 
 UNMAP_AFTER_INIT bool HPET::test_and_initialize()
 {
-    VERIFY(!hpet_initialization_attempted);
+    if (hpet_initialization_attempted)
+        return initialized();
     hpet_initialization_attempted = true;
     auto hpet_table = ACPI::Parser::the()->find_table("HPET"sv);
     if (!hpet_table.has_value())
