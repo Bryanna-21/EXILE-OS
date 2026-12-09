@@ -63,7 +63,8 @@ ErrorOr<void> Transfer::write_buffer(u16 len, void const* data)
     if (len > m_dma_buffer.size() || (len > 0 && !data))
         return EINVAL;
     m_transfer_data_size = len;
-    memcpy(buffer().as_ptr(), data, len);
+    if (len > 0)
+        memcpy(buffer().as_ptr(), data, len);
 
     return {};
 }
