@@ -287,7 +287,12 @@ ErrorOr<void> AC97::write_single_buffer(UserOrKernelBuffer const& data, size_t o
                 break;
 
             dbgln_if(AC97_DEBUG, "AC97 @ {}: waiting on interrupt - status: {:#05b} CI: {} LVI: {}", device_identifier().address(), pcm_out_status, current_index, last_valid_index);
-            m_irq_queue.wait_forever("AC97"sv);
+            auto timeout = Duration::from_seconds(5);
+            auto wait_result = m_irq_queue.wait_on(Thread::BlockTimeout(false, &timeout), "AC97"sv);
+            if (wait_result == Thread::BlockResult::InterruptedByTimeout)
+                return ETIMEDOUT;
+            if (wait_result.was_interrupted())
+                return EINTR;
         } while (m_pcm_out_channel->dma_running());
     }
     // Copy data from userspace into one of our buffers
