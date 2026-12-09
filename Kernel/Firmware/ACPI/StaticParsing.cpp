@@ -16,6 +16,22 @@
 
 namespace Kernel::ACPI::StaticParsing {
 
+static constexpr size_t MAX_ACPI_TABLE_LENGTH = 64 * 1024 * 1024;
+static constexpr size_t MAX_RSDP_LENGTH = 4096;
+
+static bool checksum_is_valid(u8 const* bytes, size_t length)
+{
+    u8 checksum = 0;
+    for (size_t i = 0; i < length; ++i)
+        checksum += bytes[i];
+    return checksum == 0;
+}
+
+static bool is_valid_sdt_length(u32 length)
+{
+    return length >= sizeof(Structures::SDTHeader) && length <= MAX_ACPI_TABLE_LENGTH;
+}
+
 Optional<PhysicalAddress> find_rsdp()
 {
     Optional<PhysicalAddress> rsdp;
@@ -30,42 +46,51 @@ Optional<PhysicalAddress> find_rsdp()
     return rsdp;
 }
 
-static bool match_table_signature(PhysicalAddress table_header, StringView signature)
+static bool match_table_signature(PhysicalAddress table_address, StringView signature)
 {
     VERIFY(signature.length() == 4);
 
-    auto check_in_region = [&](size_t length, auto&& callback) -> bool {
-        auto region = Memory::map_typed<u8 const>(table_header, length).release_value_but_fixme_should_propagate_errors();
-        return callback(region.ptr());
-    };
+    auto header_or_error = Memory::map_typed<Structures::SDTHeader>(table_address);
+    if (header_or_error.is_error())
+        return false;
 
-    u32 length = 0;
-    auto check_signature_and_get_length = [&](u8 const* base) -> bool {
-        if (memcmp(reinterpret_cast<char const*>(base), signature.characters_without_null_termination(), 4) != 0)
-            return false;
-        length = ByteReader::load32(base + 4);
-        return true;
-    };
+    auto const& header = header_or_error.value();
+    if (memcmp(header->sig, signature.characters_without_null_termination(), 4) != 0)
+        return false;
 
-    auto validate_checksum = [&](u8 const* base) -> bool {
-        u8 checksum = 0;
-        for (u32 i = 0; i < length; ++i)
-            checksum += base[i];
-        return checksum == 0;
-    };
+    auto length = header->length;
+    if (!is_valid_sdt_length(length))
+        return false;
 
-    return check_in_region(8, check_signature_and_get_length) && check_in_region(length, validate_checksum);
+    auto table_or_error = Memory::map_typed<u8 const>(table_address, length);
+    if (table_or_error.is_error())
+        return false;
+
+    return checksum_is_valid(table_or_error.value().ptr(), length);
 }
 
 ErrorOr<Optional<PhysicalAddress>> search_table_in_xsdt(PhysicalAddress xsdt_address, StringView signature)
 {
     VERIFY(signature.length() == 4);
 
-    auto xsdt = TRY(Memory::map_typed<Structures::XSDT>(xsdt_address));
+    auto header = TRY(Memory::map_typed<Structures::SDTHeader>(xsdt_address));
+    auto length = header->length;
+    if (memcmp(header->sig, "XSDT", 4) != 0 || !is_valid_sdt_length(length))
+        return Optional<PhysicalAddress> {};
 
-    for (size_t i = 0; i < ((xsdt->h.length - sizeof(Structures::SDTHeader)) / sizeof(u64)); ++i) {
-        if (match_table_signature(PhysicalAddress((PhysicalPtr)xsdt->table_ptrs[i]), signature))
-            return PhysicalAddress((PhysicalPtr)xsdt->table_ptrs[i]);
+    auto entries_length = length - sizeof(Structures::SDTHeader);
+    if (entries_length % sizeof(u64) != 0)
+        return Optional<PhysicalAddress> {};
+
+    auto xsdt = TRY(Memory::map_typed<Structures::XSDT>(xsdt_address, length));
+    if (!checksum_is_valid(reinterpret_cast<u8 const*>(xsdt.ptr()), length))
+        return Optional<PhysicalAddress> {};
+
+    auto entry_count = entries_length / sizeof(u64);
+    for (size_t i = 0; i < entry_count; ++i) {
+        auto table_address = PhysicalAddress(static_cast<PhysicalPtr>(xsdt->table_ptrs[i]));
+        if (match_table_signature(table_address, signature))
+            return table_address;
     }
     return Optional<PhysicalAddress> {};
 }
@@ -74,28 +99,53 @@ ErrorOr<Optional<PhysicalAddress>> find_table(PhysicalAddress rsdp_address, Stri
 {
     VERIFY(signature.length() == 4);
 
+    auto rsdp_base = TRY(Memory::map_typed<Structures::RSDPDescriptor>(rsdp_address));
+    if (memcmp(rsdp_base->sig, "RSD PTR ", 8) != 0
+        || !checksum_is_valid(reinterpret_cast<u8 const*>(rsdp_base.ptr()), sizeof(Structures::RSDPDescriptor)))
+        return Optional<PhysicalAddress> {};
+
+    if (rsdp_base->revision == 0)
+        return search_table_in_rsdt(PhysicalAddress(rsdp_base->rsdt_ptr), signature);
+
+    if (rsdp_base->revision < 2)
+        return Optional<PhysicalAddress> {};
+
     auto rsdp = TRY(Memory::map_typed<Structures::RSDPDescriptor20>(rsdp_address));
+    auto length = rsdp->length;
+    if (length < sizeof(Structures::RSDPDescriptor20) || length > MAX_RSDP_LENGTH)
+        return Optional<PhysicalAddress> {};
 
-    if (rsdp->base.revision == 0)
-        return search_table_in_rsdt(PhysicalAddress(rsdp->base.rsdt_ptr), signature);
+    auto extended_rsdp = TRY(Memory::map_typed<u8 const>(rsdp_address, length));
+    if (!checksum_is_valid(extended_rsdp.ptr(), length))
+        return Optional<PhysicalAddress> {};
 
-    if (rsdp->base.revision >= 2) {
-        if (rsdp->xsdt_ptr)
-            return search_table_in_xsdt(PhysicalAddress(rsdp->xsdt_ptr), signature);
-        return search_table_in_rsdt(PhysicalAddress(rsdp->base.rsdt_ptr), signature);
-    }
-    VERIFY_NOT_REACHED();
+    if (rsdp->xsdt_ptr != 0)
+        return search_table_in_xsdt(PhysicalAddress(rsdp->xsdt_ptr), signature);
+    return search_table_in_rsdt(PhysicalAddress(rsdp->base.rsdt_ptr), signature);
 }
 
 ErrorOr<Optional<PhysicalAddress>> search_table_in_rsdt(PhysicalAddress rsdt_address, StringView signature)
 {
     VERIFY(signature.length() == 4);
 
-    auto rsdt = TRY(Memory::map_typed<Structures::RSDT>(rsdt_address));
+    auto header = TRY(Memory::map_typed<Structures::SDTHeader>(rsdt_address));
+    auto length = header->length;
+    if (memcmp(header->sig, "RSDT", 4) != 0 || !is_valid_sdt_length(length))
+        return Optional<PhysicalAddress> {};
 
-    for (u32 i = 0; i < ((rsdt->h.length - sizeof(Structures::SDTHeader)) / sizeof(u32)); i++) {
-        if (match_table_signature(PhysicalAddress((PhysicalPtr)rsdt->table_ptrs[i]), signature))
-            return PhysicalAddress((PhysicalPtr)rsdt->table_ptrs[i]);
+    auto entries_length = length - sizeof(Structures::SDTHeader);
+    if (entries_length % sizeof(u32) != 0)
+        return Optional<PhysicalAddress> {};
+
+    auto rsdt = TRY(Memory::map_typed<Structures::RSDT>(rsdt_address, length));
+    if (!checksum_is_valid(reinterpret_cast<u8 const*>(rsdt.ptr()), length))
+        return Optional<PhysicalAddress> {};
+
+    auto entry_count = entries_length / sizeof(u32);
+    for (size_t i = 0; i < entry_count; ++i) {
+        auto table_address = PhysicalAddress(static_cast<PhysicalPtr>(rsdt->table_ptrs[i]));
+        if (match_table_signature(table_address, signature))
+            return table_address;
     }
     return Optional<PhysicalAddress> {};
 }
