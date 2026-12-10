@@ -1,5 +1,5 @@
-use crate::h3::pressure::Pressure;
 use super::config::H5Config;
+use crate::h3::pressure::Pressure;
 
 /// Response budget only. Candidate eligibility and ordering remain H3-owned.
 pub const fn work_budget(config: H5Config, pressure: Pressure) -> usize {
