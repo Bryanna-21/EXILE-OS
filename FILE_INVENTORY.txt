@@ -1,0 +1,38 @@
+EUK H5 PACKAGE FILE INVENTORY
+Payload files before inventory/checksum metadata: 34
+
+.github/workflows/euk-h5.yml
+ExileKernel/docs/H5_API.md
+ExileKernel/docs/H5_ARCHITECTURE.md
+ExileKernel/docs/H5_BUILD_VALIDATION.md
+ExileKernel/docs/H5_DELIVERY_REPORT.md
+ExileKernel/docs/H5_FAILURE_RECOVERY.md
+ExileKernel/docs/H5_FILE_INVENTORY.md
+ExileKernel/docs/H5_IMPLEMENTATION_MANIFEST.json
+ExileKernel/docs/H5_IMPLEMENTATION_REPORT.md
+ExileKernel/docs/H5_INTEGRATION.md
+ExileKernel/docs/H5_LIFECYCLE.md
+ExileKernel/docs/H5_POLICY.md
+ExileKernel/docs/H5_TESTING_ACCEPTANCE.md
+ExileKernel/scripts/apply_h5.py
+ExileKernel/scripts/apply_h5.ps1
+ExileKernel/scripts/audit_h5.py
+ExileKernel/scripts/test_h5.py
+ExileKernel/scripts/test_h5_integration.py
+ExileKernel/scripts/test_h5_nostd.py
+ExileKernel/scripts/test_h5_recovery.py
+ExileKernel/src/h5/audit.rs
+ExileKernel/src/h5/config.rs
+ExileKernel/src/h5/coordinator.rs
+ExileKernel/src/h5/error.rs
+ExileKernel/src/h5/lifecycle.rs
+ExileKernel/src/h5/mod.rs
+ExileKernel/src/h5/policy.rs
+ExileKernel/src/h5/pressure.rs
+ExileKernel/src/h5/rate_limit.rs
+ExileKernel/src/h5/sample.rs
+ExileKernel/src/h5/telemetry.rs
+ExileKernel/src/h5/tests.rs
+ExileKernel/src/h5/worker.rs
+README_FIRST.txt
+SHA256SUMS.txt  (generated integrity manifest)
