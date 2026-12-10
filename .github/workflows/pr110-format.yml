@@ -1,0 +1,43 @@
+name: Format PR 110 EUK Rust Changes
+
+on:
+  push:
+    branches:
+      - delivery/euk-h4-rebased-2026-12-10
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          components: rustfmt
+      - name: Format only Rust files changed by this branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          mapfile -t rust_files < <(
+            git diff --name-only origin/main...HEAD -- ExileKernel/src |
+              grep -E '\\.rs$' || true
+          )
+          if (("${#rust_files[@]}" == 0)); then
+            echo "No changed Rust files."
+            exit 0
+          fi
+          rustfmt --edition 2024 --config skip_children=true "${rust_files[@]}"
+          git add -- "${rust_files[@]}"
+          if git diff --cached --quiet; then
+            echo "Changed Rust files were already formatted."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Format H4 Rust integration changes"
+          git push origin HEAD:delivery/euk-h4-rebased-2026-12-10
