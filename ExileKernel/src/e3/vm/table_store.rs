@@ -306,8 +306,11 @@ impl<F: FrameSource, const N: usize> TableStore<F, N> {
     /// Number of table backend registrations already detached by a retryable H4 handoff.
     #[cfg(any(test, euk_h4_test))]
     pub fn backend_released_count(&self) -> usize {
-        self.records.iter().flatten()
-            .filter(|record| record.state == TableState::BackendReleased).count()
+        self.records
+            .iter()
+            .flatten()
+            .filter(|record| record.state == TableState::BackendReleased)
+            .count()
     }
     pub fn release_all<B: PageTableMemory>(&mut self, b: &mut B) -> Result<(), StoreError> {
         let pending = self.retry_pending(b);
@@ -410,7 +413,8 @@ impl<'m, 'a, const R: usize, const A: usize, const H2N: usize, const SLOTS: usiz
     pub fn into_h2_handoff<B: PageTableMemory>(
         mut self,
         backend: &mut B,
-    ) -> Result<super::h2_frame_source::H2FrameHandoff<'m, 'a, R, A, H2N, SLOTS>, (StoreError, Self)> {
+    ) -> Result<super::h2_frame_source::H2FrameHandoff<'m, 'a, R, A, H2N, SLOTS>, (StoreError, Self)>
+    {
         if self.pending_count() != 0 || !self.check_invariants() {
             return Err((StoreError::CleanupPending, self));
         }
@@ -431,7 +435,12 @@ impl<'m, 'a, const R: usize, const A: usize, const H2N: usize, const SLOTS: usiz
                 }
             }
         }
-        if self.records.iter().flatten().any(|r| r.state != TableState::BackendReleased) {
+        if self
+            .records
+            .iter()
+            .flatten()
+            .any(|r| r.state != TableState::BackendReleased)
+        {
             return Err((StoreError::Stale, self));
         }
         let count = self.live();

@@ -1,5 +1,8 @@
+use super::{
+    lifecycle::Lifecycle,
+    types::{ResourceId, ResourceIdentity, ResourceKind, ResourceSnapshot},
+};
 use crate::h2::FrameOwner;
-use super::{lifecycle::Lifecycle, types::{ResourceIdentity, ResourceKind, ResourceId, ResourceSnapshot}};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResourceRecord {
@@ -13,7 +16,14 @@ pub struct ResourceRecord {
 }
 impl ResourceRecord {
     pub const fn snapshot(self) -> ResourceSnapshot {
-        ResourceSnapshot { id: self.id, identity: self.identity, owner: self.owner,
-            kind: self.kind, lifecycle: self.lifecycle, references: self.references, pins: self.pins }
+        ResourceSnapshot {
+            id: self.id,
+            identity: self.identity,
+            owner: self.owner,
+            kind: self.kind,
+            lifecycle: self.lifecycle,
+            references: self.references,
+            pins: self.pins,
+        }
     }
 }

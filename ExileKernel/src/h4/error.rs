@@ -20,5 +20,7 @@ pub enum H4Error {
     H3(H3Error),
 }
 impl From<H3Error> for H4Error {
-    fn from(value: H3Error) -> Self { Self::H3(value) }
+    fn from(value: H3Error) -> Self {
+        Self::H3(value)
+    }
 }

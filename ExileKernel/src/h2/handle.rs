@@ -10,12 +10,26 @@ pub struct H2FrameHandle {
     pub(crate) active: bool,
 }
 impl H2FrameHandle {
-    pub const fn physical(&self) -> u64 { self.physical }
-    pub const fn pages(&self) -> u64 { self.pages }
-    pub const fn generation(&self) -> u32 { self.generation }
-    pub const fn is_active(&self) -> bool { self.active }
+    pub const fn physical(&self) -> u64 {
+        self.physical
+    }
+    pub const fn pages(&self) -> u64 {
+        self.pages
+    }
+    pub const fn generation(&self) -> u32 {
+        self.generation
+    }
+    pub const fn is_active(&self) -> bool {
+        self.active
+    }
     /// Stable ownership identity; physical address alone is never an identity.
-    pub const fn slot(&self) -> usize { self.slot }
-    pub const fn lease_id(&self) -> u64 { self.lease_id }
-    pub const fn instance_id(&self) -> u64 { self.instance_id }
+    pub const fn slot(&self) -> usize {
+        self.slot
+    }
+    pub const fn lease_id(&self) -> u64 {
+        self.lease_id
+    }
+    pub const fn instance_id(&self) -> u64 {
+        self.instance_id
+    }
 }

@@ -3,14 +3,14 @@ pub mod audit;
 pub mod constraints;
 pub mod diagnostics;
 pub mod error;
-pub mod handle;
 pub mod fragmentation;
+pub mod handle;
 pub mod lifecycle;
 pub mod metadata;
 pub mod metadata_audit;
 pub mod owner;
-pub mod page_table;
 pub mod ownership;
+pub mod page_table;
 pub mod pin;
 pub mod process;
 pub mod provider;
@@ -18,9 +18,11 @@ pub mod refcount;
 pub mod reservation;
 pub mod rollback;
 pub mod stats;
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod tests_extra;
 pub mod transaction;
-#[cfg(test)] mod tests;
-#[cfg(test)] mod tests_extra;
 
 pub use constraints::AllocationConstraints;
 pub use error::H2Error;

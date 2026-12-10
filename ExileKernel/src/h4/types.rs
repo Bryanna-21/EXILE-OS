@@ -1,7 +1,9 @@
 use crate::h2::{FrameOwner, H2FrameHandle};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ResourceKind { E3PageTable }
+pub enum ResourceKind {
+    E3PageTable,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SourceLeaseIdentity {
@@ -21,14 +23,23 @@ pub struct ResourceIdentity {
 }
 impl ResourceIdentity {
     pub fn from_handle(handle: &H2FrameHandle) -> Self {
-        Self { slot: handle.slot(), generation: handle.generation(),
-            lease_id: handle.lease_id(), instance_id: handle.instance_id(),
-            physical: handle.physical(), pages: handle.pages(), source: None }
+        Self {
+            slot: handle.slot(),
+            generation: handle.generation(),
+            lease_id: handle.lease_id(),
+            instance_id: handle.instance_id(),
+            physical: handle.physical(),
+            pages: handle.pages(),
+            source: None,
+        }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ResourceId { pub slot: usize, pub generation: u32 }
+pub struct ResourceId {
+    pub slot: usize,
+    pub generation: u32,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TransactionId(pub u64);
