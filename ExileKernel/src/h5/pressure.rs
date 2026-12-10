@@ -14,9 +14,15 @@ pub struct PressureController {
 }
 impl PressureController {
     pub const fn new() -> Self {
-        Self { current: Pressure::Normal, pending_recovery: None, recovery_count: 0 }
+        Self {
+            current: Pressure::Normal,
+            pending_recovery: None,
+            recovery_count: 0,
+        }
     }
-    pub const fn current(&self) -> Pressure { self.current }
+    pub const fn current(&self) -> Pressure {
+        self.current
+    }
 
     /// Escalation is immediate. Recovery requires the same lower classification
     /// for `required` consecutive fresh samples, preventing threshold oscillation.
@@ -28,7 +34,11 @@ impl PressureController {
             self.current = next;
             self.pending_recovery = None;
             self.recovery_count = 0;
-            return Some(PressureTransition { previous: old, current: next, escalated: true });
+            return Some(PressureTransition {
+                previous: old,
+                current: next,
+                escalated: true,
+            });
         }
         if next_rank == old_rank {
             self.pending_recovery = None;
@@ -45,13 +55,19 @@ impl PressureController {
             self.current = next;
             self.pending_recovery = None;
             self.recovery_count = 0;
-            return Some(PressureTransition { previous: old, current: next, escalated: false });
+            return Some(PressureTransition {
+                previous: old,
+                current: next,
+                escalated: false,
+            });
         }
         None
     }
 }
 impl Default for PressureController {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 pub const fn rank(p: Pressure) -> u8 {
     match p {
