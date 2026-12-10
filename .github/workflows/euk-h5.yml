@@ -55,7 +55,7 @@ jobs:
         run: |
           python3 ExileKernel/scripts/test_h5_integration.py
           python3 ExileKernel/scripts/test_h5_recovery.py
-      - name: H1/H2/H3 regression
+      - name: H1/H2/H3 regression (H3 host coverage is included in H5 suite)
         run: |
           python3 ExileKernel/scripts/audit_h1.py
           python3 ExileKernel/scripts/audit_h2.py
