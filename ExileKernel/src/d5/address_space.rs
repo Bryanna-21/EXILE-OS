@@ -84,6 +84,8 @@ pub enum Error {
     /// Page tables contradict the space's own bookkeeping (or a huge page was found).
     Corrupt,
     FreeFailed,
+    /// Refuses to free page tables while this address space is loaded in CR3.
+    Active,
 }
 
 /// Physical memory access. All methods are bounds-checked by the implementation.
@@ -230,10 +232,20 @@ impl AddressSpace {
         }
         let pml4 = alloc_table(mem, frames)?;
         for i in KERNEL_HALF_FIRST..ENTRIES {
-            let copied = mem
-                .read_u64(kernel_pml4 + 8 * i as u64)
-                .and_then(|e| mem.write_u64(pml4 + 8 * i as u64, e));
-            if copied.is_err() {
+            let entry = match mem.read_u64(kernel_pml4 + 8 * i as u64) {
+                Ok(entry) => entry,
+                Err(_) => {
+                    let _ = frames.free_frame(pml4);
+                    return Err(Error::Phys);
+                }
+            };
+            // A user PML4 entry in the copied kernel half would expose every reachable
+            // lower-level user-accessible mapping to ring 3.
+            if entry & US != 0 {
+                let _ = frames.free_frame(pml4);
+                return Err(Error::Corrupt);
+            }
+            if mem.write_u64(pml4 + 8 * i as u64, entry).is_err() {
                 let _ = frames.free_frame(pml4);
                 return Err(Error::Phys);
             }
@@ -355,6 +367,9 @@ impl AddressSpace {
                         let t = e & ADDR_MASK;
                         if Self::table_is_empty(mem, t)? {
                             mem.write_u64(slot, 0).map_err(|_| Error::Phys)?;
+                            // The active CPU may cache paging-structure references to this
+                            // table. Invalidate before returning its physical frame to the allocator.
+                            self.flush_if_current();
                             frames.free_frame(t).map_err(|_| Error::FreeFailed)?;
                             self.tables -= 1;
                         }
@@ -388,10 +403,14 @@ impl AddressSpace {
             let slot = pt + 8 * idx(va, 1);
             let e = mem.read_u64(slot).map_err(|_| Error::Phys)?;
             if e & P == 0 {
-                first.get_or_insert(Error::Corrupt);
+                // A prior interrupted cleanup may already have detached this leaf. Treat it
+                // idempotently so the owner can retry the remaining pages.
                 continue;
             }
             mem.write_u64(slot, 0).map_err(|_| Error::Phys)?;
+            // Never recycle an owned data frame while the active CPU may still have a TLB
+            // translation to it.
+            self.flush_if_current();
             if owned && frames.free_frame(e & ADDR_MASK).is_err() {
                 first.get_or_insert(Error::FreeFailed);
             }
@@ -550,7 +569,14 @@ impl AddressSpace {
         let r = self.regions[i].ok_or(Error::NoSuchRegion)?;
         let n = (r.end - r.start) / PAGE;
         let cleared = self.clear_pages(mem, frames, r.start, n, r.owned);
-        // The region is gone from the bookkeeping even if a free failed: the PTEs are cleared.
+        // A frame-release error means every PTE was detached, but one or more frames remain
+        // allocated. Other errors may leave mappings in place; retain the region so cleanup can
+        // be retried rather than silently losing ownership metadata.
+        if let Err(error) = cleared {
+            if error != Error::FreeFailed {
+                return Err(error);
+            }
+        }
         self.regions[i] = None;
         self.mapped -= n;
         let pruned = self.prune(mem, frames, r.start, r.end);
@@ -731,12 +757,34 @@ impl AddressSpace {
     }
 
     /// Frees every owned frame, every table this space allocated and the PML4. The kernel half
-    /// is never touched. Continues after an individual failure and returns the first error.
-    pub fn destroy<M, A>(mut self, mem: &mut M, frames: &mut A) -> Result<(), Error>
+    /// is never touched. Refuses to proceed if this PML4 is currently loaded in CR3.
+    ///
+    /// An active space must first be switched out by its owner. On `Error::Active`, no page
+    /// table or mapped frame has been freed.
+    pub fn destroy<M, A>(&mut self, mem: &mut M, frames: &mut A) -> Result<(), Error>
     where
         M: PhysMem + ?Sized,
         A: FrameAlloc + ?Sized,
     {
+        self.destroy_with_current_cr3(mem, frames, current_cr3())
+    }
+
+    fn destroy_with_current_cr3<M, A>(
+        &mut self,
+        mem: &mut M,
+        frames: &mut A,
+        current: Option<u64>,
+    ) -> Result<(), Error>
+    where
+        M: PhysMem + ?Sized,
+        A: FrameAlloc + ?Sized,
+    {
+        if self.pml4 == 0 {
+            return Err(Error::Corrupt);
+        }
+        if current.is_some_and(|cr3| cr3 & ADDR_MASK == self.pml4) {
+            return Err(Error::Active);
+        }
         let mut first = None;
         for i in 0..MAX_REGIONS {
             if let Some(r) = self.regions[i].take() {
@@ -763,7 +811,8 @@ impl AddressSpace {
         if frames.free_frame(self.pml4).is_err() {
             first.get_or_insert(Error::FreeFailed);
         }
-        self.tables -= 1;
+        self.tables = 0;
+        self.pml4 = 0;
         match first {
             Some(e) => Err(e),
             None => Ok(()),
@@ -799,6 +848,25 @@ impl AddressSpace {
 
     #[cfg(not(all(target_arch = "x86_64", target_os = "none", not(test))))]
     fn flush_if_current(&self) {}
+}
+
+#[cfg(all(target_arch = "x86_64", target_os = "none", not(test)))]
+fn current_cr3() -> Option<u64> {
+    let value: u64;
+    // SAFETY: reading CR3 is valid in ring 0 and has no side effects.
+    unsafe {
+        core::arch::asm!(
+            "mov {}, cr3",
+            out(reg) value,
+            options(nomem, nostack, preserves_flags)
+        );
+    }
+    Some(value)
+}
+
+#[cfg(not(all(target_arch = "x86_64", target_os = "none", not(test))))]
+fn current_cr3() -> Option<u64> {
+    None
 }
 
 fn alloc_table<M, A>(mem: &mut M, frames: &mut A) -> Result<u64, Error>
@@ -1082,9 +1150,62 @@ mod tests {
     const BASE: u64 = 0x40_0000;
 
     #[test]
+    fn destroy_refuses_to_free_a_space_loaded_in_cr3() {
+        let mut fx = Fx::new(64);
+        let mut s = fx.space();
+        let root = s.cr3_value();
+        let in_use = fx.frames.in_use();
+        assert_eq!(
+            s.destroy_with_current_cr3(&mut fx.mem, &mut fx.frames, Some(root | 0x5A)),
+            Err(Error::Active)
+        );
+        assert_eq!(
+            fx.frames.in_use(),
+            in_use,
+            "active page-table frames stay allocated"
+        );
+        assert_eq!(
+            fx.mem.read_u64(root).unwrap(),
+            0,
+            "the active PML4 remains readable and unchanged"
+        );
+        assert_eq!(
+            s.cr3_value(),
+            root,
+            "the owner retains the address-space handle"
+        );
+        // Once switched away, the same owner can retry destruction successfully.
+        s.destroy_with_current_cr3(&mut fx.mem, &mut fx.frames, None)
+            .unwrap();
+        assert_eq!(fx.frames.in_use(), 1);
+        assert_eq!(s.cr3_value(), 0, "destroyed spaces are marked unusable");
+        assert_eq!(
+            s.destroy_with_current_cr3(&mut fx.mem, &mut fx.frames, None),
+            Err(Error::Corrupt)
+        );
+    }
+
+    #[test]
+    fn new_rejects_user_accessible_kernel_half_entries() {
+        let mut fx = Fx::new(64);
+        let entry = fx.kernel + 8 * KERNEL_HALF_FIRST as u64;
+        fx.mem.write_u64(entry, 0x5000_0000 | P | US).unwrap();
+        let before = fx.frames.in_use();
+        assert!(matches!(
+            AddressSpace::new(&mut fx.mem, &mut fx.frames, fx.kernel),
+            Err(Error::Corrupt)
+        ));
+        assert_eq!(
+            fx.frames.in_use(),
+            before,
+            "rejected kernel-half template releases the new PML4"
+        );
+    }
+
+    #[test]
     fn new_copies_kernel_half_and_leaves_user_half_empty() {
         let mut fx = Fx::new(64);
-        let s = fx.space();
+        let mut s = fx.space();
         for i in 0..ENTRIES as u64 {
             let e = fx.mem.read_u64(s.cr3_value() + 8 * i).unwrap();
             if i >= KERNEL_HALF_FIRST as u64 {
