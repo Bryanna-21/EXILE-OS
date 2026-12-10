@@ -160,6 +160,8 @@ ErrorOr<void> put(StringView env)
 {
 #if defined(AK_OS_SERENITY)
     auto rc = ::serenity_putenv(env.characters_without_null_termination(), env.length());
+    if (rc < 0)
+        return Error::from_errno(errno);
 #elif defined(AK_OS_WINDOWS)
     auto equals_index = env.find('=');
     if (!equals_index.has_value())
