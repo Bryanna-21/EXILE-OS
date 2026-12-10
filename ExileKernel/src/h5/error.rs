@@ -13,5 +13,7 @@ pub enum H5Error {
     AuditFailure,
 }
 impl From<H3Error> for H5Error {
-    fn from(value: H3Error) -> Self { Self::Reclaimer(value) }
+    fn from(value: H3Error) -> Self {
+        Self::Reclaimer(value)
+    }
 }
