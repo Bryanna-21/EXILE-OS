@@ -597,8 +597,9 @@ mod tests {
     /// a clean thread does not see another's registers.
     ///
     /// Keep register setup, save/restore, and capture in one asm block. XMM registers are
-    /// caller-saved under the host ABI, so separate Rust function/asm statements may legally
-    /// clobber xmm5 between them; that would test compiler register allocation, not FXSAVE.
+    /// caller-saved under the host ABI, and FXRSTOR overwrites the complete SIMD register file.
+    /// Declaring every XMM register as an output prevents the compiler from keeping live values
+    /// in registers that this test changes.
     #[test]
     fn hardware_fxsave_roundtrip_isolates_threads() {
         unsafe {
@@ -608,25 +609,44 @@ mod tests {
             let mut state_a = FpuState::zeroed();
             let mut state_b = FpuState::zeroed();
             let mut clean = FpuState::zeroed();
-            let mut check = FpuState::zeroed();
+            let mut check = [0u8; 16];
+            let mut original = FpuState::zeroed();
 
             core::arch::asm!(
-                "movups xmm5, [{a_value}]",
-                "fxsave64 [{a_state}]",
-                "fxrstor64 [{reset_state}]",
-                "fxsave64 [{clean_state}]",
-                "movups xmm5, [{b_value}]",
-                "fxsave64 [{b_state}]",
-                "fxrstor64 [{a_state}]",
-                "fxsave64 [{check_state}]",
-                a_value = in(reg) a_val.as_ptr(),
-                b_value = in(reg) b_val.as_ptr(),
-                a_state = in(reg) state_a.area.as_mut_ptr(),
-                b_state = in(reg) state_b.area.as_mut_ptr(),
-                clean_state = in(reg) clean.area.as_mut_ptr(),
-                check_state = in(reg) check.area.as_mut_ptr(),
-                reset_state = in(reg) reset.area.as_ptr(),
+                "fxsave64 [{original}]",
+                "movups xmm5, [{a}]",
+                "fxsave64 [{state_a}]",
+                "fxrstor64 [{reset}]",
+                "fxsave64 [{clean}]",
+                "movups xmm5, [{b}]",
+                "fxsave64 [{state_b}]",
+                "fxrstor64 [{state_a}]",
+                "movups [{check}], xmm5",
+                "fxrstor64 [{original}]",
+                original = in(reg) original.area.as_mut_ptr(),
+                a = in(reg) a_val.as_ptr(),
+                b = in(reg) b_val.as_ptr(),
+                state_a = in(reg) state_a.area.as_mut_ptr(),
+                state_b = in(reg) state_b.area.as_mut_ptr(),
+                reset = in(reg) reset.area.as_ptr(),
+                clean = in(reg) clean.area.as_mut_ptr(),
+                check = in(reg) check.as_mut_ptr(),
+                out("xmm0") _,
+                out("xmm1") _,
+                out("xmm2") _,
+                out("xmm3") _,
+                out("xmm4") _,
                 out("xmm5") _,
+                out("xmm6") _,
+                out("xmm7") _,
+                out("xmm8") _,
+                out("xmm9") _,
+                out("xmm10") _,
+                out("xmm11") _,
+                out("xmm12") _,
+                out("xmm13") _,
+                out("xmm14") _,
+                out("xmm15") _,
                 options(nostack, preserves_flags),
             );
 
@@ -637,7 +657,7 @@ mod tests {
                 "a fresh thread must not see A's xmm5"
             );
             assert_eq!(state_b.xmm(5), Ok(b_val));
-            assert_eq!(check.xmm(5), Ok(a_val));
+            assert_eq!(check, a_val);
         }
     }
 }
