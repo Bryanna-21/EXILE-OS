@@ -41,5 +41,7 @@ impl H5Config {
     }
 }
 impl Default for H5Config {
-    fn default() -> Self { Self::conservative() }
+    fn default() -> Self {
+        Self::conservative()
+    }
 }
