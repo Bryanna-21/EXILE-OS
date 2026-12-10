@@ -59,7 +59,7 @@ require(process_image, "space.mapped_pages() > limits.max_pages",
         "actual mapped page limit check")
 require(process_image, "space.destroy(mem, frames)",
         "address-space cleanup")
-if not re.search(r"Err\\(\\(error,\\s*(?:mut\\s+)?space\\)\\)", process_image):
+if not re.search(r"Err\(\(error,\s*(?:mut\s+)?space\)\)", process_image):
     raise SystemExit(
         "Missing integration requirement: registration failure returns "
         "address-space ownership for cleanup"
