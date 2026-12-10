@@ -10,13 +10,13 @@ pub enum TlbError {
     HardwareFault,
     InjectedFailure,
 }
-#[cfg(test)]
+#[cfg(any(test, euk_h4_test))]
 pub struct MockTlb {
     pub events: [u64; 64],
     pub len: usize,
     pub fail: bool,
 }
-#[cfg(test)]
+#[cfg(any(test, euk_h4_test))]
 impl MockTlb {
     pub const fn new() -> Self {
         Self {
@@ -26,7 +26,7 @@ impl MockTlb {
         }
     }
 }
-#[cfg(test)]
+#[cfg(any(test, euk_h4_test))]
 impl TlbInvalidator for MockTlb {
     fn invalidate_page(&mut self, v: u64) -> Result<(), TlbError> {
         if self.fail {

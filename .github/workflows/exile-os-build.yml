@@ -1,0 +1,97 @@
+name: Exile Full OS Build and QEMU Boot
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "Kernel/**"
+      - "Bootloader/**"
+      - "AK/**"
+      - "Libraries/**"
+      - "Services/**"
+      - "Userland/**"
+      - "Ports/**"
+      - "Toolchain/**"
+      - "Meta/CMake/**"
+      - "Meta/exile.sh"
+      - ".github/workflows/exile-os-build.yml"
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "Kernel/**"
+      - "Bootloader/**"
+      - "AK/**"
+      - "Libraries/**"
+      - "Services/**"
+      - "Userland/**"
+      - "Ports/**"
+      - "Toolchain/**"
+      - "Meta/CMake/**"
+      - "Meta/exile.sh"
+      - ".github/workflows/exile-os-build.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: exile-full-os-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  full-os-build-and-boot:
+    name: Build and self-test the inherited x86-64 OS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install documented host, toolchain and QEMU dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential gcc-14 g++-14 cmake curl ninja-build \
+            libmpfr-dev libmpc-dev libgmp-dev libssl-dev zlib1g-dev \
+            e2fsprogs qemu-system-x86 qemu-utils ccache rsync unzip texinfo \
+            gawk gperf bison flex m4 patch xz-utils pkg-config \
+            grub-pc-bin grub-efi-amd64-bin xorriso mtools ovmf llvm-18-dev libclang-18-dev
+
+      - name: Restore full OS build and cross-toolchain cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            Toolchain/Local
+            Build/superbuild-x86_64
+            Build/x86_64
+          key: exile-os-x86_64-gcc14-${{ hashFiles('Toolchain/BuildGNU.sh', 'Toolchain/BuildCMake.sh', 'Meta/CMake/Superbuild/**', 'Meta/CMake/**', 'Meta/exile.sh') }}
+          restore-keys: |
+            exile-os-x86_64-gcc14-
+
+      - name: Build complete OS, install image and run QEMU self-tests
+        env:
+          CC: gcc-14
+          CXX: g++-14
+          MAKEJOBS: "4"
+          EXILE_ARCH: x86_64
+          EXILE_TOOLCHAIN: GNU
+        run: |
+          set -euo pipefail
+          bash Meta/exile.sh test x86_64 GNU
+
+      - name: Upload full OS build and boot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exile-full-os-build-${{ github.run_id }}
+          path: |
+            Build/x86_64/Kernel/Kernel
+            Build/x86_64/Root/var/log/**
+            Build/x86_64/Root/boot/**
+          if-no-files-found: ignore
+          retention-days: 14
