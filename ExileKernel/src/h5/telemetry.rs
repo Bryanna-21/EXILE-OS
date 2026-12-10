@@ -1,5 +1,5 @@
-use crate::h3::pressure::Pressure;
 use super::lifecycle::WorkerState;
+use crate::h3::pressure::Pressure;
 
 /// H5 event counters are coordination telemetry, never physical-memory totals.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,14 +26,24 @@ pub struct H5Telemetry {
 impl Default for H5Telemetry {
     fn default() -> Self {
         Self {
-            pressure: Pressure::Normal, previous_pressure: None,
-            pressure_transitions: 0, samples_accepted: 0, stale_samples: 0,
-            coalesced_samples: 0, triggers: 0, suppressed_requests: 0,
-            reclamation_attempts: 0, reclamation_successes: 0,
-            reclamation_failures: 0, pages_relinquished: 0,
-            no_progress_events: 0, recovery_events: 0,
-            worker_starts: 0, worker_stops: 0,
-            worker_state: WorkerState::Dormant, last_error: None,
+            pressure: Pressure::Normal,
+            previous_pressure: None,
+            pressure_transitions: 0,
+            samples_accepted: 0,
+            stale_samples: 0,
+            coalesced_samples: 0,
+            triggers: 0,
+            suppressed_requests: 0,
+            reclamation_attempts: 0,
+            reclamation_successes: 0,
+            reclamation_failures: 0,
+            pages_relinquished: 0,
+            no_progress_events: 0,
+            recovery_events: 0,
+            worker_starts: 0,
+            worker_stops: 0,
+            worker_state: WorkerState::Dormant,
+            last_error: None,
         }
     }
 }
