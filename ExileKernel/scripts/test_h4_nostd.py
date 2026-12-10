@@ -31,7 +31,12 @@ with tempfile.TemporaryDirectory(prefix="euk-h4-nostd-") as temp:
     temp_path = pathlib.Path(temp)
     source = temp_path / "h4_nostd.rs"
     output = temp_path / "h4_nostd.rmeta"
-    source.write_text("#![no_std]\n#![deny(warnings)]\n" + declarations, encoding="utf-8")
+    # virt_addr.rs is a legacy standalone no_std crate root reused as a module here.
+    # Its inner attribute is redundant in this no_std harness; keep every other warning denied.
+    source.write_text(
+        "#![no_std]\n#![deny(warnings)]\n#![allow(unused_attributes)]\n" + declarations,
+        encoding="utf-8",
+    )
     subprocess.run([
         RUSTC, "--edition=2024", "--target", "x86_64-unknown-none",
         "--crate-type", "lib", "--emit", "metadata", "-D", "warnings",
