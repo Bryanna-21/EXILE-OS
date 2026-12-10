@@ -1715,10 +1715,7 @@ mod tests {
         space
             .map_anon(&mut fx.mem, &mut fx.frames, BASE, 2 * PAGE, Perms::rw())
             .unwrap();
-        let first = space
-            .page_pte(&fx.mem, BASE, Access::Read)
-            .unwrap()
-            & ADDR_MASK;
+        let first = space.page_pte(&fx.mem, BASE, Access::Read).unwrap() & ADDR_MASK;
         fx.frames.fail_free_at = Some(first);
 
         assert_eq!(
