@@ -33,7 +33,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install pinned Rust toolchain
-        uses: dtolnay/rust-toolchain@1.120.0
+        uses: dtolnay/rust-toolchain@1.91.1
 
       - name: Mission F5 host tests and no_std validation
         run: python3 ExileKernel/scripts/test_f5.py
