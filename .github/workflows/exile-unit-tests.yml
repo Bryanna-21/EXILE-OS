@@ -45,7 +45,7 @@ jobs:
             qemu-system-x86 qemu-system-arm grub-pc-bin grub-common xorriso mtools
 
       - name: Install pinned Rust toolchain
-        uses: dtolnay/rust-toolchain@1.120.0
+        uses: dtolnay/rust-toolchain@1.91.1
         with:
           targets: x86_64-unknown-none
 
