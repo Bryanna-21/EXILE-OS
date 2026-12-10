@@ -77,7 +77,7 @@ def main() -> None:
     require("--h4" in build and "euk_h4" in build, "explicit H4 build switch missing")
 
     changed_status = subprocess.check_output(
-        ["git", "diff", "--name-status", BASELINE + "...HEAD"], cwd=REPO, text=True
+        ["git", "diff", "--name-status", "origin/main...HEAD"], cwd=REPO, text=True
     ).splitlines()
     added = sorted(line.split("\\t", 1)[1] for line in changed_status if line.startswith("A\\t"))
     modified = sorted(line.split("\\t", 1)[1] for line in changed_status if line.startswith("M\\t"))
