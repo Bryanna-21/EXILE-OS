@@ -610,9 +610,11 @@ mod tests {
             let mut state_b = FpuState::zeroed();
             let mut clean = FpuState::zeroed();
             let mut check = [0u8; 16];
+            let mut original = FpuState::zeroed();
 
             core::arch::asm!(
-                "movups xmm5, [{a}]",
+                "fxsave64 [{original}]",
+                "movups xmm5, [{a}]", 
                 "fxsave64 [{state_a}]",
                 "fxrstor64 [{reset}]",
                 "fxsave64 [{clean}]",
@@ -620,6 +622,8 @@ mod tests {
                 "fxsave64 [{state_b}]",
                 "fxrstor64 [{state_a}]",
                 "movups [{check}], xmm5",
+                "fxrstor64 [{original}]",
+                original = in(reg) original.area.as_mut_ptr(),
                 a = in(reg) a_val.as_ptr(),
                 b = in(reg) b_val.as_ptr(),
                 state_a = in(reg) state_a.area.as_mut_ptr(),
