@@ -79,11 +79,11 @@ def main() -> None:
     changed_status = subprocess.check_output(
         ["git", "diff", "--name-status", "origin/main...HEAD"], cwd=REPO, text=True
     ).splitlines()
-    added = sorted(line.split("\\t", 1)[1] for line in changed_status if line.startswith("A\\t"))
-    modified = sorted(line.split("\\t", 1)[1] for line in changed_status if line.startswith("M\\t"))
+    added = sorted(line.split("\t", 1)[1] for line in changed_status if line.startswith("A\t"))
+    modified = sorted(line.split("\t", 1)[1] for line in changed_status if line.startswith("M\t"))
     require(added == sorted(manifest["new_files"]), "new-file inventory differs from manifest")
     require(modified == sorted(manifest["modified_files"]), "modified-file inventory differs from manifest")
-    changed = [line.split("\\t")[-1] for line in changed_status]
+    changed = [line.split("\t")[-1] for line in changed_status]
     forbidden = (
         "Kernel/", "Cargo.toml", "ExileKernel/src/virt_addr.rs",
         "ExileKernel/scripts/test_u2.py", "ExileKernel/scripts/test_h3.py",
