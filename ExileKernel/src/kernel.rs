@@ -27,6 +27,10 @@ mod h3;
 #[cfg(euk_h4)]
 #[allow(dead_code)]
 mod h4;
+// H5 pressure coordination is opt-in and explicitly driven; never boot-invoked.
+#[cfg(euk_h5)]
+#[allow(dead_code)]
+mod h5;
 #[cfg(euk_high_half)]
 #[allow(dead_code)]
 mod u2;
