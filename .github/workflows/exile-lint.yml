@@ -37,7 +37,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install pinned Rust formatting and lint tools
-        uses: dtolnay/rust-toolchain@1.91.1
+        uses: dtolnay/rust-toolchain@1.120.0
         with:
           components: rustfmt, clippy
 

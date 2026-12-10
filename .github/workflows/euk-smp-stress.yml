@@ -51,7 +51,7 @@ jobs:
           lld-link --version
 
       - name: Install pinned Rust toolchain
-        uses: dtolnay/rust-toolchain@1.91.1
+        uses: dtolnay/rust-toolchain@1.120.0
         with:
           targets: x86_64-unknown-none
 
