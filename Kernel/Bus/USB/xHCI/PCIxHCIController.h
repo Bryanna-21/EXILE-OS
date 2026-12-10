@@ -23,6 +23,8 @@ public:
 
     // ^PCI::Device
     virtual StringView device_name() const override { return "xHCI"sv; }
+    virtual void enable_dma() override;
+    virtual void disable_dma() override;
 
 private:
     PCIxHCIController(PCI::DeviceIdentifier const&, Memory::TypedMapping<u8> registers_mapping);

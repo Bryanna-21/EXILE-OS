@@ -7,6 +7,8 @@
 #include "Stream.h"
 
 #include <AK/Optional.h>
+#include <AK/Time.h>
+#include <Kernel/Arch/MemoryFences.h>
 #include <Kernel/Devices/Audio/IntelHDA/Controller.h>
 #include <Kernel/Devices/Audio/IntelHDA/Format.h>
 #include <Kernel/Devices/Audio/IntelHDA/Timing.h>
@@ -68,7 +70,7 @@ ErrorOr<void> Stream::initialize_buffer()
 
     TRY(m_buffers.with([&](auto& buffers) -> ErrorOr<void> {
         // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-        buffers = TRY(MM.allocate_dma_buffer_pages(cyclic_buffer_size_in_bytes, "IntelHDA Stream Buffers"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::IO));
+        buffers = TRY(MM.allocate_dma_buffer_pages(cyclic_buffer_size_in_bytes, "IntelHDA Stream Buffers"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
 
         // 3.3.38 Input/Output/Bidirectional Stream Descriptor Cyclic Buffer Length
         m_stream_io_window->write32(StreamRegisterOffset::CyclicBufferLength, buffers->size());
@@ -78,7 +80,7 @@ ErrorOr<void> Stream::initialize_buffer()
 
         // 3.6.2: Buffer Descriptor List
         // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-        m_buffer_descriptor_list = TRY(MM.allocate_dma_buffer_page("IntelHDA Stream BDL"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::IO));
+        m_buffer_descriptor_list = TRY(MM.allocate_dma_buffer_page("IntelHDA Stream BDL"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
         auto bdl_physical_address = m_buffer_descriptor_list->physical_page(0)->paddr().get();
         m_stream_io_window->write32(StreamRegisterOffset::BDLLowerBaseAddress, bdl_physical_address & 0xffffffffu);
         m_stream_io_window->write32(StreamRegisterOffset::BDLUpperBaseAddress, bdl_physical_address >> 32);
@@ -137,6 +139,8 @@ void Stream::start()
     auto control = read_control();
     control |= StreamControlFlag::StreamRun;
     control |= StreamControlFlag::InterruptOnCompletionEnable;
+    // Publish the cyclic buffer and BDL before the stream controller starts DMA.
+    store_memory_fence();
     write_control(control);
     m_running = true;
 }
@@ -207,24 +211,30 @@ ErrorOr<void> OutputStream::handle_interrupt(Badge<Controller>)
 
 ErrorOr<size_t> OutputStream::write(UserOrKernelBuffer const& data, size_t length)
 {
-    auto wait_until_buffer_index_can_be_written = [&](u8 buffer_index) {
+    auto wait_until_buffer_index_can_be_written = [&](u8 buffer_index) -> ErrorOr<void> {
         while (m_running) {
             m_last_link_position = m_stream_io_window->read32(StreamRegisterOffset::LinkPosition);
             auto read_buffer_index = m_last_link_position / PAGE_SIZE;
             if (read_buffer_index != buffer_index)
-                return;
+                return {};
 
             dbgln_if(INTEL_HDA_DEBUG, "IntelHDA: Waiting until buffer {} becomes writeable", buffer_index);
 
-            m_irq_queue.wait_forever("IntelHDA"sv);
+            auto timeout = Duration::from_seconds(5);
+            auto wait_result = m_irq_queue.wait_on(Thread::BlockTimeout(false, &timeout), "IntelHDA"sv);
+            if (wait_result == Thread::BlockResult::InterruptedByTimeout)
+                return ETIMEDOUT;
+            if (wait_result.was_interrupted())
+                return EINTR;
         }
+        return {};
     };
 
     auto write_into_single_buffer = [&](UserOrKernelBuffer const& data, size_t data_offset, size_t length, size_t offset_within_buffer) -> ErrorOr<u8> {
         u8 buffer_index = m_buffer_position / PAGE_SIZE;
         VERIFY(length <= PAGE_SIZE - offset_within_buffer);
 
-        wait_until_buffer_index_can_be_written(buffer_index);
+        TRY(wait_until_buffer_index_can_be_written(buffer_index));
 
         TRY(m_buffers.with([&](auto& buffers) -> ErrorOr<void> {
             // NOTE: if the buffers were reinitialized, we might point to an out-of-bounds page
@@ -260,6 +270,9 @@ ErrorOr<size_t> OutputStream::write(UserOrKernelBuffer const& data, size_t lengt
         data_offset += length_to_write;
         length_remaining -= length_to_write;
     }
+
+    // Make newly written PCM samples visible even when the cyclic DMA engine is already running.
+    store_memory_fence();
 
     // Start this stream if not already running
     // 3.3.39: LVI must be at least 1; i.e., there must be at least two valid entries in

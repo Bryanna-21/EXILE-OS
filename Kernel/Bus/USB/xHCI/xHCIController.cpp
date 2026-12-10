@@ -12,6 +12,7 @@
 #include <Kernel/Bus/USB/USBHub.h>
 #include <Kernel/Bus/USB/USBRequest.h>
 #include <Kernel/Bus/USB/xHCI/xHCIController.h>
+#include <Kernel/Bus/PCI/API.h>
 #include <Kernel/Tasks/Process.h>
 
 namespace Kernel::USB::xHCI {
@@ -36,40 +37,66 @@ xHCIController::~xHCIController()
 }
 
 // 4.22.1 Pre-OS to OS Handoff Synchronization
-void xHCIController::take_exclusive_control_from_bios()
+ErrorOr<void> xHCIController::take_exclusive_control_from_bios()
 {
-    if (m_capability_registers.capability_parameters_1.xHCI_extended_capabilities_pointer == 0)
-        return;
-    auto* extended_capabilities_pointer = m_registers_mapping.ptr() + (m_capability_registers.capability_parameters_1.xHCI_extended_capabilities_pointer << 2);
+    if (m_capability_registers.capability_parameters_1.xHCI_extended_capabilities_pointer == 0) {
+        m_os_owns_controller = true;
+        return {};
+    }
+    auto const extended_capabilities_length = m_registers_mapping.length;
+    auto extended_capability_offset = static_cast<size_t>(m_capability_registers.capability_parameters_1.xHCI_extended_capabilities_pointer) * sizeof(u32);
+    if (extended_capability_offset > extended_capabilities_length || sizeof(ExtendedCapability) > extended_capabilities_length - extended_capability_offset) {
+        dmesgln_xhci("Invalid xHCI extended-capability offset");
+        return EINVAL;
+    }
 
     ExtendedCapability volatile* extended_capability = nullptr;
+    size_t visited_capabilities = 0;
     while (true) {
-        extended_capability = reinterpret_cast<ExtendedCapability volatile*>(extended_capabilities_pointer);
-        if (extended_capability->capability_id == ExtendedCapability::CapabilityID::USB_Legacy_Support)
+        if (extended_capability_offset > extended_capabilities_length || sizeof(ExtendedCapability) > extended_capabilities_length - extended_capability_offset) {
+            dmesgln_xhci("xHCI extended-capability chain exceeds the mapped BAR");
+            return EINVAL;
+        }
+        extended_capability = reinterpret_cast<ExtendedCapability volatile*>(m_registers_mapping.ptr() + extended_capability_offset);
+        if (extended_capability->capability_id == ExtendedCapability::CapabilityID::USB_Legacy_Support) {
+            if (sizeof(USBLegacySupportExtendedCapability) > extended_capabilities_length - extended_capability_offset) {
+                dmesgln_xhci("Truncated USB legacy-support capability");
+                return EINVAL;
+            }
             break;
-        u32 const next_extended_capability_offset = extended_capability->next_xHCI_extended_capability_pointer << 2;
-        if (next_extended_capability_offset == 0)
-            return;
-        extended_capabilities_pointer += next_extended_capability_offset;
-    };
+        }
+        auto const next_extended_capability_offset = static_cast<size_t>(extended_capability->next_xHCI_extended_capability_pointer) * sizeof(u32);
+        if (next_extended_capability_offset == 0) {
+            m_os_owns_controller = true;
+            return {};
+        }
+        if (next_extended_capability_offset < sizeof(ExtendedCapability)
+            || next_extended_capability_offset > extended_capabilities_length - extended_capability_offset
+            || ++visited_capabilities > extended_capabilities_length / sizeof(ExtendedCapability)) {
+            dmesgln_xhci("Invalid or cyclic xHCI extended-capability chain");
+            return EINVAL;
+        }
+        extended_capability_offset += next_extended_capability_offset;
+    }
 
     auto* usb_legacy_support_extended_capability = reinterpret_cast<USBLegacySupportExtendedCapability volatile*>(extended_capability);
-    if (!usb_legacy_support_extended_capability->usb_legacy_support_capability.host_controller_bios_owned_semaphore)
-        return;
-
-    dmesgln_xhci("Controller is owned by BIOS - taking ownership");
+    dmesgln_xhci("Requesting exclusive xHCI ownership from firmware");
     usb_legacy_support_extended_capability->usb_legacy_support_capability.host_controller_os_owned_semaphore = 1;
     for (auto attempts = 0; attempts < 20; ++attempts) {
         if (!usb_legacy_support_extended_capability->usb_legacy_support_capability.host_controller_bios_owned_semaphore)
             break;
         microseconds_delay(50000); // The time that OS shall wait for BIOS to respond to the request for ownership should not exceed ‘1’ second.
     }
-    if (usb_legacy_support_extended_capability->usb_legacy_support_capability.host_controller_bios_owned_semaphore)
-        dmesgln_xhci("Bios refuses to transfer ownership - ignoring");
-    else if (usb_legacy_support_extended_capability->usb_legacy_support_capability.host_controller_os_owned_semaphore)
-        dmesgln_xhci("Took ownership of controller successfully");
-    // Force disable BIOS control in case the BIOS is broken/non-responsive (disable their SMIs)
-    usb_legacy_support_extended_capability->usb_legacy_support_capability.host_controller_bios_owned_semaphore = 0;
+    if (usb_legacy_support_extended_capability->usb_legacy_support_capability.host_controller_bios_owned_semaphore) {
+        dmesgln_xhci("BIOS did not relinquish xHCI ownership within one second; refusing to touch controller");
+        return EBUSY;
+    }
+    if (!usb_legacy_support_extended_capability->usb_legacy_support_capability.host_controller_os_owned_semaphore) {
+        dmesgln_xhci("xHCI OS ownership semaphore was not retained");
+        return EIO;
+    }
+    dmesgln_xhci("Took ownership of controller successfully");
+    m_os_owns_controller = true;
     usb_legacy_support_extended_capability->usb_legacy_support_control_status.usb_smi_enable = 0;
     usb_legacy_support_extended_capability->usb_legacy_support_control_status.smi_on_host_system_error_enable = 0;
     usb_legacy_support_extended_capability->usb_legacy_support_control_status.smi_on_os_ownership_enable = 0;
@@ -79,6 +106,7 @@ void xHCIController::take_exclusive_control_from_bios()
     usb_legacy_support_extended_capability->usb_legacy_support_control_status.smi_on_os_ownership_change = 1;
     usb_legacy_support_extended_capability->usb_legacy_support_control_status.smi_on_pci_command = 1;
     usb_legacy_support_extended_capability->usb_legacy_support_control_status.smi_on_bar = 1;
+    return {};
 }
 
 ErrorOr<void> xHCIController::find_port_max_speeds()
@@ -86,19 +114,39 @@ ErrorOr<void> xHCIController::find_port_max_speeds()
     // At least one of these capability structures is required for all xHCI implementations.
     if (m_capability_registers.capability_parameters_1.xHCI_extended_capabilities_pointer == 0)
         return EINVAL;
-    auto* extended_capabilities_pointer = m_registers_mapping.ptr() + (m_capability_registers.capability_parameters_1.xHCI_extended_capabilities_pointer << 2);
+    auto const extended_capabilities_length = m_registers_mapping.length;
+    auto extended_capability_offset = static_cast<size_t>(m_capability_registers.capability_parameters_1.xHCI_extended_capabilities_pointer) * sizeof(u32);
+    if (extended_capability_offset > extended_capabilities_length || sizeof(ExtendedCapability) > extended_capabilities_length - extended_capability_offset)
+        return EINVAL;
 
     ExtendedCapability volatile* extended_capability = nullptr;
     Vector<SupportedProtocolExtendedCapability volatile*> supported_protocol_capabilities;
+    size_t visited_capabilities = 0;
     while (true) {
-        extended_capability = reinterpret_cast<ExtendedCapability volatile*>(extended_capabilities_pointer);
-        if (extended_capability->capability_id == ExtendedCapability::CapabilityID::Supported_Protocols)
-            TRY(supported_protocol_capabilities.try_append(reinterpret_cast<SupportedProtocolExtendedCapability volatile*>(extended_capability)));
-        u32 const next_extended_capability_offset = extended_capability->next_xHCI_extended_capability_pointer << 2;
+        if (extended_capability_offset > extended_capabilities_length || sizeof(ExtendedCapability) > extended_capabilities_length - extended_capability_offset)
+            return EINVAL;
+        extended_capability = reinterpret_cast<ExtendedCapability volatile*>(m_registers_mapping.ptr() + extended_capability_offset);
+        size_t current_capability_length = sizeof(ExtendedCapability);
+        if (extended_capability->capability_id == ExtendedCapability::CapabilityID::Supported_Protocols) {
+            constexpr size_t supported_protocol_header_length = __builtin_offsetof(SupportedProtocolExtendedCapability, protocol_speed_ids);
+            if (supported_protocol_header_length > extended_capabilities_length - extended_capability_offset)
+                return EINVAL;
+            auto* supported_protocol = reinterpret_cast<SupportedProtocolExtendedCapability volatile*>(extended_capability);
+            current_capability_length = __builtin_offsetof(SupportedProtocolExtendedCapability, protocol_speed_ids)
+                + static_cast<size_t>(supported_protocol->protocol_speed_id_count) * sizeof(ProtocolSpeedID);
+            if (current_capability_length > extended_capabilities_length - extended_capability_offset)
+                return EINVAL;
+            TRY(supported_protocol_capabilities.try_append(supported_protocol));
+        }
+        auto const next_extended_capability_offset = static_cast<size_t>(extended_capability->next_xHCI_extended_capability_pointer) * sizeof(u32);
         if (next_extended_capability_offset == 0)
             break;
-        extended_capabilities_pointer += next_extended_capability_offset;
-    };
+        if (next_extended_capability_offset < current_capability_length
+            || next_extended_capability_offset > extended_capabilities_length - extended_capability_offset
+            || ++visited_capabilities > extended_capabilities_length / sizeof(ExtendedCapability))
+            return EINVAL;
+        extended_capability_offset += next_extended_capability_offset;
+    }
 
     if (supported_protocol_capabilities.is_empty())
         return EINVAL;
@@ -120,12 +168,14 @@ ErrorOr<void> xHCIController::find_port_max_speeds()
         auto count = supported_protocol_capability->compatible_port_count;
         if (count == 0 || count > (m_port_max_speeds.size() - offset + 1))
             continue;
+        auto const first_port_index = static_cast<size_t>(offset - 1);
+        auto const end_port_index = first_port_index + count;
         if (supported_protocol_capability->protocol_speed_id_count > 0) {
             dmesgln_xhci("Controller has explicit protocol speed ID definitions - this is not supported yet");
             continue;
         }
         auto max_speed = major_revision == 0x03 ? USB::Device::DeviceSpeed::SuperSpeed : USB::Device::DeviceSpeed::HighSpeed;
-        for (auto i = offset - 1; i < count; ++i)
+        for (auto i = first_port_index; i < end_port_index; ++i)
             m_port_max_speeds[i] = max_speed;
     }
     return {};
@@ -142,8 +192,14 @@ ErrorOr<void> xHCIController::initialize()
     }
     dmesgln_xhci("Interface version: {}.{}.{}", interface_version >> 8, (interface_version >> 4) & 0xF, interface_version & 0xF);
     dbgln_if(XHCI_DEBUG, "xHCI: Using {}-bit addressing", m_capability_registers.capability_parameters_1._64bit_addressing_capability ? 64 : 32);
+    if (!m_capability_registers.capability_parameters_1._64bit_addressing_capability) {
+        // This driver currently allocates DMA pages without a 32-bit address constraint.
+        // Do not let the controller truncate a high physical address and DMA into unrelated RAM.
+        dmesgln("xHCI: Controller lacks 64-bit DMA support; refusing unsafe DMA initialization");
+        return ENOTSUP;
+    }
 
-    take_exclusive_control_from_bios();
+    TRY(take_exclusive_control_from_bios());
 
     TRY(find_port_max_speeds());
 
@@ -161,19 +217,21 @@ ErrorOr<void> xHCIController::initialize()
     m_large_contexts = m_capability_registers.capability_parameters_1.context_size;
     m_ports = m_capability_registers.structural_parameters.number_of_ports;
     m_device_slots = min((u8)m_capability_registers.structural_parameters.number_of_device_slots, max_devices);
+    // Reserve one owner slot per endpoint before taking the spinlock in periodic-transfer paths.
+    TRY(m_active_periodic_transfers.try_ensure_capacity(static_cast<size_t>(m_device_slots) * max_endpoints));
     // 4.2 Host Controller Initialization
     // 1. Program the Max Device Slots Enabled (MaxSlotsEn) field in the CONFIG register (5.4.7) to enable the device slots that system software is going to use.
     m_operational_registers.configure.max_device_slots_enabled = m_device_slots;
 
     // 2. Program the Device Context Base Address Array Pointer (DCBAAP) register (5.4.6) with a 64-bit address pointing to where the Device Context Base Address Array is located.
-    // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    m_device_context_base_address_array_region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up((m_device_slots + 1) * sizeof(u64))), "xHCI Device Context Base Address Array"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::IO));
+    // DMA structures are allocated non-cacheable and fenced before controller ownership.
+    m_device_context_base_address_array_region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up((m_device_slots + 1) * sizeof(u64))), "xHCI Device Context Base Address Array"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
     dbgln_if(XHCI_DEBUG, "xHCI: Device Context Base Address Array - {} / {}", m_device_context_base_address_array_region->vaddr(), m_device_context_base_address_array_region->physical_page(0)->paddr());
     m_device_context_base_address_array = reinterpret_cast<u64*>(m_device_context_base_address_array_region->vaddr().as_ptr());
     auto requested_scratchpad_buffers = (m_capability_registers.structural_parameters.max_scratchpad_buffers_high << 5) | m_capability_registers.structural_parameters.max_scratchpad_buffers_low;
     if (requested_scratchpad_buffers > 0) {
         dbgln_if(XHCI_DEBUG, "xHCI: Allocating {} scratchpad buffers", requested_scratchpad_buffers);
-        m_scratchpad_buffers_array_region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(requested_scratchpad_buffers * sizeof(u64))), "xHCI Scratchpad Buffers Array"sv, Memory::Region::Access::ReadWrite));
+        m_scratchpad_buffers_array_region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(requested_scratchpad_buffers * sizeof(u64))), "xHCI Scratchpad Buffers Array"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
         auto* scratchpad_buffers_array = reinterpret_cast<u64*>(m_scratchpad_buffers_array_region->vaddr().as_ptr());
         for (auto i = 0; i < requested_scratchpad_buffers; ++i) {
             auto page = TRY(MM.allocate_physical_page(Memory::MemoryManager::ShouldZeroFill::Yes, nullptr, Memory::MemoryType::NonCacheable));
@@ -194,8 +252,8 @@ ErrorOr<void> xHCIController::initialize()
     m_operational_registers.device_context_base_address_array_pointer.high = device_context_base_address_array_pointer >> 32;
 
     // 3. Define the Command Ring Dequeue Pointer by programming the Command Ring Control Register (5.4.5) with a 64-bit address pointing to the starting address of the first TRB of the Command Ring.
-    // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    m_command_and_event_rings_region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(sizeof(CommandAndEventRings))), "xHCI Command and Event Rings"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::IO));
+    // DMA structures are allocated non-cacheable and fenced before controller ownership.
+    m_command_and_event_rings_region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(sizeof(CommandAndEventRings))), "xHCI Command and Event Rings"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
     dbgln_if(XHCI_DEBUG, "xHCI: Command and Event Rings - {} / {}", m_command_and_event_rings_region->vaddr(), m_command_and_event_rings_region->physical_page(0)->paddr());
     auto command_and_event_rings_region_virtual_address = m_command_and_event_rings_region->vaddr().get();
     m_command_ring = reinterpret_cast<TransferRequestBlock*>(command_and_event_rings_region_virtual_address + __builtin_offsetof(CommandAndEventRings, command_ring));
@@ -205,6 +263,9 @@ ErrorOr<void> xHCIController::initialize()
     m_command_ring[command_ring_size - 1].link.ring_segment_pointer_low = command_ring_pointer;
     m_command_ring[command_ring_size - 1].link.ring_segment_pointer_high = command_ring_pointer >> 32;
     m_command_ring[command_ring_size - 1].link.toggle_cycle = 1;
+
+    // The command ring is now initialized; publish it before handing its address to the controller.
+    store_memory_fence();
 
     // Must be written as 2 whole 32-bit writes, since reads always return 0 (so RMW won't work)
     CommandRingControlRegister command_ring_control_register;
@@ -230,6 +291,9 @@ ErrorOr<void> xHCIController::initialize()
     event_ring_segment_table->ring_segment_base_address_low = m_event_ring_segment_pointer;
     event_ring_segment_table->ring_segment_base_address_high = m_event_ring_segment_pointer >> 32;
     event_ring_segment_table->ring_segment_size = event_ring_segment_size;
+
+    // Publish the event ring and its segment table before programming the runtime registers.
+    store_memory_fence();
 
     //     3. Program the Interrupter Event Ring Segment Table Size (ERSTSZ) register (5.5.2.3.1) with the number of segments described by the Event Ring Segment Table.
     m_runtime_registers.interrupter_registers[0].even_ring_segment_table_size = 1;
@@ -292,6 +356,9 @@ ErrorOr<void> xHCIController::reset()
 
 ErrorOr<void> xHCIController::start()
 {
+    // All controller structures and runtime registers must be visible before bus mastering and run/stop are enabled.
+    store_memory_fence();
+    enable_dma();
     m_operational_registers.usb_command.run_stop = 1;
     for (auto attempts = 0; attempts < 1000; ++attempts) {
         microseconds_delay(1000);
@@ -299,6 +366,7 @@ ErrorOr<void> xHCIController::start()
             break;
     }
     if (m_operational_registers.usb_status.host_controller_halted) {
+        disable_dma();
         dmesgln_xhci("Failed starting controller");
         return EBUSY;
     }
@@ -314,12 +382,19 @@ ErrorOr<void> xHCIController::start()
 
 ErrorOr<void> xHCIController::stop()
 {
+    // Never modify operational registers if firmware refused to hand over the controller.
+    if (!m_os_owns_controller)
+        return {};
     m_operational_registers.usb_command.run_stop = 0;
     for (auto attempts = 0; attempts < 1000; ++attempts) {
         microseconds_delay(1000);
-        if (m_operational_registers.usb_status.host_controller_halted)
+        if (m_operational_registers.usb_status.host_controller_halted) {
+            disable_dma();
             return {};
+        }
     }
+    // Prevent further DMA even if the controller cannot report a halted state.
+    disable_dma();
     dmesgln_xhci("Failed stopping controller");
     return EBUSY;
 }
@@ -364,9 +439,11 @@ void xHCIController::enqueue_command(TransferRequestBlock& transfer_request_bloc
 
 void xHCIController::execute_command(TransferRequestBlock& transfer_request_block)
 {
-    SpinlockLocker const locker(m_command_lock);
+    MutexLocker const locker(m_command_lock);
+    m_command_completion_received.store(false);
     enqueue_command(transfer_request_block);
-    m_command_completion_queue.wait_forever();
+    while (!m_command_completion_received.load())
+        (void)m_command_completion_queue.wait_until([this] { return m_command_completion_received.load(); });
     transfer_request_block = m_command_result_transfer_request_block;
 }
 
@@ -516,8 +593,8 @@ ErrorOr<void> xHCIController::initialize_device(USB::Device& device)
 
     // 5. After successfully obtaining a Device Slot, system software shall initialize the data structures associated with the slot as described in section 4.3.3.
     //   1. Allocate an Input Context data structure (6.2.5) and initialize all fields to ‘0’.
-    // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    slot_state.input_context_region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(input_context_size())), "xHCI Input Context"sv, Memory::Region::ReadWrite, Memory::MemoryType::IO));
+    // DMA structures are allocated non-cacheable and fenced before controller ownership.
+    slot_state.input_context_region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(input_context_size())), "xHCI Input Context"sv, Memory::Region::ReadWrite, Memory::MemoryType::NonCacheable));
 
     //   2. Initialize the Input Control Context (6.2.5.1) of the Input Context by setting the A0 and A1 flags to ‘1’.
     // These flags indicate that the Slot Context and the Endpoint 0 Context of the Input Context are affected by the command.
@@ -595,8 +672,8 @@ ErrorOr<void> xHCIController::initialize_device(USB::Device& device)
 
     //   4.  Allocate and initialize the Transfer Ring for the Default Control Endpoint.
     //   Refer to section 4.9 for TRB Ring initialization requirements and to section 6.4 for the formats of TRBs
-    // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    slot_state.endpoint_rings[0].region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(endpoint_ring_size * sizeof(TransferRequestBlock))), "xHCI Endpoint Rings"sv, Memory::Region::ReadWrite, Memory::MemoryType::IO));
+    // DMA structures are allocated non-cacheable and fenced before controller ownership.
+    slot_state.endpoint_rings[0].region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(endpoint_ring_size * sizeof(TransferRequestBlock))), "xHCI Endpoint Rings"sv, Memory::Region::ReadWrite, Memory::MemoryType::NonCacheable));
     auto* endpoint_ring_memory = slot_state.endpoint_rings[0].ring_vaddr();
     endpoint_ring_memory[endpoint_ring_size - 1].generic.transfer_request_block_type = TransferRequestBlock::TRBType::Link;
     auto endpoint_ring_address = slot_state.endpoint_rings[0].ring_paddr();
@@ -644,8 +721,8 @@ ErrorOr<void> xHCIController::initialize_device(USB::Device& device)
     endpoint_context->average_transfer_request_block = 8;
 
     //   6. Allocate the Output Device Context data structure (6.2.1) and initialize it to ‘0’.
-    // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    slot_state.device_context_region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(device_context_size())), "xHCI Device Context"sv, Memory::Region::ReadWrite, Memory::MemoryType::IO));
+    // DMA structures are allocated non-cacheable and fenced before controller ownership.
+    slot_state.device_context_region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(device_context_size())), "xHCI Device Context"sv, Memory::Region::ReadWrite, Memory::MemoryType::NonCacheable));
 
     //   7. Load the appropriate (Device Slot ID) entry in the Device Context Base Address Array (5.4.6) with a pointer to the Output Device Context data structure (6.2.1).
     m_device_context_base_address_array[slot] = slot_state.device_context_region->physical_page(0)->paddr().get();
@@ -738,16 +815,29 @@ ErrorOr<void> xHCIController::initialize_device(USB::Device& device)
     return {};
 }
 
-void xHCIController::cancel_async_transfer(NonnullLockRefPtr<Transfer>)
+void xHCIController::cancel_async_transfer(NonnullLockRefPtr<Transfer> transfer)
 {
-    TODO();
+    SpinlockLocker const locker(m_active_periodic_transfers_lock);
+    for (auto& pending_transfer : m_active_periodic_transfers) {
+        if (pending_transfer->original_transfer.ptr() == transfer.ptr()) {
+            // Let the currently-owned TRB complete, then retire it without re-enqueueing.
+            // This keeps the transfer object and DMA buffer alive until hardware releases them.
+            pending_transfer->cancelled = true;
+            return;
+        }
+    }
 }
 
 ErrorOr<void> xHCIController::enqueue_transfer(u8 slot, u8 endpoint, Pipe::Direction direction, Span<TransferRequestBlock> transfer_request_blocks, PendingTransfer& pending_transfer)
 {
+    SpinlockLocker const locker(m_slots_state[slot - 1].lock);
+    return enqueue_transfer_locked(slot, endpoint, direction, transfer_request_blocks, pending_transfer);
+}
+
+ErrorOr<void> xHCIController::enqueue_transfer_locked(u8 slot, u8 endpoint, Pipe::Direction direction, Span<TransferRequestBlock> transfer_request_blocks, PendingTransfer& pending_transfer)
+{
     VERIFY(transfer_request_blocks.size() > 0);
     VERIFY(transfer_request_blocks.size() < endpoint_ring_size);
-    SpinlockLocker const locker(m_slots_state[slot - 1].lock);
 
     auto& endpoint_ring = m_slots_state[slot - 1].endpoint_rings[endpoint_index(endpoint, direction) - 1];
     VERIFY(endpoint_ring.region);
@@ -849,7 +939,8 @@ ErrorOr<size_t> xHCIController::submit_control_transfer(Transfer& transfer)
 
     SyncPendingTransfer pending_transfer;
     TRY(enqueue_transfer(slot, 0, Pipe::Direction::Bidirectional, { transfer_request_blocks, trb_index }, pending_transfer));
-    pending_transfer.wait_queue.wait_forever();
+    while (!pending_transfer.completed.load())
+        (void)pending_transfer.wait_queue.wait_until([&] { return pending_transfer.completed.load(); });
     VERIFY(!pending_transfer.endpoint_list_node.is_in_list());
 
     if (pending_transfer.completion_code == TransferRequestBlock::CompletionCode::Stall_Error) {
@@ -943,7 +1034,8 @@ ErrorOr<size_t> xHCIController::submit_bulk_transfer(Transfer& transfer)
 
     SyncPendingTransfer pending_transfer;
     TRY(enqueue_transfer(transfer.pipe().device().controller_identifier(), transfer.pipe().endpoint_number(), transfer.pipe().direction(), transfer_request_blocks, pending_transfer));
-    pending_transfer.wait_queue.wait_forever();
+    while (!pending_transfer.completed.load())
+        (void)pending_transfer.wait_queue.wait_until([&] { return pending_transfer.completed.load(); });
     VERIFY(!pending_transfer.endpoint_list_node.is_in_list());
 
     if (pending_transfer.completion_code == TransferRequestBlock::CompletionCode::Stall_Error)
@@ -965,8 +1057,24 @@ ErrorOr<void> xHCIController::submit_async_interrupt_transfer(NonnullLockRefPtr<
     auto transfer_request_blocks = TRY(prepare_normal_transfer(transfer));
 
     NonnullOwnPtr<PeriodicPendingTransfer> pending_transfer = TRY(adopt_nonnull_own_or_enomem(new (nothrow) PeriodicPendingTransfer({}, move(transfer_request_blocks), move(transfer))));
-    TRY(enqueue_transfer(pending_transfer->original_transfer->pipe().device().controller_identifier(), pending_transfer->original_transfer->pipe().endpoint_number(), pending_transfer->original_transfer->pipe().direction(), pending_transfer->transfer_request_blocks, *pending_transfer));
-    TRY(m_active_periodic_transfers.try_append(move(pending_transfer)));
+    auto* pending_transfer_ptr = pending_transfer.ptr();
+    {
+        SpinlockLocker const locker(m_active_periodic_transfers_lock);
+        if (m_active_periodic_transfers.size() == m_active_periodic_transfers.capacity())
+            return ENOBUFS;
+        TRY(m_active_periodic_transfers.try_append(move(pending_transfer)));
+    }
+    auto enqueue_result = enqueue_transfer(pending_transfer_ptr->original_transfer->pipe().device().controller_identifier(), pending_transfer_ptr->original_transfer->pipe().endpoint_number(), pending_transfer_ptr->original_transfer->pipe().direction(), pending_transfer_ptr->transfer_request_blocks, *pending_transfer_ptr);
+    if (enqueue_result.is_error()) {
+        SpinlockLocker const locker(m_active_periodic_transfers_lock);
+        for (size_t i = 0; i < m_active_periodic_transfers.size(); ++i) {
+            if (m_active_periodic_transfers[i].ptr() == pending_transfer_ptr) {
+                m_active_periodic_transfers.remove(i);
+                break;
+            }
+        }
+        return enqueue_result.release_error();
+    }
 
     return {};
 }
@@ -1024,8 +1132,8 @@ ErrorOr<void> xHCIController::initialize_endpoint_if_needed(Pipe const& pipe)
     if (endpoint_ring.region)
         return {}; // Already initialized
 
-    // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    endpoint_ring.region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(endpoint_ring_size * sizeof(TransferRequestBlock))), "xHCI Endpoint Rings"sv, Memory::Region::ReadWrite, Memory::MemoryType::IO));
+    // DMA structures are allocated non-cacheable and fenced before controller ownership.
+    endpoint_ring.region = TRY(MM.allocate_dma_buffer_pages(MUST(Memory::page_round_up(endpoint_ring_size * sizeof(TransferRequestBlock))), "xHCI Endpoint Rings"sv, Memory::Region::ReadWrite, Memory::MemoryType::NonCacheable));
     auto* endpoint_ring_memory = endpoint_ring.ring_vaddr();
     endpoint_ring_memory[endpoint_ring_size - 1].generic.transfer_request_block_type = TransferRequestBlock::TRBType::Link;
     auto endpoint_ring_address = endpoint_ring.ring_paddr();
@@ -1096,7 +1204,9 @@ ErrorOr<void> xHCIController::initialize_endpoint_if_needed(Pipe const& pipe)
     } else {
         u16 base_interval = 0;
         if (pipe.type() == Pipe::Type::Isochronous) {
-            TODO(); // TODO: Fetch Isoch interval once we support Isoch pipes
+            // Isochronous endpoint scheduling is not implemented by this controller yet.
+            // Reject the endpoint instead of panicking when a real device exposes one.
+            return ENOTSUP;
         } else if (pipe.type() == Pipe::Type::Interrupt) {
             if (pipe.direction() == Pipe::Direction::In)
                 base_interval = static_cast<InterruptInPipe const&>(pipe).poll_interval();
@@ -1314,7 +1424,8 @@ void xHCIController::handle_interrupt(u16 interrupter_id)
         return;
     }
     if (usb_status.event_interrupt) {
-        m_event_queue.wake_all();
+        m_event_pending.store(true);
+        m_event_queue.notify_all();
         return;
     }
 }
@@ -1322,23 +1433,38 @@ void xHCIController::handle_interrupt(u16 interrupter_id)
 void xHCIController::handle_transfer_event(TransferRequestBlock const& transfer_request_block)
 {
     auto slot = transfer_request_block.transfer_event.slot_id;
-    VERIFY(slot > 0 && slot <= m_device_slots);
+    if (slot == 0 || slot > m_device_slots) {
+        dmesgln_xhci("Transfer event contains invalid slot ID {}", slot);
+        return;
+    }
     auto& slot_state = m_slots_state[slot - 1];
-    SpinlockLocker const locker(slot_state.lock);
+    SpinlockLocker locker(slot_state.lock);
 
     auto endpoint = transfer_request_block.transfer_event.endpoint_id;
-    VERIFY(endpoint > 0 && endpoint <= max_endpoints);
+    if (endpoint == 0 || endpoint > max_endpoints) {
+        dmesgln_xhci("Transfer event on slot {} contains invalid endpoint ID {}", slot, endpoint);
+        return;
+    }
     auto& endpoint_ring = slot_state.endpoint_rings[endpoint - 1];
-    VERIFY(endpoint_ring.region);
+    if (!endpoint_ring.region) {
+        dmesgln_xhci("Transfer event references unconfigured slot {} endpoint {}", slot, endpoint);
+        return;
+    }
 
     if (transfer_request_block.transfer_event.completion_code != TransferRequestBlock::CompletionCode::Success
         && transfer_request_block.transfer_event.completion_code != TransferRequestBlock::CompletionCode::Short_Packet)
         dmesgln_xhci("Transfer error on slot {} endpoint {}: {}", slot, endpoint, enum_to_string(transfer_request_block.transfer_event.completion_code));
 
-    VERIFY(transfer_request_block.transfer_event.event_data == 0); // The Pointer points to the interrupting TRB
+    if (transfer_request_block.transfer_event.event_data != 0) {
+        dmesgln_xhci("Transfer event uses unsupported Event Data pointer on slot {} endpoint {}", slot, endpoint);
+        return;
+    }
     auto transfer_request_block_pointer = ((u64)transfer_request_block.transfer_event.transfer_request_block_pointer_high << 32) | transfer_request_block.transfer_event.transfer_request_block_pointer_low;
-    VERIFY(transfer_request_block_pointer % sizeof(TransferRequestBlock) == 0);
-    if (transfer_request_block_pointer < endpoint_ring.ring_paddr() || (transfer_request_block_pointer - endpoint_ring.ring_paddr()) > (endpoint_ring_size * sizeof(TransferRequestBlock))) {
+    if (transfer_request_block_pointer % sizeof(TransferRequestBlock) != 0) {
+        dmesgln_xhci("Transfer event on slot {} endpoint {} contains an unaligned TRB pointer", slot, endpoint);
+        return;
+    }
+    if (transfer_request_block_pointer < endpoint_ring.ring_paddr() || (transfer_request_block_pointer - endpoint_ring.ring_paddr()) >= (endpoint_ring_size * sizeof(TransferRequestBlock))) {
         dmesgln_xhci("Transfer event on slot {} endpoint {} points to unknown TRB", slot, endpoint);
         return;
     }
@@ -1387,6 +1513,16 @@ void xHCIController::handle_transfer_event(TransferRequestBlock const& transfer_
 
         pending_transfer.endpoint_list_node.remove();
 
+        if (transfer_request_block.transfer_event.completion_code == TransferRequestBlock::CompletionCode::Short_Packet) {
+            endpoint_ring.last_short_transfer = EndpointRing::LastShortTransfer {
+                .start_transfer_trb_index = pending_transfer.start_index,
+                .end_transfer_trb_index = pending_transfer.end_index,
+            };
+        } else {
+            endpoint_ring.last_short_transfer.clear();
+        }
+
+        PeriodicPendingTransfer* cancelled_periodic_transfer = nullptr;
         if (endpoint_ring.type == Pipe::Type::Control || endpoint_ring.type == Pipe::Type::Bulk) {
             auto& sync_pending_transfer = static_cast<SyncPendingTransfer&>(pending_transfer);
             sync_pending_transfer.completion_code = transfer_request_block.transfer_event.completion_code;
@@ -1422,21 +1558,42 @@ void xHCIController::handle_transfer_event(TransferRequestBlock const& transfer_
             }
 
             full_memory_fence();
-            sync_pending_transfer.wait_queue.wake_all();
+            sync_pending_transfer.completed.store(true);
+            sync_pending_transfer.wait_queue.notify_all();
         } else {
             auto& periodic_pending_transfer = static_cast<PeriodicPendingTransfer&>(pending_transfer);
-            periodic_pending_transfer.original_transfer->invoke_async_callback();
-            // Reschedule the periodic transfer (NOTE: We MUST() here since a re-enqueue should never fail)
-            MUST(enqueue_transfer(slot, periodic_pending_transfer.original_transfer->pipe().endpoint_number(), periodic_pending_transfer.original_transfer->pipe().direction(), periodic_pending_transfer.transfer_request_blocks, periodic_pending_transfer));
+            bool cancelled;
+            {
+                SpinlockLocker const active_lock(m_active_periodic_transfers_lock);
+                cancelled = periodic_pending_transfer.cancelled;
+            }
+            if (!cancelled) {
+                auto callback_transfer = periodic_pending_transfer.original_transfer;
+                // User/driver callbacks may submit or cancel transfers on this endpoint.
+                // Never invoke them while holding the endpoint spinlock.
+                locker.unlock();
+                callback_transfer->invoke_async_callback();
+                locker.lock();
+
+                {
+                    SpinlockLocker const active_lock(m_active_periodic_transfers_lock);
+                    cancelled = periodic_pending_transfer.cancelled;
+                }
+            }
+            if (!cancelled)
+                MUST(enqueue_transfer_locked(slot, periodic_pending_transfer.original_transfer->pipe().endpoint_number(), periodic_pending_transfer.original_transfer->pipe().direction(), periodic_pending_transfer.transfer_request_blocks, periodic_pending_transfer));
+            else
+                cancelled_periodic_transfer = &periodic_pending_transfer;
         }
 
-        if (transfer_request_block.transfer_event.completion_code == TransferRequestBlock::CompletionCode::Short_Packet) {
-            endpoint_ring.last_short_transfer = EndpointRing::LastShortTransfer {
-                .start_transfer_trb_index = pending_transfer.start_index,
-                .end_transfer_trb_index = pending_transfer.end_index,
-            };
-        } else {
-            endpoint_ring.last_short_transfer.clear();
+        if (cancelled_periodic_transfer) {
+            SpinlockLocker const active_lock(m_active_periodic_transfers_lock);
+            for (size_t i = 0; i < m_active_periodic_transfers.size(); ++i) {
+                if (m_active_periodic_transfers[i].ptr() == cancelled_periodic_transfer) {
+                    m_active_periodic_transfers.remove(i);
+                    break;
+                }
+            }
         }
 
         return;
@@ -1454,7 +1611,14 @@ void xHCIController::handle_transfer_event(TransferRequestBlock const& transfer_
 void xHCIController::event_handling_thread()
 {
     while (!Process::current().is_dying()) {
-        m_event_queue.wait_forever("xHCI"sv);
+        while (!m_event_pending.exchange(false)) {
+            (void)m_event_queue.wait_until([this] { return m_event_pending.load() || Process::current().is_dying(); });
+            if (Process::current().is_dying())
+                return;
+        }
+
+        // The controller publishes event TRBs before raising the interrupt; order DMA reads after wakeup.
+        full_memory_fence();
 
         bool header_printed = false;
 
@@ -1489,7 +1653,8 @@ void xHCIController::event_handling_thread()
                 // active command result.
                 m_command_result_transfer_request_block = m_event_ring_segment[m_event_ring_dequeue_index];
                 full_memory_fence();
-                m_command_completion_queue.wake_all();
+                m_command_completion_received.store(true);
+                m_command_completion_queue.notify_all();
                 break;
             case TransferRequestBlock::TRBType::Port_Status_Change_Event:
                 dbgln_if(XHCI_DEBUG, "Port status change detected by controller");

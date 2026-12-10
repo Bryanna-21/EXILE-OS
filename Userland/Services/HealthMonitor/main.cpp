@@ -42,7 +42,7 @@ ErrorOr<int> serenity_main(Main::Arguments)
             dbgln("HealthMonitor: component {} state {} severity {}: {}",
                 static_cast<unsigned>(report.component),
                 static_cast<unsigned>(report.state),
-                static_cast<unsigned>(report.severity), detail);
+                static_cast<unsigned>(report.severity), detail.c_str());
             (void)Exile::MonitoringCommon::publish_monitor_event("HealthMonitor", detail.c_str());
         }
     });

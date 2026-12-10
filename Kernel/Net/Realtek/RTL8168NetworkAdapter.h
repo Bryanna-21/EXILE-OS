@@ -13,6 +13,7 @@
 #include <Kernel/Interrupts/IRQHandler.h>
 #include <Kernel/Library/IOWindow.h>
 #include <Kernel/Net/NetworkAdapter.h>
+#include <Kernel/Locking/Mutex.h>
 #include <Kernel/Security/Random.h>
 
 namespace Kernel {
@@ -41,8 +42,6 @@ private:
     // FIXME: should this be increased? (maximum allowed here is 1024) - memory usage vs packet loss chance tradeoff
     static constexpr size_t number_of_rx_descriptors = 64;
     static constexpr size_t number_of_tx_descriptors = 16;
-
-    RTL8168NetworkAdapter(StringView, PCI::DeviceIdentifier const&, InterruptNumber irq, NonnullOwnPtr<IOWindow> registers_io_window);
 
     virtual bool handle_irq() override;
     virtual StringView class_name() const override { return "RTL8168NetworkAdapter"sv; }
@@ -91,6 +90,9 @@ private:
 
     static_assert(AssertSize<RXDescriptor, 16u>());
 
+    RTL8168NetworkAdapter(StringView, PCI::DeviceIdentifier const&, InterruptNumber irq, NonnullOwnPtr<IOWindow> registers_io_window, Memory::TypedMapping<RXDescriptor volatile[]> rx_descriptors, Memory::TypedMapping<TXDescriptor volatile[]> tx_descriptors);
+
+
     enum class ChipVersion : u8 {
         Unknown = 0,
         Version1 = 1,
@@ -128,12 +130,12 @@ private:
     void identify_chip_version();
     StringView possible_device_name();
 
-    void reset();
+    ErrorOr<void> reset();
     void pci_commit();
     void read_mac_address();
     void set_phy_speed();
     void start_hardware();
-    void startup();
+    ErrorOr<void> startup();
 
     void configure_phy();
     void configure_phy_b_1();
@@ -156,8 +158,8 @@ private:
     void hardware_quirks_e_2();
     void hardware_quirks_h();
 
-    void initialize_rx_descriptors();
-    void initialize_tx_descriptors();
+    ErrorOr<void> initialize_rx_descriptors();
+    ErrorOr<void> initialize_tx_descriptors();
 
     void receive();
 
@@ -218,7 +220,10 @@ private:
     Vector<NonnullOwnPtr<Memory::Region>> m_tx_buffers_regions;
     u16 m_tx_free_index { 0 };
     bool m_link_up { false };
+    bool m_hardware_access_failed { false };
+    bool m_discarding_rx_packet { false };
     EntropySource m_entropy_source;
     DeprecatedWaitQueue m_wait_queue;
+    Mutex m_transmit_mutex;
 };
 }

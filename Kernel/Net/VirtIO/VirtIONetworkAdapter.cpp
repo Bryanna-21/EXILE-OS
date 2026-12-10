@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Array.h>
+#include <AK/Span.h>
 #include <Kernel/Bus/PCI/IDs.h>
 #include <Kernel/Bus/VirtIO/Transport/PCIe/TransportLink.h>
 #include <Kernel/Net/NetworkingManagement.h>
@@ -88,7 +90,7 @@ static constexpr u16 RECEIVEQ = 0;
 static constexpr u16 TRANSMITQ = 1;
 
 static constexpr size_t MAX_RX_FRAME_SIZE = 1514; // Non-jumbo Ethernet frame limit.
-static constexpr size_t RX_BUFFER_SIZE = sizeof(VirtIONetHdr) * MAX_RX_FRAME_SIZE;
+static constexpr size_t RX_BUFFER_SIZE = sizeof(VirtIONetHdr) + MAX_RX_FRAME_SIZE;
 static constexpr u16 MAX_INFLIGHT_PACKETS = 128;
 
 UNMAP_AFTER_INIT ErrorOr<bool> VirtIONetworkAdapter::probe(PCI::DeviceIdentifier const& pci_device_identifier)
@@ -150,10 +152,14 @@ UNMAP_AFTER_INIT ErrorOr<void> VirtIONetworkAdapter::initialize_virtio_resources
         auto& rx_queue = get_queue(RECEIVEQ);
         SpinlockLocker queue_lock(rx_queue.lock());
         VirtIO::QueueChain chain(rx_queue);
-        while (m_rx_buffers->available_bytes() > RX_BUFFER_SIZE) {
-            // We know that the RingBuffer will not wraparound in this loop. But it's still awkward.
-            auto buffer_start = MUST(m_rx_buffers->reserve_space(RX_BUFFER_SIZE));
-            VERIFY(chain.add_buffer_to_chain(buffer_start, RX_BUFFER_SIZE, VirtIO::BufferType::DeviceWritable));
+        while (m_rx_buffers->available_bytes() > RX_BUFFER_SIZE && rx_queue.has_free_slots()) {
+            // The device may expose fewer queue descriptors than our backing buffer pool.
+            // Stop posting when the ring is full instead of panicking during initialization.
+            auto buffer_start = TRY(m_rx_buffers->reserve_space(RX_BUFFER_SIZE));
+            if (!chain.add_buffer_to_chain(buffer_start, RX_BUFFER_SIZE, VirtIO::BufferType::DeviceWritable)) {
+                m_rx_buffers->reclaim_space(buffer_start, RX_BUFFER_SIZE);
+                break;
+            }
             supply_chain_and_notify(RECEIVEQ, chain);
         }
     }
@@ -205,12 +211,26 @@ void VirtIONetworkAdapter::handle_queue_update(u16 queue_index)
         VirtIO::QueueChain popped_chain = queue.pop_used_buffer_chain(used);
 
         while (!popped_chain.is_empty()) {
-            VERIFY(popped_chain.length() == 1);
-            popped_chain.for_each([&](PhysicalAddress addr, size_t length) {
-                size_t offset = addr.as_ptr() - m_rx_buffers->start_of_region().as_ptr();
-                auto* message = reinterpret_cast<VirtIONetHdr*>(m_rx_buffers->vaddr().offset(offset).as_ptr());
-                did_receive({ message->frame, length - sizeof(VirtIONetHdr) });
-            });
+            if (popped_chain.length() != 1 || used < sizeof(VirtIONetHdr) || used > RX_BUFFER_SIZE) {
+                dmesgln("VirtIONetworkAdapter: dropping malformed RX completion (descriptors={}, used={})", popped_chain.length(), used);
+            } else {
+                popped_chain.for_each([&](PhysicalAddress addr, size_t descriptor_length) {
+                    auto region_start = m_rx_buffers->start_of_region().get();
+                    auto physical_address = addr.get();
+                    auto capacity = m_rx_buffers->used_bytes() + m_rx_buffers->available_bytes();
+                    if (physical_address < region_start || descriptor_length < used || descriptor_length > capacity
+                        || physical_address - region_start > capacity || descriptor_length > capacity - (physical_address - region_start)) {
+                        dmesgln("VirtIONetworkAdapter: dropping RX completion with invalid DMA range");
+                        return;
+                    }
+
+                    size_t offset = physical_address - region_start;
+                    auto* message = reinterpret_cast<VirtIONetHdr*>(m_rx_buffers->vaddr().offset(offset).as_ptr());
+                    // The used-ring length is the number of bytes actually written by
+                    // the device; descriptor_length is only the posted buffer capacity.
+                    did_receive({ message->frame, used - sizeof(VirtIONetHdr) });
+                });
+            }
 
             supply_chain_and_notify(RECEIVEQ, popped_chain);
             popped_chain = queue.pop_used_buffer_chain(used);
@@ -234,7 +254,12 @@ void VirtIONetworkAdapter::handle_queue_update(u16 queue_index)
     }
 }
 
-static bool copy_data_to_chain(VirtIO::QueueChain& chain, Memory::RingBuffer& ring, u8 const* data, size_t length)
+struct ReservedRingBufferChunk {
+    PhysicalAddress start;
+    size_t length;
+};
+
+static bool copy_data_to_chain(VirtIO::QueueChain& chain, Memory::RingBuffer& ring, u8 const* data, size_t length, Span<ReservedRingBufferChunk> reserved_chunks, size_t& reserved_chunk_count)
 {
     UserOrKernelBuffer buf = UserOrKernelBuffer::for_kernel_buffer(const_cast<u8*>(data));
 
@@ -242,12 +267,14 @@ static bool copy_data_to_chain(VirtIO::QueueChain& chain, Memory::RingBuffer& ri
     while (offset < length) {
         PhysicalAddress start_of_chunk;
         size_t length_of_chunk;
-        VERIFY(ring.copy_data_in(buf, offset, length - offset, start_of_chunk, length_of_chunk));
-        if (!chain.add_buffer_to_chain(start_of_chunk, length_of_chunk, VirtIO::BufferType::DeviceReadable)) {
-            // FIXME: Rewind the RingBuffer.
-            // We are leaving the RingBuffer in an inconsistent state, but interface doesn't allow to undo pushes :(.
+        if (!ring.copy_data_in(buf, offset, length - offset, start_of_chunk, length_of_chunk))
             return false;
-        }
+
+        VERIFY(reserved_chunk_count < reserved_chunks.size());
+        reserved_chunks[reserved_chunk_count++] = { start_of_chunk, length_of_chunk };
+        if (!chain.add_buffer_to_chain(start_of_chunk, length_of_chunk, VirtIO::BufferType::DeviceReadable))
+            return false;
+
         offset += length_of_chunk;
     }
     return true;
@@ -268,10 +295,23 @@ void VirtIONetworkAdapter::send_raw(ReadonlyBytes payload)
         return;
     }
 
-    // FIXME: Handle errors from pushing to the chain and rewind the RingBuffer.
+    // A wrapped ring buffer can require multiple descriptors. Track every reserved
+    // chunk so a queue-capacity or copy failure can roll back without leaking space.
+    Array<ReservedRingBufferChunk, 4> reserved_chunks {};
+    size_t reserved_chunk_count = 0;
+    auto rollback = [&] {
+        for (size_t i = 0; i < reserved_chunk_count; ++i)
+            m_tx_buffers->reclaim_space(reserved_chunks[i].start, reserved_chunks[i].length);
+        chain.release_buffer_slots_to_queue();
+    };
+
     VirtIONetHdr hdr {};
-    VERIFY(copy_data_to_chain(chain, *m_tx_buffers, reinterpret_cast<u8*>(&hdr), sizeof(hdr)));
-    VERIFY(copy_data_to_chain(chain, *m_tx_buffers, payload.data(), payload.size()));
+    if (!copy_data_to_chain(chain, *m_tx_buffers, reinterpret_cast<u8*>(&hdr), sizeof(hdr), reserved_chunks, reserved_chunk_count)
+        || !copy_data_to_chain(chain, *m_tx_buffers, payload.data(), payload.size(), reserved_chunks, reserved_chunk_count)) {
+        rollback();
+        dmesgln("VirtIONetworkAdapter: unable to construct TX descriptor chain; dropping packet");
+        return;
+    }
 
     supply_chain_and_notify(TRANSMITQ, chain);
 }

@@ -277,7 +277,7 @@ extern "C" [[noreturn]] UNMAP_AFTER_INIT NO_SANITIZE_COVERAGE void init(BootInfo
 
 #if ARCH(X86_64)
     // FIXME: Add an abstraction for the smp related functions, instead of using ifdefs in this file.
-    if (APIC::initialized() && APIC::the().enabled_processor_count() > 1) {
+    if (APIC::initialized() && APIC::the().is_enabled() && APIC::the().enabled_processor_count() > 1) {
         // We must set up the AP boot environment before switching to a kernel process,
         // as pages below address USER_RANGE_BASE are only accessible through the kernel
         // page directory.

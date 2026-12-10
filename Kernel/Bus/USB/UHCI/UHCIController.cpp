@@ -8,6 +8,7 @@
 #include <AK/Find.h>
 #include <AK/Platform.h>
 #include <Kernel/Arch/Delay.h>
+#include <Kernel/Arch/MemoryFences.h>
 #include <Kernel/Boot/CommandLine.h>
 #include <Kernel/Bus/PCI/API.h>
 #include <Kernel/Bus/PCI/Driver.h>
@@ -69,7 +70,8 @@ static constexpr u16 UHCI_NUMBER_OF_FRAMES = 1024;
 
 ErrorOr<NonnullLockRefPtr<UHCIController>> UHCIController::try_to_initialize(PCI::DeviceIdentifier const& pci_device_identifier)
 {
-    // NOTE: This assumes that address is pointing to a valid UHCI controller.
+    // UHCI exposes its register bank through an I/O BAR.
+    PCI::enable_io_space(pci_device_identifier);
     auto registers_io_window = TRY(IOWindow::create_for_pci_device_bar(pci_device_identifier, PCI::HeaderType0BaseRegister::BAR4));
     auto controller = TRY(adopt_nonnull_lock_ref_or_enomem(new (nothrow) UHCIController(pci_device_identifier, move(registers_io_window))));
     TRY(controller->initialize());
@@ -103,16 +105,24 @@ ErrorOr<void> UHCIController::reset()
 
     write_usbcmd(UHCI_USBCMD_HOST_CONTROLLER_RESET);
 
-    // FIXME: Timeout
-    for (;;) {
-        if (read_usbcmd() & UHCI_USBCMD_HOST_CONTROLLER_RESET)
-            continue;
-        break;
+    bool reset_completed = false;
+    for (size_t attempt = 0; attempt < 1000; ++attempt) {
+        if ((read_usbcmd() & UHCI_USBCMD_HOST_CONTROLLER_RESET) == 0) {
+            reset_completed = true;
+            break;
+        }
+        microseconds_delay(1000);
+    }
+    if (!reset_completed) {
+        dmesgln("UHCI: Controller reset timed out");
+        return ETIMEDOUT;
     }
 
     // Let's allocate the physical page for the Frame List (which is 4KiB aligned)
     // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    m_framelist = TRY(MM.allocate_dma_buffer_page("UHCI Framelist"sv, Memory::Region::Access::Write, Memory::MemoryType::IO));
+    m_framelist = TRY(MM.allocate_dma_buffer_page("UHCI Framelist"sv, Memory::Region::Access::Write, Memory::MemoryType::NonCacheable));
+    if (m_framelist->physical_page(0)->paddr().get() > 0xfffff000ull)
+        return EOVERFLOW;
     dbgln("UHCI: Allocated framelist at physical address {}", m_framelist->physical_page(0)->paddr());
     dbgln("UHCI: Framelist is at virtual address {}", m_framelist->vaddr());
     write_sofmod(64); // 1mS frame time
@@ -121,6 +131,8 @@ ErrorOr<void> UHCIController::reset()
 
     setup_schedule();
 
+    // Publish the frame list, queue heads and transfer descriptors before exposing the frame list to UHCI.
+    store_memory_fence();
     write_flbaseadd(m_framelist->physical_page(0)->paddr().get()); // Frame list (physical) address
     write_frnum(0);                                                // Set the initial frame number
 
@@ -148,8 +160,11 @@ UNMAP_AFTER_INIT ErrorOr<void> UHCIController::create_structures()
     // Now the Transfer Descriptor pool
     m_transfer_descriptor_pool = TRY(UHCIDescriptorPool<TransferDescriptor>::try_create("Transfer Descriptor Pool"sv));
 
-    // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    m_isochronous_transfer_pool = TRY(MM.allocate_dma_buffer_page("UHCI Isochronous Descriptor Pool"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::IO));
+    auto isochronous_pool_size = TRY(Memory::page_round_up(UHCI_NUMBER_OF_ISOCHRONOUS_TDS * sizeof(Kernel::USB::TransferDescriptor)));
+    m_isochronous_transfer_pool = TRY(MM.allocate_dma_buffer_pages(isochronous_pool_size, "UHCI Isochronous Descriptor Pool"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
+    auto isochronous_pool_base = m_isochronous_transfer_pool->physical_page(0)->paddr().get();
+    if (isochronous_pool_base > 0x1'0000'0000ull || isochronous_pool_size > 0x1'0000'0000ull - isochronous_pool_base)
+        return EOVERFLOW;
 
     // Set up the Isochronous Transfer Descriptor list
     TRY(m_iso_td_list.try_resize(UHCI_NUMBER_OF_ISOCHRONOUS_TDS));
@@ -249,21 +264,37 @@ TransferDescriptor* UHCIController::allocate_transfer_descriptor()
 ErrorOr<void> UHCIController::stop()
 {
     write_usbcmd(read_usbcmd() & ~UHCI_USBCMD_RUN);
-    // FIXME: Timeout
-    for (;;) {
-        if (read_usbsts() & UHCI_USBSTS_HOST_CONTROLLER_HALTED)
-            break;
+    for (size_t attempt = 0; attempt < 1000; ++attempt) {
+        if (read_usbsts() & UHCI_USBSTS_HOST_CONTROLLER_HALTED) {
+            PCI::disable_bus_mastering(device_identifier());
+            return {};
+        }
+        microseconds_delay(1000);
     }
-    return {};
+    // If the controller is wedged, block further bus-master transactions before returning.
+    PCI::disable_bus_mastering(device_identifier());
+    dmesgln("UHCI: Controller did not halt");
+    return ETIMEDOUT;
 }
 
 ErrorOr<void> UHCIController::start()
 {
+    // The controller must see the complete schedule before it is allowed to fetch descriptors.
+    store_memory_fence();
+    PCI::enable_bus_mastering(device_identifier());
     write_usbcmd(read_usbcmd() | UHCI_USBCMD_RUN);
-    // FIXME: Timeout
-    for (;;) {
-        if (!(read_usbsts() & UHCI_USBSTS_HOST_CONTROLLER_HALTED))
+    bool controller_started = false;
+    for (size_t attempt = 0; attempt < 1000; ++attempt) {
+        if (!(read_usbsts() & UHCI_USBSTS_HOST_CONTROLLER_HALTED)) {
+            controller_started = true;
             break;
+        }
+        microseconds_delay(1000);
+    }
+    if (!controller_started) {
+        dmesgln("UHCI: Controller failed to start");
+        PCI::disable_bus_mastering(device_identifier());
+        return ETIMEDOUT;
     }
     dbgln("UHCI: Started");
 
@@ -466,8 +497,10 @@ void UHCIController::enqueue_qh(QueueHead* transfer_queue, QueueHead* anchor)
     SpinlockLocker locker(m_schedule_lock);
 
     auto prev_qh = anchor->prev_qh();
-    prev_qh->link_next_queue_head(transfer_queue);
+    // Fully initialize the new QH before publishing its address through the live schedule.
     transfer_queue->link_next_queue_head(anchor);
+    store_memory_fence();
+    prev_qh->link_next_queue_head(transfer_queue);
 }
 
 void UHCIController::dequeue_qh(QueueHead* transfer_queue)
@@ -550,6 +583,11 @@ ErrorOr<size_t> UHCIController::submit_control_transfer(Transfer& transfer)
     // Short-circuit the root hub.
     if (pipe.device().address() == m_root_hub->device_address())
         return m_root_hub->handle_control_transfer(transfer);
+
+    auto buffer_physical = transfer.buffer_physical().get();
+    auto total_buffer_size = sizeof(USBRequestData) + transfer.transfer_data_size();
+    if (buffer_physical > 0xffffffffull || total_buffer_size > 0x1'0000'0000ull - buffer_physical)
+        return EOVERFLOW;
 
     TransferDescriptor* setup_td = create_transfer_descriptor(pipe, PacketID::SETUP, sizeof(USBRequestData));
     if (!setup_td)
@@ -664,15 +702,13 @@ size_t UHCIController::poll_transfer_queue(QueueHead& transfer_queue)
     while (descriptor) {
         u32 status = descriptor->status();
 
-        if (status & TransferDescriptor::StatusBits::NAKReceived) {
-            transfer_still_in_progress = false;
-            break;
-        }
-
         if (status & TransferDescriptor::StatusBits::Active) {
             transfer_still_in_progress = true;
             break;
         }
+
+        // The controller cleared Active after writing the completion fields and transfer data.
+        load_memory_fence();
 
         if (status & TransferDescriptor::StatusBits::ErrorMask) {
             transfer->set_complete();
@@ -716,6 +752,8 @@ ErrorOr<void> UHCIController::spawn_async_poll_process()
                         poll_interval_ms = min(poll_interval_ms, handle->ms_poll_interval);
                         QueueHead* qh = handle->qh;
                         for (auto td = qh->get_first_td(); td != nullptr && !td->active(); td = td->next_td()) {
+                            // The controller clears Active only after writing the TD completion status and DMA payload.
+                            load_memory_fence();
                             if (td->next_td() == nullptr) { // Finished QH
                                 handle->transfer->invoke_async_callback();
                                 qh->reinitialize(); // Set the QH to be active again

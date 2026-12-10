@@ -6,6 +6,9 @@
 
 #include <AK/AnyOf.h>
 #include <Kernel/Arch/Interrupts.h>
+#if ARCH(X86_64)
+#    include <Kernel/Arch/x86_64/InterruptManagement.h>
+#endif
 #include <Kernel/Arch/PCIMSI.h>
 #include <Kernel/Bus/PCI/API.h>
 #include <Kernel/Bus/PCI/BarMapping.h>
@@ -19,7 +22,7 @@ Device::Device(DeviceIdentifier const& pci_identifier)
 {
     m_pci_identifier->initialize();
     m_interrupt_range.m_start_irq = m_pci_identifier->interrupt_line().value();
-    m_interrupt_range.m_irq_count = 1;
+    m_interrupt_range.m_irq_count = InterruptNumber { 1 };
 }
 
 bool Device::is_msi_capable() const
@@ -95,11 +98,17 @@ ErrorOr<InterruptType> Device::reserve_irqs(size_t number_of_irqs, AllowedInterr
     // MSI-X is usable only when the requested vector count fits the table
     // and the table BAR resolves to a valid memory BAR.
     bool msix_table_is_valid = false;
-    if (is_msix_capable() && number_of_irqs <= m_pci_identifier->get_msix_table_size()) {
+    auto msix_table_bar_index = m_pci_identifier->get_msix_table_bar();
+    if (is_msix_capable() && number_of_irqs > 0 && number_of_irqs <= m_pci_identifier->get_msix_table_size()
+        && msix_table_bar_index < 6) {
         auto table_bytes = static_cast<u64>(m_pci_identifier->get_msix_table_size()) * sizeof(MSIxTableEntry);
         auto table_end = static_cast<u64>(m_pci_identifier->get_msix_table_offset()) + table_bytes;
-        auto table_bar = PCI::get_bar_address(device_identifier(), static_cast<PCI::HeaderType0BaseRegister>(m_pci_identifier->get_msix_table_bar()));
-        msix_table_is_valid = table_end <= (1ull << 32) && !table_bar.is_error();
+        auto table_bar = static_cast<PCI::HeaderType0BaseRegister>(msix_table_bar_index);
+        auto bar_type = PCI::get_BAR_space_type(PCI::get_BAR(device_identifier(), table_bar));
+        auto bar_size = PCI::get_BAR_space_size(device_identifier(), table_bar);
+        auto table_address = PCI::get_bar_address(device_identifier(), table_bar);
+        msix_table_is_valid = bar_type != PCI::BARSpaceType::IOSpace && bar_type != PCI::BARSpaceType::Invalid
+            && table_end <= (1ull << 32) && table_end <= bar_size && !table_address.is_error();
     }
     // Let us not allow partial allocation of IRQs for MSIx.
     if (has_flag(allowed_interrupt_types, AllowedInterruptTypes::MSIX) && msix_table_is_valid) {
@@ -123,6 +132,15 @@ ErrorOr<InterruptType> Device::reserve_irqs(size_t number_of_irqs, AllowedInterr
     }
 
     if (has_flag(allowed_interrupt_types, AllowedInterruptTypes::Pin)) {
+#if ARCH(X86_64)
+        auto legacy_irq = m_pci_identifier->interrupt_line();
+        auto interrupt_number = InterruptNumber(legacy_irq.value());
+        if (legacy_irq.value() == 0xff || !InterruptManagement::initialized() || !InterruptManagement::the().is_irq_supported(interrupt_number))
+            return ENOTSUP;
+#endif
+        m_interrupt_range.m_type = InterruptType::PIN;
+        m_interrupt_range.m_start_irq = interrupt_number;
+        m_interrupt_range.m_irq_count = 1;
         return m_interrupt_range.m_type;
     }
 
@@ -151,6 +169,8 @@ ErrorOr<PhysicalAddress> Device::msix_table_entry_address(InterruptNumber irq)
 // this function will just return the irq used for pin based interrupt.
 ErrorOr<InterruptNumber> Device::allocate_irq(size_t index)
 {
+    if (index >= m_interrupt_range.m_irq_count.value())
+        return Error::from_errno(EINVAL);
     if (Checked<size_t>::addition_would_overflow(m_interrupt_range.m_start_irq.value(), index))
         return Error::from_errno(EINVAL);
 

@@ -86,8 +86,19 @@ void NetworkTask_main(void*)
 
     size_t buffer_size = 64 * KiB;
     auto region_or_error = MM.allocate_kernel_region(buffer_size, "Kernel Packet Buffer"sv, Memory::Region::Access::ReadWrite);
-    if (region_or_error.is_error())
-        TODO();
+    if (region_or_error.is_error()) {
+        // A standard Ethernet MTU fits comfortably in 4 KiB. Preserve basic
+        // networking on constrained systems instead of panicking on the
+        // optional jumbo-frame-sized packet buffer.
+        dmesgln("NetworkTask: 64 KiB packet buffer unavailable; retrying with 4 KiB");
+        buffer_size = 4 * KiB;
+        region_or_error = MM.allocate_kernel_region(buffer_size, "Kernel Packet Buffer"sv, Memory::Region::Access::ReadWrite);
+    }
+    if (region_or_error.is_error()) {
+        dmesgln("NetworkTask: unable to allocate packet buffer; disabling network task");
+        Process::current().sys$exit(ENOMEM);
+        VERIFY_NOT_REACHED();
+    }
     auto buffer_region = region_or_error.release_value();
 
     struct {

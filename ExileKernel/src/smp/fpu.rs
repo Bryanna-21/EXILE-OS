@@ -602,6 +602,9 @@ mod tests {
     /// in registers that this test changes.
     #[test]
     fn hardware_fxsave_roundtrip_isolates_threads() {
+        // Keep register mutations and save/restore in one asm block. XMM registers are
+        // caller-saved under the host ABI, so a Rust call between movups and fxsave64
+        // would invalidate the test instead of testing FXSAVE.
         unsafe {
             let a_val: [u8; 16] = [0xAA; 16];
             let b_val: [u8; 16] = [0xBB; 16];

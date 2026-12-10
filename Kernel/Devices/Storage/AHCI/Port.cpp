@@ -23,7 +23,9 @@ namespace Kernel {
 
 UNMAP_AFTER_INIT ErrorOr<NonnullLockRefPtr<AHCIPort>> AHCIPort::create(AHCIController const& controller, AHCI::HBADefinedCapabilities hba_capabilities, volatile AHCI::PortRegisters& registers, u32 port_index)
 {
-    auto identify_buffer_page = MUST(MM.allocate_physical_page());
+    auto identify_buffer_page = TRY(MM.allocate_physical_page(Memory::MemoryManager::ShouldZeroFill::Yes, nullptr, Memory::MemoryType::NonCacheable));
+    if (!hba_capabilities.addressing_64_bit_supported && identify_buffer_page->paddr().get() > 0xfffff000ull)
+        return EOVERFLOW;
     auto port = TRY(adopt_nonnull_lock_ref_or_enomem(new (nothrow) AHCIPort(controller, move(identify_buffer_page), hba_capabilities, registers, port_index)));
     TRY(port->allocate_resources_and_initialize_ports());
     return port;
@@ -36,19 +38,27 @@ ErrorOr<void> AHCIPort::allocate_resources_and_initialize_ports()
         return {};
     }
 
-    m_fis_receive_page = TRY(MM.allocate_physical_page());
+    m_fis_receive_page = TRY(MM.allocate_physical_page(Memory::MemoryManager::ShouldZeroFill::Yes, nullptr, Memory::MemoryType::NonCacheable));
+    if (!m_hba_capabilities.addressing_64_bit_supported && m_fis_receive_page->paddr().get() > 0xfffff000ull)
+        return EOVERFLOW;
 
     for (size_t index = 0; index < 1; index++) {
-        auto dma_page = TRY(MM.allocate_physical_page());
+        auto dma_page = TRY(MM.allocate_physical_page(Memory::MemoryManager::ShouldZeroFill::Yes, nullptr, Memory::MemoryType::NonCacheable));
+        if (!m_hba_capabilities.addressing_64_bit_supported && dma_page->paddr().get() > 0xfffff000ull)
+            return EOVERFLOW;
         TRY(m_dma_buffers.try_append(move(dma_page)));
     }
     for (size_t index = 0; index < 1; index++) {
-        auto command_table_page = TRY(MM.allocate_physical_page());
+        auto command_table_page = TRY(MM.allocate_physical_page(Memory::MemoryManager::ShouldZeroFill::Yes, nullptr, Memory::MemoryType::NonCacheable));
+        if (!m_hba_capabilities.addressing_64_bit_supported && command_table_page->paddr().get() > 0xfffff000ull)
+            return EOVERFLOW;
         TRY(m_command_table_pages.try_append(move(command_table_page)));
     }
 
     // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    m_command_list_region = TRY(MM.allocate_dma_buffer_page("AHCI Port Command List"sv, Memory::Region::Access::ReadWrite, m_command_list_page, Memory::MemoryType::IO));
+    m_command_list_region = TRY(MM.allocate_dma_buffer_page("AHCI Port Command List"sv, Memory::Region::Access::ReadWrite, m_command_list_page, Memory::MemoryType::NonCacheable));
+    if (!m_hba_capabilities.addressing_64_bit_supported && m_command_list_page->paddr().get() > 0xfffff000ull)
+        return EOVERFLOW;
 
     dbgln_if(AHCI_DEBUG, "AHCI Port {}: Command list page at {}", representative_port_index(), m_command_list_page->paddr());
     dbgln_if(AHCI_DEBUG, "AHCI Port {}: FIS receive page at {}", representative_port_index(), m_fis_receive_page->paddr());
@@ -90,6 +100,7 @@ void AHCIPort::handle_interrupt()
             if (work_item_creation_result.is_error()) {
                 auto current_request = m_current_request;
                 m_current_request.clear();
+                m_current_scatter_list = nullptr;
                 current_request->complete(AsyncDeviceRequest::OutOfMemory);
             }
         } else {
@@ -151,6 +162,8 @@ void AHCIPort::handle_interrupt()
                     return;
                 }
                 if (m_current_request->request_type() == AsyncBlockDeviceRequest::Read) {
+                    // The HBA completion interrupt follows its DMA writes to the non-cacheable scatter buffer.
+                    load_memory_fence();
                     if (auto result = m_current_request->write_to_buffer(m_current_request->buffer(), m_current_scatter_list->dma_region().as_ptr(), m_connected_device->block_size() * m_current_request->block_count()); result.is_error()) {
                         dbgln_if(AHCI_DEBUG, "AHCI Port {}: Request failure, memory fault occurred when reading in data.", representative_port_index());
                         m_current_scatter_list = nullptr;
@@ -235,7 +248,8 @@ bool AHCIPort::initialize()
         dbgln_if(AHCI_DEBUG, "AHCI Port {}: Bailing initialization, Phy is not enabled.", representative_port_index());
         return false;
     }
-    rebase();
+    if (!rebase())
+        return false;
     power_on();
     spin_up();
     clear_sata_error_register();
@@ -254,15 +268,38 @@ bool AHCIPort::initialize()
     u64 max_addressable_sector = 0;
 
     if (identify_device()) {
-        auto identify_block = Memory::map_typed<ATAIdentifyBlock>(m_identify_buffer_page->paddr()).release_value_but_fixme_should_propagate_errors();
+        auto identify_buffer_page = m_identify_buffer_page;
+        auto identify_buffer_region_or_error = MM.allocate_kernel_region_with_physical_pages({ &identify_buffer_page, 1 }, "AHCI Identify Buffer"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable);
+        if (identify_buffer_region_or_error.is_error())
+            return false;
+        auto identify_buffer_region = identify_buffer_region_or_error.release_value();
+        auto* identify_block = reinterpret_cast<ATAIdentifyBlock*>(identify_buffer_region->vaddr().as_ptr());
         // Check if word 106 is valid before using it!
         if ((identify_block->physical_sector_size_to_logical_sector_size >> 14) == 1) {
             if (identify_block->physical_sector_size_to_logical_sector_size & (1 << 12)) {
-                VERIFY(identify_block->logical_sector_size != 0);
-                logical_sector_size = identify_block->logical_sector_size;
+                // ATA IDENTIFY words 117-118 contain the number of 16-bit words per
+                // logical sector, not the byte count.
+                auto logical_sector_size_words = identify_block->logical_sector_size;
+                if (logical_sector_size_words == 0 || logical_sector_size_words > static_cast<u32>(-1) / sizeof(u16)) {
+                    dmesgln("AHCI Port {}: Invalid logical sector size reported by device", representative_port_index());
+                    return false;
+                }
+                logical_sector_size = logical_sector_size_words * sizeof(u16);
+                // The storage-device interface carries the logical sector size in u16.
+                // Reject larger values rather than silently truncating the device geometry.
+                if (logical_sector_size < 512 || logical_sector_size > 0xffff
+                    || (logical_sector_size & (logical_sector_size - 1)) != 0) {
+                    dmesgln("AHCI Port {}: Unsupported logical sector size {} bytes", representative_port_index(), logical_sector_size);
+                    return false;
+                }
             }
             if (identify_block->physical_sector_size_to_logical_sector_size & (1 << 13)) {
-                physical_sector_size = logical_sector_size << (identify_block->physical_sector_size_to_logical_sector_size & 0xf);
+                auto physical_sector_size_shift = identify_block->physical_sector_size_to_logical_sector_size & 0xf;
+                if (logical_sector_size > (static_cast<size_t>(-1) >> physical_sector_size_shift)) {
+                    dmesgln("AHCI Port {}: Physical sector size overflows addressable size", representative_port_index());
+                    return false;
+                }
+                physical_sector_size = logical_sector_size << physical_sector_size_shift;
             }
         }
         // Check if the device supports LBA48 mode
@@ -279,7 +316,10 @@ bool AHCIPort::initialize()
 
         // FIXME: We don't support ATAPI devices yet, so for now we don't "create" them
         if (!is_atapi_attached()) {
-            m_connected_device = MUST(ATADiskDevice::create(*m_parent_controller, { m_port_index, 0 }, 0, logical_sector_size, max_addressable_sector));
+            auto connected_device_or_error = ATADiskDevice::create(*m_parent_controller, { m_port_index, 0 }, 0, logical_sector_size, max_addressable_sector);
+            if (connected_device_or_error.is_error())
+                return false;
+            m_connected_device = connected_device_or_error.release_value();
         } else {
             dbgln("AHCI Port {}: Ignoring ATAPI devices as we don't support them.", representative_port_index());
         }
@@ -356,7 +396,7 @@ void AHCIPort::try_disambiguate_sata_error()
     }
 }
 
-void AHCIPort::rebase()
+bool AHCIPort::rebase()
 {
     VERIFY(m_lock.is_locked());
     VERIFY(m_hard_lock.is_locked());
@@ -367,15 +407,21 @@ void AHCIPort::rebase()
     stop_fis_receiving();
     full_memory_fence();
 
-    // Try to wait 1 second for HBA to clear Command List Running and FIS Receive Running
-    wait_until_condition_met_or_timeout(1000, 1000, [this]() -> bool {
-        return !(m_port_registers.cmd & (1 << 15)) && !(m_port_registers.cmd & (1 << 14));
-    });
+    // Never rewrite DMA base registers while the HBA may still be fetching descriptors.
+    if (!wait_until_condition_met_or_timeout(1000, 1000, [this]() -> bool {
+            return !(m_port_registers.cmd & (1 << 15)) && !(m_port_registers.cmd & (1 << 14));
+        })) {
+        dmesgln("AHCI Port {}: Timed out waiting for command list/FIS receive engine to stop", representative_port_index());
+        return false;
+    }
     full_memory_fence();
-    m_port_registers.clbu = 0;
-    m_port_registers.clb = m_command_list_page->paddr().get();
-    m_port_registers.fbu = 0;
-    m_port_registers.fb = m_fis_receive_page->paddr().get();
+    auto command_list_address = m_command_list_page->paddr().get();
+    m_port_registers.clbu = m_hba_capabilities.addressing_64_bit_supported ? static_cast<u32>(command_list_address >> 32) : 0;
+    m_port_registers.clb = static_cast<u32>(command_list_address);
+    auto fis_receive_address = m_fis_receive_page->paddr().get();
+    m_port_registers.fbu = m_hba_capabilities.addressing_64_bit_supported ? static_cast<u32>(fis_receive_address >> 32) : 0;
+    m_port_registers.fb = static_cast<u32>(fis_receive_address);
+    return true;
 }
 
 bool AHCIPort::is_operable() const
@@ -406,7 +452,6 @@ size_t AHCIPort::calculate_descriptors_count(size_t block_count) const
 {
     VERIFY(m_connected_device);
     size_t needed_dma_regions_count = Memory::page_round_up((block_count * m_connected_device->block_size())).value() / PAGE_SIZE;
-    VERIFY(needed_dma_regions_count <= m_dma_buffers.size());
     return needed_dma_regions_count;
 }
 
@@ -415,12 +460,20 @@ Optional<AsyncDeviceRequest::RequestResult> AHCIPort::prepare_and_set_scatter_li
     VERIFY(m_lock.is_locked());
     VERIFY(request.block_count() > 0);
 
+    auto descriptor_count = calculate_descriptors_count(request.block_count());
+    if (descriptor_count > m_dma_buffers.size())
+        return AsyncDeviceRequest::Failure;
+
     Vector<NonnullRefPtr<Memory::PhysicalRAMPage>> allocated_dma_regions;
-    for (size_t index = 0; index < calculate_descriptors_count(request.block_count()); index++) {
-        allocated_dma_regions.try_append(m_dma_buffers.at(index)).release_value_but_fixme_should_propagate_errors();
+    for (size_t index = 0; index < descriptor_count; index++) {
+        if (allocated_dma_regions.try_append(m_dma_buffers.at(index)).is_error())
+            return AsyncDeviceRequest::OutOfMemory;
     }
 
-    m_current_scatter_list = Memory::ScatterGatherList::try_create(request, allocated_dma_regions.span(), m_connected_device->block_size(), "AHCI Scattered DMA"sv).release_value_but_fixme_should_propagate_errors();
+    auto scatter_list_or_error = Memory::ScatterGatherList::try_create(request, allocated_dma_regions.span(), m_connected_device->block_size(), "AHCI Scattered DMA"sv);
+    if (scatter_list_or_error.is_error())
+        return AsyncDeviceRequest::OutOfMemory;
+    m_current_scatter_list = scatter_list_or_error.release_value();
     if (!m_current_scatter_list)
         return AsyncDeviceRequest::Failure;
     if (request.request_type() == AsyncBlockDeviceRequest::Write) {
@@ -437,6 +490,13 @@ void AHCIPort::start_request(AsyncBlockDeviceRequest& request)
     dbgln_if(AHCI_DEBUG, "AHCI Port {}: Request start", representative_port_index());
     VERIFY(!m_current_request);
     VERIFY(!m_current_scatter_list);
+
+    // The Register Host-to-Device FIS carries a 16-bit sector count. Reject
+    // larger requests instead of silently truncating them at the command boundary.
+    if (request.block_count() > 0xffff) {
+        request.complete(AsyncDeviceRequest::Failure);
+        return;
+    }
 
     m_current_request = request;
 
@@ -462,26 +522,24 @@ void AHCIPort::complete_current_request(AsyncDeviceRequest::RequestResult result
     VERIFY(m_current_request);
     auto current_request = m_current_request;
     m_current_request.clear();
+    m_current_scatter_list = nullptr;
     current_request->complete(result);
 }
 
 bool AHCIPort::spin_until_ready() const
 {
     VERIFY(m_lock.is_locked());
-    size_t spin = 0;
     dbgln_if(AHCI_DEBUG, "AHCI Port {}: Spinning until ready.", representative_port_index());
-    while ((m_port_registers.tfd & (ATA_SR_BSY | ATA_SR_DRQ)) && spin <= 100) {
+    for (size_t spin = 0; spin < 100; ++spin) {
+        if ((m_port_registers.tfd & (ATA_SR_BSY | ATA_SR_DRQ)) == 0)
+            return true;
         microseconds_delay(1000);
-        spin++;
     }
-    if (spin == 100) {
-        dbgln_if(AHCI_DEBUG, "AHCI Port {}: SPIN exceeded 100 milliseconds threshold", representative_port_index());
-        return false;
-    }
-    return true;
+    dbgln_if(AHCI_DEBUG, "AHCI Port {}: Timed out waiting for task-file readiness", representative_port_index());
+    return (m_port_registers.tfd & (ATA_SR_BSY | ATA_SR_DRQ)) == 0;
 }
 
-bool AHCIPort::access_device(AsyncBlockDeviceRequest::RequestType direction, u64 lba, u8 block_count)
+bool AHCIPort::access_device(AsyncBlockDeviceRequest::RequestType direction, u64 lba, u16 block_count)
 {
     VERIFY(m_connected_device);
     VERIFY(is_operable());
@@ -494,10 +552,12 @@ bool AHCIPort::access_device(AsyncBlockDeviceRequest::RequestType direction, u64
         return false;
 
     auto unused_command_header = try_to_find_unused_command_header();
-    VERIFY(unused_command_header.has_value());
+    if (!unused_command_header.has_value())
+        return false;
     auto* command_list_entries = (volatile AHCI::CommandHeader*)m_command_list_region->vaddr().as_ptr();
-    command_list_entries[unused_command_header.value()].ctba = m_command_table_pages[unused_command_header.value()]->paddr().get();
-    command_list_entries[unused_command_header.value()].ctbau = 0;
+    auto command_table_address = m_command_table_pages[unused_command_header.value()]->paddr().get();
+    command_list_entries[unused_command_header.value()].ctba = static_cast<u32>(command_table_address);
+    command_list_entries[unused_command_header.value()].ctbau = m_hba_capabilities.addressing_64_bit_supported ? static_cast<u32>(command_table_address >> 32) : 0;
     command_list_entries[unused_command_header.value()].prdbc = 0;
     command_list_entries[unused_command_header.value()].prdtl = m_current_scatter_list->scatters_count();
 
@@ -509,7 +569,10 @@ bool AHCIPort::access_device(AsyncBlockDeviceRequest::RequestType direction, u64
 
     dbgln_if(AHCI_DEBUG, "AHCI Port {}: CLE: ctba={:#08x}, ctbau={:#08x}, prdbc={:#08x}, prdtl={:#04x}, attributes={:#04x}", representative_port_index(), (u32)command_list_entries[unused_command_header.value()].ctba, (u32)command_list_entries[unused_command_header.value()].ctbau, (u32)command_list_entries[unused_command_header.value()].prdbc, (u16)command_list_entries[unused_command_header.value()].prdtl, (u16)command_list_entries[unused_command_header.value()].attributes);
 
-    auto command_table_region = MM.allocate_kernel_region_with_physical_pages({ &m_command_table_pages[unused_command_header.value()], 1 }, "AHCI Command Table"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::IO).release_value();
+    auto command_table_region_or_error = MM.allocate_kernel_region_with_physical_pages({ &m_command_table_pages[unused_command_header.value()], 1 }, "AHCI Command Table"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable);
+    if (command_table_region_or_error.is_error())
+        return false;
+    auto command_table_region = command_table_region_or_error.release_value();
     auto& command_table = *(volatile AHCI::CommandTable*)command_table_region->vaddr().as_ptr();
 
     dbgln_if(AHCI_DEBUG, "AHCI Port {}: Allocated command table at {}", representative_port_index(), command_table_region->vaddr());
@@ -522,8 +585,11 @@ bool AHCIPort::access_device(AsyncBlockDeviceRequest::RequestType direction, u64
         VERIFY(data_transfer_count != 0);
         VERIFY(scatter_page);
         dbgln_if(AHCI_DEBUG, "AHCI Port {}: Add a transfer scatter entry @ {}", representative_port_index(), scatter_page->paddr());
-        command_table.descriptors[scatter_entry_index].base_high = 0;
-        command_table.descriptors[scatter_entry_index].base_low = scatter_page->paddr().get();
+        auto scatter_address = scatter_page->paddr().get();
+        if (!m_hba_capabilities.addressing_64_bit_supported && scatter_address > 0xffffffffull)
+            return false;
+        command_table.descriptors[scatter_entry_index].base_high = m_hba_capabilities.addressing_64_bit_supported ? static_cast<u32>(scatter_address >> 32) : 0;
+        command_table.descriptors[scatter_entry_index].base_low = static_cast<u32>(scatter_address);
         if (data_transfer_count <= PAGE_SIZE) {
             command_table.descriptors[scatter_entry_index].byte_count = data_transfer_count - 1;
             data_transfer_count = 0;
@@ -540,8 +606,11 @@ bool AHCIPort::access_device(AsyncBlockDeviceRequest::RequestType direction, u64
     auto& fis = *(volatile FIS::HostToDevice::Register*)command_table.command_fis;
     fis.header.fis_type = (u8)FIS::Type::RegisterHostToDevice;
     if (is_atapi_attached()) {
-        fis.command = ATA_CMD_PACKET;
-        TODO();
+        // ATAPI packet command submission is not implemented. Fail this I/O
+        // cleanly rather than panicking the kernel when an optical drive is
+        // present.
+        dmesgln("AHCI Port {}: ATAPI packet I/O is unsupported", representative_port_index());
+        return false;
     } else {
         if (direction == AsyncBlockDeviceRequest::RequestType::Write)
             fis.command = ATA_CMD_WRITE_DMA_EXT;
@@ -582,10 +651,12 @@ bool AHCIPort::identify_device()
         return false;
 
     auto unused_command_header = try_to_find_unused_command_header();
-    VERIFY(unused_command_header.has_value());
+    if (!unused_command_header.has_value())
+        return false;
     auto* command_list_entries = (volatile AHCI::CommandHeader*)m_command_list_region->vaddr().as_ptr();
-    command_list_entries[unused_command_header.value()].ctba = m_command_table_pages[unused_command_header.value()]->paddr().get();
-    command_list_entries[unused_command_header.value()].ctbau = 0;
+    auto command_table_address = m_command_table_pages[unused_command_header.value()]->paddr().get();
+    command_list_entries[unused_command_header.value()].ctba = static_cast<u32>(command_table_address);
+    command_list_entries[unused_command_header.value()].ctbau = m_hba_capabilities.addressing_64_bit_supported ? static_cast<u32>(command_table_address >> 32) : 0;
     command_list_entries[unused_command_header.value()].prdbc = 512;
     command_list_entries[unused_command_header.value()].prdtl = 1;
 
@@ -593,11 +664,15 @@ bool AHCIPort::identify_device()
     // QEMU doesn't care if we don't set the correct CFL field in this register, real hardware will set an handshake error bit in PxSERR register.
     command_list_entries[unused_command_header.value()].attributes = (size_t)FIS::DwordCount::RegisterHostToDevice | AHCI::CommandHeaderAttributes::P;
 
-    auto command_table_region = MM.allocate_kernel_region_with_physical_pages({ &m_command_table_pages[unused_command_header.value()], 1 }, "AHCI Command Table"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::IO).release_value();
+    auto command_table_region_or_error = MM.allocate_kernel_region_with_physical_pages({ &m_command_table_pages[unused_command_header.value()], 1 }, "AHCI Command Table"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable);
+    if (command_table_region_or_error.is_error())
+        return false;
+    auto command_table_region = command_table_region_or_error.release_value();
     auto& command_table = *(volatile AHCI::CommandTable*)command_table_region->vaddr().as_ptr();
     memset(const_cast<u8*>(command_table.command_fis), 0, 64);
-    command_table.descriptors[0].base_high = 0;
-    command_table.descriptors[0].base_low = m_identify_buffer_page->paddr().get();
+    auto identify_buffer_address = m_identify_buffer_page->paddr().get();
+    command_table.descriptors[0].base_high = m_hba_capabilities.addressing_64_bit_supported ? static_cast<u32>(identify_buffer_address >> 32) : 0;
+    command_table.descriptors[0].base_low = static_cast<u32>(identify_buffer_address);
     command_table.descriptors[0].byte_count = 512 - 1;
     auto& fis = *(volatile FIS::HostToDevice::Register*)command_table.command_fis;
     fis.header.fis_type = (u8)FIS::Type::RegisterHostToDevice;
@@ -645,25 +720,27 @@ bool AHCIPort::identify_device()
     m_interrupt_status.clear();
     m_interrupt_enable.set_all();
 
+    if (success)
+        load_memory_fence();
     return success;
 }
 
-void AHCIPort::wait_until_condition_met_or_timeout(size_t delay_in_microseconds, size_t retries, Function<bool(void)> condition_being_met) const
+bool AHCIPort::wait_until_condition_met_or_timeout(size_t delay_in_microseconds, size_t retries, Function<bool(void)> condition_being_met) const
 {
-    size_t retry = 0;
-    while (retry < retries) {
+    for (size_t retry = 0; retry < retries; ++retry) {
         if (condition_being_met())
-            break;
+            return true;
         microseconds_delay(delay_in_microseconds);
-        retry++;
     }
+    return condition_being_met();
 }
 
 bool AHCIPort::shutdown()
 {
     MutexLocker locker(m_lock);
     SpinlockLocker lock(m_hard_lock);
-    rebase();
+    if (!rebase())
+        return false;
     set_interface_state(AHCI::DeviceDetectionInitialization::DisableInterface);
     return true;
 }
@@ -672,7 +749,7 @@ Optional<u8> AHCIPort::try_to_find_unused_command_header()
 {
     VERIFY(m_lock.is_locked());
     u32 commands_issued = m_port_registers.ci;
-    for (size_t index = 0; index < 32; index++) {
+    for (size_t index = 0; index < m_command_table_pages.size(); index++) {
         if (!(commands_issued & 1)) {
             dbgln_if(AHCI_DEBUG, "AHCI Port {}: unused command header at index {}", representative_port_index(), index);
             return index;
@@ -758,9 +835,12 @@ bool AHCIPort::initiate_sata_reset()
 
     // Note: The AHCI specification says to wait now a 500 milliseconds
     // Try to wait 1 second for HBA to clear Command List Running
-    wait_until_condition_met_or_timeout(100, 5000, [this]() -> bool {
-        return !(m_port_registers.cmd & (1 << 15));
-    });
+    if (!wait_until_condition_met_or_timeout(100, 5000, [this]() -> bool {
+            return !(m_port_registers.cmd & (1 << 15));
+        })) {
+        dmesgln("AHCI Port {}: Timed out waiting for command engine to stop before SATA reset", representative_port_index());
+        return false;
+    }
 
     full_memory_fence();
     spin_up();

@@ -109,6 +109,8 @@ ErrorOr<size_t> StorageDevice::read(OpenFileDescription&, u64 offset, UserOrKern
             return EIO;
         case AsyncDeviceRequest::MemoryFault:
             return EFAULT;
+        case AsyncDeviceRequest::OutOfMemory:
+            return ENOMEM;
         default:
             break;
         }
@@ -128,6 +130,10 @@ ErrorOr<size_t> StorageDevice::read(OpenFileDescription&, u64 offset, UserOrKern
             return pos;
         case AsyncDeviceRequest::Cancelled:
             return EIO;
+        case AsyncDeviceRequest::OutOfMemory:
+            if (pos > 0)
+                return pos;
+            return ENOMEM;
         case AsyncDeviceRequest::MemoryFault:
             // This should never happen, we're writing to a kernel buffer!
             VERIFY_NOT_REACHED();
@@ -180,6 +186,8 @@ ErrorOr<size_t> StorageDevice::write(OpenFileDescription&, u64 offset, UserOrKer
             return EIO;
         case AsyncDeviceRequest::MemoryFault:
             return EFAULT;
+        case AsyncDeviceRequest::OutOfMemory:
+            return ENOMEM;
         default:
             break;
         }
@@ -202,6 +210,10 @@ ErrorOr<size_t> StorageDevice::write(OpenFileDescription&, u64 offset, UserOrKer
                 return pos;
             case AsyncDeviceRequest::Cancelled:
                 return EIO;
+            case AsyncDeviceRequest::OutOfMemory:
+                if (pos > 0)
+                    return pos;
+                return ENOMEM;
             case AsyncDeviceRequest::MemoryFault:
                 // This should never happen, we're writing to a kernel buffer!
                 VERIFY_NOT_REACHED();
@@ -222,6 +234,10 @@ ErrorOr<size_t> StorageDevice::write(OpenFileDescription&, u64 offset, UserOrKer
                 return pos;
             case AsyncDeviceRequest::Cancelled:
                 return EIO;
+            case AsyncDeviceRequest::OutOfMemory:
+                if (pos > 0)
+                    return pos;
+                return ENOMEM;
             case AsyncDeviceRequest::MemoryFault:
                 // This should never happen, we're writing to a kernel buffer!
                 VERIFY_NOT_REACHED();

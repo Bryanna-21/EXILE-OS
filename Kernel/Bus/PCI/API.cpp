@@ -164,7 +164,7 @@ BARSpaceType get_BAR_space_type(u32 pci_bar_value)
     case 2:
         return BARSpaceType::Memory64BitSpace;
     default:
-        VERIFY_NOT_REACHED();
+        return BARSpaceType::Invalid;
     }
 }
 
@@ -172,8 +172,9 @@ void enable_bus_mastering(DeviceIdentifier const& identifier)
 {
     SpinlockLocker locker(identifier.operation_lock());
     auto value = read16_locked(identifier, PCI::RegisterOffset::COMMAND);
+    // Bus Master Enable is independent of I/O Space Enable and Memory Space
+    // Enable. Do not silently turn on a device's I/O BAR decoding here.
     value |= (1 << 2);
-    value |= (1 << 0);
     write16_locked(identifier, PCI::RegisterOffset::COMMAND, value);
 }
 
@@ -182,7 +183,6 @@ void disable_bus_mastering(DeviceIdentifier const& identifier)
     SpinlockLocker locker(identifier.operation_lock());
     auto value = read16_locked(identifier, PCI::RegisterOffset::COMMAND);
     value &= ~(1 << 2);
-    value |= (1 << 0);
     write16_locked(identifier, PCI::RegisterOffset::COMMAND, value);
 }
 
@@ -261,29 +261,40 @@ size_t get_BAR_space_size(DeviceIdentifier const& identifier, HeaderType0BaseReg
 {
     SpinlockLocker locker(identifier.operation_lock());
     VERIFY(to_underlying(pci_bar) < 6);
-    if (is_upper_half_of_64_bit_bar(identifier, pci_bar))
+    auto header_type = read8_locked(identifier, PCI::RegisterOffset::HEADER_TYPE) & 0x7f;
+    HeaderType0BaseRegister maximum_bar;
+    if (header_type == 0)
+        maximum_bar = HeaderType0BaseRegister::BAR5;
+    else if (header_type == 1)
+        maximum_bar = HeaderType0BaseRegister::BAR1;
+    else if (header_type == 2)
+        maximum_bar = HeaderType0BaseRegister::BAR0;
+    else
+        return 0;
+    if (pci_bar > maximum_bar || is_upper_half_of_64_bit_bar(identifier, pci_bar))
         return 0;
 
     u32 field = to_underlying(PCI::RegisterOffset::BAR0) + (to_underlying(pci_bar) << 2);
     u32 original_low = read32_offsetted(identifier, field);
     auto space_type = get_BAR_space_type(original_low);
+    if (space_type == BARSpaceType::Invalid)
+        return 0;
     bool is_64_bit = space_type == BARSpaceType::Memory64BitSpace;
-    if (is_64_bit && pci_bar == HeaderType0BaseRegister::BAR5)
+    if (is_64_bit && pci_bar == maximum_bar)
         return 0;
 
     u32 original_high = is_64_bit ? read32_offsetted(identifier, field + sizeof(u32)) : 0;
     u16 original_command = read16_locked(identifier, PCI::RegisterOffset::COMMAND);
     bool is_host_bridge = identifier.class_code().value() == to_underlying(ClassID::Bridge)
         && identifier.subclass_code().value() == 0;
-
-    // Never probe a host bridge BAR: disabling its decode can disrupt host access to RAM,
-    // while probing with decode enabled can expose the all-ones value to live decoding.
+    // Never probe a host bridge BAR: even a temporary all-ones value can disrupt
+    // host memory windows, and the platform bridge is managed by its host driver.
     if (is_host_bridge)
         return 0;
 
-    // Disable only the decode path associated with this BAR while sizing it.
+    // PCI BAR sizing must not leave the device decoding the all-ones probe value.
     u16 decode_enable = space_type == BARSpaceType::IOSpace ? (1u << 0) : (1u << 1);
-    write16_locked(identifier, PCI::RegisterOffset::COMMAND, original_command & ~decode_enable);
+    write16_locked(identifier, PCI::RegisterOffset::COMMAND, original_command & ~(decode_enable | (1u << 2)));
 
     write32_offsetted(identifier, field, 0xffffffffu);
     if (is_64_bit)
@@ -307,6 +318,8 @@ size_t get_BAR_space_size(DeviceIdentifier const& identifier, HeaderType0BaseReg
         return bar_size_from_32_bit_mask(low_mask, static_cast<u32>(BAR_ADDRESS_MASK));
     case BARSpaceType::Memory64BitSpace:
         return bar_size_from_64_bit_mask(low_mask, high_mask);
+    case BARSpaceType::Invalid:
+        return 0;
     }
     VERIFY_NOT_REACHED();
 }
@@ -314,14 +327,36 @@ size_t get_BAR_space_size(DeviceIdentifier const& identifier, HeaderType0BaseReg
 size_t get_expansion_rom_space_size(DeviceIdentifier const& identifier)
 {
     SpinlockLocker locker(identifier.operation_lock());
-    u8 field = to_underlying(PCI::RegisterOffset::EXPANSION_ROM_POINTER);
-    u32 bar_reserved = read32_offsetted(identifier, field);
-    write32_offsetted(identifier, field, 0xFFFFFFFF);
-    u32 space_size = read32_offsetted(identifier, field);
-    write32_offsetted(identifier, field, bar_reserved);
-    space_size &= BAR_ADDRESS_MASK;
-    space_size = (~space_size) + 1;
-    return space_size;
+
+    auto header_type = read8_offsetted(identifier, to_underlying(PCI::RegisterOffset::HEADER_TYPE)) & 0x7f;
+    u32 field;
+    if (header_type == 0)
+        field = to_underlying(PCI::RegisterOffset::EXPANSION_ROM_POINTER);
+    else if (header_type == 1)
+        field = to_underlying(PCI::RegisterOffset::BRIDGE_EXPANSION_ROM_POINTER);
+    else
+        return 0;
+
+    // Do not probe a host bridge: its resource windows are platform-critical.
+    if (identifier.class_code().value() == to_underlying(ClassID::Bridge)
+        && identifier.subclass_code().value() == 0)
+        return 0;
+
+    auto original_rom_bar = read32_offsetted(identifier, field);
+    auto original_command = read16_locked(identifier, PCI::RegisterOffset::COMMAND);
+
+    // Disable memory decoding while the ROM BAR contains the all-ones sizing value.
+    write16_locked(identifier, PCI::RegisterOffset::COMMAND, original_command & ~((1u << 1) | (1u << 2)));
+    write32_offsetted(identifier, field, 0xffffffffu);
+    auto rom_mask = read32_offsetted(identifier, field);
+    write32_offsetted(identifier, field, original_rom_bar);
+    write16_locked(identifier, PCI::RegisterOffset::COMMAND, original_command);
+
+    // PCI expansion ROM BARs use bits 31:11 for the address; bit 0 is the enable bit.
+    rom_mask &= 0xfffff800u;
+    if (rom_mask == 0)
+        return 0;
+    return (static_cast<u64>(~rom_mask) & 0xfffff800ull) + 1;
 }
 
 void raw_access(DeviceIdentifier const& identifier, u32 field, size_t access_size, u32 value)

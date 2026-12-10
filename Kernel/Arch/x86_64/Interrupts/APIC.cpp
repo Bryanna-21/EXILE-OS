@@ -207,9 +207,15 @@ void APIC::set_siv(u32 offset, InterruptNumber interrupt)
 
 void APIC::wait_for_pending_icr()
 {
-    while ((read_register(APIC_REG_ICR_LOW) & APIC_ICR_DELIVERY_PENDING) != 0) {
+    // A stuck ICR must not silently stall a CPU forever. Failing closed is
+    // safer than continuing after a possibly undelivered TLB-shootdown IPI.
+    constexpr size_t maximum_wait_attempts = 10'000; // 2 seconds at 200 us.
+    for (size_t attempt = 0; attempt < maximum_wait_attempts; ++attempt) {
+        if ((read_register(APIC_REG_ICR_LOW) & APIC_ICR_DELIVERY_PENDING) == 0)
+            return;
         microseconds_delay(200);
     }
+    PANIC("APIC: ICR delivery remained pending after {} ms", maximum_wait_attempts / 5);
 }
 
 void APIC::write_icr(ICRReg const& icr)
@@ -405,6 +411,7 @@ UNMAP_AFTER_INIT bool APIC::init_bsp()
 
     // Do not enable the local APIC until its MMIO mapping is ready.
     set_base(apic_base);
+    m_is_enabled = true;
 
     if (kernel_command_line().is_smp_enabled())
         dbgln("APIC processors found: {}, enabled: {}", m_processor_cnt, m_processor_enabled_cnt);
@@ -516,10 +523,16 @@ UNMAP_AFTER_INIT void APIC::do_boot_aps()
     // Now wait until the ap_cpu_init_pending variable dropped to 0, which means all APs are initialized and no longer need these special mappings
     if (m_apic_ap_count.load(AK::MemoryOrder::memory_order_consume) != aps_to_enable) {
         dbgln_if(APIC_DEBUG, "APIC: Waiting for {} AP(s) to finish initialization...", aps_to_enable);
-        do {
-            // Wait a little bit
+        constexpr size_t maximum_ap_start_wait_attempts = 50'000; // 10 seconds at 200 us.
+        size_t attempt = 0;
+        while (m_apic_ap_count.load(AK::MemoryOrder::memory_order_consume) != aps_to_enable
+            && attempt < maximum_ap_start_wait_attempts) {
             microseconds_delay(200);
-        } while (m_apic_ap_count.load(AK::MemoryOrder::memory_order_consume) != aps_to_enable);
+            ++attempt;
+        }
+        auto initialized_aps = m_apic_ap_count.load(AK::MemoryOrder::memory_order_consume);
+        if (initialized_aps != aps_to_enable)
+            PANIC("APIC: Only {}/{} application processors initialized within 10 seconds", initialized_aps, aps_to_enable);
     }
 
     dbgln_if(APIC_DEBUG, "APIC: {} processors are initialized and running", m_processor_enabled_cnt);
@@ -662,7 +675,7 @@ void APIC::send_ipi(u32 cpu)
 
 UNMAP_AFTER_INIT APICTimer* APIC::initialize_timers(HardwareTimerBase& calibration_timer)
 {
-    if (!m_apic_base && !m_is_x2.was_set())
+    if (!m_is_enabled)
         return nullptr;
 
     // We should only initialize and calibrate the APIC timer once on the BSP!
@@ -725,7 +738,7 @@ void APIC::setup_local_timer(u32 ticks, TimerMode timer_mode, bool enable)
     }
     write_register(APIC_REG_TIMER_CONFIGURATION, config);
 
-    if (timer_mode == TimerMode::Periodic)
+    if (timer_mode != TimerMode::TSCDeadline)
         write_register(APIC_REG_TIMER_INITIAL_COUNT, ticks / get_timer_divisor());
 }
 

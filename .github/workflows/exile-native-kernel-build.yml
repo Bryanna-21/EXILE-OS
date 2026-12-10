@@ -1,0 +1,78 @@
+name: Exile Native x86-64 Kernel Build
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "Kernel/**"
+      - "AK/**"
+      - "Userland/**"
+      - "Meta/CMake/**"
+      - "Meta/exile.sh"
+      - "Meta/find_compiler.sh"
+      - "Toolchain/**"
+      - "ExileKernel/**"
+      - ".github/workflows/exile-native-kernel-build.yml"
+  push:
+    branches: [main, "ci/**", "fix/**"]
+    paths:
+      - "Kernel/**"
+      - "AK/**"
+      - "Userland/**"
+      - "Meta/CMake/**"
+      - "Meta/exile.sh"
+      - "Meta/find_compiler.sh"
+      - "Toolchain/**"
+      - ".github/workflows/exile-native-kernel-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: exile-native-kernel-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the actual Serenity-derived x86-64 kernel and OS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      CC: gcc-14
+      CXX: g++-14
+      MAKEJOBS: "4"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential gcc-14 g++-14 cmake curl patch make ninja-build \
+            libmpfr-dev libmpc-dev libgmp-dev e2fsprogs qemu-system-x86 qemu-utils \
+            ccache rsync unzip texinfo libssl-dev zlib1g-dev bison flex gawk \
+            pkg-config nasm python3 llvm-18-dev libclang-18-dev
+
+      - name: Restore pinned x86-64 cross-toolchain
+        uses: actions/cache@v4
+        with:
+          path: Toolchain/Local/x86_64
+          key: ${{ runner.os }}-exile-gcc-x86_64-${{ hashFiles('Toolchain/BuildGNU.sh', 'Toolchain/Patches/binutils/*.patch', 'Toolchain/Patches/gcc/*.patch') }}
+
+      - name: Build the complete native OS target
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash Meta/exile.sh build x86_64 GNU 2>&1 | tee "$RUNNER_TEMP/exile-native-kernel-build.log"
+
+      - name: Upload native build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exile-native-kernel-build-${{ github.run_id }}
+          path: ${{ runner.temp }}/exile-native-kernel-build.log
+          if-no-files-found: warn
+          retention-days: 30

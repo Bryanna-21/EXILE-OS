@@ -155,7 +155,8 @@ UNMAP_AFTER_INIT bool Access::find_and_register_pci_host_bridges_from_acpi_mcfg_
         u16 segment_group = descriptor.seg_group_number;
 
         constexpr u64 ecam_bytes_per_bus = 1ull << 20;
-        auto ecam_end_offset = (static_cast<u64>(end_bus) + 1) * ecam_bytes_per_bus - 1;
+        auto bus_count = static_cast<u64>(end_bus) - start_bus + 1;
+        auto ecam_end_offset = bus_count * ecam_bytes_per_bus - 1;
         if (descriptor.reserved != 0 || start_bus > end_bus || start_addr == 0 || (start_addr & (ecam_bytes_per_bus - 1)) != 0 || start_addr > (~0ull - ecam_end_offset)) {
             dbgln("PCI: Invalid or overflowing MCFG allocation structure {}", index);
             return false;
@@ -221,10 +222,11 @@ ErrorOr<void> Access::add_host_controller_and_scan_for_devices(NonnullOwnPtr<Hos
     m_host_controllers.get(domain_number).value()->enumerate_attached_devices([&](EnumerableDeviceIdentifier const& device_identifier) {
         auto device_identifier_or_error = DeviceIdentifier::from_enumerable_identifier(device_identifier);
         if (device_identifier_or_error.is_error()) {
-            dmesgln("Failed during PCI Access::rescan_hardware due to {}", device_identifier_or_error.error());
-            VERIFY_NOT_REACHED();
+            dmesgln("PCI: Skipping malformed device {}: {}", device_identifier.address(), device_identifier_or_error.error());
+            return;
         }
-        m_device_identifiers.try_append(device_identifier_or_error.release_value()).release_value_but_fixme_should_propagate_errors();
+        if (m_device_identifiers.try_append(device_identifier_or_error.release_value()).is_error())
+            dmesgln("PCI: Out of memory while recording device {}", device_identifier.address());
     });
     return {};
 }
@@ -250,13 +252,19 @@ UNMAP_AFTER_INIT void Access::rescan_hardware()
     SpinlockLocker scan_locker(m_scan_lock);
     VERIFY(m_device_identifiers.is_empty());
     for (auto& [_, host_controller] : m_host_controllers) {
-        host_controller->enumerate_attached_devices([this](EnumerableDeviceIdentifier const& device_identifier) {
+        host_controller->enumerate_attached_devices([this, &host_controller](EnumerableDeviceIdentifier const& device_identifier) {
             auto device_identifier_or_error = DeviceIdentifier::from_enumerable_identifier(device_identifier);
             if (device_identifier_or_error.is_error()) {
-                dmesgln("Failed during PCI Access::rescan_hardware due to {}", device_identifier_or_error.error());
-                VERIFY_NOT_REACHED();
+                dmesgln("PCI: Skipping malformed device {}: {}", device_identifier.address(), device_identifier_or_error.error());
+                return;
             }
-            m_device_identifiers.try_append(device_identifier_or_error.release_value()).release_value_but_fixme_should_propagate_errors();
+            auto identifier = device_identifier_or_error.release_value();
+            if (!(identifier->class_code().value() == to_underlying(ClassID::Bridge) && identifier->subclass_code().value() == 0)) {
+                auto command = read16_field(*identifier, RegisterOffset::COMMAND);
+                write16_field(*identifier, to_underlying(RegisterOffset::COMMAND), command & ~0x4u);
+            }
+            if (m_device_identifiers.try_append(move(identifier)).is_error())
+                dmesgln("PCI: Out of memory while recording device {}", device_identifier.address());
         });
     }
 }

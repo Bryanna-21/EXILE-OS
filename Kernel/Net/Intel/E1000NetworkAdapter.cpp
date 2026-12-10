@@ -5,6 +5,8 @@
  */
 
 #include <AK/MACAddress.h>
+#include <Kernel/Arch/Delay.h>
+#include <Kernel/Arch/MemoryFences.h>
 #include <Kernel/Bus/PCI/API.h>
 #include <Kernel/Bus/PCI/IDs.h>
 #include <Kernel/Debug.h>
@@ -194,11 +196,10 @@ UNMAP_AFTER_INIT ErrorOr<NonnullRefPtr<NetworkAdapter>> E1000NetworkAdapter::cre
     auto interface_name = TRY(NetworkingManagement::generate_interface_name_from_pci_address(pci_device_identifier));
     auto registers_io_window = TRY(IOWindow::create_for_pci_device_bar(pci_device_identifier, PCI::HeaderType0BaseRegister::BAR0));
 
-    auto rx_buffer_region = TRY(MM.allocate_contiguous_kernel_region(rx_buffer_size * number_of_rx_descriptors, "E1000 RX buffers"sv, Memory::Region::Access::ReadWrite));
-    auto tx_buffer_region = MM.allocate_contiguous_kernel_region(tx_buffer_size * number_of_tx_descriptors, "E1000 TX buffers"sv, Memory::Region::Access::ReadWrite).release_value();
-    // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    auto rx_descriptors = TRY(Memory::allocate_dma_region_as_typed_array<RxDescriptor volatile>(number_of_rx_descriptors, "E1000 RX Descriptors"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::IO));
-    auto tx_descriptors = TRY(Memory::allocate_dma_region_as_typed_array<TxDescriptor volatile>(number_of_tx_descriptors, "E1000 TX Descriptors"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::IO));
+    auto rx_buffer_region = TRY(MM.allocate_contiguous_kernel_region(rx_buffer_size * number_of_rx_descriptors, "E1000 RX buffers"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
+    auto tx_buffer_region = TRY(MM.allocate_contiguous_kernel_region(tx_buffer_size * number_of_tx_descriptors, "E1000 TX buffers"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
+    auto rx_descriptors = TRY(Memory::allocate_dma_region_as_typed_array<RxDescriptor volatile>(number_of_rx_descriptors, "E1000 RX Descriptors"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
+    auto tx_descriptors = TRY(Memory::allocate_dma_region_as_typed_array<TxDescriptor volatile>(number_of_tx_descriptors, "E1000 TX Descriptors"sv, Memory::Region::Access::ReadWrite, Memory::MemoryType::NonCacheable));
 
     return TRY(adopt_nonnull_ref_or_enomem(new (nothrow) E1000NetworkAdapter(interface_name.representable_view(),
         pci_device_identifier,
@@ -213,8 +214,16 @@ UNMAP_AFTER_INIT ErrorOr<void> E1000NetworkAdapter::initialize(Badge<NetworkingM
 {
     dmesgln_pci(*this, "Found @ {}", device_identifier().address());
 
-    PCI::enable_memory_space(device_identifier());
-    PCI::enable_bus_mastering(device_identifier());
+    auto bar0_type = PCI::get_BAR_space_type(PCI::get_BAR(device_identifier(), PCI::HeaderType0BaseRegister::BAR0));
+    if (bar0_type == PCI::BARSpaceType::IOSpace)
+        PCI::enable_io_space(device_identifier());
+    else if (bar0_type == PCI::BARSpaceType::Memory16BitSpace || bar0_type == PCI::BARSpaceType::Memory32BitSpace || bar0_type == PCI::BARSpaceType::Memory64BitSpace)
+        PCI::enable_memory_space(device_identifier());
+    else
+        return ENOTSUP;
+
+    // Quiesce firmware-owned DMA before replacing the descriptor rings.
+    PCI::disable_bus_mastering(device_identifier());
 
     // Ensure that interrupts are disabled during initialization.
     out32(REG_INTERRUPT_MASK_CLEAR, 0xffff'ffff);
@@ -236,6 +245,9 @@ UNMAP_AFTER_INIT ErrorOr<void> E1000NetworkAdapter::initialize(Badge<NetworkingM
 
     setup_link();
     TRY(setup_interrupts());
+
+    // Both descriptor rings and interrupt routing are ready before DMA is enabled.
+    PCI::enable_bus_mastering(device_identifier());
 
     m_link_up = ((in32(REG_STATUS) & STATUS_LU) != 0);
     autoconfigure_link_local_ipv6();
@@ -332,7 +344,7 @@ bool E1000NetworkAdapter::handle_interrupt()
     }
 
     // There is at most one waiter as the wait queue itself is behind the mutex.
-    m_wait_queue.notify_one();
+    m_wait_queue.wake_one();
 
     out32(REG_INTERRUPT_CAUSE_READ, 0xffffffff);
     return true;
@@ -347,15 +359,15 @@ u16 E1000NetworkAdapter::read_phy_register(u8 phy_id, MDIO::Clause22::RegisterAd
         mdic |= phy_id << MDIC_PHYADD_OFFSET;
     out32(REG_MDIC, mdic);
 
-    for (;;) {
+    for (size_t attempt = 0; attempt < 1000; ++attempt) {
         u32 mdic = in32(REG_MDIC);
-        if ((mdic & MDIC_R) == 0) {
-            Processor::wait_check();
-            continue;
-        }
-
-        return (mdic & MDIC_DATA_MASK) >> MDIC_DATA_OFFSET;
+        if (mdic & MDIC_R)
+            return (mdic & MDIC_DATA_MASK) >> MDIC_DATA_OFFSET;
+        microseconds_delay(10);
     }
+
+    dmesgln("E1000: Timed out reading PHY register {}", to_underlying(address));
+    return 0xffff;
 }
 
 void E1000NetworkAdapter::write_phy_register(u8 phy_id, MDIO::Clause22::RegisterAddress address, u16 value)
@@ -367,8 +379,12 @@ void E1000NetworkAdapter::write_phy_register(u8 phy_id, MDIO::Clause22::Register
         mdic |= phy_id << MDIC_PHYADD_OFFSET;
     out32(REG_MDIC, mdic);
 
-    while ((in32(REG_MDIC) & MDIC_R) == 0)
-        Processor::wait_check();
+    for (size_t attempt = 0; attempt < 1000; ++attempt) {
+        if (in32(REG_MDIC) & MDIC_R)
+            return;
+        microseconds_delay(10);
+    }
+    dmesgln("E1000: Timed out writing PHY register {}", to_underlying(address));
 }
 
 UNMAP_AFTER_INIT void E1000NetworkAdapter::read_mac_address()
@@ -398,8 +414,10 @@ UNMAP_AFTER_INIT void E1000NetworkAdapter::initialize_rx_descriptors()
         descriptor.status = 0;
     }
 
+    // Publish RX descriptors and buffers before enabling the receive engine.
+    store_memory_fence();
     out32(REG_RXDESCLO, m_rx_descriptors.paddr.get());
-    out32(REG_RXDESCHI, 0);
+    out32(REG_RXDESCHI, m_rx_descriptors.paddr.get() >> 32);
     out32(REG_RXDESCLEN, number_of_rx_descriptors * sizeof(RxDescriptor));
     out32(REG_RXDESCHEAD, 0);
 
@@ -432,8 +450,10 @@ UNMAP_AFTER_INIT void E1000NetworkAdapter::initialize_tx_descriptors()
         descriptor.status = TSTA_DD;
     }
 
+    // Publish TX descriptors and buffers before enabling the transmit engine.
+    store_memory_fence();
     out32(REG_TXDESCLO, m_tx_descriptors.paddr.get());
-    out32(REG_TXDESCHI, 0);
+    out32(REG_TXDESCHI, m_tx_descriptors.paddr.get() >> 32);
     out32(REG_TXDESCLEN, number_of_tx_descriptors * sizeof(TxDescriptor));
     out32(REG_TXDESCHEAD, 0);
     out32(REG_TXDESCTAIL, 0);
@@ -464,20 +484,30 @@ void E1000NetworkAdapter::send_raw(ReadonlyBytes payload)
     dbgln_if(E1000_DEBUG, "E1000: Sending packet ({} bytes)", payload.size());
     auto& descriptor = m_tx_descriptors[m_tx_tail];
 
-    if (descriptor.status == 0) {
-        // Someone is still using the descriptor, let's wait until it's free.
-        m_wait_queue.wait_until([&descriptor]() {
-                        return descriptor.status == 0;
-                    })
-            .release_value_but_fixme_should_propagate_errors();
+    while (!(descriptor.status & TSTA_DD)) {
+        // DD is set by the NIC when it has finished consuming this descriptor.
+        auto timeout = Duration::from_seconds(5);
+        auto wait_result = m_wait_queue.wait_on(Thread::BlockTimeout(false, &timeout), "E1000 TX descriptor"sv);
+        if (wait_result == Thread::BlockResult::InterruptedByTimeout || wait_result.was_interrupted()) {
+            dmesgln("E1000: Timed out waiting for a transmit descriptor; dropping packet");
+            return;
+        }
     }
 
-    VERIFY(payload.size() <= tx_buffer_size);
+    // Order the NIC's descriptor completion write before reusing its buffer.
+    load_memory_fence();
+
+    if (payload.size() > tx_buffer_size) {
+        dmesgln("E1000: Dropping oversized transmit frame ({} bytes, maximum {})", payload.size(), tx_buffer_size);
+        return;
+    }
     void* vptr = m_tx_buffers[m_tx_tail];
     memcpy(vptr, payload.data(), payload.size());
     descriptor.length = payload.size();
     descriptor.status = 0;
     descriptor.cmd = CMD_EOP | CMD_IFCS | CMD_RS;
+    // Make the packet payload and descriptor visible before advancing the hardware tail.
+    store_memory_fence();
     dbgln_if(E1000_DEBUG, "E1000: Using tx descriptor {} (head is at {})", m_tx_tail, in32(REG_TXDESCHEAD));
     m_tx_tail = (m_tx_tail + 1) % number_of_tx_descriptors;
     out32(REG_TXDESCTAIL, m_tx_tail);
@@ -491,14 +521,22 @@ void E1000NetworkAdapter::receive()
         u32 next_rx = (m_rx_tail + 1) % number_of_rx_descriptors;
         if (!(m_rx_descriptors[next_rx].status & 1))
             break;
+        // DD indicates the NIC finished writing the descriptor and packet buffer.
+        load_memory_fence();
         m_rx_tail = next_rx;
         auto* buffer = m_rx_buffers[m_rx_tail];
         u16 length = m_rx_descriptors[m_rx_tail].length;
-        VERIFY(length <= rx_buffer_size);
-        dbgln_if(E1000_DEBUG, "E1000: Received 1 packet @ {:p} ({} bytes)", buffer, length);
-        did_receive({ buffer, length });
+        if (length > rx_buffer_size) {
+            dmesgln("E1000: Dropping malformed receive descriptor ({} bytes, maximum {})", length, rx_buffer_size);
+        } else {
+            dbgln_if(E1000_DEBUG, "E1000: Received 1 packet @ {:p} ({} bytes)", buffer, length);
+            did_receive({ buffer, length });
+        }
+        // Return even malformed descriptors to the NIC so one bad frame cannot stall RX.
         m_rx_descriptors[m_rx_tail].status = 0;
     }
+    // Return ownership of completed RX descriptors before advancing the hardware tail.
+    store_memory_fence();
     out32(REG_RXDESCTAIL, m_rx_tail);
 }
 

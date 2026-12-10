@@ -87,9 +87,10 @@ VirtualAddress MemoryBackedHostBridge::get_device_configuration_memory_mapped_sp
 
 PhysicalAddress MemoryBackedHostBridge::determine_memory_mapped_bus_base_address(BusNumber bus) const
 {
-    // The MCFG base address is the ECAM address for bus 0, not for the
-    // first bus in the allocation's [start_bus, end_bus] range.
-    return m_start_address.offset(MEMORY_RANGE_PER_BUS * bus.value());
+    // The MCFG base address is the ECAM address for start_bus, so ECAM
+    // offsets are relative to the allocation's first bus number.
+    auto start_bus = min(bus.value(), m_domain.start_bus());
+    return m_start_address.offset(MEMORY_RANGE_PER_BUS * (bus.value() - start_bus));
 }
 
 }

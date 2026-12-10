@@ -57,6 +57,7 @@ public:
 
     InterruptNumber get_mapped_interrupt_vector(InterruptNumber original_irq);
     InterruptNumber get_irq_vector(InterruptNumber mapped_interrupt_vector);
+    bool is_irq_supported(InterruptNumber original_irq) const;
 
     void enumerate_interrupt_handlers(Function<void(GenericInterruptHandler&)>);
     IRQController& get_interrupt_controller(size_t index);
@@ -67,7 +68,7 @@ protected:
 private:
     InterruptManagement();
     ErrorOr<Optional<PhysicalAddress>> find_madt_physical_address();
-    bool locate_apic_data();
+    ErrorOr<void> locate_apic_data();
     Vector<NonnullLockRefPtr<IRQController>> m_interrupt_controllers;
     Vector<ISAInterruptOverrideMetadata> m_isa_interrupt_overrides;
     Optional<PhysicalAddress> m_madt_physical_address;

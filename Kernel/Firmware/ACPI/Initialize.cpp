@@ -55,7 +55,7 @@ UNMAP_AFTER_INIT void initialize()
 
 bool is_enabled()
 {
-    return Parser::the();
+    return Parser::the() && !Parser::the()->main_system_description_table().is_null();
 }
 
 }

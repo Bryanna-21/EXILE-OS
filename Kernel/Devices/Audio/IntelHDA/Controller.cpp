@@ -6,6 +6,7 @@
 
 #include "Controller.h"
 #include <AK/Optional.h>
+#include <AK/ScopeGuard.h>
 #include <AK/Vector.h>
 #include <Kernel/Arch/Delay.h>
 #include <Kernel/Bus/PCI/API.h>
@@ -37,9 +38,9 @@ UNMAP_AFTER_INIT Controller::Controller(PCI::DeviceIdentifier const& pci_device_
 
 UNMAP_AFTER_INIT ErrorOr<void> Controller::initialize(Badge<AudioManagement>)
 {
-    // Enable MMIO, DMA and interrupts
+    // Enable MMIO but keep firmware-owned DMA stopped until our rings are ready.
     PCI::enable_memory_space(device_identifier());
-    PCI::enable_bus_mastering(device_identifier());
+    PCI::disable_bus_mastering(device_identifier());
 
     auto interrupt_type = TRY(reserve_irqs(1, PCI::AllowedInterruptTypes::Pin | PCI::AllowedInterruptTypes::MSI));
 
@@ -82,10 +83,22 @@ UNMAP_AFTER_INIT ErrorOr<void> Controller::initialize(Badge<AudioManagement>)
     // Register CORB and RIRB
     auto command_io_window = TRY(m_controller_io_window->create_from_io_window_with_offset(ControllerRegister::CommandOutboundRingBufferOffset));
     m_command_buffer = TRY(CommandOutboundRingBuffer::create("IntelHDA CORB"sv, move(command_io_window)));
-    TRY(m_command_buffer->register_with_controller());
 
     auto response_io_window = TRY(m_controller_io_window->create_from_io_window_with_offset(ControllerRegister::ResponseInboundRingBufferOffset));
     m_response_buffer = TRY(ResponseInboundRingBuffer::create("IntelHDA RIRB"sv, move(response_io_window)));
+
+    // Both DMA rings are allocated before the controller is allowed to fetch or write them.
+    PCI::enable_bus_mastering(device_identifier());
+    bool initialization_succeeded = false;
+    ScopeGuard dma_cleanup = [&] {
+        if (initialization_succeeded)
+            return;
+        PCI::disable_bus_mastering(device_identifier());
+        auto reset_result = reset();
+        if (reset_result.is_error())
+            dmesgln_pci(*this, "Failed to reset Intel HDA controller after initialization failure");
+    };
+    TRY(m_command_buffer->register_with_controller());
     TRY(m_response_buffer->register_with_controller());
 
     dbgln_if(INTEL_HDA_DEBUG, "CORB ({} entries) and RIRB ({} entries) registered", m_command_buffer->capacity(), m_response_buffer->capacity());
@@ -107,6 +120,7 @@ UNMAP_AFTER_INIT ErrorOr<void> Controller::initialize(Badge<AudioManagement>)
     }
 
     m_audio_channel = TRY(AudioChannel::create(*this, fixed_audio_channel_index));
+    initialization_succeeded = true;
     return {};
 }
 

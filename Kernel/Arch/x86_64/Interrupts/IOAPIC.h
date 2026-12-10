@@ -7,6 +7,7 @@
 #pragma once
 
 #include <Kernel/Arch/x86_64/IRQController.h>
+#include <Kernel/Locking/Spinlock.h>
 #include <Kernel/Memory/TypedMapping.h>
 
 namespace Kernel {
@@ -53,9 +54,12 @@ public:
     virtual IRQControllerType type() const override { return IRQControllerType::i82093AA; }
 
 private:
+    IOAPIC(PhysicalAddress, u32 gsi_base, Memory::TypedMapping<ioapic_mmio_regs>&&, u8 version, size_t redirection_entries_count);
+
     void configure_redirection_entry(size_t index, InterruptNumber interrupt_vector, u8 delivery_mode, bool logical_destination, bool active_low, bool trigger_level_mode, bool masked, u8 destination) const;
     void reset_redirection_entry(size_t index) const;
     void map_interrupt_redirection(InterruptNumber interrupt_vector);
+    u64 global_system_interrupt_for_irq(InterruptNumber irq) const;
     void reset_all_redirection_entries() const;
 
     void mask_all_redirection_entries() const;
@@ -68,15 +72,16 @@ private:
 
     void write_register(u32 index, u32 value) const;
     u32 read_register(u32 index) const;
+    void write_register_locked(u32 index, u32 value) const;
+    u32 read_register_locked(u32 index) const;
 
     virtual void initialize() override;
     void isa_identity_map(size_t index);
 
-    IOAPIC(PhysicalAddress, u32 gsi_base, Memory::TypedMapping<ioapic_mmio_regs>&&, u8 version, size_t redirection_entries_count);
-
     PhysicalAddress m_address;
     mutable Memory::TypedMapping<ioapic_mmio_regs> m_regs;
     u32 m_gsi_base;
+    mutable Spinlock<LockRank::None> m_register_lock {};
     u8 m_id;
     u8 m_version;
     size_t m_redirection_entries_count;

@@ -16,7 +16,7 @@
 #include <Kernel/Net/NetworkAdapter.h>
 #include <Kernel/Security/Random.h>
 #include <Kernel/Tasks/Process.h>
-#include <Kernel/Tasks/WaitQueue.h>
+#include <Kernel/Tasks/DeprecatedWaitQueue.h>
 
 namespace Kernel {
 
@@ -147,7 +147,7 @@ private:
     EntropySource m_entropy_source;
 
     Mutex m_write_lock;
-    WaitQueue m_wait_queue;
+    DeprecatedWaitQueue m_wait_queue;
 
     u32 m_rx_tail { number_of_rx_descriptors - 1 }; // Only used in the interrupt, no lock required.
     u32 m_tx_tail { 0 };                            // Guarded by m_write_lock.

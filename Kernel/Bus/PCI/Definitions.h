@@ -39,6 +39,7 @@ enum class BARSpaceType {
     Memory16BitSpace,
     Memory32BitSpace,
     Memory64BitSpace,
+    Invalid,
 };
 
 enum class RegisterOffset : u32 {
@@ -72,7 +73,8 @@ enum class RegisterOffset : u32 {
     PREFETCHABLE_MEMORY_LIMIT_UPPER_32_BITS = 0x2C, // u32
     SUBSYSTEM_VENDOR_ID = 0x2C,                     // u16
     SUBSYSTEM_ID = 0x2E,                            // u16
-    EXPANSION_ROM_POINTER = 0x30,                   // u32
+    EXPANSION_ROM_POINTER = 0x30,                   // u32 (type-0 header)
+    BRIDGE_EXPANSION_ROM_POINTER = 0x38,            // u32 (type-1 header)
     IO_BASE_UPPER_16_BITS = 0x30,                   // u16
     IO_LIMIT_UPPER_16_BITS = 0x32,                  // u16
     CAPABILITIES_POINTER = 0x34,                    // u8

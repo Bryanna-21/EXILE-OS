@@ -5,6 +5,7 @@
  */
 
 #include <Kernel/Bus/USB/USBTransfer.h>
+#include <Kernel/Arch/MemoryFences.h>
 #include <Kernel/Library/StdLib.h>
 #include <Kernel/Library/UserOrKernelBuffer.h>
 #include <Kernel/Memory/MemoryManager.h>
@@ -16,9 +17,23 @@ ErrorOr<NonnullLockRefPtr<Transfer>> Transfer::create(Pipe& pipe, u16 length, Me
     return adopt_nonnull_lock_ref_or_enomem(new (nothrow) Transfer(pipe, length, dma_buffer, move(callback)));
 }
 
+ErrorOr<NonnullLockRefPtr<Transfer>> Transfer::create(Pipe& pipe, u16 length, NonnullOwnPtr<Memory::Region> dma_buffer, USBAsyncCallback callback)
+{
+    return adopt_nonnull_lock_ref_or_enomem(new (nothrow) Transfer(pipe, length, move(dma_buffer), move(callback)));
+}
+
 Transfer::Transfer(Pipe& pipe, u16 len, Memory::Region& dma_buffer, USBAsyncCallback callback)
     : m_pipe(pipe)
     , m_dma_buffer(dma_buffer)
+    , m_transfer_data_size(len)
+    , m_callback(move(callback))
+{
+}
+
+Transfer::Transfer(Pipe& pipe, u16 len, NonnullOwnPtr<Memory::Region> dma_buffer, USBAsyncCallback callback)
+    : m_pipe(pipe)
+    , m_owned_dma_buffer(move(dma_buffer))
+    , m_dma_buffer(*m_owned_dma_buffer)
     , m_transfer_data_size(len)
     , m_callback(move(callback))
 {
@@ -45,16 +60,19 @@ void Transfer::set_setup_packet(USBRequestData const& request)
 
 ErrorOr<void> Transfer::write_buffer(u16 len, void const* data)
 {
-    VERIFY(len <= m_dma_buffer.size());
+    if (len > m_dma_buffer.size() || (len > 0 && !data))
+        return EINVAL;
     m_transfer_data_size = len;
-    memcpy(buffer().as_ptr(), data, len);
+    if (len > 0)
+        memcpy(buffer().as_ptr(), data, len);
 
     return {};
 }
 
 ErrorOr<void> Transfer::write_buffer(u16 len, UserOrKernelBuffer const data)
 {
-    VERIFY(len <= m_dma_buffer.size());
+    if (len > m_dma_buffer.size())
+        return EINVAL;
     m_transfer_data_size = len;
     return data.read(buffer().as_ptr(), len);
 }
@@ -63,8 +81,11 @@ void Transfer::invoke_async_callback()
 {
     if (transfer_data_size() == 0)
         return;
-    if (m_callback)
+    if (m_callback) {
+        // The controller has completed DMA writes before raising the completion event.
+        full_memory_fence();
         m_callback(this);
+    }
 }
 
 }

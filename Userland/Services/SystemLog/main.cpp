@@ -126,7 +126,7 @@ ErrorOr<int> serenity_main(Main::Arguments)
     int fd = TRY(Core::System::socket(AF_LOCAL, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0));
     ScopeGuard close_socket = [&] {
         (void)Core::System::close(fd);
-        (void)Core::System::unlink(socket_path);
+        (void)Core::System::unlink(StringView { socket_path });
     };
     struct sockaddr_un address {};
     address.sun_family = AF_LOCAL;
@@ -134,7 +134,7 @@ ErrorOr<int> serenity_main(Main::Arguments)
         return Error::from_errno(ENAMETOOLONG);
     memcpy(address.sun_path, socket_path, sizeof(socket_path));
     TRY(Core::System::bind(fd, reinterpret_cast<struct sockaddr const*>(&address), sizeof(address)));
-    TRY(Core::System::chmod(socket_path, 0660));
+    TRY(Core::System::chmod(StringView { socket_path }, 0660));
 
     Core::EventLoop event_loop;
     auto notifier = Core::Notifier::construct(fd, Core::Notifier::Type::Read);
@@ -143,7 +143,9 @@ ErrorOr<int> serenity_main(Main::Arguments)
             char buffer[maximum_record_bytes + 1] {};
             auto received = recv(fd, buffer, sizeof(buffer), MSG_DONTWAIT);
             if (received < 0) {
-                if (errno == EAGAIN || errno == EWOULDBLOCK)
+                if (errno == EAGAIN)
+                    return;
+                if (errno == EWOULDBLOCK)
                     return;
                 warnln("SystemLog: receive failed: {}", strerror(errno));
                 return;
@@ -184,6 +186,5 @@ ErrorOr<int> serenity_main(Main::Arguments)
                 warnln("SystemLog: unable to persist record: {}", result.error());
         }
     };
-    (void)close_socket.disarm();
     return event_loop.exec();
 }

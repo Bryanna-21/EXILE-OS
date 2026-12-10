@@ -37,9 +37,13 @@ void PICSpuriousInterruptHandler::register_handler(GenericInterruptHandler& hand
     VERIFY(!m_real_handler);
     m_real_handler = adopt_own_if_nonnull(&handler);
 }
-void PICSpuriousInterruptHandler::unregister_handler(GenericInterruptHandler&)
+void PICSpuriousInterruptHandler::unregister_handler(GenericInterruptHandler& handler)
 {
-    TODO();
+    VERIFY(m_real_handler);
+    VERIFY(m_real_handler.ptr() == &handler);
+    // The handler is unregistering itself during destruction. Relinquish the
+    // wrapper's ownership without deleting the object a second time.
+    (void)m_real_handler.leak_ptr();
 }
 
 bool PICSpuriousInterruptHandler::eoi()

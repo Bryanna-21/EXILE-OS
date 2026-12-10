@@ -38,11 +38,11 @@ public:
     ErrorOr<void> reset_controller();
     ErrorOr<void> start_controller();
 
-    u16 submit_admin_command(NVMeSubmission& sub, bool sync = false)
+    u16 submit_admin_command(NVMeSubmission& sub, bool sync = false, u32* result_out = nullptr)
     {
         // First queue is always the admin queue
         if (sync) {
-            return m_admin_queue->submit_sync_sqe(sub);
+            return m_admin_queue->submit_sync_sqe(sub, result_out);
         }
         m_admin_queue->submit_sqe(sub);
         return 0;
@@ -80,8 +80,10 @@ private:
     RefPtr<Memory::PhysicalRAMPage> m_dbbuf_eventidx_page;
     bool m_admin_queue_ready { false };
     size_t m_device_count { 0 };
+    u16 m_nr_io_queues { 0 };
     AK::Duration m_ready_timeout;
     PhysicalAddress m_bar { 0 };
+    size_t m_bar_size { 0 };
     u8 m_dbl_stride { 0 };
     Optional<PCI::InterruptType> m_irq_type;
     QueueType m_queue_type { QueueType::IRQ };

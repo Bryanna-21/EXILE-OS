@@ -267,5 +267,11 @@
 
 // NOTE: __GCC_DESTRUCTIVE_SIZE can change depending on compiler options, so neither of these two macros should be
 //       used when a stable ABI is required (e.g. for ports, which may use different compilation options).
-#define AK_SYSTEM_CACHE_ALIGNMENT_SIZE __GCC_DESTRUCTIVE_SIZE
+// Clang does not define this GCC-specific macro. Keep shared queue cache-line
+// separation available to both compilers with a conservative platform fallback.
+#if defined(__GCC_DESTRUCTIVE_SIZE)
+#    define AK_SYSTEM_CACHE_ALIGNMENT_SIZE __GCC_DESTRUCTIVE_SIZE
+#else
+#    define AK_SYSTEM_CACHE_ALIGNMENT_SIZE 64
+#endif
 #define AK_CACHE_ALIGNED alignas(AK_SYSTEM_CACHE_ALIGNMENT_SIZE)

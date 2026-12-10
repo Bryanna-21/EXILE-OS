@@ -139,14 +139,26 @@ UNMAP_AFTER_INIT Optional<PhysicalAddress> Parser::find_table(StringView signatu
 {
     dbgln_if(ACPI_DEBUG, "ACPI: Calling Find Table method!");
     for (auto p_sdt : m_sdt_pointers) {
-        auto sdt_or_error = Memory::map_typed<Structures::SDTHeader>(p_sdt);
-        if (sdt_or_error.is_error()) {
+        auto header_or_error = Memory::map_typed<Structures::SDTHeader>(p_sdt);
+        if (header_or_error.is_error()) {
             dbgln_if(ACPI_DEBUG, "ACPI: Failed mapping Table @ {}", p_sdt);
             continue;
         }
-        dbgln_if(ACPI_DEBUG, "ACPI: Examining Table @ {}", p_sdt);
-        if (!strncmp(sdt_or_error.value()->sig, signature.characters_without_null_termination(), 4)) {
-            dbgln_if(ACPI_DEBUG, "ACPI: Found Table @ {}", p_sdt);
+
+        auto length = static_cast<size_t>(header_or_error.value()->length);
+        if (length < sizeof(Structures::SDTHeader) || length > (64u * 1024u * 1024u)) {
+            dbgln_if(ACPI_DEBUG, "ACPI: Ignoring table with invalid length {}", length);
+            continue;
+        }
+
+        auto table_or_error = Memory::map_typed<Structures::SDTHeader>(p_sdt, length);
+        if (table_or_error.is_error() || !validate_table(*table_or_error.value(), length)) {
+            dbgln_if(ACPI_DEBUG, "ACPI: Ignoring unmappable or checksum-invalid table @ {}", p_sdt);
+            continue;
+        }
+
+        if (!strncmp(table_or_error.value()->sig, signature.characters_without_null_termination(), 4)) {
+            dbgln_if(ACPI_DEBUG, "ACPI: Found validated Table @ {}", p_sdt);
             return p_sdt;
         }
     }
@@ -237,15 +249,39 @@ UNMAP_AFTER_INIT void Parser::process_dsdt()
         return;
     auto sdt = sdt_or_error.release_value();
 
-    // Add DSDT-pointer to expose the full table in /sys/firmware/acpi/
-    m_sdt_pointers.try_append(PhysicalAddress(sdt->dsdt_ptr)).release_value_but_fixme_should_propagate_errors();
-
-    auto dsdt_or_error = Memory::map_typed<Structures::DSDT>(PhysicalAddress(sdt->dsdt_ptr));
-    if (dsdt_or_error.is_error()) {
-        dmesgln("ACPI: DSDT is unmappable");
+    // ACPI 2.0+ provides the 64-bit X_DSDT pointer. Prefer it when present;
+    // the legacy 32-bit DSDT pointer cannot address tables above 4 GiB.
+    auto dsdt_address = static_cast<u64>(sdt->dsdt_ptr);
+    constexpr size_t x_dsdt_end = __builtin_offsetof(Structures::FADT, x_dsdt) + sizeof(u64);
+    if (fadt_length >= x_dsdt_end && sdt->x_dsdt != 0)
+        dsdt_address = sdt->x_dsdt;
+    if (dsdt_address == 0) {
+        dmesgln("ACPI: FADT does not provide a DSDT pointer");
         return;
     }
-    dmesgln("ACPI: Using DSDT @ {} with {} bytes", PhysicalAddress(sdt->dsdt_ptr), dsdt_or_error.value()->h.length);
+    PhysicalAddress dsdt_physical_address(dsdt_address);
+    auto dsdt_header_or_error = Memory::map_typed<Structures::SDTHeader>(dsdt_physical_address);
+    if (dsdt_header_or_error.is_error()) {
+        dmesgln("ACPI: DSDT header is unmappable");
+        return;
+    }
+    auto dsdt_length = static_cast<size_t>(dsdt_header_or_error.value()->length);
+    if (dsdt_length < sizeof(Structures::SDTHeader) || dsdt_length > (64u * 1024u * 1024u)) {
+        dmesgln("ACPI: Invalid DSDT length {}", dsdt_length);
+        return;
+    }
+    auto dsdt_or_error = Memory::map_typed<Structures::SDTHeader>(dsdt_physical_address, dsdt_length);
+    if (dsdt_or_error.is_error() || !validate_table(*dsdt_or_error.value(), dsdt_length)) {
+        dmesgln("ACPI: DSDT is unmappable or has an invalid checksum");
+        return;
+    }
+
+    // Add the validated DSDT pointer to expose the full table in /sys/firmware/acpi/.
+    if (m_sdt_pointers.try_append(dsdt_physical_address).is_error()) {
+        dmesgln("ACPI: Unable to register DSDT table");
+        return;
+    }
+    dmesgln("ACPI: Using DSDT @ {} with {} bytes", dsdt_physical_address, dsdt_length);
 }
 
 bool Parser::can_reboot()
@@ -266,81 +302,59 @@ bool Parser::can_reboot()
     return m_hardware_flags.reset_register_supported;
 }
 
-void Parser::access_generic_address(Structures::GenericAddressStructure const& structure, u32 value)
+bool Parser::access_generic_address(Structures::GenericAddressStructure const& structure, u32 value)
 {
-    switch ((GenericAddressStructure::AddressSpace)structure.address_space) {
+    // The FADT Reset Register is an 8-bit register with bit offset zero.
+    // Ignore legacy AccessSize encodings and perform a byte access as required
+    // by the ACPI reset-register definition.
+    if (structure.address == 0 || structure.bit_width != 8 || structure.bit_offset != 0)
+        return false;
+
+    switch (static_cast<GenericAddressStructure::AddressSpace>(structure.address_space)) {
     case GenericAddressStructure::AddressSpace::SystemIO: {
 #if ARCH(X86_64)
-        IOAddress address(structure.address);
-        dbgln("ACPI: Sending value {:x} to {}", value, address);
-        switch (structure.access_size) {
-        case (u8)GenericAddressStructure::AccessSize::QWord: {
-            dbgln("Trying to send QWord to IO port");
-            VERIFY_NOT_REACHED();
-            break;
-        }
-        case (u8)GenericAddressStructure::AccessSize::Undefined: {
-            dbgln("ACPI Warning: Unknown access size {}", structure.access_size);
-            VERIFY(structure.bit_width != (u8)GenericAddressStructure::BitWidth::QWord);
-            VERIFY(structure.bit_width != (u8)GenericAddressStructure::BitWidth::Undefined);
-            dbgln("ACPI: Bit Width - {} bits", structure.bit_width);
-            address.out(value, structure.bit_width);
-            break;
-        }
-        default:
-            address.out(value, (8 << (structure.access_size - 1)));
-            break;
-        }
+        if (structure.address > 0xffff)
+            return false;
+        IOAddress address(static_cast<u16>(structure.address));
+        address.out(value, 8);
+        return true;
+#else
+        return false;
 #endif
-        return;
     }
     case GenericAddressStructure::AddressSpace::SystemMemory: {
-        dbgln("ACPI: Sending value {:x} to {}", value, PhysicalAddress(structure.address));
-        switch ((GenericAddressStructure::AccessSize)structure.access_size) {
-        case GenericAddressStructure::AccessSize::Byte:
-            *Memory::map_typed<u8>(PhysicalAddress(structure.address)).release_value_but_fixme_should_propagate_errors() = value;
-            break;
-        case GenericAddressStructure::AccessSize::Word:
-            *Memory::map_typed<u16>(PhysicalAddress(structure.address)).release_value_but_fixme_should_propagate_errors() = value;
-            break;
-        case GenericAddressStructure::AccessSize::DWord:
-            *Memory::map_typed<u32>(PhysicalAddress(structure.address)).release_value_but_fixme_should_propagate_errors() = value;
-            break;
-        case GenericAddressStructure::AccessSize::QWord: {
-            *Memory::map_typed<u64>(PhysicalAddress(structure.address)).release_value_but_fixme_should_propagate_errors() = value;
-            break;
-        }
-        default:
-            VERIFY_NOT_REACHED();
-        }
-        return;
+        auto register_or_error = Memory::map_typed_writable<u8>(PhysicalAddress(structure.address));
+        if (register_or_error.is_error())
+            return false;
+        *register_or_error.value() = static_cast<u8>(value);
+        return true;
     }
-    case GenericAddressStructure::AddressSpace::PCIConfigurationSpace: {
-        // According to https://uefi.org/specs/ACPI/6.5/05_ACPI_Software_Programming_Model.html#address-space-format,
-        // PCI addresses must be confined to devices on Segment group 0, bus 0.
-        auto pci_address = PCI::Address(0, 0, ((structure.address >> 24) & 0xFF), ((structure.address >> 16) & 0xFF));
-        dbgln("ACPI: Sending value {:x} to {}", value, pci_address);
-        u32 offset_in_pci_address = structure.address & 0xFFFF;
-        if (structure.access_size == (u8)GenericAddressStructure::AccessSize::QWord) {
-            dbgln("Trying to send QWord to PCI configuration space");
-            VERIFY_NOT_REACHED();
-        }
-        VERIFY(structure.access_size != (u8)GenericAddressStructure::AccessSize::Undefined);
-        auto& pci_device_identifier = PCI::get_device_identifier(pci_address);
-        PCI::raw_access(pci_device_identifier, offset_in_pci_address, (1 << (structure.access_size - 1)), value);
-        return;
-    }
+    case GenericAddressStructure::AddressSpace::PCIConfigurationSpace:
+        // PCI GAS encoding is not implemented yet. Refuse the reset method
+        // instead of guessing at a device address or panicking.
+        return false;
     default:
-        VERIFY_NOT_REACHED();
+        return false;
     }
-    VERIFY_NOT_REACHED();
 }
 
 bool Parser::validate_reset_register(Memory::TypedMapping<Structures::FADT> const& fadt)
 {
-    // According to https://uefi.org/specs/ACPI/6.5/04_ACPI_Hardware_Specification.html#reset-register,
-    // the reset register can only be located in I/O bus, PCI bus or memory-mapped.
-    return (fadt->reset_reg.address_space == (u8)GenericAddressStructure::AddressSpace::PCIConfigurationSpace || fadt->reset_reg.address_space == (u8)GenericAddressStructure::AddressSpace::SystemMemory || fadt->reset_reg.address_space == (u8)GenericAddressStructure::AddressSpace::SystemIO);
+    auto const& reset_register = fadt->reset_reg;
+    if (reset_register.address == 0 || reset_register.bit_width != 8 || reset_register.bit_offset != 0)
+        return false;
+    if (reset_register.address_space == (u8)GenericAddressStructure::AddressSpace::SystemIO) {
+#if ARCH(X86_64)
+        return reset_register.address <= 0xffff;
+#else
+        return false;
+#endif
+    }
+    if (reset_register.address_space == (u8)GenericAddressStructure::AddressSpace::SystemMemory)
+        return true;
+    // PCI Configuration Space reset GAS is permitted by ACPI but not yet
+    // implemented by this kernel.
+    return false;
 }
 
 void Parser::try_acpi_reboot()
@@ -363,8 +377,14 @@ void Parser::try_acpi_reboot()
         return;
     }
     auto fadt = fadt_or_error.release_value();
-    VERIFY(validate_reset_register(fadt));
-    access_generic_address(fadt->reset_reg, fadt->reset_value);
+    if (!validate_reset_register(fadt)) {
+        dmesgln("ACPI: Unsupported or invalid reset register");
+        return;
+    }
+    if (!access_generic_address(fadt->reset_reg, fadt->reset_value)) {
+        dmesgln("ACPI: Unable to access reset register");
+        return;
+    }
     Processor::halt();
 }
 
@@ -387,16 +407,67 @@ u8 Parser::get_table_revision(PhysicalAddress table_header)
     return Memory::map_typed<Structures::SDTHeader>(table_header).release_value_but_fixme_should_propagate_errors()->revision;
 }
 
+static void append_validated_sdt_table(Vector<PhysicalAddress>& table_pointers, PhysicalAddress table_address)
+{
+    if (table_address.is_null()) {
+        dmesgln("ACPI: Ignoring null SDT pointer");
+        return;
+    }
+
+    auto header_or_error = Memory::map_typed<Structures::SDTHeader>(table_address);
+    if (header_or_error.is_error()) {
+        dmesgln("ACPI: Ignoring unmappable SDT header at {}", table_address);
+        return;
+    }
+
+    auto length = static_cast<size_t>(header_or_error.value()->length);
+    if (length < sizeof(Structures::SDTHeader) || length > (64u * 1024u * 1024u)) {
+        dmesgln("ACPI: Ignoring SDT at {} with invalid length {}", table_address, length);
+        return;
+    }
+
+    auto table_or_error = Memory::map_typed<Structures::SDTHeader>(table_address, length);
+    if (table_or_error.is_error() || !validate_table(*table_or_error.value(), length)) {
+        dmesgln("ACPI: Ignoring unmappable or checksum-invalid SDT at {}", table_address);
+        return;
+    }
+
+    table_pointers.try_append(table_address).release_value_but_fixme_should_propagate_errors();
+}
+
 UNMAP_AFTER_INIT void Parser::initialize_main_system_description_table()
 {
     dbgln_if(ACPI_DEBUG, "ACPI: Checking Main SDT Length to choose the correct mapping size");
     VERIFY(!m_main_system_description_table.is_null());
-    auto length = get_table_size(m_main_system_description_table);
-    auto revision = get_table_revision(m_main_system_description_table);
 
-    auto sdt = Memory::map_typed<Structures::SDTHeader>(m_main_system_description_table, length).release_value_but_fixme_should_propagate_errors();
+    auto header_or_error = Memory::map_typed<Structures::SDTHeader>(m_main_system_description_table);
+    if (header_or_error.is_error()) {
+        dmesgln("ACPI: Failed mapping root SDT header");
+        m_main_system_description_table = {};
+        return;
+    }
+    auto length = static_cast<size_t>(header_or_error.value()->length);
+    auto revision = header_or_error.value()->revision;
+    auto pointer_size = m_xsdt_supported ? sizeof(u64) : sizeof(u32);
+    if (length < sizeof(Structures::SDTHeader) || length > (64u * 1024u * 1024u)
+        || ((length - sizeof(Structures::SDTHeader)) % pointer_size) != 0) {
+        dmesgln("ACPI: Invalid root SDT length {}", length);
+        m_main_system_description_table = {};
+        return;
+    }
 
-    dmesgln("ACPI: Main Description Table valid? {}", validate_table(*sdt, length));
+    auto sdt_or_error = Memory::map_typed<Structures::SDTHeader>(m_main_system_description_table, length);
+    if (sdt_or_error.is_error()) {
+        dmesgln("ACPI: Failed mapping complete root SDT");
+        m_main_system_description_table = {};
+        return;
+    }
+    auto sdt = sdt_or_error.release_value();
+    if (!validate_table(*sdt, length)) {
+        dmesgln("ACPI: Root SDT checksum is invalid");
+        m_main_system_description_table = {};
+        return;
+    }
 
     if (m_xsdt_supported) {
         auto& xsdt = (Structures::XSDT const&)*sdt;
@@ -405,7 +476,7 @@ UNMAP_AFTER_INIT void Parser::initialize_main_system_description_table()
         dbgln_if(ACPI_DEBUG, "ACPI: XSDT pointer @ {}", VirtualAddress { &xsdt });
         for (u32 i = 0; i < ((length - sizeof(Structures::SDTHeader)) / sizeof(u64)); i++) {
             dbgln_if(ACPI_DEBUG, "ACPI: Found new table [{0}], @ V{1:p} - P{1:p}", i, &xsdt.table_ptrs[i]);
-            m_sdt_pointers.try_append(PhysicalAddress(xsdt.table_ptrs[i])).release_value_but_fixme_should_propagate_errors();
+            append_validated_sdt_table(m_sdt_pointers, PhysicalAddress(xsdt.table_ptrs[i]));
         }
     } else {
         auto& rsdt = (Structures::RSDT const&)*sdt;
@@ -414,7 +485,7 @@ UNMAP_AFTER_INIT void Parser::initialize_main_system_description_table()
         dbgln_if(ACPI_DEBUG, "ACPI: RSDT pointer @ V{}", &rsdt);
         for (u32 i = 0; i < ((length - sizeof(Structures::SDTHeader)) / sizeof(u32)); i++) {
             dbgln_if(ACPI_DEBUG, "ACPI: Found new table [{0}], @ V{1:p} - P{1:p}", i, &rsdt.table_ptrs[i]);
-            m_sdt_pointers.try_append(PhysicalAddress(rsdt.table_ptrs[i])).release_value_but_fixme_should_propagate_errors();
+            append_validated_sdt_table(m_sdt_pointers, PhysicalAddress(rsdt.table_ptrs[i]));
         }
     }
 }

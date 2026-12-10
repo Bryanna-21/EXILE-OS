@@ -37,7 +37,8 @@ ErrorOr<NonnullLockRefPtr<GPUDevice>> VirtIOGraphicsAdapter::create(PCI::DeviceI
     auto scratch_space_region = TRY(MM.allocate_contiguous_kernel_region(
         32 * PAGE_SIZE,
         "VirtGPU Scratch Space"sv,
-        Memory::Region::Access::ReadWrite));
+        Memory::Region::Access::ReadWrite,
+        Memory::MemoryType::NonCacheable));
 
     auto active_context_ids = TRY(Bitmap::create(VREND_MAX_CTX, false));
     auto pci_transport_link = TRY(VirtIO::PCIeTransportLink::create(device_identifier));

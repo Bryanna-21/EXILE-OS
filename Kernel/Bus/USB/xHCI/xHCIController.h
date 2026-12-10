@@ -7,14 +7,17 @@
 
 #pragma once
 
+#include <AK/Atomic.h>
 #include <AK/StdLibExtras.h>
 #include <Kernel/Bus/USB/USBController.h>
 #include <Kernel/Bus/USB/xHCI/DataStructures.h>
 #include <Kernel/Bus/USB/xHCI/Registers.h>
 #include <Kernel/Bus/USB/xHCI/xHCIRootHub.h>
 #include <Kernel/Interrupts/GenericInterruptHandler.h>
+#include <Kernel/Locking/Mutex.h>
+#include <Kernel/Locking/Spinlock.h>
 #include <Kernel/Memory/TypedMapping.h>
-#include <Kernel/Tasks/DeprecatedWaitQueue.h>
+#include <Kernel/Tasks/WaitQueue.h>
 
 namespace Kernel::USB::xHCI {
 
@@ -55,11 +58,13 @@ protected:
     virtual bool using_message_signalled_interrupts() const = 0;
     virtual ErrorOr<NonnullOwnPtr<xHCIInterrupter>> create_interrupter(u16 interrupter_id) = 0;
     virtual ErrorOr<void> write_dmesgln_prefix(StringBuilder&) const = 0;
+    virtual void enable_dma() { }
+    virtual void disable_dma() { }
 
 private:
     void handle_interrupt(u16 interrupter_id);
 
-    void take_exclusive_control_from_bios();
+    ErrorOr<void> take_exclusive_control_from_bios();
     ErrorOr<void> find_port_max_speeds();
 
     void event_handling_thread();
@@ -94,13 +99,15 @@ private:
         u32 end_index { 0 };
     };
     struct SyncPendingTransfer : public PendingTransfer {
-        DeprecatedWaitQueue wait_queue;
+        WaitQueue wait_queue;
+        Atomic<bool> completed { false };
         TransferRequestBlock::CompletionCode completion_code { TransferRequestBlock::CompletionCode::Invalid };
         u32 remainder { 0 };
     };
     struct PeriodicPendingTransfer : public PendingTransfer {
         Vector<TransferRequestBlock> transfer_request_blocks;
         NonnullLockRefPtr<Transfer> original_transfer;
+        bool cancelled { false };
     };
 
     struct EndpointRing {
@@ -212,6 +219,7 @@ private:
     ErrorOr<void> set_tr_dequeue_pointer(u8 slot, u8 endpoint, u8 stream_context_type, u16 stream, u64 new_tr_dequeue_pointer, u8 dequeue_cycle_state);
 
     ErrorOr<void> enqueue_transfer(u8 slot, u8 endpoint, Pipe::Direction direction, Span<TransferRequestBlock>, PendingTransfer&);
+    ErrorOr<void> enqueue_transfer_locked(u8 slot, u8 endpoint, Pipe::Direction direction, Span<TransferRequestBlock>, PendingTransfer&);
     void handle_transfer_event(TransferRequestBlock const&);
 
     ErrorOr<Vector<TransferRequestBlock>> prepare_normal_transfer(Transfer& transfer);
@@ -223,19 +231,23 @@ private:
     DoorbellRegisters volatile& m_doorbell_registers;
 
     RefPtr<Process> m_process;
-    DeprecatedWaitQueue m_event_queue;
+    WaitQueue m_event_queue;
+    Atomic<bool> m_event_pending { false };
 
     bool m_using_message_signalled_interrupts { false };
+    bool m_os_owns_controller { false };
     bool m_large_contexts { false };
     u8 m_device_slots { 0 };
     Array<SlotState, max_devices> m_slots_state;
     u8 m_ports { 0 };
     Array<USB::Device::DeviceSpeed, 255> m_port_max_speeds {};
 
+    Spinlock<LockRank::None> m_active_periodic_transfers_lock;
     Vector<NonnullOwnPtr<PeriodicPendingTransfer>> m_active_periodic_transfers;
 
-    Spinlock<LockRank::None> m_command_lock;
-    DeprecatedWaitQueue m_command_completion_queue;
+    Mutex m_command_lock;
+    WaitQueue m_command_completion_queue;
+    Atomic<bool> m_command_completion_received { false };
     TransferRequestBlock m_command_result_transfer_request_block {};
     u32 m_command_ring_enqueue_index { 0 };
     u8 m_command_ring_producer_cycle_state { 1 };

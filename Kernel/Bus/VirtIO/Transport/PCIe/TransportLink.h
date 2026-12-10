@@ -29,6 +29,7 @@ private:
     virtual ErrorOr<void> locate_configurations_and_resources(Badge<VirtIO::Device>, VirtIO::Device&) override;
     virtual void disable_interrupts(Badge<VirtIO::Device>) override;
     virtual void enable_interrupts(Badge<VirtIO::Device>) override;
+    virtual void enable_dma(Badge<VirtIO::Device>) override;
 
     ErrorOr<void> create_interrupt_handler(VirtIO::Device&);
 

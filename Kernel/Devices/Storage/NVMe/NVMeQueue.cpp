@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Time.h>
 #include <Kernel/Arch/Delay.h>
 #include <Kernel/Arch/MemoryFences.h>
 #include <Kernel/Devices/Storage/NVMe/NVMeController.h>
@@ -15,36 +16,30 @@
 namespace Kernel {
 ErrorOr<NonnullLockRefPtr<NVMeQueue>> NVMeQueue::try_create(NVMeController& device, u16 qid, Optional<InterruptNumber> irq, u32 q_depth, OwnPtr<Memory::Region> cq_dma_region, OwnPtr<Memory::Region> sq_dma_region, Doorbell db_regs, QueueType queue_type)
 {
-    // Note: Allocate DMA region for RW operation. For now the requests don't exceed more than 4096 bytes (Storage device takes care of it)
-    RefPtr<Memory::PhysicalRAMPage> rw_dma_page;
-    // FIXME: Synchronize DMA buffer accesses correctly and set the MemoryType to NonCacheable.
-    auto rw_dma_region = TRY(MM.allocate_dma_buffer_page("NVMe Queue Read/Write DMA"sv, Memory::Region::Access::ReadWrite, rw_dma_page, Memory::MemoryType::IO));
-
-    if (rw_dma_page.is_null())
-        return ENOMEM;
-
     if (queue_type == QueueType::Polled) {
-        auto queue = NVMePollQueue::try_create(move(rw_dma_region), rw_dma_page.release_nonnull(), qid, q_depth, move(cq_dma_region), move(sq_dma_region), move(db_regs));
+        auto queue = TRY(NVMePollQueue::try_create(qid, q_depth, move(cq_dma_region), move(sq_dma_region), move(db_regs)));
+        if (!queue->m_requests_capacity_ready)
+            return ENOMEM;
         return queue;
     }
 
-    auto queue = NVMeInterruptQueue::try_create(device, move(rw_dma_region), rw_dma_page.release_nonnull(), qid, irq.release_value(), q_depth, move(cq_dma_region), move(sq_dma_region), move(db_regs));
+    auto queue = TRY(NVMeInterruptQueue::try_create(device, qid, irq.release_value(), q_depth, move(cq_dma_region), move(sq_dma_region), move(db_regs)));
+    if (!queue->m_requests_capacity_ready)
+        return ENOMEM;
     return queue;
 }
 
-UNMAP_AFTER_INIT NVMeQueue::NVMeQueue(NonnullOwnPtr<Memory::Region> rw_dma_region, Memory::PhysicalRAMPage const& rw_dma_page, u16 qid, u32 q_depth, OwnPtr<Memory::Region> cq_dma_region, OwnPtr<Memory::Region> sq_dma_region, Doorbell db_regs)
-    : m_rw_dma_region(move(rw_dma_region))
-    , m_qid(qid)
+UNMAP_AFTER_INIT NVMeQueue::NVMeQueue(u16 qid, u32 q_depth, OwnPtr<Memory::Region> cq_dma_region, OwnPtr<Memory::Region> sq_dma_region, Doorbell db_regs)
+    : m_qid(qid)
     , m_admin_queue(qid == 0)
     , m_qdepth(q_depth)
     , m_cq_dma_region(move(cq_dma_region))
     , m_sq_dma_region(move(sq_dma_region))
     , m_db_regs(move(db_regs))
-    , m_rw_dma_page(rw_dma_page)
-
 {
-    m_requests.with([q_depth](auto& requests) {
-        requests.try_ensure_capacity(q_depth).release_value_but_fixme_should_propagate_errors();
+    VERIFY(q_depth >= 2);
+    m_requests.with([this, q_depth](auto& requests) {
+        m_requests_capacity_ready = !requests.try_ensure_capacity(q_depth).is_error();
     });
     m_sqe_array = { reinterpret_cast<NVMeSubmission*>(m_sq_dma_region->vaddr().as_ptr()), m_qdepth };
     m_cqe_array = { reinterpret_cast<NVMeCompletion*>(m_cq_dma_region->vaddr().as_ptr()), m_qdepth };
@@ -67,30 +62,33 @@ void NVMeQueue::update_cqe_head()
     }
 }
 
-u32 NVMeQueue::process_cq()
+Optional<NVMeCompletionInfo> NVMeQueue::process_one_cq()
 {
-    u32 nr_of_processed_cqes = 0;
-    m_requests.with([this, &nr_of_processed_cqes](auto& requests) {
-        while (cqe_available()) {
-            u16 status;
-            u16 cmdid;
-            ++nr_of_processed_cqes;
-            status = CQ_STATUS_FIELD(m_cqe_array[m_cq_head].status);
-            cmdid = m_cqe_array[m_cq_head].command_id;
-            dbgln_if(NVME_DEBUG, "NVMe: Completion with status {:x} and command identifier {}. CQ_HEAD: {}", status, cmdid, m_cq_head);
+    SpinlockLocker lock(m_cq_lock);
+    // Completion entries are written by the controller through DMA.
+    full_memory_fence();
+    if (!cqe_available())
+        return {};
 
-            if (!requests.contains(cmdid)) {
-                dmesgln("Bogus cmd id: {}", cmdid);
-                VERIFY_NOT_REACHED();
-            }
-            complete_current_request_impl(cmdid, status, requests);
-            update_cqe_head();
-        }
+    NVMeCompletionInfo completion {
+        .cmdid = m_cqe_array[m_cq_head].command_id,
+        .status = CQ_STATUS_FIELD(m_cqe_array[m_cq_head].status),
+        .result = m_cqe_array[m_cq_head].cmd_spec,
+    };
+    dbgln_if(NVME_DEBUG, "NVMe: Completion with status {:x} and command identifier {}. CQ_HEAD: {}", completion.status, completion.cmdid, m_cq_head);
+
+    // Release the CQ entry before running callbacks. A callback can start another
+    // request and re-enter the polling path on this CPU.
+    update_cqe_head();
+    update_cq_doorbell();
+    return completion;
+}
+
+bool NVMeQueue::request_is_pending(u16 cmdid)
+{
+    return m_requests.with([cmdid](auto& requests) {
+        return requests.contains(cmdid);
     });
-    if (nr_of_processed_cqes) {
-        update_cq_doorbell();
-    }
-    return nr_of_processed_cqes;
 }
 
 void NVMeQueue::submit_sqe(NVMeSubmission& sub)
@@ -110,17 +108,16 @@ void NVMeQueue::submit_sqe(NVMeSubmission& sub)
     update_sq_doorbell();
 }
 
-void NVMeQueue::complete_current_request_impl(u16 cmdid, u16 status, HashMap<u16, NVMeIO>& requests)
+void NVMeQueue::complete_current_request_impl(u16 status, u32 result, NVMeIO& request_pdu)
 {
-    auto& request_pdu = requests.get(cmdid).release_value();
     auto current_request = request_pdu.request;
     AsyncDeviceRequest::RequestResult req_result = AsyncDeviceRequest::Success;
 
-    ScopeGuard guard = [&req_result, status, &request_pdu] {
+    ScopeGuard guard = [&req_result, status, result, &request_pdu] {
         if (request_pdu.request)
             request_pdu.request->complete(req_result);
         if (request_pdu.end_io_handler)
-            request_pdu.end_io_handler(status);
+            request_pdu.end_io_handler(status, result);
         request_pdu.clear();
     };
 
@@ -135,39 +132,82 @@ void NVMeQueue::complete_current_request_impl(u16 cmdid, u16 status, HashMap<u16
     }
 
     if (current_request->request_type() == AsyncBlockDeviceRequest::RequestType::Read) {
-        if (auto result = current_request->write_to_buffer(current_request->buffer(), m_rw_dma_region->vaddr().as_ptr(), current_request->buffer_size()); result.is_error()) {
+        VERIFY(request_pdu.dma_region);
+        if (auto result = current_request->write_to_buffer(current_request->buffer(), request_pdu.dma_region->vaddr().as_ptr(), current_request->buffer_size()); result.is_error()) {
             req_result = AsyncBlockDeviceRequest::MemoryFault;
             return;
         }
     }
 }
 
-void NVMeQueue::complete_current_request(u16 cmdid, u16 status)
+void NVMeQueue::complete_current_request(u16 cmdid, u16 status, u32 result)
 {
-    m_requests.with([this, cmdid, status](auto& requests) {
-        complete_current_request_impl(cmdid, status, requests);
+    Optional<NVMeIO> request_pdu;
+    m_requests.with([cmdid, &request_pdu](auto& requests) {
+        request_pdu = requests.take(cmdid);
     });
+    if (!request_pdu.has_value()) {
+        dmesgln("NVMe: Completion for command identifier {} was already retired", cmdid);
+        return;
+    }
+    complete_current_request_impl(status, result, request_pdu.value());
 }
 
-u16 NVMeQueue::submit_sync_sqe(NVMeSubmission& sub)
+Optional<u16> NVMeQueue::reserve_request_cid(NVMeIO request_pdu)
 {
-    // For now let's use sq tail as a unique command id.
-    u16 cmd_status;
-    u16 cid = get_request_cid();
-    sub.cmdid = cid;
+    Optional<u16> reserved_cid;
+    m_requests.with([this, &request_pdu, &reserved_cid](auto& requests) {
+        // Submission and completion rings reserve one entry to distinguish
+        // full from empty. Never overwrite a command that is still in flight.
+        if (m_qdepth < 2 || requests.size() >= m_qdepth - 1)
+            return;
 
-    m_requests.with([this, &sub, &cmd_status](auto& requests) {
-        requests.set(sub.cmdid, { nullptr, [this, &cmd_status](u16 status) mutable { cmd_status = status; m_sync_wait_queue.wake_all(); } });
+        for (u32 offset = 0; offset < m_qdepth; ++offset) {
+            auto candidate = static_cast<u16>((m_tag + offset) % m_qdepth);
+            if (requests.contains(candidate))
+                continue;
+
+            requests.set(candidate, move(request_pdu));
+            m_tag = (static_cast<u32>(candidate) + 1) % m_qdepth;
+            reserved_cid = candidate;
+            return;
+        }
     });
+    return reserved_cid;
+}
+
+u16 NVMeQueue::submit_sync_sqe(NVMeSubmission& sub, u32* result_out)
+{
+    u16 cmd_status = 0;
+    auto cid = reserve_request_cid({ nullptr, [this, &cmd_status, result_out](u16 status, u32 result) mutable {
+        cmd_status = status;
+        if (result_out)
+            *result_out = result;
+        m_sync_wait_queue.wake_all();
+    }, nullptr });
+    if (!cid.has_value())
+        return 0xffff;
+    sub.cmdid = cid.value();
     submit_sqe(sub);
 
-    // FIXME: Only sync submissions (usually used for admin commands) use a DeprecatedWaitQueue based IO. Eventually we need to
-    //  move this logic into the block layer instead of sprinkling them in the driver code.
-    m_sync_wait_queue.wait_forever("NVMe sync submit"sv);
+    // Admin commands must not hang boot forever if a controller never completes a command.
+    if (request_is_pending(sub.cmdid)) {
+        auto timeout = Duration::from_seconds(5);
+        (void)m_sync_wait_queue.wait_on(Thread::BlockTimeout(false, &timeout), "NVMe sync submit"sv);
+    }
+    if (request_is_pending(sub.cmdid)) {
+        // Retire the callback before returning; it captures stack state. The controller's
+        // initialization failure path disables bus mastering and resets the controller.
+        m_requests.with([cmdid = sub.cmdid](auto& requests) {
+            (void)requests.take(cmdid);
+        });
+        dmesgln("NVMe: Timed out waiting for admin command {}", sub.cmdid);
+        return 0xffff;
+    }
     return cmd_status;
 }
 
-void NVMeQueue::read(AsyncBlockDeviceRequest& request, u16 nsid, u64 index, u32 count)
+void NVMeQueue::read(AsyncBlockDeviceRequest& request, u16 nsid, u64 index, u32 count, NonnullOwnPtr<Memory::Region> dma_region)
 {
     NVMeSubmission sub {};
     sub.op = OP_NVME_READ;
@@ -175,18 +215,19 @@ void NVMeQueue::read(AsyncBlockDeviceRequest& request, u16 nsid, u64 index, u32 
     sub.rw.slba = AK::convert_between_host_and_little_endian(index);
     // No. of lbas is 0 based
     sub.rw.length = AK::convert_between_host_and_little_endian((count - 1) & 0xFFFF);
-    sub.rw.data_ptr.prp1 = reinterpret_cast<u64>(AK::convert_between_host_and_little_endian(m_rw_dma_page->paddr().as_ptr()));
-    sub.cmdid = get_request_cid();
-
-    m_requests.with([&sub, &request](auto& requests) {
-        requests.set(sub.cmdid, { request, nullptr });
-    });
+    sub.rw.data_ptr.prp1 = reinterpret_cast<u64>(AK::convert_between_host_and_little_endian(dma_region->physical_page(0)->paddr().as_ptr()));
+    auto cid = reserve_request_cid({ request, nullptr, move(dma_region) });
+    if (!cid.has_value()) {
+        request.complete(AsyncDeviceRequest::OutOfMemory);
+        return;
+    }
+    sub.cmdid = cid.value();
 
     full_memory_fence();
     submit_sqe(sub);
 }
 
-void NVMeQueue::write(AsyncBlockDeviceRequest& request, u16 nsid, u64 index, u32 count)
+void NVMeQueue::write(AsyncBlockDeviceRequest& request, u16 nsid, u64 index, u32 count, NonnullOwnPtr<Memory::Region> dma_region)
 {
     NVMeSubmission sub {};
 
@@ -195,17 +236,18 @@ void NVMeQueue::write(AsyncBlockDeviceRequest& request, u16 nsid, u64 index, u32
     sub.rw.slba = AK::convert_between_host_and_little_endian(index);
     // No. of lbas is 0 based
     sub.rw.length = AK::convert_between_host_and_little_endian((count - 1) & 0xFFFF);
-    sub.rw.data_ptr.prp1 = reinterpret_cast<u64>(AK::convert_between_host_and_little_endian(m_rw_dma_page->paddr().as_ptr()));
-    sub.cmdid = get_request_cid();
-
-    m_requests.with([&sub, &request](auto& requests) {
-        requests.set(sub.cmdid, { request, nullptr });
-    });
-
-    if (auto result = request.read_from_buffer(request.buffer(), m_rw_dma_region->vaddr().as_ptr(), request.buffer_size()); result.is_error()) {
-        complete_current_request(sub.cmdid, AsyncDeviceRequest::MemoryFault);
+    sub.rw.data_ptr.prp1 = reinterpret_cast<u64>(AK::convert_between_host_and_little_endian(dma_region->physical_page(0)->paddr().as_ptr()));
+    if (auto result = request.read_from_buffer(request.buffer(), dma_region->vaddr().as_ptr(), request.buffer_size()); result.is_error()) {
+        request.complete(AsyncDeviceRequest::MemoryFault);
         return;
     }
+
+    auto cid = reserve_request_cid({ request, nullptr, move(dma_region) });
+    if (!cid.has_value()) {
+        request.complete(AsyncDeviceRequest::OutOfMemory);
+        return;
+    }
+    sub.cmdid = cid.value();
 
     full_memory_fence();
     submit_sqe(sub);

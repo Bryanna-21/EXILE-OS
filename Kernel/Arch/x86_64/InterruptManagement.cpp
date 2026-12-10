@@ -94,6 +94,30 @@ InterruptNumber InterruptManagement::get_irq_vector(InterruptNumber mapped_inter
     return mapped_interrupt_vector;
 }
 
+bool InterruptManagement::is_irq_supported(InterruptNumber original_irq) const
+{
+    if (m_interrupt_controllers.size() == 1 && m_interrupt_controllers[0]->type() == IRQControllerType::i8259)
+        return original_irq.value() < 16;
+
+    u64 gsi = original_irq.value();
+    for (auto const& override : m_isa_interrupt_overrides) {
+        if (override.source() == original_irq) {
+            gsi = override.gsi();
+            break;
+        }
+    }
+
+    for (auto const& controller : m_interrupt_controllers) {
+        if (controller->is_hard_disabled() || controller->type() != IRQControllerType::i82093AA)
+            continue;
+        auto range_start = static_cast<u64>(controller->gsi_base());
+        auto range_end = range_start + controller->interrupt_vectors_count();
+        if (gsi >= range_start && gsi < range_end)
+            return true;
+    }
+    return false;
+}
+
 NonnullLockRefPtr<IRQController> InterruptManagement::get_responsible_irq_controller(InterruptNumber interrupt_vector)
 {
     if (m_interrupt_controllers.size() == 1 && m_interrupt_controllers[0]->type() == IRQControllerType::i8259) {
@@ -104,10 +128,17 @@ NonnullLockRefPtr<IRQController> InterruptManagement::get_responsible_irq_contro
         if (irq_controller->is_hard_disabled())
             continue;
 
-        auto gsi_base = irq_controller->gsi_base();
+        u64 gsi = interrupt_vector.value();
+        for (auto const& override : m_isa_interrupt_overrides) {
+            if (override.source() == interrupt_vector) {
+                gsi = override.gsi();
+                break;
+            }
+        }
+        auto gsi_base = static_cast<u64>(irq_controller->gsi_base());
         auto gsi_end = gsi_base + irq_controller->interrupt_vectors_count();
 
-        if (interrupt_vector >= gsi_base && interrupt_vector < gsi_end)
+        if (gsi >= gsi_base && gsi < gsi_end)
             return irq_controller;
     }
 
@@ -120,10 +151,14 @@ UNMAP_AFTER_INIT ErrorOr<Optional<PhysicalAddress>> InterruptManagement::find_ma
     auto possible_rsdp_physical_address = ACPI::StaticParsing::find_rsdp();
     if (!possible_rsdp_physical_address.has_value())
         return Optional<PhysicalAddress> {};
-    auto possible_apic_physical_address = TRY(ACPI::StaticParsing::find_table(possible_rsdp_physical_address.value(), "APIC"sv));
-    if (!possible_apic_physical_address.has_value())
+    auto possible_apic_physical_address = ACPI::StaticParsing::find_table(possible_rsdp_physical_address.value(), "APIC"sv);
+    if (possible_apic_physical_address.is_error()) {
+        dmesgln("Interrupts: Failed to validate ACPI MADT, falling back to PIC");
         return Optional<PhysicalAddress> {};
-    return possible_apic_physical_address.value();
+    }
+    if (!possible_apic_physical_address.value().has_value())
+        return Optional<PhysicalAddress> {};
+    return Optional<PhysicalAddress> { possible_apic_physical_address.release_value().value() };
 }
 
 UNMAP_AFTER_INIT InterruptManagement::InterruptManagement()
@@ -151,7 +186,7 @@ UNMAP_AFTER_INIT void InterruptManagement::switch_to_ioapic_mode()
 
     auto madt_or_error = find_madt_physical_address();
     if (madt_or_error.is_error()) {
-        dbgln("Interrupts: ACPI root-table validation failed, reverting to PIC mode");
+        dmesgln("Interrupts: ACPI root-table validation failed, reverting to PIC mode");
         switch_to_pic_mode();
         return;
     }
@@ -164,23 +199,29 @@ UNMAP_AFTER_INIT void InterruptManagement::switch_to_ioapic_mode()
     }
 
     dbgln("Interrupts: MADT @ P {}", m_madt_physical_address.value().as_ptr());
-    if (!locate_apic_data()) {
-        dbgln("Interrupts: Malformed or unmappable MADT, reverting to PIC mode");
+    if (auto result = locate_apic_data(); result.is_error()) {
+        dmesgln("Interrupts: Invalid MADT while discovering controllers, reverting to PIC mode");
         m_interrupt_controllers.clear();
         m_isa_interrupt_overrides.clear();
+        m_madt_physical_address = {};
         switch_to_pic_mode();
         return;
     }
-    if (m_interrupt_controllers.size() == 1) {
-        if (get_interrupt_controller(0).type() == IRQControllerType::i8259) {
-            // The MADT already supplied the legacy PIC. Initialize its normal
-            // spurious IRQ handlers before returning in PIC mode.
-            auto pic = static_ptr_cast<PIC>(m_interrupt_controllers[0]);
-            PICSpuriousInterruptHandler::initialize(pic, 7);
-            PICSpuriousInterruptHandler::initialize(pic, 15);
-            dmesgln("Interrupts: NO IOAPIC detected, continuing in PIC mode.");
-            return;
+
+    bool has_ioapic = false;
+    for (auto const& controller : m_interrupt_controllers) {
+        if (controller->type() == IRQControllerType::i82093AA) {
+            has_ioapic = true;
+            break;
         }
+    }
+    if (!has_ioapic) {
+        dmesgln("Interrupts: No usable IOAPIC detected, reverting to PIC mode");
+        m_interrupt_controllers.clear();
+        m_isa_interrupt_overrides.clear();
+        m_madt_physical_address = {};
+        switch_to_pic_mode();
+        return;
     }
     for (auto& irq_controller : m_interrupt_controllers) {
         VERIFY(irq_controller);
@@ -199,57 +240,46 @@ UNMAP_AFTER_INIT void InterruptManagement::switch_to_ioapic_mode()
 
     APIC::initialize();
     if (!APIC::the().init_bsp()) {
-        dbgln("Interrupts: Local APIC initialization failed, reverting to PIC mode");
+        dmesgln("Interrupts: Local APIC initialization failed, reverting to PIC mode");
         m_interrupt_controllers.clear();
         m_isa_interrupt_overrides.clear();
+        m_madt_physical_address = {};
         switch_to_pic_mode();
         return;
     }
 }
 
-UNMAP_AFTER_INIT bool InterruptManagement::locate_apic_data()
+UNMAP_AFTER_INIT ErrorOr<void> InterruptManagement::locate_apic_data()
 {
     VERIFY(m_madt_physical_address.has_value());
 
-    auto madt_header_or_error = Memory::map_typed<ACPI::Structures::SDTHeader>(m_madt_physical_address.value());
-    if (madt_header_or_error.is_error())
-        return false;
+    auto madt_header = TRY(Memory::map_typed<ACPI::Structures::SDTHeader>(m_madt_physical_address.value()));
+    if (madt_header->length < sizeof(ACPI::Structures::MADT))
+        return EINVAL;
 
-    auto madt_length = madt_header_or_error.value()->length;
-    if (madt_length < sizeof(ACPI::Structures::MADT) || madt_length > (1u << 20))
-        return false;
-
-    auto madt_or_error = Memory::map_typed<ACPI::Structures::MADT>(m_madt_physical_address.value(), madt_length);
-    if (madt_or_error.is_error())
-        return false;
-
-    auto madt = madt_or_error.release_value();
-    if (madt->flags & PCAT_COMPAT_FLAG) {
-        auto pic = adopt_nonnull_lock_ref_or_enomem(new (nothrow) PIC());
-        if (pic.is_error() || m_interrupt_controllers.try_append(pic.release_value()).is_error())
-            return false;
-    }
+    auto madt = TRY(Memory::map_typed<ACPI::Structures::MADT>(m_madt_physical_address.value(), madt_header->length));
+    if (madt->flags & PCAT_COMPAT_FLAG)
+        TRY(m_interrupt_controllers.try_append(adopt_lock_ref(*new PIC())));
 
     size_t entry_index = 0;
-    size_t entries_length = madt_length - sizeof(ACPI::Structures::MADT);
+    size_t entries_length = madt->h.length - sizeof(ACPI::Structures::MADT);
     auto* madt_entry = madt->entries;
     while (entries_length > 0) {
         if (entries_length < sizeof(ACPI::Structures::MADTEntryHeader))
-            return false;
+            return EINVAL;
 
         size_t entry_length = madt_entry->length;
         if (entry_length < sizeof(ACPI::Structures::MADTEntryHeader) || entry_length > entries_length)
-            return false;
+            return EINVAL;
 
         if (madt_entry->type == (u8)ACPI::Structures::MADTEntryType::IOAPIC) {
             if (entry_length < sizeof(ACPI::Structures::MADTEntries::IOAPIC))
-                return false;
-            auto* ioapic_entry = (const ACPI::Structures::MADTEntries::IOAPIC*)madt_entry;
+                return EINVAL;
+            auto* ioapic_entry = reinterpret_cast<ACPI::Structures::MADTEntries::IOAPIC const*>(madt_entry);
+            dbgln("IOAPIC found @ MADT entry {}, MMIO Registers @ {}", entry_index, PhysicalAddress(ioapic_entry->ioapic_address));
             auto ioapic_or_error = IOAPIC::create(PhysicalAddress(ioapic_entry->ioapic_address), ioapic_entry->gsi_base);
-            if (ioapic_or_error.is_error()) {
-                dbgln("Interrupts: Failed to map or validate IOAPIC at {}", PhysicalAddress(ioapic_entry->ioapic_address));
-                return false;
-            }
+            if (ioapic_or_error.is_error())
+                return ioapic_or_error.release_error();
             auto ioapic = ioapic_or_error.release_value();
             auto new_range_start = static_cast<u64>(ioapic->gsi_base());
             auto new_range_end = new_range_start + ioapic->interrupt_vectors_count();
@@ -258,41 +288,33 @@ UNMAP_AFTER_INIT bool InterruptManagement::locate_apic_data()
                     continue;
                 auto existing_start = static_cast<u64>(existing->gsi_base());
                 auto existing_end = existing_start + existing->interrupt_vectors_count();
-                if (new_range_start < existing_end && existing_start < new_range_end) {
-                    dbgln("Interrupts: Overlapping IOAPIC GSI ranges {}-{} and {}-{}",
-                        new_range_start, new_range_end - 1, existing_start, existing_end - 1);
-                    return false;
-                }
+                if (new_range_start < existing_end && existing_start < new_range_end)
+                    return EINVAL;
             }
-            if (m_interrupt_controllers.try_append(static_ptr_cast<IRQController>(move(ioapic))).is_error())
-                return false;
-            dbgln("IOAPIC found @ MADT entry {}, MMIO Registers @ {}", entry_index, PhysicalAddress(ioapic_entry->ioapic_address));
+            TRY(m_interrupt_controllers.try_append(static_ptr_cast<IRQController>(move(ioapic))));
         }
         if (madt_entry->type == (u8)ACPI::Structures::MADTEntryType::InterruptSourceOverride) {
             if (entry_length < sizeof(ACPI::Structures::MADTEntries::InterruptSourceOverride))
-                return false;
-            auto* interrupt_override_entry = (const ACPI::Structures::MADTEntries::InterruptSourceOverride*)madt_entry;
+                return EINVAL;
+            auto* interrupt_override_entry = reinterpret_cast<ACPI::Structures::MADTEntries::InterruptSourceOverride const*>(madt_entry);
             u32 global_system_interrupt = 0;
             ByteReader::load<u32>(reinterpret_cast<u8 const*>(&interrupt_override_entry->global_system_interrupt), global_system_interrupt);
             u16 flags = 0;
             ByteReader::load<u16>(reinterpret_cast<u8 const*>(&interrupt_override_entry->flags), flags);
             if (interrupt_override_entry->bus != 0 || interrupt_override_entry->source > 15
                 || (flags & 0xfff0) != 0 || (flags & 0b11) == 0b10 || ((flags >> 2) & 0b11) == 0b10)
-                return false;
-            if (m_isa_interrupt_overrides.try_empend(
-                    interrupt_override_entry->bus,
-                    interrupt_override_entry->source,
-                    global_system_interrupt,
-                    flags)
-                    .is_error())
-                return false;
+                return EINVAL;
+            TRY(m_isa_interrupt_overrides.try_empend(
+                interrupt_override_entry->bus,
+                interrupt_override_entry->source,
+                global_system_interrupt,
+                flags));
 
             dbgln("Interrupts: Overriding INT {:#x} with GSI {}, for bus {:#x}",
                 interrupt_override_entry->source,
                 global_system_interrupt,
                 interrupt_override_entry->bus);
         }
-
         madt_entry = reinterpret_cast<ACPI::Structures::MADTEntryHeader*>(reinterpret_cast<u8*>(madt_entry) + entry_length);
         entries_length -= entry_length;
         entry_index++;
@@ -301,10 +323,8 @@ UNMAP_AFTER_INIT bool InterruptManagement::locate_apic_data()
     for (size_t index = 0; index < m_isa_interrupt_overrides.size(); ++index) {
         auto const& override = m_isa_interrupt_overrides[index];
         for (size_t previous = 0; previous < index; ++previous) {
-            if (m_isa_interrupt_overrides[previous].source() == override.source()) {
-                dbgln("Interrupts: Duplicate ISA interrupt override for IRQ {}", override.source());
-                return false;
-            }
+            if (m_isa_interrupt_overrides[previous].source() == override.source())
+                return EINVAL;
         }
 
         bool gsi_is_covered = false;
@@ -319,12 +339,36 @@ UNMAP_AFTER_INIT bool InterruptManagement::locate_apic_data()
                 break;
             }
         }
-        if (!gsi_is_covered) {
-            dbgln("Interrupts: ISA override IRQ {} targets unmapped GSI {}", override.source(), override.gsi());
-            return false;
-        }
+        if (!gsi_is_covered)
+            return EINVAL;
     }
 
-    return true;
+    // Every legacy ISA source must resolve to a GSI owned by one of the
+    // discovered IOAPICs. Otherwise driver IRQ registration would later fail
+    // when the PIC has already been disabled.
+    for (u8 source_irq = 0; source_irq < 16; ++source_irq) {
+        u64 gsi = source_irq;
+        for (auto const& override : m_isa_interrupt_overrides) {
+            if (override.source() == source_irq) {
+                gsi = override.gsi();
+                break;
+            }
+        }
+        bool gsi_is_covered = false;
+        for (auto const& controller : m_interrupt_controllers) {
+            if (controller->type() != IRQControllerType::i82093AA)
+                continue;
+            auto range_start = static_cast<u64>(controller->gsi_base());
+            auto range_end = range_start + controller->interrupt_vectors_count();
+            if (gsi >= range_start && gsi < range_end) {
+                gsi_is_covered = true;
+                break;
+            }
+        }
+        if (!gsi_is_covered)
+            return EINVAL;
+    }
+    return {};
 }
+
 }

@@ -77,7 +77,7 @@ PCIeTransportLink::PCIeTransportLink(PCI::DeviceIdentifier const& pci_identifier
 ErrorOr<void> PCIeTransportLink::locate_configurations_and_resources(Badge<VirtIO::Device>, VirtIO::Device& parent_device)
 {
     TRY(create_interrupt_handler(parent_device));
-    PCI::enable_bus_mastering(device_identifier());
+    PCI::disable_bus_mastering(device_identifier());
 
     for (auto const& capability : device_identifier().capabilities()) {
         if (capability.id().value() == PCI::Capabilities::ID::VendorSpecific) {
@@ -135,6 +135,16 @@ ErrorOr<void> PCIeTransportLink::locate_configurations_and_resources(Badge<VirtI
     }
 
     if (m_use_mmio.was_set()) {
+        for (auto const& cfg : m_configs) {
+            auto bar = static_cast<PCI::HeaderType0BaseRegister>(cfg.resource_index);
+            auto bar_type = PCI::get_BAR_space_type(PCI::get_BAR(device_identifier(), bar));
+            if (bar_type == PCI::BARSpaceType::IOSpace)
+                PCI::enable_io_space(device_identifier());
+            else if (bar_type == PCI::BARSpaceType::Memory16BitSpace || bar_type == PCI::BARSpaceType::Memory32BitSpace || bar_type == PCI::BARSpaceType::Memory64BitSpace)
+                PCI::enable_memory_space(device_identifier());
+            else
+                return ENOTSUP;
+        }
         for (auto& cfg : m_configs) {
             auto mapping_io_window = TRY(IOWindow::create_for_pci_device_bar(device_identifier(), static_cast<PCI::HeaderType0BaseRegister>(cfg.resource_index)));
             m_register_bases[cfg.resource_index] = move(mapping_io_window);
@@ -143,10 +153,22 @@ ErrorOr<void> PCIeTransportLink::locate_configurations_and_resources(Badge<VirtI
         m_notify_cfg = TRY(get_config(ConfigurationType::Notify, 0));
         m_isr_cfg = TRY(get_config(ConfigurationType::ISR, 0));
     } else {
+        auto bar0_type = PCI::get_BAR_space_type(PCI::get_BAR(device_identifier(), PCI::HeaderType0BaseRegister::BAR0));
+        if (bar0_type == PCI::BARSpaceType::IOSpace)
+            PCI::enable_io_space(device_identifier());
+        else if (bar0_type == PCI::BARSpaceType::Memory16BitSpace || bar0_type == PCI::BARSpaceType::Memory32BitSpace || bar0_type == PCI::BARSpaceType::Memory64BitSpace)
+            PCI::enable_memory_space(device_identifier());
+        else
+            return ENOTSUP;
         auto mapping_io_window = TRY(IOWindow::create_for_pci_device_bar(device_identifier(), PCI::HeaderType0BaseRegister::BAR0));
         m_register_bases[0] = move(mapping_io_window);
     }
     return {};
+}
+
+void PCIeTransportLink::enable_dma(Badge<VirtIO::Device>)
+{
+    PCI::enable_bus_mastering(device_identifier());
 }
 
 void PCIeTransportLink::disable_interrupts(Badge<VirtIO::Device>)
