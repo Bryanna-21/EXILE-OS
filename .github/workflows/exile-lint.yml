@@ -41,7 +41,7 @@ jobs:
         with:
           components: rustfmt, clippy
 
-      - name: Check EUK Rust formatting for changed files
+      - name: Check EUK Rust formatting for changed modules
         shell: bash
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -53,62 +53,8 @@ jobs:
           fi
           mapfile -t rust_files < <(
             git diff --name-only "$base" "$GITHUB_SHA" |
-              grep -E '^ExileKernel/src/.*\.rs
-
-      - name: Check Cargo workspace formatting
-        shell: bash
-        run: |
-          for manifest in \
-            Meta/Experiments/OMNI-Kernel-Batch-7/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-8/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-9/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-10/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-11/Cargo.toml \
-            Meta/Exile/platform/Cargo.toml; do
-            cargo fmt --check --manifest-path "$manifest"
-          done
-
-      - name: Check Python syntax
-        run: python3 -m compileall -q ExileKernel/scripts Meta/Exile
-
-      - name: Check shell syntax
-        shell: bash
-        run: |
-          while IFS= read -r -d '' script; do
-            bash -n "$script"
-          done < <(find Meta/Exile -type f -name '*.sh' -print0)
-
-      - name: Check whitespace and patch hygiene
-        run: git diff --check
- |
-              grep -v '^ExileKernel/src/kernel\.rs
-
-      - name: Check Cargo workspace formatting
-        shell: bash
-        run: |
-          for manifest in \
-            Meta/Experiments/OMNI-Kernel-Batch-7/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-8/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-9/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-10/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-11/Cargo.toml \
-            Meta/Exile/platform/Cargo.toml; do
-            cargo fmt --check --manifest-path "$manifest"
-          done
-
-      - name: Check Python syntax
-        run: python3 -m compileall -q ExileKernel/scripts Meta/Exile
-
-      - name: Check shell syntax
-        shell: bash
-        run: |
-          while IFS= read -r -d '' script; do
-            bash -n "$script"
-          done < <(find Meta/Exile -type f -name '*.sh' -print0)
-
-      - name: Check whitespace and patch hygiene
-        run: git diff --check
- || true
+              grep -E '^ExileKernel/src/.*\.rs$' |
+              grep -v '^ExileKernel/src/kernel\.rs$' || true
           )
           if (("${#rust_files[@]}" > 0)); then
             rustfmt --edition 2024 --config skip_children=true --check "${rust_files[@]}"
