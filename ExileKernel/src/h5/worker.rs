@@ -7,20 +7,32 @@ pub struct WorkerLifecycle {
     state: WorkerState,
 }
 impl WorkerLifecycle {
-    pub const fn new() -> Self { Self { state: WorkerState::Dormant } }
-    pub const fn state(&self) -> WorkerState { self.state }
+    pub const fn new() -> Self {
+        Self {
+            state: WorkerState::Dormant,
+        }
+    }
+    pub const fn state(&self) -> WorkerState {
+        self.state
+    }
     pub fn start(&mut self) -> Result<(), H5Error> {
-        if self.state != WorkerState::Dormant { return Err(H5Error::WorkerState); }
+        if self.state != WorkerState::Dormant {
+            return Err(H5Error::WorkerState);
+        }
         self.state = WorkerState::Ready;
         Ok(())
     }
     pub fn begin(&mut self) -> Result<(), H5Error> {
-        if self.state != WorkerState::Ready { return Err(H5Error::WorkerState); }
+        if self.state != WorkerState::Ready {
+            return Err(H5Error::WorkerState);
+        }
         self.state = WorkerState::Running;
         Ok(())
     }
     pub fn finish(&mut self) -> Result<(), H5Error> {
-        if self.state != WorkerState::Running { return Err(H5Error::WorkerState); }
+        if self.state != WorkerState::Running {
+            return Err(H5Error::WorkerState);
+        }
         self.state = WorkerState::Ready;
         Ok(())
     }
@@ -32,7 +44,9 @@ impl WorkerLifecycle {
         Ok(())
     }
     pub fn resume(&mut self) -> Result<(), H5Error> {
-        if self.state != WorkerState::Paused { return Err(H5Error::WorkerState); }
+        if self.state != WorkerState::Paused {
+            return Err(H5Error::WorkerState);
+        }
         self.state = WorkerState::Ready;
         Ok(())
     }
@@ -53,5 +67,7 @@ impl WorkerLifecycle {
         self.state = WorkerState::Ready;
         Ok(())
     }
-    pub fn fault(&mut self) { self.state = WorkerState::Faulted; }
+    pub fn fault(&mut self) {
+        self.state = WorkerState::Faulted;
+    }
 }
