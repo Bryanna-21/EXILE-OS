@@ -79,32 +79,6 @@ def main() -> None:
     changed_status = subprocess.check_output(
         ["git", "diff", "--name-status", "origin/main...HEAD"], cwd=REPO, text=True
     ).splitlines()
-
-    # H5 is a separate overlay on the same review branch; its files are audited
-    # by audit_h5.py and must not pollute H4's exact manifest inventory.
-    def is_h5_overlay(path: str) -> bool:
-        return (
-            path.startswith("ExileKernel/src/h5/")
-            or path.startswith("ExileKernel/docs/H5_")
-            or path in {
-                ".github/workflows/euk-h5.yml",
-                "ExileKernel/scripts/apply_h5.py",
-                "ExileKernel/scripts/apply_h5.ps1",
-                "ExileKernel/scripts/audit_h5.py",
-                "ExileKernel/scripts/test_h5.py",
-                "ExileKernel/scripts/test_h5_integration.py",
-                "ExileKernel/scripts/test_h5_nostd.py",
-                "ExileKernel/scripts/test_h5_recovery.py",
-                "README_FIRST.txt",
-                "FILE_INVENTORY.txt",
-                "SHA256SUMS.txt",
-            }
-        )
-
-    changed_status = [
-        line for line in changed_status
-        if not is_h5_overlay(line.split("\t")[-1])
-    ]
     added = sorted(line.split("\t", 1)[1] for line in changed_status if line.startswith("A\t"))
     modified = sorted(line.split("\t", 1)[1] for line in changed_status if line.startswith("M\t"))
     require(added == sorted(manifest["new_files"]), "new-file inventory differs from manifest")
