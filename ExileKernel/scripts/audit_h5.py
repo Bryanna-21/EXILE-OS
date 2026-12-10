@@ -24,7 +24,8 @@ def main():
         require(p.is_file() and p.stat().st_size > 180, f"missing/non-substantive Rust file {name}")
     production = "\n".join((H5 / n).read_text() for n in REQUIRED if n != "tests.rs")
     coordinator = (H5 / "coordinator.rs").read_text()
-    require("reclaimer.plan" in coordinator and "reclaimer.reclaim" in coordinator,
+    require(re.search(r"reclaimer\s*\.\s*plan", coordinator)
+            and re.search(r"reclaimer\s*\.\s*reclaim", coordinator),
             "H5 must use real H3 planner and reclaimer APIs")
     require("reclaimer.audit" in coordinator, "H3 audit must run after a bounded work batch")
     require("PressureSample" in coordinator and "sample_max_age_ticks" in coordinator,
