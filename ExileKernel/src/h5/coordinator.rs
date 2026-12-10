@@ -1,19 +1,9 @@
-use crate::h3::{
-    coordinator::Reclaimer,
-    error::H3Error,
-    pressure::Pressure,
-};
 use super::{
-    config::H5Config,
-    error::H5Error,
-    policy,
-    pressure::PressureController,
-    rate_limit::RateLimiter,
-    sample::PressureSample,
-    telemetry::H5Telemetry,
+    config::H5Config, error::H5Error, lifecycle::WorkerState, policy, pressure::PressureController,
+    rate_limit::RateLimiter, sample::PressureSample, telemetry::H5Telemetry,
     worker::WorkerLifecycle,
-    lifecycle::WorkerState,
 };
+use crate::h3::{coordinator::Reclaimer, error::H3Error, pressure::Pressure};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct H5StepOutcome {
@@ -44,10 +34,16 @@ impl H5Coordinator {
     pub fn new(config: H5Config) -> Result<Self, H5Error> {
         let config = config.validate()?;
         Ok(Self {
-            config, pressure: PressureController::new(), limiter: RateLimiter::new(),
-            worker: WorkerLifecycle::new(), telemetry: H5Telemetry::default(),
-            last_sequence: None, last_sample_at: None, last_now: None,
-            consecutive_failures: 0, retry_after: None,
+            config,
+            pressure: PressureController::new(),
+            limiter: RateLimiter::new(),
+            worker: WorkerLifecycle::new(),
+            telemetry: H5Telemetry::default(),
+            last_sequence: None,
+            last_sample_at: None,
+            last_now: None,
+            consecutive_failures: 0,
+            retry_after: None,
         })
     }
     pub fn start(&mut self) -> Result<(), H5Error> {
@@ -71,8 +67,12 @@ impl H5Coordinator {
         self.telemetry.recovery_events = self.telemetry.recovery_events.saturating_add(1);
         Ok(())
     }
-    pub const fn state(&self) -> WorkerState { self.worker.state() }
-    pub const fn telemetry(&self) -> H5Telemetry { self.telemetry }
+    pub const fn state(&self) -> WorkerState {
+        self.worker.state()
+    }
+    pub const fn telemetry(&self) -> H5Telemetry {
+        self.telemetry
+    }
 
     /// One synchronous, bounded coordination step. The caller supplies a fresh
     /// H3 statistics snapshot and a monotonic kernel tick. `&mut` borrowing
@@ -87,20 +87,33 @@ impl H5Coordinator {
             return Err(H5Error::ClockRegression);
         }
         self.last_now = Some(now);
-        if sample.sampled_at > now { return Err(H5Error::SampleFromFuture); }
+        if sample.sampled_at > now {
+            return Err(H5Error::SampleFromFuture);
+        }
         if now.saturating_sub(sample.sampled_at) > self.config.sample_max_age_ticks {
             self.telemetry.stale_samples = self.telemetry.stale_samples.saturating_add(1);
             return Err(H5Error::StaleSample);
         }
         if let Some(last) = self.last_sequence {
             if sample.sequence == last {
-                self.telemetry.coalesced_samples = self.telemetry.coalesced_samples.saturating_add(1);
-                self.telemetry.suppressed_requests = self.telemetry.suppressed_requests.saturating_add(1);
-                return Ok(H5StepOutcome { pressure: self.pressure.current(), suppressed: true, ..H5StepOutcome::default() });
+                self.telemetry.coalesced_samples =
+                    self.telemetry.coalesced_samples.saturating_add(1);
+                self.telemetry.suppressed_requests =
+                    self.telemetry.suppressed_requests.saturating_add(1);
+                return Ok(H5StepOutcome {
+                    pressure: self.pressure.current(),
+                    suppressed: true,
+                    ..H5StepOutcome::default()
+                });
             }
-            if sample.sequence < last { return Err(H5Error::SequenceRegression); }
+            if sample.sequence < last {
+                return Err(H5Error::SequenceRegression);
+            }
         }
-        if self.last_sample_at.is_some_and(|last| sample.sampled_at < last) {
+        if self
+            .last_sample_at
+            .is_some_and(|last| sample.sampled_at < last)
+        {
             return Err(H5Error::ClockRegression);
         }
         if self.worker.state() == WorkerState::Paused {
@@ -109,8 +122,13 @@ impl H5Coordinator {
                 self.retry_after = None;
                 self.sync_worker_state();
             } else {
-                self.telemetry.suppressed_requests = self.telemetry.suppressed_requests.saturating_add(1);
-                return Ok(H5StepOutcome { pressure: self.pressure.current(), suppressed: true, ..H5StepOutcome::default() });
+                self.telemetry.suppressed_requests =
+                    self.telemetry.suppressed_requests.saturating_add(1);
+                return Ok(H5StepOutcome {
+                    pressure: self.pressure.current(),
+                    suppressed: true,
+                    ..H5StepOutcome::default()
+                });
             }
         }
         self.worker.begin()?;
@@ -131,24 +149,36 @@ impl H5Coordinator {
         self.last_sequence = Some(sample.sequence);
         self.last_sample_at = Some(sample.sampled_at);
         self.telemetry.samples_accepted = self.telemetry.samples_accepted.saturating_add(1);
-        if let Some(transition) = self.pressure.observe(sample.pressure, self.config.recovery_samples) {
+        if let Some(transition) = self
+            .pressure
+            .observe(sample.pressure, self.config.recovery_samples)
+        {
             self.telemetry.previous_pressure = Some(transition.previous);
             self.telemetry.pressure = transition.current;
-            self.telemetry.pressure_transitions = self.telemetry.pressure_transitions.saturating_add(1);
+            self.telemetry.pressure_transitions =
+                self.telemetry.pressure_transitions.saturating_add(1);
         }
         let current = self.pressure.current();
         let budget = policy::work_budget(self.config, current);
-        let mut outcome = H5StepOutcome { pressure: current, ..H5StepOutcome::default() };
-        if budget == 0 { return Ok(outcome); }
+        let mut outcome = H5StepOutcome {
+            pressure: current,
+            ..H5StepOutcome::default()
+        };
+        if budget == 0 {
+            return Ok(outcome);
+        }
 
         self.telemetry.triggers = self.telemetry.triggers.saturating_add(1);
         if !self.limiter.permits(now) {
-            self.telemetry.suppressed_requests = self.telemetry.suppressed_requests.saturating_add(1);
+            self.telemetry.suppressed_requests =
+                self.telemetry.suppressed_requests.saturating_add(1);
             outcome.suppressed = true;
             return Ok(outcome);
         }
         self.limiter.record(now, self.config.cooldown_ticks);
-        let plan = reclaimer.plan(&reclaimer.policy()).map_err(H5Error::Reclaimer)?;
+        let plan = reclaimer
+            .plan(&reclaimer.policy())
+            .map_err(H5Error::Reclaimer)?;
         outcome.planned = plan.len;
         if outcome.planned == 0 {
             outcome.no_progress = true;
@@ -157,23 +187,29 @@ impl H5Coordinator {
         }
         for candidate in plan.iter().take(budget) {
             outcome.attempted = outcome.attempted.saturating_add(1);
-            self.telemetry.reclamation_attempts = self.telemetry.reclamation_attempts.saturating_add(1);
+            self.telemetry.reclamation_attempts =
+                self.telemetry.reclamation_attempts.saturating_add(1);
             match reclaimer.reclaim(candidate.id) {
                 Ok(done) => {
                     outcome.reclaimed = outcome.reclaimed.saturating_add(1);
-                    outcome.pages_relinquished = outcome.pages_relinquished.saturating_add(done.pages);
-                    self.telemetry.reclamation_successes = self.telemetry.reclamation_successes.saturating_add(1);
-                    self.telemetry.pages_relinquished = self.telemetry.pages_relinquished.saturating_add(done.pages);
+                    outcome.pages_relinquished =
+                        outcome.pages_relinquished.saturating_add(done.pages);
+                    self.telemetry.reclamation_successes =
+                        self.telemetry.reclamation_successes.saturating_add(1);
+                    self.telemetry.pages_relinquished =
+                        self.telemetry.pages_relinquished.saturating_add(done.pages);
                     self.consecutive_failures = 0;
                 }
                 Err(error) => {
                     outcome.failure = Some(error);
-                    self.telemetry.reclamation_failures = self.telemetry.reclamation_failures.saturating_add(1);
+                    self.telemetry.reclamation_failures =
+                        self.telemetry.reclamation_failures.saturating_add(1);
                     self.telemetry.last_error = Some(error);
                     self.consecutive_failures = self.consecutive_failures.saturating_add(1);
                     if self.consecutive_failures >= self.config.failure_limit {
                         self.worker.pause()?;
-                        self.retry_after = Some(now.saturating_add(self.config.failure_backoff_ticks));
+                        self.retry_after =
+                            Some(now.saturating_add(self.config.failure_backoff_ticks));
                         self.sync_worker_state();
                     }
                     break;
@@ -196,7 +232,8 @@ impl H5Coordinator {
         self.telemetry.worker_state = self.worker.state();
     }
     pub fn audit<const R: usize, const A: usize, const N: usize>(
-        &self, reclaimer: &Reclaimer<'_, '_, R, A, N>,
+        &self,
+        reclaimer: &Reclaimer<'_, '_, R, A, N>,
     ) -> Result<(), H5Error> {
         if self.telemetry.reclamation_successes > self.telemetry.reclamation_attempts
             || self.telemetry.reclamation_failures > self.telemetry.reclamation_attempts
