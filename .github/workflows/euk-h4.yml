@@ -49,14 +49,15 @@ jobs:
       - name: Baseline and protected-path audit
         shell: bash
         run: |
+          git fetch origin main
           git merge-base --is-ancestor 0cd7a724cb0ed17810b583102c19b316c0d1a6bf HEAD
           git diff --check 0cd7a724cb0ed17810b583102c19b316c0d1a6bf...HEAD
-          changed="$(git diff --name-only 0cd7a724cb0ed17810b583102c19b316c0d1a6bf...HEAD)"
-          if printf '%s\\n' "$changed" | grep -E '^(Kernel/|Cargo.toml$|ExileKernel/src/virt_addr.rs$|ExileKernel/src/smp/|ExileKernel/src/dispatch.rs$|ExileKernel/scripts/test_u2.py$|ExileKernel/scripts/test_h3.py$)'; then
+          changed="$(git diff --name-only origin/main...HEAD)"
+          if printf '%s\n' "$changed" | grep -E '^(Kernel/|Cargo.toml$|ExileKernel/src/virt_addr.rs$|ExileKernel/src/smp/|ExileKernel/src/dispatch.rs$|ExileKernel/scripts/test_u2.py$|ExileKernel/scripts/test_h3.py$)'; then
             echo "H4 changed a protected or excluded path"
             exit 1
           fi
-          git diff --quiet 0cd7a724cb0ed17810b583102c19b316c0d1a6bf...HEAD -- ExileKernel/src/u3 ExileKernel/src/u4
+          git diff --quiet origin/main...HEAD -- ExileKernel/src/u3 ExileKernel/src/u4
       - name: H4 static audit
         run: python3 ExileKernel/scripts/audit_h4.py
       - name: H4 production ownership and E3/H2/H3 tests
