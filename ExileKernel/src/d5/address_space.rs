@@ -393,18 +393,17 @@ impl AddressSpace {
         M: PhysMem + ?Sized,
         A: FrameAlloc + ?Sized,
     {
-        let mut first = None;
         for i in 0..n {
             let va = start + i * PAGE;
             let Some(pt) = self.descend(mem, va, 1)? else {
-                first.get_or_insert(Error::Corrupt);
-                continue;
+                return Err(Error::Corrupt);
             };
             let slot = pt + 8 * idx(va, 1);
             let e = mem.read_u64(slot).map_err(|_| Error::Phys)?;
             if e & P == 0 {
-                // A prior interrupted cleanup may already have detached this leaf. Treat it
-                // idempotently so the owner can retry the remaining pages.
+                // A previous attempt may have detached and released this leaf before a later
+                // page failed. Treat it idempotently; the region record remains until all pages
+                // have completed successfully.
                 continue;
             }
             mem.write_u64(slot, 0).map_err(|_| Error::Phys)?;
@@ -412,13 +411,16 @@ impl AddressSpace {
             // translation to it.
             self.flush_if_current();
             if owned && frames.free_frame(e & ADDR_MASK).is_err() {
-                first.get_or_insert(Error::FreeFailed);
+                // FrameAlloc errors must leave the frame allocated. Restore its mapping so the
+                // retained region record still owns a reachable frame and teardown can retry.
+                if mem.write_u64(slot, e).is_err() {
+                    return Err(Error::Corrupt);
+                }
+                self.flush_if_current();
+                return Err(Error::FreeFailed);
             }
         }
-        match first {
-            Some(e) => Err(e),
-            None => Ok(()),
-        }
+        Ok(())
     }
 
     fn map_common<M, A>(
@@ -785,16 +787,19 @@ impl AddressSpace {
         if current.is_some_and(|cr3| cr3 & ADDR_MASK == self.pml4) {
             return Err(Error::Active);
         }
-        let mut first = None;
+        // Do not discard ownership metadata or free page tables if any leaf cleanup fails.
+        // Successfully cleared leaves are idempotently skipped on retry; failed leaves retain
+        // their PTE and their region record.
         for i in 0..MAX_REGIONS {
-            if let Some(r) = self.regions[i].take() {
+            if let Some(r) = self.regions[i] {
                 let n = (r.end - r.start) / PAGE;
-                if let Err(e) = self.clear_pages(mem, frames, r.start, n, r.owned) {
-                    first.get_or_insert(e);
-                }
+                self.clear_pages(mem, frames, r.start, n, r.owned)?;
+                self.regions[i] = None;
                 self.mapped -= n;
             }
         }
+
+        let mut first = None;
         for i in 0..KERNEL_HALF_FIRST as u64 {
             match mem.read_u64(self.pml4 + 8 * i) {
                 Ok(e) if e & P != 0 => {
@@ -1065,6 +1070,8 @@ pub(crate) mod fakes {
         used: Vec<bool>,
         /// Fail the allocation whose 0-based call index equals this value.
         pub fail_at: Option<usize>,
+        /// Fail release of this frame without changing allocator ownership.
+        pub fail_free_at: Option<u64>,
         pub calls: usize,
     }
     impl TestFrames {
@@ -1072,6 +1079,7 @@ pub(crate) mod fakes {
             Self {
                 used: vec![false; pages],
                 fail_at: None,
+                fail_free_at: None,
                 calls: 0,
             }
         }
@@ -1094,6 +1102,9 @@ pub(crate) mod fakes {
             Some(ARENA_BASE + i as u64 * PAGE)
         }
         fn free_frame(&mut self, pa: u64) -> Result<(), FrameError> {
+            if self.fail_free_at == Some(pa) {
+                return Err(FrameError::NotAllocated);
+            }
             if pa % PAGE != 0 {
                 return Err(FrameError::Misaligned);
             }
@@ -1695,6 +1706,35 @@ mod tests {
         .unwrap();
         s.destroy(&mut fx.mem, &mut fx.frames).unwrap();
         assert_eq!(fx.frames.in_use(), 1);
+    }
+
+    #[test]
+    fn failed_owned_frame_release_preserves_region_for_retry() {
+        let mut fx = Fx::new(64);
+        let mut space = fx.space();
+        space
+            .map_anon(&mut fx.mem, &mut fx.frames, BASE, 2 * PAGE, Perms::rw())
+            .unwrap();
+        let first = space.page_pte(&fx.mem, BASE, Access::Read).unwrap() & ADDR_MASK;
+        fx.frames.fail_free_at = Some(first);
+
+        assert_eq!(
+            space.destroy(&mut fx.mem, &mut fx.frames),
+            Err(Error::FreeFailed)
+        );
+        assert_eq!(space.region_count(), 1);
+        assert_eq!(space.mapped_pages(), 2);
+        assert_eq!(
+            space.page_pte(&fx.mem, BASE, Access::Read).unwrap() & ADDR_MASK,
+            first,
+            "the failed release must leave its owned mapping intact"
+        );
+        assert!(fx.frames.is_used(first));
+
+        fx.frames.fail_free_at = None;
+        space.destroy(&mut fx.mem, &mut fx.frames).unwrap();
+        assert_eq!(fx.frames.in_use(), 1);
+        assert!(fx.frames.is_used(fx.kernel));
     }
 
     #[test]
