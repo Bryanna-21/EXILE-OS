@@ -23,7 +23,6 @@ on:
       - "ExileKernel/scripts/audit_h4.py"
       - "ExileKernel/scripts/test_h4*.py"
       - "H4_MANIFEST.json"
-      - ".github/workflows/euk-h4.yml"
 
 permissions:
   contents: read
