@@ -614,7 +614,7 @@ mod tests {
 
             core::arch::asm!(
                 "fxsave64 [{original}]",
-                "movups xmm5, [{a}]", 
+                "movups xmm5, [{a}]",
                 "fxsave64 [{state_a}]",
                 "fxrstor64 [{reset}]",
                 "fxsave64 [{clean}]",
