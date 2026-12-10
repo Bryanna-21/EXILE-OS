@@ -39,7 +39,7 @@ private:
 
 class IOAPIC final : public IRQController {
 public:
-    IOAPIC(PhysicalAddress, u32 gsi_base);
+    static ErrorOr<NonnullLockRefPtr<IOAPIC>> create(PhysicalAddress, u32 gsi_base);
     virtual void enable(GenericInterruptHandler const&) override;
     virtual void disable(GenericInterruptHandler const&) override;
     virtual void hard_disable() override;
@@ -71,6 +71,8 @@ private:
 
     virtual void initialize() override;
     void isa_identity_map(size_t index);
+
+    IOAPIC(PhysicalAddress, u32 gsi_base, Memory::TypedMapping<ioapic_mmio_regs>&&, u8 version, size_t redirection_entries_count);
 
     PhysicalAddress m_address;
     mutable Memory::TypedMapping<ioapic_mmio_regs> m_regs;

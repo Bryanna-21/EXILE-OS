@@ -84,7 +84,8 @@ void PIC::spurious_eoi(GenericInterruptHandler const& handler) const
 
 bool PIC::is_vector_enabled(InterruptNumber irq) const
 {
-    return m_cached_irq_mask & (1 << irq.value());
+    VERIFY(irq.value() >= gsi_base() && irq.value() < static_cast<u64>(gsi_base()) + interrupt_vectors_count());
+    return !is_hard_disabled() && !(m_cached_irq_mask & (1 << irq.value()));
 }
 
 void PIC::enable(GenericInterruptHandler const& handler)

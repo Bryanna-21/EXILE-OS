@@ -44,31 +44,47 @@ UNMAP_AFTER_INIT void initialize()
         g_pci_access_is_disabled_from_commandline.set();
 
     Optional<PhysicalAddress> possible_mcfg;
+    bool pci_io_available = false;
 
     // FIXME: Support accessing the PCI configuration space via the
     //        _CBA ACPI method. To do so, we likely also need to assign
     //        resources specified by the _CRS method, similar to the devicetree code.
 
-    if (ACPI::is_enabled()) {
+    if (ACPI::is_enabled())
         possible_mcfg = ACPI::Parser::the()->find_table("MCFG"sv);
-        if ((!test_pci_io()) && (!possible_mcfg.has_value()))
-            g_pci_access_io_probe_failed.set();
-    } else {
-        if (!test_pci_io())
-            g_pci_access_io_probe_failed.set();
-    }
+    pci_io_available = test_pci_io();
+    if (!pci_io_available && !possible_mcfg.has_value())
+        g_pci_access_io_probe_failed.set();
     if (g_pci_access_is_disabled_from_commandline.was_set() || g_pci_access_io_probe_failed.was_set())
         return;
     switch (detect_optimal_access_type()) {
     case PCIAccessLevel::MemoryAddressing: {
-        VERIFY(possible_mcfg.has_value());
-        auto success = Access::initialize_for_multiple_pci_domains(possible_mcfg.value());
-        VERIFY(success);
+        if (!possible_mcfg.has_value() || !Access::initialize_for_multiple_pci_domains(possible_mcfg.value())) {
+            dmesgln("PCI: MCFG unavailable or invalid; attempting legacy configuration access");
+            if (!pci_io_available) {
+                g_pci_access_io_probe_failed.set();
+                dmesgln("PCI: No usable configuration access method; disabling PCI enumeration");
+                return;
+            }
+            if (!Access::initialize_for_one_pci_domain()) {
+                g_pci_access_io_probe_failed.set();
+                dmesgln("PCI: Legacy fallback initialization failed; disabling PCI enumeration");
+                return;
+            }
+        }
         break;
     }
     case PCIAccessLevel::IOAddressing: {
-        auto success = Access::initialize_for_one_pci_domain();
-        VERIFY(success);
+        if (!pci_io_available) {
+            g_pci_access_io_probe_failed.set();
+            dmesgln("PCI: Legacy configuration access unavailable; disabling PCI enumeration");
+            return;
+        }
+        if (!Access::initialize_for_one_pci_domain()) {
+            g_pci_access_io_probe_failed.set();
+            dmesgln("PCI: Legacy configuration access failed; disabling PCI enumeration");
+            return;
+        }
         break;
     }
     default:

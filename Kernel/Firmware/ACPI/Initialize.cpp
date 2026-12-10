@@ -24,10 +24,26 @@ UNMAP_AFTER_INIT void initialize()
     if (!rsdp.has_value())
         return;
 
-    auto facp = MUST(StaticParsing::find_table(rsdp.value(), "FACP"sv));
+    auto facp_or_error = StaticParsing::find_table(rsdp.value(), "FACP"sv);
+    if (facp_or_error.is_error()) {
+        dbgln("ACPI: Failed to locate a valid FADT");
+        return;
+    }
+    auto facp = facp_or_error.release_value();
     if (!facp.has_value())
         return;
-    auto facp_table_or_error = Memory::map_typed<Structures::FADT>(facp.value());
+
+    auto facp_header_or_error = Memory::map_typed<Structures::SDTHeader>(facp.value());
+    if (facp_header_or_error.is_error())
+        return;
+    auto facp_length = facp_header_or_error.value()->length;
+    constexpr size_t minimum_fadt_length = __builtin_offsetof(Structures::FADT, flags) + sizeof(u32);
+    if (facp_length < minimum_fadt_length || facp_length > (1u << 20)) {
+        dbgln("ACPI: Invalid FADT length {}", facp_length);
+        return;
+    }
+
+    auto facp_table_or_error = Memory::map_typed<Structures::FADT>(facp.value(), facp_length);
     if (facp_table_or_error.is_error())
         return;
     InterruptNumber irq_line = facp_table_or_error.value()->sci_int;
