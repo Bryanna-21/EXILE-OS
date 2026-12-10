@@ -1070,6 +1070,8 @@ pub(crate) mod fakes {
         used: Vec<bool>,
         /// Fail the allocation whose 0-based call index equals this value.
         pub fail_at: Option<usize>,
+        /// Fail release of this frame without changing allocator ownership.
+        pub fail_free_at: Option<u64>,
         pub calls: usize,
     }
     impl TestFrames {
@@ -1077,6 +1079,7 @@ pub(crate) mod fakes {
             Self {
                 used: vec![false; pages],
                 fail_at: None,
+                fail_free_at: None,
                 calls: 0,
             }
         }
@@ -1099,6 +1102,9 @@ pub(crate) mod fakes {
             Some(ARENA_BASE + i as u64 * PAGE)
         }
         fn free_frame(&mut self, pa: u64) -> Result<(), FrameError> {
+            if self.fail_free_at == Some(pa) {
+                return Err(FrameError::NotAllocated);
+            }
             if pa % PAGE != 0 {
                 return Err(FrameError::Misaligned);
             }
@@ -1700,6 +1706,38 @@ mod tests {
         .unwrap();
         s.destroy(&mut fx.mem, &mut fx.frames).unwrap();
         assert_eq!(fx.frames.in_use(), 1);
+    }
+
+    #[test]
+    fn failed_owned_frame_release_preserves_region_for_retry() {
+        let mut fx = Fx::new(64);
+        let mut space = fx.space();
+        space
+            .map_anon(&mut fx.mem, &mut fx.frames, BASE, 2 * PAGE, Perms::rw())
+            .unwrap();
+        let first = space
+            .page_pte(&fx.mem, BASE, Access::Read)
+            .unwrap()
+            & ADDR_MASK;
+        fx.frames.fail_free_at = Some(first);
+
+        assert_eq!(
+            space.destroy(&mut fx.mem, &mut fx.frames),
+            Err(Error::FreeFailed)
+        );
+        assert_eq!(space.region_count(), 1);
+        assert_eq!(space.mapped_pages(), 2);
+        assert_eq!(
+            space.page_pte(&fx.mem, BASE, Access::Read).unwrap() & ADDR_MASK,
+            first,
+            "the failed release must leave its owned mapping intact"
+        );
+        assert!(fx.frames.is_used(first));
+
+        fx.frames.fail_free_at = None;
+        space.destroy(&mut fx.mem, &mut fx.frames).unwrap();
+        assert_eq!(fx.frames.in_use(), 1);
+        assert!(fx.frames.is_used(fx.kernel));
     }
 
     #[test]
