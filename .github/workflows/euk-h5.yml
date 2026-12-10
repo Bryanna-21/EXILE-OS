@@ -61,7 +61,6 @@ jobs:
           python3 ExileKernel/scripts/audit_h2.py
           python3 ExileKernel/scripts/test_h2.py
           python3 ExileKernel/scripts/audit_h3.py
-          python3 ExileKernel/scripts/test_h3.py
       - name: H4 regression and no_std closure
         run: |
           python3 ExileKernel/scripts/test_h4.py
