@@ -21,7 +21,7 @@ decls = "".join(f'#[path = r#"{source_path(n).resolve().as_posix()}"#] pub mod {
 with tempfile.TemporaryDirectory(prefix="euk-h5-nostd-") as td:
     td = Path(td)
     src = td / "nostd.rs"
-    src.write_text("#![no_std]\n#![deny(warnings)]\n" + decls, encoding="utf-8")
+    src.write_text("#![no_std]\n#![deny(warnings)]\n#![allow(dead_code)]\n" + decls, encoding="utf-8")
     subprocess.run([RUSTC, "--edition=2024", "--target", "x86_64-unknown-none",
                     "--crate-type=lib", "--emit=metadata", "-D", "warnings",
                     "--cfg", "euk_h5", str(src), "-o", str(td / "h5.rmeta")], check=True)
