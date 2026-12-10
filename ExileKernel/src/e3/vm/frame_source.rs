@@ -10,9 +10,7 @@ pub struct FrameLease {
 }
 impl FrameLease {
     /// Only frame sources inside `e3::vm` may mint leases; callers cannot forge one
-    /// from an address. The A2 isolated no_std harness compiles this module without
-    /// its production H2 consumer, so this constructor is unused in that harness.
-    #[allow(dead_code)]
+    /// from an address.
     pub(super) const fn new(slot: u16, generation: u32, phys: u64) -> Self {
         Self {
             slot,
@@ -26,9 +24,6 @@ impl FrameLease {
     pub const fn generation(self) -> u32 {
         self.generation
     }
-    /// Used by the H2-backed frame source; the A2 isolated no_std harness does not
-    /// include that consumer module.
-    #[allow(dead_code)]
     pub(super) const fn slot_index(self) -> usize {
         self.slot as usize
     }
@@ -130,13 +125,13 @@ impl<const R: usize, const A: usize, const N: usize> FrameSource
     }
 }
 /// Deterministic fault injection: skip `skip` calls, then fail the next `count`.
-#[cfg(test)]
+#[cfg(any(test, euk_h4_test))]
 #[derive(Clone, Copy, Default)]
 pub struct Inject {
     skip: usize,
     count: usize,
 }
-#[cfg(test)]
+#[cfg(any(test, euk_h4_test))]
 impl Inject {
     pub const fn after(skip: usize, count: usize) -> Self {
         Self { skip, count }

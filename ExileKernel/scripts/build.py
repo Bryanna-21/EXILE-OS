@@ -10,6 +10,7 @@ p.add_argument('--demo', action='store_true', help='build the D3 on-target sched
 p.add_argument('--traps', action='store_true', help='install and self-test the C2 exception subsystem')
 p.add_argument('--irq', action='store_true', help='enable the C3 interrupt-controller/timer self-test (implies --traps)')
 p.add_argument('--d6', action='store_true', help='compile the D6 capability/IPC/service/driver subsystem and its D5 dependencies into the image (cfg euk_d6); nothing runs at boot')
+p.add_argument('--h4', action='store_true', help='compile the opt-in H4 ownership-safe teardown integration (cfg euk_h4); never activates teardown at boot')
 p.add_argument('--smp', action='store_true', help='C5: build the separately gated SMP boot path (cfg euk_smp, -DEUK_SMP trampoline); implies --traps. Default builds are unchanged.')
 p.add_argument('--smp-x2apic', action='store_true', help='with --smp: run the SMP path in x2APIC mode (needs a CPU model with x2APIC, e.g. qemu -cpu max)')
 p.add_argument('--pci', action='store_true', help='G1: run opt-in native PCI mechanism #1 discovery and E2 registration on the BSP')

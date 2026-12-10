@@ -29,6 +29,35 @@ pub struct H2FrameSource<'m, 'a, const R: usize, const A: usize, const N: usize,
     slots: [Slot; SLOTS],
 }
 
+/// A consumed E3 frame source. It owns the original mutable H2Memory borrow and
+/// the exact H2 handles removed from the source; it has no API to fabricate handles.
+#[cfg(any(test, euk_h4, euk_h4_test))]
+pub struct H2FrameHandoff<'m, 'a, const R: usize, const A: usize, const N: usize, const SLOTS: usize> {
+    memory: &'m mut H2Memory<'a, R, A, N>,
+    owner: FrameOwner,
+    handles: [Option<H2FrameHandle>; SLOTS],
+    source_generations: [Option<u32>; SLOTS],
+    len: usize,
+}
+#[allow(dead_code)] // The consume/rebuild API is exercised by H4's ownership integration tests.
+#[cfg(any(test, euk_h4, euk_h4_test))]
+impl<'m, 'a, const R: usize, const A: usize, const N: usize, const SLOTS: usize>
+    H2FrameHandoff<'m, 'a, R, A, N, SLOTS>
+{
+    pub const fn owner(&self) -> FrameOwner { self.owner }
+    pub const fn len(&self) -> usize { self.len }
+    pub const fn is_empty(&self) -> bool { self.len == 0 }
+    pub(crate) fn into_parts(self) -> (&'m mut H2Memory<'a, R, A, N>, FrameOwner,
+        [Option<H2FrameHandle>; SLOTS], [Option<u32>; SLOTS], usize) {
+        (self.memory, self.owner, self.handles, self.source_generations, self.len)
+    }
+    pub(crate) fn from_parts(
+        memory: &'m mut H2Memory<'a, R, A, N>, owner: FrameOwner,
+        handles: [Option<H2FrameHandle>; SLOTS], source_generations: [Option<u32>; SLOTS],
+        len: usize,
+    ) -> Self { Self { memory, owner, handles, source_generations, len } }
+}
+
 fn map_h2(error: H2Error) -> FrameSourceError {
     match error {
         H2Error::Allocator(e) => FrameSourceError::Allocator(e),
@@ -69,6 +98,48 @@ impl<'m, 'a, const R: usize, const A: usize, const N: usize, const SLOTS: usize>
     /// Read-only view of the H2 manager, for audits.
     pub fn memory(&self) -> &H2Memory<'a, R, A, N> {
         self.memory
+    }
+
+    /// Validates that the table-store ledger names every live source slot exactly once.
+    /// H2 references must be singular and unpinned before ownership can be handed to H3.
+    #[cfg(any(test, euk_h4, euk_h4_test))]
+    pub(super) fn validate_handoff<I>(&self, expected: I, expected_count: usize) -> bool
+    where
+        I: Iterator<Item = FrameLease> + Clone,
+    {
+        if self.live() != expected_count { return false; }
+        let mut seen = [false; SLOTS];
+        for lease in expected {
+            let index = lease.slot_index();
+            if index >= SLOTS || seen[index] { return false; }
+            seen[index] = true;
+            let slot = &self.slots[index];
+            if slot.generation != lease.generation() { return false; }
+            let Some(handle) = slot.handle.as_ref() else { return false; };
+            if handle.physical() != lease.physical() || !self.memory.validate(handle) {
+                return false;
+            }
+            let Ok(snapshot) = self.memory.ownership_snapshot(handle) else { return false; };
+            if snapshot.owner != self.owner || snapshot.references != 1 || snapshot.pins != 0
+                || snapshot.pages != 1 || snapshot.physical != lease.physical()
+            {
+                return false;
+            }
+        }
+        self.slots.iter().enumerate().all(|(i, slot)| slot.handle.is_some() == seen[i])
+    }
+
+    /// Called only after validate_handoff succeeds while the source is immutably borrowed.
+    /// Consuming self moves, rather than clones or reconstructs, every genuine H2 handle.
+    #[cfg(any(test, euk_h4, euk_h4_test))]
+    pub(super) fn into_handoff_validated(self) -> H2FrameHandoff<'m, 'a, R, A, N, SLOTS> {
+        let Self { memory, owner, slots } = self;
+        let source_generations = core::array::from_fn(|i| {
+            slots[i].handle.as_ref().map(|_| slots[i].generation)
+        });
+        let handles = slots.map(|slot| slot.handle);
+        let len = handles.iter().filter(|h| h.is_some()).count();
+        H2FrameHandoff { memory, owner, handles, source_generations, len }
     }
 }
 
@@ -349,4 +420,70 @@ mod tests {
             Err(VmError::Inactive)
         );
     }
+}
+
+
+#[cfg(any(test, euk_h4_test))]
+mod h4_handoff_preflight_tests {
+    use super::*;
+    use crate::frame_alloc::{FrameAllocator, FrameRange};
+
+    fn allocator() -> FrameAllocator<8, 32> {
+        let mut a = FrameAllocator::new();
+        a.add_range(FrameRange::new(0x30_0000, 16).unwrap()).unwrap();
+        a
+    }
+
+    pub(super) fn run() {
+        duplicate_lease_and_stale_generation_are_rejected();
+        shared_and_pinned_h2_allocations_are_rejected_without_consumption();
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn duplicate_lease_and_stale_generation_test() {
+        duplicate_lease_and_stale_generation_are_rejected();
+    }
+    fn duplicate_lease_and_stale_generation_are_rejected() {
+        let mut a = allocator();
+        let mut memory = H2Memory::<8, 32, 16>::new(&mut a);
+        let mut source = H2FrameSource::<8, 32, 16, 4>::new(&mut memory, FrameOwner::PageTable);
+        let lease = source.allocate().unwrap();
+        assert!(!source.validate_handoff([lease, lease].into_iter(), 2));
+        source.release(lease).unwrap();
+        let next = source.allocate().unwrap();
+        assert_ne!(lease.generation(), next.generation());
+        assert!(!source.validate_handoff([lease].into_iter(), 1));
+        source.release(next).unwrap();
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn shared_and_pinned_h2_allocations_test() {
+        shared_and_pinned_h2_allocations_are_rejected_without_consumption();
+    }
+    fn shared_and_pinned_h2_allocations_are_rejected_without_consumption() {
+        let mut a = allocator();
+        let mut memory = H2Memory::<8, 32, 16>::new(&mut a);
+        let mut source = H2FrameSource::<8, 32, 16, 4>::new(&mut memory, FrameOwner::PageTable);
+        let lease = source.allocate().unwrap();
+        let handle = source.slots[lease.slot_index()].handle.as_ref().unwrap();
+        let extra = source.memory.retain(handle).unwrap();
+        assert!(!source.validate_handoff([lease].into_iter(), 1));
+        let mut extra = extra;
+        source.memory.release(&mut extra).unwrap();
+        let guard = source.memory.pin(source.slots[lease.slot_index()].handle.as_ref().unwrap()).unwrap();
+        assert!(!source.validate_handoff([lease].into_iter(), 1));
+        let mut guard = guard;
+        source.memory.unpin(&mut guard).unwrap();
+        assert!(source.validate_handoff([lease].into_iter(), 1));
+        source.release(lease).unwrap();
+        source.memory.audit().unwrap();
+        source.memory.shutdown().unwrap();
+    }
+}
+
+#[cfg(euk_h4_test)]
+pub(crate) fn run_h4_handoff_preflight_tests() {
+    h4_handoff_preflight_tests::run();
 }
