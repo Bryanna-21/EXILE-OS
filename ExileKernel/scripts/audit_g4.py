@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Static G4 source and integration-boundary audit; not a runtime test."""
 from pathlib import Path
+import re
 
 root = Path(__file__).resolve().parents[1]
 g = root / "src/g4"
 
 required = [
-    "mod.rs", "error.rs", "checked.rs", "ident.rs", "header.rs",
+    "mod.rs", "error.rs", "checked.rs", "ident.py", "header.rs",
     "program_header.rs", "parser.rs", "address.rs", "permissions.rs",
     "segment.rs", "policy.rs", "validation.rs", "load_plan.rs",
     "populate.rs", "rollback.rs", "mapping.rs", "image.rs",
@@ -58,8 +59,11 @@ require(process_image, "space.mapped_pages() > limits.max_pages",
         "actual mapped page limit check")
 require(process_image, "space.destroy(mem, frames)",
         "address-space cleanup")
-require(process_image, "Err((error, space))",
-        "registration failure returns address-space ownership for cleanup")
+if not re.search(r"Err\(\(error,\s*(?:mut\s+)?space\)\)", process_image):
+    raise SystemExit(
+        "Missing integration requirement: registration failure returns "
+        "address-space ownership for cleanup"
+    )
 
 if "spawn_elf" in process_image:
     raise SystemExit("G4 process_image must not bypass its loader via spawn_elf")
