@@ -18,12 +18,10 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "ExileKernel/src/h2/**"
-      - "ExileKernel/src/e3/vm/**"
-      - "ExileKernel/src/h3/**"
       - "ExileKernel/src/h4/**"
-      - "ExileKernel/src/kernel.rs"
-      - "ExileKernel/scripts/**"
+      - "ExileKernel/docs/H4_**"
+      - "ExileKernel/scripts/audit_h4.py"
+      - "ExileKernel/scripts/test_h4*.py"
       - "H4_MANIFEST.json"
       - ".github/workflows/euk-h4.yml"
 
