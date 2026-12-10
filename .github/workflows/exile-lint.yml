@@ -56,7 +56,7 @@ jobs:
               grep -E '^ExileKernel/src/.*\.rs$' || true
           )
           if (("${#rust_files[@]}" > 0)); then
-            rustfmt --edition 2024 --check "${rust_files[@]}"
+            rustfmt --edition 2024 --config skip_children=true --check "${rust_files[@]}"
           else
             echo "No EUK Rust source changes in this revision; formatting check skipped."
           fi
