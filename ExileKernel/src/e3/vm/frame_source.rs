@@ -11,6 +11,9 @@ pub struct FrameLease {
 impl FrameLease {
     /// Only frame sources inside `e3::vm` may mint leases; callers cannot forge one
     /// from an address.
+    // The H2-backed source consumes this constructor; the focused A2 no_std
+    // harness compiles this leaf module without that sibling adapter.
+    #[allow(dead_code)]
     pub(super) const fn new(slot: u16, generation: u32, phys: u64) -> Self {
         Self {
             slot,
@@ -24,6 +27,8 @@ impl FrameLease {
     pub const fn generation(self) -> u32 {
         self.generation
     }
+    // Used by the H2-backed source, which is outside the focused A2 leaf harness.
+    #[allow(dead_code)]
     pub(super) const fn slot_index(self) -> usize {
         self.slot as usize
     }
