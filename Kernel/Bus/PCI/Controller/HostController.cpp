@@ -156,16 +156,21 @@ UNMAP_AFTER_INIT void HostController::enumerate_functions(Function<void(Enumerab
     callback(device_ientifier);
 
     if (pci_class == (to_underlying(PCI::ClassID::Bridge) << 8 | to_underlying(PCI::Bridge::SubclassID::PCI_TO_PCI))
-        && recursive_search_into_bridges
-        && (!m_enumerated_buses.get(read8_field(bus, device, function, PCI::RegisterOffset::SECONDARY_BUS)))) {
+        && recursive_search_into_bridges) {
         u8 secondary_bus = read8_field(bus, device, function, PCI::RegisterOffset::SECONDARY_BUS);
-        dbgln_if(PCI_DEBUG, "PCI: Found secondary bus: {}", secondary_bus);
-        VERIFY(secondary_bus != bus);
-        m_enumerated_buses.set(secondary_bus, true);
-        enumerate_bus(callback, post_bridge_callback, secondary_bus, recursive_search_into_bridges);
+        if (secondary_bus == bus.value() || secondary_bus < m_domain.start_bus() || secondary_bus > m_domain.end_bus()) {
+            dbgln("PCI: Ignoring bridge {} with secondary bus {} outside its host-controller range {}-{}",
+                address, secondary_bus, m_domain.start_bus(), m_domain.end_bus());
+            return;
+        }
+        if (!m_enumerated_buses.get(secondary_bus)) {
+            dbgln_if(PCI_DEBUG, "PCI: Found secondary bus: {}", secondary_bus);
+            m_enumerated_buses.set(secondary_bus, true);
+            enumerate_bus(callback, post_bridge_callback, secondary_bus, recursive_search_into_bridges);
 
-        if (post_bridge_callback)
-            post_bridge_callback(device_ientifier);
+            if (post_bridge_callback)
+                post_bridge_callback(device_ientifier);
+        }
     }
 }
 
@@ -204,11 +209,11 @@ UNMAP_AFTER_INIT void HostController::enumerate_attached_devices(Function<void(E
     // is the main host bridge).
     // If we happen to miss some PCI buses because they are not reachable through
     // recursive PCI-to-PCI bridges starting from bus 0, we might find them here.
-    if ((read8_field(0, 0, 0, PCI::RegisterOffset::HEADER_TYPE) & 0x80) != 0) {
+    if (m_domain.start_bus() == 0 && (read8_field(m_domain.start_bus(), 0, 0, PCI::RegisterOffset::HEADER_TYPE) & 0x80) != 0) {
         for (int bus_as_function_number = 1; bus_as_function_number < 8; ++bus_as_function_number) {
-            if (read16_field(0, 0, bus_as_function_number, PCI::RegisterOffset::VENDOR_ID) == PCI::NONE_VALUE)
+            if (read16_field(m_domain.start_bus(), 0, bus_as_function_number, PCI::RegisterOffset::VENDOR_ID) == PCI::NONE_VALUE)
                 continue;
-            if (read8_field(0, 0, bus_as_function_number, PCI::RegisterOffset::CLASS) != to_underlying(PCI::ClassID::Bridge))
+            if (read8_field(m_domain.start_bus(), 0, bus_as_function_number, PCI::RegisterOffset::CLASS) != to_underlying(PCI::ClassID::Bridge))
                 continue;
             if (Checked<u8>::addition_would_overflow(m_domain.start_bus(), bus_as_function_number))
                 break;

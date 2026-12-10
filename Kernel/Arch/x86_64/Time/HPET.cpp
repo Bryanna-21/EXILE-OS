@@ -347,7 +347,7 @@ Vector<unsigned> HPET::capable_interrupt_numbers(HPETComparator const& comparato
 
 Vector<unsigned> HPET::capable_interrupt_numbers(u8 comparator_number)
 {
-    VERIFY(comparator_number <= m_comparators.size());
+    VERIFY(comparator_number < m_comparators.size());
     Vector<unsigned> capable_interrupts;
     auto& comparator_registers = registers().timers[comparator_number];
     u32 interrupt_bitfield = comparator_registers.interrupt_routing;
@@ -361,21 +361,21 @@ Vector<unsigned> HPET::capable_interrupt_numbers(u8 comparator_number)
 
 void HPET::set_comparator_irq_vector(u8 comparator_number, InterruptNumber irq_vector)
 {
-    VERIFY(comparator_number <= m_comparators.size());
+    VERIFY(comparator_number < m_comparators.size());
     auto& comparator_registers = registers().timers[comparator_number];
     comparator_registers.capabilities = comparator_registers.capabilities | (irq_vector.value() << 9);
 }
 
 bool HPET::is_periodic_capable(u8 comparator_number) const
 {
-    VERIFY(comparator_number <= m_comparators.size());
+    VERIFY(comparator_number < m_comparators.size());
     auto& comparator_registers = registers().timers[comparator_number];
     return comparator_registers.capabilities & (u32)HPETFlags::TimerConfiguration::PeriodicInterruptCapable;
 }
 
 bool HPET::is_64bit_capable(u8 comparator_number) const
 {
-    VERIFY(comparator_number <= m_comparators.size());
+    VERIFY(comparator_number < m_comparators.size());
     auto& comparator_registers = registers().timers[comparator_number];
     return comparator_registers.capabilities & (u32)HPETFlags::TimerConfiguration::Timer64BitsCapable;
 }

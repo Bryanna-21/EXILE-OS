@@ -262,7 +262,6 @@ InterruptNumber APIC::spurious_interrupt_vector()
 
 UNMAP_AFTER_INIT bool APIC::init_bsp()
 {
-    // FIXME: Use the ACPI MADT table
     if (!MSR::have())
         return false;
 
@@ -272,19 +271,6 @@ UNMAP_AFTER_INIT bool APIC::init_bsp()
         return false;
     if (id.ecx() & (1 << 21))
         m_is_x2.set();
-
-    PhysicalAddress apic_base = get_base();
-    dbgln_if(APIC_DEBUG, "Initializing {}APIC, base: {}", m_is_x2.was_set() ? "x2" : "x", apic_base);
-    set_base(apic_base);
-
-    if (!m_is_x2.was_set()) {
-        auto region_or_error = MM.allocate_mmio_kernel_region(apic_base.page_base(), PAGE_SIZE, {}, Memory::Region::Access::ReadWrite);
-        if (region_or_error.is_error()) {
-            dbgln("APIC: Failed to allocate memory for APIC base");
-            return false;
-        }
-        m_apic_base = region_or_error.release_value();
-    }
 
     auto possible_rsdp_physical_address = ACPI::StaticParsing::find_rsdp();
     if (!possible_rsdp_physical_address.has_value()) {
@@ -303,39 +289,125 @@ UNMAP_AFTER_INIT bool APIC::init_bsp()
         return false;
     }
 
-    if (kernel_command_line().is_smp_enabled()) {
-        auto madt_or_error = Memory::map_typed<ACPI::Structures::MADT>(possible_apic_physical_address.value());
-        if (madt_or_error.is_error()) {
-            dbgln("APIC: Failed to map MADT table");
-            return false;
-        }
-        auto madt = madt_or_error.release_value();
-        size_t entry_index = 0;
-        size_t entries_length = madt->h.length - sizeof(ACPI::Structures::MADT);
-        auto* madt_entry = madt->entries;
-        while (entries_length > 0) {
-            size_t entry_length = madt_entry->length;
-            if (madt_entry->type == (u8)ACPI::Structures::MADTEntryType::LocalAPIC) {
-                auto* plapic_entry = (const ACPI::Structures::MADTEntries::ProcessorLocalAPIC*)madt_entry;
-                dbgln_if(APIC_DEBUG, "APIC: AP found @ MADT entry {}, processor ID: {}, xAPIC ID: {}, flags: {:#08x}", entry_index, plapic_entry->acpi_processor_id, plapic_entry->apic_id, plapic_entry->flags);
-                m_processor_cnt++;
-                if ((plapic_entry->flags & 0x1) != 0)
-                    m_processor_enabled_cnt++;
-            } else if (madt_entry->type == (u8)ACPI::Structures::MADTEntryType::Local_x2APIC) {
-                // Only used for APID IDs >= 255
-                auto* plx2apic_entry = (const ACPI::Structures::MADTEntries::ProcessorLocalX2APIC*)madt_entry;
-                dbgln_if(APIC_DEBUG, "APIC: AP found @ MADT entry {}, processor ID: {}, x2APIC ID: {}, flags: {:#08x}", entry_index, plx2apic_entry->acpi_processor_id, plx2apic_entry->apic_id, plx2apic_entry->flags);
-                m_processor_cnt++;
-                if ((plx2apic_entry->flags & 0x1) != 0)
-                    m_processor_enabled_cnt++;
+    PhysicalAddress apic_base = get_base();
+    auto madt_header_or_error = Memory::map_typed<ACPI::Structures::SDTHeader>(possible_apic_physical_address.value());
+    bool malformed_madt = madt_header_or_error.is_error();
+    if (malformed_madt) {
+        dbgln("APIC: Failed to map MADT header; using APIC base MSR and disabling SMP");
+    } else {
+        auto madt_length = madt_header_or_error.value()->length;
+        if (madt_length < sizeof(ACPI::Structures::MADT) || madt_length > (1u << 20)) {
+            dbgln("APIC: Invalid MADT length {}; using APIC base MSR and disabling SMP", madt_length);
+            malformed_madt = true;
+        } else {
+            auto madt_or_error = Memory::map_typed<ACPI::Structures::MADT>(possible_apic_physical_address.value(), madt_length);
+            if (madt_or_error.is_error()) {
+                dbgln("APIC: Failed to map complete MADT table; using APIC base MSR and disabling SMP");
+                malformed_madt = true;
+            } else {
+                auto madt = madt_or_error.release_value();
+                size_t entry_index = 0;
+                size_t entries_length = madt_length - sizeof(ACPI::Structures::MADT);
+                auto* madt_entry = madt->entries;
+                bool has_lapic_address_override = false;
+                u64 lapic_address_override = 0;
+
+                while (entries_length > 0) {
+                    if (entries_length < sizeof(ACPI::Structures::MADTEntryHeader)) {
+                        malformed_madt = true;
+                        break;
+                    }
+
+                    size_t entry_length = madt_entry->length;
+                    if (entry_length < sizeof(ACPI::Structures::MADTEntryHeader) || entry_length > entries_length) {
+                        malformed_madt = true;
+                        break;
+                    }
+
+                    if (madt_entry->type == (u8)ACPI::Structures::MADTEntryType::LocalAPIC) {
+                        if (entry_length < sizeof(ACPI::Structures::MADTEntries::ProcessorLocalAPIC)) {
+                            malformed_madt = true;
+                            break;
+                        }
+                        if (kernel_command_line().is_smp_enabled()) {
+                            auto* plapic_entry = (const ACPI::Structures::MADTEntries::ProcessorLocalAPIC*)madt_entry;
+                            dbgln_if(APIC_DEBUG, "APIC: AP found @ MADT entry {}, processor ID: {}, xAPIC ID: {}, flags: {:#08x}", entry_index, plapic_entry->acpi_processor_id, plapic_entry->apic_id, plapic_entry->flags);
+                            m_processor_cnt++;
+                            if ((plapic_entry->flags & 0x1) != 0)
+                                m_processor_enabled_cnt++;
+                        }
+                    } else if (madt_entry->type == (u8)ACPI::Structures::MADTEntryType::Local_x2APIC) {
+                        if (entry_length < sizeof(ACPI::Structures::MADTEntries::ProcessorLocalX2APIC)) {
+                            malformed_madt = true;
+                            break;
+                        }
+                        if (kernel_command_line().is_smp_enabled()) {
+                            auto* plx2apic_entry = (const ACPI::Structures::MADTEntries::ProcessorLocalX2APIC*)madt_entry;
+                            dbgln_if(APIC_DEBUG, "APIC: AP found @ MADT entry {}, processor ID: {}, x2APIC ID: {}, flags: {:#08x}", entry_index, plx2apic_entry->acpi_processor_id, plx2apic_entry->apic_id, plx2apic_entry->flags);
+                            m_processor_cnt++;
+                            if ((plx2apic_entry->flags & 0x1) != 0)
+                                m_processor_enabled_cnt++;
+                        }
+                    } else if (madt_entry->type == (u8)ACPI::Structures::MADTEntryType::LocalAPIC_Address_Override) {
+                        if (entry_length != sizeof(ACPI::Structures::MADTEntries::LocalAPICAddressOverride)) {
+                            malformed_madt = true;
+                            break;
+                        }
+                        auto* override_entry = (const ACPI::Structures::MADTEntries::LocalAPICAddressOverride*)madt_entry;
+                        if (has_lapic_address_override || override_entry->reserved != 0 || override_entry->lapic_address == 0 || (override_entry->lapic_address & (PAGE_SIZE - 1)) != 0 || (override_entry->lapic_address & ~APICDetails::BASE_ADDRESS_MASK) != 0) {
+                            malformed_madt = true;
+                            break;
+                        }
+                        has_lapic_address_override = true;
+                        lapic_address_override = override_entry->lapic_address;
+                    }
+
+                    madt_entry = reinterpret_cast<ACPI::Structures::MADTEntryHeader*>(reinterpret_cast<u8*>(madt_entry) + entry_length);
+                    entries_length -= entry_length;
+                    entry_index++;
+                }
+
+                if (!malformed_madt) {
+                    if (has_lapic_address_override) {
+                        apic_base = PhysicalAddress(lapic_address_override);
+                    } else if (madt->lapic_address != 0 && (madt->lapic_address & (PAGE_SIZE - 1)) == 0 && (static_cast<u64>(madt->lapic_address) & ~APICDetails::BASE_ADDRESS_MASK) == 0) {
+                        apic_base = PhysicalAddress(madt->lapic_address);
+                    } else {
+                        dbgln("APIC: Invalid MADT local APIC address; using APIC base MSR and disabling SMP");
+                        malformed_madt = true;
+                    }
+                }
             }
-            madt_entry = (ACPI::Structures::MADTEntryHeader*)(VirtualAddress(madt_entry).offset(entry_length).get());
-            entries_length -= entry_length;
-            entry_index++;
         }
-        dbgln("APIC processors found: {}, enabled: {}", m_processor_cnt, m_processor_enabled_cnt);
     }
 
+    if (malformed_madt) {
+        m_processor_cnt = 1;
+        m_processor_enabled_cnt = 1;
+        apic_base = get_base();
+    }
+
+    if (apic_base.get() == 0 || (apic_base.get() & (PAGE_SIZE - 1)) != 0 || (apic_base.get() & ~APICDetails::BASE_ADDRESS_MASK) != 0) {
+        dbgln("APIC: No valid local APIC physical base is available");
+        return false;
+    }
+
+    dbgln_if(APIC_DEBUG, "Initializing {}APIC, base: {}", m_is_x2.was_set() ? "x2" : "x", apic_base);
+
+    if (!m_is_x2.was_set()) {
+        auto region_or_error = MM.allocate_mmio_kernel_region(apic_base.page_base(), PAGE_SIZE, {}, Memory::Region::Access::ReadWrite);
+        if (region_or_error.is_error()) {
+            dbgln("APIC: Failed to allocate memory for APIC base");
+            return false;
+        }
+        m_apic_base = region_or_error.release_value();
+    }
+
+    // Do not enable the local APIC until its MMIO mapping is ready.
+    set_base(apic_base);
+
+    if (kernel_command_line().is_smp_enabled())
+        dbgln("APIC processors found: {}, enabled: {}", m_processor_cnt, m_processor_enabled_cnt);
     if (m_processor_enabled_cnt < 1)
         m_processor_enabled_cnt = 1;
     if (m_processor_cnt < 1)

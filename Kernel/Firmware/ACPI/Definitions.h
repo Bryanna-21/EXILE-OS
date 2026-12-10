@@ -267,6 +267,12 @@ struct [[gnu::packed]] IOAPIC {
     u32 gsi_base;
 };
 
+struct [[gnu::packed]] LocalAPICAddressOverride {
+    MADTEntryHeader h;
+    u16 reserved;
+    u64 lapic_address;
+};
+
 // https://uefi.org/specs/ACPI/6.5/05_ACPI_Software_Programming_Model.html#processor-local-apic-structure
 struct [[gnu::packed]] ProcessorLocalAPIC {
     MADTEntryHeader h;
