@@ -23,6 +23,10 @@ mod h2;
 // H3 reclamation manager is compiled but never invoked by the boot path.
 #[allow(dead_code)]
 mod h3;
+// H4 teardown integration is opt-in and never invoked by the default boot path.
+#[cfg(euk_h4)]
+#[allow(dead_code)]
+mod h4;
 #[cfg(euk_high_half)]
 #[allow(dead_code)]
 mod u2;

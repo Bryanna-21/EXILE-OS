@@ -45,7 +45,7 @@ pub enum BackendError {
     InvalidAddress,
 }
 /// Host-only deterministic backend. Each registered table is an explicit 512-entry array.
-#[cfg(test)]
+#[cfg(any(test, euk_h4_test))]
 pub struct MockBackend<const N: usize> {
     tables: [Option<(u64, [u64; 512])>; N],
     fail_after: Option<usize>,
@@ -54,7 +54,7 @@ pub struct MockBackend<const N: usize> {
     fail_zero: super::frame_source::Inject,
     fail_release: super::frame_source::Inject,
 }
-#[cfg(test)]
+#[cfg(any(test, euk_h4_test))]
 impl<const N: usize> MockBackend<N> {
     pub const fn new() -> Self {
         Self {
@@ -115,7 +115,7 @@ impl<const N: usize> MockBackend<N> {
         self.tables.iter().filter(|x| x.is_some()).count()
     }
 }
-#[cfg(test)]
+#[cfg(any(test, euk_h4_test))]
 impl<const N: usize> PageTableMemory for MockBackend<N> {
     fn zero_table(&mut self, p: u64) -> Result<(), BackendError> {
         if self.fail_zero.fire() {

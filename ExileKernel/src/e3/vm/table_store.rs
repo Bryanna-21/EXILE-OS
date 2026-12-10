@@ -302,6 +302,16 @@ impl<F: FrameSource, const N: usize> TableStore<F, N> {
     pub fn live(&self) -> usize {
         self.records.iter().filter(|x| x.is_some()).count()
     }
+
+    /// Number of table backend registrations already detached by a retryable H4 handoff.
+    #[cfg(any(test, euk_h4_test))]
+    pub fn backend_released_count(&self) -> usize {
+        self.records
+            .iter()
+            .flatten()
+            .filter(|record| record.state == TableState::BackendReleased)
+            .count()
+    }
     pub fn release_all<B: PageTableMemory>(&mut self, b: &mut B) -> Result<(), StoreError> {
         let pending = self.retry_pending(b);
         if self.records.iter().flatten().any(|r| r.references != 1) {
@@ -392,6 +402,58 @@ impl<F: FrameSource, const N: usize> TableStore<F, N> {
             })
     }
 }
+
+/// Consume a table store into the H2 handoff only after every backend registration
+/// has been detached and every lease is proven unique, singular and unpinned.
+/// Backend progress is stored in each record, so a failure returns the store for retry.
+impl<'m, 'a, const R: usize, const A: usize, const H2N: usize, const SLOTS: usize, const N: usize>
+    TableStore<super::h2_frame_source::H2FrameSource<'m, 'a, R, A, H2N, SLOTS>, N>
+{
+    #[cfg(any(test, euk_h4, euk_h4_test))]
+    pub fn into_h2_handoff<B: PageTableMemory>(
+        mut self,
+        backend: &mut B,
+    ) -> Result<super::h2_frame_source::H2FrameHandoff<'m, 'a, R, A, H2N, SLOTS>, (StoreError, Self)>
+    {
+        if self.pending_count() != 0 || !self.check_invariants() {
+            return Err((StoreError::CleanupPending, self));
+        }
+        if self.records.iter().flatten().any(|r| r.references != 1) {
+            return Err((StoreError::Referenced, self));
+        }
+        // Detach one backend resource at a time. Successful releases are persisted as
+        // BackendReleased before the next fallible call, making retries idempotent.
+        for i in 0..N {
+            if let Some(record) = self.records[i] {
+                if record.state == TableState::Registered {
+                    if let Err(error) = backend.release_table_checked(record.frame.physical()) {
+                        return Err((StoreError::Backend(error), self));
+                    }
+                    if let Some(current) = self.records[i].as_mut() {
+                        current.state = TableState::BackendReleased;
+                    }
+                }
+            }
+        }
+        if self
+            .records
+            .iter()
+            .flatten()
+            .any(|r| r.state != TableState::BackendReleased)
+        {
+            return Err((StoreError::Stale, self));
+        }
+        let count = self.live();
+        let expected = self.records.iter().flatten().map(|r| r.frame);
+        if !self.frames.validate_handoff(expected, count) {
+            return Err((StoreError::InvalidFrame, self));
+        }
+        // The preflight borrows end here. No source slot or handle has moved before it.
+        let Self { frames, .. } = self;
+        Ok(frames.into_handoff_validated())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{backend::MockBackend, frame_source::MockFrames};
