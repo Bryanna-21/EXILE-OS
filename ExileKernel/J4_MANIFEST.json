@@ -1,0 +1,477 @@
+{
+    "mission":  "EUK J4 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Interrupt Controller Abstraction, Routing and Source Management",
+    "repository":  "Bryanna-21/EXILE-OS",
+    "base_commit":  "6a1c3cd381016ce32fa42a4c6ee10e04f72c9202",
+    "baseline_branch":  "main",
+    "target_branch":  "delivery/euk-j4-interrupt-controller-abstraction-2026-12-12",
+    "j3_dependency":  {
+                          "merge_commit":  "6a1c3cd381016ce32fa42a4c6ee10e04f72c9202",
+                          "pull_request":  117,
+                          "merged":  true
+                      },
+    "j2_dependency_commit":  "41f3e5d72410ff125b400ba347de4e73333696f5",
+    "j1_dependency_commit":  "a34926b4ea4c7e4177184e71d9879b40a363df82",
+    "i1_dependency_reference":  "0eed7708552eb8480307786c9cf6715e2ab8177f",
+    "g3_dependency_reference":  "0eed7708552eb8480307786c9cf6715e2ab8177f",
+    "baseline_blob_shas":  {
+                               "ExileKernel/src/kernel.rs":  "ebdd8d50c21b16b3175a0d035a61c233e395c5fb",
+                               "ExileKernel/scripts/build.py":  "709e01b8c781b493c465b9b2801f002f79a74b9c"
+                           },
+    "new_paths":  [
+                      ".github/workflows/euk-j4.yml",
+                      "ExileKernel/docs/J4_API.md",
+                      "ExileKernel/docs/J4_ARCHITECTURE.md",
+                      "ExileKernel/docs/J4_BASELINE_REPORT.md",
+                      "ExileKernel/docs/J4_BUILD_PATCHES.md",
+                      "ExileKernel/docs/J4_FAILURE_RECOVERY.md",
+                      "ExileKernel/docs/J4_FILE_INVENTORY.md",
+                      "ExileKernel/docs/J4_HARDWARE_BOUNDARIES.md",
+                      "ExileKernel/docs/J4_TESTING_ACCEPTANCE.md",
+                      "ExileKernel/scripts/apply_j4.py",
+                      "ExileKernel/scripts/audit_j4.py",
+                      "ExileKernel/scripts/j4_common.py",
+                      "ExileKernel/scripts/test_j4.py",
+                      "ExileKernel/scripts/test_j4_integration.py",
+                      "ExileKernel/src/j4/accounting.rs",
+                      "ExileKernel/src/j4/audit.rs",
+                      "ExileKernel/src/j4/capabilities.rs",
+                      "ExileKernel/src/j4/controller.rs",
+                      "ExileKernel/src/j4/controller_kind.rs",
+                      "ExileKernel/src/j4/controller_registry.rs",
+                      "ExileKernel/src/j4/controller_registry_ops.rs",
+                      "ExileKernel/src/j4/destination.rs",
+                      "ExileKernel/src/j4/diagnostics.rs",
+                      "ExileKernel/src/j4/errors.rs",
+                      "ExileKernel/src/j4/generation.rs",
+                      "ExileKernel/src/j4/hardware.rs",
+                      "ExileKernel/src/j4/identity.rs",
+                      "ExileKernel/src/j4/j1_adapter.rs",
+                      "ExileKernel/src/j4/j2_adapter.rs",
+                      "ExileKernel/src/j4/j3_adapter.rs",
+                      "ExileKernel/src/j4/mod.rs",
+                      "ExileKernel/src/j4/ownership.rs",
+                      "ExileKernel/src/j4/polarity.rs",
+                      "ExileKernel/src/j4/registry.rs",
+                      "ExileKernel/src/j4/route.rs",
+                      "ExileKernel/src/j4/route_registry.rs",
+                      "ExileKernel/src/j4/routing_policy.rs",
+                      "ExileKernel/src/j4/routing_validation.rs",
+                      "ExileKernel/src/j4/source.rs",
+                      "ExileKernel/src/j4/source_kind.rs",
+                      "ExileKernel/src/j4/source_registry.rs",
+                      "ExileKernel/src/j4/source_registry_ops.rs",
+                      "ExileKernel/src/j4/stats.rs",
+                      "ExileKernel/src/j4/tests.rs",
+                      "ExileKernel/src/j4/transaction.rs",
+                      "ExileKernel/src/j4/transaction_abort.rs",
+                      "ExileKernel/src/j4/transaction_commit.rs",
+                      "ExileKernel/src/j4/transaction_state.rs",
+                      "ExileKernel/src/j4/trigger.rs",
+                      "ExileKernel/J4_MANIFEST.json"
+                  ],
+    "new_file_count":  50,
+    "modified_paths":  [
+                           "ExileKernel/scripts/build.py",
+                           "ExileKernel/src/kernel.rs"
+                       ],
+    "modified_file_count":  2,
+    "installed_files":  {
+                            ".github/workflows/euk-j4.yml":  {
+                                                                 "sha256":  "4b9d8f9abb8f8d44233be420c2ea2f8777c4a2e15d6ce6a29d3ad3ccd2802c6a",
+                                                                 "bytes":  3526
+                                                             },
+                            "ExileKernel/docs/J4_API.md":  {
+                                                               "sha256":  "fd630c3010c17ab48c45d3ded3396e6f97d032bd684b3a992512b38751df9bb8",
+                                                               "bytes":  1646
+                                                           },
+                            "ExileKernel/docs/J4_ARCHITECTURE.md":  {
+                                                                        "sha256":  "d5c66366812e32e886d5c0735295488a12c839c03b0cd011ed6e661a177d97dc",
+                                                                        "bytes":  3053
+                                                                    },
+                            "ExileKernel/docs/J4_BASELINE_REPORT.md":  {
+                                                                           "sha256":  "1e4946022df477d47ab580759a7048e3c1903375d23bfc113fb4cd551e7c0c86",
+                                                                           "bytes":  1341
+                                                                       },
+                            "ExileKernel/docs/J4_BUILD_PATCHES.md":  {
+                                                                         "sha256":  "803e9aa26e8a587c19335fa96e95b0a717b58bf722bf68d632d80ecdb292a6e1",
+                                                                         "bytes":  471
+                                                                     },
+                            "ExileKernel/docs/J4_FAILURE_RECOVERY.md":  {
+                                                                            "sha256":  "42faedd404d635300589cfb8aa8338f542a699dc02988f9f01b6f08e2d65b360",
+                                                                            "bytes":  1316
+                                                                        },
+                            "ExileKernel/docs/J4_FILE_INVENTORY.md":  {
+                                                                          "sha256":  "4a643d4e76f928a359e4be0726c029f50ea0583d9b04cd2f17634487c793485b",
+                                                                          "bytes":  477
+                                                                      },
+                            "ExileKernel/docs/J4_HARDWARE_BOUNDARIES.md":  {
+                                                                               "sha256":  "3f6fc6e7f093c3c9bce7045202e4d7b43de0973bde51a3ee75cffbf3f6065dcf",
+                                                                               "bytes":  650
+                                                                           },
+                            "ExileKernel/docs/J4_TESTING_ACCEPTANCE.md":  {
+                                                                              "sha256":  "783100b1e1ca83281822a9ac25358558c3ad04240f40ded9f0057f3fd287c081",
+                                                                              "bytes":  1082
+                                                                          },
+                            "ExileKernel/scripts/apply_j4.py":  {
+                                                                    "sha256":  "13bf32febe3e9a2ca8dcff83961f65f5b6083738c3635b3bafca070976681206",
+                                                                    "bytes":  4911
+                                                                },
+                            "ExileKernel/scripts/audit_j4.py":  {
+                                                                    "sha256":  "5b4857e211c36487d1f561da245922ac176439a116e1caded89e2a62d87b7798",
+                                                                    "bytes":  3455
+                                                                },
+                            "ExileKernel/scripts/j4_common.py":  {
+                                                                     "sha256":  "e5d40310fa62bef2074ff05a2530caa380cccf756d017bb253020c10ddd5cb26",
+                                                                     "bytes":  1165
+                                                                 },
+                            "ExileKernel/scripts/test_j4.py":  {
+                                                                   "sha256":  "bce015379ffd265f8bf77e10989532ada39b2729050d29f18d1d5ddb6cb67c7d",
+                                                                   "bytes":  3532
+                                                               },
+                            "ExileKernel/scripts/test_j4_integration.py":  {
+                                                                               "sha256":  "72dba417a8ec025535140a01b9cf6be2e1a680adeb5b106ebf926863f92dea8a",
+                                                                               "bytes":  2218
+                                                                           },
+                            "ExileKernel/src/j4/accounting.rs":  {
+                                                                     "sha256":  "10951bd251d078b0de99a205f0e7aff599c14bf34dcd4700ad455b981b04c7ff",
+                                                                     "bytes":  317
+                                                                 },
+                            "ExileKernel/src/j4/audit.rs":  {
+                                                                "sha256":  "3c879e90f514ab587fb6634088082e6b007f6c6c9b243ee3578020286cbbfa70",
+                                                                "bytes":  581
+                                                            },
+                            "ExileKernel/src/j4/capabilities.rs":  {
+                                                                       "sha256":  "5c0e3d81d539930a0bb20c9b71e763aa97e16f1c8dc262b02a704edb18417aa4",
+                                                                       "bytes":  1196
+                                                                   },
+                            "ExileKernel/src/j4/controller.rs":  {
+                                                                     "sha256":  "ebe491827f77bdcd24dfcf9c3d71c7b5643c3d8d116e3e46e330964d947ae21b",
+                                                                     "bytes":  612
+                                                                 },
+                            "ExileKernel/src/j4/controller_kind.rs":  {
+                                                                          "sha256":  "65a3082eefb2a39b9b1892db0950fc944d8b30fe7743246058b0055861fdd7d3",
+                                                                          "bytes":  230
+                                                                      },
+                            "ExileKernel/src/j4/controller_registry.rs":  {
+                                                                              "sha256":  "7eda9de6be1c8126e63875e1e790146a4e77d1cb852e8b2fec0315ca6751c034",
+                                                                              "bytes":  834
+                                                                          },
+                            "ExileKernel/src/j4/controller_registry_ops.rs":  {
+                                                                                  "sha256":  "ca09486355080803bf7e4bbd8bb1acc84929361c8934930925880c1d6c9dd87a",
+                                                                                  "bytes":  1137
+                                                                              },
+                            "ExileKernel/src/j4/destination.rs":  {
+                                                                      "sha256":  "5323c6aa768f0ff3d69ab29b8f3a50e789700de5d6221899a3905f71ed37858d",
+                                                                      "bytes":  200
+                                                                  },
+                            "ExileKernel/src/j4/diagnostics.rs":  {
+                                                                      "sha256":  "8235de04e321f42232b00cacf70bebecd26b966efce71ff29e3ff5ef284f199a",
+                                                                      "bytes":  930
+                                                                  },
+                            "ExileKernel/src/j4/errors.rs":  {
+                                                                 "sha256":  "ef937d6669a3b3b23b8399c7ed1b37135cd19453926f1591d7b38c3c3eb27b0d",
+                                                                 "bytes":  448
+                                                             },
+                            "ExileKernel/src/j4/generation.rs":  {
+                                                                     "sha256":  "f3d5935f6e5357dfc78634f5d978247ac30432b0c09cf9a190281b9e685c2959",
+                                                                     "bytes":  655
+                                                                 },
+                            "ExileKernel/src/j4/hardware.rs":  {
+                                                                   "sha256":  "042a426822074710e52c88f1bac0fe306fa45bba0adfcee557f384b5f0c6b3f2",
+                                                                   "bytes":  385
+                                                               },
+                            "ExileKernel/src/j4/identity.rs":  {
+                                                                   "sha256":  "b3f84db532b0256a4e3f8d456e5714761fc4805bf5ba8d68f2cdde14a50a2543",
+                                                                   "bytes":  493
+                                                               },
+                            "ExileKernel/src/j4/j1_adapter.rs":  {
+                                                                     "sha256":  "48a2b730a98ccb11528fdc14d5f4038d9de269a017ec518392af7b34bc584b1f",
+                                                                     "bytes":  522
+                                                                 },
+                            "ExileKernel/src/j4/j2_adapter.rs":  {
+                                                                     "sha256":  "ca64ae4554af268c4d99905e58e9bd6885da541f17319a50a11b39fd008886aa",
+                                                                     "bytes":  891
+                                                                 },
+                            "ExileKernel/src/j4/j3_adapter.rs":  {
+                                                                     "sha256":  "a76278afd664e1dc71c9cb1367dfa4dae47963180944aa591c238bf464722430",
+                                                                     "bytes":  353
+                                                                 },
+                            "ExileKernel/src/j4/mod.rs":  {
+                                                              "sha256":  "8e5d941c5be3f8303cdf24cb8ef21935751b9949fb77cee18ba3ae9d1c011534",
+                                                              "bytes":  1045
+                                                          },
+                            "ExileKernel/src/j4/ownership.rs":  {
+                                                                    "sha256":  "e9fa725ce5c468daa7b6261e1e519243f07be59d0a8f36d355f7afd9fd53a9b1",
+                                                                    "bytes":  416
+                                                                },
+                            "ExileKernel/src/j4/polarity.rs":  {
+                                                                   "sha256":  "16ea914e88585a92c9a376fbfaa34e52bf5a426f49a44bf3df1284cabc838993",
+                                                                   "bytes":  186
+                                                               },
+                            "ExileKernel/src/j4/registry.rs":  {
+                                                                   "sha256":  "81dc463095aaf7452108b36bf84ee8be5b8da3658566633b9cfa172a6d407c2a",
+                                                                   "bytes":  12944
+                                                               },
+                            "ExileKernel/src/j4/route.rs":  {
+                                                                "sha256":  "491d7672228d3708c28e319e87c5a5b68cc58dcdd1e0a7eba1343aa468cd4836",
+                                                                "bytes":  384
+                                                            },
+                            "ExileKernel/src/j4/route_registry.rs":  {
+                                                                         "sha256":  "d4935a64cf591aa8337a8bae1f2666149dbaae1a677973d89c77763bac9f7a3b",
+                                                                         "bytes":  789
+                                                                     },
+                            "ExileKernel/src/j4/routing_policy.rs":  {
+                                                                         "sha256":  "cc22d2d2dc53bd1144862010cea18b7a02b012bf0b5e84440f9798ade058393a",
+                                                                         "bytes":  954
+                                                                     },
+                            "ExileKernel/src/j4/routing_validation.rs":  {
+                                                                             "sha256":  "cf008d70c4b77a2e263d39d8dd423dc6ed095819b76b85e8596e04469aa730bf",
+                                                                             "bytes":  973
+                                                                         },
+                            "ExileKernel/src/j4/source.rs":  {
+                                                                 "sha256":  "c1f72aee2785b5dcb3fabcb3e5e3fd4659a074db1a78660ca2c07f3d0dc3778c",
+                                                                 "bytes":  632
+                                                             },
+                            "ExileKernel/src/j4/source_kind.rs":  {
+                                                                      "sha256":  "13e344e1db9be36eca651b2528d02e9cf984ad480c5b662a2f86b995416b7f71",
+                                                                      "bytes":  206
+                                                                  },
+                            "ExileKernel/src/j4/source_registry.rs":  {
+                                                                          "sha256":  "78df283b5f5dfd57174d4e8985f260e19c37ae236aaaefff86f2af9f65321c65",
+                                                                          "bytes":  798
+                                                                      },
+                            "ExileKernel/src/j4/source_registry_ops.rs":  {
+                                                                              "sha256":  "c38143f117d4a59488c94a364af4f213565064cf36024fcded5c6f24bb513747",
+                                                                              "bytes":  1141
+                                                                          },
+                            "ExileKernel/src/j4/stats.rs":  {
+                                                                "sha256":  "2521d9516c91af88df6cdc7178dd4b528fea8f25931cad3225f20c6c7cc46b92",
+                                                                "bytes":  237
+                                                            },
+                            "ExileKernel/src/j4/tests.rs":  {
+                                                                "sha256":  "46a46a167ebe84dcbf41dbaef30a20e8366d7b1802b2e4545aa114f60a94f735",
+                                                                "bytes":  17243
+                                                            },
+                            "ExileKernel/src/j4/transaction.rs":  {
+                                                                      "sha256":  "b54a2c321c3e258c796f9f07ba1309c958dfbf0673aa9365cbccfa8e9bd26a0d",
+                                                                      "bytes":  701
+                                                                  },
+                            "ExileKernel/src/j4/transaction_abort.rs":  {
+                                                                            "sha256":  "d8df7ad07a30506b596f1f4c938f8664725df14cd301bdf2a654577f4c559fe4",
+                                                                            "bytes":  301
+                                                                        },
+                            "ExileKernel/src/j4/transaction_commit.rs":  {
+                                                                             "sha256":  "8ff86879000b30b1ea09b74b5cb83f1098f500fc33b6a3473ecdb184e928a4ab",
+                                                                             "bytes":  211
+                                                                         },
+                            "ExileKernel/src/j4/transaction_state.rs":  {
+                                                                            "sha256":  "247c175661b8f505a52c45ac0ea524ca44ff3440f71b7bffacde2a4d3ad57afc",
+                                                                            "bytes":  131
+                                                                        },
+                            "ExileKernel/src/j4/trigger.rs":  {
+                                                                  "sha256":  "bb8dc672e677bbc166a9e6c2df4304d74d80590eebe5d99bf26f594d6ebd2c65",
+                                                                  "bytes":  164
+                                                              }
+                        },
+    "rust_modules":  [
+                         "accounting.rs",
+                         "audit.rs",
+                         "capabilities.rs",
+                         "controller.rs",
+                         "controller_kind.rs",
+                         "controller_registry.rs",
+                         "controller_registry_ops.rs",
+                         "destination.rs",
+                         "diagnostics.rs",
+                         "errors.rs",
+                         "generation.rs",
+                         "hardware.rs",
+                         "identity.rs",
+                         "j1_adapter.rs",
+                         "j2_adapter.rs",
+                         "j3_adapter.rs",
+                         "mod.rs",
+                         "ownership.rs",
+                         "polarity.rs",
+                         "registry.rs",
+                         "route.rs",
+                         "route_registry.rs",
+                         "routing_policy.rs",
+                         "routing_validation.rs",
+                         "source.rs",
+                         "source_kind.rs",
+                         "source_registry.rs",
+                         "source_registry_ops.rs",
+                         "stats.rs",
+                         "tests.rs",
+                         "transaction.rs",
+                         "transaction_abort.rs",
+                         "transaction_commit.rs",
+                         "transaction_state.rs",
+                         "trigger.rs"
+                     ],
+    "production_rust_module_count":  34,
+    "rust_test_module_count":  1,
+    "test_names":  [
+                       "controller_registration_publishes_one_record",
+                       "duplicate_controller_identity_is_rejected",
+                       "zero_controller_identity_is_rejected",
+                       "zero_controller_owner_is_rejected",
+                       "controller_retirement_checks_owner",
+                       "source_retirement_checks_owner",
+                       "foreign_controller_handle_is_rejected",
+                       "controller_retirement_is_blocked_by_route",
+                       "controller_handle_stales_after_retirement",
+                       "controller_capacity_is_bounded",
+                       "source_registration_publishes_one_record",
+                       "duplicate_source_identity_is_rejected",
+                       "reserved_source_is_rejected",
+                       "zero_source_owner_is_rejected",
+                       "source_retirement_is_blocked_by_route",
+                       "source_handle_stales_after_retirement",
+                       "trigger_capability_mismatch_is_rejected",
+                       "polarity_capability_mismatch_is_rejected",
+                       "broadcast_destination_requires_capability",
+                       "msi_source_is_denied_by_conservative_policy",
+                       "incompatible_source_controller_pair_is_denied",
+                       "route_prepare_is_reserved_not_active",
+                       "route_commit_publishes_once",
+                       "route_abort_releases_reservation",
+                       "double_abort_is_rejected",
+                       "one_source_cannot_be_routed_twice",
+                       "active_route_prevents_conflicting_second_route",
+                       "wrong_route_owner_cannot_retire",
+                       "route_retirement_is_exactly_once",
+                       "stale_route_handle_is_rejected",
+                       "foreign_route_handle_is_rejected",
+                       "route_slot_generation_changes_after_reuse",
+                       "transaction_capacity_is_bounded",
+                       "route_capacity_is_bounded",
+                       "policy_route_limit_is_enforced",
+                       "audit_is_clean_after_prepare",
+                       "audit_is_clean_after_abort",
+                       "audit_is_clean_after_commit_and_retire",
+                       "statistics_track_high_water",
+                       "zero_transaction_owner_is_rejected",
+                       "foreign_transaction_handle_is_rejected",
+                       "stale_transaction_after_commit_is_rejected",
+                       "source_owner_is_preserved_in_route",
+                       "hardware_operations_are_explicitly_unsupported",
+                       "controller_kind_does_not_activate_hardware",
+                       "route_transaction_does_not_publish_until_commit",
+                       "generation_overflow_retires_slot_without_wrapping",
+                       "checked_accounting_rejects_counter_overflow",
+                       "audit_marks_inconsistent_records",
+                       "capabilities_reject_unknown_mask_bits",
+                       "recovery_required_transaction_aborts_explicitly",
+                       "recovery_required_transaction_cannot_commit",
+                       "recovery_required_route_blocks_duplicate_reservation",
+                       "failed_prepare_is_accounted_and_diagnosed",
+                       "diagnostic_ring_retains_only_bounded_recent_records",
+                       "ownership_token_rejects_foreign_registry_and_wrong_owner"
+                   ],
+    "test_count":  56,
+    "capacity_constants":  {
+                               "controller_registry_max":  256,
+                               "source_registry_max":  256,
+                               "route_registry_max":  256,
+                               "transaction_registry_max":  256,
+                               "diagnostic_ring_records":  16,
+                               "configured_capacity_per_registry":  "const generic, 0..=256",
+                               "generation_width_bits":  32,
+                               "generation_wrap_policy":  "retire slot permanently; never wrap"
+                           },
+    "feature_flag":  "euk_j4",
+    "build_flag":  "--j4",
+    "default_enabled":  false,
+    "dependency_chain":  [
+                             "--j4",
+                             "--j3",
+                             "--j2",
+                             "--j1",
+                             "--i1",
+                             "--g3"
+                         ],
+    "hardware_activation_status":  false,
+    "controller_owner_validation":  "Controller and source owner identities must both match the route owner; controller/source retirement requires the recorded owner.",
+    "integration_contracts":  {
+                                  "J1":  "Read-only lease identity adapter; no claim/release or duplicate device resource registry.",
+                                  "J2":  "Read-only live binding/vector validation against BindingRegistry and authoritative IrqTable; no handler registry or vector allocator.",
+                                  "J3":  "Generation-qualified DeliveryHandle identity extraction only; no duplicate delivery state machine.",
+                                  "IRQ":  "IrqTable remains authoritative; J4 never invokes irq::dispatch."
+                              },
+    "ownership_model":  {
+                            "handles":  "non-clonable registry-tag/slot/generation handles",
+                            "route_owner":  "must equal registered source owner",
+                            "transaction":  "one reserved route slot, consumed exactly once by commit or abort",
+                            "retirement":  "route owner checked; route/source/controller references block upstream retirement"
+                        },
+    "concurrency_assumptions":  [
+                                    "All mutable InterruptFabric calls require caller-serialized exclusive \u0026mut access.",
+                                    "No lock, worker, timer, scheduler callback, global mutable registry, or SMP guarantee is introduced."
+                                ],
+    "hardware_exclusions":  [
+                                "No PIC/APIC/IOAPIC/MSI/MSI-X programming",
+                                "No MMIO or port I/O",
+                                "No IDT modification or interrupt enable/disable",
+                                "No inline assembly, CR3 or page-table changes",
+                                "No DMA, bus mastering, EOI or driver startup",
+                                "hardware::perform always returns Unsupported"
+                            ],
+    "validation_commands":  [
+                                "python3 ExileKernel/scripts/audit_j4.py",
+                                "python3 ExileKernel/scripts/test_j4.py",
+                                "python3 ExileKernel/scripts/test_j4_integration.py",
+                                "python3 ExileKernel/scripts/audit_j3.py",
+                                "python3 ExileKernel/scripts/test_j3.py",
+                                "python3 ExileKernel/scripts/test_j3_integration.py",
+                                "python3 ExileKernel/scripts/audit_j2.py",
+                                "python3 ExileKernel/scripts/test_j2.py",
+                                "python3 ExileKernel/scripts/test_j2_integration.py",
+                                "python3 ExileKernel/scripts/test_j1.py",
+                                "python3 ExileKernel/scripts/test_j1_integration.py",
+                                "python3 ExileKernel/scripts/test_i1.py",
+                                "python3 ExileKernel/scripts/test_i1_integration.py",
+                                "python3 ExileKernel/scripts/test_g3.py"
+                            ],
+    "validation_status":  {
+                              "GitHub main baseline and J3 merge verification":  "PASS",
+                              "actual J1/J2/J3/IRQ API inspection":  "PASS",
+                              "Python syntax":  "PASS",
+                              "workflow YAML":  "PASS",
+                              "manifest/archive integrity":  "PASS (after ZIP creation and checksum verification)",
+                              "Rust formatting":  "NOT RUN; rustfmt unavailable",
+                              "Rust host tests":  "NOT RUN; rustc unavailable",
+                              "no_std compilation":  "NOT RUN; rustc unavailable",
+                              "default kernel build":  "NOT RUN; rustc unavailable",
+                              "--j4 kernel build":  "NOT RUN; rustc unavailable",
+                              "predecessor regressions":  "NOT RUN locally",
+                              "GitHub Actions":  "NOT RUN; no J4 commit or workflow run created",
+                              "QEMU":  "NOT RUN",
+                              "physical hardware":  "NOT RUN"
+                          },
+    "known_limitations":  [
+                              "No physical controller backend exists; all hardware operations are unsupported.",
+                              "J1 adapter snapshots identity from a handle; it does not independently prove live registry membership.",
+                              "J3 adapter correlates a delivery handle only; J4 does not control delivery/completion.",
+                              "PCI MSI is denied by the conservative default policy.",
+                              "Mutable fabric operations are not SMP-safe without external serialization.",
+                              "Local Rust compilation and CI are required before acceptance."
+                          ],
+    "archive_only_files":  [
+                               "README_FIRST.txt",
+                               "FILE_INVENTORY.txt",
+                               "SHA256SUMS.txt"
+                           ],
+    "archive_file_count":  53,
+    "modified_files":  {
+                           "ExileKernel/scripts/build.py":  {
+                                                                "bytes":  11362,
+                                                                "sha256":  "a95787c8e1f4a67c2b6d1f8bdf4fb46f409b4be41943ef3a81bcac60c7a1f6ed"
+                                                            },
+                           "ExileKernel/src/kernel.rs":  {
+                                                             "bytes":  88426,
+                                                             "sha256":  "0b8ca72c87a67f7e4627d537aeef21a9b166b9f4c95b942934a44c744db5571c"
+                                                         }
+                       }
+}
