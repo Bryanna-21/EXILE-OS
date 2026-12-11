@@ -59,6 +59,7 @@ allowed = (
 "ExileKernel/scripts/i1_common.py","ExileKernel/scripts/test_i1.py","ExileKernel/scripts/test_i1_integration.py",
 "ExileKernel/scripts/test_apply_i1.py","ExileKernel/scripts/apply_j1.py","ExileKernel/scripts/audit_j1.py",
 "ExileKernel/scripts/j1_common.py","ExileKernel/scripts/test_j1.py","ExileKernel/scripts/test_j1_integration.py",
+"ExileKernel/docs/J2_","ExileKernel/scripts/audit_j2.py","ExileKernel/src/j2/",
 "ExileKernel/src/kernel.rs","ExileKernel/scripts/build.py","ExileKernel/I1_MANIFEST.json","ExileKernel/J1_MANIFEST.json",
 "README_FIRST.txt","FILE_INVENTORY.txt","SHA256SUMS.txt",
 "Userland/Services/SystemLog/main.cpp")
