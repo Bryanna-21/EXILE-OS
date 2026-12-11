@@ -203,7 +203,8 @@ impl Catalogue {
             verified_capabilities: None, hardware_admission: HardwareAdmission::EvidenceRequired }
     }
     pub fn j4_source_candidate(&self, source: &IsaOverrideFact) -> J4SourceCandidate {
-        J4SourceCandidate { id: SourceId(source.identity.identity), kind: SourceKind::LegacyLine,
+        let identity = make_ref(self.generation, 5, source.source_irq as u64, source.gsi as u64);
+        J4SourceCandidate { id: SourceId(identity.identity), kind: SourceKind::LegacyLine,
             source_irq: source.source_irq, gsi: source.gsi, polarity: source.polarity,
             trigger: source.trigger, hardware_admission: HardwareAdmission::EvidenceRequired }
     }
@@ -282,6 +283,9 @@ mod tests {
     #[test] fn retains_local_apic_firmware_facts() { let c=Catalogue::from_madt(&fixture(),7).unwrap();assert_eq!(c.local_apic().physical_address,0xfee0_0000);assert_eq!(c.j4_local_apic_candidate().verified_capabilities,None); }
     #[test] fn duplicate_processor_uid_is_rejected() { let mut m=fixture();m.cpus[0]=CpuEntry{acpi_id:1,apic_id:2,enabled:true,online_capable:false,x2apic:false};m.cpu_count=1;m.cpus[1]=CpuEntry{acpi_id:1,apic_id:3,enabled:true,online_capable:false,x2apic:false};m.cpu_count=2;assert_eq!(Catalogue::from_madt(&m,1),Err(Error::DuplicateProcessorUid)); }
     #[test] fn duplicate_processor_apic_id_is_rejected() { let mut m=fixture();m.cpus[0]=CpuEntry{acpi_id:1,apic_id:2,enabled:true,online_capable:false,x2apic:false};m.cpu_count=1;m.cpus[1]=CpuEntry{acpi_id:2,apic_id:2,enabled:true,online_capable:false,x2apic:false};m.cpu_count=2;assert_eq!(Catalogue::from_madt(&m,1),Err(Error::DuplicateProcessorApicId)); }
+    #[test] fn ioapic_duplicate_firmware_id_is_rejected() { let mut m=fixture();m.ioapics[0]=IoApicEntry{id:2,address:0xfec0_0000,gsi_base:0};m.ioapics[1]=IoApicEntry{id:2,address:0xfec0_1000,gsi_base:24};m.ioapic_count=2;assert_eq!(Catalogue::from_madt(&m,1),Err(Error::DuplicateIoApicId)); }
+    #[test] fn ioapic_duplicate_physical_address_is_rejected() { let mut m=fixture();m.ioapics[0]=IoApicEntry{id:2,address:0xfec0_0000,gsi_base:0};m.ioapics[1]=IoApicEntry{id:3,address:0xfec0_0000,gsi_base:24};m.ioapic_count=2;assert_eq!(Catalogue::from_madt(&m,1),Err(Error::DuplicateIoApicAddress)); }
+    #[test] fn ioapic_invalid_address_is_rejected() { let mut m=fixture();m.ioapics[0]=IoApicEntry{id:2,address:0xfec0_0002,gsi_base:0};m.ioapic_count=1;assert_eq!(Catalogue::from_madt(&m,1),Err(Error::InvalidIoApicAddress)); }
     #[test] fn ioapic_duplicate_gsi_base_is_rejected() { let mut m=fixture();m.ioapics[0]=IoApicEntry{id:1,address:0xfec0_0000,gsi_base:0};m.ioapics[1]=IoApicEntry{id:2,address:0xfec0_1000,gsi_base:0};m.ioapic_count=2;assert_eq!(Catalogue::from_madt(&m,1),Err(Error::DuplicateGsiBase)); }
     #[test] fn ioapic_gsi_capacity_remains_unknown() { let mut m=fixture();m.ioapics[0]=IoApicEntry{id:1,address:0xfec0_0000,gsi_base:32};m.ioapic_count=1;let c=Catalogue::from_madt(&m,1).unwrap();assert_eq!(c.ioapics()[0].unwrap().gsi_limit_exclusive,None);assert!(matches!(c.gsi_candidate(u32::MAX),GsiKnowledge::CandidateOnly{..})); }
     #[test] fn isa_override_defaults_are_normalized() { let mut m=fixture();m.overrides[0]=SourceOverride{bus:0,source:1,gsi:9,polarity:None,trigger:None};m.override_count=1;let c=Catalogue::from_madt(&m,1).unwrap();let s=c.j4_isa_source_candidate(1).unwrap();assert_eq!(s.gsi,9);assert_eq!(s.polarity,AcpiPolarity::ActiveHigh);assert_eq!(s.trigger,AcpiTrigger::Edge); }
