@@ -9,6 +9,7 @@ pub const MAX_ISA_OVERRIDES: usize = 16;
 pub const MAX_NMIS: usize = 16;
 pub const ISA_IRQ_COUNT: u8 = 16;
 pub const ALL_PROCESSORS: u32 = u32::MAX;
+pub const HARDWARE_OPERATIONS_SUPPORTED: bool = false;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
