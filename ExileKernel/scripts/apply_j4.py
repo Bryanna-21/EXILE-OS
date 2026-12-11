@@ -9,6 +9,8 @@ BRANCH = "delivery/euk-j4-interrupt-controller-abstraction-2026-12-12"
 EXPECTED = {
     "ExileKernel/src/kernel.rs": "ebdd8d50c21b16b3175a0d035a61c233e395c5fb",
     "ExileKernel/scripts/build.py": "709e01b8c781b493c465b9b2801f002f79a74b9c",
+    "ExileKernel/scripts/test_i1_integration.py": "3d05b4ea24b4fe77b388b0a1edbdcfd8f01eefe4",
+    "ExileKernel/I1_MANIFEST.json": "1a21465d2aedb01ac72fbd1cdaee4a839fa6a4f6",
 }
 
 def git(repo, *args):
@@ -80,6 +82,25 @@ def main():
         cfg_anchor, cfg_anchor + " + (['--cfg','euk_j4'] if a.j4 else [])", 1
     )
 
+    # Keep the I1 predecessor default-image identity regression aligned with J4.
+    i1_test_path = repo / "ExileKernel/scripts/test_i1_integration.py"
+    i1_test_text = i1_test_path.read_text(encoding="utf-8")
+    old_lines = "# Since the I1 baseline, J1, J2 and J3 each add four cfg-gated kernel module lines."
+    new_lines = "# Since the I1 baseline, J1, J2, J3 and J4 each add four cfg-gated kernel module lines."
+    old_note = "        # This is a source-line metadata adjustment only; no opt-in cfg is enabled in the default image."
+    new_note = "        # J4's cfg-gated module remains dormant, but its four source lines still shift panic metadata.\n" + old_note
+    shift_old = 'anchor + "\\n" * 12'
+    shift_new = 'anchor + "\\n" * 16'
+    if i1_test_text.count(old_lines) != 1 or i1_test_text.count(old_note) != 1 or i1_test_text.count(shift_old) != 1:
+        raise SystemExit("Unexpected I1 integration regression anchors; refusing patch")
+    patched_i1_test = i1_test_text.replace(old_lines, new_lines, 1).replace(old_note, new_note, 1).replace(shift_old, shift_new, 1)
+    i1_manifest_path = repo / "ExileKernel/I1_MANIFEST.json"
+    i1_manifest = json.loads(i1_manifest_path.read_text(encoding="utf-8"))
+    i1_manifest["files"]["ExileKernel/scripts/test_i1_integration.py"] = {
+        "bytes": len(patched_i1_test.encode("utf-8")),
+        "sha256": hashlib.sha256(patched_i1_test.encode("utf-8")).hexdigest(),
+    }
+    patched_i1_manifest = json.dumps(i1_manifest, indent=4) + "\n"
     # Copy only manifest-listed new paths. Never stage, commit, push, open a PR, or merge.
     for rel in manifest["new_paths"]:
         source, target = PACKAGE / rel, repo / rel
@@ -87,6 +108,8 @@ def main():
         shutil.copy2(source, target)
     kernel_path.write_text(patched_kernel, encoding="utf-8")
     build_path.write_text(patched_build, encoding="utf-8")
+    i1_test_path.write_text(patched_i1_test, encoding="utf-8")
+    i1_manifest_path.write_text(patched_i1_manifest, encoding="utf-8")
     print("J4 overlay applied. No files were staged or committed. Run audit_j4.py, test_j4.py and test_j4_integration.py.")
 
 if __name__ == "__main__":
