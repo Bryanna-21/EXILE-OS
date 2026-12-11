@@ -203,10 +203,6 @@ mod j3;
 #[cfg(euk_j4)]
 #[allow(dead_code)]
 mod j4;
-// J5 firmware topology discovery is opt-in and read-only; never invoked by boot.
-#[cfg(euk_j5)]
-#[allow(dead_code)]
-mod j5;
 
 use core::arch::asm;
 use core::panic::PanicInfo;
