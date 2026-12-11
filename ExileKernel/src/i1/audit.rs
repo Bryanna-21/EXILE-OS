@@ -36,13 +36,20 @@ pub struct AuditReport {
 
 impl AuditReport {
     fn new() -> Self {
-        Self { findings: [None; MAX_FINDINGS], stored: 0, total: 0 }
+        Self {
+            findings: [None; MAX_FINDINGS],
+            stored: 0,
+            total: 0,
+        }
     }
     fn push(&mut self, kind: FindingKind, slot: usize, other: Option<usize>) {
         self.total = self.total.saturating_add(1);
         if self.stored < MAX_FINDINGS {
-            self.findings[self.stored] =
-                Some(Finding { kind, slot: slot as u16, other: other.map(|o| o as u16) });
+            self.findings[self.stored] = Some(Finding {
+                kind,
+                slot: slot as u16,
+                other: other.map(|o| o as u16),
+            });
             self.stored += 1;
         }
     }
@@ -61,23 +68,28 @@ impl AuditReport {
     }
     /// Findings other than pending-release obligations (which are expected mid-recovery).
     pub fn has_corruption(&self) -> bool {
-        self.findings().any(|f| f.kind != FindingKind::PendingRelease) || self.truncated()
+        self.findings()
+            .any(|f| f.kind != FindingKind::PendingRelease)
+            || self.truncated()
     }
 }
 
-pub fn audit<const N: usize, G: RamGuard>(registry: &ResourceRegistry<N>, guard: &G) -> AuditReport {
+pub fn audit<const N: usize, G: RamGuard>(
+    registry: &ResourceRegistry<N>,
+    guard: &G,
+) -> AuditReport {
     let mut report = AuditReport::new();
     let mut occupied = 0u32;
     for i in 0..N {
-        let Some((generation, Some(rec))) = registry.slot_view(i) else { continue };
+        let Some((generation, Some(rec))) = registry.slot_view(i) else {
+            continue;
+        };
         occupied += 1;
         let d = rec.descriptor();
         if d.revalidate().is_err() {
             report.push(FindingKind::InvalidDescriptor, i, None);
         }
-        if rec.id().slot() as usize != i
-            || !generation.matches(rec.id().generation())
-        {
+        if rec.id().slot() as usize != i || !generation.matches(rec.id().generation()) {
             report.push(FindingKind::GenerationMismatch, i, None);
         }
         if !d.owner().is_valid() {
@@ -91,7 +103,9 @@ pub fn audit<const N: usize, G: RamGuard>(registry: &ResourceRegistry<N>, guard:
             report.push(FindingKind::PendingRelease, i, None);
         }
         for j in (i + 1)..N {
-            let Some((_, Some(other))) = registry.slot_view(j) else { continue };
+            let Some((_, Some(other))) = registry.slot_view(j) else {
+                continue;
+            };
             if conflicts(d, rec.sharing(), other.descriptor(), other.sharing()) {
                 let kind = if is_duplicate(d, other.descriptor()) {
                     FindingKind::DuplicateRecord
