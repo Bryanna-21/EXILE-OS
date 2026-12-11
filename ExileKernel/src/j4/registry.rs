@@ -133,17 +133,17 @@ impl<const C: usize, const S: usize, const R: usize, const T: usize> InterruptFa
         if owner != sr.descriptor.owner || owner != cr.descriptor.owner {
             return Err(J4Error::WrongOwner);
         }
-        routing_validation::validate_pair(&cr, &sr, &self.policy, destination)?;
-        let live = self.routes.iter().filter(|x| x.record.is_some()).count();
-        if live >= self.policy.max_live_routes as usize {
-            return Err(J4Error::Capacity);
-        }
         if self
             .routes
             .iter()
             .any(|x| x.record.is_some_and(|r| r.source == s.key()))
         {
             return Err(J4Error::RouteConflict);
+        }
+        routing_validation::validate_pair(&cr, &sr, &self.policy, destination)?;
+        let live = self.routes.iter().filter(|x| x.record.is_some()).count();
+        if live >= self.policy.max_live_routes as usize {
+            return Err(J4Error::Capacity);
         }
         let ri = self
             .routes
