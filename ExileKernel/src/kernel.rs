@@ -183,6 +183,10 @@ mod g4;
 #[cfg(euk_g3)]
 #[allow(dead_code)]
 mod g3;
+// I1 device resource management: dormant, compiled only by --i1; the boot path never calls it.
+#[cfg(euk_i1)]
+#[allow(dead_code)]
+mod i1;
 
 use core::arch::asm;
 use core::panic::PanicInfo;
