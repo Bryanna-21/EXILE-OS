@@ -11,6 +11,10 @@ EXPECTED = {
     "ExileKernel/scripts/build.py": "709e01b8c781b493c465b9b2801f002f79a74b9c",
     "ExileKernel/scripts/test_i1_integration.py": "3d05b4ea24b4fe77b388b0a1edbdcfd8f01eefe4",
     "ExileKernel/I1_MANIFEST.json": "1a21465d2aedb01ac72fbd1cdaee4a839fa6a4f6",
+    "ExileKernel/scripts/audit_j2.py": "6ef73c08197fb9a49e62b100fac63193dc5310a3",
+    "ExileKernel/J2_MANIFEST.json": "9f5f56bf81620b7cd26455cab8e3c81047e33bcb",
+    "ExileKernel/scripts/audit_j3.py": "6128d4cd9175ed071c08d040df5b993a86253cd1",
+    "ExileKernel/J3_MANIFEST.json": "5a536ddf013ce19d7e19b3bac9c220c12bd46c14",
 }
 
 def git(repo, *args):
@@ -101,6 +105,50 @@ def main():
         "sha256": hashlib.sha256(patched_i1_test.encode("utf-8")).hexdigest(),
     }
     patched_i1_manifest = json.dumps(i1_manifest, indent=4) + "\n"
+    # Extend the predecessor J2/J3 audits narrowly for the J4 overlay.
+    j2_audit_path = repo / "ExileKernel/scripts/audit_j2.py"
+    j2_audit_text = j2_audit_path.read_text(encoding="utf-8")
+    j2_before_old = '"ExileKernel/scripts/test_j3_integration.py",".github/workflows/euk-j3.yml","README_FIRST.txt"'
+    j2_before_new = '"ExileKernel/scripts/test_j3_integration.py",".github/workflows/euk-j3.yml",".github/workflows/j3-format-once.yml","README_FIRST.txt"'
+    j2_tail_old = '"SHA256SUMS.txt",".github/workflows/j3-format-once.yml")'
+    j2_tail_new = '"SHA256SUMS.txt","ExileKernel/src/j4/","ExileKernel/docs/J4_","ExileKernel/J4_MANIFEST.json",\\n"ExileKernel/scripts/apply_j4.py","ExileKernel/scripts/audit_j4.py","ExileKernel/scripts/j4_common.py",\\n"ExileKernel/scripts/test_j4.py","ExileKernel/scripts/test_j4_integration.py",".github/workflows/euk-j4.yml")'
+    if j2_audit_text.count(j2_before_old) != 1 or j2_audit_text.count(j2_tail_old) != 1:
+        raise SystemExit("Unexpected J2 audit allowlist anchors; refusing patch")
+    patched_j2_audit = j2_audit_text.replace(j2_before_old, j2_before_new, 1).replace(j2_tail_old, j2_tail_new, 1)
+    j2_manifest_path = repo / "ExileKernel/J2_MANIFEST.json"
+    j2_manifest = json.loads(j2_manifest_path.read_text(encoding="utf-8"))
+    j2_manifest["installed_files"]["ExileKernel/scripts/audit_j2.py"] = {
+        "bytes": len(patched_j2_audit.encode("utf-8")),
+        "sha256": hashlib.sha256(patched_j2_audit.encode("utf-8")).hexdigest(),
+    }
+    patched_j2_manifest = json.dumps(j2_manifest, indent=4) + "\\n"
+    j3_audit_path = repo / "ExileKernel/scripts/audit_j3.py"
+    j3_audit_text = j3_audit_path.read_text(encoding="utf-8")
+    j3_allowed_old = '"ExileKernel/J2_MANIFEST.json", "ExileKernel/I1_MANIFEST.json",\\n)'
+    j3_allowed_new = '"ExileKernel/J2_MANIFEST.json", "ExileKernel/I1_MANIFEST.json",\\n    "ExileKernel/src/j4/", "ExileKernel/docs/J4_", "ExileKernel/J4_MANIFEST.json",\\n    "ExileKernel/scripts/apply_j4.py", "ExileKernel/scripts/audit_j4.py",\\n    "ExileKernel/scripts/j4_common.py", "ExileKernel/scripts/test_j4.py",\\n    "ExileKernel/scripts/test_j4_integration.py", ".github/workflows/euk-j4.yml",\\n)'
+    if j3_audit_text.count(j3_allowed_old) != 1:
+        raise SystemExit("Unexpected J3 audit allowlist anchor; refusing patch")
+    patched_j3_audit = j3_audit_text.replace(j3_allowed_old, j3_allowed_new, 1)
+    j3_hash_old = """    for rel, meta in applied.items():
+        path = REPO / rel"""
+    j3_hash_new = """    successor_manifest_path = ROOT / "J4_MANIFEST.json"
+    successor_modified = {}
+    if successor_manifest_path.is_file():
+        successor_modified = json.loads(successor_manifest_path.read_text(encoding="utf-8")).get("modified_files", {})
+    for rel, meta in applied.items():
+        # A verified J4 successor owns current hashes for shared integration files.
+        meta = successor_modified.get(rel, meta)
+        path = REPO / rel"""
+    if patched_j3_audit.count(j3_hash_old) != 1:
+        raise SystemExit("Unexpected J3 modified-file hash anchor; refusing patch")
+    patched_j3_audit = patched_j3_audit.replace(j3_hash_old, j3_hash_new, 1)
+    j3_manifest_path = repo / "ExileKernel/J3_MANIFEST.json"
+    j3_manifest = json.loads(j3_manifest_path.read_text(encoding="utf-8"))
+    j3_manifest["installed_files"]["ExileKernel/scripts/audit_j3.py"] = {
+        "bytes": len(patched_j3_audit.encode("utf-8")),
+        "sha256": hashlib.sha256(patched_j3_audit.encode("utf-8")).hexdigest(),
+    }
+    patched_j3_manifest = json.dumps(j3_manifest, indent=4) + "\\n"
     # Copy only manifest-listed new paths. Never stage, commit, push, open a PR, or merge.
     for rel in manifest["new_paths"]:
         source, target = PACKAGE / rel, repo / rel
@@ -110,6 +158,10 @@ def main():
     build_path.write_text(patched_build, encoding="utf-8")
     i1_test_path.write_text(patched_i1_test, encoding="utf-8")
     i1_manifest_path.write_text(patched_i1_manifest, encoding="utf-8")
+    j2_audit_path.write_text(patched_j2_audit, encoding="utf-8")
+    j2_manifest_path.write_text(patched_j2_manifest, encoding="utf-8")
+    j3_audit_path.write_text(patched_j3_audit, encoding="utf-8")
+    j3_manifest_path.write_text(patched_j3_manifest, encoding="utf-8")
     print("J4 overlay applied. No files were staged or committed. Run audit_j4.py, test_j4.py and test_j4_integration.py.")
 
 if __name__ == "__main__":
