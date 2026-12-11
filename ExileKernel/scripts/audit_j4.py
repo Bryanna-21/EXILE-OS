@@ -14,6 +14,8 @@ def main():
     need(len(m["rust_modules"])>=20,"fewer than 20 Rust modules")
     need(m["test_count"]>=35,"fewer than 35 declared tests")
     need(not any(p.startswith("Kernel/") for p in m["new_paths"]+m["modified_paths"]),"protected Kernel path listed")
+    exclusions={"ExileKernel/J4_MANIFEST.json","ExileKernel/scripts/audit_j4.py"}
+    need(set(m["installed_files"])==set(m["new_paths"])-exclusions,"installed-file inventory mismatch")
     for rel,meta in m["installed_files"].items():
         p=REPO/rel;need(p.is_file(),"missing "+rel);raw=p.read_bytes();need(len(raw)==meta["bytes"],"size mismatch "+rel);need(hashlib.sha256(raw).hexdigest()==meta["sha256"],"hash mismatch "+rel)
     need(set(m["modified_files"])==set(m["modified_paths"]),"modified-file inventory mismatch")
