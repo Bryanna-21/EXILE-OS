@@ -37,10 +37,6 @@
    "sha256": "b2792b867628353ac7683b894f37735539983a00d4324a648b76aeff89e8c793",
    "bytes": 4100
   },
-  "ExileKernel/scripts/audit_i1.py": {
-   "sha256": "f8428b5b70dd31e7b3ea589e036ee4f6357221511b40eb73221bddb30720abc2",
-   "bytes": 11373
-  },
   "ExileKernel/scripts/i1_common.py": {
    "sha256": "c11af4205fdba0be5068a6e4d02d135637fccff84dd1b99b214d4fba9edcd57f",
    "bytes": 2925
