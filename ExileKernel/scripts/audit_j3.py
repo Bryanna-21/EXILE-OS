@@ -29,6 +29,9 @@ ALLOWED_PREFIXES = (
     "ExileKernel/scripts/apply_j4.py", "ExileKernel/scripts/audit_j4.py",
     "ExileKernel/scripts/j4_common.py", "ExileKernel/scripts/test_j4.py",
     "ExileKernel/scripts/test_j4_integration.py", ".github/workflows/euk-j4.yml",
+    "ExileKernel/src/j5/", "ExileKernel/docs/J5_", "ExileKernel/J5_MANIFEST.json",
+    "ExileKernel/scripts/audit_j5.py", "ExileKernel/scripts/j5_common.py",
+    "ExileKernel/scripts/test_j5.py", "ExileKernel/scripts/test_j5_integration.py", ".github/workflows/euk-j5.yml",
 )
 
 def need(ok, message):
