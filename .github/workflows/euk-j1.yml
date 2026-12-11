@@ -1,4 +1,5 @@
 name: EUK J1 Device-Bound Interrupt Resource Validation
+# J1 validation is metadata-only; handle possession is the capability boundary.
 on:
   workflow_dispatch:
   push:
