@@ -11,9 +11,11 @@ the device/holder association, generation, requested mode/count, and outstanding
 leases. J1 owns no second vector allocator.
 
 Allocation is transactional. Partial allocations are released; if rollback fails,
-the record remains `RecoveryPending`. Release is two phase and holder-authenticated.
-A successfully released lease is removed from the record; a failed lease remains
-available for retry. Slot generations never wrap.
+the record remains `RecoveryPending`. Release is two phase and requires the
+non-clonable handle plus a matching caller-supplied holder label. `HolderId` is a
+namespace label, not proof of an authenticated principal; handle possession is the
+capability boundary. A successfully released lease is removed from the record; a
+failed lease remains available for retry. Slot generations never wrap.
 
 All registry operations require `&mut self`; this serializes access through Rust's
 exclusive-borrow rules. J1 does not claim interrupt safety, lock-free operation, or

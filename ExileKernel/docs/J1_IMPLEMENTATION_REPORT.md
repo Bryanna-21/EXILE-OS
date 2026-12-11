@@ -3,8 +3,8 @@
 J1 implements device-bound, bounded interrupt-vector allocation over G3's existing
 vector pool. It validates G3 `PlanInterrupt` policy and I1 registered E2 device
 identity. It provides generation-checked slots, non-clonable handles, transactional
-allocation rollback, holder-authenticated two-phase release, recovery records, audit
-and statistics.
+allocation rollback, handle-capability-based two-phase release with holder-label
+consistency checks, recovery records, audit and statistics.
 
 Baseline: current `main` `a57853f8dc53e0aaae5d86441e81685e29a9d7cd`; I1 merged by PR #114.
 
