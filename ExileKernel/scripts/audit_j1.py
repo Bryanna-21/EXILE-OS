@@ -70,7 +70,10 @@ allowed = (
 "ExileKernel/scripts/apply_j3.py","ExileKernel/scripts/audit_j3.py","ExileKernel/scripts/j3_common.py",
 "ExileKernel/scripts/test_j3.py","ExileKernel/scripts/test_j3_integration.py",".github/workflows/euk-j3.yml",
 ".github/workflows/j3-format-once.yml",
-"Userland/Services/SystemLog/main.cpp")
+,
+"ExileKernel/src/j4/","ExileKernel/docs/J4_","ExileKernel/J4_MANIFEST.json",
+"ExileKernel/scripts/apply_j4.py","ExileKernel/scripts/audit_j4.py","ExileKernel/scripts/j4_common.py",
+"ExileKernel/scripts/test_j4.py","ExileKernel/scripts/test_j4_integration.py",".github/workflows/euk-j4.yml")
 try:
     changed = subprocess.run(["git","-C",str(REPO),"diff","--name-only",BASE],check=True,capture_output=True,text=True).stdout.splitlines()
     untracked = subprocess.run(["git","-C",str(REPO),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()

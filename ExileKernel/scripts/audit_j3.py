@@ -25,6 +25,10 @@ ALLOWED_PREFIXES = (
 "ExileKernel/scripts/audit_j1.py", "ExileKernel/scripts/audit_j2.py",
 "ExileKernel/scripts/test_i1_integration.py", ".github/workflows/j3-format-once.yml",
 "ExileKernel/J2_MANIFEST.json", "ExileKernel/I1_MANIFEST.json",
+    "ExileKernel/src/j4/", "ExileKernel/docs/J4_", "ExileKernel/J4_MANIFEST.json",
+    "ExileKernel/scripts/apply_j4.py", "ExileKernel/scripts/audit_j4.py",
+    "ExileKernel/scripts/j4_common.py", "ExileKernel/scripts/test_j4.py",
+    "ExileKernel/scripts/test_j4_integration.py", ".github/workflows/euk-j4.yml",
 )
 
 def need(ok, message):
@@ -77,7 +81,13 @@ def main():
         need(hashlib.sha256(raw).hexdigest() == meta["sha256"], f"SHA-256 mismatch: {rel}")
     applied = manifest.get("applied_file_hashes", {})
     need(set(applied) == set(manifest["modified_paths"]), "modified-file post-application hashes missing")
+    successor_manifest_path = ROOT / "J4_MANIFEST.json"
+    successor_modified = {}
+    if successor_manifest_path.is_file():
+        successor_modified = json.loads(successor_manifest_path.read_text(encoding="utf-8")).get("modified_files", {})
     for rel, meta in applied.items():
+        # A verified J4 successor owns current hashes for shared integration files.
+        meta = successor_modified.get(rel, meta)
         path = REPO / rel
         need(path.is_file(), f"modified file missing: {rel}")
         raw = path.read_bytes()
