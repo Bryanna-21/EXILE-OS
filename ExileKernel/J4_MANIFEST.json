@@ -497,7 +497,7 @@
         },
         "ExileKernel/J2_MANIFEST.json": {
             "bytes": 9310,
-            "sha256": "197270bc6ed82a63c2a0b10d37cf4074b3e0b83098be60c176cdf2acbbe2f05a"
+            "sha256": "11757172403fc0362dd5ab35b4cd920f74cc542b7faae9abe59abc546827a3da"
         },
         "ExileKernel/scripts/audit_j3.py": {
             "bytes": 8466,
@@ -505,7 +505,7 @@
         },
         "ExileKernel/J3_MANIFEST.json": {
             "bytes": 22891,
-            "sha256": "adc4bac6287687a31af8cae26280218243ff013909406f38a1ccadff66af8ea4"
+            "sha256": "42aa0d327768df1dd8bf5e11d0d8f2a3c8bfee9a22938fef0a9e31b5e8f8988c"
         },
         "ExileKernel/scripts/audit_j1.py": {
             "bytes": 6622,
