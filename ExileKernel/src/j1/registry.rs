@@ -11,7 +11,7 @@ use super::{
     recovery::RecoveryReport,
     release,
     request::InterruptRequest,
-    statistics::{bump, Statistics},
+    statistics::{Statistics, bump},
     transaction,
     vector_set::VectorSet,
 };

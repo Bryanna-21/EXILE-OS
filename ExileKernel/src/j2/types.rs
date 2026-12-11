@@ -54,11 +54,7 @@ impl VectorList {
         self.len == 0
     }
     pub fn get(&self, i: usize) -> Option<VectorLease> {
-        if i < self.len() {
-            self.values[i]
-        } else {
-            None
-        }
+        if i < self.len() { self.values[i] } else { None }
     }
     pub fn iter(&self) -> impl Iterator<Item = VectorLease> + '_ {
         self.values[..self.len()].iter().flatten().copied()

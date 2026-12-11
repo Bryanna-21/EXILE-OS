@@ -7,7 +7,7 @@ use super::{
     j1_adapter,
     lifecycle::BindingState,
     request::BindRequest,
-    statistics::{bump, Statistics},
+    statistics::{Statistics, bump},
     transaction,
     types::BindingId,
     validation,

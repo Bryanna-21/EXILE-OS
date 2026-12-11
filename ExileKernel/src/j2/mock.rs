@@ -1,5 +1,5 @@
 use super::irq_adapter::IrqOperations;
-use crate::irq::{is_registrable, Handler, IrqError, Owner};
+use crate::irq::{Handler, IrqError, Owner, is_registrable};
 use core::sync::atomic::{AtomicU32, Ordering};
 /// Deterministic adapter mock. It models vector ownership only, not handler execution or hardware.
 pub struct MockIrq {
@@ -55,11 +55,7 @@ impl IrqOperations for MockIrq {
             && self
                 .fail_deregister_count
                 .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
-                    if n > 0 {
-                        Some(n - 1)
-                    } else {
-                        None
-                    }
+                    if n > 0 { Some(n - 1) } else { None }
                 })
                 .is_ok()
         {

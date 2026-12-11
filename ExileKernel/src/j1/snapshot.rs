@@ -1,6 +1,6 @@
 use super::{
-    generation::InterruptId, identity::HolderId, lifecycle::ReservationState,
-    record::InterruptRecord, MAX_VECTORS_PER_REQUEST,
+    MAX_VECTORS_PER_REQUEST, generation::InterruptId, identity::HolderId,
+    lifecycle::ReservationState, record::InterruptRecord,
 };
 use crate::{e2::device_id::DeviceId, g3::interrupt::VectorLease};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
