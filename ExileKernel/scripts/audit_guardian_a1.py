@@ -79,9 +79,9 @@ def main() -> None:
             fail(f"forbidden production construct in {path.relative_to(ROOT.parent)}")
 
     anchor = (KERNEL / "boot/trust_anchor.rs").read_text(encoding="utf-8")
-    if not re.search(r"(?m)^\\s*#\\[cfg\\(test\\)\\]\\s+pub\\(super\\) fn provision\\(", anchor):
+    if not re.search(r"(?m)^\s*#\[cfg\(test\)\]\s+pub\(super\) fn provision\(", anchor):
         fail("trust-anchor constructor must be test-only and boot-module-private")
-    if re.search(r"(?m)^\\s*pub fn provision\\(", anchor):
+    if re.search(r"(?m)^\s*pub fn provision\(", anchor):
         fail("public trust-anchor provisioning constructor found")
     signature = (KERNEL / "boot/signature.rs").read_text(encoding="utf-8")
     if "struct FailClosedVerifier" not in signature:
