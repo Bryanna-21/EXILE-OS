@@ -33,7 +33,9 @@ need("HARDWARE_ACTIVATION_PERMITTED: bool = false" in (SRC/"mod.rs").read_text()
 base="a34926b4ea4c7e4177184e71d9879b40a363df82"
 allowed=("ExileKernel/src/j2/","ExileKernel/src/j1/registry.rs","ExileKernel/src/j1/record.rs","ExileKernel/src/j1/error.rs","ExileKernel/src/j1/mod.rs","ExileKernel/src/j1/handle.rs","ExileKernel/src/j1/snapshot.rs","ExileKernel/src/kernel.rs","ExileKernel/scripts/build.py","ExileKernel/scripts/apply_j2.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/j2_common.py","ExileKernel/scripts/test_j2.py","ExileKernel/scripts/test_j2_integration.py","ExileKernel/scripts/test_i1_integration.py","ExileKernel/docs/J2_","ExileKernel/J2_MANIFEST.json","ExileKernel/I1_MANIFEST.json",".github/workflows/euk-j2.yml","ExileKernel/src/j3/","ExileKernel/docs/J3_","ExileKernel/J3_MANIFEST.json","ExileKernel/scripts/apply_j3.py","ExileKernel/scripts/audit_j3.py","ExileKernel/scripts/j3_common.py","ExileKernel/scripts/test_j3.py","ExileKernel/scripts/test_j3_integration.py",".github/workflows/euk-j3.yml",".github/workflows/j3-format-once.yml","README_FIRST.txt","FILE_INVENTORY.txt","SHA256SUMS.txt","ExileKernel/src/j4/","ExileKernel/docs/J4_","ExileKernel/J4_MANIFEST.json",
 "ExileKernel/scripts/apply_j4.py","ExileKernel/scripts/audit_j4.py","ExileKernel/scripts/j4_common.py",
-"ExileKernel/scripts/test_j4.py","ExileKernel/scripts/test_j4_integration.py",".github/workflows/euk-j4.yml")
+"ExileKernel/scripts/test_j4.py","ExileKernel/scripts/test_j4_integration.py",".github/workflows/euk-j4.yml",
+"ExileKernel/src/guardian/","ExileKernel/GUARDIAN_A1_","ExileKernel/scripts/audit_guardian_a1.py",
+"ExileKernel/scripts/test_guardian_a1.py","ExileKernel/docs/GUARDIAN_A1_",".github/workflows/guardian-a1.yml")
 try:
  changed=subprocess.run(["git","-C",str(ROOT.parent),"diff","--name-only",base],check=True,capture_output=True,text=True).stdout.splitlines()
  untracked=subprocess.run(["git","-C",str(ROOT.parent),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()

@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "mission": "GUARDIAN-A1",
+  "title": "Boot Trust Foundation",
+  "repository": "Bryanna-21/EXILE-OS",
+  "base_branch": "main",
+  "base_commit": "c219873873f353f512c431cb226e116cd4858243",
+  "proposed_branch": "feat/guardian-a1-boot-trust",
+  "files": [
+    {
+      "path": ".github/workflows/guardian-a1.yml",
+      "bytes": 1269,
+      "sha256": "5d7c6158f26dff04d0eb3f26420956c04f2aa445e2f1b9c9a30a312550f88575"
+    },
+    {
+      "path": "ExileKernel/docs/GUARDIAN_A1_DELIVERY_REPORT.md",
+      "bytes": 2804,
+      "sha256": "86d176d7119a6f488a1988f5a163b05488182e8e6d6b539088391edfb83d6489"
+    },
+    {
+      "path": "ExileKernel/scripts/test_guardian_a1.py",
+      "bytes": 2773,
+      "sha256": "c4bfb1aa4424cc87a039e5af5cb93f5497e640c0912987cdf665bfc2119e5855"
+    },
+    {
+      "path": "ExileKernel/src/guardian/boot/boot_config.rs",
+      "bytes": 6966,
+      "sha256": "def44d003289c7da128042dac32d471098148dd412e4794031c0cdc3c77adcf8"
+    },
+    {
+      "path": "ExileKernel/src/guardian/boot/boot_measurement.rs",
+      "bytes": 6794,
+      "sha256": "1c284996022377ba7a6cc56ca17057902acaa74d83d275788b51becbfe67ae7f"
+    },
+    {
+      "path": "ExileKernel/src/guardian/boot/digest.rs",
+      "bytes": 8565,
+      "sha256": "e5aa278a2c2435c461d4feedc89d3c63402e372ad5a36c954cf7fe46ff6a8a16"
+    },
+    {
+      "path": "ExileKernel/src/guardian/boot/error.rs",
+      "bytes": 5593,
+      "sha256": "aaf6393e84c8842f2bc5e6aa4d6d314eed5f90a37fbe1d6afb50cf022ddade09"
+    },
+    {
+      "path": "ExileKernel/src/guardian/boot/handoff.rs",
+      "bytes": 5396,
+      "sha256": "ce312177016edacb8f10586c57997030ee5584bba2ce8860949d7c6bb849d4fd"
+    },
+    {
+      "path": "ExileKernel/src/guardian/boot/image.rs",
+      "bytes": 6676,
+      "sha256": "7d3ac7c365afa8847d78efce739d3896c84dc23b32f4d4a3e29a13b5c991fd1c"
+    },
+    {
+      "path": "ExileKernel/src/guardian/boot/image_verify.rs",
+      "bytes": 7083,
+      "sha256": "f6acc41cdd40343ac2ddc842f5ba6f3d2484caa429ff3516aec3490ef963eaaa"
+    },
+    {
+      "path": "ExileKernel/src/guardian/boot/integrity.rs",
+      "bytes": 2573,
+      "sha256": "058060d2b54ae63b1c42143cc33cdff42149145a90522a34eabebbecd72846cc"
+    },
+    {
+      "path": "ExileKernel/src/guardian/boot/key_store.rs",
+      "bytes": 3815,
+      "sha256": "b96e556d97c4a3e8285a6a7e5157cb3401c9040fa23970833b97a2de7c42f3f5"
+    },
+    {
+      "path": "ExileKernel/src/guardian/boot/mod.rs",
+      "bytes": 2065,
+      "sha256": "8740b6ec67fabd71cf0612e8ce83c661a0b58e8c777faaf042407227f59090d7"
+    },
+    {
+      "path": "ExileKernel/src/guardian/boot/policy.rs",
+      "bytes": 10884,
+      "sha256": "7eb3e3e581269f6b7eaaf07e98c694bb37ab22f86f97ee8c0296c27f1c2a48c1"
+    },
+    {
+      "path": "ExileKernel/src/guardian/boot/public_key.rs",
+      "bytes": 3821,
+      "sha256": "43f9be97fc36951cb19c11459c90717c41b0f4f2f487707385ed43bd0a6959d1"
+    },
+    {
+      "path": "ExileKernel/src/guardian/boot/signature.rs",
+      "bytes": 7651,
+      "sha256": "4a4d5d4f03fba154f51f55df79634801971e3be5e12a74a956f0441be7569feb"
+    },
+    {
+      "path": "ExileKernel/src/guardian/boot/tests.rs",
+      "bytes": 76155,
+      "sha256": "aaec043cc5176b75bc1a2a8e09b2c8a216a0965d0495d56cbd4617b3117259bf"
+    },
+    {
+      "path": "ExileKernel/src/guardian/boot/trust.rs",
+      "bytes": 4524,
+      "sha256": "6c35af602d764b80b3771a8ec11ce3154fa2225d43c6fc59014805e3e4496734"
+    },
+    {
+      "path": "ExileKernel/src/guardian/boot/trust_anchor.rs",
+      "bytes": 9298,
+      "sha256": "6dd4282598ed6d22797586a7c103ae7ed1fef244884cc52d6122a2f1d6bc842b"
+    },
+    {
+      "path": "ExileKernel/src/guardian/boot/validation.rs",
+      "bytes": 3542,
+      "sha256": "b08da7b08b6ee4a82ffffd05227a40465f6f1270f6ec44bffdb6170a3dbf877a"
+    },
+    {
+      "path": "ExileKernel/src/guardian/docs/A1_BOOT_TRUST.md",
+      "bytes": 17087,
+      "sha256": "a7b6fb6f4e29022391a11e051e7685b48071b81e95bdda4bbe3ba7874f3c8224"
+    },
+    {
+      "path": "ExileKernel/src/guardian/docs/A1_THREAT_MODEL.md",
+      "bytes": 10440,
+      "sha256": "f2b7d37dcda852011ac66dc37d37b6546204e1ae4e616cc1265e178262094191"
+    },
+    {
+      "path": "ExileKernel/src/guardian/mod.rs",
+      "bytes": 507,
+      "sha256": "6c6b75b7d31ece7b7f8ae113b34f94f9fd147ec0e2a21f56872d48ce0180917b"
+    }
+  ]
+}

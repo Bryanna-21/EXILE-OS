@@ -1,0 +1,42 @@
+name: GUARDIAN A1 Boot Trust Validation
+
+on:
+  push:
+    paths:
+      - "ExileKernel/src/guardian/**"
+      - "ExileKernel/GUARDIAN_A1_MANIFEST.json"
+      - "ExileKernel/scripts/audit_guardian_a1.py"
+      - "ExileKernel/scripts/test_guardian_a1.py"
+      - "ExileKernel/docs/GUARDIAN_A1_DELIVERY_REPORT.md"
+      - ".github/workflows/guardian-a1.yml"
+  pull_request:
+    paths:
+      - "ExileKernel/src/guardian/**"
+      - "ExileKernel/GUARDIAN_A1_MANIFEST.json"
+      - "ExileKernel/scripts/audit_guardian_a1.py"
+      - "ExileKernel/scripts/test_guardian_a1.py"
+      - "ExileKernel/docs/GUARDIAN_A1_DELIVERY_REPORT.md"
+      - ".github/workflows/guardian-a1.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guardian-a1:
+    name: A1 integrity, host tests, and no_std
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install pinned Rust toolchain on the runner
+        uses: dtolnay/rust-toolchain@1.91.1
+
+      - name: Audit overlay integrity and protected scope
+        run: python3 ExileKernel/scripts/audit_guardian_a1.py
+
+      - name: Compile no_std and run host tests
+        run: python3 ExileKernel/scripts/test_guardian_a1.py
