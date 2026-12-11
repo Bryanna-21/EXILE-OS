@@ -207,8 +207,8 @@
             "sha256": "9cc427640b917a6c715ca360ad254a121add16bd9787c65b6066a3312585f00f"
         },
         "ExileKernel/src/j4/mod.rs": {
-            "bytes": 1054,
-            "sha256": "e2b48abfbb2f99cdfd5c5704f394f57e53fa1a91c83ff79249e682777b5fa9a9"
+            "bytes": 1187,
+            "sha256": "900f4952eb50e722cacc07f3322163a57baba8255fa0af345c33e6390d77e6f7"
         },
         "ExileKernel/src/j4/ownership.rs": {
             "bytes": 589,
