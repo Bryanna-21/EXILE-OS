@@ -161,112 +161,112 @@
             "sha256": "dcca0936039a98149049038043401da53dd2f2dd20f4e9a6253aa3fd3c51095a"
         },
         "ExileKernel/src/j4/diagnostics.rs": {
-            "sha256": "8235de04e321f42232b00cacf70bebecd26b966efce71ff29e3ff5ef284f199a",
-            "bytes": 930
+            "bytes": 1364,
+            "sha256": "2c5ea2c8643d46347fa8c13b6882886ca7e00400d02eaa5feacd4f120f801880"
         },
         "ExileKernel/src/j4/errors.rs": {
-            "sha256": "ef937d6669a3b3b23b8399c7ed1b37135cd19453926f1591d7b38c3c3eb27b0d",
-            "bytes": 448
+            "bytes": 530,
+            "sha256": "b7d4fc260f2d3c5c763d57c39e72095c7d222ee4a9394eb9539be4381bc0085a"
         },
         "ExileKernel/src/j4/generation.rs": {
-            "sha256": "f3d5935f6e5357dfc78634f5d978247ac30432b0c09cf9a190281b9e685c2959",
-            "bytes": 655
+            "bytes": 905,
+            "sha256": "33b7701d0ed66f392ec986ec4bd21c5d7c8c7a3d881434023ac10b0578809dfe"
         },
         "ExileKernel/src/j4/hardware.rs": {
             "bytes": 519,
             "sha256": "21967d6d5ee199b8f3195110c9ed874b09f69f46c2b3225ff4127de846c9124f"
         },
         "ExileKernel/src/j4/identity.rs": {
-            "sha256": "b3f84db532b0256a4e3f8d456e5714761fc4805bf5ba8d68f2cdde14a50a2543",
-            "bytes": 493
+            "bytes": 574,
+            "sha256": "3e79baf407f9dc02b6556fa745ce032143ad63c2d1dc4bdf850e82bfbac8e674"
         },
         "ExileKernel/src/j4/j1_adapter.rs": {
-            "sha256": "48a2b730a98ccb11528fdc14d5f4038d9de269a017ec518392af7b34bc584b1f",
-            "bytes": 522
+            "bytes": 633,
+            "sha256": "a8bb5e86970fc3dbf6402dc2ceef5889b9188769ba3ee3f5e9d50bc258e4462d"
         },
         "ExileKernel/src/j4/j2_adapter.rs": {
-            "sha256": "ca64ae4554af268c4d99905e58e9bd6885da541f17319a50a11b39fd008886aa",
-            "bytes": 891
+            "bytes": 1129,
+            "sha256": "3dd920a770d155c33b1590fdc3f0a6c5848a6a05fa5469efd7b4a48beb711ce2"
         },
         "ExileKernel/src/j4/j3_adapter.rs": {
-            "sha256": "a76278afd664e1dc71c9cb1367dfa4dae47963180944aa591c238bf464722430",
-            "bytes": 353
+            "bytes": 416,
+            "sha256": "9cc427640b917a6c715ca360ad254a121add16bd9787c65b6066a3312585f00f"
         },
         "ExileKernel/src/j4/mod.rs": {
-            "sha256": "8e5d941c5be3f8303cdf24cb8ef21935751b9949fb77cee18ba3ae9d1c011534",
-            "bytes": 1045
+            "bytes": 1054,
+            "sha256": "e2b48abfbb2f99cdfd5c5704f394f57e53fa1a91c83ff79249e682777b5fa9a9"
         },
         "ExileKernel/src/j4/ownership.rs": {
-            "sha256": "e9fa725ce5c468daa7b6261e1e519243f07be59d0a8f36d355f7afd9fd53a9b1",
-            "bytes": 416
+            "bytes": 589,
+            "sha256": "d9dcb950b0339fd88b4e4075bbedbecc47a51daaa50c1d86ca35e6056abac505"
         },
         "ExileKernel/src/j4/polarity.rs": {
-            "sha256": "16ea914e88585a92c9a376fbfaa34e52bf5a426f49a44bf3df1284cabc838993",
-            "bytes": 186
+            "bytes": 257,
+            "sha256": "f5a8e4c1dce92870ac1360e4e4d9be626dd85cca0b6f5b926f3d5506aa810a06"
         },
         "ExileKernel/src/j4/registry.rs": {
-            "sha256": "81dc463095aaf7452108b36bf84ee8be5b8da3658566633b9cfa172a6d407c2a",
-            "bytes": 12944
+            "bytes": 18926,
+            "sha256": "fbcbadf7f3a694b9f6d52d32deb0f215659ff2b0fa4ad474e27f7407825084a8"
         },
         "ExileKernel/src/j4/route.rs": {
-            "sha256": "491d7672228d3708c28e319e87c5a5b68cc58dcdd1e0a7eba1343aa468cd4836",
-            "bytes": 384
+            "bytes": 473,
+            "sha256": "de4469182a811b0467e2e91cc331b22bf33bd0b3fb58ee2d66bd1c5315d665be"
         },
         "ExileKernel/src/j4/route_registry.rs": {
-            "sha256": "d4935a64cf591aa8337a8bae1f2666149dbaae1a677973d89c77763bac9f7a3b",
-            "bytes": 789
+            "bytes": 1048,
+            "sha256": "49971ac2c76b6aeda110b56eb720e019d58c8b09b6b44d64af904951ffc48e78"
         },
         "ExileKernel/src/j4/routing_policy.rs": {
-            "sha256": "cc22d2d2dc53bd1144862010cea18b7a02b012bf0b5e84440f9798ade058393a",
-            "bytes": 954
+            "bytes": 1383,
+            "sha256": "e8aac3befc6f42849fbab56934ce0f225c7e9705be81baf53fde30bbeaa9e7fd"
         },
         "ExileKernel/src/j4/routing_validation.rs": {
-            "sha256": "cf008d70c4b77a2e263d39d8dd423dc6ed095819b76b85e8596e04469aa730bf",
-            "bytes": 973
+            "bytes": 1226,
+            "sha256": "dfbc15ceb3311fc82d683ff36bdff491f4d0a68163b32c07284d419e42eae12e"
         },
         "ExileKernel/src/j4/source.rs": {
-            "sha256": "c1f72aee2785b5dcb3fabcb3e5e3fd4659a074db1a78660ca2c07f3d0dc3778c",
-            "bytes": 632
+            "bytes": 789,
+            "sha256": "934242dd1a9fb9f1246b516ba25d68d3c75e6e0c4c37900fef8ba78a975901c3"
         },
         "ExileKernel/src/j4/source_kind.rs": {
-            "sha256": "13e344e1db9be36eca651b2528d02e9cf984ad480c5b662a2f86b995416b7f71",
-            "bytes": 206
+            "bytes": 249,
+            "sha256": "b4a89c951de8c836bb0757272062f752f631c28d46b30d4406e532068bd07f9f"
         },
         "ExileKernel/src/j4/source_registry.rs": {
-            "sha256": "78df283b5f5dfd57174d4e8985f260e19c37ae236aaaefff86f2af9f65321c65",
-            "bytes": 798
+            "bytes": 1057,
+            "sha256": "71779099f1b2a80044e0c8290ee377919eff74041e35e63007fb04dd29f6ba06"
         },
         "ExileKernel/src/j4/source_registry_ops.rs": {
-            "sha256": "c38143f117d4a59488c94a364af4f213565064cf36024fcded5c6f24bb513747",
-            "bytes": 1141
+            "bytes": 1500,
+            "sha256": "11f37638030477080f1d95f5122b9b0adc55c65e0a027c9eaee910c44a0c8ea3"
         },
         "ExileKernel/src/j4/stats.rs": {
-            "sha256": "2521d9516c91af88df6cdc7178dd4b528fea8f25931cad3225f20c6c7cc46b92",
-            "bytes": 237
+            "bytes": 287,
+            "sha256": "92c3e74651ef953d5c713e534a717eafd3205bdcb299fe3310b27111621c718b"
         },
         "ExileKernel/src/j4/tests.rs": {
-            "sha256": "46a46a167ebe84dcbf41dbaef30a20e8366d7b1802b2e4545aa114f60a94f735",
-            "bytes": 17243
+            "bytes": 22627,
+            "sha256": "f8add3ed0284e8ad61333dee9a395431f5feaa48a3d3748a3556e16a39154e8f"
         },
         "ExileKernel/src/j4/transaction.rs": {
-            "sha256": "b54a2c321c3e258c796f9f07ba1309c958dfbf0673aa9365cbccfa8e9bd26a0d",
-            "bytes": 701
+            "bytes": 867,
+            "sha256": "b7bed29c338e72576e795c75dd55cd05c328f7e323cd7571765d36136d14f3c9"
         },
         "ExileKernel/src/j4/transaction_abort.rs": {
-            "sha256": "d8df7ad07a30506b596f1f4c938f8664725df14cd301bdf2a654577f4c559fe4",
-            "bytes": 301
+            "bytes": 383,
+            "sha256": "aa502386f6cd337f837b5e4a92c6247d36fb9be2a965b948c77af8df63fbfd43"
         },
         "ExileKernel/src/j4/transaction_commit.rs": {
-            "sha256": "8ff86879000b30b1ea09b74b5cb83f1098f500fc33b6a3473ecdb184e928a4ab",
-            "bytes": 211
+            "bytes": 267,
+            "sha256": "3673d739f94cef6facb42b0961c2f1a9f609d0ee8fd7fe4d0a5283f57b3433be"
         },
         "ExileKernel/src/j4/transaction_state.rs": {
-            "sha256": "247c175661b8f505a52c45ac0ea524ca44ff3440f71b7bffacde2a4d3ad57afc",
-            "bytes": 131
+            "bytes": 168,
+            "sha256": "93e1f9c08cc8bbf1432c4a2bdeb12906a9bf00382cd0fb3db7bf7f3f32b4d91c"
         },
         "ExileKernel/src/j4/trigger.rs": {
-            "sha256": "bb8dc672e677bbc166a9e6c2df4304d74d80590eebe5d99bf26f594d6ebd2c65",
-            "bytes": 164
+            "bytes": 235,
+            "sha256": "2fcdd5b05cd58c85d3b65e2be336603c62679d6d7260ae5bea637759dd20914c"
         }
     },
     "rust_modules": [
