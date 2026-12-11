@@ -191,7 +191,7 @@ mod i1;
 #[cfg(euk_j1)]
 #[allow(dead_code)]
 mod j1;
-// J2 handler lifecycle adapter; opt-in only and never boot-invoked.
+// J2 handler lifecycle adapter; opt-in only; no boot-path activation.
 #[cfg(euk_j2)]
 #[allow(dead_code)]
 mod j2;
