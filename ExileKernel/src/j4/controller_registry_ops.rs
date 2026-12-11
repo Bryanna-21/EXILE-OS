@@ -4,7 +4,7 @@ use crate::j4::{
     errors::{J4Error, Result},
     identity::Key,
 };
-pub fn register<const N: usize>(
+pub(super) fn register<const N: usize>(
     slots: &mut [ControllerSlot; N],
     tag: u32,
     d: ControllerDescriptor,
@@ -30,7 +30,7 @@ pub fn register<const N: usize>(
     slots[i].record = Some(ControllerRecord::new(d));
     Ok(ControllerHandle { tag, key })
 }
-pub fn retire<const N: usize>(
+pub(super) fn retire<const N: usize>(
     slots: &mut [ControllerSlot; N],
     tag: u32,
     h: &ControllerHandle,
