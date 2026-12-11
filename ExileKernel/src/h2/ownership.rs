@@ -41,11 +41,21 @@ pub struct H2OwnershipSnapshot {
 
 impl<'a, const R: usize, const A: usize, const N: usize> H2Memory<'a, R, A, N> {
     pub fn new(allocator: &'a mut FrameAllocator<R, A>) -> Self {
-        let instance_id = NEXT_INSTANCE_ID
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
-                current.checked_add(1)
-            })
-            .ok();
+        let mut current = NEXT_INSTANCE_ID.load(Ordering::Relaxed);
+        let instance_id = loop {
+            let Some(updated) = current.checked_add(1) else {
+                break None;
+            };
+            match NEXT_INSTANCE_ID.compare_exchange(
+                current,
+                updated,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
+                Ok(old) => break Some(old),
+                Err(actual) => current = actual,
+            }
+        };
         Self {
             allocator,
             allocations: [None; N],

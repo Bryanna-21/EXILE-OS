@@ -114,13 +114,21 @@ impl<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, 
         vm.require_window_empty()?;
 
         // Never wrap and reuse an identity belonging to an earlier StackVm.
-        let instance = NEXT_INSTANCE
-            .fetch_update(
+        let mut current = NEXT_INSTANCE.load(core::sync::atomic::Ordering::Relaxed);
+        let instance = loop {
+            let Some(updated) = current.checked_add(1) else {
+                return Err(Error::InstanceExhausted);
+            };
+            match NEXT_INSTANCE.compare_exchange(
+                current,
+                updated,
                 core::sync::atomic::Ordering::Relaxed,
                 core::sync::atomic::Ordering::Relaxed,
-                |current| current.checked_add(1),
-            )
-            .map_err(|_| Error::InstanceExhausted)?;
+            ) {
+                Ok(old) => break old,
+                Err(actual) => current = actual,
+            }
+        };
 
         vm.instance = instance;
         Ok(vm)

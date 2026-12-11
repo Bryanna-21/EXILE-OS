@@ -136,6 +136,7 @@ pub struct FrameAllocator<const R: usize, const A: usize> {
 }
 
 impl<const R: usize, const A: usize> FrameAllocator<R, A> {
+    #[allow(dead_code)]
     pub(crate) fn staged_copy(&self) -> Self {
         Self {
             free: self.free,
@@ -214,6 +215,7 @@ impl<const R: usize, const A: usize> FrameAllocator<R, A> {
     /// handoff. It is one-shot and only accepted before any allocation. These
     /// are accounting categories; reserved/unusable addresses are never inserted
     /// into the free list.
+    #[allow(dead_code)]
     pub(crate) fn set_handoff_inventory(
         &mut self,
         reserved_pages: u64,
@@ -402,11 +404,21 @@ impl<const R: usize, const A: usize> FrameAllocator<R, A> {
                 .checked_add(pages)
                 .ok_or(FrameError::Overflow)?;
             let owner_id = if self.owner_id == 0 {
-                NEXT_OWNER_ID
-                    .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
-                        next.checked_add(1)
-                    })
-                    .map_err(|_| FrameError::OwnerIdExhausted)?
+                let mut next = NEXT_OWNER_ID.load(Ordering::Relaxed);
+                loop {
+                    let Some(updated) = next.checked_add(1) else {
+                        return Err(FrameError::OwnerIdExhausted);
+                    };
+                    match NEXT_OWNER_ID.compare_exchange(
+                        next,
+                        updated,
+                        Ordering::Relaxed,
+                        Ordering::Relaxed,
+                    ) {
+                        Ok(old) => break old,
+                        Err(actual) => next = actual,
+                    }
+                }
             } else {
                 self.owner_id
             };

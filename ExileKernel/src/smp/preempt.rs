@@ -87,23 +87,46 @@ pub const MAX_PREEMPT_DEPTH: u32 = 0xFFFF;
 
 pub fn disable() -> Result<(), PreemptError> {
     let c = cpu_local::current();
-    c.preempt_count
-        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |v| {
-            (v < MAX_PREEMPT_DEPTH).then_some(v + 1)
-        })
-        .map(|_| ())
-        .map_err(|_| PreemptError::Overflow)
+    let mut count = c.preempt_count.load(Ordering::Acquire);
+    loop {
+        if count >= MAX_PREEMPT_DEPTH {
+            return Err(PreemptError::Overflow);
+        }
+        match c.preempt_count.compare_exchange(
+            count,
+            count + 1,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            Ok(_) => return Ok(()),
+            Err(actual) => count = actual,
+        }
+    }
 }
 
 /// Decrements the count. Returns `Ok(true)` when the count reached zero *and* a reschedule is
 /// pending and allowed, meaning the caller should call the scheduler now.
 pub fn enable() -> Result<bool, PreemptError> {
     let c = cpu_local::current();
-    let before = c
-        .preempt_count
-        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |v| v.checked_sub(1))
-        .map_err(|_| PreemptError::Underflow)?;
-    Ok(before == 1 && c.need_resched.load(Ordering::Acquire) && can_schedule_on(c))
+    let mut before = c.preempt_count.load(Ordering::Acquire);
+    loop {
+        if before == 0 {
+            return Err(PreemptError::Underflow);
+        }
+        match c.preempt_count.compare_exchange(
+            before,
+            before - 1,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            Ok(_) => {
+                return Ok(before == 1
+                    && c.need_resched.load(Ordering::Acquire)
+                    && can_schedule_on(c));
+            }
+            Err(actual) => before = actual,
+        }
+    }
 }
 
 pub fn count() -> u32 {
@@ -129,9 +152,18 @@ pub fn irq_exit() {
     let c = cpu_local::current();
     // Saturating: an unbalanced exit is a bug, but must not wrap to u32::MAX and wedge the CPU
     // in "interrupt context" forever.
-    let _ = c
-        .irq_depth
-        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |v| v.checked_sub(1));
+    let mut depth = c.irq_depth.load(Ordering::Acquire);
+    while depth != 0 {
+        match c.irq_depth.compare_exchange(
+            depth,
+            depth - 1,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            Ok(_) => break,
+            Err(actual) => depth = actual,
+        }
+    }
 }
 
 fn can_schedule_on(c: &CpuLocal) -> bool {
