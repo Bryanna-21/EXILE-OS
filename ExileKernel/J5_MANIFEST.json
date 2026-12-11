@@ -63,7 +63,8 @@
     "ExileKernel/scripts/audit_j1.py",
     "ExileKernel/scripts/audit_j2.py",
     "ExileKernel/scripts/audit_j3.py",
-    "ExileKernel/J4_MANIFEST.json"
+    "ExileKernel/J4_MANIFEST.json",
+    "ExileKernel/scripts/audit_j4.py"
   ],
   "modified_files": {
     "ExileKernel/scripts/build.py": {
@@ -89,6 +90,10 @@
     "ExileKernel/J4_MANIFEST.json": {
       "bytes": 22785,
       "sha256": "849107caa0a2db867f9c9610c57380ca9894f1e02aac2e07e0024242345416a8"
+    },
+    "ExileKernel/scripts/audit_j4.py": {
+      "bytes": 4885,
+      "sha256": "e336ad88588ef116f02aa6ec0bd08706974e152c4db5a05e84a543bac3b142ff"
     }
   },
   "baseline_blob_shas": {
@@ -97,7 +102,8 @@
     "ExileKernel/scripts/audit_j1.py": "e26032db8ed7a3ff6ab1dfa37ab318e4ea529807",
     "ExileKernel/scripts/audit_j2.py": "d4c71447971c785637d42a7e514d44c8bf3d254d",
     "ExileKernel/scripts/audit_j3.py": "22121c96d9fe285026f32bdf3e30a207655b2e74",
-    "ExileKernel/J4_MANIFEST.json": "c26b57410ee19555d9e9478cfe975b779c9e753f"
+    "ExileKernel/J4_MANIFEST.json": "c26b57410ee19555d9e9478cfe975b779c9e753f",
+    "ExileKernel/scripts/audit_j4.py": "a242d3a43754c7bfe9aebed05960b7c624bd7ca6"
   },
   "implementation": {
     "production_rust_modules": 1,
