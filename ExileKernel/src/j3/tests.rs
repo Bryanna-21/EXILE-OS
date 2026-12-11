@@ -99,16 +99,34 @@ impl irq::InterruptController for TestSoftwareController {
     }
 }
 
-fn dispatch(s: &mut Setup, h: &DeliveryHandle, now: u64) -> DispatchOutcome {
+fn dispatch_with<const N: usize, const Q: usize>(
+    coordinator: &mut DeliveryCoordinator<N, Q>,
+    j2: &j2::registry::BindingRegistry<8>,
+    binding: &j2::handle::BindingHandle,
+    irq_table: &IrqTable,
+    h: &DeliveryHandle,
+    now: u64,
+) -> DispatchOutcome {
     let index = h.id().slot() as usize;
-    let vector = s.coordinator.slots[index].record.unwrap().identity.vector;
-    s.coordinator
-        .begin_irq_delivery(h, &s.j2, &s.binding, &s.irq, now - 1)
+    let vector = coordinator.slots[index].record.unwrap().identity.vector;
+    coordinator
+        .begin_irq_delivery(h, j2, binding, irq_table, now - 1)
         .unwrap();
-    let irq_outcome = irq::dispatch(&s.irq, &mut TestSoftwareController, vector);
-    s.coordinator
-        .record_irq_outcome(h, &s.j2, &s.binding, &s.irq, irq_outcome, now)
+    let irq_outcome = irq::dispatch(irq_table, &mut TestSoftwareController, vector);
+    coordinator
+        .record_irq_outcome(h, j2, binding, irq_table, irq_outcome, now)
         .unwrap()
+}
+
+fn dispatch(s: &mut Setup, h: &DeliveryHandle, now: u64) -> DispatchOutcome {
+    dispatch_with(
+        &mut s.coordinator,
+        &s.j2,
+        &s.binding,
+        &s.irq,
+        h,
+        now,
+    )
 }
 
 #[test]
@@ -304,7 +322,7 @@ fn deferred_completion_retains_owner_and_completes_once() {
 
 #[test]
 fn deferred_queue_capacity_exhaustion_is_atomic() {
-    let mut s = setup(mock::handled);
+    let s = setup(mock::handled);
     let mut c = DeliveryCoordinator::<8, 1>::new(44, DeliveryPolicy::new(100, 8).unwrap()).unwrap();
     let h0 = c
         .admit(&s.j2, &s.binding, &s.irq, request(s.vectors[0], 1, 60), 10)
@@ -312,8 +330,8 @@ fn deferred_queue_capacity_exhaustion_is_atomic() {
     let h1 = c
         .admit(&s.j2, &s.binding, &s.irq, request(s.vectors[1], 2, 60), 10)
         .unwrap();
-    c.dispatch(&h0, &s.j2, &s.binding, &s.irq, 11).unwrap();
-    c.dispatch(&h1, &s.j2, &s.binding, &s.irq, 11).unwrap();
+    dispatch_with(&mut c, &s.j2, &s.binding, &s.irq, &h0, 11);
+    dispatch_with(&mut c, &s.j2, &s.binding, &s.irq, &h1, 11);
     let _token = c.defer(&h0, owner(), 12, 70).unwrap();
     assert_eq!(c.defer(&h1, owner(), 12, 70), Err(J3Error::QueueFull));
     assert_eq!(c.state(&h1), Ok(DeliveryState::AwaitingAcknowledgement));
@@ -387,7 +405,7 @@ fn stale_generation_cannot_complete_reused_slot() {
 
 #[test]
 fn in_flight_limit_rejects_without_partial_publication() {
-    let mut s = setup(mock::handled);
+    let s = setup(mock::handled);
     let mut c = DeliveryCoordinator::<8, 4>::new(45, DeliveryPolicy::new(100, 1).unwrap()).unwrap();
     let _first = c
         .admit(&s.j2, &s.binding, &s.irq, request(s.vectors[0], 1, 60), 10)
@@ -402,7 +420,7 @@ fn in_flight_limit_rejects_without_partial_publication() {
 
 #[test]
 fn registry_capacity_exhaustion_does_not_publish_a_second_record() {
-    let mut s = setup(mock::handled);
+    let s = setup(mock::handled);
     let mut c = DeliveryCoordinator::<1, 2>::new(47, DeliveryPolicy::new(100, 8).unwrap()).unwrap();
     let _first = c
         .admit(&s.j2, &s.binding, &s.irq, request(s.vectors[0], 1, 60), 10)
