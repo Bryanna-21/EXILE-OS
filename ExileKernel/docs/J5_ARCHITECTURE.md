@@ -1,31 +1,29 @@
 # J5 — Firmware Interrupt-Topology Discovery and Reconciliation
 
-## Status and scope
+## Status
 
-J5 is a proposed architectural continuation of merged J1–J4, not a previously approved specification. It adds a read-only normalization layer over the existing validated ACPI MADT parser. It does not replace that parser or activate interrupt hardware.
+J5 is a proposed continuation, not a pre-existing approved milestone. It consumes the repository's existing ACPI MADT parser and J4 abstractions. It does not replace either subsystem.
 
-## Source-of-truth boundary
+## Data model
 
-The MADT parser already validates SDT checksum and table bounds, checks known entry sizes, rejects duplicate APIC IDs and duplicate IOAPIC IDs/addresses, validates LAPIC/IOAPIC addresses, decodes ISA polarity/trigger fields, and bounds CPU/IOAPIC/override/NMI arrays. J5 consumes those parsed values and adds a generation-qualified catalogue, duplicate processor-UID checks, duplicate GSI-base detection, NMI processor-reference checks, stable firmware identities, and explicit J4 candidate descriptions.
+A bounded immutable catalogue records the local APIC firmware address/flags, processor UID and APIC ID facts, IOAPIC firmware IDs/addresses/GSI bases, ISA source overrides, NMI entries, and the count of unsupported MADT entries. Capacities match the existing parser: 64 CPUs, 8 IOAPICs, 16 ISA overrides and 16 local-APIC NMI entries.
 
-J5 records firmware facts, not operational claims. CPU flags, IOAPIC address/GSI base, overrides, and NMI records remain firmware declarations. MADT does not encode IOAPIC redirection-entry count, so GSI upper bounds remain unknown. J4 candidates have no verified capability mask and require independent hardware evidence before admission.
+Construction rejects malformed public count fields before slicing, zero or unaligned local-APIC addresses, duplicate processor UIDs/APIC IDs, duplicate IOAPIC IDs/addresses/GSI bases, invalid ISA source numbers, duplicate/conflicting NMI assignments, unknown NMI processor UIDs and invalid LINT values. Structural ACPI errors (checksum, truncation, entry lengths and parser capacities) remain the MADT parser's responsibility.
 
-## Safety invariants
+## Identity and reconciliation
 
-No PIC/APIC/IOAPIC programming, MSI activation, MMIO, port I/O, inline assembly, IDT activation, interrupt delivery, or route activation is introduced. J5 does not mutate J4 registries. The future build option is opt-in and must imply the existing J4 build chain. The default boot path is unchanged.
+Every stored fact has a deterministic domain-separated FNV-1a identity qualified by a nonzero caller-supplied catalogue generation. A reference from another generation is stale. Hashes are identifiers only; they are not authentication tokens, ownership capabilities or hardware identities.
 
-## Identity and lifetime
+ISA source candidates cover the 16 ISA IRQs. Explicit firmware overrides are normalized; absent overrides resolve to the ISA defaults (identity GSI, active-high, edge). IOAPIC selection is only a firmware candidate based on the highest advertised GSI base not above the requested GSI. Since MADT does not encode redirection-entry capacity, J5 never claims that the selected IOAPIC actually covers that GSI.
 
-Each fact receives a deterministic FNV-1a identity derived from its domain and firmware identifiers. A caller-supplied nonzero catalogue generation qualifies references; references from another generation are rejected. Identity hashes are identifiers, not authentication or hardware ownership tokens.
+## J4 boundary
 
-## Capacity and errors
+J5 creates descriptive J4-compatible candidate records, not operational ControllerDescriptor or SourceDescriptor registrations. Firmware metadata cannot supply J4 verified capabilities, controller ownership, or an operational route. Every candidate explicitly requires independent hardware evidence. No J4 registry is mutated.
 
-The catalogue uses fixed arrays matching parser maxima: 64 processors, 8 IOAPICs, 16 ISA overrides, and 16 NMIs. Capacity errors are explicit. Validation stops at the first deterministic error in MADT order. The parser remains responsible for structural, truncation, and checksum errors.
+## Hardware exclusions
 
-## Limitations
+No PIC/APIC/IOAPIC programming, MSI/MSI-X activation, MMIO, port I/O, inline assembly, IDT activation, interrupt-delivery activation, route publication, or default boot-path change is included. The J5 module is compiled only under euk_j5, nested in J4; --j5 implies --j4 and predecessor features. The default kernel source/module graph remains unchanged.
 
-The parser does not expose every ACPI interrupt-controller entry type, including x2APIC NMI and other platform controller types; J5 preserves the unsupported-entry count rather than interpreting them. Firmware GSI intervals cannot be proven without independently measured redirection-entry capacities. No hardware backend or verified-capability provider is included.
+## Future proposals only
 
-## Future proposals (not approved milestones)
-
-Potential follow-on work, requiring project-owner approval and separate specifications: read-only hardware capability probing with strict safe-access policy; independently evidenced IOAPIC redirection capacity; hardware controller backends; MSI/MSI-X resource integration; APIC timer/IPI and SMP routing integration. None is implemented or implied by J5.
+Potential future work requiring separate project-owner approval and explicit specifications: independent IOAPIC redirection-capacity evidence; safe controller capability discovery; concrete controller backends; MSI/MSI-X resource integration; APIC timer/IPI and SMP routing. These are not J6+ commitments and are not implemented here.
