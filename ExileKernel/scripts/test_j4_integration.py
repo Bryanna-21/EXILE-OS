@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Check J4 cfg isolation and execute default plus --j4 builds."""
-import os, pathlib, subprocess, sys, tempfile
+import os, pathlib, re, subprocess, sys, tempfile
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 KERNEL=(ROOT/"src/kernel.rs").read_text(encoding="utf-8")
 BUILD=ROOT/"scripts/build.py"
@@ -12,8 +12,10 @@ if "if a.j3: a.j2 = True" not in SCRIPT: raise SystemExit("J3 predecessor depend
 if "if a.j2: a.j1 = True" not in SCRIPT: raise SystemExit("J2 predecessor dependency missing")
 SRC=ROOT/"src/j4"
 production="\n".join(p.read_text(encoding="utf-8") for p in SRC.glob("*.rs") if p.name!="tests.rs")
-for token in ("HARDWARE_OPERATIONS_SUPPORTED:bool=false","pub fn prepare_route","pub fn commit","pub fn abort","pub fn retire_route","pub fn audit"):
+for token in ("pub fn prepare_route","pub fn commit","pub fn abort","pub fn retire_route","pub fn audit"):
     if token not in production: raise SystemExit("Missing architecture contract: "+token)
+if not re.search(r"HARDWARE_OPERATIONS_SUPPORTED\\s*:\\s*bool\\s*=\\s*false", production):
+    raise SystemExit("Missing architecture contract: hardware operations remain unsupported")
 if "irq::dispatch" in production or "asm!" in production or "read_volatile" in production: raise SystemExit("Forbidden hardware execution path in J4")
 with tempfile.TemporaryDirectory(prefix="euk-j4-build-") as tmp:
     def run(*args):
