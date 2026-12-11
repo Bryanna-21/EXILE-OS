@@ -26,7 +26,7 @@
     },
     "ExileKernel/src/j5/mod.rs": {
       "bytes": 21959,
-      "sha256": "a0736b6e34ca77aecec1cb454fac11ef37d13a32e46b362789ce641f3d52c640"
+      "sha256": "e05fd0d186d53de209e6c323b9fd126577789c76942adb592f5694298a1476d9"
     },
     "ExileKernel/docs/J5_ARCHITECTURE.md": {
       "bytes": 2858,
@@ -50,7 +50,7 @@
     },
     "ExileKernel/scripts/test_j5.py": {
       "bytes": 2257,
-      "sha256": "3959940776735af81442663fd43fcd559d2d51e6c1a9f1c6ba13db5a82f92276"
+      "sha256": "f4502dbbd51a7a09c8deca6ed897c4f9a8e910f2994a13508b425a3684c7265d"
     },
     "ExileKernel/scripts/test_j5_integration.py": {
       "bytes": 2516,
@@ -101,7 +101,7 @@
   },
   "implementation": {
     "production_rust_modules": 1,
-    "named_j5_unit_tests": 26,
+    "named_j5_unit_tests": 28,
     "capacities": {
       "processors": 64,
       "ioapics": 8,
