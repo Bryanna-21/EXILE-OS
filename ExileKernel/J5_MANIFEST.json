@@ -25,8 +25,8 @@
       "sha256": "847cae1fe3f981e85055cfa148c2654fe46d520b5f80353ed0a15f2d26faf0ce"
     },
     "ExileKernel/src/j5/mod.rs": {
-      "bytes": 19733,
-      "sha256": "f3ed6928458d16676f057d1292459d71849128d5d79ef03b9708b4436bf94bfa"
+      "bytes": 21017,
+      "sha256": "bc55eaa3c3fcceaf594e03b3ca10c6cdd562eeab1da5008fc4c10e801cb34ecc"
     },
     "ExileKernel/docs/J5_ARCHITECTURE.md": {
       "bytes": 2858,
@@ -49,8 +49,8 @@
       "sha256": "ca79579ac9319bcb61a023f816916d0df0a4de9ddcb1c248508752a60acec795"
     },
     "ExileKernel/scripts/test_j5.py": {
-      "bytes": 1974,
-      "sha256": "6bd1bfdf886518e33e2c39282954d48a577191fa05f6fc684d2f386640a4aa6e"
+      "bytes": 2158,
+      "sha256": "75fef40768358e2e4d61b9a267dc691fc99a993f826230d8add39c3f357dc087"
     },
     "ExileKernel/scripts/test_j5_integration.py": {
       "bytes": 2516,
@@ -88,7 +88,7 @@
     },
     "ExileKernel/J4_MANIFEST.json": {
       "bytes": 22785,
-      "sha256": "ab9c83e9b84be4d3b4339cdfdb4ca63a7eb9bfa27c3a47bbfabca8d6dbe504f6"
+      "sha256": "849107caa0a2db867f9c9610c57380ca9894f1e02aac2e07e0024242345416a8"
     }
   },
   "baseline_blob_shas": {
@@ -101,7 +101,7 @@
   },
   "implementation": {
     "production_rust_modules": 1,
-    "named_j5_unit_tests": 20,
+    "named_j5_unit_tests": 24,
     "capacities": {
       "processors": 64,
       "ioapics": 8,
