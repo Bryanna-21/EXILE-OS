@@ -12,6 +12,7 @@ EXPECTED = {
     "ExileKernel/scripts/test_i1_integration.py": "3d05b4ea24b4fe77b388b0a1edbdcfd8f01eefe4",
     "ExileKernel/I1_MANIFEST.json": "1a21465d2aedb01ac72fbd1cdaee4a839fa6a4f6",
     "ExileKernel/scripts/audit_j2.py": "6ef73c08197fb9a49e62b100fac63193dc5310a3",
+    "ExileKernel/scripts/audit_j1.py": "c53c1858cb8429ee86404aeea76d8a2a2c353993",
     "ExileKernel/J2_MANIFEST.json": "9f5f56bf81620b7cd26455cab8e3c81047e33bcb",
     "ExileKernel/scripts/audit_j3.py": "6128d4cd9175ed071c08d040df5b993a86253cd1",
     "ExileKernel/J3_MANIFEST.json": "5a536ddf013ce19d7e19b3bac9c220c12bd46c14",
@@ -105,6 +106,14 @@ def main():
         "sha256": hashlib.sha256(patched_i1_test.encode("utf-8")).hexdigest(),
     }
     patched_i1_manifest = json.dumps(i1_manifest, indent=4) + "\n"
+    # Admit the explicitly enumerated J4 successor paths in the J1 audit.
+    j1_audit_path = repo / "ExileKernel/scripts/audit_j1.py"
+    j1_audit_text = j1_audit_path.read_text(encoding="utf-8")
+    j1_tail_old = '"Userland/Services/SystemLog/main.cpp")'
+    j1_tail_new = '"Userland/Services/SystemLog/main.cpp",\\n"ExileKernel/src/j4/","ExileKernel/docs/J4_","ExileKernel/J4_MANIFEST.json",\\n"ExileKernel/scripts/apply_j4.py","ExileKernel/scripts/audit_j4.py","ExileKernel/scripts/j4_common.py",\\n"ExileKernel/scripts/test_j4.py","ExileKernel/scripts/test_j4_integration.py",".github/workflows/euk-j4.yml")'
+    if j1_audit_text.count(j1_tail_old) != 1:
+        raise SystemExit("Unexpected J1 audit allowlist anchor; refusing patch")
+    patched_j1_audit = j1_audit_text.replace(j1_tail_old, j1_tail_new, 1)
     # Extend the predecessor J2/J3 audits narrowly for the J4 overlay.
     j2_audit_path = repo / "ExileKernel/scripts/audit_j2.py"
     j2_audit_text = j2_audit_path.read_text(encoding="utf-8")
@@ -158,6 +167,7 @@ def main():
     build_path.write_text(patched_build, encoding="utf-8")
     i1_test_path.write_text(patched_i1_test, encoding="utf-8")
     i1_manifest_path.write_text(patched_i1_manifest, encoding="utf-8")
+    j1_audit_path.write_text(patched_j1_audit, encoding="utf-8")
     j2_audit_path.write_text(patched_j2_audit, encoding="utf-8")
     j2_manifest_path.write_text(patched_j2_manifest, encoding="utf-8")
     j3_audit_path.write_text(patched_j3_audit, encoding="utf-8")
