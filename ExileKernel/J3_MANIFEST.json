@@ -1,5 +1,5 @@
 {
-    "mission": "EUK J3 \u2014 Interrupt Delivery, Acknowledgement and Deferred Completion",
+    "mission": "EUK J3 — Interrupt Delivery, Acknowledgement and Deferred Completion",
     "repository": "Bryanna-21/EXILE-OS",
     "target_branch": "delivery/euk-j3-interrupt-delivery-2026-12-11",
     "base_commit": "41f3e5d72410ff125b400ba347de4e73333696f5",
@@ -285,7 +285,7 @@
         "python_syntax": "PASS",
         "workflow_yaml": "PASS",
         "archive_integrity_and_payload_hashes": "PASS",
-        "rustfmt": "PASS (Rust 1.91.1)",
+        "rustfmt": "PASS (Rust 1.91.1; formatted source committed)",
         "rust_host_tests": "NOT RUN; Rust compiler unavailable in packaging environment",
         "no_std_compile": "NOT RUN; Rust compiler unavailable in packaging environment",
         "default_kernel_build": "NOT RUN; Rust compiler unavailable in packaging environment",
