@@ -11,7 +11,8 @@
   "modified_files": [
     "ExileKernel/src/kernel.rs",
     "ExileKernel/scripts/build.py",
-    "ExileKernel/scripts/test_i1_integration.py"
+    "ExileKernel/scripts/test_i1_integration.py",
+    "ExileKernel/I1_MANIFEST.json"
   ],
   "hardware_activation_permitted": false,
   "default_boot_path_changed": false,
@@ -19,5 +20,5 @@
     "Kernel/"
   ],
   "validation_status": "Pending GitHub Actions; package-time Rust and kernel validation was not run.",
-  "baseline_repair": "Updated inherited I1 default-image comparison from pre-I1 commit to current-main base."
+  "baseline_repair": "Updated the inherited I1 default-image comparison to current main and refreshed its I1 manifest SHA-256/byte count."
 }
