@@ -24,6 +24,7 @@ ALLOWED_PREFIXES = (
     "ExileKernel/docs/J3_", "ExileKernel/J3_MANIFEST.json", ".github/workflows/euk-j3.yml",
 "ExileKernel/scripts/audit_j1.py", "ExileKernel/scripts/audit_j2.py",
 "ExileKernel/scripts/test_i1_integration.py", ".github/workflows/j3-format-once.yml",
+"ExileKernel/J2_MANIFEST.json", "ExileKernel/I1_MANIFEST.json",
 )
 
 def need(ok, message):
