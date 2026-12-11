@@ -97,8 +97,8 @@
             "bytes": 1341
         },
         "ExileKernel/docs/J4_BUILD_PATCHES.md": {
-            "sha256": "803e9aa26e8a587c19335fa96e95b0a717b58bf722bf68d632d80ecdb292a6e1",
-            "bytes": 471
+            "bytes": 731,
+            "sha256": "b96275eaedbc8506fc5f08b5ecad77235de0e3c72a0d196191bc1be478979d14"
         },
         "ExileKernel/docs/J4_FAILURE_RECOVERY.md": {
             "sha256": "42faedd404d635300589cfb8aa8338f542a699dc02988f9f01b6f08e2d65b360",
