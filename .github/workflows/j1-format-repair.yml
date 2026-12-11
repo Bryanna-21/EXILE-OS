@@ -1,5 +1,10 @@
 name: Temporary J1 Rust Formatting Repair
 on:
+  push:
+    branches: ["delivery/euk-j1-*"]
+    paths:
+      - "ExileKernel/src/j1/**"
+      - ".github/workflows/j1-format-repair.yml"
   pull_request:
     paths:
       - "ExileKernel/src/j1/**"
@@ -8,13 +13,13 @@ permissions:
   contents: write
 jobs:
   format:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
-          repository: ${{ github.event.pull_request.head.repo.full_name }}
-          ref: ${{ github.event.pull_request.head.ref }}
+          repository: ${{ github.repository }}
+          ref: ${{ github.head_ref || github.ref_name }}
           token: ${{ secrets.GITHUB_TOKEN }}
       - uses: dtolnay/rust-toolchain@1.91.1
         with:
@@ -23,7 +28,7 @@ jobs:
         run: rustfmt --edition 2024 ExileKernel/src/j1/*.rs
       - name: Commit formatting repair
         env:
-          BRANCH: ${{ github.event.pull_request.head.ref }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           if git diff --quiet -- ExileKernel/src/j1; then
             echo "J1 sources already formatted."
