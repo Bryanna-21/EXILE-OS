@@ -159,6 +159,7 @@ fn audit_detects_missing_irq_owner_and_recovery_is_idempotent() {
     let mock = mock::MockIrq::new();
     let h = r.bind(&mut j, &l, &d, &mock, request(handler)).unwrap();
     let vector = r.vectors(&h).unwrap().get(0).unwrap().vector;
+    r.begin_unregister(&h, &l).unwrap();
     mock.deregister(vector, Owner::new(holder().get()).unwrap()).unwrap();
     let report = r.audit(&mock);
     assert_eq!(report.missing_owners, 1);
