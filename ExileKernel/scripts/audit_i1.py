@@ -188,7 +188,7 @@ def audit_protected():
             for path in untracked.splitlines():
                 if path not in allowed:
                     require(False, f"untracked file outside the I1 inventory: {path}")
-        require(m["protected"]["aggregate_sha256"] == agg or not m.get("strict_protected_digest", True),
+        require(m["protected"]["aggregate_sha256"] == agg or not m["protected"].get("strict_protected_digest", True),
                 "protected-file digest differs from the manifest (a protected file changed)")
         for path, digest in m["protected"]["files"].items():
             f = REPO / path
