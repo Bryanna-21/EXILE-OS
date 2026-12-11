@@ -12,6 +12,7 @@ pub struct InterruptRecord {
     pub(super) requested: u8,
     pub(super) state: ReservationState,
     pub(super) vectors: VectorSet,
+    pub(super) handler_bound: bool,
 }
 impl InterruptRecord {
     pub const fn id(&self) -> InterruptId {

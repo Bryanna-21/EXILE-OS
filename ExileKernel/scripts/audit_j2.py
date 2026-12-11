@@ -1,0 +1,56 @@
+from pathlib import Path
+import re,sys,subprocess,json,hashlib
+ROOT=Path(__file__).resolve().parents[1];SRC=ROOT/"src/j2"
+modules=["mod.rs","audit.rs","binding.rs","mock.rs","error.rs","generation.rs","handle.rs","identity.rs","irq_adapter.rs","j1_adapter.rs","lifecycle.rs","policy.rs","recovery.rs","registry.rs","registration.rs","request.rs","statistics.rs","transaction.rs","types.rs","unregistration.rs","validation.rs","tests.rs"]
+fail=[]
+def need(ok,msg):
+ if not ok: fail.append(msg)
+for n in modules:
+ p=SRC/n;need(p.is_file() and p.stat().st_size>80,f"missing/trivial {n}")
+ if p.is_file():
+  t="\n".join(x for x in p.read_text().splitlines() if not x.lstrip().startswith("//"))
+  patterns=[(r"\bunsafe\b","unsafe"),(r"asm!|global_asm|core::arch","architecture instructions"),(r"read_volatile|write_volatile|volatile","volatile"),(r"\b(outb|outw|outl|inb|inw|inl)\b","port I/O"),(r"serenity","Serenity dependency"),(r"EnableBusMaster|ProgramMsi|MapMmio|StartDriver|SubmitDma|WriteConfig","hardware activation")]
+  if n!="tests.rs": patterns.append((r"thread::spawn|std::thread|\bspawn\(","unowned worker"))
+  for pat,label in patterns: need(not re.search(pat,t,re.I),f"{n}: forbidden {label}")
+k=(ROOT/"src/kernel.rs").read_text();b=(ROOT/"scripts/build.py").read_text();irq=(ROOT/"src/irq.rs").read_text();j1=(ROOT/"src/j1/registry.rs").read_text();g3=(ROOT/"src/g3/interrupt.rs").read_text()
+need("#[cfg(euk_j2)]" in k and "mod j2;" in k,"J2 must be cfg gated")
+need("--j2" in b and "if a.j2: a.j1 = True" in b and "euk_j2" in b,"build flag/dependency missing")
+need("pub fn register(" in irq and "pub fn deregister(" in irq and "ACTIVE_CLOSED" in irq,"actual IRQ API not integrated")
+need("impl IrqOperations for IrqTable" in (SRC/"irq_adapter.rs").read_text() and "pub(super) mod private" in (SRC/"irq_adapter.rs").read_text(),"IRQ adapter must be sealed to the real table outside tests")
+need("claim_handler_binding" in j1 and "handler_bound" in j1,"J1 obligation API missing")
+need("registry_tag(&self)" in (ROOT/"src/j1/handle.rs").read_text() and "lease_registry_tag" in (SRC/"registry.rs").read_text(),"foreign J1 registry identity must be preserved")
+need("VectorPool" in g3 and "VectorLease" in g3,"G3 allocator contract missing")
+need("VectorPool" not in "\n".join(p.read_text() for p in SRC.glob("*.rs")),"J2 must not create a second vector allocator")
+need("Operation::PlanInterrupt" in (ROOT/"src/j1/policy.rs").read_text(),"J1 must retain G3 PlanInterrupt authorization")
+need("DeviceTable" in (ROOT/"src/j1/i1_adapter.rs").read_text(),"I1 DeviceTable identity adapter missing")
+need("DeviceTable" in (SRC/"j1_adapter.rs").read_text(),"J2 must accept only the actual I1 DeviceTable")
+need("if record.handler_bound" in j1 and "J1Error::HandlerBound" in j1,"J1 release must be blocked while J2 holds a binding obligation")
+need("pub fn begin_unregister" in (SRC/"registry.rs").read_text() and "pub fn complete_unregister" in (SRC/"registry.rs").read_text(),"explicit two-phase unregistration API missing")
+need("j2::" not in k,"J2 must not be invoked by the boot path")
+need("USE_EXISTING_IRQ_DISPATCH: bool = true" in (SRC/"mod.rs").read_text(),"existing IRQ dispatch must remain authoritative")
+need("HARDWARE_ACTIVATION_PERMITTED: bool = false" in (SRC/"mod.rs").read_text(),"hardware activation must remain disabled")
+# Compare the complete worktree delta to the verified base and reject every path outside J2.
+base="a34926b4ea4c7e4177184e71d9879b40a363df82"
+allowed=("ExileKernel/src/j2/","ExileKernel/src/j1/registry.rs","ExileKernel/src/j1/record.rs","ExileKernel/src/j1/error.rs","ExileKernel/src/j1/mod.rs","ExileKernel/src/j1/handle.rs","ExileKernel/src/j1/snapshot.rs","ExileKernel/src/kernel.rs","ExileKernel/scripts/build.py","ExileKernel/scripts/apply_j2.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/j2_common.py","ExileKernel/scripts/test_j2.py","ExileKernel/scripts/test_j2_integration.py","ExileKernel/docs/J2_","ExileKernel/J2_MANIFEST.json",".github/workflows/euk-j2.yml","README_FIRST.txt","FILE_INVENTORY.txt","SHA256SUMS.txt")
+try:
+ changed=subprocess.run(["git","-C",str(ROOT.parent),"diff","--name-only",base],check=True,capture_output=True,text=True).stdout.splitlines()
+ untracked=subprocess.run(["git","-C",str(ROOT.parent),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
+ for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
+except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline path audit unavailable")
+# The default cfg expression must not include J2 unless explicitly requested.
+need("(['--cfg','euk_j2'] if a.j2 else [])" in b,"J2 cfg must be opt-in")
+manifest=ROOT/"J2_MANIFEST.json"
+try:
+ data=json.loads(manifest.read_text(encoding="utf-8"))
+ need(data.get("production_rust_module_count")==len(modules)-2,"manifest production module count mismatch")
+ need(data.get("rust_test_module_count")==2,"manifest test module count mismatch")
+ need(data.get("new_file_count")==len(data.get("installed_files",{}))+1,"manifest new-file count mismatch")
+ for rel,meta in data["installed_files"].items():
+  f=ROOT.parent/rel
+  need(f.is_file(),f"manifest file missing: {rel}")
+  if f.is_file():
+   raw=f.read_bytes();need(len(raw)==meta["bytes"],f"manifest byte count mismatch: {rel}");need(hashlib.sha256(raw).hexdigest()==meta["sha256"],f"manifest SHA-256 mismatch: {rel}")
+except (OSError,ValueError,KeyError) as e: need(False,f"J2 manifest invalid: {e}")
+if fail:
+ print("J2 audit FAILED:");[print(" -",x) for x in fail];sys.exit(1)
+print(f"J2 static audit PASS: {len(modules)-2} production modules and 2 test modules checked; IRQ/J1/G3/I1 boundaries present.")
