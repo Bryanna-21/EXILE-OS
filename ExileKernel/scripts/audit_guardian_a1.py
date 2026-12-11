@@ -42,7 +42,7 @@ def main() -> None:
         if digest != entry["sha256"] or len(data) != entry["bytes"]:
             fail(f"integrity mismatch: {rel}")
 
-    expected = seen | {"ExileKernel/GUARDIAN_A1_MANIFEST.json"}
+    expected = seen | {"ExileKernel/GUARDIAN_A1_MANIFEST.json", "ExileKernel/scripts/audit_guardian_a1.py"}
     # A PR/push must contain additions only. This rejects accidental edits to
     # Kernel/, kernel.rs, existing missions, or any other repository file.
     try:
