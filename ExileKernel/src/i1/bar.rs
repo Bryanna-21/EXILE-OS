@@ -33,7 +33,14 @@ impl BarDescriptor {
         if usize::from(bar.index) + usize::from(slots) > MAX_BARS {
             return Err(I1Error::InvalidBarIndex);
         }
-        Ok(Self { index: bar.index, kind, prefetchable: bar.info.prefetchable, size: bar.size, range, slots })
+        Ok(Self {
+            index: bar.index,
+            kind,
+            prefetchable: bar.info.prefetchable,
+            size: bar.size,
+            range,
+            slots,
+        })
     }
     pub const fn index(&self) -> u8 {
         self.index
@@ -76,7 +83,10 @@ pub struct BarSet {
 
 impl BarSet {
     pub const fn new() -> Self {
-        Self { bars: [None; MAX_BARS], occupied: 0 }
+        Self {
+            bars: [None; MAX_BARS],
+            occupied: 0,
+        }
     }
     pub fn insert(&mut self, bar: BarDescriptor) -> Result<()> {
         let first = u32::from(bar.index);
