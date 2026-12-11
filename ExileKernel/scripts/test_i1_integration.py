@@ -85,10 +85,10 @@ if shutil.which("git") and sh(["git", "-C", str(REPO), "cat-file", "-e", BASE + 
         subprocess.run(["git", "-C", str(REPO), "archive", "-o", str(tar), BASE, "ExileKernel", "Meta/Exile/platform/src/hal"], check=True)
         with tarfile.open(tar) as tf:
             tf.extractall(tmp / "base", filter="data")
-        # The only kernel.rs difference is four cfg-gated lines. Rust embeds source line numbers
-        # (panic locations) in .rodata and hashes into symbol names, so whole-file equality is not
-        # expected. Machine code and initialised data must be byte-identical to the base build;
-        # .rodata must equal the base built with the same four lines left blank.
+        # Since the I1 baseline, J1 and J2 each add four cfg-gated kernel module lines.
+        # Rust embeds source line numbers (panic locations) in .rodata and hashes into symbol
+        # names, so whole-file equality is not expected. Machine code and initialised data must
+        # remain byte-identical; .rodata must match the base with all eight added lines blank.
         def sections(root, flags=()):
             r, _ = build(root, *flags)
             elf = root / "build" / "euk.elf"
@@ -105,7 +105,7 @@ if shutil.which("git") and sh(["git", "-C", str(REPO), "cat-file", "-e", BASE + 
         text = k.read_text(encoding="utf-8")
         anchor = "#[cfg(euk_g3)]\n#[allow(dead_code)]\nmod g3;\n"
         assert text.count(anchor) == 1
-        k.write_text(text.replace(anchor, anchor + "\n" * 4), encoding="utf-8", newline="\n")
+        k.write_text(text.replace(anchor, anchor + "\n" * 8), encoding="utf-8", newline="\n")
         sec_shift = sections(base_root)
         # The last ROOT build was --i1, so rebuild the default image for a fresh comparison.
         build(ROOT)
