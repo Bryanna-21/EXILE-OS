@@ -9,4 +9,9 @@ impl BindingHandle {
     pub const fn id(&self) -> BindingId {
         self.id
     }
+    /// Stable identity of the J2 registry that issued this capability.
+    /// This is an identity check, not authentication.
+    pub const fn registry_tag(&self) -> u32 {
+        self.tag
+    }
 }

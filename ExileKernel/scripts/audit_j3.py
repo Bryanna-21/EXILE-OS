@@ -1,0 +1,115 @@
+
+#!/usr/bin/env python3
+"""J3 scope, source, manifest and protected-path audit; compilation is separate."""
+from pathlib import Path
+import hashlib, json, re, subprocess, sys
+
+ROOT = Path(__file__).resolve().parents[1]
+REPO = ROOT.parent
+SRC = ROOT / "src" / "j3"
+BASELINE = "41f3e5d72410ff125b400ba347de4e73333696f5"
+EXPECTED_BRANCH = "delivery/euk-j3-interrupt-delivery-2026-12-11"
+MODULES = (
+    "mod.rs", "acknowledgement.rs", "admission.rs", "audit.rs", "cancellation.rs",
+    "completion.rs", "completion_token.rs", "deferred.rs", "delivery.rs", "dispatch.rs",
+    "error.rs", "generation.rs", "identity.rs", "inflight.rs", "irq_adapter.rs",
+    "j2_adapter.rs", "mock.rs", "policy.rs", "queue.rs", "recovery.rs", "registry.rs",
+    "request.rs", "statistics.rs", "tests.rs", "timeout.rs", "types.rs", "validation.rs",
+)
+ALLOWED_PREFIXES = (
+    "ExileKernel/src/j3/", "ExileKernel/src/j2/handle.rs", "ExileKernel/src/kernel.rs",
+    "ExileKernel/scripts/build.py", "ExileKernel/scripts/apply_j3.py",
+    "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/j3_common.py",
+    "ExileKernel/scripts/test_j3.py", "ExileKernel/scripts/test_j3_integration.py",
+    "ExileKernel/docs/J3_", "ExileKernel/J3_MANIFEST.json", ".github/workflows/euk-j3.yml",
+"ExileKernel/scripts/audit_j1.py", "ExileKernel/scripts/audit_j2.py",
+"ExileKernel/scripts/test_i1_integration.py", ".github/workflows/j3-format-once.yml",
+"ExileKernel/J2_MANIFEST.json", "ExileKernel/I1_MANIFEST.json",
+)
+
+def need(ok, message):
+    if not ok: raise SystemExit("J3 audit failed: " + message)
+
+def main():
+    manifest = json.loads((ROOT / "J3_MANIFEST.json").read_text(encoding="utf-8"))
+    need(manifest["base_commit"] == BASELINE, "manifest baseline mismatch")
+    need(manifest["target_branch"] == EXPECTED_BRANCH, "target branch mismatch")
+    need(len(manifest["new_paths"]) == manifest["new_file_count"], "new-file count mismatch")
+    need(set(manifest["installed_files"]) | {"ExileKernel/J3_MANIFEST.json"} == set(manifest["new_paths"]), "new-path inventory mismatch")
+    for name in MODULES:
+        path = SRC / name
+        need(path.is_file() and path.stat().st_size > 100, f"missing/trivial Rust module {name}")
+    source = "\n".join(p.read_text(encoding="utf-8") for p in SRC.glob("*.rs"))
+    production = "\n".join(p.read_text(encoding="utf-8") for p in SRC.glob("*.rs") if p.name != "tests.rs")
+    need("BindingRegistry" in production and "BindingHandle" in production, "J2 binding API not reused")
+    need("begin_irq_delivery" in production and "record_irq_outcome" in production
+         and "crate::irq::Outcome" in production,
+         "explicit dispatch-start/outcome-recording API missing")
+    need("irq::dispatch" not in production, "J3 must never invoke IRQ handlers outside interrupt context")
+    need("IrqTable" in production and "in_flight" in production, "existing IRQ in-flight contract missing")
+    need("VectorPool" not in production and "struct HandlerRegistry" not in production,
+         "J3 must not duplicate J1/J2 ownership registries or vector allocator")
+    need("HARDWARE_ACTIVATION_PERMITTED: bool = false" in (SRC / "mod.rs").read_text(),
+         "hardware activation boundary missing")
+    need("pub fn translate(outcome: Outcome)" in (SRC / "irq_adapter.rs").read_text(),
+         "IRQ outcome translation boundary missing")
+    for name in MODULES:
+        text = (SRC / name).read_text(encoding="utf-8")
+        code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("//"))
+        need(not re.search(r"\bunsafe\b|asm!|global_asm|core::arch|read_volatile|write_volatile", code),
+             f"{name}: unsafe or hardware instruction path")
+        need(not re.search(r"\b(outb|outw|outl|inb|inw|inl)\b|MMIO|ProgramMsi|ProgramApic|EnableInterrupts", code, re.I),
+             f"{name}: hardware activation marker")
+    kernel = (ROOT / "src" / "kernel.rs").read_text(encoding="utf-8")
+    build = (ROOT / "scripts" / "build.py").read_text(encoding="utf-8")
+    j2_handle = (ROOT / "src" / "j2" / "handle.rs").read_text(encoding="utf-8")
+    need('#[cfg(euk_j3)]' in kernel and "mod j3;" in kernel, "kernel module cfg missing")
+    need("j3::" not in kernel, "J3 boot invocation forbidden")
+    need("if a.j3: a.j2 = True" in build and "['--cfg','euk_j3'] if a.j3 else []" in build,
+         "build feature dependency/cfg missing")
+    need("pub const fn registry_tag(&self)" in j2_handle, "minimal J2 registry identity accessor missing")
+    installed = manifest["installed_files"]
+    for rel, meta in installed.items():
+        path = REPO / rel
+        need(path.is_file(), f"manifest path missing: {rel}")
+        raw = path.read_bytes()
+        need(len(raw) == meta["bytes"], f"byte count mismatch: {rel}")
+        need(hashlib.sha256(raw).hexdigest() == meta["sha256"], f"SHA-256 mismatch: {rel}")
+    applied = manifest.get("applied_file_hashes", {})
+    need(set(applied) == set(manifest["modified_paths"]), "modified-file post-application hashes missing")
+    for rel, meta in applied.items():
+        path = REPO / rel
+        need(path.is_file(), f"modified file missing: {rel}")
+        raw = path.read_bytes()
+        need(len(raw) == meta["bytes"], f"modified file byte count mismatch: {rel}")
+        need(hashlib.sha256(raw).hexdigest() == meta["sha256"], f"modified file hash mismatch: {rel}")
+    need(not any(path.startswith("Kernel/") for path in manifest["new_paths"] + manifest["modified_paths"]),
+         "protected Kernel path listed")
+    try:
+        merge_base = subprocess.run(["git", "-C", str(REPO), "merge-base", "HEAD", BASELINE],
+                                    check=True, capture_output=True, text=True).stdout.strip()
+        need(merge_base == BASELINE, "verified baseline is not the branch ancestor")
+        need(set(manifest["modified_files"]) == set(manifest["modified_paths"]),
+             "modified-file inventory mismatch")
+        need(manifest["production_rust_module_count"] == len(MODULES) - 2,
+             "production module count mismatch")
+        need(manifest["rust_test_module_count"] == 2, "test module count mismatch")
+        need(manifest["j3_unit_test_count"] == len(manifest["j3_unit_test_cases"]),
+             "J3 test count mismatch")
+        changed = subprocess.run(["git", "-C", str(REPO), "diff", "--name-only", BASELINE],
+                                 check=True, capture_output=True, text=True).stdout.splitlines()
+        untracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--others", "--exclude-standard"],
+                                   check=True, capture_output=True, text=True).stdout.splitlines()
+        for rel, meta in manifest["modified_files"].items():
+            blob = subprocess.run(["git", "-C", str(REPO), "rev-parse", f"{BASELINE}:{rel}"],
+                                  check=True, capture_output=True, text=True).stdout.strip()
+            need(blob == meta["baseline_blob_sha"], f"baseline blob mismatch: {rel}")
+        for path in changed + untracked:
+            need(path.startswith(ALLOWED_PREFIXES), f"unauthorized changed path: {path}")
+            need(not path.startswith("Kernel/"), f"protected Kernel path changed: {path}")
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        need(False, "git baseline path audit unavailable")
+    print(f"J3 static audit PASS: {len(MODULES)-2} production modules, two test-only modules, manifest hashes verified.")
+
+if __name__ == "__main__":
+    main()
