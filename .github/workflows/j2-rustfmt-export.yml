@@ -1,5 +1,9 @@
 name: J2 one-time rustfmt export
 on:
+  push:
+    branches: ["delivery/euk-j2-interrupt-handler-lifecycle-2026-12-11"]
+    paths:
+      - ".github/workflows/j2-rustfmt-export.yml"
   pull_request:
     branches: [main]
     paths:
