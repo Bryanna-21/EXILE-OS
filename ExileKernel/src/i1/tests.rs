@@ -1,6 +1,8 @@
 //! I1 host tests. Every test drives the production I1 code together with the production G1
 //! decoder (`pci::decode_bar`), G2 decoder/registry and G3 policy; nothing is re-implemented.
 use super::address_range::{CheckedRange, checked_align_up};
+use super::error::I1Error;
+use super::HARDWARE_ACTIVATION_PERMITTED;
 use super::audit::{FindingKind, MAX_FINDINGS, audit};
 use super::bar_decoder::{
     RawBar, cross_check_with_g1, decode_bar_set, decode_raw_bar, unsized_bars,
