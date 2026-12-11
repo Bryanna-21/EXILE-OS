@@ -58,7 +58,7 @@ jobs:
       - name: Rust formatting
         run: rustfmt --edition 2024 --check --config skip_children=true ExileKernel/src/j5/*.rs
       - name: Python syntax
-        run: python3 -m py_compile ExileKernel/scripts/audit_j5.py ExileKernel/scripts/j5_common.py ExileKernel/scripts/test_j5.py ExileKernel/scripts/test_j5_integration.py
+        run: python3 -m py_compile ExileKernel/scripts/audit_h1.py ExileKernel/scripts/audit_h2.py ExileKernel/scripts/audit_h3.py ExileKernel/scripts/audit_j5.py ExileKernel/scripts/j5_common.py ExileKernel/scripts/test_j5.py ExileKernel/scripts/test_j5_integration.py
       - name: Actual ACPI/MADT and J5 tests plus no_std compile
         run: python3 ExileKernel/scripts/test_j5.py
       - name: Default and opt-in J5 native x86-64 kernel builds
@@ -80,6 +80,9 @@ jobs:
           python3 ExileKernel/scripts/test_g3.py
       - name: H-series regressions
         run: |
+          python3 ExileKernel/scripts/audit_h1.py
+          python3 ExileKernel/scripts/audit_h2.py
+          python3 ExileKernel/scripts/audit_h3.py
           python3 ExileKernel/scripts/test_h2.py
           python3 ExileKernel/scripts/test_h3.py
           python3 ExileKernel/scripts/test_h4.py
