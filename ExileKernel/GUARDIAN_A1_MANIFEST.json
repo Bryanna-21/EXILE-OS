@@ -18,11 +18,6 @@
       "sha256": "86d176d7119a6f488a1988f5a163b05488182e8e6d6b539088391edfb83d6489"
     },
     {
-      "path": "ExileKernel/scripts/audit_guardian_a1.py",
-      "bytes": 4108,
-      "sha256": "2667556c36273ee6deaf2950ffe912ed2602fa5cfc11dff618a2d237f6c4e506"
-    },
-    {
       "path": "ExileKernel/scripts/test_guardian_a1.py",
       "bytes": 2713,
       "sha256": "e864729587e076e8b742568a06179819513cb5c54dd018e2d2d2aa702feea26b"
