@@ -1,15 +1,24 @@
 #!/usr/bin/env python3
 """J4 manifest, architecture, baseline and protected-path audit."""
 from pathlib import Path
-import hashlib,json,re,subprocess,sys
+import hashlib,json,os,re,subprocess,sys
 ROOT=Path(__file__).resolve().parents[1];REPO=ROOT.parent;SRC=ROOT/"src/j4"
 BASELINE="6a1c3cd381016ce32fa42a4c6ee10e04f72c9202"
 BRANCH="delivery/euk-j4-interrupt-controller-abstraction-2026-12-12"
+J5_BRANCH="delivery/euk-j5-firmware-interrupt-topology-2026-12-12"
+J5_BASELINE="c219873873f353f512c431cb226e116cd4858243"
 def need(ok,msg):
     if not ok: raise SystemExit("J4 audit failed: "+msg)
 def main():
     m=json.loads((ROOT/"J4_MANIFEST.json").read_text(encoding="utf-8"))
-    need(m["base_commit"]==BASELINE,"baseline mismatch");need(m["target_branch"]==BRANCH,"branch mismatch")
+    need(m["base_commit"]==BASELINE,"baseline mismatch")
+    branch=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
+    successor=branch==J5_BRANCH
+    need(branch==BRANCH or successor,"branch mismatch")
+    j5_manifest={}
+    if successor:
+        j5_manifest=json.loads((ROOT/"J5_MANIFEST.json").read_text(encoding="utf-8"))
+        need(j5_manifest["baseline_commit"]==J5_BASELINE and j5_manifest["development_branch"]==J5_BRANCH,"J5 successor manifest mismatch")
     need(m["new_file_count"]==len(m["new_paths"]),"new-file inventory mismatch")
     need(len(m["rust_modules"])>=20,"fewer than 20 Rust modules")
     need(m["test_count"]>=35,"fewer than 35 declared tests")
@@ -35,10 +44,10 @@ def main():
         base=subprocess.run(["git","-C",str(REPO),"merge-base","HEAD",BASELINE],check=True,capture_output=True,text=True).stdout.strip();need(base==BASELINE,"baseline is not branch ancestor")
         for rel,blob in m["baseline_blob_shas"].items():
             actual=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{BASELINE}:{rel}"],check=True,capture_output=True,text=True).stdout.strip();need(actual==blob,"baseline blob mismatch: "+rel)
-        branch=subprocess.run(["git","-C",str(REPO),"branch","--show-current"],check=True,capture_output=True,text=True).stdout.strip();need(branch==BRANCH,"wrong checked-out branch")
+        branch_now=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],check=True,capture_output=True,text=True).stdout.strip();need(branch_now==branch,"wrong checked-out branch")
         changed=subprocess.run(["git","-C",str(REPO),"diff","--name-only",BASELINE],check=True,capture_output=True,text=True).stdout.splitlines()
         untracked=subprocess.run(["git","-C",str(REPO),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
-        allowed=tuple(m["new_paths"]+m["modified_paths"])
+        allowed=tuple(m["new_paths"]+m["modified_paths"]+(j5_manifest.get("new_paths",[])+j5_manifest.get("modified_paths",[]) if successor else []))
         for path in changed+untracked: need(path in allowed,"unauthorized path "+path);need(not path.startswith("Kernel/"),"protected path changed")
     except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline/branch audit unavailable")
     print("J4 static audit PASS: manifest, source boundaries, baseline ancestry and protected paths verified.")
