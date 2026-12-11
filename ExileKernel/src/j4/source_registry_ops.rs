@@ -4,7 +4,7 @@ use crate::j4::{
     source::{SourceDescriptor, SourceRecord},
     source_registry::{SourceHandle, SourceSlot},
 };
-pub fn register<const N: usize>(
+pub(super) fn register<const N: usize>(
     slots: &mut [SourceSlot; N],
     tag: u32,
     d: SourceDescriptor,
@@ -33,7 +33,7 @@ pub fn register<const N: usize>(
     slots[i].record = Some(SourceRecord::new(d));
     Ok(SourceHandle { tag, key })
 }
-pub fn retire<const N: usize>(
+pub(super) fn retire<const N: usize>(
     slots: &mut [SourceSlot; N],
     tag: u32,
     h: &SourceHandle,
