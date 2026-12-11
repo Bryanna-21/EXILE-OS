@@ -61,5 +61,8 @@ pub fn checked_align_up(value: u64, alignment: u64) -> Result<u64> {
         return Err(I1Error::BadAlignment);
     }
     let mask = alignment - 1;
-    value.checked_add(mask).map(|v| v & !mask).ok_or(I1Error::Overflow)
+    value
+        .checked_add(mask)
+        .map(|v| v & !mask)
+        .ok_or(I1Error::Overflow)
 }
