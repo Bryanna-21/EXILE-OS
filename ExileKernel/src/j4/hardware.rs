@@ -1,4 +1,5 @@
 //! Physical controller operations are intentionally unavailable in J4.
+//! No hardware backend is registered or invoked by the default boot path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HardwareOperation {
     ReadController,
