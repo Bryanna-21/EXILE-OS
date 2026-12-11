@@ -1,0 +1,39 @@
+name: J2 one-time manifest refresh
+on:
+  push:
+    branches: ["delivery/euk-j2-interrupt-handler-lifecycle-2026-12-11"]
+    paths:
+      - ".github/workflows/j2-manifest-refresh.yml"
+permissions:
+  contents: write
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Recalculate manifest hashes for installed files
+        run: |
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          path = Path("ExileKernel/J2_MANIFEST.json")
+          data = json.loads(path.read_text(encoding="utf-8"))
+          for relative, metadata in data["installed_files"].items():
+              raw = Path(relative).read_bytes()
+              metadata["bytes"] = len(raw)
+              metadata["sha256"] = hashlib.sha256(raw).hexdigest()
+          path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+          PY
+      - name: Commit refreshed manifest and remove temporary workflow
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ExileKernel/J2_MANIFEST.json
+          git rm .github/workflows/j2-manifest-refresh.yml
+          git commit -m "Refresh J2 manifest after documentation update"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
