@@ -12,5 +12,5 @@ testing acceptance, failure recovery, file inventory and implementation report.
 
 CI: `.github/workflows/euk-j1.yml`. J1 changes are limited to its own module,
 scripts, docs, manifest/workflow, and the two intended integration files
-(`src/kernel.rs` and `scripts/build.py`). No `Kernel/` files, dependency manifests,
+(`src/kernel.rs`, `scripts/build.py`, and `scripts/test_i1_integration.py`). No `Kernel/` files, dependency manifests,
 or generated binaries are included.
