@@ -6,7 +6,8 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import j5_common
 REQUIRED=[
-"normalizes_actual_parsed_madt_table","rejects_zero_generation","rejects_out_of_bounds_firmware_counts","rejects_unaligned_local_apic",
+"normalizes_actual_parsed_madt_table","j4_ioapic_adapter_rejects_forged_firmware_fact",
+"j4_source_adapter_rejects_forged_firmware_fact","rejects_zero_generation","rejects_out_of_bounds_firmware_counts","rejects_unaligned_local_apic",
 "retains_local_apic_firmware_facts","duplicate_processor_uid_is_rejected",
 "duplicate_processor_apic_id_is_rejected","ioapic_duplicate_firmware_id_is_rejected",
 "ioapic_duplicate_physical_address_is_rejected","ioapic_invalid_address_is_rejected","ioapic_duplicate_gsi_base_is_rejected",
