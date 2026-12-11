@@ -27,7 +27,7 @@ def main():
         need(hashlib.sha256(raw).hexdigest()==meta["sha256"],"modified-file hash mismatch "+rel)
     code="\n".join("\n".join(x for x in p.read_text(encoding="utf-8").splitlines() if not x.lstrip().startswith("//")) for p in SRC.glob("*.rs"))
     for pat,label in [(r"\bunsafe\b","unsafe"),(r"asm!|global_asm|core::arch|read_volatile|write_volatile","hardware instruction/access"),(r"\b(outb|outw|outl|inb|inw|inl)\b","port I/O"),(r"irq::dispatch","competing dispatch path")]: need(not re.search(pat,code,re.I),label)
-    need("HARDWARE_OPERATIONS_SUPPORTED:bool=false" in (SRC/"mod.rs").read_text(),"hardware boundary absent")
+    need(re.search(r"HARDWARE_OPERATIONS_SUPPORTED\s*:\s*bool\s*=\s*false", (SRC/"mod.rs").read_text()) is not None,"hardware boundary absent")
     kernel=(ROOT/"src/kernel.rs").read_text();build=(ROOT/"scripts/build.py").read_text()
     need('#[cfg(euk_j4)]' in kernel and "mod j4;" in kernel and "j4::" not in kernel,"kernel opt-in isolation invalid")
     need("if a.j4: a.j3 = True" in build and "['--cfg','euk_j4'] if a.j4 else []" in build,"build chain invalid")
