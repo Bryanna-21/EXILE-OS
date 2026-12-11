@@ -410,9 +410,8 @@ fn foreign_route_handle_is_rejected() {
     let (mut f, c, s) = setup();
     let t = f.prepare_route(&c, &s, 9, Destination::Cpu(0)).unwrap();
     let r = f.commit(&t).unwrap();
-    let (g, _, _) = setup();
+    let g = InterruptFabric::<4, 4, 4, 4>::new(78, RoutingPolicy::conservative()).unwrap();
     assert_eq!(g.route_state(&r), Err(J4Error::ForeignHandle));
-    let _ = &mut f;
 }
 #[test]
 fn route_slot_generation_changes_after_reuse() {
