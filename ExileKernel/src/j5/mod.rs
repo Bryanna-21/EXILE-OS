@@ -250,6 +250,32 @@ mod tests {
             overrides: [SourceOverride::EMPTY; MAX_ISA_OVERRIDES], override_count: 0,
             nmis: [LapicNmi::EMPTY; MAX_NMIS], nmi_count: 0, unsupported_entries: 0 }
     }
+    #[test]
+    fn normalizes_actual_parsed_madt_table() {
+        use crate::acpi::testutil::{FakeMem, sdt};
+        let mut body = Vec::new();
+        body.extend_from_slice(&0xfee0_0000u32.to_le_bytes());
+        body.extend_from_slice(&1u32.to_le_bytes());
+        body.extend_from_slice(&[0, 8, 3, 7, 1, 0, 0, 0]);
+        let mut io = vec![1, 12, 2, 0];
+        io.extend_from_slice(&0xfec0_0000u32.to_le_bytes());
+        io.extend_from_slice(&24u32.to_le_bytes());
+        body.extend_from_slice(&io);
+        let mut iso = vec![2, 10, 0, 5];
+        iso.extend_from_slice(&9u32.to_le_bytes());
+        iso.extend_from_slice(&0u16.to_le_bytes());
+        body.extend_from_slice(&iso);
+        body.extend_from_slice(&[4, 6, 0xff, 0, 0, 1]);
+        let mut memory = FakeMem::default();
+        memory.put(0x4000, &sdt(b"APIC", 5, &body));
+        let parsed = crate::acpi::madt::parse_madt(&memory, 0x4000).unwrap();
+        let catalogue = Catalogue::from_madt(&parsed, 41).unwrap();
+        assert_eq!(catalogue.processors()[0].unwrap().firmware_uid, 3);
+        assert_eq!(catalogue.ioapics()[0].unwrap().gsi_base, 24);
+        assert_eq!(catalogue.j4_isa_source_candidate(5).unwrap().gsi, 9);
+        assert_eq!(catalogue.nmis()[0].unwrap().processor_uid, ALL_PROCESSORS);
+        assert_eq!(catalogue.ioapics()[0].unwrap().gsi_limit_exclusive, None);
+    }
     #[test] fn rejects_zero_generation() { assert_eq!(Catalogue::from_madt(&fixture(), 0), Err(Error::ZeroGeneration)); }
     #[test] fn rejects_out_of_bounds_firmware_counts() { let mut m=fixture();m.cpu_count=MAX_CPUS+1;assert_eq!(Catalogue::from_madt(&m,1),Err(Error::MalformedCounts)); }
     #[test] fn rejects_unaligned_local_apic() { let mut m=fixture();m.lapic_address=0xfee0_0001;assert_eq!(Catalogue::from_madt(&m,1),Err(Error::InvalidLocalApicAddress)); }
