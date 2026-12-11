@@ -16,9 +16,9 @@ pub mod registry;
 pub mod release;
 pub mod request;
 pub mod statistics;
-pub mod transaction;
-pub mod vector_set;
 #[cfg(test)]
 mod tests;
+pub mod transaction;
+pub mod vector_set;
 pub const HARDWARE_ACTIVATION_PERMITTED: bool = false;
 pub const MAX_VECTORS_PER_REQUEST: usize = 32;

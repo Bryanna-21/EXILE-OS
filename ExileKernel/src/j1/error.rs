@@ -1,9 +1,20 @@
 use crate::g3;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum J1Error {
-    InvalidRegistryTag, InvalidDevice, UnknownDevice, InvalidVectorCount, InvalidMsiCount,
-    PolicyDenied, RegistryFull, VectorPoolExhausted, Capacity, ForeignHandle, StaleHandle,
-    WrongHolder, InvalidState, RecoveryRequired,
+    InvalidRegistryTag,
+    InvalidDevice,
+    UnknownDevice,
+    InvalidVectorCount,
+    InvalidMsiCount,
+    PolicyDenied,
+    RegistryFull,
+    VectorPoolExhausted,
+    Capacity,
+    ForeignHandle,
+    StaleHandle,
+    WrongHolder,
+    InvalidState,
+    RecoveryRequired,
 }
 pub type Result<T> = core::result::Result<T, J1Error>;
 impl From<g3::Error> for J1Error {
