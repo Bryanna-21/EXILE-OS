@@ -75,7 +75,10 @@ pub fn cross_check_with_g1(function: &PciFunction, set: &BarSet) -> Result<()> {
         let index = i as u8;
         match (observed, set.get(index)) {
             (Some(o), Some(b)) => {
-                if o.base != b.range().start() || o.kind != b.kind() || o.prefetchable != b.prefetchable() {
+                if o.base != b.range().start()
+                    || o.kind != b.kind()
+                    || o.prefetchable != b.prefetchable()
+                {
                     return Err(I1Error::G1Mismatch);
                 }
             }
