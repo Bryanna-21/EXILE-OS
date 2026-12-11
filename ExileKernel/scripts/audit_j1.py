@@ -36,6 +36,23 @@ require("Operation::PlanInterrupt" in (SRC / "policy.rs").read_text(), "must use
 require("VectorPool" in (SRC / "g3_adapter.rs").read_text(), "must reuse G3 vector pool")
 require("DeviceTable" in (SRC / "i1_adapter.rs").read_text(), "must use I1 device identity")
 require("HARDWARE_ACTIVATION_PERMITTED: bool = false" in (SRC / "mod.rs").read_text(), "activation must remain disabled")
+# One narrowly scoped native-build repair is carried with J1 because the
+# repository-wide x86-64 build exposed a StringView construction error.
+# Permit only the two constructor replacements; reject any other SystemLog edit.
+systemlog_path = "Userland/Services/SystemLog/main.cpp"
+try:
+    diff = subprocess.run(["git", "-C", str(REPO), "diff", "--unified=0", BASE, "--", systemlog_path],
+                          check=True, capture_output=True, text=True).stdout
+    removed = [line[1:] for line in diff.splitlines() if line.startswith("-") and not line.startswith("---")]
+    added = [line[1:] for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++")]
+    require(removed == ["        (void)Core::System::unlink(StringView { socket_path });",
+                        "    TRY(Core::System::chmod(StringView { socket_path }, 0660));"],
+            "SystemLog repair contains unexpected deletions")
+    require(added == ["        (void)Core::System::unlink(StringView { socket_path, sizeof(socket_path) - 1 });",
+                      "    TRY(Core::System::chmod(StringView { socket_path, sizeof(socket_path) - 1 }, 0660));"],
+            "SystemLog repair contains unexpected additions")
+except subprocess.CalledProcessError:
+    require(False, "SystemLog repair diff unavailable")
 allowed = (
 ".github/workflows/euk-i1.yml",".github/workflows/euk-j1.yml","ExileKernel/src/i1/","ExileKernel/src/j1/",
 "ExileKernel/docs/I1_","ExileKernel/docs/J1_","ExileKernel/scripts/apply_i1.py","ExileKernel/scripts/audit_i1.py",
@@ -43,7 +60,7 @@ allowed = (
 "ExileKernel/scripts/test_apply_i1.py","ExileKernel/scripts/apply_j1.py","ExileKernel/scripts/audit_j1.py",
 "ExileKernel/scripts/j1_common.py","ExileKernel/scripts/test_j1.py","ExileKernel/scripts/test_j1_integration.py",
 "ExileKernel/src/kernel.rs","ExileKernel/scripts/build.py","ExileKernel/I1_MANIFEST.json","ExileKernel/J1_MANIFEST.json",
-"README_FIRST.txt","FILE_INVENTORY.txt","SHA256SUMS.txt")
+"README_FIRST.txt","FILE_INVENTORY.txt","SHA256SUMS.txt",\n"Userland/Services/SystemLog/main.cpp")
 try:
     changed = subprocess.run(["git","-C",str(REPO),"diff","--name-only",BASE],check=True,capture_output=True,text=True).stdout.splitlines()
     untracked = subprocess.run(["git","-C",str(REPO),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
