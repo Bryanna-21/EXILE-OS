@@ -32,12 +32,20 @@ impl<const D: usize> DeviceTable<D> {
         if self.entries.iter().flatten().any(|e| e.id == id) {
             return Err(I1Error::DeviceExists);
         }
-        let slot = self.entries.iter_mut().find(|e| e.is_none()).ok_or(I1Error::TableFull)?;
+        let slot = self
+            .entries
+            .iter_mut()
+            .find(|e| e.is_none())
+            .ok_or(I1Error::TableFull)?;
         *slot = Some(Entry { id, bars });
         Ok(())
     }
     pub fn bars(&self, id: DeviceId) -> Option<&BarSet> {
-        self.entries.iter().flatten().find(|e| e.id == id).map(|e| &e.bars)
+        self.entries
+            .iter()
+            .flatten()
+            .find(|e| e.id == id)
+            .map(|e| &e.bars)
     }
     /// `active_reservations` is the registry's count for this device; a device with live
     /// reservations (including pending releases) cannot be forgotten.
