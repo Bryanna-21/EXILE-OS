@@ -1,202 +1,202 @@
 {
-  "mission": "EUK J2 — Interrupt Handler Binding and Lifecycle Management",
-  "repository": "Bryanna-21/EXILE-OS",
-  "target_branch": "delivery/euk-j2-interrupt-handler-lifecycle-2026-12-11",
-  "base_commit": "a34926b4ea4c7e4177184e71d9879b40a363df82",
-  "j1_dependency_commit": "a34926b4ea4c7e4177184e71d9879b40a363df82",
-  "j1_pull_request": {
-    "number": 115,
-    "merged": true,
-    "merge_commit": "a34926b4ea4c7e4177184e71d9879b40a363df82",
-    "head": "f11663ac65b0ceae49c26bd20403788e9ae22895",
-    "url": "https://github.com/Bryanna-21/EXILE-OS/pull/115"
-  },
-  "baseline_blob_shas": {
-    "ExileKernel/src/kernel.rs": "431027b2113ee5c745e25720f4ef055a3ab9fb36",
-    "ExileKernel/scripts/build.py": "83c2c0edbc3864675302e51e3ee5e6273e23c0f8",
-    "ExileKernel/src/j1/registry.rs": "23e721159ddc5898206bead954f608a8c346c97b",
-    "ExileKernel/src/j1/record.rs": "712c2d4da1ad8001da40d90fb74462fef5bd1899",
-    "ExileKernel/src/j1/error.rs": "92145a310a8f420125df13bb27951189a21cf4f6",
-    "ExileKernel/src/j1/mod.rs": "f0fa529028e9b958bdd20b5fcd5f65c946e418ee",
-    "ExileKernel/src/j1/handle.rs": "ed72f21882bfef6fd417a8ce571dde4ebe5da917",
-    "ExileKernel/src/irq.rs": "404ba18293a15f56553e3cc979abe4fbd5ba651d",
-    "ExileKernel/src/g3/interrupt.rs": "b444884857642ef8c6ac56c00debac4e74187a26",
-    "ExileKernel/src/j1/i1_adapter.rs": "ddbb580e1cd20a4d7d82306dd492a3fcd8372484"
-  },
-  "production_rust_module_count": 20,
-  "rust_test_module_count": 2,
-  "j2_unit_test_cases": 22,
-  "new_file_count": 39,
-  "modified_files": [
-    "ExileKernel/src/j1/registry.rs",
-    "ExileKernel/src/j1/record.rs",
-    "ExileKernel/src/j1/error.rs",
-    "ExileKernel/src/j1/mod.rs",
-    "ExileKernel/src/j1/handle.rs",
-    "ExileKernel/src/kernel.rs",
-    "ExileKernel/scripts/build.py"
-  ],
-  "inspected_irq_api": "ExileKernel/src/irq.rs: IrqTable::register, deregister, owner_of, in_flight, dispatch",
-  "g3_contract": "Reuse crate::g3::interrupt::VectorPool and generation-qualified VectorLease through J1; J1 policy authorizes Operation::PlanInterrupt.",
-  "i1_contract": "J2 accepts only I1 DeviceTable; J1 DeviceAuthority adapter validates registered device identity.",
-  "hardware_activation_permitted": false,
-  "default_boot_path_changed": false,
-  "protected_paths": [
-    "Kernel/"
-  ],
-  "validation_status": "Python syntax, workflow YAML parsing, and package hashes checked. Repository static audit, Rust host tests, no_std compile, default/--j2 kernel builds, regression suites, GitHub Actions, QEMU, and hardware validation NOT RUN in the packaging environment.",
-  "installed_files": {
-    "ExileKernel/src/j2/audit.rs": {
-      "sha256": "e1ec1234575cd5b27b237fba0119fcb8e61cc9d36f8179a788de6d6d19ca5fde",
-      "bytes": 2946
+    "mission": "EUK J2 \u2014 Interrupt Handler Binding and Lifecycle Management",
+    "repository": "Bryanna-21/EXILE-OS",
+    "target_branch": "delivery/euk-j2-interrupt-handler-lifecycle-2026-12-11",
+    "base_commit": "a34926b4ea4c7e4177184e71d9879b40a363df82",
+    "j1_dependency_commit": "a34926b4ea4c7e4177184e71d9879b40a363df82",
+    "j1_pull_request": {
+        "number": 115,
+        "merged": true,
+        "merge_commit": "a34926b4ea4c7e4177184e71d9879b40a363df82",
+        "head": "f11663ac65b0ceae49c26bd20403788e9ae22895",
+        "url": "https://github.com/Bryanna-21/EXILE-OS/pull/115"
     },
-    "ExileKernel/src/j2/binding.rs": {
-      "sha256": "09e7c32d9b8d7e6aca48047fc202a590a1ad5c8b8e7d6e23e1960cdf58d4b81c",
-      "bytes": 1437
+    "baseline_blob_shas": {
+        "ExileKernel/src/kernel.rs": "431027b2113ee5c745e25720f4ef055a3ab9fb36",
+        "ExileKernel/scripts/build.py": "83c2c0edbc3864675302e51e3ee5e6273e23c0f8",
+        "ExileKernel/src/j1/registry.rs": "23e721159ddc5898206bead954f608a8c346c97b",
+        "ExileKernel/src/j1/record.rs": "712c2d4da1ad8001da40d90fb74462fef5bd1899",
+        "ExileKernel/src/j1/error.rs": "92145a310a8f420125df13bb27951189a21cf4f6",
+        "ExileKernel/src/j1/mod.rs": "f0fa529028e9b958bdd20b5fcd5f65c946e418ee",
+        "ExileKernel/src/j1/handle.rs": "ed72f21882bfef6fd417a8ce571dde4ebe5da917",
+        "ExileKernel/src/irq.rs": "404ba18293a15f56553e3cc979abe4fbd5ba651d",
+        "ExileKernel/src/g3/interrupt.rs": "b444884857642ef8c6ac56c00debac4e74187a26",
+        "ExileKernel/src/j1/i1_adapter.rs": "ddbb580e1cd20a4d7d82306dd492a3fcd8372484"
     },
-    "ExileKernel/src/j2/error.rs": {
-      "sha256": "d01072baaf42c8d1216cac58347ab7da7282ce1dba59366bef47fedda6f8ad61",
-      "bytes": 557
-    },
-    "ExileKernel/src/j2/generation.rs": {
-      "sha256": "7e81d792d9a1672a56650468bfb6be7a0850e499edbb2366eb2495cbaa877f4a",
-      "bytes": 790
-    },
-    "ExileKernel/src/j2/handle.rs": {
-      "sha256": "c7f4a9125ae8a9e1ad0ecb4f3b1e0d8ea43f4adc9713c4fba9c8e2eb13f6ace4",
-      "bytes": 323
-    },
-    "ExileKernel/src/j2/identity.rs": {
-      "sha256": "deae4f68a2a38629782212cf15e3f55aebacc3a81012a51ba036161ff0148b4b",
-      "bytes": 343
-    },
-    "ExileKernel/src/j2/irq_adapter.rs": {
-      "sha256": "84e0dbbd09526e5f820b043416f4420b261363839a07a29fe03cac692315b991",
-      "bytes": 2029
-    },
-    "ExileKernel/src/j2/j1_adapter.rs": {
-      "sha256": "18f35f02232fca8fbdd244d3ffeb2d09e6f68b9fc5f54c486e5321f53c35855e",
-      "bytes": 676
-    },
-    "ExileKernel/src/j2/lifecycle.rs": {
-      "sha256": "bfd2f007b18704cbdd29f3166b3c27e5ca0c3fda2e2d1c0532eb784846a08c47",
-      "bytes": 297
-    },
-    "ExileKernel/src/j2/mock.rs": {
-      "sha256": "4196dea16b2be6b55b4bb8128c846e9dbf3783ebb03383fc3caac268cbdb5314",
-      "bytes": 2556
-    },
-    "ExileKernel/src/j2/mod.rs": {
-      "sha256": "5ba98a2a4c1de8a9a0101207dc05c5f809ddf78df480e29af58db08473f1f839",
-      "bytes": 755
-    },
-    "ExileKernel/src/j2/policy.rs": {
-      "sha256": "93474993b2352dd0a1ce8230fbe29400c397ed34a597a97fe7610631fa69cc9e",
-      "bytes": 1066
-    },
-    "ExileKernel/src/j2/recovery.rs": {
-      "sha256": "34b0b43e5155672397daa0a55853a9ffa30d32f252aa50a33b8e6771007ae29b",
-      "bytes": 316
-    },
-    "ExileKernel/src/j2/registration.rs": {
-      "sha256": "3969ce7e805c54638b17478e1337e007bced13c5ca865829c50362c228348d48",
-      "bytes": 518
-    },
-    "ExileKernel/src/j2/registry.rs": {
-      "sha256": "1208e7c514d87859b8cfe6c39a2aca199f41f3a2e0dfa8cd6d374083df18581a",
-      "bytes": 10790
-    },
-    "ExileKernel/src/j2/request.rs": {
-      "sha256": "78a847f4e1617888d079baa1efdf76e738ffca5aca5aa67ebf30a14262aed6aa",
-      "bytes": 124
-    },
-    "ExileKernel/src/j2/statistics.rs": {
-      "sha256": "c24d6f5c91e441dfd6e6badfca4e64790a1370b99fb5d8f18d2a18b8bf43ba22",
-      "bytes": 451
-    },
-    "ExileKernel/src/j2/tests.rs": {
-      "sha256": "802a18e538f2b10e9752e2508d6dc11c7f0719acae83dfba41dc5dd4004bc255",
-      "bytes": 13845
-    },
-    "ExileKernel/src/j2/transaction.rs": {
-      "sha256": "c6d114621d8e3b6acd1dfe44fba86808201cb067855a1f707edf1c75220ecd1b",
-      "bytes": 1013
-    },
-    "ExileKernel/src/j2/types.rs": {
-      "sha256": "fe115ded5e891b827318154ec44e540355da3c7203b6c82f9ad0e599a3a94588",
-      "bytes": 1657
-    },
-    "ExileKernel/src/j2/unregistration.rs": {
-      "sha256": "ccbaf9e9b89a26666dbb77b211b1b62d4535d58caf1832bfd657b8cb238ac165",
-      "bytes": 622
-    },
-    "ExileKernel/src/j2/validation.rs": {
-      "sha256": "e53f0aa40685d8fdc3ad9a3486ce0f1c9153f1089e177f8e4530285071e1a154",
-      "bytes": 804
-    },
-    "ExileKernel/src/j1/snapshot.rs": {
-      "sha256": "de945b5c986fc7456fcbcc5cecb3752736b797c483a12027fb1f66cdf4015f06",
-      "bytes": 1674
-    },
-    "ExileKernel/docs/J2_API.md": {
-      "sha256": "5a7614b5a9b81980b5ff730768a8f03f3fd39e257d558c791842a2d2ae16f0ab",
-      "bytes": 1557
-    },
-    "ExileKernel/docs/J2_ARCHITECTURE.md": {
-      "sha256": "6596350fe2751deadf5d128e43b0f50eeef14d26c8701568d6afa6b2d1d002db",
-      "bytes": 2600
-    },
-    "ExileKernel/docs/J2_BASELINE_REPORT.md": {
-      "sha256": "2bb06413105edf5e5e1aa0843791d375d123182d59f38644e54b862b3c8016bd",
-      "bytes": 1213
-    },
-    "ExileKernel/docs/J2_BUILD_VALIDATION.md": {
-      "sha256": "118fe53354d8ac22ab40e72081e18f23bb0d57226e2f9869d8751fed92a96ee0",
-      "bytes": 901
-    },
-    "ExileKernel/docs/J2_FAILURE_RECOVERY.md": {
-      "sha256": "a2e0197a50fbab35178179439a7696c903fca0ee968d28a7757beda5065afe21",
-      "bytes": 945
-    },
-    "ExileKernel/docs/J2_FILE_INVENTORY.md": {
-      "sha256": "77f7e6f403da20913d469263ef036be204a09d691e948e1cc608a9882e56faa2",
-      "bytes": 748
-    },
-    "ExileKernel/docs/J2_IMPLEMENTATION_REPORT.md": {
-      "sha256": "c212d75ecb84edbe2885c9f54f4020c8509aa3b2cc92fbc811e7b5be117ba728",
-      "bytes": 1289
-    },
-    "ExileKernel/docs/J2_INTEGRATION.md": {
-      "sha256": "a796e77e9526b3a0e4585fd59ca9f5fdd4b7b98e047646d8a98519d7b735b14a",
-      "bytes": 461
-    },
-    "ExileKernel/docs/J2_TESTING_ACCEPTANCE.md": {
-      "sha256": "86cfdfaaec549944092cae9bf06a0d12385553840785f31e3e305f7dbd6774bd",
-      "bytes": 965
-    },
-    "ExileKernel/scripts/apply_j2.py": {
-      "sha256": "ac5cef1a4210b82f9a69f6f915e7d5628118e2275a95124a356d1955ad673473",
-      "bytes": 10531
-    },
-    "ExileKernel/scripts/audit_j2.py": {
-      "sha256": "49a199051b33fca5fd3b8aba469e9c1388890ae0f98b67271425f2098d98433e",
-      "bytes": 5948
-    },
-    "ExileKernel/scripts/j2_common.py": {
-      "sha256": "8c9187dea5550b1d9b57d61cc59f1c481e681042988d69fd789800aee4adebb9",
-      "bytes": 1863
-    },
-    "ExileKernel/scripts/test_j2.py": {
-      "sha256": "435789cb500264a141474deb0425d25eb6aa4651eca443ff5e58fb9d9fd6c1f3",
-      "bytes": 2479
-    },
-    "ExileKernel/scripts/test_j2_integration.py": {
-      "sha256": "dd07c9bcaae11916bb1389e6c7f82771300ccd329ecb606fc98594e1be6f068b",
-      "bytes": 1492
-    },
-    ".github/workflows/euk-j2.yml": {
-      "sha256": "aabafce0f7eabf4d8cd1b937edef29f758a8ae5414ee8fa43739de3b858690fa",
-      "bytes": 2975
+    "production_rust_module_count": 20,
+    "rust_test_module_count": 2,
+    "j2_unit_test_cases": 22,
+    "new_file_count": 39,
+    "modified_files": [
+        "ExileKernel/src/j1/registry.rs",
+        "ExileKernel/src/j1/record.rs",
+        "ExileKernel/src/j1/error.rs",
+        "ExileKernel/src/j1/mod.rs",
+        "ExileKernel/src/j1/handle.rs",
+        "ExileKernel/src/kernel.rs",
+        "ExileKernel/scripts/build.py"
+    ],
+    "inspected_irq_api": "ExileKernel/src/irq.rs: IrqTable::register, deregister, owner_of, in_flight, dispatch",
+    "g3_contract": "Reuse crate::g3::interrupt::VectorPool and generation-qualified VectorLease through J1; J1 policy authorizes Operation::PlanInterrupt.",
+    "i1_contract": "J2 accepts only I1 DeviceTable; J1 DeviceAuthority adapter validates registered device identity.",
+    "hardware_activation_permitted": false,
+    "default_boot_path_changed": false,
+    "protected_paths": [
+        "Kernel/"
+    ],
+    "validation_status": "Python syntax, workflow YAML parsing, and package hashes checked. Repository static audit, Rust host tests, no_std compile, default/--j2 kernel builds, regression suites, GitHub Actions, QEMU, and hardware validation NOT RUN in the packaging environment.",
+    "installed_files": {
+        "ExileKernel/src/j2/audit.rs": {
+            "sha256": "e1ec1234575cd5b27b237fba0119fcb8e61cc9d36f8179a788de6d6d19ca5fde",
+            "bytes": 2946
+        },
+        "ExileKernel/src/j2/binding.rs": {
+            "sha256": "09e7c32d9b8d7e6aca48047fc202a590a1ad5c8b8e7d6e23e1960cdf58d4b81c",
+            "bytes": 1437
+        },
+        "ExileKernel/src/j2/error.rs": {
+            "sha256": "d01072baaf42c8d1216cac58347ab7da7282ce1dba59366bef47fedda6f8ad61",
+            "bytes": 557
+        },
+        "ExileKernel/src/j2/generation.rs": {
+            "sha256": "7e81d792d9a1672a56650468bfb6be7a0850e499edbb2366eb2495cbaa877f4a",
+            "bytes": 790
+        },
+        "ExileKernel/src/j2/handle.rs": {
+            "sha256": "d4a8ec81da4d9d890c97452526a4bb16d6f048574e8f93ce0e22f20891f0fbf0",
+            "bytes": 519
+        },
+        "ExileKernel/src/j2/identity.rs": {
+            "sha256": "deae4f68a2a38629782212cf15e3f55aebacc3a81012a51ba036161ff0148b4b",
+            "bytes": 343
+        },
+        "ExileKernel/src/j2/irq_adapter.rs": {
+            "sha256": "84e0dbbd09526e5f820b043416f4420b261363839a07a29fe03cac692315b991",
+            "bytes": 2029
+        },
+        "ExileKernel/src/j2/j1_adapter.rs": {
+            "sha256": "18f35f02232fca8fbdd244d3ffeb2d09e6f68b9fc5f54c486e5321f53c35855e",
+            "bytes": 676
+        },
+        "ExileKernel/src/j2/lifecycle.rs": {
+            "sha256": "bfd2f007b18704cbdd29f3166b3c27e5ca0c3fda2e2d1c0532eb784846a08c47",
+            "bytes": 297
+        },
+        "ExileKernel/src/j2/mock.rs": {
+            "sha256": "4196dea16b2be6b55b4bb8128c846e9dbf3783ebb03383fc3caac268cbdb5314",
+            "bytes": 2556
+        },
+        "ExileKernel/src/j2/mod.rs": {
+            "sha256": "5ba98a2a4c1de8a9a0101207dc05c5f809ddf78df480e29af58db08473f1f839",
+            "bytes": 755
+        },
+        "ExileKernel/src/j2/policy.rs": {
+            "sha256": "93474993b2352dd0a1ce8230fbe29400c397ed34a597a97fe7610631fa69cc9e",
+            "bytes": 1066
+        },
+        "ExileKernel/src/j2/recovery.rs": {
+            "sha256": "34b0b43e5155672397daa0a55853a9ffa30d32f252aa50a33b8e6771007ae29b",
+            "bytes": 316
+        },
+        "ExileKernel/src/j2/registration.rs": {
+            "sha256": "3969ce7e805c54638b17478e1337e007bced13c5ca865829c50362c228348d48",
+            "bytes": 518
+        },
+        "ExileKernel/src/j2/registry.rs": {
+            "sha256": "1208e7c514d87859b8cfe6c39a2aca199f41f3a2e0dfa8cd6d374083df18581a",
+            "bytes": 10790
+        },
+        "ExileKernel/src/j2/request.rs": {
+            "sha256": "78a847f4e1617888d079baa1efdf76e738ffca5aca5aa67ebf30a14262aed6aa",
+            "bytes": 124
+        },
+        "ExileKernel/src/j2/statistics.rs": {
+            "sha256": "c24d6f5c91e441dfd6e6badfca4e64790a1370b99fb5d8f18d2a18b8bf43ba22",
+            "bytes": 451
+        },
+        "ExileKernel/src/j2/tests.rs": {
+            "sha256": "802a18e538f2b10e9752e2508d6dc11c7f0719acae83dfba41dc5dd4004bc255",
+            "bytes": 13845
+        },
+        "ExileKernel/src/j2/transaction.rs": {
+            "sha256": "c6d114621d8e3b6acd1dfe44fba86808201cb067855a1f707edf1c75220ecd1b",
+            "bytes": 1013
+        },
+        "ExileKernel/src/j2/types.rs": {
+            "sha256": "fe115ded5e891b827318154ec44e540355da3c7203b6c82f9ad0e599a3a94588",
+            "bytes": 1657
+        },
+        "ExileKernel/src/j2/unregistration.rs": {
+            "sha256": "ccbaf9e9b89a26666dbb77b211b1b62d4535d58caf1832bfd657b8cb238ac165",
+            "bytes": 622
+        },
+        "ExileKernel/src/j2/validation.rs": {
+            "sha256": "e53f0aa40685d8fdc3ad9a3486ce0f1c9153f1089e177f8e4530285071e1a154",
+            "bytes": 804
+        },
+        "ExileKernel/src/j1/snapshot.rs": {
+            "sha256": "de945b5c986fc7456fcbcc5cecb3752736b797c483a12027fb1f66cdf4015f06",
+            "bytes": 1674
+        },
+        "ExileKernel/docs/J2_API.md": {
+            "sha256": "5a7614b5a9b81980b5ff730768a8f03f3fd39e257d558c791842a2d2ae16f0ab",
+            "bytes": 1557
+        },
+        "ExileKernel/docs/J2_ARCHITECTURE.md": {
+            "sha256": "6596350fe2751deadf5d128e43b0f50eeef14d26c8701568d6afa6b2d1d002db",
+            "bytes": 2600
+        },
+        "ExileKernel/docs/J2_BASELINE_REPORT.md": {
+            "sha256": "2bb06413105edf5e5e1aa0843791d375d123182d59f38644e54b862b3c8016bd",
+            "bytes": 1213
+        },
+        "ExileKernel/docs/J2_BUILD_VALIDATION.md": {
+            "sha256": "118fe53354d8ac22ab40e72081e18f23bb0d57226e2f9869d8751fed92a96ee0",
+            "bytes": 901
+        },
+        "ExileKernel/docs/J2_FAILURE_RECOVERY.md": {
+            "sha256": "a2e0197a50fbab35178179439a7696c903fca0ee968d28a7757beda5065afe21",
+            "bytes": 945
+        },
+        "ExileKernel/docs/J2_FILE_INVENTORY.md": {
+            "sha256": "77f7e6f403da20913d469263ef036be204a09d691e948e1cc608a9882e56faa2",
+            "bytes": 748
+        },
+        "ExileKernel/docs/J2_IMPLEMENTATION_REPORT.md": {
+            "sha256": "c212d75ecb84edbe2885c9f54f4020c8509aa3b2cc92fbc811e7b5be117ba728",
+            "bytes": 1289
+        },
+        "ExileKernel/docs/J2_INTEGRATION.md": {
+            "sha256": "a796e77e9526b3a0e4585fd59ca9f5fdd4b7b98e047646d8a98519d7b735b14a",
+            "bytes": 461
+        },
+        "ExileKernel/docs/J2_TESTING_ACCEPTANCE.md": {
+            "sha256": "86cfdfaaec549944092cae9bf06a0d12385553840785f31e3e305f7dbd6774bd",
+            "bytes": 965
+        },
+        "ExileKernel/scripts/apply_j2.py": {
+            "sha256": "ac5cef1a4210b82f9a69f6f915e7d5628118e2275a95124a356d1955ad673473",
+            "bytes": 10531
+        },
+        "ExileKernel/scripts/audit_j2.py": {
+            "sha256": "8134d0fa399e9c2bebfb7f2dcaf8f8a4e02ae89da3d1542e9c326aec9a1219b4",
+            "bytes": 6275
+        },
+        "ExileKernel/scripts/j2_common.py": {
+            "sha256": "8c9187dea5550b1d9b57d61cc59f1c481e681042988d69fd789800aee4adebb9",
+            "bytes": 1863
+        },
+        "ExileKernel/scripts/test_j2.py": {
+            "sha256": "435789cb500264a141474deb0425d25eb6aa4651eca443ff5e58fb9d9fd6c1f3",
+            "bytes": 2479
+        },
+        "ExileKernel/scripts/test_j2_integration.py": {
+            "sha256": "dd07c9bcaae11916bb1389e6c7f82771300ccd329ecb606fc98594e1be6f068b",
+            "bytes": 1492
+        },
+        ".github/workflows/euk-j2.yml": {
+            "sha256": "aabafce0f7eabf4d8cd1b937edef29f758a8ae5414ee8fa43739de3b858690fa",
+            "bytes": 2975
+        }
     }
-  }
 }

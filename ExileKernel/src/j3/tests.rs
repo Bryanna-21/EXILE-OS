@@ -119,14 +119,7 @@ fn dispatch_with<const N: usize, const Q: usize>(
 }
 
 fn dispatch(s: &mut Setup, h: &DeliveryHandle, now: u64) -> DispatchOutcome {
-    dispatch_with(
-        &mut s.coordinator,
-        &s.j2,
-        &s.binding,
-        &s.irq,
-        h,
-        now,
-    )
+    dispatch_with(&mut s.coordinator, &s.j2, &s.binding, &s.irq, h, now)
 }
 
 #[test]
