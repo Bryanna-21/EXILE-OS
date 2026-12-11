@@ -47,7 +47,7 @@ jobs:
           targets: x86_64-unknown-none
 
       # Fails on missing required files, forbidden constructs (unsafe, port I/O, H1/H2/H3 use,
-      # CR3/TLB, warning suppression), manifest mismatch, or any change outside the I1 inventory
+      # CR3/TLB, warning suppression), manifest mismatch (the audit excludes its own self-hash), or changes outside the I1 inventory
       # and the two permitted edits (kernel.rs, build.py) relative to the recorded base commit.
       - name: I1 static audit, manifest and protected-file check
         run: python3 ExileKernel/scripts/audit_i1.py
