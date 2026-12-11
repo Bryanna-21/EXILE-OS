@@ -324,9 +324,9 @@ fn deferred_queue_capacity_exhaustion_is_atomic() {
         .admit(&s.j2, &s.binding, &s.irq, request(s.vectors[1], 2, 60), 10)
         .unwrap();
     dispatch_with(&mut c, &s.j2, &s.binding, &s.irq, &h0, 11);
-    dispatch_with(&mut c, &s.j2, &s.binding, &s.irq, &h1, 11);
-    let _token = c.defer(&h0, owner(), 12, 70).unwrap();
-    assert_eq!(c.defer(&h1, owner(), 12, 70), Err(J3Error::QueueFull));
+    dispatch_with(&mut c, &s.j2, &s.binding, &s.irq, &h1, 13);
+    let _token = c.defer(&h0, owner(), 14, 70).unwrap();
+    assert_eq!(c.defer(&h1, owner(), 14, 70), Err(J3Error::QueueFull));
     assert_eq!(c.state(&h1), Ok(DeliveryState::AwaitingAcknowledgement));
     assert_eq!(c.in_flight(), 2);
     assert!(c.audit().is_clean());
