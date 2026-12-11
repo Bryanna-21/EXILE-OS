@@ -259,8 +259,8 @@
             "sha256": "92c3e74651ef953d5c713e534a717eafd3205bdcb299fe3310b27111621c718b"
         },
         "ExileKernel/src/j4/tests.rs": {
-            "bytes": 22708,
-            "sha256": "f7d6826b2b9734a859f13becbe0aecdb4d3c318ae107d6dde7b3f4c1ce707ad4"
+            "bytes": 22736,
+            "sha256": "fa94dccc1ea079780a0eec03fce3568dbdac841f5771697b2e4fd279a3af9160"
         },
         "ExileKernel/src/j4/transaction.rs": {
             "bytes": 867,
