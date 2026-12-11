@@ -12,7 +12,7 @@ pub const ALL_PROCESSORS: u32 = u32::MAX;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
-    ZeroGeneration, Capacity, InvalidLocalApicAddress, DuplicateProcessorUid,
+    ZeroGeneration, Capacity, MalformedCounts, InvalidLocalApicAddress, DuplicateProcessorUid,
     DuplicateProcessorApicId, DuplicateIoApicId, DuplicateIoApicAddress,
     DuplicateGsiBase, InvalidIoApicAddress, InvalidIsaSource,
     DuplicateIsaSource, DuplicateNmi, ConflictingNmi, InvalidNmiProcessor,
@@ -100,6 +100,10 @@ impl Catalogue {
 
     pub fn from_madt(madt: &Madt, generation: u32) -> Result<Self> {
         if generation == 0 { return Err(Error::ZeroGeneration); }
+        if madt.cpu_count > madt.cpus.len() || madt.ioapic_count > madt.ioapics.len()
+            || madt.override_count > madt.overrides.len() || madt.nmi_count > madt.nmis.len() {
+            return Err(Error::MalformedCounts);
+        }
         if madt.lapic_address == 0 || madt.lapic_address & 0xfff != 0 {
             return Err(Error::InvalidLocalApicAddress);
         }
@@ -246,6 +250,7 @@ mod tests {
             nmis: [LapicNmi::EMPTY; MAX_NMIS], nmi_count: 0, unsupported_entries: 0 }
     }
     #[test] fn rejects_zero_generation() { assert_eq!(Catalogue::from_madt(&fixture(), 0), Err(Error::ZeroGeneration)); }
+    #[test] fn rejects_out_of_bounds_firmware_counts() { let mut m=fixture();m.cpu_count=MAX_CPUS+1;assert_eq!(Catalogue::from_madt(&m,1),Err(Error::MalformedCounts)); }
     #[test] fn rejects_unaligned_local_apic() { let mut m=fixture();m.lapic_address=0xfee0_0001;assert_eq!(Catalogue::from_madt(&m,1),Err(Error::InvalidLocalApicAddress)); }
     #[test] fn retains_local_apic_firmware_facts() { let c=Catalogue::from_madt(&fixture(),7).unwrap();assert_eq!(c.local_apic().physical_address,0xfee0_0000);assert_eq!(c.j4_local_apic_candidate().verified_capabilities,None); }
     #[test] fn duplicate_processor_uid_is_rejected() { let mut m=fixture();m.cpus[0]=CpuEntry{acpi_id:1,apic_id:2,enabled:true,online_capable:false,x2apic:false};m.cpu_count=1;m.cpus[1]=CpuEntry{acpi_id:1,apic_id:3,enabled:true,online_capable:false,x2apic:false};m.cpu_count=2;assert_eq!(Catalogue::from_madt(&m,1),Err(Error::DuplicateProcessorUid)); }
