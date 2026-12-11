@@ -19,6 +19,8 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
       - uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          components: rustfmt
       - name: Format changed J1 and all J2 Rust modules
         run: |
           rustfmt --edition 2021 ExileKernel/src/j1/mod.rs ExileKernel/src/j1/registry.rs ExileKernel/src/j1/snapshot.rs ExileKernel/src/j2/*.rs
