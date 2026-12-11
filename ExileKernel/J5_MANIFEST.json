@@ -89,7 +89,7 @@
     },
     "ExileKernel/J4_MANIFEST.json": {
       "bytes": 22785,
-      "sha256": "3d6680720479fe54c99fdbe1737a9734da310782cd49d2ffea047f89edbefe42"
+      "sha256": "a035c13ae2bb31f8b3d306af51a974e578854bda360757f27c5a6653b7d4e831"
     },
     "ExileKernel/scripts/audit_j4.py": {
       "bytes": 4885,
