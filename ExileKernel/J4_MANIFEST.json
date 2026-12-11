@@ -167,8 +167,8 @@
             "sha256": "98d85affa7eed7656b65a7a78f1fa7febee1f88f84ef5388ce4c452ff8c18d53"
         },
         "ExileKernel/src/j4/controller_registry_ops.rs": {
-            "bytes": 1475,
-            "sha256": "2e74e747acf60a3b9a49f6132b33d5fca2079e0b554e96681a07e3ead8aa9620"
+            "bytes": 1489,
+            "sha256": "7984c2569c326a9e768be47fd5be4fa16453d9326957491a2cb16ce392655b6d"
         },
         "ExileKernel/src/j4/destination.rs": {
             "bytes": 271,
@@ -251,8 +251,8 @@
             "sha256": "71779099f1b2a80044e0c8290ee377919eff74041e35e63007fb04dd29f6ba06"
         },
         "ExileKernel/src/j4/source_registry_ops.rs": {
-            "bytes": 1500,
-            "sha256": "11f37638030477080f1d95f5122b9b0adc55c65e0a027c9eaee910c44a0c8ea3"
+            "bytes": 1514,
+            "sha256": "fee53082d6c455f7b67d09621f0875d0c41ebd05a0558e82146ddfeb21985f61"
         },
         "ExileKernel/src/j4/stats.rs": {
             "bytes": 287,
