@@ -10,7 +10,7 @@ on:
       - ".github/workflows/j2-rustfmt-export.yml"
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   format:
     runs-on: ubuntu-24.04
@@ -24,13 +24,14 @@ jobs:
       - name: Format changed J1 and all J2 Rust modules
         run: |
           rustfmt --edition 2021 ExileKernel/src/j1/mod.rs ExileKernel/src/j1/registry.rs ExileKernel/src/j1/snapshot.rs ExileKernel/src/j2/*.rs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: j2-rustfmt-export
-          path: |
-            ExileKernel/src/j1/mod.rs
-            ExileKernel/src/j1/registry.rs
-            ExileKernel/src/j1/snapshot.rs
-            ExileKernel/src/j2/*.rs
-          if-no-files-found: error
-          retention-days: 1
+      - name: Commit formatted J1/J2 Rust sources
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ExileKernel/src/j1/mod.rs ExileKernel/src/j1/registry.rs ExileKernel/src/j1/snapshot.rs ExileKernel/src/j2/
+          if git diff --cached --quiet; then
+            echo "Rust sources are already formatted."
+            exit 0
+          fi
+          git commit -m "Format J2 Rust modules with pinned rustfmt"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
