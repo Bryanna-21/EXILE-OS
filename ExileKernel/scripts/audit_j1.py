@@ -53,6 +53,7 @@ try:
             "SystemLog repair contains unexpected additions")
 except subprocess.CalledProcessError:
     require(False, "SystemLog repair diff unavailable")
+# J2 is a separate opt-in overlay; admit only its enumerated paths here.
 allowed = (
 ".github/workflows/euk-i1.yml",".github/workflows/euk-j1.yml","ExileKernel/src/i1/","ExileKernel/src/j1/",
 "ExileKernel/docs/I1_","ExileKernel/docs/J1_","ExileKernel/scripts/apply_i1.py","ExileKernel/scripts/audit_i1.py",
