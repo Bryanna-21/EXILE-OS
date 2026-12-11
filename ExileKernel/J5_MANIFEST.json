@@ -21,8 +21,8 @@
   ],
   "installed_files": {
     ".github/workflows/euk-j5.yml": {
-      "bytes": 3979,
-      "sha256": "847cae1fe3f981e85055cfa148c2654fe46d520b5f80353ed0a15f2d26faf0ce"
+      "bytes": 4071,
+      "sha256": "346f4e4084b4f412adf5e7f84e2cc067c313d241175851b48162e7f69fc05022"
     },
     "ExileKernel/src/j5/mod.rs": {
       "bytes": 21959,
