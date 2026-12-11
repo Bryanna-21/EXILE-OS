@@ -10,7 +10,7 @@ REQUIRED=[
 "retains_local_apic_firmware_facts","duplicate_processor_uid_is_rejected",
 "duplicate_processor_apic_id_is_rejected","ioapic_duplicate_firmware_id_is_rejected",
 "ioapic_duplicate_physical_address_is_rejected","ioapic_invalid_address_is_rejected","ioapic_duplicate_gsi_base_is_rejected",
-"ioapic_gsi_capacity_remains_unknown","isa_override_defaults_are_normalized",
+"ioapic_gsi_capacity_remains_unknown","isa_override_defaults_are_normalized","override_and_normalized_isa_candidate_share_identity",
 "rejects_isa_source_outside_isa_range","duplicate_nmi_is_rejected","conflicting_nmi_is_rejected",
 "rejects_nmi_for_unknown_processor","nmi_all_processors_sentinel_is_preserved",
 "catalogue_capacity_is_bounded","generation_stales_old_references",
