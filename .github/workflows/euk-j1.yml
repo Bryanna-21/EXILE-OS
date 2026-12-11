@@ -1,0 +1,55 @@
+name: EUK J1 Device-Bound Interrupt Resource Validation
+on:
+  workflow_dispatch:
+  push:
+    branches: ["delivery/euk-j1-*"]
+    paths:
+      - "ExileKernel/src/j1/**"
+      - "ExileKernel/scripts/*j1*"
+      - "ExileKernel/docs/J1_*"
+      - "ExileKernel/src/i1/**"
+      - "ExileKernel/src/kernel.rs"
+      - "ExileKernel/scripts/build.py"
+      - ".github/workflows/euk-j1.yml"
+  pull_request:
+    paths:
+      - "ExileKernel/src/j1/**"
+      - "ExileKernel/scripts/*j1*"
+      - "ExileKernel/docs/J1_*"
+      - "ExileKernel/src/i1/**"
+      - "ExileKernel/src/kernel.rs"
+      - "ExileKernel/scripts/build.py"
+      - ".github/workflows/euk-j1.yml"
+permissions:
+  contents: read
+env:
+  RUST_MIN_STACK: "67108864"
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: dtolnay/rust-toolchain@1.91.1
+        with: { targets: x86_64-unknown-none }
+      - name: Install linker tools
+        run: sudo apt-get update && sudo apt-get install -y gcc binutils
+      - name: J1 static architecture audit
+        run: python3 ExileKernel/scripts/audit_j1.py
+      - name: I1 host regression
+        run: python3 ExileKernel/scripts/test_i1.py
+      - name: J1 host and no_std tests
+        run: python3 ExileKernel/scripts/test_j1.py
+      - name: I1 integration regression
+        run: python3 ExileKernel/scripts/test_i1_integration.py
+      - name: J1 default/opt-in integration regression
+        run: python3 ExileKernel/scripts/test_j1_integration.py
+      - name: Default and opt-in J1 builds
+        run: |
+          python3 ExileKernel/scripts/build.py
+          python3 ExileKernel/scripts/build.py --j1
+      - name: Whitespace validation
+        run: git diff --check origin/main...HEAD

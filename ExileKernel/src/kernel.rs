@@ -187,6 +187,10 @@ mod g3;
 #[cfg(euk_i1)]
 #[allow(dead_code)]
 mod i1;
+// J1 device-bound interrupt resource management; dormant unless --j1 is explicit.
+#[cfg(euk_j1)]
+#[allow(dead_code)]
+mod j1;
 
 use core::arch::asm;
 use core::panic::PanicInfo;

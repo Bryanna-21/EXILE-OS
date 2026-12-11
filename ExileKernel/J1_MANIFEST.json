@@ -1,0 +1,21 @@
+{
+  "mission": "EUK J1 - Device-Bound Interrupt Resource Allocation",
+  "repository": "Bryanna-21/EXILE-OS",
+  "target_branch": "delivery/euk-j1-foundation-2026-12-10",
+  "main_baseline": "a57853f8dc53e0aaae5d86441e81685e29a9d7cd",
+  "i1_integration": "Merged in PR #114; use current-main I1 DeviceTable and E2 DeviceId.",
+  "g3_integration": "Reuse current-main G3 VectorPool and Operation::PlanInterrupt policy.",
+  "production_rust_modules": 19,
+  "rust_test_files": 1,
+  "new_file_count": 36,
+  "modified_files": [
+    "ExileKernel/src/kernel.rs",
+    "ExileKernel/scripts/build.py"
+  ],
+  "hardware_activation_permitted": false,
+  "default_boot_path_changed": false,
+  "protected_paths": [
+    "Kernel/"
+  ],
+  "validation_status": "Pending GitHub Actions; package-time Rust and kernel validation was not run."
+}

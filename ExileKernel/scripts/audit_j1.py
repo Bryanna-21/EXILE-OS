@@ -1,0 +1,59 @@
+from pathlib import Path
+import re, subprocess
+
+ROOT = Path(__file__).resolve().parents[1]
+REPO = ROOT.parent
+SRC = ROOT / "src/j1"
+BASE = "a57853f8dc53e0aaae5d86441e81685e29a9d7cd"
+MODULES = ["mod.rs","audit.rs","error.rs","g3_adapter.rs","generation.rs","handle.rs","i1_adapter.rs",
+"identity.rs","lifecycle.rs","planner.rs","policy.rs","record.rs","recovery.rs","registry.rs",
+"release.rs","request.rs","statistics.rs","transaction.rs","vector_set.rs","tests.rs"]
+failures = []
+def require(ok, message):
+    if not ok: failures.append(message)
+def strip_comments(text):
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("//"))
+for name in MODULES:
+    p = SRC / name
+    require(p.is_file() and p.stat().st_size > 100, f"missing/trivial J1 module: {name}")
+    if not p.is_file(): continue
+    body = strip_comments(p.read_text(encoding="utf-8"))
+    for pattern, label in [
+        (r"\bunsafe\b", "unsafe code"), (r"asm!|global_asm|core::arch", "architecture/port access"),
+        (r"read_volatile|write_volatile|volatile", "volatile access"), (r"\b(outb|outw|outl|inb|inw|inl)\b", "port I/O"),
+        (r"\b(cr3|invlpg)\b", "address-space activation"), (r"static\s+mut|thread::spawn|\bspawn\(", "unowned concurrency"),
+        (r"serenity", "Serenity dependency"),
+        (r"EnableBusMaster|ProgramMsi|MapMmio|StartDriver|SubmitDma|WriteConfig", "hardware activation"),
+    ]:
+        require(not re.search(pattern, body, re.IGNORECASE), f"{name}: forbidden {label}")
+kernel = (ROOT / "src/kernel.rs").read_text(encoding="utf-8")
+build = (ROOT / "scripts/build.py").read_text(encoding="utf-8")
+require("#[cfg(euk_j1)]" in kernel and "mod j1;" in kernel, "kernel J1 module must be cfg-gated")
+require("add_argument('--j1'" in build, "build.py missing --j1")
+require("if a.j1: a.i1 = True" in build, "--j1 must imply I1")
+require("['--cfg','euk_j1'] if a.j1 else []" in build, "build.py missing euk_j1 cfg")
+require("Operation::PlanInterrupt" in (SRC / "policy.rs").read_text(), "must use G3 PlanInterrupt")
+require("VectorPool" in (SRC / "g3_adapter.rs").read_text(), "must reuse G3 vector pool")
+require("DeviceTable" in (SRC / "i1_adapter.rs").read_text(), "must use I1 device identity")
+require("HARDWARE_ACTIVATION_PERMITTED: bool = false" in (SRC / "mod.rs").read_text(), "activation must remain disabled")
+allowed = (
+".github/workflows/euk-i1.yml",".github/workflows/euk-j1.yml","ExileKernel/src/i1/","ExileKernel/src/j1/",
+"ExileKernel/docs/I1_","ExileKernel/docs/J1_","ExileKernel/scripts/apply_i1.py","ExileKernel/scripts/audit_i1.py",
+"ExileKernel/scripts/i1_common.py","ExileKernel/scripts/test_i1.py","ExileKernel/scripts/test_i1_integration.py",
+"ExileKernel/scripts/test_apply_i1.py","ExileKernel/scripts/apply_j1.py","ExileKernel/scripts/audit_j1.py",
+"ExileKernel/scripts/j1_common.py","ExileKernel/scripts/test_j1.py","ExileKernel/scripts/test_j1_integration.py",
+"ExileKernel/src/kernel.rs","ExileKernel/scripts/build.py","ExileKernel/I1_MANIFEST.json","ExileKernel/J1_MANIFEST.json",
+"README_FIRST.txt","FILE_INVENTORY.txt","SHA256SUMS.txt")
+try:
+    changed = subprocess.run(["git","-C",str(REPO),"diff","--name-only",BASE],check=True,capture_output=True,text=True).stdout.splitlines()
+    untracked = subprocess.run(["git","-C",str(REPO),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
+    for name in changed + untracked:
+        require(name.startswith(allowed), f"unauthorized changed path: {name}")
+        require(not name.startswith("Kernel/"), f"protected Kernel path modified: {name}")
+except (FileNotFoundError, subprocess.CalledProcessError):
+    require(False, "git baseline comparison unavailable")
+if failures:
+    print("J1 audit FAILED:")
+    for item in failures: print(" -", item)
+    raise SystemExit(1)
+print(f"J1 audit PASS: {len(MODULES)-1} production modules plus tests; boundaries pass.")
