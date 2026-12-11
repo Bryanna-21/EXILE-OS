@@ -1,7 +1,6 @@
-
-use core::num::NonZeroU32;
-use crate::j2::types::BindingId;
 use super::types::DeliveryId;
+use crate::j2::types::BindingId;
+use core::num::NonZeroU32;
 
 /// Caller-supplied accounting label. It is not authentication; possession of the
 /// non-clonable delivery/completion capability is the software authority boundary.
@@ -9,9 +8,14 @@ use super::types::DeliveryId;
 pub struct CompletionOwner(NonZeroU32);
 impl CompletionOwner {
     pub const fn new(value: u32) -> Option<Self> {
-        match NonZeroU32::new(value) { Some(v) => Some(Self(v)), None => None }
+        match NonZeroU32::new(value) {
+            Some(v) => Some(Self(v)),
+            None => None,
+        }
     }
-    pub const fn get(self) -> u32 { self.0.get() }
+    pub const fn get(self) -> u32 {
+        self.0.get()
+    }
 }
 
 /// Stable identity captured from the live J2 binding at admission.

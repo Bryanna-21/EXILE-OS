@@ -1,4 +1,3 @@
-
 use super::{identity::CompletionOwner, types::DeliveryId};
 
 /// Non-clonable proof authorizing one deferred completion attempt.
@@ -9,6 +8,10 @@ pub struct CompletionToken {
     pub(super) owner: CompletionOwner,
 }
 impl CompletionToken {
-    pub const fn id(&self) -> DeliveryId { self.id }
-    pub const fn owner(&self) -> CompletionOwner { self.owner }
+    pub const fn id(&self) -> DeliveryId {
+        self.id
+    }
+    pub const fn owner(&self) -> CompletionOwner {
+        self.owner
+    }
 }

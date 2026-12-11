@@ -1,4 +1,3 @@
-
 use crate::irq;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

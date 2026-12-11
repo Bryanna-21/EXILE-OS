@@ -1,4 +1,3 @@
-
 use super::{identity::CompletionOwner, types::DeliveryId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

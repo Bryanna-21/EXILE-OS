@@ -1,4 +1,3 @@
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Statistics {
     pub admission_attempts: u64,
@@ -17,4 +16,6 @@ pub struct Statistics {
     pub current_in_flight: u32,
     pub high_water: u32,
 }
-pub(super) fn bump(value: &mut u64) { *value = value.saturating_add(1); }
+pub(super) fn bump(value: &mut u64) {
+    *value = value.saturating_add(1);
+}

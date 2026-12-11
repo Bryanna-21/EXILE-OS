@@ -1,5 +1,7 @@
-
-use super::{identity::{CompletionOwner, DeliveryIdentity}, types::{DeliveryState, DispatchOutcome, DeliveryId}};
+use super::{
+    identity::{CompletionOwner, DeliveryIdentity},
+    types::{DeliveryId, DeliveryState, DispatchOutcome},
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct DeliveryRecord {
@@ -14,5 +16,7 @@ pub(super) struct DeliveryRecord {
     pub(super) dispatch_started: bool,
 }
 impl DeliveryRecord {
-    pub const fn id(&self) -> DeliveryId { self.identity.id }
+    pub const fn id(&self) -> DeliveryId {
+        self.identity.id
+    }
 }

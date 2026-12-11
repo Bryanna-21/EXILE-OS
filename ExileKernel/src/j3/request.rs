@@ -1,4 +1,3 @@
-
 use super::identity::CompletionOwner;
 
 /// One explicit software-delivery request. `deadline` and `sequence` use caller ticks;
@@ -12,6 +11,11 @@ pub struct DeliveryRequest {
 }
 impl DeliveryRequest {
     pub const fn new(vector: u8, sequence: u64, deadline: u64, owner: CompletionOwner) -> Self {
-        Self { vector, sequence, deadline, owner }
+        Self {
+            vector,
+            sequence,
+            deadline,
+            owner,
+        }
     }
 }

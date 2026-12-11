@@ -1,4 +1,3 @@
-
 //! J3 bounded software interrupt delivery and completion coordination.
 //! This module is opt-in, explicitly driven, and never activated by the boot path.
 pub mod acknowledgement;
@@ -23,11 +22,11 @@ pub mod recovery;
 pub mod registry;
 pub mod request;
 pub mod statistics;
+#[cfg(test)]
+mod tests;
 pub mod timeout;
 pub mod types;
 pub mod validation;
-#[cfg(test)]
-mod tests;
 
 pub const HARDWARE_ACTIVATION_PERMITTED: bool = false;
 pub const USE_EXISTING_J2_BINDINGS: bool = true;

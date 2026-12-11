@@ -1,4 +1,3 @@
-
 use super::types::BindingId;
 /// Non-clonable registry capability. Possession plus generation is required for mutation.
 #[derive(Debug, PartialEq, Eq)]

@@ -1,5 +1,8 @@
+use super::{
+    error::{J3Error, Result},
+    types::DispatchOutcome,
+};
 use crate::irq::Outcome;
-use super::{error::{J3Error, Result}, types::DispatchOutcome};
 
 /// Translate an outcome returned by the existing IRQ entry/dispatch path.
 /// J3 never invokes an IRQ handler or manufactures an interrupt context.

@@ -1,4 +1,3 @@
-
 use super::generation::Generation;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -7,9 +6,15 @@ pub struct DeliveryId {
     generation: u32,
 }
 impl DeliveryId {
-    pub const fn new(slot: u16, generation: u32) -> Self { Self { slot, generation } }
-    pub const fn slot(self) -> u16 { self.slot }
-    pub const fn generation(self) -> u32 { self.generation }
+    pub const fn new(slot: u16, generation: u32) -> Self {
+        Self { slot, generation }
+    }
+    pub const fn slot(self) -> u16 {
+        self.slot
+    }
+    pub const fn generation(self) -> u32 {
+        self.generation
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,7 +44,9 @@ pub struct DeliveryHandle {
     pub(super) id: DeliveryId,
 }
 impl DeliveryHandle {
-    pub const fn id(&self) -> DeliveryId { self.id }
+    pub const fn id(&self) -> DeliveryId {
+        self.id
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,6 +56,9 @@ pub(super) struct Slot {
 }
 impl Slot {
     pub const fn new() -> Self {
-        Self { generation: Generation::new(), record: None }
+        Self {
+            generation: Generation::new(),
+            record: None,
+        }
     }
 }
