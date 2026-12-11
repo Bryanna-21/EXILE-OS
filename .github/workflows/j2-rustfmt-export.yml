@@ -1,0 +1,30 @@
+name: J2 one-time rustfmt export
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/j2-rustfmt-export.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  format:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+      - uses: dtolnay/rust-toolchain@1.91.1
+      - name: Format changed J1 and all J2 Rust modules
+        run: |
+          rustfmt --edition 2021 ExileKernel/src/j1/mod.rs ExileKernel/src/j1/registry.rs ExileKernel/src/j1/snapshot.rs ExileKernel/src/j2/*.rs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: j2-rustfmt-export
+          path: |
+            ExileKernel/src/j1/mod.rs
+            ExileKernel/src/j1/registry.rs
+            ExileKernel/src/j1/snapshot.rs
+            ExileKernel/src/j2/*.rs
+          if-no-files-found: error
+          retention-days: 1
