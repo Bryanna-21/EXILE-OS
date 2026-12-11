@@ -89,6 +89,7 @@ if shutil.which("git") and sh(["git", "-C", str(REPO), "cat-file", "-e", BASE + 
         # Rust embeds source line numbers (panic locations) in .rodata and hashes into symbol
         # names, so whole-file equality is not expected. Machine code and initialised data must
         # remain byte-identical; .rodata must match the base with all twelve added lines blank.
+        # J4's cfg-gated module remains dormant, but its four source lines still shift panic metadata.
         # This is a source-line metadata adjustment only; no opt-in cfg is enabled in the default image.
         def sections(root, flags=()):
             r, _ = build(root, *flags)
