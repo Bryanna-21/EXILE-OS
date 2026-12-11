@@ -442,10 +442,9 @@ impl<const C: usize, const S: usize, const R: usize, const T: usize> InterruptFa
                 )
             }
         }
-        mark(
-            &mut a,
-            a.controllers <= C && a.sources <= S && a.routes <= R && a.transactions <= T,
-        );
+        let within_capacity =
+            a.controllers <= C && a.sources <= S && a.routes <= R && a.transactions <= T;
+        mark(&mut a, within_capacity);
         let prepared_accounted = self
             .accounting
             .committed
