@@ -129,8 +129,8 @@
             "bytes": 3532
         },
         "ExileKernel/scripts/test_j4_integration.py": {
-            "bytes": 2364,
-            "sha256": "20199c7d0cee54d2d53a1c51971a1ea4ab13bd526e05537678df7c92b3173c7b"
+            "bytes": 2337,
+            "sha256": "71529106c27f62896961f9bf3915fe6baaf2747c8e67e76d2cff95071807ad3c"
         },
         "ExileKernel/src/j4/accounting.rs": {
             "bytes": 385,
