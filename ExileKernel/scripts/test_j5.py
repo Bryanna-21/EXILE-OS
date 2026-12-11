@@ -8,7 +8,8 @@ import j5_common
 REQUIRED=[
 "normalizes_actual_parsed_madt_table","rejects_zero_generation","rejects_out_of_bounds_firmware_counts","rejects_unaligned_local_apic",
 "retains_local_apic_firmware_facts","duplicate_processor_uid_is_rejected",
-"duplicate_processor_apic_id_is_rejected","ioapic_duplicate_gsi_base_is_rejected",
+"duplicate_processor_apic_id_is_rejected","ioapic_duplicate_firmware_id_is_rejected",
+"ioapic_duplicate_physical_address_is_rejected","ioapic_invalid_address_is_rejected","ioapic_duplicate_gsi_base_is_rejected",
 "ioapic_gsi_capacity_remains_unknown","isa_override_defaults_are_normalized",
 "rejects_isa_source_outside_isa_range","duplicate_nmi_is_rejected","conflicting_nmi_is_rejected",
 "rejects_nmi_for_unknown_processor","nmi_all_processors_sentinel_is_preserved",
