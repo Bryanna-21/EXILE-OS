@@ -10,14 +10,24 @@ use super::types::{HolderId, ResourceId, Sharing};
 /// External state that mirrors a reservation (for example a G2 lease) and must be released
 /// before the I1 record may be dropped.
 pub trait ReleaseSink {
-    fn release_external(&mut self, id: ResourceId, descriptor: &ResourceDescriptor, sharing: Sharing) -> Result<()>;
+    fn release_external(
+        &mut self,
+        id: ResourceId,
+        descriptor: &ResourceDescriptor,
+        sharing: Sharing,
+    ) -> Result<()>;
 }
 
 /// For callers with no external mirror.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NullSink;
 impl ReleaseSink for NullSink {
-    fn release_external(&mut self, _: ResourceId, _: &ResourceDescriptor, _: Sharing) -> Result<()> {
+    fn release_external(
+        &mut self,
+        _: ResourceId,
+        _: &ResourceDescriptor,
+        _: Sharing,
+    ) -> Result<()> {
         Ok(())
     }
 }

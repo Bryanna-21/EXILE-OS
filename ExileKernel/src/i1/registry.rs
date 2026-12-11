@@ -47,7 +47,10 @@ impl<const N: usize> ResourceRegistry<N> {
     pub const fn with_generation_floor(tag: u32, floor: Generation) -> Self {
         Self {
             tag,
-            slots: [Slot { generation: SlotGeneration::starting_at(floor), record: None }; N],
+            slots: [Slot {
+                generation: SlotGeneration::starting_at(floor),
+                record: None,
+            }; N],
             owners: OwnerIndex::new(),
             live: 0,
             stats: Stats {
@@ -88,7 +91,11 @@ impl<const N: usize> ResourceRegistry<N> {
         self.owners.count(device)
     }
 
-    pub fn reserve<G: RamGuard>(&mut self, req: ReservationRequest, guard: &G) -> Result<ReservationHandle> {
+    pub fn reserve<G: RamGuard>(
+        &mut self,
+        req: ReservationRequest,
+        guard: &G,
+    ) -> Result<ReservationHandle> {
         bump(&mut self.stats.reserve_attempts);
         let result = self.reserve_inner(req, guard);
         match &result {
@@ -96,13 +103,19 @@ impl<const N: usize> ResourceRegistry<N> {
             Err(I1Error::PolicyDenied) => bump(&mut self.stats.rejected_policy),
             Err(I1Error::Conflict | I1Error::Duplicate) => bump(&mut self.stats.rejected_conflict),
             Err(I1Error::RamOverlap) => bump(&mut self.stats.rejected_ram_overlap),
-            Err(I1Error::TableFull | I1Error::QuotaExceeded) => bump(&mut self.stats.rejected_exhausted),
+            Err(I1Error::TableFull | I1Error::QuotaExceeded) => {
+                bump(&mut self.stats.rejected_exhausted)
+            }
             Err(_) => bump(&mut self.stats.rejected_invalid),
         }
         result
     }
 
-    fn reserve_inner<G: RamGuard>(&mut self, req: ReservationRequest, guard: &G) -> Result<ReservationHandle> {
+    fn reserve_inner<G: RamGuard>(
+        &mut self,
+        req: ReservationRequest,
+        guard: &G,
+    ) -> Result<ReservationHandle> {
         authorize(Operation::ReserveResource).map_err(|_| I1Error::PolicyDenied)?;
         let d = req.descriptor;
         d.revalidate()?;
@@ -113,7 +126,11 @@ impl<const N: usize> ResourceRegistry<N> {
         for slot in &self.slots {
             if let Some(rec) = &slot.record {
                 if conflicts(&d, req.sharing, &rec.descriptor, rec.sharing) {
-                    return Err(if is_duplicate(&d, &rec.descriptor) { I1Error::Duplicate } else { I1Error::Conflict });
+                    return Err(if is_duplicate(&d, &rec.descriptor) {
+                        I1Error::Duplicate
+                    } else {
+                        I1Error::Conflict
+                    });
                 }
             }
         }
@@ -136,7 +153,12 @@ impl<const N: usize> ResourceRegistry<N> {
         });
         self.live += 1;
         self.stats.high_water = self.stats.high_water.max(u32::from(self.live));
-        Ok(ReservationHandle { tag: self.tag, id, device: d.owner(), holder: req.holder })
+        Ok(ReservationHandle {
+            tag: self.tag,
+            id,
+            device: d.owner(),
+            holder: req.holder,
+        })
     }
 
     /// Validate a handle against this registry. Rejection reasons are deterministic.
@@ -170,7 +192,11 @@ impl<const N: usize> ResourceRegistry<N> {
     /// Phase one of release: authenticate the caller and mark the record `ReleasePending`.
     /// Idempotent while pending, so a failed external release can be retried with the same
     /// handle. Nothing is discarded here.
-    pub fn begin_release(&mut self, handle: &ReservationHandle, caller: HolderId) -> Result<PendingRelease> {
+    pub fn begin_release(
+        &mut self,
+        handle: &ReservationHandle,
+        caller: HolderId,
+    ) -> Result<PendingRelease> {
         let i = match self.locate(handle) {
             Ok(i) => i,
             Err(e) => {
@@ -184,7 +210,11 @@ impl<const N: usize> ResourceRegistry<N> {
             return Err(e);
         }
         rec.state = ReservationState::ReleasePending;
-        Ok(PendingRelease { id: rec.id, descriptor: rec.descriptor, sharing: rec.sharing })
+        Ok(PendingRelease {
+            id: rec.id,
+            descriptor: rec.descriptor,
+            sharing: rec.sharing,
+        })
     }
 
     /// Phase two: the external release succeeded, so drop the record and advance the slot
@@ -200,7 +230,11 @@ impl<const N: usize> ResourceRegistry<N> {
             Some(_) => return Err(I1Error::InvalidState),
             None => return Err(I1Error::StaleHandle),
         }
-        let owner = slot.record.as_ref().map(|r| r.descriptor.owner()).ok_or(I1Error::StaleHandle)?;
+        let owner = slot
+            .record
+            .as_ref()
+            .map(|r| r.descriptor.owner())
+            .ok_or(I1Error::StaleHandle)?;
         self.owners.decrement(owner)?;
         slot.record = None;
         self.live -= 1;
@@ -221,17 +255,26 @@ impl<const N: usize> ResourceRegistry<N> {
     /// Pending release at slot index `i`, if any (used by recovery).
     pub fn pending_at(&self, i: usize) -> Option<PendingRelease> {
         let rec = self.slots.get(i)?.record.as_ref()?;
-        (rec.state == ReservationState::ReleasePending)
-            .then_some(PendingRelease { id: rec.id, descriptor: rec.descriptor, sharing: rec.sharing })
+        (rec.state == ReservationState::ReleasePending).then_some(PendingRelease {
+            id: rec.id,
+            descriptor: rec.descriptor,
+            sharing: rec.sharing,
+        })
     }
     pub fn pending_count(&self) -> u16 {
         self.slots
             .iter()
-            .filter(|s| s.record.is_some_and(|r| r.state == ReservationState::ReleasePending))
+            .filter(|s| {
+                s.record
+                    .is_some_and(|r| r.state == ReservationState::ReleasePending)
+            })
             .count() as u16
     }
     pub fn retired_count(&self) -> u16 {
-        self.slots.iter().filter(|s| s.generation.is_retired()).count() as u16
+        self.slots
+            .iter()
+            .filter(|s| s.generation.is_retired())
+            .count() as u16
     }
 
     /// Read-only view of slot `i` for the audit.

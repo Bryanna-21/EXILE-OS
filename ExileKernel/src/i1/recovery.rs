@@ -16,9 +16,13 @@ pub fn recover_pending<const N: usize, S: ReleaseSink>(
 ) -> RecoveryReport {
     let mut report = RecoveryReport::default();
     for i in 0..N {
-        let Some(p) = registry.pending_at(i) else { continue };
+        let Some(p) = registry.pending_at(i) else {
+            continue;
+        };
         report.attempted += 1;
-        let done = sink.release_external(p.id, &p.descriptor, p.sharing).is_ok()
+        let done = sink
+            .release_external(p.id, &p.descriptor, p.sharing)
+            .is_ok()
             && registry.finish_release(p.id).is_ok();
         if done {
             report.completed += 1;

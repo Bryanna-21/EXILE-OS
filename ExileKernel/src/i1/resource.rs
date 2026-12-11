@@ -30,7 +30,14 @@ impl ResourceDescriptor {
     ) -> Result<Self> {
         let space: AddressSpace = kind.space();
         let range = CheckedRange::new(space, start, len)?;
-        let d = Self { owner, kind, range, prefetchable, bar_index, alignment };
+        let d = Self {
+            owner,
+            kind,
+            range,
+            prefetchable,
+            bar_index,
+            alignment,
+        };
         validate_descriptor(&d)?;
         Ok(d)
     }

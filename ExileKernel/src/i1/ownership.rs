@@ -41,7 +41,11 @@ impl RamGuard for SliceRamGuard<'_> {
 }
 
 /// Only the holder that made a reservation may release it.
-pub fn check_caller(record_holder: HolderId, handle_holder: HolderId, caller: HolderId) -> Result<()> {
+pub fn check_caller(
+    record_holder: HolderId,
+    handle_holder: HolderId,
+    caller: HolderId,
+) -> Result<()> {
     if record_holder != handle_holder || record_holder != caller {
         return Err(I1Error::WrongCaller);
     }

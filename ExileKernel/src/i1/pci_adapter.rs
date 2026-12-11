@@ -28,16 +28,27 @@ pub struct G2Mirror<const N: usize, const M: usize> {
 
 impl<const N: usize, const M: usize> G2Mirror<N, M> {
     pub const fn new() -> Self {
-        Self { manager: ResourceManager::new(), leases: [None; N] }
+        Self {
+            manager: ResourceManager::new(),
+            leases: [None; N],
+        }
     }
     pub fn lease_count(&self) -> usize {
         self.manager.len()
     }
-    fn mirror_reserve(&mut self, id: ResourceId, d: &ResourceDescriptor, sharing: Sharing) -> Result<()> {
+    fn mirror_reserve(
+        &mut self,
+        id: ResourceId,
+        d: &ResourceDescriptor,
+        sharing: Sharing,
+    ) -> Result<()> {
         if sharing != Sharing::Exclusive {
             return Ok(());
         }
-        let slot = self.leases.get_mut(usize::from(id.slot())).ok_or(I1Error::MirrorFailure)?;
+        let slot = self
+            .leases
+            .get_mut(usize::from(id.slot()))
+            .ok_or(I1Error::MirrorFailure)?;
         if slot.is_some() {
             return Err(I1Error::MirrorFailure);
         }
@@ -57,16 +68,26 @@ impl<const N: usize, const M: usize> Default for G2Mirror<N, M> {
 }
 
 impl<const N: usize, const M: usize> ReleaseSink for G2Mirror<N, M> {
-    fn release_external(&mut self, id: ResourceId, _: &ResourceDescriptor, sharing: Sharing) -> Result<()> {
+    fn release_external(
+        &mut self,
+        id: ResourceId,
+        _: &ResourceDescriptor,
+        sharing: Sharing,
+    ) -> Result<()> {
         if sharing != Sharing::Exclusive {
             return Ok(());
         }
-        let slot = self.leases.get_mut(usize::from(id.slot())).ok_or(I1Error::MirrorFailure)?;
+        let slot = self
+            .leases
+            .get_mut(usize::from(id.slot()))
+            .ok_or(I1Error::MirrorFailure)?;
         match *slot {
             // Already released by an earlier, partially failed attempt: idempotent success.
             None => Ok(()),
             Some(lease) => {
-                self.manager.release(lease).map_err(|_| I1Error::MirrorFailure)?;
+                self.manager
+                    .release(lease)
+                    .map_err(|_| I1Error::MirrorFailure)?;
                 *slot = None;
                 Ok(())
             }
@@ -88,11 +109,20 @@ pub struct PciAdapter<const N: usize, const M: usize> {
 
 impl<const N: usize, const M: usize> PciAdapter<N, M> {
     pub const fn new(tag: u32) -> Self {
-        Self { registry: ResourceRegistry::new(tag), mirror: G2Mirror::new(), devices: DeviceTable::new() }
+        Self {
+            registry: ResourceRegistry::new(tag),
+            mirror: G2Mirror::new(),
+            devices: DeviceTable::new(),
+        }
     }
 
     /// Decode, cross-check against G1 and record a function's BARs. Reserves nothing.
-    pub fn register_function(&mut self, function: &PciFunction, device: DeviceId, raws: &[RawBar]) -> Result<()> {
+    pub fn register_function(
+        &mut self,
+        function: &PciFunction,
+        device: DeviceId,
+        raws: &[RawBar],
+    ) -> Result<()> {
         let set = decode_bar_set(raws)?;
         cross_check_with_g1(function, &set)?;
         self.devices.register(device, set)
@@ -104,9 +134,16 @@ impl<const N: usize, const M: usize> PciAdapter<N, M> {
         holder: HolderId,
         guard: &G,
     ) -> Result<ReservationHandle> {
-        let req = ReservationRequest { descriptor: d, holder, sharing: Sharing::Exclusive };
+        let req = ReservationRequest {
+            descriptor: d,
+            holder,
+            sharing: Sharing::Exclusive,
+        };
         let handle = self.registry.reserve(req, guard)?;
-        if let Err(e) = self.mirror.mirror_reserve(handle.id(), &d, Sharing::Exclusive) {
+        if let Err(e) = self
+            .mirror
+            .mirror_reserve(handle.id(), &d, Sharing::Exclusive)
+        {
             // The mirror never took the lease, so releasing the I1 record is purely local.
             return match release(&mut self.registry, &mut self.mirror, &handle, holder) {
                 Ok(()) => Err(e),
@@ -118,11 +155,20 @@ impl<const N: usize, const M: usize> PciAdapter<N, M> {
 
     /// Reserve every BAR of a registered device, all or nothing. If a rollback step itself
     /// fails the affected records stay `ReleasePending` for `recovery::recover_pending`.
-    pub fn reserve_bars<G: RamGuard>(&mut self, device: DeviceId, holder: HolderId, guard: &G) -> Result<BarReservations> {
+    pub fn reserve_bars<G: RamGuard>(
+        &mut self,
+        device: DeviceId,
+        holder: HolderId,
+        guard: &G,
+    ) -> Result<BarReservations> {
         let set = *self.devices.bars(device).ok_or(I1Error::DeviceUnknown)?;
-        let mut out = BarReservations { handles: [None, None, None, None, None, None] };
+        let mut out = BarReservations {
+            handles: [None, None, None, None, None, None],
+        };
         for bar in set.iter() {
-            let step = bar.descriptor(device).and_then(|d| self.reserve_one(d, holder, guard));
+            let step = bar
+                .descriptor(device)
+                .and_then(|d| self.reserve_one(d, holder, guard));
             match step {
                 Ok(h) => out.handles[usize::from(bar.index())] = Some(h),
                 Err(e) => {
@@ -136,7 +182,11 @@ impl<const N: usize, const M: usize> PciAdapter<N, M> {
                             }
                         }
                     }
-                    return Err(if incomplete { I1Error::RollbackIncomplete } else { e });
+                    return Err(if incomplete {
+                        I1Error::RollbackIncomplete
+                    } else {
+                        e
+                    });
                 }
             }
         }
@@ -145,7 +195,11 @@ impl<const N: usize, const M: usize> PciAdapter<N, M> {
 
     /// Release all handles; failures leave the affected handles in place for retry and the
     /// first error is returned after every handle has been attempted.
-    pub fn release_bars(&mut self, reservations: &mut BarReservations, caller: HolderId) -> Result<()> {
+    pub fn release_bars(
+        &mut self,
+        reservations: &mut BarReservations,
+        caller: HolderId,
+    ) -> Result<()> {
         let mut first = Ok(());
         for slot in reservations.handles.iter_mut().rev() {
             if let Some(h) = slot.as_ref() {

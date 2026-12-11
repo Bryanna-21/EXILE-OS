@@ -31,10 +31,16 @@ pub struct SlotGeneration {
 
 impl SlotGeneration {
     pub const fn new() -> Self {
-        Self { current: Generation::FIRST, retired: false }
+        Self {
+            current: Generation::FIRST,
+            retired: false,
+        }
     }
     pub const fn starting_at(current: Generation) -> Self {
-        Self { current, retired: false }
+        Self {
+            current,
+            retired: false,
+        }
     }
     pub const fn current(self) -> Generation {
         self.current
