@@ -173,8 +173,8 @@
             "bytes": 655
         },
         "ExileKernel/src/j4/hardware.rs": {
-            "sha256": "042a426822074710e52c88f1bac0fe306fa45bba0adfcee557f384b5f0c6b3f2",
-            "bytes": 385
+            "bytes": 519,
+            "sha256": "21967d6d5ee199b8f3195110c9ed874b09f69f46c2b3225ff4127de846c9124f"
         },
         "ExileKernel/src/j4/identity.rs": {
             "sha256": "b3f84db532b0256a4e3f8d456e5714761fc4805bf5ba8d68f2cdde14a50a2543",
