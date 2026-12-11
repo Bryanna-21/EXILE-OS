@@ -111,7 +111,7 @@ def main():
     j2_before_old = '"ExileKernel/scripts/test_j3_integration.py",".github/workflows/euk-j3.yml","README_FIRST.txt"'
     j2_before_new = '"ExileKernel/scripts/test_j3_integration.py",".github/workflows/euk-j3.yml",".github/workflows/j3-format-once.yml","README_FIRST.txt"'
     j2_tail_old = '"SHA256SUMS.txt",".github/workflows/j3-format-once.yml")'
-    j2_tail_new = '"SHA256SUMS.txt","ExileKernel/src/j4/","ExileKernel/docs/J4_","ExileKernel/J4_MANIFEST.json",\\n"ExileKernel/scripts/apply_j4.py","ExileKernel/scripts/audit_j4.py","ExileKernel/scripts/j4_common.py",\\n"ExileKernel/scripts/test_j4.py","ExileKernel/scripts/test_j4_integration.py",".github/workflows/euk-j4.yml")'
+    j2_tail_new = '"SHA256SUMS.txt","ExileKernel/src/j4/","ExileKernel/docs/J4_","ExileKernel/J4_MANIFEST.json",\n"ExileKernel/scripts/apply_j4.py","ExileKernel/scripts/audit_j4.py","ExileKernel/scripts/j4_common.py",\n"ExileKernel/scripts/test_j4.py","ExileKernel/scripts/test_j4_integration.py",".github/workflows/euk-j4.yml")'
     if j2_audit_text.count(j2_before_old) != 1 or j2_audit_text.count(j2_tail_old) != 1:
         raise SystemExit("Unexpected J2 audit allowlist anchors; refusing patch")
     patched_j2_audit = j2_audit_text.replace(j2_before_old, j2_before_new, 1).replace(j2_tail_old, j2_tail_new, 1)
@@ -121,11 +121,11 @@ def main():
         "bytes": len(patched_j2_audit.encode("utf-8")),
         "sha256": hashlib.sha256(patched_j2_audit.encode("utf-8")).hexdigest(),
     }
-    patched_j2_manifest = json.dumps(j2_manifest, indent=4) + "\\n"
+    patched_j2_manifest = json.dumps(j2_manifest, indent=4) + "\n"
     j3_audit_path = repo / "ExileKernel/scripts/audit_j3.py"
     j3_audit_text = j3_audit_path.read_text(encoding="utf-8")
-    j3_allowed_old = '"ExileKernel/J2_MANIFEST.json", "ExileKernel/I1_MANIFEST.json",\\n)'
-    j3_allowed_new = '"ExileKernel/J2_MANIFEST.json", "ExileKernel/I1_MANIFEST.json",\\n    "ExileKernel/src/j4/", "ExileKernel/docs/J4_", "ExileKernel/J4_MANIFEST.json",\\n    "ExileKernel/scripts/apply_j4.py", "ExileKernel/scripts/audit_j4.py",\\n    "ExileKernel/scripts/j4_common.py", "ExileKernel/scripts/test_j4.py",\\n    "ExileKernel/scripts/test_j4_integration.py", ".github/workflows/euk-j4.yml",\\n)'
+    j3_allowed_old = '"ExileKernel/J2_MANIFEST.json", "ExileKernel/I1_MANIFEST.json",\n)'
+    j3_allowed_new = '"ExileKernel/J2_MANIFEST.json", "ExileKernel/I1_MANIFEST.json",\n    "ExileKernel/src/j4/", "ExileKernel/docs/J4_", "ExileKernel/J4_MANIFEST.json",\n    "ExileKernel/scripts/apply_j4.py", "ExileKernel/scripts/audit_j4.py",\n    "ExileKernel/scripts/j4_common.py", "ExileKernel/scripts/test_j4.py",\n    "ExileKernel/scripts/test_j4_integration.py", ".github/workflows/euk-j4.yml",\n)'
     if j3_audit_text.count(j3_allowed_old) != 1:
         raise SystemExit("Unexpected J3 audit allowlist anchor; refusing patch")
     patched_j3_audit = j3_audit_text.replace(j3_allowed_old, j3_allowed_new, 1)
@@ -148,7 +148,7 @@ def main():
         "bytes": len(patched_j3_audit.encode("utf-8")),
         "sha256": hashlib.sha256(patched_j3_audit.encode("utf-8")).hexdigest(),
     }
-    patched_j3_manifest = json.dumps(j3_manifest, indent=4) + "\\n"
+    patched_j3_manifest = json.dumps(j3_manifest, indent=4) + "\n"
     # Copy only manifest-listed new paths. Never stage, commit, push, open a PR, or merge.
     for rel in manifest["new_paths"]:
         source, target = PACKAGE / rel, repo / rel
