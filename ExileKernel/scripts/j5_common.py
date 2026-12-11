@@ -21,10 +21,10 @@ def compile_rust(output: Path, test: bool):
     acpi = '#[path = "' + str(ACPI) + '"] mod acpi;'
     j5 = '#[path = "' + str(SRC / "mod.rs") + '"] mod j5;'
     if test:
-        harness.write_text(J4_STUBS + "\\n" + acpi + "\\n" + j5 + "\\n", encoding="utf-8")
+        harness.write_text(J4_STUBS + "\n" + acpi + "\n" + j5 + "\n", encoding="utf-8")
         command = [os.environ.get("EUK_RUSTC", "rustc"), "--edition=2024", "--test", "-D", "warnings", "-A", "dead_code", str(harness), "-o", str(output / "j5-tests")]
     else:
-        harness.write_text("#![no_std]\\n" + J4_STUBS + "\\n" + acpi.replace("mod acpi", "pub mod acpi") + "\\n" + j5.replace("mod j5", "pub mod j5") + "\\n", encoding="utf-8")
+        harness.write_text("#![no_std]\n" + J4_STUBS + "\n" + acpi.replace("mod acpi", "pub mod acpi") + "\n" + j5.replace("mod j5", "pub mod j5") + "\n", encoding="utf-8")
         command = [os.environ.get("EUK_RUSTC", "rustc"), "--edition=2024", "--crate-type=lib", "-D", "warnings", "-A", "dead_code", str(harness), "-o", str(output / "libj5_nostd.rlib")]
     subprocess.run(command, check=True, cwd=ROOT)
     return output / "j5-tests"
