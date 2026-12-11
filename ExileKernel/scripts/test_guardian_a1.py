@@ -28,7 +28,7 @@ MODULES = (
 
 
 def harness(testing: bool) -> str:
-    lines = ["#![no_std]", "#![allow(dead_code)]"]
+    lines = ["#![no_std]", "#![allow(dead_code, unused_imports)]"]
     if testing:
         lines.append("extern crate std;")
     for name, relative in MODULES:
