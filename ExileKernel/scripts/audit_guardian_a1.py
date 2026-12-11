@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Integrity, scope, and fail-closed audit for the GUARDIAN A1 overlay."""
+from __future__ import annotations
+
+import hashlib
+import json
+import pathlib
+import re
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+MANIFEST = ROOT / "GUARDIAN_A1_MANIFEST.json"
+KERNEL = ROOT / "src/guardian"
+
+
+def git(*args: str) -> str:
+    return subprocess.check_output(["git", *args], cwd=ROOT.parent, text=True).strip()
+
+
+def fail(message: str) -> None:
+    raise SystemExit("GUARDIAN A1 AUDIT FAILED: " + message)
+
+
+def main() -> None:
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    entries = manifest.get("files")
+    if not isinstance(entries, list) or not entries:
+        fail("manifest has no file inventory")
+
+    seen: set[str] = set()
+    for entry in entries:
+        rel = entry["path"]
+        if rel in seen:
+            fail(f"duplicate manifest path: {rel}")
+        seen.add(rel)
+        path = ROOT.parent / rel
+        if not path.is_file():
+            fail(f"missing file: {rel}")
+        data = path.read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        if digest != entry["sha256"] or len(data) != entry["bytes"]:
+            fail(f"integrity mismatch: {rel}")
+
+    expected = seen | {"ExileKernel/GUARDIAN_A1_MANIFEST.json"}
+    # A PR/push must contain additions only. This rejects accidental edits to
+    # Kernel/, kernel.rs, existing missions, or any other repository file.
+    try:
+        subprocess.run(["git", "fetch", "origin", "main", "--depth=1"],
+                       cwd=ROOT.parent, check=True, stdout=subprocess.DEVNULL)
+        changes = git("diff", "--name-status", "origin/main...HEAD").splitlines()
+    except subprocess.CalledProcessError as exc:
+        fail(f"cannot compare against origin/main: {exc}")
+    changed: set[str] = set()
+    for line in changes:
+        fields = line.split("\t")
+        if len(fields) != 2 or fields[0] != "A":
+            fail(f"non-additive or malformed change: {line}")
+        changed.add(fields[1])
+    if changed != expected:
+        fail(
+            "Git diff does not match the overlay inventory; "
+            f"missing={sorted(expected - changed)}, unexpected={sorted(changed - expected)}"
+        )
+    if any(p == "Kernel" or p.startswith("Kernel/") for p in changed):
+        fail("protected Kernel/ path changed")
+    if "ExileKernel/src/kernel.rs" in changed:
+        fail("default kernel entry/module wiring changed")
+
+    production = sorted(KERNEL.glob("boot/*.rs"))
+    if len(production) < 10:
+        fail("A1 production source inventory is unexpectedly small")
+    forbidden = re.compile(r"\b(?:unsafe|todo!|unimplemented!|panic!|expect\s*\(|unwrap\s*\()")
+    for path in production:
+        if path.name == "tests.rs":
+            continue
+        source = path.read_text(encoding="utf-8")
+        if forbidden.search(source):
+            fail(f"forbidden production construct in {path.relative_to(ROOT.parent)}")
+
+    anchor = (KERNEL / "boot/trust_anchor.rs").read_text(encoding="utf-8")
+    if not re.search(r"(?m)^\\s*#\\[cfg\\(test\\)\\]\\s+pub\\(super\\) fn provision\\(", anchor):
+        fail("trust-anchor constructor must be test-only and boot-module-private")
+    if re.search(r"(?m)^\\s*pub fn provision\\(", anchor):
+        fail("public trust-anchor provisioning constructor found")
+    signature = (KERNEL / "boot/signature.rs").read_text(encoding="utf-8")
+    if "struct FailClosedVerifier" not in signature:
+        fail("production fail-closed verifier missing")
+    if "MockVerifier" in "\n".join(
+        p.read_text(encoding="utf-8") for p in production if p.name != "tests.rs"
+    ):
+        fail("test verifier leaked into production source")
+
+    kernel_rs = (ROOT / "src/kernel.rs").read_text(encoding="utf-8")
+    if re.search(r"(?m)^\s*(?:pub\s+)?mod\s+guardian\s*;", kernel_rs):
+        fail("GUARDIAN must remain dormant and absent from kernel.rs")
+    print(f"GUARDIAN A1 audit passed: {len(entries)} hashed files; additions-only; protected paths intact")
+
+
+if __name__ == "__main__":
+    main()
