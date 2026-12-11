@@ -126,7 +126,7 @@ ErrorOr<int> serenity_main(Main::Arguments)
     int fd = TRY(Core::System::socket(AF_LOCAL, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0));
     ScopeGuard close_socket = [&] {
         (void)Core::System::close(fd);
-        (void)Core::System::unlink(StringView { socket_path });
+        (void)Core::System::unlink(StringView { socket_path, sizeof(socket_path) - 1 });
     };
     struct sockaddr_un address {};
     address.sun_family = AF_LOCAL;
@@ -134,7 +134,7 @@ ErrorOr<int> serenity_main(Main::Arguments)
         return Error::from_errno(ENAMETOOLONG);
     memcpy(address.sun_path, socket_path, sizeof(socket_path));
     TRY(Core::System::bind(fd, reinterpret_cast<struct sockaddr const*>(&address), sizeof(address)));
-    TRY(Core::System::chmod(StringView { socket_path }, 0660));
+    TRY(Core::System::chmod(StringView { socket_path, sizeof(socket_path) - 1 }, 0660));
 
     Core::EventLoop event_loop;
     auto notifier = Core::Notifier::construct(fd, Core::Notifier::Type::Read);
