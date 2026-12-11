@@ -53,12 +53,17 @@ try:
             "SystemLog repair contains unexpected additions")
 except subprocess.CalledProcessError:
     require(False, "SystemLog repair diff unavailable")
+# J2 is a separate opt-in overlay; admit only its enumerated paths here.
+# Its I1 image-identity harness update is limited to the expected cfg-gated line offset.
 allowed = (
 ".github/workflows/euk-i1.yml",".github/workflows/euk-j1.yml","ExileKernel/src/i1/","ExileKernel/src/j1/",
 "ExileKernel/docs/I1_","ExileKernel/docs/J1_","ExileKernel/scripts/apply_i1.py","ExileKernel/scripts/audit_i1.py",
 "ExileKernel/scripts/i1_common.py","ExileKernel/scripts/test_i1.py","ExileKernel/scripts/test_i1_integration.py",
 "ExileKernel/scripts/test_apply_i1.py","ExileKernel/scripts/apply_j1.py","ExileKernel/scripts/audit_j1.py",
 "ExileKernel/scripts/j1_common.py","ExileKernel/scripts/test_j1.py","ExileKernel/scripts/test_j1_integration.py",
+".github/workflows/euk-j2.yml","ExileKernel/J2_MANIFEST.json","ExileKernel/scripts/apply_j2.py",
+"ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/j2_common.py","ExileKernel/scripts/test_j2.py",
+"ExileKernel/scripts/test_j2_integration.py","ExileKernel/docs/J2_","ExileKernel/src/j2/",
 "ExileKernel/src/kernel.rs","ExileKernel/scripts/build.py","ExileKernel/I1_MANIFEST.json","ExileKernel/J1_MANIFEST.json",
 "README_FIRST.txt","FILE_INVENTORY.txt","SHA256SUMS.txt",
 "Userland/Services/SystemLog/main.cpp")

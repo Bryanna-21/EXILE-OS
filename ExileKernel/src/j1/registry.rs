@@ -87,6 +87,7 @@ impl<const N: usize, const V: usize> InterruptRegistry<N, V> {
             requested: plan.vectors,
             state: ReservationState::Allocating,
             vectors: VectorSet::new(),
+            handler_bound: false,
         };
         self.slots[index].record = Some(record);
         if let Err(error) = transaction::allocate(
@@ -148,6 +149,42 @@ impl<const N: usize, const V: usize> InterruptRegistry<N, V> {
         }
         Ok(index)
     }
+    pub(crate) fn claim_handler_binding<D: super::identity::DeviceAuthority>(
+        &mut self,
+        handle: &InterruptHandle,
+        devices: &D,
+    ) -> Result<super::snapshot::InterruptLeaseSnapshot> {
+        let index = self.locate(handle)?;
+        if !devices.is_registered(handle.device()) {
+            return Err(J1Error::UnknownDevice);
+        }
+        let record = self.slots[index]
+            .record
+            .as_mut()
+            .ok_or(J1Error::StaleHandle)?;
+        if record.state != ReservationState::Active {
+            return Err(J1Error::InvalidState);
+        }
+        if record.handler_bound {
+            return Err(J1Error::HandlerBound);
+        }
+        record.handler_bound = true;
+        Ok(super::snapshot::InterruptLeaseSnapshot::from_record(
+            *record, self.tag,
+        ))
+    }
+    pub(crate) fn release_handler_binding(&mut self, handle: &InterruptHandle) -> Result<()> {
+        let index = self.locate(handle)?;
+        let record = self.slots[index]
+            .record
+            .as_mut()
+            .ok_or(J1Error::StaleHandle)?;
+        if !record.handler_bound {
+            return Err(J1Error::InvalidState);
+        }
+        record.handler_bound = false;
+        Ok(())
+    }
     pub fn begin_release(
         &mut self,
         handle: &InterruptHandle,
@@ -160,6 +197,9 @@ impl<const N: usize, const V: usize> InterruptRegistry<N, V> {
             .ok_or(J1Error::StaleHandle)?;
         if caller != record.holder {
             return Err(J1Error::WrongHolder);
+        }
+        if record.handler_bound {
+            return Err(J1Error::HandlerBound);
         }
         match record.state {
             ReservationState::Active

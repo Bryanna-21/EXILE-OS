@@ -9,6 +9,9 @@ pub struct InterruptHandle {
     pub(super) holder: HolderId,
 }
 impl InterruptHandle {
+    pub const fn registry_tag(&self) -> u32 {
+        self.tag
+    }
     pub const fn id(&self) -> InterruptId {
         self.id
     }

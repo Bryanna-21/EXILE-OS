@@ -15,6 +15,7 @@ pub mod recovery;
 pub mod registry;
 pub mod release;
 pub mod request;
+pub mod snapshot;
 pub mod statistics;
 #[cfg(test)]
 mod tests;

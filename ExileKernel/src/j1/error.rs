@@ -13,6 +13,7 @@ pub enum J1Error {
     ForeignHandle,
     StaleHandle,
     WrongHolder,
+    HandlerBound,
     InvalidState,
     RecoveryRequired,
 }
