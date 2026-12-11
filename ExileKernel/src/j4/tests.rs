@@ -106,7 +106,7 @@ fn source_retirement_checks_owner() {
 #[test]
 fn foreign_controller_handle_is_rejected() {
     let (_, c, s) = setup();
-    let mut other = InterruptFabric::new(78, RoutingPolicy::conservative()).unwrap();
+    let mut other = InterruptFabric::<4, 4, 4, 4>::new(78, RoutingPolicy::conservative()).unwrap();
     assert_eq!(
         other.prepare_route(&c, &s, 9, Destination::Cpu(0)).err(),
         Some(J4Error::ForeignHandle)
@@ -581,7 +581,7 @@ fn zero_transaction_owner_is_rejected() {
 fn foreign_transaction_handle_is_rejected() {
     let (mut f, c, s) = setup();
     let t = f.prepare_route(&c, &s, 9, Destination::Cpu(0)).unwrap();
-    let mut g = InterruptFabric::new(78, RoutingPolicy::conservative()).unwrap();
+    let mut g = InterruptFabric::<4, 4, 4, 4>::new(78, RoutingPolicy::conservative()).unwrap();
     assert_eq!(g.abort(&t), Err(J4Error::ForeignHandle));
 }
 #[test]
