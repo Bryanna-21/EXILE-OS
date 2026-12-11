@@ -199,6 +199,10 @@ mod j2;
 #[cfg(euk_j3)]
 #[allow(dead_code)]
 mod j3;
+// J4 routing preparation is opt-in; no controller is programmed and boot never invokes it.
+#[cfg(euk_j4)]
+#[allow(dead_code)]
+mod j4;
 
 use core::arch::asm;
 use core::panic::PanicInfo;

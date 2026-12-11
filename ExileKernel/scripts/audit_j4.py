@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""J4 manifest, architecture, baseline and protected-path audit."""
+from pathlib import Path
+import hashlib,json,re,subprocess,sys
+ROOT=Path(__file__).resolve().parents[1];REPO=ROOT.parent;SRC=ROOT/"src/j4"
+BASELINE="6a1c3cd381016ce32fa42a4c6ee10e04f72c9202"
+BRANCH="delivery/euk-j4-interrupt-controller-abstraction-2026-12-12"
+def need(ok,msg):
+    if not ok: raise SystemExit("J4 audit failed: "+msg)
+def main():
+    m=json.loads((ROOT/"J4_MANIFEST.json").read_text(encoding="utf-8"))
+    need(m["base_commit"]==BASELINE,"baseline mismatch");need(m["target_branch"]==BRANCH,"branch mismatch")
+    need(m["new_file_count"]==len(m["new_paths"]),"new-file inventory mismatch")
+    need(len(m["rust_modules"])>=20,"fewer than 20 Rust modules")
+    need(m["test_count"]>=35,"fewer than 35 declared tests")
+    need(not any(p.startswith("Kernel/") for p in m["new_paths"]+m["modified_paths"]),"protected Kernel path listed")
+    exclusions={"ExileKernel/J4_MANIFEST.json","ExileKernel/scripts/audit_j4.py"}
+    need(set(m["installed_files"])==set(m["new_paths"])-exclusions,"installed-file inventory mismatch")
+    for rel,meta in m["installed_files"].items():
+        p=REPO/rel;need(p.is_file(),"missing "+rel);raw=p.read_bytes();need(len(raw)==meta["bytes"],"size mismatch "+rel);need(hashlib.sha256(raw).hexdigest()==meta["sha256"],"hash mismatch "+rel)
+    need(set(m["modified_files"])==set(m["modified_paths"]),"modified-file inventory mismatch")
+    for rel,meta in m["modified_files"].items():
+        p=REPO/rel
+        need(p.is_file(),"missing modified file "+rel)
+        raw=p.read_bytes()
+        need(len(raw)==meta["bytes"],"modified-file size mismatch "+rel)
+        need(hashlib.sha256(raw).hexdigest()==meta["sha256"],"modified-file hash mismatch "+rel)
+    code="\n".join("\n".join(x for x in p.read_text(encoding="utf-8").splitlines() if not x.lstrip().startswith("//")) for p in SRC.glob("*.rs"))
+    for pat,label in [(r"\bunsafe\b","unsafe"),(r"asm!|global_asm|core::arch|read_volatile|write_volatile","hardware instruction/access"),(r"\b(outb|outw|outl|inb|inw|inl)\b","port I/O"),(r"irq::dispatch","competing dispatch path")]: need(not re.search(pat,code,re.I),label)
+    need(re.search(r"HARDWARE_OPERATIONS_SUPPORTED\s*:\s*bool\s*=\s*false", (SRC/"mod.rs").read_text()) is not None,"hardware boundary absent")
+    kernel=(ROOT/"src/kernel.rs").read_text();build=(ROOT/"scripts/build.py").read_text()
+    need('#[cfg(euk_j4)]' in kernel and "mod j4;" in kernel and "j4::" not in kernel,"kernel opt-in isolation invalid")
+    need("if a.j4: a.j3 = True" in build and "['--cfg','euk_j4'] if a.j4 else []" in build,"build chain invalid")
+    try:
+        base=subprocess.run(["git","-C",str(REPO),"merge-base","HEAD",BASELINE],check=True,capture_output=True,text=True).stdout.strip();need(base==BASELINE,"baseline is not branch ancestor")
+        for rel,blob in m["baseline_blob_shas"].items():
+            actual=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{BASELINE}:{rel}"],check=True,capture_output=True,text=True).stdout.strip();need(actual==blob,"baseline blob mismatch: "+rel)
+        branch=subprocess.run(["git","-C",str(REPO),"branch","--show-current"],check=True,capture_output=True,text=True).stdout.strip();need(branch==BRANCH,"wrong checked-out branch")
+        changed=subprocess.run(["git","-C",str(REPO),"diff","--name-only",BASELINE],check=True,capture_output=True,text=True).stdout.splitlines()
+        untracked=subprocess.run(["git","-C",str(REPO),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
+        allowed=tuple(m["new_paths"]+m["modified_paths"])
+        for path in changed+untracked: need(path in allowed,"unauthorized path "+path);need(not path.startswith("Kernel/"),"protected path changed")
+    except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline/branch audit unavailable")
+    print("J4 static audit PASS: manifest, source boundaries, baseline ancestry and protected paths verified.")
+if __name__=="__main__":main()

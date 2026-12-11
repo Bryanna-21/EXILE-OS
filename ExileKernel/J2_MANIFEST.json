@@ -1,5 +1,5 @@
 {
-    "mission": "EUK J2 \u2014 Interrupt Handler Binding and Lifecycle Management",
+    "mission": "EUK J2 — Interrupt Handler Binding and Lifecycle Management",
     "repository": "Bryanna-21/EXILE-OS",
     "target_branch": "delivery/euk-j2-interrupt-handler-lifecycle-2026-12-11",
     "base_commit": "a34926b4ea4c7e4177184e71d9879b40a363df82",
@@ -179,8 +179,8 @@
             "bytes": 10531
         },
         "ExileKernel/scripts/audit_j2.py": {
-            "sha256": "8134d0fa399e9c2bebfb7f2dcaf8f8a4e02ae89da3d1542e9c326aec9a1219b4",
-            "bytes": 6275
+            "bytes": 6565,
+            "sha256": "3941c88aff8b3bbbe54a9191b0307b7915f4e64027fd7e5389c031197c742abc"
         },
         "ExileKernel/scripts/j2_common.py": {
             "sha256": "8c9187dea5550b1d9b57d61cc59f1c481e681042988d69fd789800aee4adebb9",
