@@ -1,0 +1,154 @@
+name: EUK I1 Package Import and Validation
+
+on:
+  push:
+    branches:
+      - staging/euk-i1-package-import
+    paths:
+      - EUK-I1-DEVICE-RESOURCE-MANAGEMENT-REBASED.zip
+
+permissions:
+  contents: write
+
+env:
+  RUST_MIN_STACK: "67108864"
+  I1_BASE: "0eed7708552eb8480307786c9cf6715e2ab8177f"
+  I1_BRANCH: "delivery/euk-i1-device-resource-management-2026-12-11"
+
+jobs:
+  import-and-validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout staging branch and full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc binutils unzip
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          targets: x86_64-unknown-none
+
+      - name: Verify package and extract overlay
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="EUK-I1-DEVICE-RESOURCE-MANAGEMENT-REBASED.zip"
+          test -s "$ZIP"
+          mkdir -p "$RUNNER_TEMP/i1-package"
+          unzip -q "$ZIP" -d "$RUNNER_TEMP/i1-package"
+          OVERLAY="$RUNNER_TEMP/i1-package/EUK-I1-DEVICE-RESOURCE-MANAGEMENT-COMPLETE/overlay"
+          test -d "$OVERLAY/.github/workflows"
+          test -f "$OVERLAY/ExileKernel/I1_MANIFEST.json"
+          python3 - "$OVERLAY/ExileKernel/I1_MANIFEST.json" <<'PY'
+          import json, sys
+          manifest = json.load(open(sys.argv[1], encoding="utf-8"))
+          expected = "0eed7708552eb8480307786c9cf6715e2ab8177f"
+          assert manifest["base_commit"] == expected, manifest["base_commit"]
+          assert manifest["new_file_count"] == 34, manifest["new_file_count"]
+          assert manifest["production_module_count"] == 20, manifest["production_module_count"]
+          print("Package manifest verified.")
+          PY
+          git cat-file -e "$I1_BASE^{commit}"
+          if git ls-remote --exit-code --heads origin "$I1_BRANCH" >/dev/null 2>&1; then
+            echo "Delivery branch already exists; refusing to overwrite it."
+            exit 1
+          fi
+          git checkout --detach "$I1_BASE"
+          cp -a "$OVERLAY/." .
+          python3 ExileKernel/scripts/apply_i1.py
+
+      - name: I1 static audit and manifest verification
+        run: python3 ExileKernel/scripts/audit_i1.py
+
+      - name: I1 host tests and no_std compile
+        run: python3 ExileKernel/scripts/test_i1.py
+
+      - name: I1 patcher tests
+        run: python3 ExileKernel/scripts/test_apply_i1.py
+
+      - name: I1 integration and G/H regressions
+        run: python3 ExileKernel/scripts/test_i1_integration.py --regressions
+
+      - name: Default and --i1 kernel builds
+        run: |
+          python3 ExileKernel/scripts/build.py
+          python3 ExileKernel/scripts/build.py --i1
+
+      - name: Verify whitespace and exact change inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --check "$I1_BASE" -- ExileKernel .github
+          python3 - <<'PY'
+          import subprocess
+          allowed = {
+            ".github/workflows/euk-i1.yml",
+            "ExileKernel/I1_MANIFEST.json",
+            "ExileKernel/docs/I1_BASELINE_REPORT.md",
+            "ExileKernel/docs/I1_DEVICE_RESOURCE_ARCHITECTURE.md",
+            "ExileKernel/docs/I1_IMPLEMENTATION_PLAN.md",
+            "ExileKernel/docs/I1_IMPLEMENTATION_REPORT.md",
+            "ExileKernel/docs/I1_VALIDATION.md",
+            "ExileKernel/scripts/apply_i1.py",
+            "ExileKernel/scripts/audit_i1.py",
+            "ExileKernel/scripts/i1_common.py",
+            "ExileKernel/scripts/test_apply_i1.py",
+            "ExileKernel/scripts/test_i1.py",
+            "ExileKernel/scripts/test_i1_integration.py",
+            "ExileKernel/src/kernel.rs",
+            "ExileKernel/scripts/build.py",
+          }
+          expected = allowed | {f"ExileKernel/src/i1/{name}" for name in (
+            "address_range.rs", "audit.rs", "bar.rs", "bar_decoder.rs", "device.rs",
+            "error.rs", "generation.rs", "mod.rs", "ownership.rs", "pci_adapter.rs",
+            "recovery.rs", "registry.rs", "release.rs", "reservation.rs", "resource.rs",
+            "resource_kind.rs", "resource_table.rs", "statistics.rs", "tests.rs",
+            "types.rs", "validation.rs"
+          )}
+          changed = set(subprocess.check_output(
+            ["git", "diff", "--name-only", "0eed7708552eb8480307786c9cf6715e2ab8177f"],
+            text=True).splitlines())
+          if changed != expected:
+            raise SystemExit(f"Unexpected change inventory. Missing={sorted(expected-changed)} Extra={sorted(changed-expected)}")
+          print(f"Exact inventory verified: {len(changed)} paths.")
+          PY
+
+      - name: Commit validated I1 delivery branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git checkout -b "$I1_BRANCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- \
+            .github/workflows/euk-i1.yml \
+            ExileKernel/I1_MANIFEST.json \
+            ExileKernel/docs/I1_BASELINE_REPORT.md \
+            ExileKernel/docs/I1_DEVICE_RESOURCE_ARCHITECTURE.md \
+            ExileKernel/docs/I1_IMPLEMENTATION_PLAN.md \
+            ExileKernel/docs/I1_IMPLEMENTATION_REPORT.md \
+            ExileKernel/docs/I1_VALIDATION.md \
+            ExileKernel/scripts/apply_i1.py \
+            ExileKernel/scripts/audit_i1.py \
+            ExileKernel/scripts/i1_common.py \
+            ExileKernel/scripts/test_apply_i1.py \
+            ExileKernel/scripts/test_i1.py \
+            ExileKernel/scripts/test_i1_integration.py \
+            ExileKernel/src/i1 \
+            ExileKernel/src/kernel.rs \
+            ExileKernel/scripts/build.py
+          git diff --cached --check
+          git commit -m "Add I1 device resource management foundation"
+          git push origin "$I1_BRANCH"
