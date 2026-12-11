@@ -411,7 +411,7 @@ fn foreign_route_handle_is_rejected() {
     let (mut f, c, s) = setup();
     let t = f.prepare_route(&c, &s, 9, Destination::Cpu(0)).unwrap();
     let r = f.commit(&t).unwrap();
-    let (mut g, _, _) = setup();
+    let (g, _, _) = setup();
     assert_eq!(g.route_state(&r), Err(J4Error::ForeignHandle));
     let _ = &mut f;
 }
@@ -643,7 +643,8 @@ fn generation_overflow_retires_slot_without_wrapping() {
 }
 #[test]
 fn checked_accounting_rejects_counter_overflow() {
-    assert_eq!(super::accounting::bump(&mut u64::MAX), Err(()));
+    let mut maximum = u64::MAX;
+    assert_eq!(super::accounting::bump(&mut maximum), Err(()));
 }
 #[test]
 fn audit_marks_inconsistent_records() {
