@@ -1,31 +1,138 @@
 {
-  "mission": "J5",
-  "title": "Firmware Interrupt-Topology Discovery and Reconciliation",
-  "status": "implementation draft; CI validation pending",
-  "baseline": "c219873873f353f512c431cb226e116cd4858243",
-  "branch": "delivery/euk-j5-firmware-interrupt-topology-2026-12-12",
-  "safety": {
-    "hardware_operations_supported": false,
-    "default_boot_path_changed": false,
-    "kernel_directory_modified": false,
-    "gsi_capacity_inferred_from_madt": false
-  },
-  "capacities": {
-    "processors": 64,
-    "ioapics": 8,
-    "isa_overrides": 16,
-    "nmis": 16
-  },
-  "files": [
+  "mission": "EUK J5 — Firmware Interrupt-Topology Discovery and Reconciliation",
+  "repository": "Bryanna-21/EXILE-OS",
+  "baseline_commit": "c219873873f353f512c431cb226e116cd4858243",
+  "development_branch": "delivery/euk-j5-firmware-interrupt-topology-2026-12-12",
+  "status": "implementation committed; GitHub Actions validation pending",
+  "architectural_status": "proposed continuation; not a pre-existing approved J5 specification",
+  "new_file_count": 11,
+  "new_paths": [
+    ".github/workflows/euk-j5.yml",
     "ExileKernel/src/j5/mod.rs",
     "ExileKernel/docs/J5_ARCHITECTURE.md",
+    "ExileKernel/docs/J5_TESTING_ACCEPTANCE.md",
+    "ExileKernel/docs/J5_FILE_INVENTORY.md",
+    "ExileKernel/docs/J5_HARDWARE_BOUNDARIES.md",
+    "ExileKernel/scripts/audit_j5.py",
+    "ExileKernel/scripts/j5_common.py",
+    "ExileKernel/scripts/test_j5.py",
+    "ExileKernel/scripts/test_j5_integration.py",
     "ExileKernel/J5_MANIFEST.json"
   ],
+  "installed_files": {
+    ".github/workflows/euk-j5.yml": {
+      "bytes": 3979,
+      "sha256": "847cae1fe3f981e85055cfa148c2654fe46d520b5f80353ed0a15f2d26faf0ce"
+    },
+    "ExileKernel/src/j5/mod.rs": {
+      "bytes": 19733,
+      "sha256": "f3ed6928458d16676f057d1292459d71849128d5d79ef03b9708b4436bf94bfa"
+    },
+    "ExileKernel/docs/J5_ARCHITECTURE.md": {
+      "bytes": 2858,
+      "sha256": "2c5f935f9fbcfc68073617886bbef8b6bb0951e788369bfb880952f6227f8e6e"
+    },
+    "ExileKernel/docs/J5_TESTING_ACCEPTANCE.md": {
+      "bytes": 1066,
+      "sha256": "ad5cb348cf8daf3ad598d98169391e1a8bedc43b358b65a92a16a1ee1c3fa04b"
+    },
+    "ExileKernel/docs/J5_FILE_INVENTORY.md": {
+      "bytes": 657,
+      "sha256": "60afc96440714e4f5a113c0c9345c50e7f4cbabab2dee0a3db3dbfec0873edfd"
+    },
+    "ExileKernel/docs/J5_HARDWARE_BOUNDARIES.md": {
+      "bytes": 502,
+      "sha256": "795cfbf5629682dbc706d5fe9cc084fc4b50afc08d7d8e2cd8537911b6d5f162"
+    },
+    "ExileKernel/scripts/j5_common.py": {
+      "bytes": 1826,
+      "sha256": "ca79579ac9319bcb61a023f816916d0df0a4de9ddcb1c248508752a60acec795"
+    },
+    "ExileKernel/scripts/test_j5.py": {
+      "bytes": 1974,
+      "sha256": "6bd1bfdf886518e33e2c39282954d48a577191fa05f6fc684d2f386640a4aa6e"
+    },
+    "ExileKernel/scripts/test_j5_integration.py": {
+      "bytes": 2516,
+      "sha256": "1c872cf1ed3979fb1edf595aebfbe88dfdbd1aedc807960f2f775d720bdc0204"
+    }
+  },
+  "modified_paths": [
+    "ExileKernel/scripts/build.py",
+    "ExileKernel/src/j4/mod.rs",
+    "ExileKernel/scripts/audit_j1.py",
+    "ExileKernel/scripts/audit_j2.py",
+    "ExileKernel/scripts/audit_j3.py",
+    "ExileKernel/J4_MANIFEST.json"
+  ],
+  "modified_files": {
+    "ExileKernel/scripts/build.py": {
+      "bytes": 11658,
+      "sha256": "8a412752bdb79f1690df71ecf99b836968f7346e552d829fccfe9f21383f400d"
+    },
+    "ExileKernel/src/j4/mod.rs": {
+      "bytes": 1187,
+      "sha256": "900f4952eb50e722cacc07f3322163a57baba8255fa0af345c33e6390d77e6f7"
+    },
+    "ExileKernel/scripts/audit_j1.py": {
+      "bytes": 6622,
+      "sha256": "7309e5de5c8ac0569e4b44c68d230b0ca3d0af7425b657056e9c96e7677ea5ed"
+    },
+    "ExileKernel/scripts/audit_j2.py": {
+      "bytes": 6820,
+      "sha256": "36f22f2a4c6e5adb3e4ce7d86a9fc4b98850f31d1d2c4733c5593ee93d001f97"
+    },
+    "ExileKernel/scripts/audit_j3.py": {
+      "bytes": 8466,
+      "sha256": "8f7625fdb15099397c5df63cb791238f400ab719dec0ae0e1d930054321ea6e6"
+    },
+    "ExileKernel/J4_MANIFEST.json": {
+      "bytes": 22785,
+      "sha256": "ab9c83e9b84be4d3b4339cdfdb4ca63a7eb9bfa27c3a47bbfabca8d6dbe504f6"
+    }
+  },
+  "baseline_blob_shas": {
+    "ExileKernel/scripts/build.py": "1c61626eee394cc0528b8a7b29753cd19795205e",
+    "ExileKernel/src/j4/mod.rs": "798757878dc98137a5a8a86c920159261c6376d7",
+    "ExileKernel/scripts/audit_j1.py": "e26032db8ed7a3ff6ab1dfa37ab318e4ea529807",
+    "ExileKernel/scripts/audit_j2.py": "d4c71447971c785637d42a7e514d44c8bf3d254d",
+    "ExileKernel/scripts/audit_j3.py": "22121c96d9fe285026f32bdf3e30a207655b2e74",
+    "ExileKernel/J4_MANIFEST.json": "c26b57410ee19555d9e9478cfe975b779c9e753f"
+  },
+  "implementation": {
+    "production_rust_modules": 1,
+    "named_j5_unit_tests": 20,
+    "capacities": {
+      "processors": 64,
+      "ioapics": 8,
+      "isa_overrides": 16,
+      "nmis": 16
+    },
+    "j5_build_option": "--j5",
+    "dependency_chain": [
+      "--j4",
+      "--j3",
+      "--j2",
+      "--j1",
+      "--i1",
+      "--g3"
+    ],
+    "default_enabled": false,
+    "kernel_module_graph_changed": false,
+    "hardware_operations_supported": false,
+    "ioapic_redirection_capacity_from_madt": "unknown",
+    "firmware_candidates_operational": false
+  },
   "validation": {
-    "rust_format": "not run",
-    "rust_tests": "not run",
-    "no_std_build": "not run",
-    "native_x86_64_build": "not run",
-    "github_actions": "not run"
-  }
+    "rust_format": "pending GitHub Actions",
+    "python_syntax": "pending GitHub Actions",
+    "j5_and_actual_madt_tests": "pending GitHub Actions",
+    "no_std_compile": "pending GitHub Actions",
+    "default_kernel_build": "pending GitHub Actions",
+    "opt_in_j5_kernel_build": "pending GitHub Actions",
+    "predecessor_regressions": "pending GitHub Actions",
+    "native_x86_64_build": "pending GitHub Actions",
+    "latest_head_workflow": "pending"
+  },
+  "future_work": "No J6+ milestone specified. Future opportunities are proposals only in J5_ARCHITECTURE.md."
 }
