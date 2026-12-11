@@ -1,0 +1,70 @@
+name: EUK I1 Device Resource Management Validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "delivery/euk-i1-**"
+    paths:
+      - "ExileKernel/**"
+      - "Meta/Exile/platform/src/hal/pci.rs"
+      - ".github/workflows/euk-i1.yml"
+  pull_request:
+    paths:
+      - "ExileKernel/**"
+      - "Meta/Exile/platform/src/hal/pci.rs"
+      - ".github/workflows/euk-i1.yml"
+
+permissions:
+  contents: read
+
+env:
+  RUST_MIN_STACK: "67108864"
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout (full history for the protected-file diff)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc binutils
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          targets: x86_64-unknown-none
+
+      # Fails on missing required files, forbidden constructs (unsafe, port I/O, H1/H2/H3 use,
+      # CR3/TLB, warning suppression), manifest mismatch (the audit excludes its own self-hash), or changes outside the I1 inventory
+      # and the two permitted edits (kernel.rs, build.py) relative to the recorded base commit.
+      - name: I1 static audit, manifest and protected-file check
+        run: python3 ExileKernel/scripts/audit_i1.py
+
+      - name: I1 host tests and no_std (warnings denied)
+        run: python3 ExileKernel/scripts/test_i1.py
+
+      - name: apply_i1.py patcher tests
+        run: python3 ExileKernel/scripts/test_apply_i1.py
+
+      - name: I1 integration tests and G/H regressions
+        run: python3 ExileKernel/scripts/test_i1_integration.py --regressions
+
+      - name: Default and --i1 kernel builds
+        run: |
+          python3 ExileKernel/scripts/build.py
+          python3 ExileKernel/scripts/build.py --i1
+
+      - name: Verify patch whitespace against the recorded base
+        run: git diff --check "$(python3 -c "import json;print(json.load(open('ExileKernel/I1_MANIFEST.json'))['base_commit'])")" -- ExileKernel .github

@@ -1,0 +1,148 @@
+{
+ "mission": "EUK I1 - Device Resource Management",
+ "base_commit": "0eed7708552eb8480307786c9cf6715e2ab8177f",
+ "branch": "delivery/euk-i1-device-resource-management-2026-12-11",
+ "new_file_count": 34,
+ "production_module_count": 20,
+ "modified_files": [
+  "ExileKernel/src/kernel.rs",
+  "ExileKernel/scripts/build.py"
+ ],
+ "files": {
+  ".github/workflows/euk-i1.yml": {
+   "sha256": "914669e8901bf6a22e3cb5a410e70862785c90be46e2e4b1a8d7ed0c77a4eb2d",
+   "bytes": 2216
+  },
+  "ExileKernel/docs/I1_BASELINE_REPORT.md": {
+   "sha256": "e7fd68f6ede5973e4b04e5412468ca8c2dc158819b10ab5dc1a04063b9f844ef",
+   "bytes": 3644
+  },
+  "ExileKernel/docs/I1_DEVICE_RESOURCE_ARCHITECTURE.md": {
+   "sha256": "84aa176651d6fd1fcd17989aebc849c5bc2bb6ca0ab31b80e3f153063a90e5ac",
+   "bytes": 5315
+  },
+  "ExileKernel/docs/I1_IMPLEMENTATION_PLAN.md": {
+   "sha256": "293bfb49216c444ad383211b052468e78432456a33e0a5aa4980e8eb0e4d9770",
+   "bytes": 1236
+  },
+  "ExileKernel/docs/I1_IMPLEMENTATION_REPORT.md": {
+   "sha256": "ee0cc1f53a4e16fe0a7bb1b0c51362055ef1cdb0b94fc3820685a02e3534d9b1",
+   "bytes": 3283
+  },
+  "ExileKernel/docs/I1_VALIDATION.md": {
+   "sha256": "6a46b30773f3f792fce60f929cae9c22eadbdf24f3b2ed226c328ea0079adfa1",
+   "bytes": 4074
+  },
+  "ExileKernel/scripts/apply_i1.py": {
+   "sha256": "b2792b867628353ac7683b894f37735539983a00d4324a648b76aeff89e8c793",
+   "bytes": 4100
+  },
+  "ExileKernel/scripts/i1_common.py": {
+   "sha256": "c11af4205fdba0be5068a6e4d02d135637fccff84dd1b99b214d4fba9edcd57f",
+   "bytes": 2925
+  },
+  "ExileKernel/scripts/test_apply_i1.py": {
+   "sha256": "4915333fd5029c27a26edc1e50bb6f50e20c37e49d599d182111eac9972a75db",
+   "bytes": 2744
+  },
+  "ExileKernel/scripts/test_i1.py": {
+   "sha256": "396a334677e77b33365d5a8d47cc9f3796d8142cfeba5980f02b4909cf5f02be",
+   "bytes": 1005
+  },
+  "ExileKernel/scripts/test_i1_integration.py": {
+   "sha256": "5cf2d40b7629cd6031ff2876ced35ce9b760d9692ea3e8ca838a877ece35941d",
+   "bytes": 7532
+  },
+  "ExileKernel/src/i1/address_range.rs": {
+   "sha256": "f0aa775bc68da21ec4373c1f30b93a15a1b9abc5b85fdd36700b4ef844147187",
+   "bytes": 2169
+  },
+  "ExileKernel/src/i1/audit.rs": {
+   "sha256": "fb802052773fd9accdd00b811e9f6f18b57635e871c46aa0600a2a7465d801be",
+   "bytes": 4696
+  },
+  "ExileKernel/src/i1/bar.rs": {
+   "sha256": "c4a04fea2784397756b7c2c9dc50a9c4a3acd578408fc1c91db8b5c88d5cbe41",
+   "bytes": 3573
+  },
+  "ExileKernel/src/i1/bar_decoder.rs": {
+   "sha256": "8c3b4dae6d11619c67495f5d676cf3497c150cd523be854ba3a9481b43434984",
+   "bytes": 3411
+  },
+  "ExileKernel/src/i1/device.rs": {
+   "sha256": "9efea77769765ebb280127389175dea544859985aca46785d4f499fac7b0aeff",
+   "bytes": 2026
+  },
+  "ExileKernel/src/i1/error.rs": {
+   "sha256": "57310a2432177136f159677548371d2c5cb1e1bd568ab54fee8b7ba4049af080",
+   "bytes": 2133
+  },
+  "ExileKernel/src/i1/generation.rs": {
+   "sha256": "809ee892589a9d3645a85189e47e05c393f8774b45605ac23b488aebf9a1df27",
+   "bytes": 2116
+  },
+  "ExileKernel/src/i1/mod.rs": {
+   "sha256": "283474a30a098565c9613d5265f275fddfbfd9955070c618369814748c057cac",
+   "bytes": 969
+  },
+  "ExileKernel/src/i1/ownership.rs": {
+   "sha256": "8953a885ff75ebda85fd7f672064e0ba81cd33ab75d6e2be75fd23e02660e89d",
+   "bytes": 1930
+  },
+  "ExileKernel/src/i1/pci_adapter.rs": {
+   "sha256": "67e8cc3013d4b82a0b2857c37e7862956e6f576cbadde35ac8046dcc2c8885e5",
+   "bytes": 7217
+  },
+  "ExileKernel/src/i1/recovery.rs": {
+   "sha256": "ea7a9da1878443ed902bcbcd86130fcdb95294e598c596cebdef93c7be3bae8d",
+   "bytes": 1061
+  },
+  "ExileKernel/src/i1/registry.rs": {
+   "sha256": "9cbaf2ff502b98d9d906c661a8813b1f05098cb6be26cbdebfee340f591d0b0c",
+   "bytes": 10753
+  },
+  "ExileKernel/src/i1/release.rs": {
+   "sha256": "8b60d9038d4a889c5a1f7ed0936acdf380e7abc46260d1878b2c70c8d65461e7",
+   "bytes": 1891
+  },
+  "ExileKernel/src/i1/reservation.rs": {
+   "sha256": "6d51cad005270f11ad1290ff545dca2f59671c53485810061981a08ad8d9faca",
+   "bytes": 2341
+  },
+  "ExileKernel/src/i1/resource.rs": {
+   "sha256": "e6e97505985fea1e626de2f80ee6e14d06ddec017c96a8cd0bc1f433b195fe5a",
+   "bytes": 1744
+  },
+  "ExileKernel/src/i1/resource_kind.rs": {
+   "sha256": "147c977ae865c71f73aaea050da76ec16c4168c99a6cf357578eb71226774850",
+   "bytes": 1510
+  },
+  "ExileKernel/src/i1/resource_table.rs": {
+   "sha256": "ab0e5b2c58c3ed112078e47ff0f19ab1d36a1a1fac58fa4da68f3d1465e41ea9",
+   "bytes": 2169
+  },
+  "ExileKernel/src/i1/statistics.rs": {
+   "sha256": "388eef295838545526459cd08a04ef425effb92e9dc7a775c5feec715478e84e",
+   "bytes": 889
+  },
+  "ExileKernel/src/i1/tests.rs": {
+   "sha256": "da514ce3e2e891e86d34f449f523c55c4e75f2ac5a81b1e0dda9962e549bee8f",
+   "bytes": 30198
+  },
+  "ExileKernel/src/i1/types.rs": {
+   "sha256": "4b08ccf263d6d76a4ab805b0489cae1881b4edd49e0e35eb5a7ec9f9643a61fd",
+   "bytes": 1581
+  },
+  "ExileKernel/src/i1/validation.rs": {
+   "sha256": "09dd930e513512ed6778d1e13cb89aca46963d756b25f21e77e1aaa775e54f53",
+   "bytes": 1699
+  }
+ },
+ "protected": {
+  "count": 0,
+  "aggregate_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "files": {},
+  "strict_protected_digest": false
+ },
+ "note": "Protected paths are checked by git diff against base_commit. This rebased package deliberately does not embed stale per-file hashes from the older I1 baseline."
+}
