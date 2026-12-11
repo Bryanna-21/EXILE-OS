@@ -5,7 +5,7 @@ on:
     branches:
       - staging/euk-i1-package-import
     paths:
-      - delivery-artifacts/EUK-I1-DEVICE-RESOURCE-MANAGEMENT-REBASED.zip
+      - EUK-I1-DEVICE-RESOURCE-MANAGEMENT-REBASED.zip
 
 permissions:
   contents: write
@@ -44,7 +44,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="delivery-artifacts/EUK-I1-DEVICE-RESOURCE-MANAGEMENT-REBASED.zip"
+          ZIP="EUK-I1-DEVICE-RESOURCE-MANAGEMENT-REBASED.zip"
           test -s "$ZIP"
           mkdir -p "$RUNNER_TEMP/i1-package"
           unzip -q "$ZIP" -d "$RUNNER_TEMP/i1-package"
