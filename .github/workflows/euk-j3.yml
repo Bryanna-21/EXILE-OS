@@ -1,0 +1,83 @@
+
+name: EUK J3 Interrupt Delivery and Completion
+on:
+  workflow_dispatch:
+  push:
+    branches: ["delivery/euk-j3-interrupt-delivery-2026-12-11"]
+    paths:
+      - "ExileKernel/src/j3/**"
+      - "ExileKernel/src/j2/handle.rs"
+      - "ExileKernel/src/kernel.rs"
+      - "ExileKernel/scripts/build.py"
+      - "ExileKernel/scripts/*j3*.py"
+      - "ExileKernel/docs/J3_*"
+      - "ExileKernel/J3_MANIFEST.json"
+      - ".github/workflows/euk-j3.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "ExileKernel/src/j3/**"
+      - "ExileKernel/src/j2/handle.rs"
+      - "ExileKernel/src/kernel.rs"
+      - "ExileKernel/scripts/build.py"
+      - "ExileKernel/scripts/*j3*.py"
+      - "ExileKernel/docs/J3_*"
+      - "ExileKernel/J3_MANIFEST.json"
+      - ".github/workflows/euk-j3.yml"
+permissions:
+  contents: read
+env:
+  RUST_MIN_STACK: "67108864"
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: dtolnay/rust-toolchain@1.91.1
+        with: { targets: x86_64-unknown-none }
+      - name: Install kernel link tools
+        run: sudo apt-get update && sudo apt-get install -y gcc binutils
+      - name: J3 architecture, baseline and protected-path audit
+        run: python3 ExileKernel/scripts/audit_j3.py
+      - name: Format Rust source with pinned rustfmt and verify formatted output
+        run: |
+          rustfmt --edition 2024 --config skip_children=true ExileKernel/src/j2/handle.rs ExileKernel/src/j3/*.rs
+          rustfmt --edition 2024 --check --config skip_children=true ExileKernel/src/j2/handle.rs ExileKernel/src/j3/*.rs
+      - name: Python validation-script syntax
+        run: python3 -m py_compile ExileKernel/scripts/apply_j3.py ExileKernel/scripts/audit_j3.py ExileKernel/scripts/j3_common.py ExileKernel/scripts/test_j3.py ExileKernel/scripts/test_j3_integration.py
+      - name: J3 actual-source host tests and no_std closure
+        run: python3 ExileKernel/scripts/test_j3.py
+      - name: J3 default and opt-in image integration
+        run: python3 ExileKernel/scripts/test_j3_integration.py
+      - name: J2, J1, I1 and G3 regressions
+        run: |
+          python3 ExileKernel/scripts/test_j2.py
+          python3 ExileKernel/scripts/test_j2_integration.py
+          python3 ExileKernel/scripts/test_j1.py
+          python3 ExileKernel/scripts/test_j1_integration.py
+          python3 ExileKernel/scripts/test_i1.py
+          python3 ExileKernel/scripts/test_i1_integration.py
+          python3 ExileKernel/scripts/test_g3.py
+      - name: H1-H5 predecessor regressions
+        run: |
+          python3 ExileKernel/scripts/audit_h1.py
+          python3 ExileKernel/scripts/audit_h2.py
+          python3 ExileKernel/scripts/test_h2.py
+          python3 ExileKernel/scripts/audit_h3.py
+          python3 ExileKernel/scripts/test_h3.py
+          python3 ExileKernel/scripts/test_h4.py
+          python3 ExileKernel/scripts/test_h4_integration.py
+          python3 ExileKernel/scripts/test_h4_failure_recovery.py
+          python3 ExileKernel/scripts/test_h4_nostd.py
+          python3 ExileKernel/scripts/test_h5.py
+          python3 ExileKernel/scripts/test_h5_integration.py
+          python3 ExileKernel/scripts/test_h5_recovery.py
+          python3 ExileKernel/scripts/test_h5_nostd.py
+      - name: Whitespace validation
+        run: git diff --check origin/main...HEAD

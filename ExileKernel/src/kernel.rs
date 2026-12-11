@@ -195,6 +195,10 @@ mod j1;
 #[cfg(euk_j2)]
 #[allow(dead_code)]
 mod j2;
+// J3 interrupt delivery/completion coordinator; dormant unless --j3 is explicit.
+#[cfg(euk_j3)]
+#[allow(dead_code)]
+mod j3;
 
 use core::arch::asm;
 use core::panic::PanicInfo;
