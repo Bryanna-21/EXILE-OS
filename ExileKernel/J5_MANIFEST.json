@@ -1,0 +1,31 @@
+{
+  "mission": "J5",
+  "title": "Firmware Interrupt-Topology Discovery and Reconciliation",
+  "status": "implementation draft; CI validation pending",
+  "baseline": "c219873873f353f512c431cb226e116cd4858243",
+  "branch": "delivery/euk-j5-firmware-interrupt-topology-2026-12-12",
+  "safety": {
+    "hardware_operations_supported": false,
+    "default_boot_path_changed": false,
+    "kernel_directory_modified": false,
+    "gsi_capacity_inferred_from_madt": false
+  },
+  "capacities": {
+    "processors": 64,
+    "ioapics": 8,
+    "isa_overrides": 16,
+    "nmis": 16
+  },
+  "files": [
+    "ExileKernel/src/j5/mod.rs",
+    "ExileKernel/docs/J5_ARCHITECTURE.md",
+    "ExileKernel/J5_MANIFEST.json"
+  ],
+  "validation": {
+    "rust_format": "not run",
+    "rust_tests": "not run",
+    "no_std_build": "not run",
+    "native_x86_64_build": "not run",
+    "github_actions": "not run"
+  }
+}
