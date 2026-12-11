@@ -1,11 +1,14 @@
 name: One-time J3 Rust formatting repair
 
 on:
-  push:
-    branches: ["delivery/euk-j3-interrupt-delivery-2026-12-11"]
+  pull_request:
+    types: [reopened]
+    branches: [main]
     paths:
+      - "ExileKernel/src/j3/**"
+      - "ExileKernel/src/j2/handle.rs"
+      - "ExileKernel/J3_MANIFEST.json"
       - ".github/workflows/j3-format-once.yml"
-      - ".github/workflows/euk-j3.yml"
 
 permissions:
   contents: write
