@@ -19,8 +19,8 @@
     },
     {
       "path": "ExileKernel/scripts/test_guardian_a1.py",
-      "bytes": 2713,
-      "sha256": "e864729587e076e8b742568a06179819513cb5c54dd018e2d2d2aa702feea26b"
+      "bytes": 2729,
+      "sha256": "f4bb51565378574dbbfa9530f2d134eab74931c36b272deb3198e2eff0f0583f"
     },
     {
       "path": "ExileKernel/src/guardian/boot/boot_config.rs",
