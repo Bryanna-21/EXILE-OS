@@ -208,7 +208,7 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-t
     if [ -n "${OMNI_RESTORED_DOCS_MANIFEST:-}" ] && [ -f "$OMNI_RESTORED_DOCS_MANIFEST" ]; then
       while IFS= read -r restored; do
         [ -n "$restored" ] || continue
-        status="$(printf '%s\\n' "$status" | grep -Fvx -- "?? $restored" || true)"
+        status="$(printf '%s\n' "$status" | grep -Fvx -- "?? $restored" || true)"
       done < "$OMNI_RESTORED_DOCS_MANIFEST"
     fi
     printf '%s' "$status"
@@ -218,7 +218,7 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-t
   else bad "protected paths modified:"; echo "$dirty"; fi
   # Nothing may differ from HEAD outside Batch 11 and the CI workflow, except
   # the exact documentation files restored from the external archive for CI.
-  other="$(filter_restored_docs "$(git -C "$REPO" status --porcelain --untracked-files=all)" | grep -v -E ' (Meta/Experiments/OMNI-Kernel-Batch-11/?|\\.github/workflows/?)' || true)"
+  other="$(filter_restored_docs "$(git -C "$REPO" status --porcelain --untracked-files=all)" | grep -v -E ' (Meta/Experiments/OMNI-Kernel-Batch-11/?|\.github/workflows/?)' || true)"
   if [ -z "$other" ]; then ok "the work tree differs from HEAD only under Meta/Experiments/OMNI-Kernel-Batch-11/ and .github/workflows/"
   else bad "unexpected changes outside Batch 11 and the CI workflow:"; echo "$other"; fi
   if [ -n "${OMNI_BASE_REF:-}" ]; then
