@@ -14,7 +14,7 @@ on:
       - "Meta/Exile/platform/src/hal/pci.rs"
 
 permissions:
-      - "ExileKernel/src/**"
+      - "ExileKernel/src/**/*.rs"
       - "ExileKernel/scripts/**/*.py"
   contents: read
 
