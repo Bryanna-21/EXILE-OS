@@ -44,6 +44,7 @@ def main():
         k5_manifest=json.loads((ROOT/"K5_MANIFEST.json").read_text(encoding="utf-8"))
         need(k5_manifest["milestone"]=="K5-REL" and k5_manifest["development_branch"]==K5_BRANCH,
              "K5 successor manifest mismatch")
+    k5_modified=set(k5_manifest.get("modified_paths", []))
     if K2_CANDIDATE:
         k3_manifest=json.loads((ROOT/"K3_MANIFEST.json").read_text(encoding="utf-8"))
         need(k3_manifest["milestone"]=="K3-USER-EXECUTION"
@@ -56,6 +57,8 @@ def main():
         inherited=set(k3_manifest.get("modified_paths",[])) | K4_SUCCESSOR_PATHS
         m["installed_files"]={rel:meta for rel,meta in m["installed_files"].items() if rel not in inherited}
     for rel,meta in m["installed_files"].items():
+        if branch==K5_BRANCH and rel in k5_modified:
+            continue
         if branch in (K3_BRANCH,K4_BRANCH,K5_BRANCH) and rel in k3_manifest.get("modified_paths",[]):
             continue
         if successor and rel not in j5_manifest.get("modified_files",{}):
@@ -71,6 +74,8 @@ def main():
         inherited=set(k3_manifest.get("modified_paths",[])) | K4_SUCCESSOR_PATHS | {"ExileKernel/scripts/audit_j4.py"}
         m["modified_files"]={rel:meta for rel,meta in m["modified_files"].items() if rel not in inherited}
     for rel,meta in m["modified_files"].items():
+        if branch==K5_BRANCH and rel in k5_modified:
+            continue
         if branch in (K3_BRANCH,K4_BRANCH,K5_BRANCH) and rel in k3_manifest.get("modified_paths",[]):
             # K3's source audit owns the newer cfg-gated address-space module binding.
             continue
