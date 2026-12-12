@@ -43,6 +43,7 @@ allowed=("ExileKernel/src/j2/","ExileKernel/src/j1/registry.rs","ExileKernel/src
 try:
  # Scope the allowlist to this PR's current target branch. Keep the pinned
  # milestone baseline checks above; it is not the correct path-diff boundary.
+ subprocess.run(["git","-C",str(ROOT.parent),"fetch","origin","main"],check=True,capture_output=True,text=True)
  changed=subprocess.run(["git","-C",str(ROOT.parent),"diff","--name-only","origin/main...HEAD"],check=True,capture_output=True,text=True).stdout.splitlines()
  untracked=subprocess.run(["git","-C",str(ROOT.parent),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
  # K2 is a separate opt-in milestone. Permit its narrowly scoped implementation,
