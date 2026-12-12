@@ -18,13 +18,13 @@ pub mod resource;
 pub mod service;
 pub mod state;
 pub mod subject;
-pub mod validation;
 #[cfg(test)]
 mod tests;
+pub mod validation;
 pub use broker::authorize;
 pub use context::GuardContext;
 pub use domain::Domain;
-pub use error::{Error, Result};
 pub use enforcement::mediate;
+pub use error::{Error, Result};
 pub use permit::Permit;
 pub use receipt::Receipt;
