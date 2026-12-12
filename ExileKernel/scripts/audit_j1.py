@@ -90,7 +90,10 @@ allowed = allowed + ("ExileKernel/src/guardian_a2/","ExileKernel/GUARDIAN_A2_","
 # B-series is an independently audited downstream kernel milestone. Admit
 # only its dedicated workflow, docs, validation scripts and toolchain note.
 allowed = allowed + (".github/workflows/euk-b-memory.yml","ExileKernel/docs/B_MEMORY_MANAGEMENT.md","ExileKernel/docs/TOOLCHAIN.md","ExileKernel/scripts/audit_b_memory.py","ExileKernel/scripts/test_b.py","ExileKernel/scripts/test_b_memory.py")
-\n# GUARDIAN Phase B isolated overlay allowlist.\nallowed = allowed + ("ExileKernel/src/guardian_b/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py",".github/workflows/guardian-b.yml")\ntry:
+
+# GUARDIAN Phase B isolated overlay allowlist.
+allowed = allowed + ("ExileKernel/src/guardian_b/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py",".github/workflows/guardian-b.yml")
+try:
     # Compare this PR with its current target branch, not the historical J1
     # implementation baseline. The latter predates many legitimate repository
     # changes and incorrectly classifies them as J1-owned modifications.
