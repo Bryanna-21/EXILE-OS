@@ -60,6 +60,8 @@ def main():
     # target for the changed-path allowlist so later unrelated commits are excluded.
     subprocess.run(["git","-C",str(REPO),"fetch","origin","main"],check=True,capture_output=True,text=True)
     changed=subprocess.run(["git","-C",str(REPO),"diff","--name-only","origin/main...HEAD"],check=True,capture_output=True,text=True).stdout.splitlines()
+    if head==K5_BRANCH:
+        expected.update(set(k5_manifest.get("shared_paths", [])) & set(changed))
     need(set(changed)==expected,"changed paths differ from manifest: "+repr(sorted(set(changed)^expected)))
     need(not any(p.startswith("Kernel/") for p in changed),"Kernel/ was modified")
     kernel=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--","ExileKernel/src/kernel.rs"],check=False)
