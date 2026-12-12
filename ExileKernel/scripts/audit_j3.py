@@ -46,7 +46,7 @@ ALLOWED_PREFIXES = (
     "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/audit_j4.py",
     ".github/workflows/euk-k3-user-execution.yml",
     ".github/workflows/euk-k4-integration.yml",
-    ".github/workflows/euk-k5-release-readiness.yml", "ExileKernel/K5_MANIFEST.json",
+    ".github/workflows/euk-k5-release-readiness.yml", ".github/actions/restore-archived-docs/action.yml", "ExileKernel/K5_MANIFEST.json",
     "ExileKernel/docs/K5_", "ExileKernel/scripts/audit_k5.py", "ExileKernel/scripts/test_k5.py",
 )
 K2_ALLOWED_PREFIXES = (
