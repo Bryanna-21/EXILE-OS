@@ -106,9 +106,11 @@ def main():
     k3_modified = json.loads(k3_manifest_path.read_text(encoding="utf-8")).get("modified_paths", []) if k3_manifest_path.is_file() else []
     j5_manifest_path = ROOT / "J5_MANIFEST.json"
     j5_modified = json.loads(j5_manifest_path.read_text(encoding="utf-8")).get("modified_files", {}) if j5_manifest_path.is_file() else {}
+    k5_manifest_path = ROOT / "K5_MANIFEST.json"
+    k5_modified = set(json.loads(k5_manifest_path.read_text(encoding="utf-8")).get("modified_paths", [])) if k5_manifest_path.is_file() else set()
     installed = manifest["installed_files"]
     for rel, meta in installed.items():
-        if rel in k3_modified:
+        if rel in k3_modified or rel in k5_modified:
             continue
         meta = j5_modified.get(rel, meta)
         path = REPO / rel
