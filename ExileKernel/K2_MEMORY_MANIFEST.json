@@ -71,6 +71,7 @@
     ".github/workflows/exile-unit-tests.yml",
     ".github/workflows/exile-validation.yml",
     "ExileKernel/J2_MANIFEST.json",
+    "ExileKernel/J3_MANIFEST.json",
     "ExileKernel/J4_MANIFEST.json",
     "ExileKernel/J5_MANIFEST.json",
     "ExileKernel/scripts/audit_j1.py",
