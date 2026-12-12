@@ -330,7 +330,7 @@
       "evidence": [
         "ExileKernel/src/smp/mod.rs",
         "ExileKernel/src/kernel.rs",
-        "ExileKernel/.github/workflows/euk-smp-stress.yml"
+        ".github/workflows/euk-smp-stress.yml"
       ],
       "claim": "AP startup and per-CPU subsystems are selected by --smp; default boot remains BSP-only."
     },
