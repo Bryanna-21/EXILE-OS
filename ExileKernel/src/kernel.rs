@@ -11,7 +11,7 @@ mod gdt;
 mod idt;
 mod memory;
 
-// E3 virtual-memory foundation and its shared primitives.
+// K5 recovery policy core is compiled only with --k5 and is never boot-activated.\n#[cfg(euk_k5)]\n#[allow(dead_code)]\nmod k5;\n\n// E3 virtual-memory foundation and its shared primitives.
 #[allow(dead_code)]
 mod e3;
 // F4 address-space layer: compiled in, never called from the boot path.
