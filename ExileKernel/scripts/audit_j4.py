@@ -57,7 +57,7 @@ def main():
             head_blob=subprocess.run(["git","-C",str(REPO),"rev-parse",f"HEAD:{rel}"],check=True,capture_output=True,text=True).stdout.strip()
             need(base_blob==head_blob,"successor changed inherited installed file "+rel)
             continue
-    if successor or K2_CANDIDATE:
+        if successor:
             meta=j5_manifest.get("modified_files",{}).get(rel,meta)
         p=REPO/rel;need(p.is_file(),"missing "+rel);raw=p.read_bytes();need(len(raw)==meta["bytes"],"size mismatch "+rel);need(hashlib.sha256(raw).hexdigest()==meta["sha256"],"hash mismatch "+rel)
     need(set(m["modified_files"])==set(m["modified_paths"]),"modified-file inventory mismatch")
@@ -73,7 +73,7 @@ def main():
             head_blob=subprocess.run(["git","-C",str(REPO),"rev-parse",f"HEAD:{rel}"],check=True,capture_output=True,text=True).stdout.strip()
             need(base_blob==head_blob,"successor changed inherited modified file "+rel)
             continue
-    if successor or K2_CANDIDATE:
+        if successor:
             meta=j5_manifest.get("modified_files",{}).get(rel,meta)
         p=REPO/rel
         need(p.is_file(),"missing modified file "+rel)
