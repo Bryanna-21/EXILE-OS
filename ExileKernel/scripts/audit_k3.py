@@ -75,6 +75,7 @@ def main():
     need(manifest["production_source_modified"] is True
          and set(manifest["modified_paths"]) == {
              "ExileKernel/src/kernel.rs",
+             "ExileKernel/scripts/test_b4.py",
              "ExileKernel/scripts/audit_j2.py",
              "ExileKernel/scripts/audit_j1.py",
              "ExileKernel/scripts/audit_j3.py",
