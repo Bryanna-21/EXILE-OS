@@ -11,7 +11,7 @@ K2_CANDIDATE=(os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NA
 BASELINE="6a1c3cd381016ce32fa42a4c6ee10e04f72c9202"
 BRANCH="delivery/euk-j4-interrupt-controller-abstraction-2026-12-12"
 J5_BRANCH="delivery/euk-j5-firmware-interrupt-topology-2026-12-12"
-K1_BRANCH="delivery/euk-k1-integration-audit-2026-12-12"
+K1_BRANCH=K2_BRANCH if K2_CANDIDATE else "delivery/euk-k1-integration-audit-2026-12-12"
 K3_BRANCH="delivery/euk-k3-user-execution-integration-2026-12-12"
 K4_BRANCH="delivery/euk-k4-smp-device-integration-2026-12-12"
 J5_BASELINE="b85e58a1e12a423cbedba2cf207f6fbfd13efcb6"
@@ -21,15 +21,13 @@ def main():
     m=json.loads((ROOT/"J4_MANIFEST.json").read_text(encoding="utf-8"))
     need(m["base_commit"]==BASELINE,"baseline mismatch")
     need(m["target_branch"]==BRANCH,"J4 manifest target-branch mismatch")
-    actual_branch=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
-    branch=K1_BRANCH if K2_CANDIDATE else actual_branch
+    branch=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
     successor=branch in (J5_BRANCH,K1_BRANCH,K3_BRANCH,K4_BRANCH)
     need(branch==BRANCH or successor,"branch mismatch")
     j5_manifest={}
     if successor or K2_CANDIDATE:
         j5_manifest=json.loads((ROOT/"J5_MANIFEST.json").read_text(encoding="utf-8"))
         need(j5_manifest["baseline_commit"]==J5_BASELINE and j5_manifest["development_branch"]==J5_BRANCH,"J5 successor manifest mismatch")
-    successor=successor or K2_CANDIDATE
     k3_manifest={}
     if branch in (K3_BRANCH,K4_BRANCH):
         k3_manifest=json.loads((ROOT/"K3_MANIFEST.json").read_text(encoding="utf-8"))
@@ -91,7 +89,7 @@ def main():
         base=subprocess.run(["git","-C",str(REPO),"merge-base","HEAD",BASELINE],check=True,capture_output=True,text=True).stdout.strip();need(base==BASELINE,"baseline is not branch ancestor")
         for rel,blob in m["baseline_blob_shas"].items():
             actual=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{BASELINE}:{rel}"],check=True,capture_output=True,text=True).stdout.strip();need(actual==blob,"baseline blob mismatch: "+rel)
-        branch_now=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],check=True,capture_output=True,text=True).stdout.strip();need(branch_now==actual_branch,"wrong checked-out branch")
+        branch_now=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],check=True,capture_output=True,text=True).stdout.strip();need(branch_now==branch,"wrong checked-out branch")
         changed=subprocess.run(["git","-C",str(REPO),"diff","--name-only",BASELINE],check=True,capture_output=True,text=True).stdout.splitlines()
         if K2_CANDIDATE:
             k2_untracked=subprocess.run(["git","-C",str(REPO),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
