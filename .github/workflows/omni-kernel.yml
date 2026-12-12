@@ -42,5 +42,7 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v7
+      - name: Restore archived documentation for validation
+        uses: ./.github/actions/restore-archived-docs
       - run: sudo apt-get update && sudo apt-get install -y qemu-system-x86 grub-pc-bin grub-common xorriso mtools
       - run: python3 Meta/Experiments/OMNI-Kernel-Batch-11/scripts/qemu_x86_q35.py
