@@ -246,7 +246,17 @@ else ok "no build artifact or cache directories in the package"; fi
 if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   REPO="$(git -C "$ROOT" rev-parse --show-toplevel)"
   prot=(Kernel ExileKernel Documentation/OMNI-Kernel Meta/Experiments/OMNI-Kernel-Batch-2 Meta/Experiments/OMNI-Kernel-Batch-3 Meta/Experiments/OMNI-Kernel-Batch-4 Meta/Experiments/OMNI-Kernel-Batch-5 Meta/Experiments/OMNI-Kernel-Batch-6 Meta/Experiments/OMNI-Kernel-Batch-7)
-  dirty="$(git -C "$REPO" status --porcelain -- "${prot[@]}" 2>/dev/null)"
+  filter_restored_docs() {
+    local status="$1" restored
+    if [ -n "${OMNI_RESTORED_DOCS_MANIFEST:-}" ] && [ -f "$OMNI_RESTORED_DOCS_MANIFEST" ]; then
+      while IFS= read -r restored; do
+        [ -n "$restored" ] || continue
+        status="$(printf '%s\n' "$status" | grep -Fvx -- "?? $restored" || true)"
+      done < "$OMNI_RESTORED_DOCS_MANIFEST"
+    fi
+    printf '%s' "$status"
+  }
+  dirty="$(filter_restored_docs "$(git -C "$REPO" status --porcelain --untracked-files=all -- "${prot[@]}" 2>/dev/null)")"
   if [ -z "$dirty" ]; then ok "Kernel/, ExileKernel/ and Batches 2-7 have no local modifications"
   else bad "protected paths modified:"; echo "$dirty"; fi
   if [ -n "${OMNI_BASE_REF:-}" ]; then

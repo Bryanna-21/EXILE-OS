@@ -201,11 +201,24 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-t
   prot=(Kernel ExileKernel Documentation Meta/Experiments/OMNI-Kernel-Batch-2 Meta/Experiments/OMNI-Kernel-Batch-3
         Meta/Experiments/OMNI-Kernel-Batch-4 Meta/Experiments/OMNI-Kernel-Batch-5 Meta/Experiments/OMNI-Kernel-Batch-6
         Meta/Experiments/OMNI-Kernel-Batch-7 Meta/Experiments/OMNI-Kernel-Batch-8 Meta/Experiments/OMNI-Kernel-Batch-9 Meta/Experiments/OMNI-Kernel-Batch-10)
-  dirty="$(git -C "$REPO" status --porcelain -- "${prot[@]}" 2>/dev/null)"
+  # Archived documents are restored only for CI validation. Exclude exactly those
+  # paths from workspace hygiene checks; do not broadly ignore Ports/ or docs.
+  filter_restored_docs() {
+    local status="$1" restored
+    if [ -n "${OMNI_RESTORED_DOCS_MANIFEST:-}" ] && [ -f "$OMNI_RESTORED_DOCS_MANIFEST" ]; then
+      while IFS= read -r restored; do
+        [ -n "$restored" ] || continue
+        status="$(printf '%s\n' "$status" | grep -Fvx -- "?? $restored" || true)"
+      done < "$OMNI_RESTORED_DOCS_MANIFEST"
+    fi
+    printf '%s' "$status"
+  }
+  dirty="$(filter_restored_docs "$(git -C "$REPO" status --porcelain --untracked-files=all -- "${prot[@]}" 2>/dev/null)")"
   if [ -z "$dirty" ]; then ok "protected paths (Kernel/, ExileKernel/, Documentation/, Batches 2-10) have no local modifications"
   else bad "protected paths modified:"; echo "$dirty"; fi
-  # Nothing may differ from HEAD outside Batch 11 and the CI workflow.
-  other="$(git -C "$REPO" status --porcelain --untracked-files=normal | grep -v -E ' (Meta/Experiments/OMNI-Kernel-Batch-11/?|\.github/workflows/?)' || true)"
+  # Nothing may differ from HEAD outside Batch 11 and the CI workflow, except
+  # the exact documentation files restored from the external archive for CI.
+  other="$(filter_restored_docs "$(git -C "$REPO" status --porcelain --untracked-files=all)" | grep -v -E ' (Meta/Experiments/OMNI-Kernel-Batch-11/?|\.github/workflows/?)' || true)"
   if [ -z "$other" ]; then ok "the work tree differs from HEAD only under Meta/Experiments/OMNI-Kernel-Batch-11/ and .github/workflows/"
   else bad "unexpected changes outside Batch 11 and the CI workflow:"; echo "$other"; fi
   if [ -n "${OMNI_BASE_REF:-}" ]; then

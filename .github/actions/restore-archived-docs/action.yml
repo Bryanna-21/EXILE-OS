@@ -1,5 +1,5 @@
 name: Restore archived documentation for CI
-description: Restore only missing documentation inputs into the ephemeral CI workspace without overlaying implementation or changing tracked compliance files.
+description: Restore missing documentation inputs and record their exact ephemeral paths for validation hygiene checks.
 runs:
   using: composite
   steps:
@@ -15,12 +15,15 @@ runs:
       run: |
         set -euo pipefail
         test -d .ci-documentation-archive/source-tree
-        mkdir -p .git/info
-        touch .git/info/exclude
+
+        git_root="$(git -C "$GITHUB_WORKSPACE" rev-parse --show-toplevel)"
+        restore_manifest="$RUNNER_TEMP/euk-restored-docs-$GITHUB_RUN_ID.txt"
+        : > "$restore_manifest"
+        restored=0
 
         restore_documents() {
           local source_root="$1" pattern="$2"
-          local relative target
+          local source relative target
           while IFS= read -r -d '' source; do
             relative="${source#"$source_root"/}"
             # Port patch READMEs are unrelated to archived validation inputs and
@@ -30,7 +33,8 @@ runs:
             if [[ ! -e "$target" ]]; then
               mkdir -p "$(dirname "$target")"
               cp -p "$source" "$target"
-              printf '/%s\n' "$relative" >> .git/info/exclude
+              printf '%s\n' "$relative" >> "$restore_manifest"
+              restored=$((restored + 1))
             fi
           done < <(find "$source_root" -type f -name "$pattern" -print0)
         }
@@ -46,4 +50,17 @@ runs:
         test -f ExileKernel/docs/K1_SUBSYSTEM_MATRIX.json
         test -f ExileKernel/docs/H5_IMPLEMENTATION_MANIFEST.json
         test -f H4_MANIFEST.json
+
         rm -rf .ci-documentation-archive
+        printf 'OMNI_RESTORED_DOCS_MANIFEST=%s\n' "$restore_manifest" >> "$GITHUB_ENV"
+
+        unexpected="$(git -C "$git_root" status --porcelain --untracked-files=all)"
+        while IFS= read -r relative; do
+          unexpected="$(printf '%s\n' "$unexpected" | grep -Fvx -- "?? $relative" || true)"
+        done < "$restore_manifest"
+        if [[ -n "$unexpected" ]]; then
+          echo "::error::Documentation restore left unexpected workspace changes:"
+          printf '%s\n' "$unexpected"
+          exit 1
+        fi
+        echo "Restored $restored validation documents; exact restored paths recorded outside the repository."
