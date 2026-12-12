@@ -2,9 +2,9 @@
 //! The IRQ handler only accounts a tick and requests rescheduling. Actual context
 //! switches occur at explicit thread-context preemption points after the IRQ returns.
 use super::*;
-use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use crate::dispatch::CpuHooks;
 use crate::timer::TimerSource;
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 const MAX_SPINS: u64 = 250_000_000;
 const PREEMPT_MASK: u64 = 0x3fff;
@@ -97,7 +97,10 @@ static CPU_HOOKS: CpuHooks = CpuHooks {
 };
 
 extern "sysv64" fn first_run() {
-    ok(KERNEL.with(|kernel| kernel.complete_switch()), "K2 complete switch");
+    ok(
+        KERNEL.with(|kernel| kernel.complete_switch()),
+        "K2 complete switch",
+    );
     // New threads inherit IF=0 from the switch trampoline. The IDT, PIC and timer
     // handler have all been installed before the first dispatch.
     unsafe { crate::irq::enable_interrupts() };
@@ -283,18 +286,30 @@ pub fn run() -> ! {
     KERNEL.with(|kernel| {
         ok(kernel.create_idle(entry(idle), 0), "K2 create idle");
         ok(
-            kernel.create(ThreadParams { entry: entry(worker_a), arg: 0, priority }),
+            kernel.create(ThreadParams {
+                entry: entry(worker_a),
+                arg: 0,
+                priority,
+            }),
             "K2 create worker A",
         );
         ok(
-            kernel.create(ThreadParams { entry: entry(worker_b), arg: 0, priority }),
+            kernel.create(ThreadParams {
+                entry: entry(worker_b),
+                arg: 0,
+                priority,
+            }),
             "K2 create worker B",
         );
     });
 
     let mut pit = crate::pit::Pit::new(unsafe { crate::pic::HwPorts::new() });
-    let rate = pit.start_periodic(100).unwrap_or_else(|_| fail("K2 PIT start"));
-    crate::timer::CLOCK.configure(rate).unwrap_or_else(|_| fail("K2 clock configure"));
+    let rate = pit
+        .start_periodic(100)
+        .unwrap_or_else(|_| fail("K2 PIT start"));
+    crate::timer::CLOCK
+        .configure(rate)
+        .unwrap_or_else(|_| fail("K2 clock configure"));
     crate::timer::CLOCK.reset();
     RESCHED.store(false, Ordering::Release);
     A_PROGRESS.store(0, Ordering::Release);
@@ -303,7 +318,12 @@ pub fn run() -> ! {
     PREEMPTIONS.store(0, Ordering::Release);
 
     crate::irq::IRQS
-        .register(crate::irq::LEGACY_BASE, crate::irq::OWNER_TIMER, tick_handler, 0)
+        .register(
+            crate::irq::LEGACY_BASE,
+            crate::irq::OWNER_TIMER,
+            tick_handler,
+            0,
+        )
         .unwrap_or_else(|_| fail("K2 timer handler registration"));
     crate::with_pic(|pic| pic.unmask_irq(0)).unwrap_or_else(|_| fail("K2 unmask PIT IRQ"));
 

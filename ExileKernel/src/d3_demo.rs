@@ -258,7 +258,6 @@ fn run_cooperative() -> ! {
     fail("D3 bootstrap context resumed")
 }
 
-
 #[cfg(euk_k2_sched)]
 #[path = "k2_sched_demo.rs"]
 mod k2_sched_demo;
