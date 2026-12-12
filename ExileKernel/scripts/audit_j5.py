@@ -35,7 +35,10 @@ def main():
         need(len(raw)==meta["bytes"],"byte count mismatch "+rel)
         need(hashlib.sha256(raw).hexdigest()==meta["sha256"],"SHA-256 mismatch "+rel)
     for rel,meta in m["modified_files"].items():
-        if head==K5_BRANCH and rel in k5_modified: continue
+        if head==K5_BRANCH and rel in k5_modified:
+            blob=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{BASE}:{rel}"],check=True,capture_output=True,text=True).stdout.strip()
+            need(blob==m["baseline_blob_shas"][rel],"baseline blob mismatch "+rel)
+            continue
         if head==K2_BRANCH and rel=="ExileKernel/scripts/audit_j4.py": continue
         p=REPO/rel; need(p.is_file(),"missing modified file "+rel); raw=p.read_bytes()
         need(len(raw)==meta["bytes"],"modified byte count mismatch "+rel+": actual="+str(len(raw)))
