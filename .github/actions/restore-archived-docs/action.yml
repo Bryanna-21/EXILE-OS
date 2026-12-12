@@ -1,5 +1,5 @@
 name: Restore archived documentation for CI
-description: Restore archived project documentation into the ephemeral CI workspace without adding it back to the source repository.
+description: Restore only missing documentation inputs into the ephemeral CI workspace without overlaying implementation or changing tracked compliance files.
 runs:
   using: composite
   steps:
@@ -10,15 +10,33 @@ runs:
         ref: migration/exile-os-live-docs-2026-12-12
         path: .ci-documentation-archive
         persist-credentials: false
-    - name: Restore archived validation inputs
+    - name: Restore missing archived validation documents
       shell: bash
       run: |
         set -euo pipefail
         test -d .ci-documentation-archive/source-tree
-        cp -a .ci-documentation-archive/source-tree/. .
-        if [ -d .ci-documentation-archive/EXILE-OS-ROOT ]; then
-          cp -a .ci-documentation-archive/EXILE-OS-ROOT/. .
+        mkdir -p .git/info
+        touch .git/info/exclude
+
+        restore_documents() {
+          local source_root="$1"
+          local relative target
+          while IFS= read -r -d '' source; do
+            relative="${source#"$source_root"/}"
+            target="$GITHUB_WORKSPACE/$relative"
+            if [[ ! -e "$target" ]]; then
+              mkdir -p "$(dirname "$target")"
+              cp -p "$source" "$target"
+              printf '/%s\n' "$relative" >> .git/info/exclude
+            fi
+          done < <(find "$source_root" -type f \\( -name '*.md' -o -name '*.json' \\) -print0)
+        }
+
+        restore_documents "$GITHUB_WORKSPACE/.ci-documentation-archive/source-tree"
+        if [[ -d .ci-documentation-archive/EXILE-OS-ROOT ]]; then
+          restore_documents "$GITHUB_WORKSPACE/.ci-documentation-archive/EXILE-OS-ROOT"
         fi
+
         test -f ExileKernel/docs/K1_DEPENDENCY_REGISTER.json
         test -f ExileKernel/docs/K1_SUBSYSTEM_MATRIX.json
         test -f ExileKernel/docs/H5_IMPLEMENTATION_MANIFEST.json
