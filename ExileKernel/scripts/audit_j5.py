@@ -41,6 +41,9 @@ def main():
         need(blob==m["baseline_blob_shas"][rel],"baseline blob mismatch "+rel)
     head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
     expected=set(m["new_paths"]+m["modified_paths"])
+    if head==K5_BRANCH:
+        k5=json.loads((ROOT/"K5_MANIFEST.json").read_text(encoding="utf-8"))
+        expected=set(k5.get("new_paths",[])+k5.get("modified_paths",[]))
     if head in (K1_BRANCH,K2_BRANCH):
         expected.update({".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_INTEGRATION_AUDIT.md","ExileKernel/docs/K1_SUBSYSTEM_MATRIX.json","ExileKernel/docs/K1_DEPENDENCY_REGISTER.json","ExileKernel/scripts/audit_k1.py"})
     if head==K2_BRANCH:
