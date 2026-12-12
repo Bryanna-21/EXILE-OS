@@ -1,7 +1,7 @@
 name: EUK K2 Trap and Scheduler Runtime
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "delivery/euk-k2-final-validation-2026-12-12"]
     paths:
       - "ExileKernel/src/k2_sched_demo.rs"
       - "ExileKernel/src/apic.rs"
