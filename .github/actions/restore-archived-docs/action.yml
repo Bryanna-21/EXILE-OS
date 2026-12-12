@@ -23,6 +23,9 @@ runs:
           local relative target
           while IFS= read -r -d '' source; do
             relative="${source#"$source_root"/}"
+            # Port patch READMEs are unrelated to archived validation inputs and
+            # intentionally remain outside the Batch 11 verification workspace.
+            [[ "$relative" == Ports/* ]] && continue
             target="$GITHUB_WORKSPACE/$relative"
             if [[ ! -e "$target" ]]; then
               mkdir -p "$(dirname "$target")"
