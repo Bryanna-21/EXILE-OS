@@ -87,6 +87,7 @@ try:
     # Compare this PR with its current target branch, not the historical J1
     # implementation baseline. The latter predates many legitimate repository
     # changes and incorrectly classifies them as J1-owned modifications.
+    subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
     changed = subprocess.run(
         ["git", "-C", str(REPO), "diff", "--name-only", "origin/main...HEAD"],
         check=True, capture_output=True, text=True
