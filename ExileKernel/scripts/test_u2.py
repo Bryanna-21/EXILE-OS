@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory(prefix="euk-u2-") as temp:
     binary = temp / "u2-tests"
 
     # virt_addr.rs is a kernel module, not a crate root. Its crate-level
-    # no_std attribute is already supplied by kernel.rs in production and
+    # no_std attribute is already supplied by kernel.rs in production; this
     # is invalid when this host harness imports the file as a submodule.
     virt_addr_source = (SRC / "virt_addr.rs").read_text(encoding="utf-8")
     marker = "#![no_std]"
