@@ -71,8 +71,8 @@
   ],
   "modified_files": {
     "ExileKernel/scripts/build.py": {
-      "bytes": 12686,
-      "sha256": "e20e22ce34a73f83e283865b4e46dcb5fd1bc6668bc3e967f4ae1ba520997c3a"
+      "bytes": 12754,
+      "sha256": "596eca8317405477fc60b191cc47374296974cb8b2ff191c71b23b7e5eb546da"
     },
     "ExileKernel/src/j4/mod.rs": {
       "bytes": 1187,
@@ -92,7 +92,7 @@
     },
     "ExileKernel/J4_MANIFEST.json": {
       "bytes": 20618,
-      "sha256": "41974351518ae2e8f34105d55737d649d65d00acef888fefd6edf57eccdb3fed"
+      "sha256": "4d92ce7894f6bda8e0a3e438903758cc598a43211ae2e6737ff647ef9a46c29c"
     },
     "ExileKernel/scripts/audit_j4.py": {
       "bytes": 10038,
