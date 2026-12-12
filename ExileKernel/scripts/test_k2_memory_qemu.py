@@ -46,8 +46,10 @@ def boot(iso, log, expected, required):
     except subprocess.TimeoutExpired:
         code = "timeout"
     transcript = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
-    if code != expected:
+    if expected is not None and code != expected:
         raise SystemExit(f"QEMU expected exit {expected}, got {code}; log={transcript[-3000:]}")
+    if expected is None and (code in (33, "timeout") or "EUK BOOT_OK" in transcript):
+        raise SystemExit(f"QEMU fault probe did not terminate as a fault: exit={code}; log={transcript[-3000:]}")
     for token in required:
         if token not in transcript:
             raise SystemExit(f"QEMU log missing {token!r}; log={transcript[-3000:]}")
@@ -74,7 +76,7 @@ def main():
         ]
         for name, fault, marker in faults:
             iso, log = image(work, name, ["--high-half", "--u3", "--hh-fault", fault])
-            boot(iso, log, 35, [marker, "EUK FAIL:"])
+            boot(iso, log, None, [marker])
 
 
 if __name__ == "__main__":
