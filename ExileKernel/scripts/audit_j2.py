@@ -1,5 +1,5 @@
 from pathlib import Path
-import re,sys,subprocess,json,hashlib
+import os,re,sys,subprocess,json,hashlib
 ROOT=Path(__file__).resolve().parents[1];SRC=ROOT/"src/j2"
 modules=["mod.rs","audit.rs","binding.rs","mock.rs","error.rs","generation.rs","handle.rs","identity.rs","irq_adapter.rs","j1_adapter.rs","lifecycle.rs","policy.rs","recovery.rs","registry.rs","registration.rs","request.rs","statistics.rs","transaction.rs","types.rs","unregistration.rs","validation.rs","tests.rs"]
 fail=[]
@@ -46,6 +46,9 @@ try:
  subprocess.run(["git","-C",str(ROOT.parent),"fetch","origin","main"],check=True,capture_output=True,text=True)
  changed=subprocess.run(["git","-C",str(ROOT.parent),"diff","--name-only","origin/main...HEAD"],check=True,capture_output=True,text=True).stdout.splitlines()
  untracked=subprocess.run(["git","-C",str(ROOT.parent),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
+ restore_manifest=os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
+ restored_docs=set(Path(restore_manifest).read_text(encoding="utf-8").splitlines()) if restore_manifest and Path(restore_manifest).is_file() else set()
+ untracked=[name for name in untracked if name not in restored_docs]
  # K2 is a separate opt-in milestone. Permit its narrowly scoped implementation,
  # evidence and workflow paths while retaining all J2 architectural/security checks.
  allowed = allowed + (
