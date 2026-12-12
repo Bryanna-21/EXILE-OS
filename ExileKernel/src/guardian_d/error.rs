@@ -1,3 +1,25 @@
-#[derive(Debug,Clone,Copy,PartialEq,Eq)]
-pub enum Error { InvalidIdentity,DuplicateIdentity,UnknownProcess,ProcessNotRunnable,CapabilityDenied,ExecutionDenied,UnsignedImage,LimitExceeded,AccountingUnderflow,InvalidRelease,TableFull,ServiceNotRegistered,RegistryLocked,ServiceImpersonation,EndpointDenied,MessageTooLarge,InvalidMessage,IsolationDenied,PolicyDenied,StalePolicy,ContextMismatch }
-pub type Result<T>=core::result::Result<T,Error>;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Error {
+    InvalidIdentity,
+    DuplicateIdentity,
+    UnknownProcess,
+    ProcessNotRunnable,
+    CapabilityDenied,
+    ExecutionDenied,
+    UnsignedImage,
+    LimitExceeded,
+    AccountingUnderflow,
+    InvalidRelease,
+    TableFull,
+    ServiceNotRegistered,
+    RegistryLocked,
+    ServiceImpersonation,
+    EndpointDenied,
+    MessageTooLarge,
+    InvalidMessage,
+    IsolationDenied,
+    PolicyDenied,
+    StalePolicy,
+    ContextMismatch,
+}
+pub type Result<T> = core::result::Result<T, Error>;
