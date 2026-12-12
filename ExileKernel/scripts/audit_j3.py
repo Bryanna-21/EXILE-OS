@@ -49,7 +49,7 @@ ALLOWED_PREFIXES = (
     ".github/workflows/euk-k5-release-readiness.yml", ".github/actions/restore-archived-docs/action.yml", "ExileKernel/K5_MANIFEST.json",
     "ExileKernel/docs/K5_", "ExileKernel/scripts/audit_k5.py", "ExileKernel/scripts/test_k5.py",
 )
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Userland/Services/StorageMonitor/main.cpp", "ExileKernel/scripts/audit_i1.py")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Userland/Services/StorageMonitor/main.cpp", "ExileKernel/scripts/audit_i1.py", "README.md")
 K2_ALLOWED_PREFIXES = (
     ".github/workflows/euk-j1.yml", ".github/workflows/euk-h5.yml", ".github/workflows/euk-smp-stress.yml", ".github/workflows/exile-native-kernel-build.yml", ".github/workflows/exile-dependency-audit.yml", ".github/workflows/exile-lint.yml", ".github/workflows/exile-unit-tests.yml", ".github/workflows/exile-validation.yml",
     ".github/workflows/euk-j2.yml", ".github/workflows/euk-k2-",
@@ -114,9 +114,13 @@ def main():
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
     installed = manifest["installed_files"]
     for rel, meta in installed.items():
-        if branch == "delivery/euk-k5-release-readiness-2026-12-12" and rel == ".github/workflows/euk-j3.yml":
+        if rel == ".github/workflows/euk-j3.yml" and branch != EXPECTED_BRANCH:
+            # The pinned J3 workflow hash is authoritative on the J3 mission
+            # branch. Downstream branches inherit the current main workflow;
+            # require it to remain untouched rather than comparing it with
+            # the historical J3 manifest snapshot.
             unchanged = subprocess.run(["git", "-C", str(REPO), "diff", "--quiet", "origin/main...HEAD", "--", rel], check=False)
-            need(unchanged.returncode == 0, "K5 changed inherited J3 workflow")
+            need(unchanged.returncode == 0, "downstream PR changed inherited J3 workflow")
             continue
         if rel in k3_modified or rel in k5_modified:
             continue

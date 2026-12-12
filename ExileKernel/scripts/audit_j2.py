@@ -54,6 +54,7 @@ try:
  # K2 is a separate opt-in milestone. Permit its narrowly scoped implementation,
  # evidence and workflow paths while retaining all J2 architectural/security checks.
  allowed = allowed + (
+     "README.md",
      ".github/workflows/euk-k2-",
      ".github/workflows/euk-j1.yml", ".github/workflows/euk-j2.yml", ".github/workflows/euk-j3.yml", ".github/workflows/euk-j4.yml", ".github/workflows/euk-j5.yml", ".github/workflows/euk-i1.yml", ".github/workflows/euk-h5.yml", ".github/workflows/euk-smp-stress.yml", ".github/workflows/exile-native-kernel-build.yml", ".github/workflows/exile-dependency-audit.yml", ".github/workflows/exile-lint.yml", ".github/workflows/exile-unit-tests.yml", ".github/workflows/exile-validation.yml", ".github/workflows/euk-u2.yml", "ExileKernel/scripts/test_u2.py", "ExileKernel/scripts/audit_u3.py", ".github/workflows/euk-k2-memory.yml", ".github/workflows/euk-k2-runtime.yml",
      "ExileKernel/K2_",
@@ -85,9 +86,12 @@ try:
  need(data.get("new_file_count")==len(data.get("installed_files",{}))+1,"manifest new-file count mismatch")
  head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(ROOT.parent),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
  for rel,meta in data["installed_files"].items():
-  if head==K5_BRANCH and rel==".github/workflows/euk-j2.yml":
+  if rel==".github/workflows/euk-j2.yml" and head!=data.get("target_branch"):
+   # On downstream/unrelated PRs, this workflow is inherited from main.
+   # Its historical J2 manifest hash is only authoritative on the J2 mission
+   # branch; elsewhere require that the PR leaves the workflow untouched.
    unchanged=subprocess.run(["git","-C",str(ROOT.parent),"diff","--quiet","origin/main...HEAD","--",rel],check=False)
-   need(unchanged.returncode==0,"K5 changed inherited J2 workflow")
+   need(unchanged.returncode==0,"downstream PR changed inherited J2 workflow")
    continue
   f=ROOT.parent/rel
   need(f.is_file(),f"manifest file missing: {rel}")

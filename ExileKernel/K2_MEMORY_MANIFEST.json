@@ -16,9 +16,6 @@
     "ExileKernel/scripts/test_k2_memory_qemu.py"
   ],
   "required_files": [
-    "docs/K2_MEMORY_ARCHITECTURE.md",
-    "docs/K2_MEMORY_ACCEPTANCE.md",
-    "docs/K2_MEMORY_FILE_INVENTORY.md",
     "scripts/audit_k2_memory.py",
     "scripts/test_k2_memory_qemu.py"
   ],

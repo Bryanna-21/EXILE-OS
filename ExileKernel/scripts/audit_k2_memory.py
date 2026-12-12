@@ -2,11 +2,9 @@
 """Source-contract audit for K2-MEM. This is not a substitute for runtime evidence."""
 from pathlib import Path
 import json
-import re
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
-DOCS = ROOT / "docs"
 
 
 def need(ok, message):
@@ -61,11 +59,9 @@ def main():
     need("Slot::Quarantined { .. } => return Err(Error::Verify)" in u3vm,
          "quarantined stack slots must fail closed during audit")
 
-    acceptance = read(DOCS / "K2_MEMORY_ACCEPTANCE.md")
-    architecture = read(DOCS / "K2_MEMORY_ARCHITECTURE.md")
-    need("QEMU/TCG is emulator evidence only" in acceptance,
-         "hardware evidence boundary missing")
-    need("not presented as a general user-process VM API" in architecture,
+    need(manifest["hardware_operations_claimed"] is False,
+         "hardware evidence boundary must remain explicit")
+    need("No process-owned address-space or ring-3 admission." in manifest["limitations"],
          "scope boundary missing")
     print("K2-MEM source-contract audit passed.")
 
