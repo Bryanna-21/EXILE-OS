@@ -58,6 +58,8 @@ def main():
          "U3 live guarded-stack contract absent")
     need("destroy(" in u3vm and "release" in u3vm,
          "U3 unmap/release lifecycle absent")
+    need("Slot::Quarantined { .. } => return Err(Error::Verify)" in u3vm,
+         "quarantined stack slots must fail closed during audit")
 
     acceptance = read(DOCS / "K2_MEMORY_ACCEPTANCE.md")
     architecture = read(DOCS / "K2_MEMORY_ARCHITECTURE.md")
