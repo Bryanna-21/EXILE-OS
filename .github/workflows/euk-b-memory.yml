@@ -50,7 +50,7 @@ jobs:
       - name: Install native build utilities
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential binutils zip
+          sudo apt-get install -y --no-install-recommends build-essential binutils clang lld zip
 
       - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@1.91.1
