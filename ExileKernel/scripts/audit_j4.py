@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parents[1];REPO=ROOT.parent;SRC=ROOT/"src/j4"
 BASELINE="6a1c3cd381016ce32fa42a4c6ee10e04f72c9202"
 BRANCH="delivery/euk-j4-interrupt-controller-abstraction-2026-12-12"
 J5_BRANCH="delivery/euk-j5-firmware-interrupt-topology-2026-12-12"
-J5_BASELINE="c219873873f353f512c431cb226e116cd4858243"
+J5_BASELINE="b85e58a1e12a423cbedba2cf207f6fbfd13efcb6"
 def need(ok,msg):
     if not ok: raise SystemExit("J4 audit failed: "+msg)
 def main():
