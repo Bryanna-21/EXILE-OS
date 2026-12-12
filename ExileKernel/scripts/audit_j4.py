@@ -27,6 +27,8 @@ def main():
     exclusions={"ExileKernel/J4_MANIFEST.json","ExileKernel/scripts/audit_j4.py"}
     need(set(m["installed_files"])==set(m["new_paths"])-exclusions,"installed-file inventory mismatch")
     for rel,meta in m["installed_files"].items():
+        if successor:
+            meta=j5_manifest.get("modified_files",{}).get(rel,meta)
         p=REPO/rel;need(p.is_file(),"missing "+rel);raw=p.read_bytes();need(len(raw)==meta["bytes"],"size mismatch "+rel);need(hashlib.sha256(raw).hexdigest()==meta["sha256"],"hash mismatch "+rel)
     need(set(m["modified_files"])==set(m["modified_paths"]),"modified-file inventory mismatch")
     for rel,meta in m["modified_files"].items():
