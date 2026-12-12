@@ -27,6 +27,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: euk-b-memory-${{ github.workflow }}-${{ github.ref }}
@@ -98,9 +99,14 @@ jobs:
           BASE_SHA: ${{ steps.manifest.outputs.base }}
           HEAD_SHA: ${{ steps.manifest.outputs.head }}
           BRANCH_NAME: ${{ steps.manifest.outputs.branch }}
-          PR_NUMBER: ${{ github.event.pull_request.number || 'not-created' }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if [[ -z "$PR_NUMBER" ]]; then
+            PR_NUMBER="$(gh pr list --repo Bryanna-21/EXILE-OS --head "$BRANCH_NAME" --base main --json number --jq '.[0].number // empty' || true)"
+          fi
+          PR_NUMBER="${PR_NUMBER:-not-created}"
           PKG="$RUNNER_TEMP/euk-b-memory-package"
           mkdir -p "$PKG/ExileKernel/src" "$PKG/ExileKernel/scripts" "$PKG/ExileKernel/docs" "$PKG/.github/workflows"
 
