@@ -359,7 +359,11 @@ fn create_rollback_failure_quarantines_slot_and_retains_h2_lease() {
         allocations_before + 2,
         "quarantined stack lease and page-table backing must remain owned"
     );
-    assert_eq!(vm.reclaim().unwrap(), 0, "reclaim must not touch quarantine");
+    assert_eq!(
+        vm.reclaim().unwrap(),
+        0,
+        "reclaim must not touch quarantine"
+    );
     assert_eq!(vm.audit(), Err(Error::Verify), "audit must fail closed");
 }
 
