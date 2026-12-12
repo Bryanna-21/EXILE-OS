@@ -18,6 +18,8 @@ jobs:
       ZIG: zig
     steps:
       - uses: actions/checkout@v7
+      - name: Restore archived documentation for validation
+        uses: ./.github/actions/restore-archived-docs
       - name: Install QEMU and ISO tools required by the pinned toolchain audit
         run: |
           sudo apt-get update
