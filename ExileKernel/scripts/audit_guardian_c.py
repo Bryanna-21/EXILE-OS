@@ -1,0 +1,14 @@
+import pathlib,subprocess
+R=pathlib.Path(__file__).resolve().parents[1];S=R/"src/guardian_c";files=list(S.glob("*.rs"))
+if len(files)<20: raise SystemExit("Phase C Rust inventory incomplete")
+src="\n".join(p.read_text() for p in files if p.name!="tests.rs")
+for token in ("NotRegistered","ContextMismatch","StalePolicy","Domain::Kernel","Domain::Device","Domain::Process","Domain::Service","pub fn mediate"):
+ if token not in src: raise SystemExit("missing Phase C control: "+token)
+if "unsafe" in src or "std::" in src or "alloc::" in src: raise SystemExit("forbidden production dependency")
+changed=subprocess.check_output(["git","diff","--name-only","origin/main...HEAD"],cwd=R.parent,text=True).splitlines()
+allowed=("ExileKernel/src/guardian_b/","ExileKernel/src/guardian_c/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/docs/GUARDIAN_C_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/test_guardian_c.py",".github/workflows/guardian-b.yml",".github/workflows/guardian-c.yml","ExileKernel/scripts/audit_guardian_a2.py","ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j3.py",".github/workflows/guardian-a2.yml","ExileKernel/GUARDIAN_A2_MANIFEST.json")
+for p in changed:
+ if not p.startswith(allowed): raise SystemExit("unauthorized path: "+p)
+for p in ("ExileKernel/src/kernel.rs","ExileKernel/src/guardian/","ExileKernel/src/guardian_a2/","ExileKernel/scripts/build.py","Kernel/"):
+ if subprocess.run(["git","diff","--quiet","origin/main...HEAD","--",p],cwd=R.parent).returncode: raise SystemExit("protected path changed: "+p)
+print("GUARDIAN Phase C scope audit passed")
