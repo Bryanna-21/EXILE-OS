@@ -268,10 +268,14 @@ if shutil.which("gcc") and shutil.which("ld"):
     out_dir = build_dir / "image"
     shutil.rmtree(out_dir, ignore_errors=True)
     env = dict(os.environ, EUK_ALLOW_UNPINNED_RUSTC="1", EUK_TARGET="host")
-    subprocess.run(
+    result = subprocess.run(
         ["python3", str(root / "scripts/build.py"), "--output", str(out_dir), "--d6"],
-        check=True, env=env, capture_output=True, text=True,
+        check=False, env=env, capture_output=True, text=True,
     )
+    if result.returncode:
+        print("   host-target build stdout:\\n" + result.stdout, flush=True)
+        print("   host-target build stderr:\\n" + result.stderr, flush=True)
+        raise SystemExit(f"host-target kernel link check failed with exit code {result.returncode}")
     print("   image linked and scripts/check.py structural checks passed (host-target build)", flush=True)
 else:
     print("== gcc/ld missing: image link check skipped", flush=True)
