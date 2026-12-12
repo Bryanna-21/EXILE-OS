@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "milestone": "K2-MEM",
+  "title": "Memory ownership and protection integration",
+  "baseline_commit": "685c161b6e6794846ac59bd6106eb723679a0235",
+  "development_branch": "delivery/euk-k2-memory-ownership-protection-2026-12-12",
+  "status": "integration-validation",
+  "new_file_count": 6,
+  "new_paths": [
+    ".github/workflows/euk-k2-memory.yml",
+    "ExileKernel/K2_MEMORY_MANIFEST.json",
+    "ExileKernel/docs/K2_MEMORY_ARCHITECTURE.md",
+    "ExileKernel/docs/K2_MEMORY_ACCEPTANCE.md",
+    "ExileKernel/docs/K2_MEMORY_FILE_INVENTORY.md",
+    "ExileKernel/scripts/audit_k2_memory.py",
+    "ExileKernel/scripts/test_k2_memory_qemu.py"
+  ],
+  "required_files": [
+    "docs/K2_MEMORY_ARCHITECTURE.md",
+    "docs/K2_MEMORY_ACCEPTANCE.md",
+    "docs/K2_MEMORY_FILE_INVENTORY.md",
+    "scripts/audit_k2_memory.py",
+    "scripts/test_k2_memory_qemu.py"
+  ],
+  "production_modules_reused": [
+    "src/frame_alloc.rs",
+    "src/h2/",
+    "src/h3/",
+    "src/u2/",
+    "src/u3/"
+  ],
+  "default_boot_path_changed": false,
+  "kernel_directory_changed": false,
+  "kernel_module_graph_changed": false,
+  "runtime_scope": "Existing opt-in x86-64 Multiboot high-half U2/U3 path only",
+  "hardware_operations_claimed": false,
+  "validation": {
+    "source_audit": "pending GitHub Actions",
+    "h2_host_tests": "pending GitHub Actions",
+    "u2_host_tests": "pending GitHub Actions",
+    "u3_host_tests_and_no_std": "pending GitHub Actions",
+    "default_qemu_boot": "pending GitHub Actions",
+    "u2_u3_qemu_protection_fault_matrix": "pending GitHub Actions"
+  },
+  "limitations": [
+    "No general arbitrary-region protect/unmap API is claimed; live unmap/reclaim is the U3 guarded-stack lifecycle.",
+    "No process-owned address-space or ring-3 admission.",
+    "No remote TLB shootdown or SMP safety.",
+    "No UEFI high-half, AArch64, or real-hardware claim."
+  ]
+}
