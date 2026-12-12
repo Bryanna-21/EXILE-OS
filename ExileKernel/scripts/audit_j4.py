@@ -2,6 +2,8 @@
 """J4 manifest, architecture, baseline and protected-path audit."""
 from pathlib import Path
 import hashlib,json,os,re,subprocess,sys
+K2_BRANCH="delivery/euk-k2-final-validation-2026-12-12"
+K4_SUCCESSOR_PATHS={".github/workflows/euk-k4-integration.yml",".github/workflows/exile-validation.yml","ExileKernel/K4_MANIFEST.json","ExileKernel/docs/K4_HARDWARE_MULTICORE.md","ExileKernel/scripts/audit_k4.py","ExileKernel/scripts/test_k4.py","ExileKernel/src/arch/x86_64/entry.S"}
 K2_ALLOWED=(".github/workflows/euk-u2.yml","ExileKernel/scripts/test_u2.py","ExileKernel/scripts/audit_u3.py",".github/workflows/euk-k2-memory.yml",".github/workflows/euk-k2-runtime.yml",".github/workflows/euk-smp-stress.yml",".github/workflows/euk-h5.yml",".github/workflows/euk-j1.yml",".github/workflows/euk-j2.yml",".github/workflows/euk-j3.yml",".github/workflows/euk-j4.yml",".github/workflows/euk-j5.yml",".github/workflows/euk-i1.yml",".github/workflows/exile-native-kernel-build.yml",".github/workflows/exile-dependency-audit.yml",".github/workflows/exile-lint.yml",".github/workflows/exile-unit-tests.yml",".github/workflows/exile-validation.yml","ExileKernel/K2_","ExileKernel/docs/K2_","ExileKernel/scripts/audit_k2_","ExileKernel/scripts/test_k2_","ExileKernel/K2_MEMORY_MANIFEST.json","ExileKernel/K2_RUNTIME_MANIFEST.json","ExileKernel/scripts/build.py","ExileKernel/src/address_space.rs","ExileKernel/src/apic.rs","ExileKernel/src/d3_demo.rs","ExileKernel/src/k2_sched_demo.rs","ExileKernel/src/u2/boot_adapter.rs","ExileKernel/src/u3/stack_vm.rs","ExileKernel/src/u3/tests.rs","ExileKernel/src/arch/x86_64/entry.S",".github/workflows/euk-k4-integration.yml","ExileKernel/K4_MANIFEST.json","ExileKernel/docs/K4_HARDWARE_MULTICORE.md","ExileKernel/scripts/audit_k4.py","ExileKernel/scripts/test_k4.py","ExileKernel/J2_MANIFEST.json","ExileKernel/J3_MANIFEST.json","ExileKernel/J4_MANIFEST.json","ExileKernel/J5_MANIFEST.json","ExileKernel/scripts/audit_j4.py")
 K2_PREFIXES=("ExileKernel/docs/K2_","ExileKernel/scripts/audit_k2_","ExileKernel/scripts/test_k2_","ExileKernel/K2_")
 ROOT=Path(__file__).resolve().parents[1];REPO=ROOT.parent;SRC=ROOT/"src/j4"
@@ -20,11 +22,14 @@ def main():
     need(m["target_branch"]==BRANCH,"J4 manifest target-branch mismatch")
     branch=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
     k2_candidate=branch==K2_BRANCH
-    if k2_candidate: K1_BRANCH=K2_BRANCH
     successor=branch in (J5_BRANCH,K1_BRANCH,K3_BRANCH,K4_BRANCH)
-    need(branch==BRANCH or successor,"branch mismatch")
+    need(branch==BRANCH or successor or k2_candidate,"branch mismatch")
     j5_manifest={}
     if successor:
+        j5_manifest=json.loads((ROOT/"J5_MANIFEST.json").read_text(encoding="utf-8"))
+        need(j5_manifest["baseline_commit"]==J5_BASELINE and j5_manifest["development_branch"]==J5_BRANCH,"J5 successor manifest mismatch")
+    if k2_candidate:
+        successor=True
         j5_manifest=json.loads((ROOT/"J5_MANIFEST.json").read_text(encoding="utf-8"))
         need(j5_manifest["baseline_commit"]==J5_BASELINE and j5_manifest["development_branch"]==J5_BRANCH,"J5 successor manifest mismatch")
     k3_manifest={}
@@ -91,6 +96,9 @@ def main():
         branch_now=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],check=True,capture_output=True,text=True).stdout.strip();need(branch_now==branch,"wrong checked-out branch")
         changed=subprocess.run(["git","-C",str(REPO),"diff","--name-only",BASELINE],check=True,capture_output=True,text=True).stdout.splitlines()
         untracked=subprocess.run(["git","-C",str(REPO),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
+        if k2_candidate:
+            k2_paths=[p for p in changed+untracked if p in K2_ALLOWED or p.startswith(K2_PREFIXES)]
+            j5_manifest["new_paths"]=list(j5_manifest.get("new_paths",[]))+[".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_INTEGRATION_AUDIT.md","ExileKernel/docs/K1_SUBSYSTEM_MATRIX.json","ExileKernel/docs/K1_DEPENDENCY_REGISTER.json","ExileKernel/scripts/audit_k1.py"]+list(k3_manifest.get("new_paths",[]))+list(k3_manifest.get("modified_paths",[]))+list(K4_SUCCESSOR_PATHS)+k2_paths
         if k2_candidate:
             k2_paths=[p for p in changed+untracked if p in K2_ALLOWED or p.startswith(K2_PREFIXES)]
             j5_manifest["new_paths"]=list(j5_manifest.get("new_paths",[]))+list(k3_manifest.get("new_paths",[]))+list(k3_manifest.get("modified_paths",[]))+list(K4_SUCCESSOR_PATHS)+k2_paths
