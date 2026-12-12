@@ -68,6 +68,15 @@ def main():
         if branch in (K3_BRANCH,K4_BRANCH,K5_BRANCH) and rel in k3_manifest.get("modified_paths",[]):
             continue
         if successor and rel not in j5_manifest.get("modified_files",{}):
+            restore_manifest=os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
+            restored_docs=set(Path(restore_manifest).read_text(encoding="utf-8").splitlines()) if restore_manifest and Path(restore_manifest).is_file() else set()
+            if branch==K5_BRANCH and rel in restored_docs:
+                p=REPO/rel
+                need(p.is_file(),"restored archived file missing "+rel)
+                raw=p.read_bytes()
+                need(len(raw)==meta["bytes"],"restored archived file size mismatch "+rel)
+                need(hashlib.sha256(raw).hexdigest()==meta["sha256"],"restored archived file hash mismatch "+rel)
+                continue
             base_blob=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{J5_BASELINE}:{rel}"],check=True,capture_output=True,text=True).stdout.strip()
             head_blob=subprocess.run(["git","-C",str(REPO),"rev-parse",f"HEAD:{rel}"],check=True,capture_output=True,text=True).stdout.strip()
             need(base_blob==head_blob,"successor changed inherited installed file "+rel)
