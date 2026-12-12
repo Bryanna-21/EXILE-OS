@@ -11,11 +11,11 @@ on:
       - ".github/workflows/euk-i1.yml"
   pull_request:
     paths:
-      - "ExileKernel/**"
       - "Meta/Exile/platform/src/hal/pci.rs"
-      - ".github/workflows/euk-i1.yml"
 
 permissions:
+      - "ExileKernel/src/**"
+      - "ExileKernel/scripts/**/*.py"
   contents: read
 
 env:
