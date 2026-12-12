@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "milestone": "K2-TRAP+K2-SCHED",
+  "baseline_commit": "685c161b6e6794846ac59bd6106eb723679a0235",
+  "files": [
+    "ExileKernel/scripts/build.py",
+    "ExileKernel/src/d3_demo.rs",
+    "ExileKernel/src/k2_sched_demo.rs",
+    "ExileKernel/scripts/test_k2_runtime_qemu.py",
+    "ExileKernel/scripts/audit_k2_runtime.py",
+    "ExileKernel/docs/K2_RUNTIME_INTEGRATION.md",
+    ".github/workflows/euk-k2-runtime.yml"
+  ],
+  "protected": [
+    "Kernel/",
+    "ExileKernel/src/kernel.rs"
+  ],
+  "activation": "opt-in via build.py --k2-sched",
+  "evidence": [
+    "traps-only QEMU",
+    "PIC/PIT IRQ QEMU",
+    "timer-driven scheduler preemption QEMU",
+    "FXSAVE64/FXRSTOR64 MXCSR isolation"
+  ]
+}
