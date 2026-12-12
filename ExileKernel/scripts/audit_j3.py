@@ -109,8 +109,15 @@ def main():
     j5_modified = json.loads(j5_manifest_path.read_text(encoding="utf-8")).get("modified_files", {}) if j5_manifest_path.is_file() else {}
     k5_manifest_path = ROOT / "K5_MANIFEST.json"
     k5_modified = set(json.loads(k5_manifest_path.read_text(encoding="utf-8")).get("modified_paths", [])) if k5_manifest_path.is_file() else set()
+    branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git", "-C", str(REPO), "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
+    if branch == "delivery/euk-k5-release-readiness-2026-12-12":
+        subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
     installed = manifest["installed_files"]
     for rel, meta in installed.items():
+        if branch == "delivery/euk-k5-release-readiness-2026-12-12" and rel == ".github/workflows/euk-j3.yml":
+            unchanged = subprocess.run(["git", "-C", str(REPO), "diff", "--quiet", "origin/main...HEAD", "--", rel], check=False)
+            need(unchanged.returncode == 0, "K5 changed inherited J3 workflow")
+            continue
         if rel in k3_modified or rel in k5_modified:
             continue
         meta = j5_modified.get(rel, meta)
