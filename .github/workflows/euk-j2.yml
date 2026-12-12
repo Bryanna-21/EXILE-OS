@@ -32,8 +32,6 @@ env:
   RUST_MIN_STACK: "67108864"
 jobs:
   validate:
-    # K2-MEM does not modify J2; avoid running the J2 branch-delta audit on an unrelated K2 PR.
-    if: github.event_name != 'pull_request' || github.head_ref != 'delivery/euk-k2-memory-ownership-protection-2026-12-12'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
