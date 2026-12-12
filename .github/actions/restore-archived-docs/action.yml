@@ -1,5 +1,5 @@
 name: Restore archived documentation for CI
-description: Restore missing documentation inputs into the ephemeral CI workspace and prove they are excluded from Git status.
+description: Restore missing documentation inputs and record their exact ephemeral paths for validation hygiene checks.
 runs:
   using: composite
   steps:
@@ -17,11 +17,10 @@ runs:
         test -d .ci-documentation-archive/source-tree
 
         git_root="$(git -C "$GITHUB_WORKSPACE" rev-parse --show-toplevel)"
-        exclude_file="$(git -C "$git_root" rev-parse --path-format=absolute --git-path info/exclude)"
-        mkdir -p "$(dirname "$exclude_file")"
-        touch "$exclude_file"
-
+        restore_manifest="$RUNNER_TEMP/euk-restored-docs-$GITHUB_RUN_ID.txt"
+        : > "$restore_manifest"
         restored=0
+
         restore_documents() {
           local source_root="$1" pattern="$2"
           local source relative target
@@ -31,14 +30,7 @@ runs:
             if [[ ! -e "$target" ]]; then
               mkdir -p "$(dirname "$target")"
               cp -p "$source" "$target"
-              if ! grep -Fqx "/$relative" "$exclude_file"; then
-                printf '/%s\n' "$relative" >> "$exclude_file"
-              fi
-              if ! git -C "$git_root" check-ignore -q -- "$relative"; then
-                echo "::error::Restored validation file is not excluded from Git status: $relative"
-                git -C "$git_root" check-ignore -v -- "$relative" || true
-                return 1
-              fi
+              printf '%s\n' "$relative" >> "$restore_manifest"
               restored=$((restored + 1))
             fi
           done < <(find "$source_root" -type f -name "$pattern" -print0)
@@ -57,10 +49,15 @@ runs:
         test -f H4_MANIFEST.json
 
         rm -rf .ci-documentation-archive
-        unexpected="$(git -C "$git_root" status --porcelain --untracked-files=normal)"
+        printf 'OMNI_RESTORED_DOCS_MANIFEST=%s\n' "$restore_manifest" >> "$GITHUB_ENV"
+
+        unexpected="$(git -C "$git_root" status --porcelain --untracked-files=all)"
+        while IFS= read -r relative; do
+          unexpected="$(printf '%s\n' "$unexpected" | grep -Fvx -- "?? $relative" || true)"
+        done < "$restore_manifest"
         if [[ -n "$unexpected" ]]; then
-          echo "::error::Documentation restore left workspace changes visible to Git:"
+          echo "::error::Documentation restore left unexpected workspace changes:"
           printf '%s\n' "$unexpected"
           exit 1
         fi
-        echo "Restored $restored missing documentation files; all are excluded from Git status."
+        echo "Restored $restored validation documents; exact restored paths recorded outside the repository."
