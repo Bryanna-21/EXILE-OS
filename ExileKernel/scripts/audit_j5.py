@@ -20,6 +20,7 @@ def main():
     need(set(m["installed_files"])==set(m["new_paths"])-{"ExileKernel/J5_MANIFEST.json","ExileKernel/scripts/audit_j5.py"},"installed inventory mismatch")
     need(set(m["modified_files"])==set(m["modified_paths"]),"modified inventory mismatch")
     need(not any(p.startswith("Kernel/") for p in m["new_paths"]+m["modified_paths"]),"protected Kernel path listed")
+    head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
     for rel,meta in m["installed_files"].items():
         if head==K2_BRANCH and rel=="ExileKernel/scripts/audit_j5.py": continue
         p=REPO/rel; need(p.is_file(),"missing "+rel); raw=p.read_bytes()
