@@ -41,6 +41,10 @@ def main():
         need(len(raw)==meta["bytes"],"byte count mismatch "+rel)
         need(hashlib.sha256(raw).hexdigest()==meta["sha256"],"SHA-256 mismatch "+rel)
     for rel,meta in m["modified_files"].items():
+        if head==K5_BRANCH and rel==".github/workflows/euk-j4.yml":
+            unchanged=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--",rel],check=False)
+            need(unchanged.returncode==0,"K5 changed inherited J4 workflow")
+            continue
         if head==K5_BRANCH and rel in k5_modified:
             blob=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{BASE}:{rel}"],check=True,capture_output=True,text=True).stdout.strip()
             need(blob==m["baseline_blob_shas"][rel],"baseline blob mismatch "+rel)
