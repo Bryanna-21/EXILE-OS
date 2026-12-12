@@ -86,7 +86,7 @@
       "evidence": [
         "ExileKernel/src/h4/mod.rs",
         "ExileKernel/src/kernel.rs",
-        "ExileKernel/docs/H4_INTEGRATION_REPORT.md"
+        "ExileKernel/docs/H4_IMPLEMENTATION_REPORT.md"
       ],
       "claim": "Feature-gated teardown integration; no default boot activation."
     },
