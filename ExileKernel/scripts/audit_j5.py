@@ -24,7 +24,8 @@ def main():
     for rel,meta in m["modified_files"].items():
         p=REPO/rel; need(p.is_file(),"missing modified file "+rel); raw=p.read_bytes()
         need(len(raw)==meta["bytes"],"modified byte count mismatch "+rel)
-        need(hashlib.sha256(raw).hexdigest()==meta["sha256"],"modified SHA-256 mismatch "+rel)
+        actual=hashlib.sha256(raw).hexdigest()
+        need(actual==meta["sha256"],"modified SHA-256 mismatch "+rel+": actual="+actual+" bytes="+str(len(raw)))
         blob=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{BASE}:{rel}"],check=True,capture_output=True,text=True).stdout.strip()
         need(blob==m["baseline_blob_shas"][rel],"baseline blob mismatch "+rel)
     expected=set(m["new_paths"]+m["modified_paths"])
