@@ -37,8 +37,8 @@ def main():
     need(manifest.get("runtime_activation") == "unchanged", "K5 must not activate runtime paths")
     need(manifest.get("development_branch") == "delivery/euk-k5-release-readiness-2026-12-12",
          "unexpected development branch")
-    need(manifest.get("new_file_count") == len(manifest.get("new_paths", [])) == 5,
-         "new-file inventory must contain exactly five K5 files")
+    need(manifest.get("new_file_count") == len(manifest.get("new_paths", [])) == 4,
+         "new-file inventory must contain exactly four K5-owned files")
     need(set(manifest.get("modified_paths", [])) == {
         "ExileKernel/scripts/audit_j1.py",
         "ExileKernel/scripts/audit_j2.py",
@@ -47,12 +47,13 @@ def main():
         "ExileKernel/scripts/audit_j5.py",
     }, "predecessor audit compatibility inventory mismatch")
     need(set(manifest["new_paths"]) == {
-        ".github/actions/restore-archived-docs/action.yml",
         ".github/workflows/euk-k5-release-readiness.yml",
         "ExileKernel/K5_MANIFEST.json",
         "ExileKernel/scripts/audit_k5.py",
         "ExileKernel/scripts/test_k5.py",
     }, "K5 path inventory mismatch")
+    need(set(manifest.get("shared_paths", [])) == {".github/actions/restore-archived-docs/action.yml"},
+         "shared CI restore action inventory mismatch")
 
     need(k3.get("status") == "integration-validation-foundation"
          and k3.get("runtime_activation") == "blocked",
@@ -99,7 +100,7 @@ def main():
     need(manifest.get("documentation_path") == "ExileKernel/docs/K5_RELEASE_READINESS.md",
          "K5 documentation reference mismatch")
 
-    for rel in manifest["new_paths"]:
+    for rel in manifest["new_paths"] + manifest.get("shared_paths", []):
         need((REPO / rel).is_file(), "missing inventoried K5 path: " + rel)
 
     result = subprocess.run(
@@ -115,6 +116,7 @@ def main():
         need(not any(path.startswith("ExileKernel/src/") for path in changed),
              "K5 release policy must not modify production Rust sources")
         expected_paths = set(manifest["new_paths"]) | set(manifest.get("modified_paths", []))
+        expected_paths |= set(manifest.get("shared_paths", [])) & set(changed)
         need(set(changed) == expected_paths,
              "changed paths differ from the K5 manifest: " + repr(sorted(set(changed) ^ expected_paths)))
 
