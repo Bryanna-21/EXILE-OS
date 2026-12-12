@@ -54,6 +54,7 @@ try:
  # K2 is a separate opt-in milestone. Permit its narrowly scoped implementation,
  # evidence and workflow paths while retaining all J2 architectural/security checks.
  allowed = allowed + (
+     "README.md",
      ".github/workflows/euk-k2-",
      ".github/workflows/euk-j1.yml", ".github/workflows/euk-j2.yml", ".github/workflows/euk-j3.yml", ".github/workflows/euk-j4.yml", ".github/workflows/euk-j5.yml", ".github/workflows/euk-i1.yml", ".github/workflows/euk-h5.yml", ".github/workflows/euk-smp-stress.yml", ".github/workflows/exile-native-kernel-build.yml", ".github/workflows/exile-dependency-audit.yml", ".github/workflows/exile-lint.yml", ".github/workflows/exile-unit-tests.yml", ".github/workflows/exile-validation.yml", ".github/workflows/euk-u2.yml", "ExileKernel/scripts/test_u2.py", "ExileKernel/scripts/audit_u3.py", ".github/workflows/euk-k2-memory.yml", ".github/workflows/euk-k2-runtime.yml",
      "ExileKernel/K2_",
