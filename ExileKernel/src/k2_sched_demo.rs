@@ -41,7 +41,7 @@ fn preempt_enable() {
     }
 }
 
-// The K2 scheduler test explicitly exercises XMM0 isolation. The production switch
+// The K2 scheduler test explicitly exercises MXCSR control-state isolation. The production switch
 // therefore saves/restores the complete legacy x87/SSE image for each thread.
 unsafe fn fpu_init(area: *mut u8) {
     let mxcsr: u32 = 0x1f80;
