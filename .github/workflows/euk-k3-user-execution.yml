@@ -55,6 +55,8 @@ jobs:
         with:
           python-version: "3.12"
       - uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          components: rustfmt
       - name: Verify K3 dependency and activation boundaries
         run: python3 ExileKernel/scripts/audit_k3.py
       - name: Verify G5 policy and ownership source boundaries
