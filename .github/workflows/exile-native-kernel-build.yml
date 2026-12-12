@@ -50,6 +50,10 @@ jobs:
 
       - name: Install host build dependencies
         run: |
+          # Ignore the unrelated Microsoft feed: it can return HTTP 403 on hosted runners.
+          for source in /etc/apt/sources.list.d/*microsoft*; do
+            if [ -f "$source" ]; then sudo mv "$source" "$source.disabled"; fi
+          done
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential gcc-14 g++-14 cmake curl patch make ninja-build \
