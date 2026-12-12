@@ -64,6 +64,9 @@ try:
      "ExileKernel/src/u3/stack_vm.rs",
      "ExileKernel/src/u3/tests.rs","ExileKernel/J2_MANIFEST.json","ExileKernel/J4_MANIFEST.json","ExileKernel/J5_MANIFEST.json",
      "Toolchain/Patches/gcc/",
+     ".github/workflows/euk-k5-release-readiness.yml", "ExileKernel/K5_MANIFEST.json",
+     "ExileKernel/docs/K5_RELEASE_READINESS.md", "ExileKernel/scripts/audit_k5.py",
+     "ExileKernel/scripts/test_k5.py",
  )
  for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
 except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline path audit unavailable")
