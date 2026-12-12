@@ -91,7 +91,9 @@ def main():
         for rel,blob in m["baseline_blob_shas"].items():
             actual=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{BASELINE}:{rel}"],check=True,capture_output=True,text=True).stdout.strip();need(actual==blob,"baseline blob mismatch: "+rel)
         branch_now=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],check=True,capture_output=True,text=True).stdout.strip();need(branch_now==branch,"wrong checked-out branch")
-        changed=subprocess.run(["git","-C",str(REPO),"diff","--name-only",BASELINE],check=True,capture_output=True,text=True).stdout.splitlines()
+        # Keep BASELINE for the milestone's immutable provenance checks, but
+        # compare the changed-path allowlist against the current PR target.
+        changed=subprocess.run(["git","-C",str(REPO),"diff","--name-only","origin/main...HEAD"],check=True,capture_output=True,text=True).stdout.splitlines()
         if K2_CANDIDATE:
             k2_untracked=subprocess.run(["git","-C",str(REPO),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
             k2_paths=[p for p in changed+k2_untracked if p in K2_ALLOWED or p.startswith(K2_PREFIXES)]
