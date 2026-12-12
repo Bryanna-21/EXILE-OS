@@ -28,9 +28,26 @@ use crate::irq::{ControllerError, InterruptController, SPURIOUS_VECTOR};
 /// End of the identity-mapped window the bootstrap provides.
 pub const BOOTSTRAP_MAP_LIMIT: u64 = 1 << 30;
 
-/// True if `[base, base+len)` lies wholly inside the mapped window `limit`.
+/// True if `[base, base+len)` lies wholly inside the ordinary map or the opt-in K2 MMIO windows.
+/// K2 maps only 0xFEC00000..0xFF000000 as uncached, supervisor, NX 2 MiB pages.
 pub fn mmio_reachable(base: u64, len: u64, limit: u64) -> bool {
-    len != 0 && base.checked_add(len).is_some_and(|end| end <= limit)
+    if len == 0 {
+        return false;
+    }
+    let Some(end) = base.checked_add(len) else {
+        return false;
+    };
+    if end <= limit {
+        return true;
+    }
+    #[cfg(euk_k2_trap)]
+    {
+        return base >= 0xFEC0_0000 && end <= 0xFF00_0000;
+    }
+    #[cfg(not(euk_k2_trap))]
+    {
+        false
+    }
 }
 
 pub trait Msr {

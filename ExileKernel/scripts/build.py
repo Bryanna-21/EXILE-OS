@@ -10,6 +10,7 @@ p.add_argument('--demo', action='store_true', help='build the D3 cooperative sch
 p.add_argument('--k2-sched', action='store_true', help='K2: opt-in PIT-driven scheduler preemption integration; implies --irq and --demo')
 p.add_argument('--traps', action='store_true', help='install and self-test the C2 exception subsystem')
 p.add_argument('--irq', action='store_true', help='enable the C3 interrupt-controller/timer self-test (implies --traps)')
+p.add_argument('--k2-trap', action='store_true', help='K2: opt-in NX/uncached mapping for standard APIC/IOAPIC/HPET MMIO windows; implies --irq')
 p.add_argument('--d6', action='store_true', help='compile the D6 capability/IPC/service/driver subsystem and its D5 dependencies into the image (cfg euk_d6); nothing runs at boot')
 p.add_argument('--h4', action='store_true', help='compile the opt-in H4 ownership-safe teardown integration (cfg euk_h4); never activates teardown at boot')
 p.add_argument('--h5', action='store_true', help='compile the opt-in H5 bounded pressure coordinator (cfg euk_h5); no worker is scheduled at boot')
@@ -35,6 +36,10 @@ p.add_argument('--u4', action='store_true', help='U4: opt-in high-half trap/faul
 p.add_argument('--u4-probe', choices=['text_write','rodata_write','data_exec','null','gp','boot_overflow'], help='with --u4: inject a deliberate kernel fault whose cause U4 must name')
 p.add_argument('--hh-fault', choices=['text_write','rodata_write','data_exec','stack_guard','u3_overflow'], help='with --high-half: inject a high-half protection fault')
 a = p.parse_args()
+if a.k2_trap:
+    if a.smp or a.smp_x2apic or a.uefi or a.high_half or a.vm_selftest or a.vm_selftest_fault or a.fault:
+        raise SystemExit('--k2-trap is a single-BSP Multiboot mapping test and cannot combine with SMP, UEFI, high-half, VM self-test, or fault injection')
+    a.irq = True
 if a.k2_sched:
     if a.smp or a.smp_x2apic or a.uefi or a.high_half or a.vm_selftest or a.vm_selftest_fault or a.fault:
         raise SystemExit('--k2-sched is a single-BSP Multiboot test and cannot combine with SMP, UEFI, high-half, VM self-test, or fault injection')
@@ -125,13 +130,13 @@ def run(args):
         env=env,
     )
 traps = a.traps or a.irq or a.smp or a.u4 or a.fault in ['trap_ud','trap_df']
-defs = (['-DEUK_UEFI'] if a.uefi else []) + (['-DEUK_SMP'] if a.smp else []) + (['-DEUK_HIGH_HALF'] if a.high_half else []) + (['-DTEST_EXIT'] if a.test_exit else []) + ([f'-DFAULT_{a.fault.upper()}'] if a.fault in ['magic','cpu','table_dirty'] else [])
+defs = (['-DEUK_UEFI'] if a.uefi else []) + (['-DEUK_SMP'] if a.smp else []) + (['-DEUK_HIGH_HALF'] if a.high_half else []) + (['-DEUK_K2_TRAP'] if a.k2_trap else []) + (['-DTEST_EXIT'] if a.test_exit else []) + ([f'-DFAULT_{a.fault.upper()}'] if a.fault in ['magic','cpu','table_dirty'] else [])
 run([os.environ.get('EUK_CC','gcc'), '-m64','-c','-ffreestanding','-fno-pie', *defs, ROOT/'src/arch/x86_64/entry.S','-o',out/'entry.o'])
 objects = [out/'entry.o']
 if traps:
     run([os.environ.get('EUK_CC','gcc'), '-m64','-c','-ffreestanding','-fno-pie', ROOT/'src/arch/x86_64/exceptions.S','-o',out/'exceptions.o'])
     objects.append(out/'exceptions.o')
-cfg = (['--cfg','euk_uefi'] if a.uefi else []) + (['--cfg','euk_high_half'] if a.high_half else []) + (['--cfg','euk_u3'] if (a.u3 or a.u4) else []) + (['--cfg','euk_u4'] if a.u4 else []) + (['--cfg',f'euk_u4_probe_{a.u4_probe}'] if a.u4_probe else []) + (['--cfg',f'euk_hh_fault_{a.hh_fault}'] if a.hh_fault else []) + (['--cfg','euk_pci'] if (a.pci or a.g2 or a.g3) else []) + (['--cfg','euk_g2'] if (a.g2 or a.g3) else []) + (['--cfg','euk_g3'] if a.g3 else []) + (['--cfg','euk_i1'] if a.i1 else []) + (['--cfg','euk_j1'] if a.j1 else []) + (['--cfg','euk_j2'] if a.j2 else []) + (['--cfg','euk_j3'] if a.j3 else []) + (['--cfg','euk_j4'] if a.j4 else []) + (['--cfg','euk_j5'] if a.j5 else []) + (['--cfg','euk_g4'] if a.g4 else []) + (['--cfg','euk_g5'] if a.g5 else []) + (['--cfg','test_exit'] if a.test_exit else []) + (['--cfg','euk_d3_demo'] if a.demo else []) + (['--cfg','euk_k2_sched'] if a.k2_sched else []) + (['--cfg','euk_host_mem'] if target == 'host' else []) + (['--cfg','euk_traps'] if traps else []) + (['--cfg','euk_irq'] if a.irq else []) + (['--cfg','euk_d6'] if a.d6 else []) + (['--cfg','euk_h5'] if a.h5 else []) + (['--cfg','euk_smp'] if a.smp else []) + (['--cfg','euk_smp_x2apic'] if a.smp_x2apic else []) + (['--cfg','euk_vm_selftest'] if a.vm_selftest else []) + (['--cfg','fault_vm_selftest'] if a.vm_selftest_fault else []) + (['--cfg',f'fault_{a.fault}'] if a.fault in ['map_missing','map_truncated','handoff','map_length','trap_ud','trap_df','a2_nomem'] else [])
+cfg = (['--cfg','euk_uefi'] if a.uefi else []) + (['--cfg','euk_high_half'] if a.high_half else []) + (['--cfg','euk_k2_trap'] if a.k2_trap else []) + (['--cfg','euk_u3'] if (a.u3 or a.u4) else []) + (['--cfg','euk_u4'] if a.u4 else []) + (['--cfg',f'euk_u4_probe_{a.u4_probe}'] if a.u4_probe else []) + (['--cfg',f'euk_hh_fault_{a.hh_fault}'] if a.hh_fault else []) + (['--cfg','euk_pci'] if (a.pci or a.g2 or a.g3) else []) + (['--cfg','euk_g2'] if (a.g2 or a.g3) else []) + (['--cfg','euk_g3'] if a.g3 else []) + (['--cfg','euk_i1'] if a.i1 else []) + (['--cfg','euk_j1'] if a.j1 else []) + (['--cfg','euk_j2'] if a.j2 else []) + (['--cfg','euk_j3'] if a.j3 else []) + (['--cfg','euk_j4'] if a.j4 else []) + (['--cfg','euk_j5'] if a.j5 else []) + (['--cfg','euk_g4'] if a.g4 else []) + (['--cfg','euk_g5'] if a.g5 else []) + (['--cfg','test_exit'] if a.test_exit else []) + (['--cfg','euk_d3_demo'] if a.demo else []) + (['--cfg','euk_k2_sched'] if a.k2_sched else []) + (['--cfg','euk_host_mem'] if target == 'host' else []) + (['--cfg','euk_traps'] if traps else []) + (['--cfg','euk_irq'] if a.irq else []) + (['--cfg','euk_d6'] if a.d6 else []) + (['--cfg','euk_h5'] if a.h5 else []) + (['--cfg','euk_smp'] if a.smp else []) + (['--cfg','euk_smp_x2apic'] if a.smp_x2apic else []) + (['--cfg','euk_vm_selftest'] if a.vm_selftest else []) + (['--cfg','fault_vm_selftest'] if a.vm_selftest_fault else []) + (['--cfg',f'fault_{a.fault}'] if a.fault in ['map_missing','map_truncated','handoff','map_length','trap_ud','trap_df','a2_nomem'] else [])
 run([rustc, *flags, '--edition=2024',*target_flags,'--crate-type','staticlib','-C','panic=abort','-C','opt-level=2','-C','relocation-model=static', *(['-C','code-model=kernel'] if a.high_half else []), '-C','no-redzone=yes','-C','debuginfo=0','--remap-path-prefix',f'{ROOT}=EUK', *cfg, ROOT/'src/kernel.rs','-o',out/'kernel.a'])
 run([os.environ.get('EUK_LD','ld'), '-nostdlib','--gc-sections','--build-id=none','-z','max-page-size=0x1000','-T',ROOT/('src/arch/x86_64/linker_uefi.ld' if a.uefi else ('src/arch/x86_64/linker_high.ld' if a.high_half else 'src/arch/x86_64/linker.ld')),*objects,out/'kernel.a','-o',out/'euk.elf'])
 run(['python3',ROOT/'scripts/check.py',out/'euk.elf'])

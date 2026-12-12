@@ -76,7 +76,7 @@ _start:
     rep stosl
 #endif
     mov $pml4, %edi
-#if defined(EUK_SMP) || defined(EUK_HIGH_HALF)
+#if defined(EUK_SMP) || defined(EUK_HIGH_HALF) || defined(EUK_K2_TRAP)
     mov $4096, %ecx
 #else
     mov $3072, %ecx
@@ -109,12 +109,13 @@ _start:
     or $3, %eax
     mov %eax, pdpt_hi + 510 * 8
 #endif
-#ifdef EUK_SMP
-    /* Map 3..4 GiB as uncached supervisor MMIO (PCD|PWT): local APIC (0xFEE00000), I/O APIC and
-     * the 32-bit PCI window. RAM never reaches here (QEMU runs with < 3 GiB). */
+#if defined(EUK_SMP) || defined(EUK_K2_TRAP)
+    /* PDPT[3] covers 3..4 GiB. SMP maps the full window; K2 maps only the
+     * IOAPIC/HPET (0xFEC00000) and local-APIC (0xFEE00000) 2 MiB windows. */
     mov $pd_high, %eax
     or $3, %eax
     mov %eax, pdpt + 24
+#ifdef EUK_SMP
     xor %ecx, %ecx
 6:
     mov %ecx, %eax
@@ -125,6 +126,13 @@ _start:
     inc %ecx
     cmp $512, %ecx
     jne 6b
+#else
+    /* Present, writable, 2 MiB, PWT+PCD, NX. Other PD entries remain unmapped. */
+    movl $0xfec0009b, pd_high + 502 * 8
+    movl $0x80000000, pd_high + 502 * 8 + 4
+    movl $0xfee0009b, pd_high + 503 * 8
+    movl $0x80000000, pd_high + 503 * 8 + 4
+#endif
 #endif
     lgdt gdt_ptr
     mov %cr4, %eax
@@ -229,8 +237,10 @@ pdpt_hi: .skip 4096
 boot_stack: .skip 16384
 boot_stack_top:
 #endif
-#ifdef EUK_SMP
+#if defined(EUK_SMP) || defined(EUK_K2_TRAP)
 pd_high: .skip 4096
+#endif
+#ifdef EUK_SMP
 .global euk_lapic_pde
 .set euk_lapic_pde, pd_high + 503 * 8
 #endif
