@@ -839,13 +839,25 @@ fn handoff_accepts_only_verified_or_explicitly_allowed_restricted() {
 #[test]
 fn handoff_rejects_broken_or_inconsistent_evidence() {
     for s in TrustState::ALL {
-        let mut e = A1Evidence::for_test(s, false, [5; 32], s == TrustState::Verified, Some(Digest256([6; 32])));
+        let mut e = A1Evidence::for_test(
+            s,
+            false,
+            [5; 32],
+            s == TrustState::Verified,
+            Some(Digest256([6; 32])),
+        );
         assert_eq!(
             validate_evidence(&e, true).unwrap_err(),
             E::HandoffChainBroken
         );
     }
-    let mut e = A1Evidence::for_test(TrustState::Verified, true, [5; 32], false, Some(Digest256([6; 32])));
+    let mut e = A1Evidence::for_test(
+        TrustState::Verified,
+        true,
+        [5; 32],
+        false,
+        Some(Digest256([6; 32])),
+    );
     assert_eq!(
         validate_evidence(&e, true).unwrap_err(),
         E::HandoffEvidenceMissing
@@ -855,7 +867,13 @@ fn handoff_rejects_broken_or_inconsistent_evidence() {
         validate_evidence(&e, true).unwrap_err(),
         E::HandoffEvidenceMissing
     );
-    let mut e = A1Evidence::for_test(TrustState::Restricted, true, [5; 32], true, Some(Digest256([6; 32])));
+    let mut e = A1Evidence::for_test(
+        TrustState::Restricted,
+        true,
+        [5; 32],
+        true,
+        Some(Digest256([6; 32])),
+    );
     assert_eq!(
         validate_evidence(&e, true).unwrap_err(),
         E::HandoffEvidenceMissing
