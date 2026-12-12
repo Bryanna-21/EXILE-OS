@@ -62,13 +62,13 @@ def main() -> None:
 
         traps = image(work, "traps", ["--traps"])
         for machine in ("pc", "q35"):
-            boot(traps, machine, ("EUK: breakpoint returned",), "K2-TRAP")
+            boot(traps, machine, ("EUK: GDT/TSS/IDT loaded", "EUK: breakpoint returned"), "K2-TRAP")
 
         irq = image(work, "irq", ["--irq"])
         for machine in ("pc", "q35"):
             boot(
                 irq, machine,
-                ("EUK: PIC timer ok", "EUK: unhandled irq contained", "EUK: irq selftest ok"),
+                ("EUK: GDT/TSS/IDT loaded", "EUK: PIC remapped to 0x20", "EUK: PIC timer ok",\n                 "EUK: unhandled irq contained", "EUK: irq selftest ok"),
                 "K2-TRAP-IRQ",
             )
 
