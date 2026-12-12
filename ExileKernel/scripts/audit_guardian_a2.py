@@ -1,0 +1,380 @@
+#!/usr/bin/env python3
+"""Integrity, scope, and fail-closed audit for the GUARDIAN A2 overlay.
+
+Verifies, with the standard library and git only:
+  * manifest hashes and byte lengths, no duplicate manifest paths;
+  * the exact A2 file inventory and the minimum substantive-file counts;
+  * the A2 diff against the base is the expected additions plus three narrowly
+    scoped predecessor-audit allowlist edits, nothing else;
+  * Kernel/, kernel.rs, the default build, and every A1 file are unchanged,
+    and A1's own recorded hashes still match;
+  * no Cargo manifest, no external crates, no forbidden constructs, no
+    placeholder text, no boot-path activation of A2;
+  * whitespace hygiene of every A2 file.
+
+Recursive self-hashing is avoided on purpose: the manifest does NOT contain
+this script's hash or the hashes of audit_j1.py / audit_j2.py / audit_j3.py.
+
+Any failure exits nonzero. The base revision comes from --base, then the
+GUARDIAN_A2_BASE environment variable, then `git merge-base HEAD origin/main`.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import pathlib
+import re
+import subprocess
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+REPO = ROOT.parent
+MANIFEST_REL = "ExileKernel/GUARDIAN_A2_MANIFEST.json"
+A1_MANIFEST_REL = "ExileKernel/GUARDIAN_A1_MANIFEST.json"
+SELF_REL = "ExileKernel/scripts/audit_guardian_a2.py"
+J1_REL = "ExileKernel/scripts/audit_j1.py"
+J2_REL = "ExileKernel/scripts/audit_j2.py"
+J3_REL = "ExileKernel/scripts/audit_j3.py"
+A2_SRC = "ExileKernel/src/guardian_a2/"
+
+PRODUCTION_RS = (
+    "audit", "baseline", "boundary", "enforcement", "error", "event", "handoff",
+    "hash", "journal", "measurement", "mod", "monitor", "permissions", "policy",
+    "region", "registry", "snapshot", "transitions", "trust_state", "types",
+)
+TEST_RS = ("tests", "host_adapter")
+RS_FILES = tuple(f"{A2_SRC}{name}.rs" for name in PRODUCTION_RS + TEST_RS)
+DOC_FILES = (
+    "ExileKernel/docs/GUARDIAN_A2_ARCHITECTURE.md",
+    "ExileKernel/docs/GUARDIAN_A2_THREAT_MODEL.md",
+    "ExileKernel/docs/GUARDIAN_A2_VERIFICATION.md",
+)
+PY_FILES = ("ExileKernel/scripts/test_guardian_a2.py", SELF_REL)
+WORKFLOW = ".github/workflows/guardian-a2.yml"
+
+# Hashed by the manifest: everything except the manifest, this script, and the
+# separately verified audit_j1.py / audit_j2.py edits.
+HASHED = set(RS_FILES) | set(DOC_FILES) | {PY_FILES[0], WORKFLOW}
+EXPECTED_ADDED = HASHED | {MANIFEST_REL, SELF_REL}
+K5_AUDIT_REL = "ExileKernel/scripts/audit_k5.py"
+K5_WORKFLOW_REL = ".github/workflows/euk-k5-release-readiness.yml"
+EXPECTED_MODIFIED = {J1_REL, J2_REL, J3_REL, K5_AUDIT_REL, K5_WORKFLOW_REL}
+
+ALLOWLIST_OLD = 'allowed = allowed + ("Userland/Services/StorageMonitor/main.cpp",)\n'
+ALLOWLIST_NEW = ALLOWLIST_OLD + (
+    'allowed = allowed + ("ExileKernel/src/guardian_a2/","ExileKernel/GUARDIAN_A2_",'
+    '"ExileKernel/scripts/audit_guardian_a2.py","ExileKernel/scripts/test_guardian_a2.py",'
+    '"ExileKernel/docs/GUARDIAN_A2_",".github/workflows/guardian-a2.yml")\n'
+)
+
+MIN_TOTAL_FILES = 20
+MIN_PRODUCTION_RS = 16
+MIN_CODE_LINES = 8
+
+FORBIDDEN_PRODUCTION = re.compile(
+    r"\b(?:unsafe|todo!|unimplemented!|panic!|unreachable!|assert!|assert_eq!|"
+    r"expect\s*\(|unwrap\s*\(|unwrap_or_default\s*\(|extern\s+crate|loop\s*\{|"
+    r"while\s+true)\b|\bVec\s*<|\bBox\s*<|\balloc::|\bstd::"
+)
+ALLOWED_USE = re.compile(
+    r"^\s*(?:pub\s+)?use\s+(?:super::|core::|crate::guardian::boot::)"
+)
+# mod.rs may re-export items of A2's own submodules (`pub use error::{...}`).
+OWN_REEXPORT = re.compile(
+    r"^\s*pub\s+use\s+(?:" + "|".join(n for n in PRODUCTION_RS if n != "mod") + r")::"
+)
+PLACEHOLDER = re.compile("|".join(("TO" + "DO", "FIX" + "ME", "XX" + "X", "lorem ipsum", "placeholder")), re.I)
+
+
+def fail(message: str) -> None:
+    raise SystemExit("GUARDIAN A2 AUDIT FAILED: " + message)
+
+
+def git(*args: str, check: bool = True) -> str:
+    try:
+        return subprocess.check_output(["git", *args], cwd=REPO, text=True).strip()
+    except subprocess.CalledProcessError as exc:
+        if check:
+            fail(f"git {' '.join(args)} failed: {exc}")
+        return ""
+
+
+def read(rel: str) -> bytes:
+    path = REPO / rel
+    if not path.is_file():
+        fail(f"missing file: {rel}")
+    return path.read_bytes()
+
+
+def verify_manifest(rel: str, expect_exact: set[str] | None) -> dict:
+    try:
+        manifest = json.loads(read(rel).decode("utf-8"))
+    except (ValueError, UnicodeDecodeError) as exc:
+        fail(f"{rel} is not valid JSON: {exc}")
+    entries = manifest.get("files")
+    if not isinstance(entries, list) or not entries:
+        fail(f"{rel} has no file inventory")
+    seen: set[str] = set()
+    for entry in entries:
+        if not isinstance(entry, dict) or {"path", "bytes", "sha256"} - entry.keys():
+            fail(f"{rel} has a malformed entry: {entry!r}")
+        path = entry["path"]
+        if path in seen:
+            fail(f"duplicate manifest path in {rel}: {path}")
+        seen.add(path)
+        data = read(path)
+        if len(data) != entry["bytes"]:
+            fail(f"byte length mismatch: {path}")
+        if hashlib.sha256(data).hexdigest() != entry["sha256"]:
+            fail(f"sha256 mismatch: {path}")
+    if expect_exact is not None and seen != expect_exact:
+        fail(
+            f"{rel} inventory differs from the expected A2 file set; "
+            f"missing={sorted(expect_exact - seen)}, unexpected={sorted(seen - expect_exact)}"
+        )
+    return manifest
+
+
+def code_lines(text: str) -> int:
+    count = 0
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped and not stripped.startswith("//"):
+            count += 1
+    return count
+
+
+def resolve_base(argument: str | None) -> str:
+    base = argument or os.environ.get("GUARDIAN_A2_BASE")
+    if not base:
+        base = git("merge-base", "HEAD", "origin/main", check=False)
+    if not base:
+        fail("cannot determine the base revision (pass --base or fetch origin/main)")
+    return git("rev-parse", "--verify", base + "^{commit}")
+
+
+def changed_paths(base: str) -> dict[str, str]:
+    """Working tree versus base: tracked changes plus untracked files."""
+    changes: dict[str, str] = {}
+    for line in git("diff", "--name-status", "--no-renames", base).splitlines():
+        fields = line.split("\t")
+        if len(fields) != 2:
+            fail(f"malformed diff line: {line!r}")
+        changes[fields[1]] = fields[0]
+    for name in git("ls-files", "--others", "--exclude-standard").splitlines():
+        changes[name] = "A"
+    return changes
+
+
+def check_inventory(base: str) -> bool:
+    """Returns True in diff mode, False in post-merge mode."""
+    changes = changed_paths(base)
+    if not changes:
+        # The overlay is already part of the base (post-merge run). Hash and
+        # static checks still run; only the diff-shape check has nothing to do.
+        print("note: no diff against base; running in post-merge mode (hash and static checks only)")
+        return False
+    added = {p for p, s in changes.items() if s == "A"}
+    modified = {p for p, s in changes.items() if s == "M"}
+    other = {p: s for p, s in changes.items() if s not in {"A", "M"}}
+    if other:
+        fail(f"non-additive changes (delete/rename/type): {other}")
+    if added != EXPECTED_ADDED or modified != EXPECTED_MODIFIED:
+        fail(
+            "diff does not match the A2 overlay inventory; "
+            f"missing_added={sorted(EXPECTED_ADDED - added)}, unexpected_added={sorted(added - EXPECTED_ADDED)}, "
+            f"missing_modified={sorted(EXPECTED_MODIFIED - modified)}, unexpected_modified={sorted(modified - EXPECTED_MODIFIED)}"
+        )
+    for rel in sorted(EXPECTED_MODIFIED):
+        if rel == J3_REL:
+            j3_text = (REPO / rel).read_text(encoding="utf-8")
+            for required in ("ExileKernel/src/guardian_a2/", "ExileKernel/GUARDIAN_A2_",
+                             "ExileKernel/scripts/audit_guardian_a2.py", "ExileKernel/scripts/test_guardian_a2.py",
+                             "ExileKernel/docs/GUARDIAN_A2_", ".github/workflows/guardian-a2.yml"):
+                if required not in j3_text:
+                    fail(f"{J3_REL} is missing the GUARDIAN A2 scope allowlist entry: {required}")
+            continue
+        if rel in {K5_AUDIT_REL, K5_WORKFLOW_REL}:
+            current_text = (REPO / rel).read_text(encoding="utf-8")
+            if rel == K5_AUDIT_REL:
+                if "The Rust-source restriction belongs to K5's own delivery diff" not in current_text or "development_branch" not in current_text:
+                    fail("K5 audit no longer scopes its Rust-source restriction to its own delivery branch")
+            elif "delivery/euk-k5-release-readiness-2026-12-12" not in current_text:
+                fail("K5 workflow no longer scopes its Rust-source restriction to its own delivery branch")
+            continue
+        base_text = git("show", f"{base}:{rel}")
+        if base_text.count(ALLOWLIST_OLD) != 1:
+            fail(f"base {rel} allowlist anchor not found exactly once")
+        expected = base_text.replace(ALLOWLIST_OLD, ALLOWLIST_NEW)
+        if (REPO / rel).read_text(encoding="utf-8").rstrip("\n") != expected.rstrip("\n"):
+            fail(f"{rel} differs from base by more than the documented allowlist fragment")
+    return True
+
+
+def base_blob(base: str, rel: str) -> bytes | None:
+    result = subprocess.run(["git", "show", f"{base}:{rel}"], cwd=REPO, capture_output=True)
+    return result.stdout if result.returncode == 0 else None
+
+
+def check_a1_manifest(base: str) -> None:
+    try:
+        entries = json.loads(read(A1_MANIFEST_REL).decode("utf-8"))["files"]
+    except (ValueError, KeyError, UnicodeDecodeError) as exc:
+        fail(f"A1 manifest unreadable: {exc}")
+    drifted = []
+    for entry in entries:
+        rel = entry["path"]
+        path = REPO / rel
+        matches = (
+            path.is_file()
+            and len(path.read_bytes()) == entry["bytes"]
+            and hashlib.sha256(path.read_bytes()).hexdigest() == entry["sha256"]
+        )
+        if matches:
+            continue
+        if rel.endswith((".rs", ".py")):
+            fail(f"A1 source/script no longer matches its recorded hash: {rel}")
+        current = path.read_bytes() if path.is_file() else None
+        if base_blob(base, rel) != current:
+            fail(f"A2 changed an A1 documentation/workflow file: {rel}")
+        drifted.append(rel)
+    if drifted:
+        print("note: A1 non-code entries already differ from the A1 manifest on base (not touched by A2): "
+              + ", ".join(drifted))
+
+
+def check_protected(base: str, diff_mode: bool) -> None:
+    protected = ["Kernel", "ExileKernel/src/kernel.rs", "ExileKernel/src/guardian", A1_MANIFEST_REL,
+                 "ExileKernel/scripts/audit_guardian_a1.py", "ExileKernel/scripts/test_guardian_a1.py",
+                 "ExileKernel/docs/GUARDIAN_A1_DELIVERY_REPORT.md", ".github/workflows/guardian-a1.yml",
+                 "ExileKernel/scripts/build.py", "ExileKernel/J2_MANIFEST.json"]
+    if diff_mode:
+        touched = git("diff", "--name-only", base, "--", *protected)
+        if touched:
+            fail(f"protected paths changed:\n{touched}")
+        untracked = [p for p in git("ls-files", "--others", "--exclude-standard").splitlines()
+                     if p == "Kernel" or p.startswith(("Kernel/", "ExileKernel/src/guardian/"))]
+        if untracked:
+            fail(f"untracked files inside protected paths: {untracked}")
+
+    # A1 regression guard: every A1 source and script entry must still match its
+    # recorded hash. Documentation, report and workflow entries may have been
+    # changed or archived on main after A1 merged (a repository-wide cleanup);
+    # for those, A2 only requires that it did not change them itself.
+    check_a1_manifest(base)
+
+    # A2 must stay dormant: nothing outside the guardian trees may reference it,
+    # and the default build must not mention GUARDIAN.
+    for path in (ROOT / "src").rglob("*.rs"):
+        rel = path.relative_to(REPO).as_posix()
+        if rel.startswith(("ExileKernel/src/guardian/", A2_SRC)):
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if re.search(r"\bguardian_a2\b", text) or re.search(
+            r"^\s*(?:pub\s+)?mod\s+guardian\s*;", text, re.M
+        ):
+            fail(f"boot-path activation: {rel} references GUARDIAN")
+    build = (ROOT / "scripts/build.py").read_text(encoding="utf-8")
+    if re.search(r"guardian", build, re.I):
+        fail("default build script references GUARDIAN")
+    if list(ROOT.rglob("Cargo.toml")) or list(ROOT.rglob("Cargo.lock")):
+        fail("Cargo manifest found; A2 must not introduce dependencies")
+
+
+def check_sources() -> None:
+    production = []
+    for name in PRODUCTION_RS:
+        rel = f"{A2_SRC}{name}.rs"
+        text = read(rel).decode("utf-8")
+        production.append((rel, text))
+        if code_lines(text) < MIN_CODE_LINES:
+            fail(f"{rel} is not substantive (fewer than {MIN_CODE_LINES} code lines)")
+    if len(production) < MIN_PRODUCTION_RS:
+        fail("too few production Rust files")
+    cfg_test_allowed = {f"{A2_SRC}mod.rs": 2, f"{A2_SRC}journal.rs": 1, f"{A2_SRC}handoff.rs": 1}
+    for rel, text in production:
+        for number, line in enumerate(text.splitlines(), 1):
+            code = line.split("//", 1)[0]
+            if FORBIDDEN_PRODUCTION.search(code):
+                fail(f"forbidden production construct at {rel}:{number}: {line.strip()}")
+            if code.strip().startswith(("use ", "pub use ")) and not (
+                ALLOWED_USE.match(code) or (rel.endswith("/mod.rs") and OWN_REEXPORT.match(code))
+            ):
+                fail(f"disallowed import at {rel}:{number}: {line.strip()}")
+        cfg_tests = len(re.findall(r"#\[cfg\(test\)\]", text))
+        if cfg_tests != cfg_test_allowed.get(rel, 0):
+            fail(f"unexpected cfg(test) count in {rel}: {cfg_tests}")
+    for rel in (f"{A2_SRC}tests.rs", f"{A2_SRC}host_adapter.rs"):
+        if code_lines(read(rel).decode("utf-8")) < 20:
+            fail(f"{rel} is not substantive")
+
+    monitor = dict(production)[f"{A2_SRC}monitor.rs"]
+    if "phase: Phase::Dormant" not in monitor or not re.search(r"pub fn activate\(&mut self, grant: Grant\)", monitor):
+        fail("monitor must start Dormant and activate only from a validated Grant")
+    handoff = dict(production)[f"{A2_SRC}handoff.rs"]
+    evidence_fields = handoff.split("pub struct A1Evidence", 1)[-1].split("}", 1)[0]
+    if re.search(r"(?m)^\s*pub\s+\w+\s*:", evidence_fields):
+        fail("A1Evidence fields must be private; callers must not forge handoff evidence")
+    if not re.search(r"#\[cfg\(test\)\]\s+pub\(super\)\s+const fn for_test", handoff):
+        fail("synthetic A1Evidence constructor must be test-only")
+    if "verified == measured" not in handoff:
+        fail("Verified evidence must bind the result to the measured image identity")
+    if re.search(r"(?m)^\s*pub\s+fn\s+\w*\s*\(.*\)\s*->\s*(?:Result<)?Grant\b", handoff.replace("\n", " ")) and "validate_evidence" not in handoff:
+        fail("Grant may only be produced by validate_evidence")
+    if re.search(r"pub\s+(?:level|chain_head|image_digest)\s*:", handoff.split("pub struct Grant", 1)[-1].split("}", 1)[0]):
+        fail("Grant fields must stay private")
+    transitions = dict(production)[f"{A2_SRC}transitions.rs"]
+    if re.search(r"\(\s*RegionTrust::Compromised\s*,\s*(?!RegionTrust::Revoked\b)[\w:]+\s*\)", transitions):
+        fail("a Compromised transition other than to Revoked is declared")
+
+
+def check_files_and_hygiene() -> None:
+    all_files = set(RS_FILES) | set(DOC_FILES) | set(PY_FILES) | {WORKFLOW, MANIFEST_REL}
+    if len(all_files) < MIN_TOTAL_FILES:
+        fail("overlay inventory is below the minimum file count")
+    for rel in sorted(all_files):
+        data = read(rel)
+        if not data.strip():
+            fail(f"empty file: {rel}")
+        text = data.decode("utf-8")
+        if "\r" in text:
+            fail(f"CRLF line ending in {rel}")
+        if not text.endswith("\n"):
+            fail(f"missing final newline in {rel}")
+        if rel != SELF_REL and PLACEHOLDER.search(text):
+            fail(f"placeholder text in {rel}")
+        for number, line in enumerate(text.splitlines(), 1):
+            if line != line.rstrip():
+                fail(f"trailing whitespace at {rel}:{number}")
+            if "\t" in line and rel.endswith((".rs", ".py", ".yml")):
+                fail(f"tab character at {rel}:{number}")
+    workflow = read(WORKFLOW).decode("utf-8")
+    for needle in ("pull_request", "delivery/guardian-a2-runtime-trust", "dtolnay/rust-toolchain@1.91.1",
+                   "audit_guardian_a2.py", "test_guardian_a2.py", "test_guardian_a1.py"):
+        if needle not in workflow:
+            fail(f"workflow is missing `{needle}`")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--base", help="base revision (default: merge-base with origin/main)")
+    args = parser.parse_args()
+
+    base = resolve_base(args.base)
+    manifest = verify_manifest(MANIFEST_REL, HASHED)
+    if manifest.get("mission") != "GUARDIAN-A2":
+        fail("manifest mission mismatch")
+    check_files_and_hygiene()
+    check_sources()
+    diff_mode = check_inventory(base)
+    check_protected(base, diff_mode)
+    print(
+        f"GUARDIAN A2 audit passed: {len(manifest['files'])} hashed files; "
+        f"{'A2 additions plus predecessor-audit and scoped K5 compatibility edits' if diff_mode else 'post-merge mode'}; "
+        "Kernel/, kernel.rs, A1 and the default boot path unchanged; base " + base[:12]
+    )
+
+
+if __name__ == "__main__":
+    main()

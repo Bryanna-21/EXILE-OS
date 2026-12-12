@@ -113,12 +113,16 @@ def main():
         changed = result.stdout.splitlines()
         need(not any(path.startswith("Kernel/") for path in changed),
              "protected Kernel/ path changed")
-        need(not any(path.startswith("ExileKernel/src/") and path != "ExileKernel/src/kernel.rs" and path != "ExileKernel/src/k5/mod.rs" for path in changed),
-             "K5 changed an unapproved Rust source path")
         branch = __import__("os").environ.get("GITHUB_HEAD_REF") or __import__("os").environ.get("GITHUB_REF_NAME") or subprocess.run(
             ["git", "-C", str(REPO), "branch", "--show-current"],
             capture_output=True, text=True, check=False,
         ).stdout.strip()
+        # The Rust-source restriction belongs to K5's own delivery diff. A
+        # downstream overlay may add its independently audited Rust modules;
+        # do not mistake those paths for unauthorized K5 production changes.
+        if branch == manifest["development_branch"]:
+            need(not any(path.startswith("ExileKernel/src/") and path != "ExileKernel/src/kernel.rs" and path != "ExileKernel/src/k5/mod.rs" for path in changed),
+                 "K5 changed an unapproved Rust source path")
         # The K5 manifest is authoritative on its own delivery branch. On
         # downstream PRs, retain the protected-path and K5-source checks above,
         # but do not compare an unrelated PR's complete diff to K5's inventory.

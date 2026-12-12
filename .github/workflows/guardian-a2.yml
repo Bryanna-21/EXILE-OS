@@ -1,0 +1,57 @@
+name: GUARDIAN A2 Runtime Trust Validation
+
+on:
+  push:
+    branches:
+      - "delivery/guardian-a2-runtime-trust"
+  pull_request:
+    paths:
+      - "ExileKernel/**"
+      - "Kernel/**"
+      - ".github/workflows/guardian-a2.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guardian-a2:
+    name: A2 integrity, host tests, no_std, A1 regression
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install pinned Rust toolchain on the runner
+        uses: dtolnay/rust-toolchain@1.91.1
+
+      - name: Fetch main for base comparison
+        run: git fetch origin main
+
+      - name: Audit manifest, inventory, and protected scope
+        run: python3 ExileKernel/scripts/audit_guardian_a2.py
+
+      - name: Compile A2 as no_std and run host tests
+        run: python3 ExileKernel/scripts/test_guardian_a2.py
+
+      - name: A1 regression validation
+        run: python3 ExileKernel/scripts/test_guardian_a1.py
+
+      - name: Verify protected paths and the unchanged boot path
+        run: |
+          base="$(git merge-base origin/main HEAD)"
+          git diff --exit-code "$base" HEAD -- Kernel ExileKernel/src/kernel.rs ExileKernel/src/guardian ExileKernel/GUARDIAN_A1_MANIFEST.json ExileKernel/scripts/build.py
+          if grep -rIl "guardian_a2" ExileKernel/src --include='*.rs' | grep -v '^ExileKernel/src/guardian_a2/'; then
+            echo "A2 is referenced outside its own module" >&2
+            exit 1
+          fi
+
+      - name: Existing dependency gate and script syntax
+        run: |
+          python3 ExileKernel/scripts/audit.py
+          python3 -m compileall -q ExileKernel/scripts
+
+      - name: Whitespace and patch integrity
+        run: git diff --check "$(git merge-base origin/main HEAD)" HEAD
