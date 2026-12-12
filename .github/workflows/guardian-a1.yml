@@ -13,8 +13,6 @@ on:
       - "ExileKernel/GUARDIAN_A1_MANIFEST.json"
       - "ExileKernel/scripts/audit_guardian_a1.py"
       - "ExileKernel/scripts/test_guardian_a1.py"
-      - "ExileKernel/docs/GUARDIAN_A1_DELIVERY_REPORT.md"
-      - ".github/workflows/guardian-a1.yml"
   workflow_dispatch:
 
 permissions:
