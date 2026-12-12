@@ -39,6 +39,8 @@ ALLOWED_PREFIXES = (
     "ExileKernel/src/arch/x86_64/entry.S",
     "ExileKernel/K3_MANIFEST.json", "ExileKernel/docs/K3_",
     "ExileKernel/scripts/audit_k3.py", "ExileKernel/scripts/test_k3.py",
+    "ExileKernel/K4_MANIFEST.json", "ExileKernel/docs/K4_",
+    "ExileKernel/scripts/audit_k4.py", "ExileKernel/scripts/test_k4.py",
     "ExileKernel/scripts/test_b4.py", "ExileKernel/scripts/audit_j1.py",
     "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/audit_j4.py",
     ".github/workflows/euk-k3-user-execution.yml",
