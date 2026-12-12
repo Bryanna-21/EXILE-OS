@@ -52,6 +52,7 @@
     "ExileKernel/src/u3/stack_vm.rs",
     "ExileKernel/src/u3/tests.rs",
     "ExileKernel/src/u2/boot_adapter.rs",
-    "ExileKernel/src/address_space.rs"
+    "ExileKernel/src/address_space.rs",
+    "ExileKernel/scripts/audit_j2.py"
   ]
 }
