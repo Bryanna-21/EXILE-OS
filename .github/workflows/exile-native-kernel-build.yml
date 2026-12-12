@@ -14,7 +14,7 @@ on:
       - "ExileKernel/**"
       - ".github/workflows/exile-native-kernel-build.yml"
   push:
-    branches: [main, "ci/**", "fix/**"]
+    branches: [main, "ci/**", "fix/**", "delivery/euk-k2-final-validation-2026-12-12"]
     paths:
       - "Kernel/**"
       - "AK/**"
@@ -23,6 +23,7 @@ on:
       - "Meta/exile.sh"
       - "Meta/find_compiler.sh"
       - "Toolchain/**"
+      - "ExileKernel/**"
       - ".github/workflows/exile-native-kernel-build.yml"
   workflow_dispatch:
 

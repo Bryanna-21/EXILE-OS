@@ -2,7 +2,7 @@ name: EUK K2 Memory Ownership and Protection
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "delivery/euk-k2-final-validation-2026-12-12"]
     paths:
       - "ExileKernel/src/h2/**"
       - "ExileKernel/src/h3/**"
