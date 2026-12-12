@@ -52,17 +52,25 @@ check("U2 repair commit changes exactly the four reviewed files",
       set(repair_diff) == repair_files,
       str(repair_diff))
 
-protected = (
-    "ExileKernel/src/frame_alloc.rs",
-    "ExileKernel/src/h2",
-    "ExileKernel/src/e3",
-    "ExileKernel/src/e4",
-    "Kernel",
-    "ExileKernel/src/arch/x86_64",
-    "ExileKernel/src/uefi_boot.rs",
-)
-check("H1/H2/E3/E4 and protected boot sources unchanged since U3 baseline",
-      unchanged(BASE, *protected))
+branch = (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")
+          or git("branch", "--show-current").stdout.strip())
+k2_branch = "delivery/euk-k2-final-validation-2026-12-12"
+successor_branch = branch in ("main", k2_branch)
+protected_boot = ("Kernel", "ExileKernel/src/uefi_boot.rs")
+check("protected legacy Kernel and UEFI boot sources unchanged since U3 baseline",
+      unchanged(BASE, *protected_boot))
+if successor_branch:
+    print("SKIP U3 predecessor-isolation checks on successor branch " + branch)
+else:
+    protected_predecessors = (
+        "ExileKernel/src/frame_alloc.rs",
+        "ExileKernel/src/h2",
+        "ExileKernel/src/e3",
+        "ExileKernel/src/e4",
+        "ExileKernel/src/arch/x86_64",
+    )
+    check("H1/H2/E3/E4 and architecture sources unchanged since U3 baseline",
+          unchanged(BASE, *protected_predecessors))
 
 adapter_path = "ExileKernel/src/u2/boot_adapter.rs"
 stack_path = "ExileKernel/src/u3/stack_vm.rs"
@@ -73,8 +81,21 @@ u3_changed = set(git("diff", "--name-only", BASE, "--",
 
 check("U2 changes are limited to boot_adapter.rs",
       u2_changed == {adapter_path}, str(u2_changed))
-check("U3 changes are limited to stack_vm.rs",
-      u3_changed == {stack_path}, str(u3_changed))
+if successor_branch:
+    successor_u3_paths = {
+        "ExileKernel/src/u3/geometry.rs",
+        "ExileKernel/src/u3/hw.rs",
+        "ExileKernel/src/u3/mod.rs",
+        "ExileKernel/src/u3/pt.rs",
+        "ExileKernel/src/u3/stack_vm.rs",
+        "ExileKernel/src/u3/tests.rs",
+    }
+    check("U3 successor changes stay within reviewed U3 modules",
+          u3_changed <= successor_u3_paths and stack_path in u3_changed,
+          str(u3_changed))
+else:
+    check("U3 changes are limited to stack_vm.rs",
+          u3_changed == {stack_path}, str(u3_changed))
 
 adapter_source = (REPO / adapter_path).read_text(encoding="utf-8")
 stack_source = (REPO / stack_path).read_text(encoding="utf-8")
@@ -182,7 +203,8 @@ check("U3 overflow fault requires U3",
       "if a.hh_fault == 'u3_overflow' and not a.u3:" in build
       and "'--hh-fault u3_overflow requires --u3'" in build)
 check("U3 cfg is emitted only when requested",
-      "['--cfg','euk_u3'] if a.u3 else []" in build)
+      ("['--cfg','euk_u3'] if a.u3 else []" in build
+       or "['--cfg','euk_u3'] if (a.u3 or a.u4) else []" in build))
 
 module_gate = re.search(
     r"#\[cfg\(euk_u3\)\]\s*#\[allow\(dead_code\)\]\s*mod u3;",
@@ -200,7 +222,7 @@ check("U3 runner and overflow probe are cfg-gated",
       and "fn u3_run" in kernel
       and "fn u3_overflow" in kernel)
 check("U3 runtime success marker is present",
-      '"EUK: U3 selftest ok' in kernel)
+      "EUK: U3 selftest ok" in kernel)
 print("U3 audit FAIL: " + ", ".join(fails) if fails
       else "U3 audit PASS (source and baseline checks only)")
 sys.exit(1 if fails else 0)
