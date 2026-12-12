@@ -839,7 +839,7 @@ fn handoff_accepts_only_verified_or_explicitly_allowed_restricted() {
 #[test]
 fn handoff_rejects_broken_or_inconsistent_evidence() {
     for s in TrustState::ALL {
-        let mut e = A1Evidence::for_test(
+        let e = A1Evidence::for_test(
             s,
             false,
             [5; 32],
@@ -851,7 +851,7 @@ fn handoff_rejects_broken_or_inconsistent_evidence() {
             E::HandoffChainBroken
         );
     }
-    let mut e = A1Evidence::for_test(
+    let e = A1Evidence::for_test(
         TrustState::Verified,
         true,
         [5; 32],
@@ -862,12 +862,12 @@ fn handoff_rejects_broken_or_inconsistent_evidence() {
         validate_evidence(&e, true).unwrap_err(),
         E::HandoffEvidenceMissing
     );
-    let mut e = A1Evidence::for_test(TrustState::Verified, true, [5; 32], true, None);
+    let e = A1Evidence::for_test(TrustState::Verified, true, [5; 32], true, None);
     assert_eq!(
         validate_evidence(&e, true).unwrap_err(),
         E::HandoffEvidenceMissing
     );
-    let mut e = A1Evidence::for_test(
+    let e = A1Evidence::for_test(
         TrustState::Restricted,
         true,
         [5; 32],
