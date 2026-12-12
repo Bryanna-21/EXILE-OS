@@ -47,5 +47,8 @@
     "No process-owned address-space or ring-3 admission.",
     "No remote TLB shootdown or SMP safety.",
     "No UEFI high-half, AArch64, or real-hardware claim."
+  ],
+  "modified_paths": [
+    ".github/workflows/euk-j2.yml"
   ]
 }
