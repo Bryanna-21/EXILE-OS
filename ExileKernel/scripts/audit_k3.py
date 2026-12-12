@@ -73,7 +73,12 @@ def main():
     need('[path = "d5/address_space.rs"]' in kernel and 'mod address_space;' in kernel,
          "D5/G4/G5 builds must bind the page-table-backed D5 address space")
     need(manifest["production_source_modified"] is True
-         and manifest["modified_paths"] == ["ExileKernel/src/kernel.rs"],
+         and set(manifest["modified_paths"]) == {
+             "ExileKernel/src/kernel.rs",
+             "ExileKernel/scripts/audit_j1.py",
+             "ExileKernel/scripts/audit_j3.py",
+             "ExileKernel/scripts/audit_j4.py",
+         },
          "module-path source change is not accurately inventoried")
     need(manifest["default_boot_path_changed"] is False
          and manifest["kernel_module_graph_changed"] is True,
