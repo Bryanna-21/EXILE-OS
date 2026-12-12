@@ -1,0 +1,14 @@
+import pathlib,re,subprocess
+R=pathlib.Path(__file__).resolve().parents[1];S=R/"src/guardian_d";files=list(S.glob("*.rs"))
+if len(files)<20: raise SystemExit("Phase D Rust inventory incomplete")
+src="\n".join(p.read_text(encoding="utf-8") for p in files if p.name!="tests.rs")
+for token in ("ProcessIdentity","CapabilitySet","ProcessRegistry","ResourceLimits","ExecutionProfile","ServiceRegistry","IpcEndpoint","authorize_send","ShareGrant","authorize_process"):
+ if token not in src: raise SystemExit("missing Phase D security control: "+token)
+if re.search(r"\bunsafe\b|\bstd::|\balloc::|\bVec\s*<|\bBox\s*<",src): raise SystemExit("forbidden production dependency")
+changed=subprocess.check_output(["git","diff","--name-only","origin/main...HEAD"],cwd=R.parent,text=True).splitlines()
+allowed=("ExileKernel/src/guardian_d/","ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py",".github/workflows/guardian-d.yml","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j3.py")
+for p in changed:
+ if not p.startswith(allowed): raise SystemExit("unauthorized Phase D path: "+p)
+for p in ("ExileKernel/src/kernel.rs","ExileKernel/src/guardian/","ExileKernel/src/guardian_a2/","ExileKernel/scripts/build.py","Kernel/"):
+ if subprocess.run(["git","diff","--quiet","origin/main...HEAD","--",p],cwd=R.parent).returncode: raise SystemExit("protected path changed: "+p)
+print("GUARDIAN Phase D scope audit passed")
