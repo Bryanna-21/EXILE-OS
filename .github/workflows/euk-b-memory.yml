@@ -90,7 +90,7 @@ jobs:
           fi
           echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "base=$(git merge-base origin/main HEAD)" >> "$GITHUB_OUTPUT"
-          echo "branch=$(git branch --show-current)" >> "$GITHUB_OUTPUT"
+          echo "branch=${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}" >> "$GITHUB_OUTPUT"
 
       - name: Assemble scoped B-series source package
         shell: bash
