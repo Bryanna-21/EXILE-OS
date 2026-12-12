@@ -1,7 +1,7 @@
 {
   "mission": "EUK J5 — Firmware Interrupt-Topology Discovery and Reconciliation",
   "repository": "Bryanna-21/EXILE-OS",
-  "baseline_commit": "c219873873f353f512c431cb226e116cd4858243",
+  "baseline_commit": "b85e58a1e12a423cbedba2cf207f6fbfd13efcb6",
   "development_branch": "delivery/euk-j5-firmware-interrupt-topology-2026-12-12",
   "status": "implementation committed; GitHub Actions validation pending",
   "architectural_status": "proposed continuation; not a pre-existing approved J5 specification",
@@ -65,7 +65,6 @@
     "ExileKernel/scripts/audit_j3.py",
     "ExileKernel/J4_MANIFEST.json",
     "ExileKernel/scripts/audit_j4.py",
-    "ExileKernel/J2_MANIFEST.json",
     "ExileKernel/J3_MANIFEST.json"
   ],
   "modified_files": {
@@ -97,10 +96,6 @@
       "bytes": 4959,
       "sha256": "875b9a290118e9b7dcba792d7209ea7b7fa394029909308047b763d5c8db747e"
     },
-    "ExileKernel/J2_MANIFEST.json": {
-      "bytes": 8256,
-      "sha256": "9dd6a5f3a2037542776818f9f5ab2b711495fb4020a312eab1690c2cb98007b2"
-    },
     "ExileKernel/J3_MANIFEST.json": {
       "bytes": 22891,
       "sha256": "42aa0d327768df1dd8bf5e11d0d8f2a3c8bfee9a22938fef0a9e31b5e8f8988c"
@@ -110,11 +105,10 @@
     "ExileKernel/scripts/build.py": "1c61626eee394cc0528b8a7b29753cd19795205e",
     "ExileKernel/src/j4/mod.rs": "798757878dc98137a5a8a86c920159261c6376d7",
     "ExileKernel/scripts/audit_j1.py": "e26032db8ed7a3ff6ab1dfa37ab318e4ea529807",
-    "ExileKernel/scripts/audit_j2.py": "d4c71447971c785637d42a7e514d44c8bf3d254d",
+    "ExileKernel/scripts/audit_j2.py": "f40d6ae08c4e96f6e42a681c2fda400bcda6a7db",
     "ExileKernel/scripts/audit_j3.py": "22121c96d9fe285026f32bdf3e30a207655b2e74",
     "ExileKernel/J4_MANIFEST.json": "c26b57410ee19555d9e9478cfe975b779c9e753f",
     "ExileKernel/scripts/audit_j4.py": "a242d3a43754c7bfe9aebed05960b7c624bd7ca6",
-    "ExileKernel/J2_MANIFEST.json": "af78e8fa512e1a6b8f2315fd1957c60029db90f2",
     "ExileKernel/J3_MANIFEST.json": "ab0b2222dda82c1722ff5fe1f1e425d447e351a3"
   },
   "implementation": {
