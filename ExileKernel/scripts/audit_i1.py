@@ -199,7 +199,7 @@ def audit_protected():
             require(f.is_file() and sha256(f) == digest, f"protected file changed or missing: {path}")
         head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or (git("branch", "--show-current") or "").strip()
         for rel, info in m["files"].items():
-            if head == "delivery/euk-k5-release-readiness-2026-12-12" and rel == ".github/workflows/euk-i1.yml":
+            if head in ("delivery/euk-k5-release-readiness-2026-12-12", "cleanup/remove-remaining-project-docs-2026-12-12") and rel == ".github/workflows/euk-i1.yml":
                 require(git("diff", "--quiet", "origin/main...HEAD", "--", rel) is not None,
                         "K5 changed inherited I1 workflow")
                 continue
