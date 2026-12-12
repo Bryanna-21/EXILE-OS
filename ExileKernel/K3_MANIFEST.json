@@ -19,9 +19,10 @@
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/scripts/test_k3.py"
   ],
-  "production_source_modified": false,
+  "production_source_modified": true,
+  "modified_paths": ["ExileKernel/src/kernel.rs"],
   "default_boot_path_changed": false,
-  "kernel_module_graph_changed": false,
+  "kernel_module_graph_changed": true,
   "existing_subsystems_reused": [
     "src/d5/address_space.rs",
     "src/d5/process.rs",
