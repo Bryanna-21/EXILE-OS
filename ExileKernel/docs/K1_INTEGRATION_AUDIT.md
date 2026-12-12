@@ -1,7 +1,7 @@
 # K1 — EUK Kernel Integration Audit
 
-**Audit baseline:** `main` at `0b7860c9bae6364b48827b2a0a7a9e11446813c9`  
-**Scope:** `ExileKernel/` only. This is an integration and evidence audit, not a kernel implementation milestone.  
+**Audit baseline:** `main` at `0b7860c9bae6364b48827b2a0a7a9e11446813c9`
+**Scope:** `ExileKernel/` only. This is an integration and evidence audit, not a kernel implementation milestone.
 **Protected boundary:** `Kernel/`, the current default boot route, and existing OS ABI are outside scope and must remain unchanged.
 
 ## Executive result
