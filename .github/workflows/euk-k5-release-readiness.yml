@@ -16,13 +16,6 @@ on:
       - "ExileKernel/scripts/audit_j3.py"
       - "ExileKernel/scripts/audit_j4.py"
       - "ExileKernel/scripts/audit_j5.py"
-      - "ExileKernel/scripts/audit_k2_memory.py"
-      - "ExileKernel/scripts/audit_k2_runtime.py"
-      - "ExileKernel/scripts/audit_j2.py"
-      - "ExileKernel/scripts/audit_j1.py"
-      - "ExileKernel/scripts/audit_j3.py"
-      - "ExileKernel/scripts/audit_j4.py"
-      - "ExileKernel/scripts/audit_j5.py"
       - "ExileKernel/scripts/audit_k3.py"
       - "ExileKernel/scripts/audit_k4.py"
       - "ExileKernel/scripts/audit_k5.py"
@@ -64,7 +57,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: ${{ github.head_ref || github.ref_name }}
       - name: Restore archived documentation for predecessor audits
         uses: ./.github/actions/restore-archived-docs
       - uses: actions/setup-python@v5
