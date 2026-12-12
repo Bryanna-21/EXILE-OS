@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "milestone": "K4-HARDWARE-AND-MULTICORE",
+  "title": "SMP execution integration and device/driver boundaries",
+  "baseline_commit": "685c161b6e6794846ac59bd6106eb723679a0235",
+  "development_branch": "delivery/euk-k4-smp-device-integration-2026-12-12",
+  "status": "architecture-validation-foundation",
+  "runtime_activation": "blocked",
+  "prerequisites": [
+    "K2-MEM",
+    "K2-TRAP",
+    "K2-SCHED",
+    "K3-PROC",
+    "K3-ABI"
+  ],
+  "tracks": {
+    "K4-SMP": {
+      "status": "existing-foundation-requires-integration",
+      "reuses": [
+        "src/smp/cpu_local.rs",
+        "src/smp/startup.rs",
+        "src/smp/ipi.rs",
+        "src/smp/shootdown.rs",
+        "src/smp/ticket_lock.rs",
+        "src/smp/fpu.rs",
+        ".github/workflows/euk-smp-stress.yml"
+      ],
+      "exit_evidence": [
+        "multi-vCPU QEMU startup/online/offline lifecycle",
+        "per-CPU scheduler and IRQ-safe synchronization",
+        "IPI ordering and cross-CPU TLB shootdown",
+        "process/thread teardown across CPUs",
+        "race/deadlock/timeout stress"
+      ]
+    },
+    "K4-DEV": {
+      "status": "existing-foundation-requires-integration",
+      "reuses": [
+        "src/i1/",
+        "src/j1/",
+        "src/j2/",
+        "src/j3/",
+        "src/j4/"
+      ],
+      "exit_evidence": [
+        "driver admission and resource capability checks",
+        "MMIO/IRQ/DMA ownership and teardown",
+        "IOMMU isolation or explicit trusted-DMA exclusion",
+        "driver fault containment and service restart"
+      ]
+    }
+  },
+  "new_file_count": 5,
+  "production_source_modified": false,
+  "kernel_module_graph_changed": false,
+  "default_boot_path_changed": false,
+  "qemu_multivcpu_passed": false,
+  "physical_hardware_passed": false,
+  "limitations": [
+    "This is an architecture and validation foundation, not completed K4 runtime.",
+    "K4-SMP cannot be activated until K2-SCHED and K3-PROC are accepted.",
+    "K4-DEV cannot claim user-space driver isolation until K3-ABI is accepted.",
+    "Existing SMP source and a workflow definition are not evidence of multi-vCPU runtime success.",
+    "DMA isolation is not claimed without IOMMU evidence or an explicit trusted-device policy."
+  ]
+}

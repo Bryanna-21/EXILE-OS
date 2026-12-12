@@ -39,7 +39,7 @@ allowed=("ExileKernel/src/j2/","ExileKernel/src/j1/registry.rs","ExileKernel/src
 ".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_","ExileKernel/scripts/audit_k1.py",
 "ExileKernel/K3_MANIFEST.json","ExileKernel/docs/K3_","ExileKernel/scripts/audit_k3.py","ExileKernel/scripts/test_k3.py","ExileKernel/scripts/test_b4.py",".github/workflows/euk-k3-user-execution.yml",
 "ExileKernel/src/arch/x86_64/entry.S",
-"ExileKernel/K4_MANIFEST.json","ExileKernel/docs/K4_","ExileKernel/scripts/audit_k4.py","ExileKernel/scripts/test_k4.py",".github/workflows/euk-k4-integration.yml")
+"ExileKernel/K4_MANIFEST.json","ExileKernel/docs/K4_","ExileKernel/scripts/audit_k4.py","ExileKernel/scripts/test_k4.py",".github/workflows/euk-k4-integration.yml",".github/workflows/exile-validation.yml")
 try:
  changed=subprocess.run(["git","-C",str(ROOT.parent),"diff","--name-only",base],check=True,capture_output=True,text=True).stdout.splitlines()
  untracked=subprocess.run(["git","-C",str(ROOT.parent),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()

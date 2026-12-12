@@ -75,10 +75,12 @@ allowed = (
 "ExileKernel/scripts/apply_j4.py","ExileKernel/scripts/audit_j4.py","ExileKernel/scripts/j4_common.py",
 "ExileKernel/scripts/test_j4.py","ExileKernel/scripts/test_j4_integration.py",".github/workflows/euk-j4.yml",
 "ExileKernel/src/j5/","ExileKernel/docs/J5_","ExileKernel/J5_MANIFEST.json","ExileKernel/scripts/audit_j5.py","ExileKernel/scripts/j5_common.py","ExileKernel/scripts/test_j5.py","ExileKernel/scripts/test_j5_integration.py",".github/workflows/euk-j5.yml",
+".github/workflows/euk-k4-integration.yml","ExileKernel/K4_MANIFEST.json",
+"ExileKernel/docs/K4_","ExileKernel/scripts/audit_k4.py","ExileKernel/scripts/test_k4.py",
 ".github/workflows/guardian-a1.yml","ExileKernel/GUARDIAN_A1_","ExileKernel/docs/GUARDIAN_A1_",
 "ExileKernel/scripts/audit_guardian_a1.py","ExileKernel/scripts/test_guardian_a1.py","ExileKernel/src/guardian/",
 ".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_","ExileKernel/scripts/audit_k1.py",
-"ExileKernel/src/arch/x86_64/entry.S","ExileKernel/scripts/audit_j3.py","ExileKernel/scripts/audit_j4.py",
+"ExileKernel/src/arch/x86_64/entry.S","ExileKernel/scripts/audit_j3.py","ExileKernel/scripts/audit_j4.py",".github/workflows/exile-validation.yml",
 "ExileKernel/K3_MANIFEST.json","ExileKernel/docs/K3_","ExileKernel/scripts/audit_k3.py","ExileKernel/scripts/test_k3.py","ExileKernel/scripts/test_b4.py",".github/workflows/euk-k3-user-execution.yml")
 try:
     changed = subprocess.run(["git","-C",str(REPO),"diff","--name-only",BASE],check=True,capture_output=True,text=True).stdout.splitlines()
