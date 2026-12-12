@@ -7,16 +7,18 @@
 //! idle thread only after the switch away. Output goes to the serial port and is
 //! asserted by `scripts/boot_test.py`.
 //!
-//! Scope: cooperative switching only. There is no hardware timer or interrupt:
-//! the idle thread supplies a SOFTWARE tick to drive sleep expiry. Interrupts
-//! stay disabled throughout (no IDT is loaded). Single CPU. No user mode, FPU,
-//! TLS or address-space switching.
+//! Default --demo scope: cooperative switching with software ticks and IF disabled.
+//! The separate opt-in --k2-sched child path enables the IDT/PIC/PIT and exercises
+//! timer-requested scheduling at explicit thread-context preemption points.
 use crate::dispatch::{self, Kernel, KernelSlot};
 use crate::kstack::{GUARD_BYTES, StackPool};
 use crate::kthread::{Config, MemError, StackMemory, ThreadParams};
+#[cfg(not(euk_k2_sched))]
 use crate::spin::SpinLock;
 use crate::switch;
-use crate::thread::{BlockReason, Handle, Priority};
+#[cfg(not(euk_k2_sched))]
+use crate::thread::{BlockReason, Handle};
+use crate::thread::Priority;
 use crate::{MAP_LIMIT, fail, finish, serial};
 
 const SLOTS: usize = 6;
@@ -70,6 +72,7 @@ impl StackMemory for RawMem {
 }
 
 static KERNEL: KernelSlot<SLOTS, RawMem> = KernelSlot::new();
+#[cfg(not(euk_k2_sched))]
 static T1: SpinLock<Option<Handle>> = SpinLock::new(None);
 
 unsafe extern "C" {
@@ -100,6 +103,7 @@ fn ok<T, E>(r: Result<T, E>, what: &str) -> T {
     }
 }
 
+#[cfg(not(euk_k2_sched))]
 extern "sysv64" fn first_run() {
     ok(KERNEL.with(|k| k.complete_switch()), "D3 complete_switch");
 }
@@ -124,6 +128,7 @@ extern "sysv64" fn exit_hook(status: i32) -> ! {
     }
 }
 
+#[cfg(not(euk_k2_sched))]
 extern "sysv64" fn t1(_: u64) -> i32 {
     serial("EUK D3 T1 start\n");
     // SAFETY (all dispatch calls below): single CPU, IF clear, static kernel.
@@ -140,6 +145,7 @@ extern "sysv64" fn t1(_: u64) -> i32 {
     0
 }
 
+#[cfg(not(euk_k2_sched))]
 extern "sysv64" fn t2(_: u64) -> i32 {
     serial("EUK D3 T2 start\n");
     ok(unsafe { dispatch::yield_now(&KERNEL) }, "D3 yield");
@@ -153,6 +159,7 @@ extern "sysv64" fn t2(_: u64) -> i32 {
     5
 }
 
+#[cfg(not(euk_k2_sched))]
 extern "sysv64" fn idle(_: u64) -> i32 {
     let mut iterations = 0u32;
     loop {
@@ -205,6 +212,7 @@ fn entry(f: extern "sysv64" fn(u64) -> i32) -> u64 {
     f as *const () as usize as u64
 }
 
+#[cfg(not(euk_k2_sched))]
 fn run_cooperative() -> ! {
     switch::install_hooks(first_run, exit_hook);
     // Only the address is taken; POOL is used solely through RawMem.
