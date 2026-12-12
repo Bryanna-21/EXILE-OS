@@ -91,9 +91,12 @@ def main():
     successor_modified = {}
     if successor_manifest_path.is_file():
         successor_modified = json.loads(successor_manifest_path.read_text(encoding="utf-8")).get("modified_files", {})
+    j5_manifest_path = ROOT / "J5_MANIFEST.json"
+    j5_modified = json.loads(j5_manifest_path.read_text(encoding="utf-8")).get("modified_files", {}) if j5_manifest_path.is_file() else {}
     for rel, meta in applied.items():
         # A verified J4 successor owns current hashes for shared integration files.
         meta = successor_modified.get(rel, meta)
+        meta = j5_modified.get(rel, meta)
         path = REPO / rel
         need(path.is_file(), f"modified file missing: {rel}")
         raw = path.read_bytes()
