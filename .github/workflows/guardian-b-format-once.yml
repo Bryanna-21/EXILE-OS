@@ -1,4 +1,4 @@
-name: GUARDIAN Phase B one-time formatting
+name: GUARDIAN Phase B one-time formatting (retry)
 on:
   pull_request:
     paths: [".github/workflows/guardian-b-format-once.yml"]
