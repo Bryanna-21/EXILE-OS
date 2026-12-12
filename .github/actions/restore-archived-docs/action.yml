@@ -1,0 +1,26 @@
+name: Restore archived documentation for CI
+description: Restore archived project documentation into the ephemeral CI workspace without adding it back to the source repository.
+runs:
+  using: composite
+  steps:
+    - name: Check out documentation archive
+      uses: actions/checkout@v4
+      with:
+        repository: Bryanna-21/EXILE-OS-DOCUMENTATION
+        ref: migration/exile-os-live-docs-2026-12-12
+        path: .ci-documentation-archive
+        persist-credentials: false
+    - name: Restore archived validation inputs
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -d .ci-documentation-archive/source-tree
+        cp -a .ci-documentation-archive/source-tree/. .
+        if [ -d .ci-documentation-archive/EXILE-OS-ROOT ]; then
+          cp -a .ci-documentation-archive/EXILE-OS-ROOT/. .
+        fi
+        test -f ExileKernel/docs/K1_DEPENDENCY_REGISTER.json
+        test -f ExileKernel/docs/K1_SUBSYSTEM_MATRIX.json
+        test -f ExileKernel/docs/H5_IMPLEMENTATION_MANIFEST.json
+        test -f H4_MANIFEST.json
+        rm -rf .ci-documentation-archive
