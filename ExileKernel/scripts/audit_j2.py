@@ -37,6 +37,21 @@ allowed=("ExileKernel/src/j2/","ExileKernel/src/j1/registry.rs","ExileKernel/src
 "ExileKernel/src/guardian/","ExileKernel/GUARDIAN_A1_","ExileKernel/scripts/audit_guardian_a1.py",
 "ExileKernel/scripts/test_guardian_a1.py","ExileKernel/docs/GUARDIAN_A1_",".github/workflows/guardian-a1.yml","ExileKernel/src/j5/","ExileKernel/docs/J5_","ExileKernel/J5_MANIFEST.json","ExileKernel/scripts/audit_j5.py","ExileKernel/scripts/j5_common.py","ExileKernel/scripts/test_j5.py","ExileKernel/scripts/test_j5_integration.py",".github/workflows/euk-j5.yml",
 ".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_","ExileKernel/scripts/audit_k1.py")
+# K2 is a separate opt-in milestone. Permit its narrowly scoped implementation,
+# evidence and workflow paths while retaining all J2 architectural/security checks.
+allowed = allowed + (
+    ".github/workflows/euk-k2-",
+    "ExileKernel/K2_",
+    "ExileKernel/docs/K2_",
+    "ExileKernel/scripts/audit_k2_",
+    "ExileKernel/scripts/test_k2_",
+    "ExileKernel/src/address_space.rs",
+    "ExileKernel/src/d3_demo.rs",
+    "ExileKernel/src/k2_sched_demo.rs",
+    "ExileKernel/src/u2/boot_adapter.rs",
+    "ExileKernel/src/u3/stack_vm.rs",
+    "ExileKernel/src/u3/tests.rs",
+)
 try:
  changed=subprocess.run(["git","-C",str(ROOT.parent),"diff","--name-only",base],check=True,capture_output=True,text=True).stdout.splitlines()
  untracked=subprocess.run(["git","-C",str(ROOT.parent),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
