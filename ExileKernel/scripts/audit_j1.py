@@ -65,7 +65,7 @@ allowed = (
 "ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/j2_common.py","ExileKernel/scripts/test_j2.py",
 "ExileKernel/scripts/test_j2_integration.py","ExileKernel/docs/J2_","ExileKernel/src/j2/",
 "ExileKernel/src/k5/","ExileKernel/src/kernel.rs","ExileKernel/scripts/build.py","ExileKernel/I1_MANIFEST.json","ExileKernel/J1_MANIFEST.json",
-"README_FIRST.txt","FILE_INVENTORY.txt","SHA256SUMS.txt",
+"README.md","README_FIRST.txt","FILE_INVENTORY.txt","SHA256SUMS.txt",
 "ExileKernel/src/j3/","ExileKernel/docs/J3_","ExileKernel/J3_MANIFEST.json",
 "ExileKernel/scripts/apply_j3.py","ExileKernel/scripts/audit_j3.py","ExileKernel/scripts/j3_common.py",
 "ExileKernel/scripts/test_j3.py","ExileKernel/scripts/test_j3_integration.py",".github/workflows/euk-j3.yml",
