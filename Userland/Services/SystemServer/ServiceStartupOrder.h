@@ -45,7 +45,7 @@ static ErrorOr<Vector<size_t>> resolve_service_startup_order(Vector<ByteString> 
         for (auto const& dependency : dependency_it->value) {
             if (dependency.is_empty())
                 continue;
-            if (!find_service_index(services, dependency))
+            if (!find_service_index(services, dependency).has_value())
                 blocked[i] = 1;
         }
     }

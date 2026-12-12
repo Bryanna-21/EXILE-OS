@@ -113,7 +113,7 @@ static ErrorOr<void> activate_services(Core::ConfigFile const& config)
         if (!service->is_enabled_for_system_mode(g_system_mode))
             continue;
 
-        auto name_copy = ByteString::copy(name);
+        auto name_copy = name;
         auto dependency_list = config.read_entry(name, "Dependencies").split(',');
         dependencies.set(name_copy, move(dependency_list));
         TRY(service_names.try_append(name_copy));
