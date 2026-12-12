@@ -15,6 +15,7 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
       - uses: dtolnay/rust-toolchain@1.91.1
+        with: { components: rustfmt }
       - name: Format Phase D Rust sources and commit formatting only
         run: |
           rustfmt --edition 2024 --write ExileKernel/src/guardian_d/*.rs
