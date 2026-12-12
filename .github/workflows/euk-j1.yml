@@ -2,7 +2,7 @@ name: EUK J1 Device-Bound Interrupt Resource Validation
 on:
   workflow_dispatch:
   push:
-    branches: ["delivery/euk-j1-*"]
+    branches: ["delivery/euk-j1-*", "delivery/euk-k2-final-validation-2026-12-12"]
     paths:
       - "ExileKernel/src/j1/**"
       - "ExileKernel/scripts/*j1*"

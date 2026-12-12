@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - "delivery/euk-h5-complete-implementation-2026-12-10"
+      - "delivery/euk-k2-final-validation-2026-12-12"
     paths:
       - "ExileKernel/src/h5/**"
       - "ExileKernel/scripts/apply_h5.py"
