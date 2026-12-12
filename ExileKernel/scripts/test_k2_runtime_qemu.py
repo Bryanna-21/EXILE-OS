@@ -68,7 +68,8 @@ def main() -> None:
         for machine in ("pc", "q35"):
             boot(
                 irq, machine,
-                ("EUK: GDT/TSS/IDT loaded", "EUK: PIC remapped to 0x20", "EUK: PIC timer ok",\n                 "EUK: unhandled irq contained", "EUK: irq selftest ok"),
+                ("EUK: GDT/TSS/IDT loaded", "EUK: PIC remapped to 0x20", "EUK: PIC timer ok",
+                 "EUK: unhandled irq contained", "EUK: irq selftest ok"),
                 "K2-TRAP-IRQ",
             )
 
