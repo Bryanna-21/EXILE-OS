@@ -1,7 +1,7 @@
 # K2-MEM file inventory
 
 This integration slice intentionally reuses existing production mechanisms rather than cloning
-them. New files are limited to acceptance documentation, a source-contract audit, a QEMU
+them. Seven new files are limited to acceptance documentation, a source-contract audit, a QEMU
 execution harness, a manifest, and an isolated GitHub Actions workflow.
 
 Existing implementation under test:
