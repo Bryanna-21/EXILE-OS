@@ -43,3 +43,45 @@ impl Permit {
         self.policy_epoch
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::guardian_b::{
+        ids::{OperationId, ResourceId, SubjectId},
+        operation::{Kind, Operation},
+        resource::{Class, Resource},
+        subject::Subject,
+    };
+    use crate::guardian_c::{context::GuardContext, domain::Domain, epoch::RequestEpoch};
+    fn context() -> GuardContext {
+        let subject = Subject::new(SubjectId::new(1).unwrap(), 1, 1);
+        let resource = Resource::new(ResourceId::new(2).unwrap(), Class::Memory, 1);
+        let operation = Operation::new(OperationId::new(3).unwrap(), Kind::Read);
+        let access = crate::guardian_b::AccessContext::new(subject, resource, operation, 9);
+        GuardContext::new(Domain::Kernel, access, RequestEpoch(9))
+    }
+    #[test]
+    fn permit_consumption_returns_bound_receipt() {
+        let c = context();
+        let epoch = PolicyEpoch(crate::guardian_b::ids::Generation(4));
+        let receipt = Permit::issue(c, 17, epoch).consume(c, epoch).unwrap();
+        assert_eq!(receipt.rule_id(), 17);
+        assert_eq!(receipt.request_epoch(), 9);
+    }
+    #[test]
+    fn stale_policy_epoch_rejects_permit() {
+        let c = context();
+        let issued = PolicyEpoch(crate::guardian_b::ids::Generation(4));
+        let current = PolicyEpoch(crate::guardian_b::ids::Generation(5));
+        assert_eq!(Permit::issue(c, 17, issued).consume(c, current), Err(Error::StalePolicy));
+    }
+    #[test]
+    fn mismatched_context_rejects_permit() {
+        let c = context();
+        let mut other = c;
+        other.request_epoch = RequestEpoch(10);
+        let epoch = PolicyEpoch(crate::guardian_b::ids::Generation(4));
+        assert_eq!(Permit::issue(c, 17, epoch).consume(other, epoch), Err(Error::ContextMismatch));
+    }
+}
