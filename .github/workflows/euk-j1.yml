@@ -16,11 +16,9 @@ on:
     paths:
       - "ExileKernel/src/j1/**"
       - "ExileKernel/scripts/*j1*"
-      - "ExileKernel/docs/J1_*"
       - "ExileKernel/src/i1/**"
       - "ExileKernel/src/kernel.rs"
       - "ExileKernel/scripts/build.py"
-      - ".github/workflows/euk-j1.yml"
 permissions:
   contents: read
 env:
