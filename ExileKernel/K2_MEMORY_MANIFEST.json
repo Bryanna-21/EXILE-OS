@@ -54,5 +54,13 @@
     "ExileKernel/src/u2/boot_adapter.rs",
     "ExileKernel/src/address_space.rs",
     "ExileKernel/scripts/audit_j2.py"
+  ],
+  "predecessor_audit_compatibility_paths": [
+    ".github/workflows/euk-j2.yml",
+    "ExileKernel/scripts/audit_j1.py",
+    "ExileKernel/scripts/audit_j2.py",
+    "ExileKernel/scripts/audit_j3.py",
+    "ExileKernel/scripts/audit_j4.py",
+    "ExileKernel/scripts/audit_j5.py"
   ]
 }
