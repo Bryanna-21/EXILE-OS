@@ -5,7 +5,7 @@
   "baseline_commit": "685c161b6e6794846ac59bd6106eb723679a0235",
   "development_branch": "delivery/euk-k2-memory-ownership-protection-2026-12-12",
   "status": "integration-validation",
-  "new_file_count": 6,
+  "new_file_count": 7,
   "new_paths": [
     ".github/workflows/euk-k2-memory.yml",
     "ExileKernel/K2_MEMORY_MANIFEST.json",
