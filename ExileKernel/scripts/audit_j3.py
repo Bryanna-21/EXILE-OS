@@ -147,6 +147,7 @@ def main():
         # The pinned J3 baseline verifies provenance and blob hashes. Scope the
         # changed-path allowlist to the current PR target to avoid unrelated
         # repository changes made after J3 from being treated as J3 modifications.
+        subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
         changed = subprocess.run(["git", "-C", str(REPO), "diff", "--name-only", "origin/main...HEAD"],
                                  check=True, capture_output=True, text=True).stdout.splitlines()
         untracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--others", "--exclude-standard"],
