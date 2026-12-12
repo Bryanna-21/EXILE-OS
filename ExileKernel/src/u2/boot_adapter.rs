@@ -245,7 +245,7 @@ pub mod live {
     pub unsafe fn activate<const R: usize, const A: usize, const N: usize, I>(
         frames: &mut KernelFrames<'_, '_, R, A, N>,
         usable: I,
-        online_cpus: u32,
+        _online_cpus: u32,
         hooks: &Hooks,
     ) -> Result<Outcome, Error>
     where
