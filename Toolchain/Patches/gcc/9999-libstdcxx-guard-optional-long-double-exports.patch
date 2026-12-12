@@ -1,0 +1,426 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: EXILE-OS Build Team <build@exile-os.invalid>
+Date: Sat, 12 Dec 2026 16:30:00 +0300
+Subject: [PATCH] libstdc++: guard optional long-double module exports
+
+Backport the feature checks required by GCC PR libstdc++/124714.
+Export each optional long-double C math function from the std module
+only when the matching _GLIBCXX_HAVE_* macro is defined, consistent
+with the declarations already guarded by <cmath>.
+
+---
+ libstdc++-v3/src/c++23/std-clib.cc.in | 44 insertions(+)
+diff --git a/libstdc++-v3/src/c++23/std-clib.cc.in b/libstdc++-v3/src/c++23/std-clib.cc.in
+--- a/libstdc++-v3/src/c++23/std-clib.cc.in
++++ b/libstdc++-v3/src/c++23/std-clib.cc.in
+@@ -96,183 +96,227 @@
+-  using std::acosh;
+-  using std::acoshf;
+-  using std::acoshl;
+-  using std::acosl;
+-  using std::asin;
+-  using std::asinf;
+-  using std::asinh;
+-  using std::asinhf;
+-  using std::asinhl;
+-  using std::asinl;
+-  using std::atan;
+-  using std::atan2;
+-  using std::atan2f;
+-  using std::atan2l;
+-  using std::atanf;
+-  using std::atanh;
+-  using std::atanhf;
+-  using std::atanhl;
+-  using std::atanl;
+-  using std::cbrt;
+-  using std::cbrtf;
+-  using std::cbrtl;
+-  using std::ceil;
+-  using std::ceilf;
+-  using std::ceill;
+-  using std::copysign;
+-  using std::copysignf;
+-  using std::copysignl;
+-  using std::cos;
+-  using std::cosf;
+-  using std::cosh;
+-  using std::coshf;
+-  using std::coshl;
+-  using std::cosl;
+-  using std::double_t;
+-  using std::erf;
+-  using std::erfc;
+-  using std::erfcf;
+-  using std::erfcl;
+-  using std::erff;
+-  using std::erfl;
+-  using std::exp;
+-  using std::exp2;
+-  using std::exp2f;
+-  using std::exp2l;
+-  using std::expf;
+-  using std::expl;
+-  using std::expm1;
+-  using std::expm1f;
+-  using std::expm1l;
+-  using std::fabs;
+-  using std::fabsf;
+-  using std::fabsl;
+-  using std::fdim;
+-  using std::fdimf;
+-  using std::fdiml;
+-  using std::float_t;
+-  using std::floor;
+-  using std::floorf;
+-  using std::floorl;
+-  using std::fma;
+-  using std::fmaf;
+-  using std::fmal;
+-  using std::fmax;
+-  using std::fmaxf;
+-  using std::fmaxl;
+-  using std::fmin;
+-  using std::fminf;
+-  using std::fminl;
+-  using std::fmod;
+-  using std::fmodf;
+-  using std::fmodl;
+-  using std::fpclassify;
+-  using std::frexp;
+-  using std::frexpf;
+-  using std::frexpl;
+-  using std::hypot;
+-  using std::hypotf;
+-  using std::hypotl;
+-  using std::ilogb;
+-  using std::ilogbf;
+-  using std::ilogbl;
+-  using std::isfinite;
+-  using std::isgreater;
+-  using std::isgreaterequal;
+-  using std::isinf;
+-  using std::isless;
+-  using std::islessequal;
+-  using std::islessgreater;
+-  using std::isnan;
+-  using std::isnormal;
+-  using std::isunordered;
+-  using std::ldexp;
+-  using std::ldexpf;
+-  using std::ldexpl;
+-#ifndef STD_COMPAT
+-  using std::lerp;
+-#endif
+-  using std::lgamma;
+-  using std::lgammaf;
+-  using std::lgammal;
+-  using std::llrint;
+-  using std::llrintf;
+-  using std::llrintl;
+-  using std::llround;
+-  using std::llroundf;
+-  using std::llroundl;
+-  using std::log;
+-  using std::log10;
+-  using std::log10f;
+-  using std::log10l;
+-  using std::log1p;
+-  using std::log1pf;
+-  using std::log1pl;
+-  using std::log2;
+-  using std::log2f;
+-  using std::log2l;
+-  using std::logb;
+-  using std::logbf;
+-  using std::logbl;
+-  using std::logf;
+-  using std::logl;
+-  using std::lrint;
+-  using std::lrintf;
+-  using std::lrintl;
+-  using std::lround;
+-  using std::lroundf;
+-  using std::lroundl;
+-  using std::modf;
+-  using std::modff;
+-  using std::modfl;
+-  using std::nan;
+-  using std::nanf;
+-  using std::nanl;
+-  using std::nearbyint;
+-  using std::nearbyintf;
+-  using std::nearbyintl;
+-  using std::nextafter;
+-  using std::nextafterf;
+-  using std::nextafterl;
+-  using std::nexttoward;
+-  using std::nexttowardf;
+-  using std::nexttowardl;
+-  using std::pow;
+-  using std::powf;
+-  using std::powl;
+-  using std::remainder;
+-  using std::remainderf;
+-  using std::remainderl;
+-  using std::remquo;
+-  using std::remquof;
+-  using std::remquol;
+-  using std::rint;
+-  using std::rintf;
+-  using std::rintl;
+-  using std::round;
+-  using std::roundf;
+-  using std::roundl;
+-  using std::scalbln;
+-  using std::scalblnf;
+-  using std::scalblnl;
+-  using std::scalbn;
+-  using std::scalbnf;
+-  using std::scalbnl;
+-  using std::signbit;
+-  using std::sin;
+-  using std::sinf;
+-  using std::sinh;
+-  using std::sinhf;
+-  using std::sinhl;
+-  using std::sinl;
+-  using std::sqrt;
+-  using std::sqrtf;
+-  using std::sqrtl;
+-  using std::tan;
+-  using std::tanf;
+-  using std::tanh;
+-  using std::tanhf;
+-  using std::tanhl;
+-  using std::tanl;
+-  using std::tgamma;
+-  using std::tgammaf;
+-  using std::tgammal;
++  using std::acosh;
++  using std::acoshf;
++  using std::acoshl;
++#ifdef _GLIBCXX_HAVE_ACOSL
++  using std::acosl;
++#endif
++  using std::asin;
++  using std::asinf;
++  using std::asinh;
++  using std::asinhf;
++  using std::asinhl;
++#ifdef _GLIBCXX_HAVE_ASINL
++  using std::asinl;
++#endif
++  using std::atan;
++  using std::atan2;
++  using std::atan2f;
++#ifdef _GLIBCXX_HAVE_ATAN2L
++  using std::atan2l;
++#endif
++  using std::atanf;
++  using std::atanh;
++  using std::atanhf;
++  using std::atanhl;
++#ifdef _GLIBCXX_HAVE_ATANL
++  using std::atanl;
++#endif
++  using std::cbrt;
++  using std::cbrtf;
++  using std::cbrtl;
++  using std::ceil;
++  using std::ceilf;
++#ifdef _GLIBCXX_HAVE_CEILL
++  using std::ceill;
++#endif
++  using std::copysign;
++  using std::copysignf;
++  using std::copysignl;
++  using std::cos;
++  using std::cosf;
++  using std::cosh;
++  using std::coshf;
++#ifdef _GLIBCXX_HAVE_COSHL
++  using std::coshl;
++#endif
++#ifdef _GLIBCXX_HAVE_COSL
++  using std::cosl;
++#endif
++  using std::double_t;
++  using std::erf;
++  using std::erfc;
++  using std::erfcf;
++  using std::erfcl;
++  using std::erff;
++  using std::erfl;
++  using std::exp;
++  using std::exp2;
++  using std::exp2f;
++  using std::exp2l;
++  using std::expf;
++#ifdef _GLIBCXX_HAVE_EXPL
++  using std::expl;
++#endif
++  using std::expm1;
++  using std::expm1f;
++  using std::expm1l;
++  using std::fabs;
++  using std::fabsf;
++#ifdef _GLIBCXX_HAVE_FABSL
++  using std::fabsl;
++#endif
++  using std::fdim;
++  using std::fdimf;
++  using std::fdiml;
++  using std::float_t;
++  using std::floor;
++  using std::floorf;
++#ifdef _GLIBCXX_HAVE_FLOORL
++  using std::floorl;
++#endif
++  using std::fma;
++  using std::fmaf;
++  using std::fmal;
++  using std::fmax;
++  using std::fmaxf;
++  using std::fmaxl;
++  using std::fmin;
++  using std::fminf;
++  using std::fminl;
++  using std::fmod;
++  using std::fmodf;
++#ifdef _GLIBCXX_HAVE_FMODL
++  using std::fmodl;
++#endif
++  using std::fpclassify;
++  using std::frexp;
++  using std::frexpf;
++#ifdef _GLIBCXX_HAVE_FREXPL
++  using std::frexpl;
++#endif
++  using std::hypot;
++  using std::hypotf;
++  using std::hypotl;
++  using std::ilogb;
++  using std::ilogbf;
++  using std::ilogbl;
++  using std::isfinite;
++  using std::isgreater;
++  using std::isgreaterequal;
++  using std::isinf;
++  using std::isless;
++  using std::islessequal;
++  using std::islessgreater;
++  using std::isnan;
++  using std::isnormal;
++  using std::isunordered;
++  using std::ldexp;
++  using std::ldexpf;
++#ifdef _GLIBCXX_HAVE_LDEXPL
++  using std::ldexpl;
++#endif
++#ifndef STD_COMPAT
++  using std::lerp;
++#endif
++  using std::lgamma;
++  using std::lgammaf;
++  using std::lgammal;
++  using std::llrint;
++  using std::llrintf;
++  using std::llrintl;
++  using std::llround;
++  using std::llroundf;
++  using std::llroundl;
++  using std::log;
++  using std::log10;
++  using std::log10f;
++#ifdef _GLIBCXX_HAVE_LOG10L
++  using std::log10l;
++#endif
++  using std::log1p;
++  using std::log1pf;
++  using std::log1pl;
++  using std::log2;
++  using std::log2f;
++  using std::log2l;
++  using std::logb;
++  using std::logbf;
++  using std::logbl;
++  using std::logf;
++#ifdef _GLIBCXX_HAVE_LOGL
++  using std::logl;
++#endif
++  using std::lrint;
++  using std::lrintf;
++  using std::lrintl;
++  using std::lround;
++  using std::lroundf;
++  using std::lroundl;
++  using std::modf;
++  using std::modff;
++#ifdef _GLIBCXX_HAVE_MODFL
++  using std::modfl;
++#endif
++  using std::nan;
++  using std::nanf;
++  using std::nanl;
++  using std::nearbyint;
++  using std::nearbyintf;
++  using std::nearbyintl;
++  using std::nextafter;
++  using std::nextafterf;
++  using std::nextafterl;
++  using std::nexttoward;
++  using std::nexttowardf;
++  using std::nexttowardl;
++  using std::pow;
++  using std::powf;
++#ifdef _GLIBCXX_HAVE_POWL
++  using std::powl;
++#endif
++  using std::remainder;
++  using std::remainderf;
++  using std::remainderl;
++  using std::remquo;
++  using std::remquof;
++  using std::remquol;
++  using std::rint;
++  using std::rintf;
++  using std::rintl;
++  using std::round;
++  using std::roundf;
++  using std::roundl;
++  using std::scalbln;
++  using std::scalblnf;
++  using std::scalblnl;
++  using std::scalbn;
++  using std::scalbnf;
++  using std::scalbnl;
++  using std::signbit;
++  using std::sin;
++  using std::sinf;
++  using std::sinh;
++  using std::sinhf;
++#ifdef _GLIBCXX_HAVE_SINHL
++  using std::sinhl;
++#endif
++#ifdef _GLIBCXX_HAVE_SINL
++  using std::sinl;
++#endif
++  using std::sqrt;
++  using std::sqrtf;
++#ifdef _GLIBCXX_HAVE_SQRTL
++  using std::sqrtl;
++#endif
++  using std::tan;
++  using std::tanf;
++  using std::tanh;
++  using std::tanhf;
++#ifdef _GLIBCXX_HAVE_TANHL
++  using std::tanhl;
++#endif
++#ifdef _GLIBCXX_HAVE_TANL
++  using std::tanl;
++#endif
++  using std::tgamma;
++  using std::tgammaf;
++  using std::tgammal;
