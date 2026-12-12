@@ -6,10 +6,10 @@ on:
     branches:
       - "delivery/euk-h4-rebased-2026-12-10"
     paths:
-      - "ExileKernel/src/h2/**"
-      - "ExileKernel/src/e3/vm/**"
-      - "ExileKernel/src/h3/**"
-      - "ExileKernel/src/h4/**"
+      - "ExileKernel/src/h2/**/*.rs"
+      - "ExileKernel/src/e3/vm/**/*.rs"
+      - "ExileKernel/src/h3/**/*.rs"
+      - "ExileKernel/src/h4/**/*.rs"
       - "ExileKernel/src/kernel.rs"
       - "ExileKernel/scripts/**"
       - "ExileKernel/docs/H4_**"
@@ -18,7 +18,7 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "ExileKernel/src/h4/**"
+      - "ExileKernel/src/h4/**/*.rs"
       - "ExileKernel/scripts/audit_h4.py"
       - "ExileKernel/scripts/test_h4*.py"
 
