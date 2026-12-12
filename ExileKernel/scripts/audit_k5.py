@@ -8,7 +8,6 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
 MANIFEST = ROOT / "K5_MANIFEST.json"
-DOC = ROOT / "docs" / "K5_RELEASE_READINESS.md"
 
 
 def need(ok, message):
@@ -48,9 +47,9 @@ def main():
         "ExileKernel/scripts/audit_j5.py",
     }, "predecessor audit compatibility inventory mismatch")
     need(set(manifest["new_paths"]) == {
+        ".github/actions/restore-archived-docs/action.yml",
         ".github/workflows/euk-k5-release-readiness.yml",
         "ExileKernel/K5_MANIFEST.json",
-        "ExileKernel/docs/K5_RELEASE_READINESS.md",
         "ExileKernel/scripts/audit_k5.py",
         "ExileKernel/scripts/test_k5.py",
     }, "K5 path inventory mismatch")
@@ -95,18 +94,10 @@ def main():
          "hardware acceptance must not be overclaimed")
     need(policy.get("release_authorized") is False, "release policy must deny release")
 
-    doc = DOC.read_text(encoding="utf-8")
-    for phrase in (
-        "Initialization dependency graph",
-        "Teardown dependency graph",
-        "Failure recovery and panic policy",
-        "Signed boot, update and anti-rollback requirements",
-        "Reproducible release artifacts",
-        "Required acceptance matrix",
-        "not a signature",
-        "release_authorized=false",
-    ):
-        need(phrase in doc, "K5 policy document missing required section/statement: " + phrase)
+    need(manifest.get("documentation_repository") == "Bryanna-21/EXILE-OS-DOCUMENTATION",
+         "K5 human documentation must remain in the dedicated documentation repository")
+    need(manifest.get("documentation_path") == "ExileKernel/docs/K5_RELEASE_READINESS.md",
+         "K5 documentation reference mismatch")
 
     for rel in manifest["new_paths"]:
         need((REPO / rel).is_file(), "missing inventoried K5 path: " + rel)
