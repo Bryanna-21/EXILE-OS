@@ -295,7 +295,7 @@ def check_sources() -> None:
         fail("monitor must start Dormant and activate only from a validated Grant")
     handoff = dict(production)[f"{A2_SRC}handoff.rs"]
     evidence_fields = handoff.split("pub struct A1Evidence", 1)[-1].split("}", 1)[0]
-    if re.search(r"(?m)^\\s*pub\\s+\\w+\\s*:", evidence_fields):
+    if re.search(r"(?m)^\s*pub\s+\w+\s*:", evidence_fields):
         fail("A1Evidence fields must be private; callers must not forge handoff evidence")
     if not re.search(r"#\\[cfg\\(test\\)\\]\\s+pub\\(super\\)\\s+const fn for_test", handoff):
         fail("synthetic A1Evidence constructor must be test-only")
