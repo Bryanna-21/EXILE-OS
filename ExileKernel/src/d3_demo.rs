@@ -205,7 +205,7 @@ fn entry(f: extern "sysv64" fn(u64) -> i32) -> u64 {
     f as *const () as usize as u64
 }
 
-pub fn run() -> ! {
+fn run_cooperative() -> ! {
     switch::install_hooks(first_run, exit_hook);
     // Only the address is taken; POOL is used solely through RawMem.
     let lo = core::ptr::addr_of_mut!(POOL) as usize;
@@ -256,4 +256,22 @@ pub fn run() -> ! {
     let r = unsafe { dispatch::reschedule(&KERNEL) };
     let _ = r;
     fail("D3 bootstrap context resumed")
+}
+
+
+#[cfg(euk_k2_sched)]
+#[path = "k2_sched_demo.rs"]
+mod k2_sched_demo;
+
+/// D3 remains cooperative by default. K2-SCHED selects the separate hardware-timer
+/// preemption test only when explicitly requested through build.py --k2-sched.
+pub fn run() -> ! {
+    #[cfg(euk_k2_sched)]
+    {
+        k2_sched_demo::run()
+    }
+    #[cfg(not(euk_k2_sched))]
+    {
+        run_cooperative()
+    }
 }
