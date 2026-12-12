@@ -3,7 +3,7 @@ name: Exile Full Validation
 on:
   workflow_dispatch:
   push:
-    branches: [main, "ci/**"]
+    branches: [main, "ci/**", "delivery/euk-k2-final-validation-2026-12-12"]
     paths:
       - "Meta/Exile/**"
       - "Meta/Experiments/OMNI-Kernel-Batch-*/**"
@@ -44,6 +44,10 @@ jobs:
 
       - name: Install host, image and emulator tools
         run: |
+          # Ignore the unrelated Microsoft feed: it can return HTTP 403 on hosted runners.
+          for source in /etc/apt/sources.list.d/*microsoft*; do
+            if [ -f "$source" ]; then sudo mv "$source" "$source.disabled"; fi
+          done
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential binutils clang cmake ninja-build python3 \

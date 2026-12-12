@@ -7,8 +7,8 @@ use crate::e3::vm::tlb::{TlbError, TlbInvalidator};
 use crate::frame_alloc::{FrameAllocator, FrameRange};
 use crate::h2::H2Memory;
 use crate::u2::boot_adapter::KernelFrames;
-use crate::u2::mock::{ArenaPhys, ARENA_BASE, ARENA_BYTES};
-use crate::u2::table_walk::{index, translate, ADDR_MASK, P, RW};
+use crate::u2::mock::{ARENA_BASE, ARENA_BYTES, ArenaPhys};
+use crate::u2::table_walk::{ADDR_MASK, P, RW, index, translate};
 
 const PHYS_LIMIT: u64 = ARENA_BASE + ARENA_BYTES as u64;
 const ROOT: u64 = ARENA_BASE;
@@ -72,12 +72,18 @@ fn arena_with_root() -> Mem {
     let mut m = ArenaPhys::new();
     // PML4[286] -> PDPT, as the U2 template pre-creates it.
     m.poke(ROOT + 8 * 286, PDPT | P | RW);
-    Mem { inner: m, count: 0, fail_at: None, fail_at_second: None }
+    Mem {
+        inner: m,
+        count: 0,
+        fail_at: None,
+        fail_at_second: None,
+    }
 }
 
 fn allocator(pages: u64) -> FrameAllocator<8, 8> {
     let mut fa = FrameAllocator::<8, 8>::new();
-    fa.add_range(FrameRange::new(POOL_START, pages).unwrap()).unwrap();
+    fa.add_range(FrameRange::new(POOL_START, pages).unwrap())
+        .unwrap();
     fa
 }
 
@@ -105,7 +111,11 @@ macro_rules! world {
 type Snap = (crate::h2::stats::OwnershipStats, u64, u64);
 fn snap(vm: &mut StackVm<'_, '_, '_, Mem, RecTlb, 8, 8, 32>) -> Snap {
     let s = vm.h2_stats();
-    (s.ownership, s.frames.allocated_frames, s.frames.available_frames)
+    (
+        s.ownership,
+        s.frames.allocated_frames,
+        s.frames.available_frames,
+    )
 }
 
 fn pte_slot(vm: &StackVm<'_, '_, '_, Mem, RecTlb, 8, 8, 32>, va: u64) -> u64 {
@@ -122,11 +132,23 @@ fn pte_slot(vm: &StackVm<'_, '_, '_, Mem, RecTlb, 8, 8, 32>, va: u64) -> u64 {
 fn geometry_validation() {
     assert!(Geometry::new(16384, 4).is_ok());
     assert_eq!(Geometry::new(16383, 4), Err(Error::Geometry));
-    assert_eq!(Geometry::new(8192, 4), Err(Error::Geometry), "below the kstack minimum");
+    assert_eq!(
+        Geometry::new(8192, 4),
+        Err(Error::Geometry),
+        "below the kstack minimum"
+    );
     assert_eq!(Geometry::new(16384, 0), Err(Error::Geometry));
     assert_eq!(Geometry::new(16384, 65), Err(Error::Geometry));
-    assert_eq!(Geometry::new(4096 * 57, 2), Err(Error::Geometry), "journal bound");
-    assert_eq!(Geometry::new(4096 * 56, 64), Err(Error::Geometry), "span must fit one 2 MiB PT");
+    assert_eq!(
+        Geometry::new(4096 * 57, 2),
+        Err(Error::Geometry),
+        "journal bound"
+    );
+    assert_eq!(
+        Geometry::new(4096 * 56, 64),
+        Err(Error::Geometry),
+        "span must fit one 2 MiB PT"
+    );
     let g = Geometry::new(16384, 4).unwrap();
     assert_eq!(g.span(), 4 * (16384 + 4096));
     assert_eq!(g.base() % (2 << 20), 0);
@@ -146,8 +168,14 @@ fn create_maps_stack_and_leaves_guard_unmapped() {
         assert_eq!(l.phys, first + i * 4096, "contiguous H2 frames");
         assert!(l.writable && l.nx && !l.any_user && l.page_size == 4096);
     }
-    assert_eq!(translate(vm.mem(), ROOT, s.guard_base()), Err(crate::u2::Error::NotMapped));
-    assert_eq!(translate(vm.mem(), ROOT, s.top()), Err(crate::u2::Error::NotMapped));
+    assert_eq!(
+        translate(vm.mem(), ROOT, s.guard_base()),
+        Err(crate::u2::Error::NotMapped)
+    );
+    assert_eq!(
+        translate(vm.mem(), ROOT, s.top()),
+        Err(crate::u2::Error::NotMapped)
+    );
     vm.audit().unwrap();
 }
 
@@ -156,12 +184,18 @@ fn stacks_are_disjoint_and_have_their_own_guards() {
     world!(fa, own, kf, vm);
     let a = vm.create().unwrap();
     let b = vm.create().unwrap();
-    assert!(a.top() <= b.guard_base() || b.top() <= a.guard_base(), "slots do not overlap");
+    assert!(
+        a.top() <= b.guard_base() || b.top() <= a.guard_base(),
+        "slots do not overlap"
+    );
     let pa = translate(vm.mem(), ROOT, a.base()).unwrap().phys;
     let pb = translate(vm.mem(), ROOT, b.base()).unwrap().phys;
     assert!(pa + 16384 <= pb || pb + 16384 <= pa, "distinct frames");
     for s in [&a, &b] {
-        assert_eq!(translate(vm.mem(), ROOT, s.guard_base()), Err(crate::u2::Error::NotMapped));
+        assert_eq!(
+            translate(vm.mem(), ROOT, s.guard_base()),
+            Err(crate::u2::Error::NotMapped)
+        );
     }
     vm.audit().unwrap();
 }
@@ -187,12 +221,23 @@ fn destroy_unmaps_flushes_and_returns_frames_to_h2() {
     let (base, guard) = (s.base(), s.guard_base());
     vm.destroy(&mut s).unwrap();
     assert!(!s.is_active());
-    assert_eq!(vm.h2_stats().ownership.live_allocations, during - 1, "stack lease returned to H2");
+    assert_eq!(
+        vm.h2_stats().ownership.live_allocations,
+        during - 1,
+        "stack lease returned to H2"
+    );
     let flushed: Vec<u64> = vm.tlb().pages.clone();
-    assert_eq!(flushed, (0..4).map(|i| base + i * 4096).collect::<Vec<_>>(), "invlpg per stack page, guard excluded");
+    assert_eq!(
+        flushed,
+        (0..4).map(|i| base + i * 4096).collect::<Vec<_>>(),
+        "invlpg per stack page, guard excluded"
+    );
     assert!(!flushed.contains(&guard));
     for i in 0..4 {
-        assert_eq!(translate(vm.mem(), ROOT, base + i * 4096), Err(crate::u2::Error::NotMapped));
+        assert_eq!(
+            translate(vm.mem(), ROOT, base + i * 4096),
+            Err(crate::u2::Error::NotMapped)
+        );
     }
     assert_eq!(vm.in_use(), 0);
     vm.audit().unwrap();
@@ -203,17 +248,32 @@ fn stale_double_destroy_and_foreign_handles_are_rejected() {
     world!(fa, own, kf, vm);
     let mut s = vm.create().unwrap();
     vm.destroy(&mut s).unwrap();
-    assert_eq!(vm.destroy(&mut s), Err(Error::StaleHandle), "double destroy");
+    assert_eq!(
+        vm.destroy(&mut s),
+        Err(Error::StaleHandle),
+        "double destroy"
+    );
 
     // A handle from a second, independent VM instance.
     let mut fa2 = allocator(1024);
     let mut own2 = H2Memory::<8, 8, 32>::new(&mut fa2);
     let mut kf2 = KernelFrames::new(&mut own2);
-    let mut vm2 = StackVm::new(arena_with_root(), RecTlb::default(), ROOT, Geometry::new(16384, 4).unwrap(), &mut kf2, PHYS_LIMIT).unwrap();
+    let mut vm2 = StackVm::new(
+        arena_with_root(),
+        RecTlb::default(),
+        ROOT,
+        Geometry::new(16384, 4).unwrap(),
+        &mut kf2,
+        PHYS_LIMIT,
+    )
+    .unwrap();
     let mut foreign = vm2.create().unwrap();
     let mut mine = vm.create().unwrap();
     assert_eq!(vm.destroy(&mut foreign), Err(Error::ForeignHandle));
-    assert!(mine.is_active() && foreign.is_active(), "rejected handles stay valid");
+    assert!(
+        mine.is_active() && foreign.is_active(),
+        "rejected handles stay valid"
+    );
     vm.audit().unwrap();
     vm2.audit().unwrap();
     vm.destroy(&mut mine).unwrap();
@@ -226,7 +286,11 @@ fn create_rolls_back_completely_when_h2_memory_runs_out() {
     let mut first = vm.create().unwrap();
     let before = (snap(&mut vm), vm.in_use(), vm.table_frames());
     assert!(matches!(vm.create(), Err(Error::Memory(_))));
-    assert_eq!((snap(&mut vm), vm.in_use(), vm.table_frames()), before, "nothing leaked by the failure");
+    assert_eq!(
+        (snap(&mut vm), vm.in_use(), vm.table_frames()),
+        before,
+        "nothing leaked by the failure"
+    );
     vm.audit().unwrap();
     vm.destroy(&mut first).unwrap();
     let mut again = vm.create().unwrap();
@@ -242,7 +306,11 @@ fn create_rolls_back_ptes_tables_lease_and_slot_when_a_table_write_fails() {
     // Fail the next PTE write of the second stack (the PD/PT already exist).
     vm.mem_mut().fail_at = Some(writes + 2);
     assert!(matches!(vm.create(), Err(Error::Map(_))));
-    assert_eq!((snap(&mut vm), vm.in_use(), vm.table_frames()), before, "nothing leaked");
+    assert_eq!(
+        (snap(&mut vm), vm.in_use(), vm.table_frames()),
+        before,
+        "nothing leaked"
+    );
     vm.audit().unwrap();
     // The surviving stack is intact and a retry works.
     let mut again = vm.create().unwrap();
@@ -261,7 +329,10 @@ fn first_create_failure_returns_the_tables_it_allocated() {
     assert!(vm.create().is_err());
     assert_eq!(vm.table_frames(), 0, "rolled-back tables returned");
     // Only the page-table chunk stays (owned by KernelFrames for reuse); no stack lease leaked.
-    assert_eq!((vm.h2_stats().ownership.live_allocations, vm.in_use()), (before.0 .0.live_allocations + 1, before.1));
+    assert_eq!(
+        (vm.h2_stats().ownership.live_allocations, vm.in_use()),
+        (before.0.0.live_allocations + 1, before.1)
+    );
     let mut s = vm.create().unwrap();
     vm.audit().unwrap();
     vm.destroy(&mut s).unwrap();
@@ -285,10 +356,14 @@ fn create_rollback_failure_quarantines_slot_and_retains_h2_lease() {
     assert_eq!(vm.in_use(), 1, "quarantined slot must not be reused");
     assert_eq!(
         vm.h2_stats().ownership.live_allocations,
-        allocations_before + 1,
-        "quarantined stack lease must remain owned"
+        allocations_before + 2,
+        "quarantined stack lease and page-table backing must remain owned"
     );
-    assert_eq!(vm.reclaim().unwrap(), 0, "reclaim must not touch quarantine");
+    assert_eq!(
+        vm.reclaim().unwrap(),
+        0,
+        "reclaim must not touch quarantine"
+    );
     assert_eq!(vm.audit(), Err(Error::Verify), "audit must fail closed");
 }
 
@@ -315,7 +390,11 @@ fn destroy_rollback_failure_consumes_handle_and_quarantines_lease() {
         allocations_before,
         "quarantined stack lease must remain owned"
     );
-    assert_eq!(vm.reclaim().unwrap(), 0, "reclaim must not touch quarantine");
+    assert_eq!(
+        vm.reclaim().unwrap(),
+        0,
+        "reclaim must not touch quarantine"
+    );
     assert_eq!(vm.audit(), Err(Error::Verify), "audit must fail closed");
 }
 
@@ -341,8 +420,16 @@ fn tlb_failure_keeps_frames_until_reclaim_succeeds() {
     assert_eq!(vm.destroy(&mut s), Err(Error::PendingReclaim));
     assert!(!s.is_active(), "handle consumed once the PTEs are gone");
     assert_eq!(vm.pending(), 1);
-    assert_eq!(vm.in_use(), 1, "slot not reusable while a stale translation may exist");
-    assert_eq!(vm.h2_stats().ownership.live_allocations, base_alloc + 1, "frames NOT released yet");
+    assert_eq!(
+        vm.in_use(),
+        1,
+        "slot not reusable while a stale translation may exist"
+    );
+    assert_eq!(
+        vm.h2_stats().ownership.live_allocations,
+        base_alloc + 1,
+        "frames NOT released yet"
+    );
     assert_eq!(vm.reclaim(), Err(Error::PendingReclaim));
     vm.tlb_mut().fail = false;
     assert_eq!(vm.reclaim(), Ok(1));
@@ -364,7 +451,19 @@ fn window_must_start_empty() {
     mem.poke(PDPT + 8 * index(va, 2), pd | P | RW);
     mem.poke(pd + 8 * index(va, 1), pt | P | RW);
     mem.poke(pt + 8 * index(va, 0), (ARENA_BASE + 0x5000) | P | RW);
-    let r = StackVm::new(Mem { inner: mem, count: 0, fail_at: None, fail_at_second: None }, RecTlb::default(), ROOT, Geometry::new(16384, 4).unwrap(), &mut kf, PHYS_LIMIT);
+    let r = StackVm::new(
+        Mem {
+            inner: mem,
+            count: 0,
+            fail_at: None,
+            fail_at_second: None,
+        },
+        RecTlb::default(),
+        ROOT,
+        Geometry::new(16384, 4).unwrap(),
+        &mut kf,
+        PHYS_LIMIT,
+    );
     assert!(matches!(r, Err(Error::Verify)));
 }
 
@@ -377,7 +476,10 @@ fn churn_keeps_tables_bounded_and_guards_unmapped() {
             live.push(vm.create().unwrap());
         }
         for s in &live {
-            assert_eq!(translate(vm.mem(), ROOT, s.guard_base()), Err(crate::u2::Error::NotMapped));
+            assert_eq!(
+                translate(vm.mem(), ROOT, s.guard_base()),
+                Err(crate::u2::Error::NotMapped)
+            );
         }
         if round % 10 == 0 {
             vm.audit().unwrap();
@@ -386,7 +488,11 @@ fn churn_keeps_tables_bounded_and_guards_unmapped() {
             vm.destroy(s).unwrap();
         }
     }
-    assert!(vm.table_frames() <= 2, "one PD + one PT at most: {}", vm.table_frames());
+    assert!(
+        vm.table_frames() <= 2,
+        "one PD + one PT at most: {}",
+        vm.table_frames()
+    );
     assert_eq!(vm.in_use(), 0);
     vm.audit().unwrap();
 }
@@ -398,7 +504,9 @@ fn audit_detects_a_mapped_guard() {
     let ea = pte_slot(&vm, s.base());
     let guard_ea = ea - 8; // PTE directly below the first stack page is the guard's
     let stack_pte = vm.mem().read_u64(ea).unwrap();
-    vm.mem_mut().inner.poke(guard_ea, (stack_pte & !1) | 1 /* P */);
+    vm.mem_mut()
+        .inner
+        .poke(guard_ea, (stack_pte & !1) | 1 /* P */);
     assert_eq!(vm.audit(), Err(Error::Verify));
 }
 
@@ -438,7 +546,15 @@ fn everything_returns_to_h1_after_teardown() {
         let mut own = H2Memory::<8, 8, 32>::new(&mut fa);
         let mut kf = KernelFrames::new(&mut own);
         {
-            let mut vm = StackVm::new(arena_with_root(), RecTlb::default(), ROOT, Geometry::new(16384, 4).unwrap(), &mut kf, PHYS_LIMIT).unwrap();
+            let mut vm = StackVm::new(
+                arena_with_root(),
+                RecTlb::default(),
+                ROOT,
+                Geometry::new(16384, 4).unwrap(),
+                &mut kf,
+                PHYS_LIMIT,
+            )
+            .unwrap();
             let mut a = vm.create().unwrap();
             let mut b = vm.create().unwrap();
             vm.destroy(&mut a).unwrap();

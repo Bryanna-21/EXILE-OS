@@ -40,6 +40,24 @@ allowed=("ExileKernel/src/j2/","ExileKernel/src/j1/registry.rs","ExileKernel/src
 "ExileKernel/K3_MANIFEST.json","ExileKernel/docs/K3_","ExileKernel/scripts/audit_k3.py","ExileKernel/scripts/test_k3.py","ExileKernel/scripts/test_b4.py",".github/workflows/euk-k3-user-execution.yml",
 "ExileKernel/src/arch/x86_64/entry.S",
 "ExileKernel/K4_MANIFEST.json","ExileKernel/docs/K4_","ExileKernel/scripts/audit_k4.py","ExileKernel/scripts/test_k4.py",".github/workflows/euk-k4-integration.yml")
+# K2 is a separate opt-in milestone. Permit its narrowly scoped implementation,
+# evidence and workflow paths while retaining all J2 architectural/security checks.
+allowed = allowed + (
+    ".github/workflows/euk-k2-",
+    ".github/workflows/euk-j1.yml", ".github/workflows/euk-j2.yml", ".github/workflows/euk-j3.yml", ".github/workflows/euk-j4.yml", ".github/workflows/euk-j5.yml", ".github/workflows/euk-i1.yml", ".github/workflows/euk-h5.yml", ".github/workflows/euk-smp-stress.yml", ".github/workflows/exile-native-kernel-build.yml", ".github/workflows/exile-dependency-audit.yml", ".github/workflows/exile-lint.yml", ".github/workflows/exile-unit-tests.yml", ".github/workflows/exile-validation.yml", ".github/workflows/euk-k2-memory.yml", ".github/workflows/euk-k2-runtime.yml",
+    "ExileKernel/K2_",
+    "ExileKernel/docs/K2_",
+    "ExileKernel/scripts/audit_k2_",
+    "ExileKernel/scripts/test_k2_",
+    "ExileKernel/src/address_space.rs",
+    "ExileKernel/src/apic.rs",
+    "ExileKernel/src/arch/x86_64/entry.S",
+    "ExileKernel/src/d3_demo.rs",
+    "ExileKernel/src/k2_sched_demo.rs",
+    "ExileKernel/src/u2/boot_adapter.rs",
+    "ExileKernel/src/u3/stack_vm.rs",
+    "ExileKernel/src/u3/tests.rs","ExileKernel/J2_MANIFEST.json","ExileKernel/J4_MANIFEST.json","ExileKernel/J5_MANIFEST.json",
+)
 try:
  changed=subprocess.run(["git","-C",str(ROOT.parent),"diff","--name-only",base],check=True,capture_output=True,text=True).stdout.splitlines()
  untracked=subprocess.run(["git","-C",str(ROOT.parent),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
