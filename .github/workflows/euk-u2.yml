@@ -9,6 +9,7 @@ on:
       - delivery/euk-f4-clean-2026-12-06
       - delivery/euk-h3-memory-reclamation-2026-12-07
       - repair/euk-u3-h3-integration-2026-12-07
+      - delivery/euk-k2-final-validation-2026-12-12
       - main
     paths:
       - "ExileKernel/**"
