@@ -9,7 +9,6 @@ on:
       - "ExileKernel/src/u2/**"
       - "ExileKernel/src/u3/**"
       - "ExileKernel/scripts/*k2*"
-      - "ExileKernel/docs/K2_*"
       - "ExileKernel/K2_MEMORY_MANIFEST.json"
       - ".github/workflows/euk-k2-memory.yml"
   push:
