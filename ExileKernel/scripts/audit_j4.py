@@ -32,6 +32,10 @@ def main():
         successor=True
         j5_manifest=json.loads((ROOT/"J5_MANIFEST.json").read_text(encoding="utf-8"))
         need(j5_manifest["baseline_commit"]==J5_BASELINE and j5_manifest["development_branch"]==J5_BRANCH,"J5 successor manifest mismatch")
+    if k2_candidate:
+        successor=True
+        j5_manifest=json.loads((ROOT/"J5_MANIFEST.json").read_text(encoding="utf-8"))
+        need(j5_manifest["baseline_commit"]==J5_BASELINE and j5_manifest["development_branch"]==J5_BRANCH,"J5 successor manifest mismatch")
     k3_manifest={}
     if branch in (K3_BRANCH,K4_BRANCH):
         k3_manifest=json.loads((ROOT/"K3_MANIFEST.json").read_text(encoding="utf-8"))
@@ -41,6 +45,11 @@ def main():
     need(m["new_file_count"]==len(m["new_paths"]),"new-file inventory mismatch")
     need(len(m["rust_modules"])>=20,"fewer than 20 Rust modules")
     need(m["test_count"]>=35,"fewer than 35 declared tests")
+    if k2_candidate:
+        k3_manifest=json.loads((ROOT/"K3_MANIFEST.json").read_text(encoding="utf-8"))
+        need(k3_manifest["milestone"]=="K3-USER-EXECUTION"
+             and k3_manifest["development_branch"]==K3_BRANCH,
+             "K3 successor manifest mismatch")
     if k2_candidate:
         k3_manifest=json.loads((ROOT/"K3_MANIFEST.json").read_text(encoding="utf-8"))
         need(k3_manifest["milestone"]=="K3-USER-EXECUTION"
@@ -99,9 +108,6 @@ def main():
         if k2_candidate:
             k2_paths=[p for p in changed+untracked if p in K2_ALLOWED or p.startswith(K2_PREFIXES)]
             j5_manifest["new_paths"]=list(j5_manifest.get("new_paths",[]))+[".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_INTEGRATION_AUDIT.md","ExileKernel/docs/K1_SUBSYSTEM_MATRIX.json","ExileKernel/docs/K1_DEPENDENCY_REGISTER.json","ExileKernel/scripts/audit_k1.py"]+list(k3_manifest.get("new_paths",[]))+list(k3_manifest.get("modified_paths",[]))+list(K4_SUCCESSOR_PATHS)+k2_paths
-        if k2_candidate:
-            k2_paths=[p for p in changed+untracked if p in K2_ALLOWED or p.startswith(K2_PREFIXES)]
-            j5_manifest["new_paths"]=list(j5_manifest.get("new_paths",[]))+list(k3_manifest.get("new_paths",[]))+list(k3_manifest.get("modified_paths",[]))+list(K4_SUCCESSOR_PATHS)+k2_paths
         allowed=tuple(m["new_paths"]+m["modified_paths"]+(j5_manifest.get("new_paths",[])+j5_manifest.get("modified_paths",[]) if successor else [])+(([".github/workflows/guardian-a1.yml","ExileKernel/GUARDIAN_A1_MANIFEST.json","ExileKernel/docs/GUARDIAN_A1_DELIVERY_REPORT.md","ExileKernel/scripts/audit_guardian_a1.py","ExileKernel/scripts/test_guardian_a1.py","ExileKernel/src/guardian/"]) if successor else [])+(([".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_INTEGRATION_AUDIT.md","ExileKernel/docs/K1_SUBSYSTEM_MATRIX.json","ExileKernel/docs/K1_DEPENDENCY_REGISTER.json","ExileKernel/scripts/audit_k1.py"]) if branch in (K1_BRANCH,K3_BRANCH,K4_BRANCH) else [])+(k3_manifest.get("new_paths",[])+k3_manifest.get("modified_paths",[]) if branch in (K3_BRANCH,K4_BRANCH) else [])+(([".github/workflows/euk-k4-integration.yml",".github/workflows/exile-validation.yml","ExileKernel/K4_MANIFEST.json","ExileKernel/docs/K4_HARDWARE_MULTICORE.md","ExileKernel/scripts/audit_k4.py","ExileKernel/scripts/test_k4.py","ExileKernel/src/arch/x86_64/entry.S"]) if branch==K4_BRANCH else []))
         for path in changed+untracked: need(path in allowed or path.startswith("ExileKernel/src/guardian/"),"unauthorized path "+path);need(not path.startswith("Kernel/"),"protected path changed")
     except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline/branch audit unavailable")
