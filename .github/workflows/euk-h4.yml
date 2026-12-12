@@ -19,10 +19,8 @@ on:
     branches: [main]
     paths:
       - "ExileKernel/src/h4/**"
-      - "ExileKernel/docs/H4_**"
       - "ExileKernel/scripts/audit_h4.py"
       - "ExileKernel/scripts/test_h4*.py"
-      - "H4_MANIFEST.json"
 
 permissions:
   contents: read
