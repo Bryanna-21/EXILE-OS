@@ -10,7 +10,6 @@ on:
       - "ExileKernel/scripts/build.py"
       - "ExileKernel/scripts/*k2_runtime*"
       - "ExileKernel/K2_RUNTIME_MANIFEST.json"
-      - "ExileKernel/docs/K2_RUNTIME_INTEGRATION.md"
       - ".github/workflows/euk-k2-runtime.yml"
   push:
     branches: ["delivery/euk-k2-memory-ownership-protection-2026-12-12", "delivery/euk-k2-final-validation-2026-12-12"]
