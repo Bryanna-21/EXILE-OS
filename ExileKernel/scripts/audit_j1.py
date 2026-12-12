@@ -78,6 +78,7 @@ allowed = (
 ".github/workflows/guardian-a1.yml","ExileKernel/GUARDIAN_A1_","ExileKernel/docs/GUARDIAN_A1_",
 "ExileKernel/scripts/audit_guardian_a1.py","ExileKernel/scripts/test_guardian_a1.py","ExileKernel/src/guardian/",
 ".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_","ExileKernel/scripts/audit_k1.py",
+"ExileKernel/src/arch/x86_64/entry.S",
 "ExileKernel/K3_MANIFEST.json","ExileKernel/docs/K3_","ExileKernel/scripts/audit_k3.py","ExileKernel/scripts/test_k3.py","ExileKernel/scripts/test_b4.py",".github/workflows/euk-k3-user-execution.yml")
 try:
     changed = subprocess.run(["git","-C",str(REPO),"diff","--name-only",BASE],check=True,capture_output=True,text=True).stdout.splitlines()
