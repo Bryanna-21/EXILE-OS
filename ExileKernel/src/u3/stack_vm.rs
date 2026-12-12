@@ -7,13 +7,13 @@
 //! `destroy` order:  journalled unmap -> `invlpg` per page -> release lease -> free slot.
 //! Frames are never released before the stale translation is gone; if a step after the unmap
 //! fails the slot stays reserved as pending and `reclaim` finishes it.
+use super::Error;
 use super::geometry::Geometry;
 use super::pt::{is_kernel_data_page, is_unmapped, unmap_page};
-use super::Error;
 use crate::d5_address_space::PhysMem;
 use crate::e3::vm::tlb::TlbInvalidator;
 use crate::h2::{AllocationConstraints, FrameOwner, H2FrameHandle};
-use crate::kstack::{Stack, StackPool, MAX_SLOTS, PAGE};
+use crate::kstack::{MAX_SLOTS, PAGE, Stack, StackPool};
 use crate::u2::boot_adapter::KernelFrames;
 use crate::u2::mapping_apply::map_page;
 use crate::u2::mapping_plan::PERMS_DATA;
@@ -29,11 +29,20 @@ static NEXT_INSTANCE: core::sync::atomic::AtomicU64 = core::sync::atomic::Atomic
 
 enum Slot {
     Free,
-    Active { lease: H2FrameHandle },
+    Active {
+        lease: H2FrameHandle,
+    },
     /// Unmapped; cleanup can be retried. None means H2 already released the lease.
-    Pending { lease: Option<H2FrameHandle>, token: Stack, flushed: bool },
+    Pending {
+        lease: Option<H2FrameHandle>,
+        token: Stack,
+        flushed: bool,
+    },
     /// Page-table rollback failed; mapping state is unknown. Never reclaim automatically.
-    Quarantined { lease: H2FrameHandle, token: Stack },
+    Quarantined {
+        lease: H2FrameHandle,
+        token: Stack,
+    },
 }
 
 /// Ownership token for one mapped stack. Neither `Copy` nor `Clone`.
@@ -67,7 +76,16 @@ impl VmStack {
     }
 }
 
-pub struct StackVm<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, const N: usize> {
+pub struct StackVm<
+    'k,
+    'a,
+    'h,
+    M: PhysMem,
+    L: TlbInvalidator,
+    const R: usize,
+    const A: usize,
+    const N: usize,
+> {
     mem: M,
     tlb: L,
     root: u64,
@@ -93,8 +111,13 @@ impl<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, 
         phys_limit: u64,
     ) -> Result<Self, Error> {
         let span = geometry.span();
-        let pool = StackPool::new(geometry.base(), span, geometry.stack_bytes(), geometry.base() + span)
-            .map_err(|_| Error::Geometry)?;
+        let pool = StackPool::new(
+            geometry.base(),
+            span,
+            geometry.stack_bytes(),
+            geometry.base() + span,
+        )
+        .map_err(|_| Error::Geometry)?;
         if pool.capacity() != geometry.slots() || root == 0 || root & 0xfff != 0 {
             return Err(Error::Geometry);
         }
@@ -173,7 +196,11 @@ impl<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, 
 
         let mut lease = match self.tables.allocator_mut().allocate_owned(
             FrameOwner::Kernel,
-            AllocationConstraints { pages, alignment: PAGE, max_address: self.phys_limit },
+            AllocationConstraints {
+                pages,
+                alignment: PAGE,
+                max_address: self.phys_limit,
+            },
         ) {
             Ok(l) => l,
             Err(e) => {
@@ -219,7 +246,12 @@ impl<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, 
 
             // Ordinary transaction errors have been rolled back. Cleanup is safe,
             // but every failed cleanup step must remain represented and retryable.
-            if self.tables.allocator_mut().release_owned(&mut lease).is_err() {
+            if self
+                .tables
+                .allocator_mut()
+                .release_owned(&mut lease)
+                .is_err()
+            {
                 self.slots[slot] = Slot::Pending {
                     lease: Some(lease),
                     token,
@@ -241,7 +273,14 @@ impl<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, 
         }
 
         self.slots[slot] = Slot::Active { lease };
-        Ok(VmStack { token: Some(token), instance: self.instance, slot, base, top, guard })
+        Ok(VmStack {
+            token: Some(token),
+            instance: self.instance,
+            slot,
+            base,
+            top,
+            guard,
+        })
     }
 
     fn check_handle(&self, s: &VmStack) -> Result<(), Error> {
@@ -249,7 +288,9 @@ impl<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, 
             return Err(Error::ForeignHandle);
         }
         let token = s.token.as_ref().ok_or(Error::StaleHandle)?;
-        self.pool.validate_release(token).map_err(|_| Error::StaleHandle)?;
+        self.pool
+            .validate_release(token)
+            .map_err(|_| Error::StaleHandle)?;
         match self.slots.get(s.slot) {
             Some(Slot::Active { .. }) => Ok(()),
             _ => Err(Error::StaleHandle),
@@ -269,10 +310,8 @@ impl<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, 
         };
         let (base, guard, root) = (s.base, s.guard, self.root);
 
-        let unmapped = with_txn::<_, _, TABLES, JOURNAL, _>(
-            &mut self.mem,
-            &mut self.tables,
-            |txn| {
+        let unmapped =
+            with_txn::<_, _, TABLES, JOURNAL, _>(&mut self.mem, &mut self.tables, |txn| {
                 for i in 0..pages {
                     unmap_page(txn, root, base + i * PAGE, phys + i * PAGE)?;
                 }
@@ -280,17 +319,13 @@ impl<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, 
                     return Err(crate::u2::Error::GuardMapped);
                 }
                 Ok(())
-            },
-        );
+            });
 
         if let Err(e) = unmapped {
             if matches!(e, crate::u2::Error::TableCorrupt) {
                 // The rollback failed. Consume the public handle and retain ownership.
                 let token = s.token.take().ok_or(Error::StaleHandle)?;
-                let lease = match core::mem::replace(
-                    &mut self.slots[slot],
-                    Slot::Free,
-                ) {
+                let lease = match core::mem::replace(&mut self.slots[slot], Slot::Free) {
                     Slot::Active { lease } => lease,
                     _ => return Err(Error::StaleHandle),
                 };
@@ -333,13 +368,21 @@ impl<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, 
     }
 
     pub fn pending(&self) -> usize {
-        self.slots.iter().filter(|s| matches!(s, Slot::Pending { .. })).count()
+        self.slots
+            .iter()
+            .filter(|s| matches!(s, Slot::Pending { .. }))
+            .count()
     }
 
     fn finish_pending(&mut self, slot: usize) -> Result<(), Error> {
         let pages = self.geometry.stack_pages();
         let start = self.pool_slot_base(slot);
-        let Slot::Pending { lease, token, flushed } = &mut self.slots[slot] else {
+        let Slot::Pending {
+            lease,
+            token,
+            flushed,
+        } = &mut self.slots[slot]
+        else {
             return Ok(());
         };
         if !*flushed {
@@ -352,7 +395,12 @@ impl<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, 
         }
         // Frames go back only after the translations are gone.
         if let Some(held_lease) = lease.as_mut() {
-            if self.tables.allocator_mut().release_owned(held_lease).is_err() {
+            if self
+                .tables
+                .allocator_mut()
+                .release_owned(held_lease)
+                .is_err()
+            {
                 return Err(Error::PendingReclaim);
             }
             // H2 has consumed the handle. A later pool retry must not release it again.
@@ -367,7 +415,9 @@ impl<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, 
     }
 
     fn pool_slot_base(&self, slot: usize) -> u64 {
-        self.geometry.base() + slot as u64 * (self.geometry.stack_bytes() + crate::kstack::GUARD_BYTES) + crate::kstack::GUARD_BYTES
+        self.geometry.base()
+            + slot as u64 * (self.geometry.stack_bytes() + crate::kstack::GUARD_BYTES)
+            + crate::kstack::GUARD_BYTES
     }
 
     /// Full proof of the live state: active stacks are mapped to their leases and nothing else,
@@ -376,7 +426,11 @@ impl<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, 
         let pages = self.geometry.stack_pages();
         // A quarantined slot may contain partially restored mappings. Do not
         // pretend it is free, pending, or safely auditable.
-        if self.slots.iter().any(|s| matches!(s, Slot::Quarantined { .. })) {
+        if self
+            .slots
+            .iter()
+            .any(|s| matches!(s, Slot::Quarantined { .. }))
+        {
             return Err(Error::Verify);
         }
 
@@ -408,7 +462,12 @@ impl<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, 
                         return Err(Error::Verify);
                     }
                     for i in 0..pages {
-                        if !is_kernel_data_page(&self.mem, self.root, start + i * PAGE, phys + i * PAGE)? {
+                        if !is_kernel_data_page(
+                            &self.mem,
+                            self.root,
+                            start + i * PAGE,
+                            phys + i * PAGE,
+                        )? {
                             return Err(Error::Verify);
                         }
                     }
