@@ -44,6 +44,8 @@ allowed=("ExileKernel/src/j2/","ExileKernel/src/j1/registry.rs","ExileKernel/src
 allowed = allowed + ("Userland/Services/StorageMonitor/main.cpp",)
 allowed = allowed + ("ExileKernel/src/guardian_a2/","ExileKernel/GUARDIAN_A2_","ExileKernel/scripts/audit_guardian_a2.py","ExileKernel/scripts/test_guardian_a2.py","ExileKernel/docs/GUARDIAN_A2_",".github/workflows/guardian-a2.yml")
 
+allowed = allowed + ("ExileKernel/src/guardian_b/","ExileKernel/src/guardian_c/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/docs/GUARDIAN_C_")
+
 # GUARDIAN Phase B isolated overlay allowlist.
 allowed = allowed + ("ExileKernel/src/guardian_b/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/test_guardian_c.py",".github/workflows/guardian-b.yml",".github/workflows/guardian-c.yml")
 try:
