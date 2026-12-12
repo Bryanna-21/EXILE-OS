@@ -64,7 +64,7 @@ try:
      "ExileKernel/src/u3/stack_vm.rs",
      "ExileKernel/src/u3/tests.rs","ExileKernel/J2_MANIFEST.json","ExileKernel/J4_MANIFEST.json","ExileKernel/J5_MANIFEST.json",
      "Toolchain/Patches/gcc/",
-     ".github/workflows/euk-k5-release-readiness.yml", "ExileKernel/K5_MANIFEST.json",
+     ".github/workflows/euk-k5-release-readiness.yml", ".github/actions/restore-archived-docs/action.yml", "ExileKernel/K5_MANIFEST.json",
      "ExileKernel/docs/K5_RELEASE_READINESS.md", "ExileKernel/scripts/audit_k5.py",
      "ExileKernel/scripts/test_k5.py",
  )
