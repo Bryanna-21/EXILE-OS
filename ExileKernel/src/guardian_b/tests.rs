@@ -12,3 +12,11 @@ use super::*;use super::{operation::{Operation,Kind},resource::{Resource,Class},
 #[test]fn engine_dormant_denies(){let(c,_)=ctx();let mut e=GuardianEngine::new(Policy::new(),SecurityMode::Enforce);assert_eq!(e.authorize(&c),Decision::Deny(DenialReason::Dormant));}
 #[test]fn modes_cannot_relax(){assert!(!SecurityMode::Learning.tightens(SecurityMode::Enforce));}
 #[test]fn checked_generation(){assert_eq!(ids::Generation(4).next().unwrap().0,5);}
+
+#[test]
+fn only_enforce_mode_can_authorize() {
+    assert!(!SecurityMode::Learning.authorizes());
+    assert!(!SecurityMode::AuditOnly.authorizes());
+    assert!(SecurityMode::Enforce.authorizes());
+    assert!(!SecurityMode::Lockdown.authorizes());
+}
