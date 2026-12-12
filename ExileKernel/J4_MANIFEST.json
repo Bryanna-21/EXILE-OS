@@ -492,8 +492,8 @@
       "sha256": "6d8be43ad1449897bccc779f79479c94b83a2475faaa260e19b3ad5a4b14c8de"
     },
     "ExileKernel/scripts/audit_j2.py": {
-      "bytes": 8937,
-      "sha256": "e08e25539e47b0bdc0bd38ad8147b4caf3b9c9fb96b63550895d0b41de932e04"
+      "bytes": 8996,
+      "sha256": "346509d2c8b8d993f27c368a36cd783933fb976b0bb9ce9f90064209eff3f503"
     },
     "ExileKernel/J2_MANIFEST.json": {
       "bytes": 8256,
