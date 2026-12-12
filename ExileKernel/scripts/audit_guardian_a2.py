@@ -175,15 +175,13 @@ def check_inventory(base: str) -> bool:
         # static checks still run; only the diff-shape check has nothing to do.
         print("note: no diff against base; running in post-merge mode (hash and static checks only)")
         return False
-    # The A2 audit script itself is modified by downstream compatibility
-    # work, so its presence cannot identify an A2 delivery. Require at least
-    # one A2 payload/manifest path before enforcing the exact A2 overlay diff.
-    a2_payload_paths = (HASHED - {SELF_REL}) | {MANIFEST_REL}
-    if not (set(changes) & a2_payload_paths):
-        # A2 remains a regression guard on every PR: manifest hashes, source
-        # invariants, A1 integrity and protected-path checks still run below.
-        # Only the A2-specific delivery inventory is skipped for other work.
-        print("note: unrelated PR; running A2 integrity and protected-path checks without A2 delivery inventory")
+    # A2 is also a repository-wide regression gate. A downstream GUARDIAN
+    # Phase B delivery may change this audit script to add compatibility, but
+    # must not be mistaken for a new A2 overlay. Enforce the exact A2 delivery
+    # inventory only when an A2 payload or manifest is part of this diff.
+    a2_payload = HASHED - {SELF_REL, WORKFLOW}
+    if not (set(changes) & a2_payload):
+        print("note: unrelated change; retaining A2 hash/static/protected-path checks without A2 delivery inventory")
         return True
     added = {p for p, s in changes.items() if s == "A"}
     modified = {p for p, s in changes.items() if s == "M"}

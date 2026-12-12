@@ -1,0 +1,23 @@
+name: GUARDIAN Phase B Validation
+on:
+  pull_request:
+    paths: ["ExileKernel/**", ".github/workflows/guardian-b.yml"]
+  push:
+    branches: ["feat/guardian-b-core-policy-2026-12-13"]
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  guardian-b:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: dtolnay/rust-toolchain@1.91.1
+      - run: git fetch origin main
+      - run: python3 ExileKernel/scripts/audit_guardian_b.py
+      - run: python3 ExileKernel/scripts/test_guardian_b.py
+      - run: python3 ExileKernel/scripts/test_guardian_a2.py
+      - run: python3 ExileKernel/scripts/test_guardian_a1.py
+      - run: python3 ExileKernel/scripts/audit.py
+      - run: python3 -m compileall -q ExileKernel/scripts
+      - run: git diff --check origin/main...HEAD

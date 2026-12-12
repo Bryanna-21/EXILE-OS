@@ -1,0 +1,16 @@
+import pathlib,subprocess
+R=pathlib.Path(__file__).resolve().parents[1];S=R/"src/guardian_b"
+files=list(S.glob("*.rs"))
+if len(files)<22:raise SystemExit("Phase B Rust inventory incomplete")
+text="\\n".join(p.read_text() for p in files if p.name!="tests.rs")
+for word in ("NoRule","AuditFailure","Lockdown","Stale","BootGrant"):
+ if word not in text:raise SystemExit("missing security control: "+word)
+if "unsafe" in text or "std::" in text or "alloc::" in text:raise SystemExit("forbidden production dependency")
+changed=subprocess.check_output(["git","diff","--name-only","origin/main...HEAD"],cwd=R.parent,text=True).splitlines()
+allowed=("ExileKernel/src/guardian_b/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py",".github/workflows/guardian-b.yml","ExileKernel/scripts/audit_guardian_a2.py","ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j3.py",".github/workflows/guardian-a2.yml","ExileKernel/GUARDIAN_A2_MANIFEST.json")
+for p in changed:
+ if not p.startswith(allowed):raise SystemExit("unauthorized path: "+p)
+for p in ("ExileKernel/src/kernel.rs","ExileKernel/src/guardian/","ExileKernel/src/guardian_a2/","ExileKernel/scripts/build.py","Kernel/"):
+ out=subprocess.run(["git","diff","--quiet","origin/main...HEAD","--",p],cwd=R.parent)
+ if out.returncode:raise SystemExit("protected path changed: "+p)
+print("GUARDIAN Phase B scope audit passed")

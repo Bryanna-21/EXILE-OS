@@ -1,0 +1,1 @@
+use super::{lifecycle::Phase,mode::SecurityMode,ids::Generation}; #[derive(Debug,Clone,Copy,PartialEq,Eq)]pub struct SecurityState{pub phase:Phase,pub mode:SecurityMode,pub generation:Generation,pub audit_fault:bool}

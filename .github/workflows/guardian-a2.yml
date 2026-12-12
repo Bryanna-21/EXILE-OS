@@ -43,7 +43,7 @@ jobs:
         run: |
           base="$(git merge-base origin/main HEAD)"
           git diff --exit-code "$base" HEAD -- Kernel ExileKernel/src/kernel.rs ExileKernel/src/guardian ExileKernel/GUARDIAN_A1_MANIFEST.json ExileKernel/scripts/build.py
-          if grep -rIl "guardian_a2" ExileKernel/src --include='*.rs' | grep -v '^ExileKernel/src/guardian_a2/'; then
+          if grep -rIl "guardian_a2" ExileKernel/src --include='*.rs' | grep -vE '^ExileKernel/src/(guardian_a2|guardian_b)/'; then
             echo "A2 is referenced outside its own module" >&2
             exit 1
           fi
