@@ -1,0 +1,31 @@
+name: K2 final merge diagnostics
+
+on:
+  push:
+    branches:
+      - diag/k2-merge-check-final-2026-12-12
+
+jobs:
+  merge-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout candidate with full history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Check mergeability against main
+        shell: bash
+        run: |
+          set +e
+          git fetch origin main
+          echo "Merge base:"
+          git merge-base origin/main HEAD
+          git merge-tree --write-tree origin/main HEAD > /tmp/merge-tree.out 2>&1
+          rc=$?
+          cat /tmp/merge-tree.out
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::Merge conflicts detected"
+            grep -E 'CONFLICT|changed in both|added in both|removed in both' /tmp/merge-tree.out || true
+            exit 1
+          fi
+          echo "Clean merge tree produced."
