@@ -36,6 +36,7 @@ ALLOWED_PREFIXES = (
     "ExileKernel/docs/GUARDIAN_A1_", "ExileKernel/scripts/audit_guardian_a1.py",
     "ExileKernel/scripts/test_guardian_a1.py", "ExileKernel/src/guardian/",
     ".github/workflows/euk-k1-audit.yml", "ExileKernel/docs/K1_", "ExileKernel/scripts/audit_k1.py",
+    ".github/workflows/euk-j1.yml", ".github/workflows/euk-h5.yml", ".github/workflows/euk-smp-stress.yml", ".github/workflows/exile-native-kernel-build.yml", ".github/workflows/exile-dependency-audit.yml", ".github/workflows/exile-lint.yml", ".github/workflows/exile-unit-tests.yml", ".github/workflows/exile-validation.yml",
     ".github/workflows/euk-j2.yml", ".github/workflows/euk-k2-",
     "ExileKernel/K2_", "ExileKernel/docs/K2_", "ExileKernel/scripts/audit_k2_", "ExileKernel/scripts/test_k2_",
     "ExileKernel/scripts/audit_j4.py", "ExileKernel/scripts/audit_j5.py",
