@@ -24,6 +24,8 @@ def main():
     need(m["base_commit"]==BASELINE,"baseline mismatch")
     need(m["target_branch"]==BRANCH,"J4 manifest target-branch mismatch")
     branch=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
+    if branch==K5_BRANCH:
+        subprocess.run(["git","-C",str(REPO),"fetch","origin","main"],check=True,capture_output=True,text=True)
     successor=branch in (J5_BRANCH,K1_BRANCH,K3_BRANCH,K4_BRANCH,K5_BRANCH)
     need(branch==BRANCH or successor,"branch mismatch")
     j5_manifest={}
@@ -57,6 +59,10 @@ def main():
         inherited=set(k3_manifest.get("modified_paths",[])) | K4_SUCCESSOR_PATHS
         m["installed_files"]={rel:meta for rel,meta in m["installed_files"].items() if rel not in inherited}
     for rel,meta in m["installed_files"].items():
+        if branch==K5_BRANCH and rel==".github/workflows/euk-j4.yml":
+            unchanged=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--",rel],check=False)
+            need(unchanged.returncode==0,"K5 changed inherited J4 workflow")
+            continue
         if branch==K5_BRANCH and rel in k5_modified:
             continue
         if branch in (K3_BRANCH,K4_BRANCH,K5_BRANCH) and rel in k3_manifest.get("modified_paths",[]):
