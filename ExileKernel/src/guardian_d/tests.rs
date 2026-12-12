@@ -26,7 +26,7 @@ fn endpoint()->endpoint::IpcEndpoint{endpoint::IpcEndpoint::new(2,ident(12,1).su
 fn message()->message::IpcMessage{message::IpcMessage{sender:ident(11,1).subject(),receiver:ident(12,1).subject(),endpoint_id:2,endpoint_generation:3,sequence:1,byte_len:64}}
 #[test]fn ipc_accepts_bound_sender(){assert!(ipc::authorize_send(endpoint(),message(),running_record(11)).is_ok());assert!(ipc::authorize_receive(endpoint(),message(),running_record(12)).is_ok());}
 #[test]fn ipc_rejects_sender_impersonation(){let mut m=message();m.sender=ident(99,1).subject();assert_eq!(ipc::authorize_send(endpoint(),m,running_record(11)),Err(Error::ServiceImpersonation));}
-#[test]fn ipc_rejects_oversized_message(){let mut m=message();m.byte_len=129;assert_eq!(ipc::authorize_send(endpoint(),m,state::ProcessState::Runnable),Err(Error::MessageTooLarge));}
+#[test]fn ipc_rejects_oversized_message(){let mut m=message();m.byte_len=129;assert_eq!(ipc::authorize_send(endpoint(),m,running_record(11)),Err(Error::MessageTooLarge));}
 #[test]fn ipc_rejects_stale_endpoint_generation(){let mut m=message();m.endpoint_generation=4;assert_eq!(ipc::authorize_send(endpoint(),m,state::ProcessState::Runnable),Err(Error::InvalidMessage));}
 #[test]fn ipc_rejects_sender_without_capability(){let mut p=running_record(11);p.capabilities=p.capabilities.without(Capability::IpcSend);assert_eq!(ipc::authorize_send(endpoint(),message(),p),Err(Error::CapabilityDenied));}
 #[test]fn ipc_rejects_zero_sequence(){let mut m=message();m.sequence=0;assert_eq!(ipc::authorize_send(endpoint(),m,state::ProcessState::Runnable),Err(Error::InvalidMessage));}
