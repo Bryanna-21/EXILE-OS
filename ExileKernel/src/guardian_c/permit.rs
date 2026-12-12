@@ -53,11 +53,7 @@ mod tests {
         resource::{Class, Resource},
         subject::Subject,
     };
-    use crate::guardian_c::{
-        context::GuardContext,
-        domain::Domain,
-        epoch::RequestEpoch,
-    };
+    use crate::guardian_c::{context::GuardContext, domain::Domain, epoch::RequestEpoch};
 
     fn context() -> GuardContext {
         let subject = Subject::new(SubjectId::new(1).unwrap(), 1, 1);
