@@ -4,6 +4,8 @@
 
 K3 integrates the existing D5, G4, B4, D6 and G5 implementations into one verifiable user-execution dependency chain. It does not create parallel process, ELF, address-space, syscall, capability or IPC implementations.
 
+The integration repair binds D5/G4/G5/B4 build configurations to the existing page-table-backed `d5/address_space.rs` module. The high-half-only build retains its separate bounded mapping metadata module. This is a compile-time module-path correction only; it does not activate address-space switching or alter the default boot path.
+
 The current K3 delivery is the **integration-validation foundation**. It proves the existing host-model and no_std integration suites still compose. It is not a claim that a ring-3 process has booted on QEMU or physical hardware.
 
 ## Existing implementation reused
