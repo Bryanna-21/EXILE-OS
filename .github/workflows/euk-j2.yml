@@ -17,16 +17,9 @@ on:
   pull_request:
     paths:
       - "ExileKernel/src/**"
-      - "ExileKernel/scripts/**"
-      - "ExileKernel/docs/J2_*"
-      - "ExileKernel/docs/H1_*"
-      - "ExileKernel/docs/H2_*"
-      - "ExileKernel/docs/H3_*"
-      - "ExileKernel/docs/H4_*"
-      - "ExileKernel/docs/H5_*"
       - "ExileKernel/J2_MANIFEST.json"
-      - ".github/workflows/euk-j2.yml"
 permissions:
+      - "ExileKernel/scripts/**/*.py"
   contents: read
 env:
   RUST_MIN_STACK: "67108864"
