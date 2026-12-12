@@ -1,0 +1,28 @@
+name: GUARDIAN Phase B one-time formatting
+on:
+  push:
+    branches: ["feat/guardian-b-core-policy-2026-12-13"]
+    paths: [".github/workflows/guardian-b-format-once.yml"]
+permissions:
+  contents: write
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/guardian-b-core-policy-2026-12-13
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: dtolnay/rust-toolchain@1.91.1
+      - name: Format isolated Phase B Rust modules
+        run: rustfmt --edition 2024 ExileKernel/src/guardian_b/*.rs
+      - name: Commit formatting result
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet -- ExileKernel/src/guardian_b; then
+            git add ExileKernel/src/guardian_b
+            git commit -m "Format GUARDIAN Phase B Rust modules"
+            git push origin HEAD:feat/guardian-b-core-policy-2026-12-13
+          fi
