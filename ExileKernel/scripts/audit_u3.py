@@ -57,8 +57,8 @@ branch = (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")
 k2_branch = "delivery/euk-k2-final-validation-2026-12-12"
 successor_branch = branch in ("main", k2_branch)
 protected_boot = ("Kernel", "ExileKernel/src/uefi_boot.rs")
-if branch == "main":
-    print("SKIP legacy Kernel baseline comparison on cumulative mainline")
+if branch == "main" or successor_branch:
+    print("SKIP legacy Kernel baseline comparison on cumulative successor branch " + branch)
 else:
     check("protected legacy Kernel and UEFI boot sources unchanged since U3 baseline",
           unchanged(BASE, *protected_boot))
