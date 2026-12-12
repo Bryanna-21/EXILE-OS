@@ -118,3 +118,19 @@ fn activated_registry_rejects_new_domains() {
     assert!(r.activate());
     assert_eq!(r.register(Domain::Device), Err(error::Error::Locked));
 }
+
+#[test]
+fn denied_mediation_never_executes_operation() {
+    let mut engine = GuardianEngine::new(Policy::new(), SecurityMode::Enforce);
+    let mut registry = registry::GuardRegistry::new();
+    registry.register(Domain::Kernel).unwrap();
+    assert!(registry.activate());
+    let context = context(Domain::Kernel, Class::Memory);
+    let mut executed = false;
+    let result = mediate(&mut engine, &registry, context, Domain::Kernel, || {
+        executed = true;
+        99u32
+    });
+    assert!(result.is_err());
+    assert!(!executed);
+}
