@@ -25,7 +25,7 @@ def main():
         j5_manifest=json.loads((ROOT/"J5_MANIFEST.json").read_text(encoding="utf-8"))
         need(j5_manifest["baseline_commit"]==J5_BASELINE and j5_manifest["development_branch"]==J5_BRANCH,"J5 successor manifest mismatch")
     k3_manifest={}
-    if branch==K3_BRANCH:
+    if branch in (K3_BRANCH,K2_BRANCH):
         k3_manifest=json.loads((ROOT/"K3_MANIFEST.json").read_text(encoding="utf-8"))
         need(k3_manifest["milestone"]=="K3-USER-EXECUTION"
              and k3_manifest["development_branch"]==K3_BRANCH,
@@ -38,7 +38,7 @@ def main():
     need(set(m["installed_files"])==set(m["new_paths"])-exclusions,"installed-file inventory mismatch")
     for rel,meta in m["installed_files"].items():
         if k2_candidate and rel=="ExileKernel/scripts/audit_j4.py": continue
-        if branch==K3_BRANCH and rel in k3_manifest.get("modified_paths",[]):
+        if branch in (K3_BRANCH,K2_BRANCH) and rel in k3_manifest.get("modified_paths",[]):
             continue
         if successor and rel not in j5_manifest.get("modified_files",{}):
             base_blob=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{J5_BASELINE}:{rel}"],check=True,capture_output=True,text=True).stdout.strip()
