@@ -1,5 +1,5 @@
 name: Restore archived documentation for CI
-description: Restore only missing documentation inputs into the ephemeral CI workspace without overlaying implementation or changing tracked compliance files.
+description: Restore missing documentation inputs into the ephemeral CI workspace and prove they are excluded from Git status.
 runs:
   using: composite
   steps:
@@ -15,19 +15,31 @@ runs:
       run: |
         set -euo pipefail
         test -d .ci-documentation-archive/source-tree
-        mkdir -p .git/info
-        touch .git/info/exclude
 
+        git_root="$(git -C "$GITHUB_WORKSPACE" rev-parse --show-toplevel)"
+        exclude_file="$(git -C "$git_root" rev-parse --path-format=absolute --git-path info/exclude)"
+        mkdir -p "$(dirname "$exclude_file")"
+        touch "$exclude_file"
+
+        restored=0
         restore_documents() {
           local source_root="$1" pattern="$2"
-          local relative target
+          local source relative target
           while IFS= read -r -d '' source; do
             relative="${source#"$source_root"/}"
             target="$GITHUB_WORKSPACE/$relative"
             if [[ ! -e "$target" ]]; then
               mkdir -p "$(dirname "$target")"
               cp -p "$source" "$target"
-              printf '/%s\n' "$relative" >> .git/info/exclude
+              if ! grep -Fqx "/$relative" "$exclude_file"; then
+                printf '/%s\n' "$relative" >> "$exclude_file"
+              fi
+              if ! git -C "$git_root" check-ignore -q -- "$relative"; then
+                echo "::error::Restored validation file is not excluded from Git status: $relative"
+                git -C "$git_root" check-ignore -v -- "$relative" || true
+                return 1
+              fi
+              restored=$((restored + 1))
             fi
           done < <(find "$source_root" -type f -name "$pattern" -print0)
         }
@@ -43,4 +55,12 @@ runs:
         test -f ExileKernel/docs/K1_SUBSYSTEM_MATRIX.json
         test -f ExileKernel/docs/H5_IMPLEMENTATION_MANIFEST.json
         test -f H4_MANIFEST.json
+
         rm -rf .ci-documentation-archive
+        unexpected="$(git -C "$git_root" status --porcelain --untracked-files=normal)"
+        if [[ -n "$unexpected" ]]; then
+          echo "::error::Documentation restore left workspace changes visible to Git:"
+          printf '%s\n' "$unexpected"
+          exit 1
+        fi
+        echo "Restored $restored missing documentation files; all are excluded from Git status."
