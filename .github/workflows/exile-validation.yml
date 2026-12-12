@@ -38,6 +38,8 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Restore archived documentation for validation
+        uses: ./.github/actions/restore-archived-docs
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
