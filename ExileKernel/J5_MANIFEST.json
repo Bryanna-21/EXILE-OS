@@ -95,8 +95,8 @@
       "sha256": "38f610dc3e66e3b82d6d6782fa23f0a9f5ce000e218c5116d14b71ea7013c4c6"
     },
     "ExileKernel/scripts/audit_j4.py": {
-      "bytes": 8404,
-      "sha256": "4269bc6dfab3092c3c607cf2e2471543bcf6e1cc6d37cd85fbfc5d8b1805e8ee"
+      "bytes": 8447,
+      "sha256": "4476f8090e299252889bfef7d8a732e53e606c9ad2ffbeeff5023811124e9922"
     },
     "ExileKernel/J3_MANIFEST.json": {
       "bytes": 20715,
@@ -119,7 +119,9 @@
     "ExileKernel/scripts/audit_j3.py": "22121c96d9fe285026f32bdf3e30a207655b2e74",
     "ExileKernel/J4_MANIFEST.json": "c26b57410ee19555d9e9478cfe975b779c9e753f",
     "ExileKernel/scripts/audit_j4.py": "a242d3a43754c7bfe9aebed05960b7c624bd7ca6",
-    "ExileKernel/J3_MANIFEST.json": "ab0b2222dda82c1722ff5fe1f1e425d447e351a3"
+    "ExileKernel/J3_MANIFEST.json": "ab0b2222dda82c1722ff5fe1f1e425d447e351a3",
+    "ExileKernel/J2_MANIFEST.json": "659221979c2000669d464e80494e3ce643388d5c",
+    ".github/workflows/euk-j4.yml": "02ef8dd55fca18513f11e7d73bb289483e8d3692"
   },
   "implementation": {
     "production_rust_modules": 1,
