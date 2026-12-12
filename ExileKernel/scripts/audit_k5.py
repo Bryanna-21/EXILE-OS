@@ -116,8 +116,9 @@ def main():
              "default kernel entry source changed")
         need(not any(path.startswith("ExileKernel/src/") for path in changed),
              "K5 release policy must not modify production Rust sources")
-        need(set(changed) == set(manifest["new_paths"]),
-             "changed paths differ from the K5 manifest: " + repr(sorted(set(changed) ^ set(manifest["new_paths"]))))
+        expected_paths = set(manifest["new_paths"]) | set(manifest.get("modified_paths", []))
+        need(set(changed) == expected_paths,
+             "changed paths differ from the K5 manifest: " + repr(sorted(set(changed) ^ expected_paths)))
 
     print("K5 policy audit PASS: dependency graph, recovery policy, signing/rollback blockers and release matrix verified.")
     print("K5 release disposition: BLOCKED; K3/K4 runtime acceptance and security/reproducibility evidence remain outstanding.")
