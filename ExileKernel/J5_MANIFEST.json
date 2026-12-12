@@ -81,8 +81,8 @@
       "sha256": "84306ab4521a51ad015bcae4706c58717ee92c70bfdbe59949f9c77b597bfac2"
     },
     "ExileKernel/scripts/audit_j2.py": {
-      "bytes": 7029,
-      "sha256": "5e0ed2bf3b1cb2544f989ab0f457a9b1337532b0ae9cf21d3e92e453e74d6138"
+      "bytes": 7124,
+      "sha256": "1c465c9cd1e50d11c8e6dbe3b98b8f017a800e5538358b3f338598ee07c168b3"
     },
     "ExileKernel/scripts/audit_j3.py": {
       "bytes": 8964,
