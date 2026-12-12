@@ -70,6 +70,14 @@ def main():
     # This milestone must not quietly activate an unfinished user path.
     need("#[cfg(euk_d6)]" in kernel and "#[cfg(euk_g4)]" in kernel,
          "existing user execution features lost their explicit gates")
+    need('[path = "d5/address_space.rs"]' in kernel and 'mod address_space;' in kernel,
+         "D5/G4/G5 builds must bind the page-table-backed D5 address space")
+    need(manifest["production_source_modified"] is True
+         and manifest["modified_paths"] == ["ExileKernel/src/kernel.rs"],
+         "module-path source change is not accurately inventoried")
+    need(manifest["default_boot_path_changed"] is False
+         and manifest["kernel_module_graph_changed"] is True,
+         "compile-time module graph change or boot boundary is misreported")
     need("mod k3;" not in kernel and "euk_k3" not in kernel,
          "K3 runtime was wired into kernel.rs before K2 prerequisites")
     need("euk_enter_user" not in kernel and "prepare_launch(" not in kernel,
