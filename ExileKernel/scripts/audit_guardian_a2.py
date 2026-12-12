@@ -34,7 +34,8 @@ MANIFEST_REL = "ExileKernel/GUARDIAN_A2_MANIFEST.json"
 A1_MANIFEST_REL = "ExileKernel/GUARDIAN_A1_MANIFEST.json"
 SELF_REL = "ExileKernel/scripts/audit_guardian_a2.py"
 J1_REL = "ExileKernel/scripts/audit_j1.py"
-J2_REL = "ExileKernel/scripts/audit_j2.py"\nJ3_REL = "ExileKernel/scripts/audit_j3.py"
+J2_REL = "ExileKernel/scripts/audit_j2.py"
+J3_REL = "ExileKernel/scripts/audit_j3.py"
 A2_SRC = "ExileKernel/src/guardian_a2/"
 
 PRODUCTION_RS = (
