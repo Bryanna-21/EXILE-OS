@@ -8,8 +8,14 @@ on:
       - "ExileKernel/K4_MANIFEST.json"
       - "ExileKernel/K5_MANIFEST.json"
       - "ExileKernel/docs/K1_DEPENDENCY_REGISTER.json"
-      - "ExileKernel/docs/K5_RELEASE_READINESS.md"
       - "ExileKernel/scripts/audit_k1.py"
+      - "ExileKernel/scripts/audit_k2_memory.py"
+      - "ExileKernel/scripts/audit_k2_runtime.py"
+      - "ExileKernel/scripts/audit_j1.py"
+      - "ExileKernel/scripts/audit_j2.py"
+      - "ExileKernel/scripts/audit_j3.py"
+      - "ExileKernel/scripts/audit_j4.py"
+      - "ExileKernel/scripts/audit_j5.py"
       - "ExileKernel/scripts/audit_k2_memory.py"
       - "ExileKernel/scripts/audit_k2_runtime.py"
       - "ExileKernel/scripts/audit_j2.py"
@@ -22,6 +28,7 @@ on:
       - "ExileKernel/scripts/audit_k5.py"
       - "ExileKernel/scripts/test_k5.py"
       - ".github/workflows/euk-k5-release-readiness.yml"
+      - ".github/actions/restore-archived-docs/action.yml"
   push:
     branches:
       - delivery/euk-k5-release-readiness-2026-12-12
@@ -30,13 +37,20 @@ on:
       - "ExileKernel/K4_MANIFEST.json"
       - "ExileKernel/K5_MANIFEST.json"
       - "ExileKernel/docs/K1_DEPENDENCY_REGISTER.json"
-      - "ExileKernel/docs/K5_RELEASE_READINESS.md"
       - "ExileKernel/scripts/audit_k1.py"
+      - "ExileKernel/scripts/audit_k2_memory.py"
+      - "ExileKernel/scripts/audit_k2_runtime.py"
+      - "ExileKernel/scripts/audit_j1.py"
+      - "ExileKernel/scripts/audit_j2.py"
+      - "ExileKernel/scripts/audit_j3.py"
+      - "ExileKernel/scripts/audit_j4.py"
+      - "ExileKernel/scripts/audit_j5.py"
       - "ExileKernel/scripts/audit_k3.py"
       - "ExileKernel/scripts/audit_k4.py"
       - "ExileKernel/scripts/audit_k5.py"
       - "ExileKernel/scripts/test_k5.py"
       - ".github/workflows/euk-k5-release-readiness.yml"
+      - ".github/actions/restore-archived-docs/action.yml"
   workflow_dispatch:
 
 permissions:
@@ -51,6 +65,8 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ github.head_ref || github.ref_name }}
+      - name: Restore archived documentation for predecessor audits
+        uses: ./.github/actions/restore-archived-docs
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
