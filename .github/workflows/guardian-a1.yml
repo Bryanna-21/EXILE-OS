@@ -25,10 +25,10 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Restore archived documentation for validation
-        uses: ./.github/actions/restore-archived-docs
         with:
           fetch-depth: 0
+      - name: Restore archived documentation for validation
+        uses: ./.github/actions/restore-archived-docs
 
       - name: Install pinned Rust toolchain on the runner
         uses: dtolnay/rust-toolchain@1.91.1
