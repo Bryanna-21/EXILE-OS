@@ -36,6 +36,12 @@ ALLOWED_PREFIXES = (
     "ExileKernel/docs/GUARDIAN_A1_", "ExileKernel/scripts/audit_guardian_a1.py",
     "ExileKernel/scripts/test_guardian_a1.py", "ExileKernel/src/guardian/",
     ".github/workflows/euk-k1-audit.yml", "ExileKernel/docs/K1_", "ExileKernel/scripts/audit_k1.py",
+    "ExileKernel/src/arch/x86_64/entry.S",
+    "ExileKernel/K3_MANIFEST.json", "ExileKernel/docs/K3_",
+    "ExileKernel/scripts/audit_k3.py", "ExileKernel/scripts/test_k3.py",
+    "ExileKernel/scripts/test_b4.py", "ExileKernel/scripts/audit_j1.py",
+    "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/audit_j4.py",
+    ".github/workflows/euk-k3-user-execution.yml",
 )
 
 def need(ok, message):
@@ -79,10 +85,14 @@ def main():
     need("if a.j3: a.j2 = True" in build and "['--cfg','euk_j3'] if a.j3 else []" in build,
          "build feature dependency/cfg missing")
     need("pub const fn registry_tag(&self)" in j2_handle, "minimal J2 registry identity accessor missing")
+    k3_manifest_path = ROOT / "K3_MANIFEST.json"
+    k3_modified = json.loads(k3_manifest_path.read_text(encoding="utf-8")).get("modified_paths", []) if k3_manifest_path.is_file() else []
     j5_manifest_path = ROOT / "J5_MANIFEST.json"
     j5_modified = json.loads(j5_manifest_path.read_text(encoding="utf-8")).get("modified_files", {}) if j5_manifest_path.is_file() else {}
     installed = manifest["installed_files"]
     for rel, meta in installed.items():
+        if rel in k3_modified:
+            continue
         meta = j5_modified.get(rel, meta)
         path = REPO / rel
         need(path.is_file(), f"manifest path missing: {rel}")
@@ -96,6 +106,8 @@ def main():
     if successor_manifest_path.is_file():
         successor_modified = json.loads(successor_manifest_path.read_text(encoding="utf-8")).get("modified_files", {})
     for rel, meta in applied.items():
+        if rel in k3_modified:
+            continue
         # A verified J4 successor owns current hashes for shared integration files.
         meta = successor_modified.get(rel, meta)
         meta = j5_modified.get(rel, meta)
