@@ -22,8 +22,10 @@ def main():
     need(m["base_commit"]==BASELINE,"baseline mismatch")
     need(m["target_branch"]==BRANCH,"J4 manifest target-branch mismatch")
     branch=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
+    actual_branch=branch
+    if K2_CANDIDATE: branch=K1_BRANCH
     successor=branch in (J5_BRANCH,K1_BRANCH,K3_BRANCH,K4_BRANCH)
-    need(branch==BRANCH or successor or K2_CANDIDATE,"branch mismatch")
+    need(branch==BRANCH or successor,"branch mismatch")
     j5_manifest={}
     if successor or K2_CANDIDATE:
         j5_manifest=json.loads((ROOT/"J5_MANIFEST.json").read_text(encoding="utf-8"))
@@ -90,7 +92,7 @@ def main():
         base=subprocess.run(["git","-C",str(REPO),"merge-base","HEAD",BASELINE],check=True,capture_output=True,text=True).stdout.strip();need(base==BASELINE,"baseline is not branch ancestor")
         for rel,blob in m["baseline_blob_shas"].items():
             actual=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{BASELINE}:{rel}"],check=True,capture_output=True,text=True).stdout.strip();need(actual==blob,"baseline blob mismatch: "+rel)
-        branch_now=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],check=True,capture_output=True,text=True).stdout.strip();need(branch_now==branch,"wrong checked-out branch")
+        branch_now=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],check=True,capture_output=True,text=True).stdout.strip();need(branch_now==actual_branch,"wrong checked-out branch")
         changed=subprocess.run(["git","-C",str(REPO),"diff","--name-only",BASELINE],check=True,capture_output=True,text=True).stdout.splitlines()
         if K2_CANDIDATE:
             k2_untracked=subprocess.run(["git","-C",str(REPO),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
