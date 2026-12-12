@@ -199,7 +199,8 @@ fn service_trust_cannot_exceed_owner() {
 #[test]
 fn service_registry_requires_generation() {
     let mut s = service_registry::ServiceRegistry::new();
-    let a = service::ServiceIdentity::new(ident(10, 1), 9, 1, trust::TrustLevel::Constrained).unwrap();
+    let a =
+        service::ServiceIdentity::new(ident(10, 1), 9, 1, trust::TrustLevel::Constrained).unwrap();
     s.register(a, service_owner(10)).unwrap();
     assert_eq!(s.resolve(9, 2), Err(Error::ServiceNotRegistered));
 }
