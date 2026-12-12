@@ -38,14 +38,13 @@ def main():
     need(manifest.get("development_branch") == "delivery/euk-k5-release-readiness-2026-12-12",
          "unexpected development branch")
     need(manifest.get("new_file_count") == len(manifest.get("new_paths", [])) == 5,
-         "new-file inventory must contain exactly four K5-owned files")
+         "new-file inventory must contain exactly five K5-owned files")
     need(set(manifest.get("modified_paths", [])) == {
         "ExileKernel/scripts/audit_j1.py",
         "ExileKernel/scripts/audit_j2.py",
         "ExileKernel/scripts/audit_j3.py",
         "ExileKernel/scripts/audit_j4.py",
         "ExileKernel/scripts/audit_j5.py",
-        "Userland/Services/StorageMonitor/main.cpp",
     }, "predecessor audit compatibility inventory mismatch")
     need(set(manifest["new_paths"]) == {
         ".github/workflows/euk-k5-release-readiness.yml",
