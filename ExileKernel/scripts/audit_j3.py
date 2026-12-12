@@ -144,7 +144,10 @@ def main():
         need(manifest["rust_test_module_count"] == 2, "test module count mismatch")
         need(manifest["j3_unit_test_count"] == len(manifest["j3_unit_test_cases"]),
              "J3 test count mismatch")
-        changed = subprocess.run(["git", "-C", str(REPO), "diff", "--name-only", BASELINE],
+        # The pinned J3 baseline verifies provenance and blob hashes. Scope the
+        # changed-path allowlist to the current PR target to avoid unrelated
+        # repository changes made after J3 from being treated as J3 modifications.
+        changed = subprocess.run(["git", "-C", str(REPO), "diff", "--name-only", "origin/main...HEAD"],
                                  check=True, capture_output=True, text=True).stdout.splitlines()
         untracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--others", "--exclude-standard"],
                                    check=True, capture_output=True, text=True).stdout.splitlines()
