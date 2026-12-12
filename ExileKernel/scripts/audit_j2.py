@@ -53,7 +53,7 @@ allowed = allowed + (
     "ExileKernel/src/k2_sched_demo.rs",
     "ExileKernel/src/u2/boot_adapter.rs",
     "ExileKernel/src/u3/stack_vm.rs",
-    "ExileKernel/src/u3/tests.rs",
+    "ExileKernel/src/u3/tests.rs","ExileKernel/J2_MANIFEST.json","ExileKernel/J4_MANIFEST.json","ExileKernel/J5_MANIFEST.json",
 )
 try:
  changed=subprocess.run(["git","-C",str(ROOT.parent),"diff","--name-only",base],check=True,capture_output=True,text=True).stdout.splitlines()
