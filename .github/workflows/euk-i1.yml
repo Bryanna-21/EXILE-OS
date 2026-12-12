@@ -28,6 +28,8 @@ jobs:
     steps:
       - name: Checkout (full history for the protected-file diff)
         uses: actions/checkout@v4
+      - name: Restore archived documentation for validation
+        uses: ./.github/actions/restore-archived-docs
         with:
           fetch-depth: 0
 
