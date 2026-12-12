@@ -21,7 +21,6 @@ on:
       - "ExileKernel/scripts/build.py"
       - "ExileKernel/scripts/*k2_runtime*"
       - "ExileKernel/K2_RUNTIME_MANIFEST.json"
-      - "ExileKernel/docs/K2_RUNTIME_INTEGRATION.md"
       - ".github/workflows/euk-k2-runtime.yml"
   workflow_dispatch:
 permissions:
