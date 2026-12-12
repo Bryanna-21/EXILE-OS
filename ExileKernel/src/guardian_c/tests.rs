@@ -1,6 +1,6 @@
 use super::*;
 use crate::guardian_b::{
-    Policy, SecurityMode,
+    Decision, DenialReason, GuardianEngine, Policy, SecurityMode,
     ids::{OperationId, ResourceId, SubjectId},
     operation::{Kind, Operation},
     resource::{Class, Resource},
