@@ -21,9 +21,8 @@ def main():
     m=json.loads((ROOT/"J4_MANIFEST.json").read_text(encoding="utf-8"))
     need(m["base_commit"]==BASELINE,"baseline mismatch")
     need(m["target_branch"]==BRANCH,"J4 manifest target-branch mismatch")
-    branch=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
-    actual_branch=branch
-    if K2_CANDIDATE: branch=K1_BRANCH
+    actual_branch=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
+    branch=K1_BRANCH if K2_CANDIDATE else actual_branch
     successor=branch in (J5_BRANCH,K1_BRANCH,K3_BRANCH,K4_BRANCH)
     need(branch==BRANCH or successor,"branch mismatch")
     j5_manifest={}
