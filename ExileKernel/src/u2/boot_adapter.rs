@@ -19,9 +19,7 @@ pub struct KernelFrames<'a, 'h, const R: usize, const A: usize, const N: usize> 
     nfree: usize,
 }
 
-impl<'a, 'h, const R: usize, const A: usize, const N: usize>
-    KernelFrames<'a, 'h, R, A, N>
-{
+impl<'a, 'h, const R: usize, const A: usize, const N: usize> KernelFrames<'a, 'h, R, A, N> {
     pub fn new(memory: &'a mut H2Memory<'h, R, A, N>) -> Self {
         Self {
             memory,
@@ -47,18 +45,12 @@ impl<'a, 'h, const R: usize, const A: usize, const N: usize>
     }
 
     /// Releases an H2-owned lease.
-    pub fn release_owned(
-        &mut self,
-        handle: &mut H2FrameHandle,
-    ) -> Result<(), crate::h2::H2Error> {
+    pub fn release_owned(&mut self, handle: &mut H2FrameHandle) -> Result<(), crate::h2::H2Error> {
         self.memory.release(handle)
     }
 
     /// Returns the owner recorded by H2 for this lease.
-    pub fn owner_of(
-        &self,
-        handle: &H2FrameHandle,
-    ) -> Result<FrameOwner, crate::h2::H2Error> {
+    pub fn owner_of(&self, handle: &H2FrameHandle) -> Result<FrameOwner, crate::h2::H2Error> {
         self.memory.owner(handle)
     }
 
@@ -105,9 +97,7 @@ impl<'a, 'h, const R: usize, const A: usize, const N: usize>
     }
 }
 
-impl<const R: usize, const A: usize, const N: usize> FrameAlloc
-    for KernelFrames<'_, '_, R, A, N>
-{
+impl<const R: usize, const A: usize, const N: usize> FrameAlloc for KernelFrames<'_, '_, R, A, N> {
     fn alloc_frame(&mut self) -> Option<u64> {
         if self.nfree > 0 {
             self.nfree -= 1;
@@ -122,10 +112,10 @@ impl<const R: usize, const A: usize, const N: usize> FrameAlloc
                 AllocationConstraints::new(CHUNK_PAGES),
             ) {
                 Ok(handle) => handle,
-                Err(_) => self.memory.allocate(
-                    FrameOwner::PageTable,
-                    AllocationConstraints::new(1),
-                ).ok()?,
+                Err(_) => self
+                    .memory
+                    .allocate(FrameOwner::PageTable, AllocationConstraints::new(1))
+                    .ok()?,
             };
 
             let start = handle.physical();
@@ -150,9 +140,7 @@ impl<const R: usize, const A: usize, const N: usize> FrameAlloc
         if !self.in_chunk(pa) {
             return Err(FrameError::OutOfRange);
         }
-        if self.free[..self.nfree].contains(&pa)
-            || (pa >= self.next && pa < self.end)
-        {
+        if self.free[..self.nfree].contains(&pa) || (pa >= self.next && pa < self.end) {
             return Err(FrameError::NotAllocated);
         }
         if self.nfree == FREE_CAP {
@@ -179,20 +167,22 @@ pub use live::*;
 
 #[cfg(not(test))]
 pub mod live {
+    use super::super::Error;
     use super::super::boot_tables;
     use super::super::cr3::{Cr3Port, HwCr3};
     use super::super::direct_map::DirectMap;
-    use super::super::kernel_template::{build_kernel_space, check_template, plan_image, IdentityWindow};
+    use super::super::kernel_template::{
+        IdentityWindow, build_kernel_space, check_template, plan_image,
+    };
     use super::super::layout::{self, DIRECT_MAP_LIMIT};
     use super::super::mapping_plan::MappingPlan;
     use super::super::mapping_transaction::with_txn;
-    use super::super::segments::{read_linker_symbols, KernelSegments};
+    use super::super::segments::{KernelSegments, read_linker_symbols};
     use super::super::stack_map::plan_stack;
     use super::super::table_allocator::TableFrames;
     use super::super::tlb::HwTlb;
-    use super::super::transition::{execute, CpuSnapshot, TransitionInput};
-    use super::super::verification::{verify_kernel_space, verify_plan, Expect};
-    use super::super::Error;
+    use super::super::transition::{CpuSnapshot, TransitionInput, execute};
+    use super::super::verification::{Expect, verify_kernel_space, verify_plan};
     use super::KernelFrames;
     use crate::d5_address_space::IdentityPhys;
     use crate::range::PhysRange;
@@ -232,7 +222,14 @@ pub mod live {
             core::arch::asm!("pushfq", "pop {}", out(reg) rflags, options(nomem));
             core::arch::asm!("rdmsr", in("ecx") 0xC000_0080u32, out("eax") efer_lo, out("edx") efer_hi, options(nomem, nostack, preserves_flags));
         }
-        CpuSnapshot { rip, rsp, rflags, cr3, efer: ((efer_hi as u64) << 32) | efer_lo as u64, online_cpus: 1 }
+        CpuSnapshot {
+            rip,
+            rsp,
+            rflags,
+            cr3,
+            efer: ((efer_hi as u64) << 32) | efer_lo as u64,
+            online_cpus: 1,
+        }
     }
 
     /// Builds the kernel address space and switches CR3 to it. On any `Err` the previous CR3 is
@@ -303,7 +300,11 @@ pub mod live {
         let built = with_txn::<_, _, TABLE_CAP, JOURNAL, _>(&mut mem, &mut tables, |txn| {
             let ks = build_kernel_space(txn, plan, &window)?;
             // Verified INSIDE the transaction: a failure frees every table just built.
-            let exp = Expect { segments: &seg, direct, window: Some(&window) };
+            let exp = Expect {
+                segments: &seg,
+                direct,
+                window: Some(&window),
+            };
             check_template(&*txn.mem, ks.pml4, true)?;
             verify_plan(&*txn.mem, ks.pml4, plan)?;
             verify_kernel_space(&*txn.mem, ks.pml4, &exp)?;
@@ -324,8 +325,19 @@ pub mod live {
         (hooks.dec)(ks.window.pages_2m);
         (hooks.text)("\nEUK: U2 pre-activation verification ok\n");
 
-        let input = TransitionInput { segments: &seg, stack, old_root, new_root: ks.pml4, cpu: cpu_snapshot(old_raw), phys_limit: DIRECT_MAP_LIMIT };
-        let exp = Expect { segments: &seg, direct: &*direct, window: Some(&window) };
+        let input = TransitionInput {
+            segments: &seg,
+            stack,
+            old_root,
+            new_root: ks.pml4,
+            cpu: cpu_snapshot(old_raw),
+            phys_limit: DIRECT_MAP_LIMIT,
+        };
+        let exp = Expect {
+            segments: &seg,
+            direct: &*direct,
+            window: Some(&window),
+        };
         let new_root = ks.pml4;
         // SAFETY: preconditions are re-checked inside `execute`; single CPU, IF=0 (caller).
         let result = unsafe {
@@ -341,6 +353,11 @@ pub mod live {
             let _ = tables.allocator_mut().release_all();
             return Err(e);
         }
-        Ok(Outcome { root: new_root, segments: seg, table_frames: tables.len(), direct_pages })
+        Ok(Outcome {
+            root: new_root,
+            segments: seg,
+            table_frames: tables.len(),
+            direct_pages,
+        })
     }
 }
