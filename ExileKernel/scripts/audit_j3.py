@@ -49,7 +49,7 @@ ALLOWED_PREFIXES = (
     ".github/workflows/euk-k5-release-readiness.yml", ".github/actions/restore-archived-docs/action.yml", "ExileKernel/K5_MANIFEST.json",
     "ExileKernel/docs/K5_", "ExileKernel/scripts/audit_k5.py", "ExileKernel/scripts/test_k5.py",
 )
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Userland/Services/StorageMonitor/main.cpp",)
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Userland/Services/StorageMonitor/main.cpp", "ExileKernel/scripts/audit_i1.py")
 K2_ALLOWED_PREFIXES = (
     ".github/workflows/euk-j1.yml", ".github/workflows/euk-h5.yml", ".github/workflows/euk-smp-stress.yml", ".github/workflows/exile-native-kernel-build.yml", ".github/workflows/exile-dependency-audit.yml", ".github/workflows/exile-lint.yml", ".github/workflows/exile-unit-tests.yml", ".github/workflows/exile-validation.yml",
     ".github/workflows/euk-j2.yml", ".github/workflows/euk-k2-",
