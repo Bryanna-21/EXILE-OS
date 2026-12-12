@@ -21,8 +21,6 @@ on:
       - "ExileKernel/scripts/apply_h5.py"
       - "ExileKernel/scripts/audit_h5.py"
       - "ExileKernel/scripts/test_h5*.py"
-      - "ExileKernel/docs/H5_**"
-      - ".github/workflows/euk-h5.yml"
       - "ExileKernel/src/kernel.rs"
       - "ExileKernel/scripts/build.py"
 
