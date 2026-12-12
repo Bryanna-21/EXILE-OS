@@ -175,6 +175,13 @@ def check_inventory(base: str) -> bool:
         # static checks still run; only the diff-shape check has nothing to do.
         print("note: no diff against base; running in post-merge mode (hash and static checks only)")
         return False
+    overlay_paths = EXPECTED_ADDED | EXPECTED_MODIFIED
+    if not (set(changes) & overlay_paths):
+        # A2 is validated on every repository PR as a regression guard, but its
+        # delivery-diff inventory applies only when the PR actually changes A2
+        # delivery paths. Downstream missions must not be mistaken for A2.
+        print("note: unrelated PR; running A2 integrity and protected-path checks without A2 delivery inventory")
+        return True
     added = {p for p, s in changes.items() if s == "A"}
     modified = {p for p, s in changes.items() if s == "M"}
     other = {p: s for p, s in changes.items() if s not in {"A", "M"}}
