@@ -5,7 +5,7 @@ import hashlib, json, os, re, subprocess
 
 ROOT=Path(__file__).resolve().parents[1]
 REPO=ROOT.parent
-BASE="c219873873f353f512c431cb226e116cd4858243"
+BASE="b85e58a1e12a423cbedba2cf207f6fbfd13efcb6"
 BRANCH="delivery/euk-j5-firmware-interrupt-topology-2026-12-12"
 def need(ok, message):
     if not ok: raise SystemExit("J5 audit failed: "+message)
