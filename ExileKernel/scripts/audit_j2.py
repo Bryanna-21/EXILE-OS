@@ -41,7 +41,9 @@ allowed=("ExileKernel/src/j2/","ExileKernel/src/j1/registry.rs","ExileKernel/src
 "ExileKernel/src/arch/x86_64/entry.S",
 "ExileKernel/K4_MANIFEST.json","ExileKernel/docs/K4_","ExileKernel/scripts/audit_k4.py","ExileKernel/scripts/test_k4.py",".github/workflows/euk-k4-integration.yml",".github/workflows/exile-validation.yml")
 try:
- changed=subprocess.run(["git","-C",str(ROOT.parent),"diff","--name-only",base],check=True,capture_output=True,text=True).stdout.splitlines()
+ # Scope the allowlist to this PR's current target branch. Keep the pinned
+ # milestone baseline checks above; it is not the correct path-diff boundary.
+ changed=subprocess.run(["git","-C",str(ROOT.parent),"diff","--name-only","origin/main...HEAD"],check=True,capture_output=True,text=True).stdout.splitlines()
  untracked=subprocess.run(["git","-C",str(ROOT.parent),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
  # K2 is a separate opt-in milestone. Permit its narrowly scoped implementation,
  # evidence and workflow paths while retaining all J2 architectural/security checks.
