@@ -10,6 +10,8 @@ on:
       - "ExileKernel/docs/K1_DEPENDENCY_REGISTER.json"
       - "ExileKernel/docs/K5_RELEASE_READINESS.md"
       - "ExileKernel/scripts/audit_k1.py"
+      - "ExileKernel/scripts/audit_k2_memory.py"
+      - "ExileKernel/scripts/audit_k2_runtime.py"
       - "ExileKernel/scripts/audit_j2.py"
       - "ExileKernel/scripts/audit_j1.py"
       - "ExileKernel/scripts/audit_j3.py"
