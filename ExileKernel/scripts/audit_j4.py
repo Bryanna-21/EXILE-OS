@@ -6,6 +6,7 @@ ROOT=Path(__file__).resolve().parents[1];REPO=ROOT.parent;SRC=ROOT/"src/j4"
 BASELINE="6a1c3cd381016ce32fa42a4c6ee10e04f72c9202"
 BRANCH="delivery/euk-j4-interrupt-controller-abstraction-2026-12-12"
 J5_BRANCH="delivery/euk-j5-firmware-interrupt-topology-2026-12-12"
+K1_BRANCH="delivery/euk-k1-integration-audit-2026-12-12"
 J5_BASELINE="b85e58a1e12a423cbedba2cf207f6fbfd13efcb6"
 def need(ok,msg):
     if not ok: raise SystemExit("J4 audit failed: "+msg)
@@ -14,7 +15,7 @@ def main():
     need(m["base_commit"]==BASELINE,"baseline mismatch")
     need(m["target_branch"]==BRANCH,"J4 manifest target-branch mismatch")
     branch=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
-    successor=branch==J5_BRANCH
+    successor=branch in (J5_BRANCH,K1_BRANCH)
     need(branch==BRANCH or successor,"branch mismatch")
     j5_manifest={}
     if successor:
