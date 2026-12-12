@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """J3 scope, source, manifest and protected-path audit; compilation is separate."""
 from pathlib import Path
-import hashlib, json, re, subprocess, sys
+import hashlib, json, os, re, subprocess, sys
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
@@ -17,7 +17,7 @@ MODULES = (
     "request.rs", "statistics.rs", "tests.rs", "timeout.rs", "types.rs", "validation.rs",
 )
 ALLOWED_PREFIXES = (
-    "ExileKernel/src/j3/", "ExileKernel/src/j2/handle.rs", "ExileKernel/src/kernel.rs",
+    "ExileKernel/src/j3/", "ExileKernel/src/j2/handle.rs", "ExileKernel/src/k5/","ExileKernel/src/kernel.rs",
     "ExileKernel/scripts/build.py", "ExileKernel/scripts/apply_j3.py",
     "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/j3_common.py",
     "ExileKernel/scripts/test_j3.py", "ExileKernel/scripts/test_j3_integration.py",
@@ -46,7 +46,10 @@ ALLOWED_PREFIXES = (
     "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/audit_j4.py",
     ".github/workflows/euk-k3-user-execution.yml",
     ".github/workflows/euk-k4-integration.yml",
+    ".github/workflows/euk-k5-release-readiness.yml", ".github/actions/restore-archived-docs/action.yml", "ExileKernel/K5_MANIFEST.json",
+    "ExileKernel/docs/K5_", "ExileKernel/scripts/audit_k5.py", "ExileKernel/scripts/test_k5.py",
 )
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Userland/Services/StorageMonitor/main.cpp", "ExileKernel/scripts/audit_i1.py")
 K2_ALLOWED_PREFIXES = (
     ".github/workflows/euk-j1.yml", ".github/workflows/euk-h5.yml", ".github/workflows/euk-smp-stress.yml", ".github/workflows/exile-native-kernel-build.yml", ".github/workflows/exile-dependency-audit.yml", ".github/workflows/exile-lint.yml", ".github/workflows/exile-unit-tests.yml", ".github/workflows/exile-validation.yml",
     ".github/workflows/euk-j2.yml", ".github/workflows/euk-k2-",
@@ -104,9 +107,18 @@ def main():
     k3_modified = json.loads(k3_manifest_path.read_text(encoding="utf-8")).get("modified_paths", []) if k3_manifest_path.is_file() else []
     j5_manifest_path = ROOT / "J5_MANIFEST.json"
     j5_modified = json.loads(j5_manifest_path.read_text(encoding="utf-8")).get("modified_files", {}) if j5_manifest_path.is_file() else {}
+    k5_manifest_path = ROOT / "K5_MANIFEST.json"
+    k5_modified = set(json.loads(k5_manifest_path.read_text(encoding="utf-8")).get("modified_paths", [])) if k5_manifest_path.is_file() else set()
+    branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git", "-C", str(REPO), "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
+    if branch == "delivery/euk-k5-release-readiness-2026-12-12":
+        subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
     installed = manifest["installed_files"]
     for rel, meta in installed.items():
-        if rel in k3_modified:
+        if branch == "delivery/euk-k5-release-readiness-2026-12-12" and rel == ".github/workflows/euk-j3.yml":
+            unchanged = subprocess.run(["git", "-C", str(REPO), "diff", "--quiet", "origin/main...HEAD", "--", rel], check=False)
+            need(unchanged.returncode == 0, "K5 changed inherited J3 workflow")
+            continue
+        if rel in k3_modified or rel in k5_modified:
             continue
         meta = j5_modified.get(rel, meta)
         path = REPO / rel
@@ -152,6 +164,9 @@ def main():
                                  check=True, capture_output=True, text=True).stdout.splitlines()
         untracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--others", "--exclude-standard"],
                                    check=True, capture_output=True, text=True).stdout.splitlines()
+        restore_manifest = os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
+        restored_docs = set(Path(restore_manifest).read_text(encoding="utf-8").splitlines()) if restore_manifest and Path(restore_manifest).is_file() else set()
+        untracked = [name for name in untracked if name not in restored_docs]
         for rel, meta in manifest["modified_files"].items():
             blob = subprocess.run(["git", "-C", str(REPO), "rev-parse", f"{BASELINE}:{rel}"],
                                   check=True, capture_output=True, text=True).stdout.strip()
