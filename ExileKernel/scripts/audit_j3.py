@@ -46,6 +46,8 @@ ALLOWED_PREFIXES = (
     "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/audit_j4.py",
     ".github/workflows/euk-k3-user-execution.yml",
     ".github/workflows/euk-k4-integration.yml",
+)
+K2_ALLOWED_PREFIXES = (
     ".github/workflows/euk-j1.yml", ".github/workflows/euk-h5.yml", ".github/workflows/euk-smp-stress.yml", ".github/workflows/exile-native-kernel-build.yml", ".github/workflows/exile-dependency-audit.yml", ".github/workflows/exile-lint.yml", ".github/workflows/exile-unit-tests.yml", ".github/workflows/exile-validation.yml",
     ".github/workflows/euk-j2.yml", ".github/workflows/euk-k2-",
     "ExileKernel/scripts/test_u2.py", ".github/workflows/euk-u2.yml", "ExileKernel/scripts/audit_u3.py", "ExileKernel/K2_", "ExileKernel/docs/K2_", "ExileKernel/scripts/audit_k2_", "ExileKernel/scripts/test_k2_",
@@ -54,6 +56,7 @@ ALLOWED_PREFIXES = (
     "ExileKernel/src/d3_demo.rs", "ExileKernel/src/k2_sched_demo.rs", "ExileKernel/src/u2/boot_adapter.rs",
     "ExileKernel/src/u3/stack_vm.rs", "ExileKernel/src/u3/tests.rs","ExileKernel/J2_MANIFEST.json","ExileKernel/J4_MANIFEST.json","ExileKernel/J5_MANIFEST.json",
 )
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + K2_ALLOWED_PREFIXES
 
 def need(ok, message):
     if not ok: raise SystemExit("J3 audit failed: " + message)
