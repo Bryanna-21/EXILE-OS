@@ -1,65 +1,70 @@
 #!/usr/bin/env python3
-"""Host test runner for the B1/B2 suites."""
+"""Focused host tests for the B1/B2 physical and virtual memory modules."""
+from __future__ import annotations
 
+import argparse
 import os
-import pathlib
+from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
-import argparse
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
-
-MODS = [
+MODULES = (
     ("range", "range.rs"),
     ("page_perms", "page_perms.rs"),
     ("frame_alloc", "frame_alloc.rs"),
     ("virt_addr", "virt_addr.rs"),
     ("heap", "heap.rs"),
-    # E3 H2-backed FrameSource dependency.
+    # E3's H2-backed FrameSource is part of the production VM module graph.
     ("h2", "h2/mod.rs"),
     ("e3", "e3/mod.rs"),
-]
+)
 
 
-def rust_source_path(path):
+def rust_path(path: Path) -> str:
     resolved = path.resolve()
-    if os.name == "nt" or sys.platform == "cygwin":
-        result = subprocess.run(
-            ["cygpath", "-m", str(resolved)],
+    cygpath = shutil.which("cygpath")
+    if cygpath:
+        return subprocess.run(
+            [cygpath, "-m", str(resolved)],
             check=True,
             capture_output=True,
             text=True,
-        )
-        return result.stdout.strip()
+        ).stdout.strip()
     return resolved.as_posix()
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--keep", metavar="DIR")
     args = parser.parse_args()
 
     if args.keep:
-        build_dir = pathlib.Path(args.keep).resolve()
+        build_dir = Path(args.keep).resolve()
         build_dir.mkdir(parents=True, exist_ok=True)
     else:
-        build_dir = pathlib.Path(tempfile.mkdtemp(prefix="euk-test-b-"))
+        build_dir = Path(tempfile.mkdtemp(prefix="euk-test-b-"))
+
+    declarations = []
+    for name, relative in MODULES:
+        source = SRC / relative
+        if not source.is_file():
+            raise SystemExit(f"Missing B-series source: {source}")
+        declarations.append(
+            f'#[path = "{rust_path(source)}"]\npub mod {name};\n'
+        )
 
     root = build_dir / "root.rs"
-    with root.open("w", encoding="utf-8", newline="\n") as f:
-        for name, relative in MODS:
-            source = rust_source_path(SRC / relative)
-            f.write(f'#[path = "{source}"] pub mod {name};\n')
+    root.write_text("".join(declarations), encoding="utf-8", newline="\n")
 
     is_msys = sys.platform == "cygwin" or bool(os.environ.get("MSYSTEM"))
-    exe = build_dir / (
-        "euk-b-tests.exe" if is_msys or os.name == "nt"
-        else "euk-b-tests"
-    )
-
-    command = ["rustc", "--edition=2021", "--test", "-A", "unused_attributes"]
+    is_windows = os.name == "nt" or is_msys
+    executable = build_dir / ("euk-b-tests.exe" if is_windows else "euk-b-tests")
+    rustc = os.environ.get("EUK_HOST_RUSTC", "rustc")
+    command = [rustc, "--edition=2024", "--test", "-A", "unused_attributes"]
 
     if is_msys:
         command.extend([
@@ -67,31 +72,31 @@ def main():
             "-C", "linker=C:/msys64/mingw64/bin/gcc.exe",
         ])
 
-    command.extend([str(root), "-o", str(exe)])
+    command.extend([str(root), "-o", str(executable)])
 
-    temp_dir = pathlib.Path("/c/msys64/tmp/euk-mission-b-gcc-tmp")
+    temp_dir = build_dir / "tmp"
     temp_dir.mkdir(parents=True, exist_ok=True)
-
     env = dict(os.environ)
-    env["TMP"] = r"C:\msys64\tmp\euk-mission-b-gcc-tmp"
-    env["TEMP"] = r"C:\msys64\tmp\euk-mission-b-gcc-tmp"
-    env["TMPDIR"] = "/c/msys64/tmp/euk-mission-b-gcc-tmp"
+    if is_msys and shutil.which("cygpath"):
+        win_temp = subprocess.run(
+            ["cygpath", "-w", str(temp_dir.resolve())],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        env["TMP"] = env["TEMP"] = win_temp
+        env["TMPDIR"] = temp_dir.resolve().as_posix()
+    else:
+        env["TMP"] = env["TEMP"] = env["TMPDIR"] = str(temp_dir.resolve())
     env["RUST_MIN_STACK"] = "268435456"
 
     print("Building B1/B2 host tests...", flush=True)
-    print(
-        "Target:",
-        "x86_64-pc-windows-gnu" if is_msys else "host",
-        flush=True,
-    )
-
-    result = subprocess.run(command, env=env)
-    if result.returncode:
-        return result.returncode
+    print("Target:", "x86_64-pc-windows-gnu" if is_msys else "host", flush=True)
+    subprocess.run(command, env=env, check=True)
 
     print("Running B1/B2 host tests...", flush=True)
-    return subprocess.run([str(exe)], env=env).returncode
+    subprocess.run([str(executable), "--test-threads=1"], env=env, check=True)
+    print("B1/B2 HOST TESTS PASSED", flush=True)
+    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())
