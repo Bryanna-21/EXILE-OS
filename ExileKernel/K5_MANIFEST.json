@@ -98,5 +98,8 @@
     "No secure-boot signature or anti-rollback mechanism is claimed.",
     "No physical-hardware result is claimed.",
     "The normal boot path and Kernel/ remain untouched."
+  ],
+  "modified_paths": [
+    "ExileKernel/scripts/audit_j2.py"
   ]
 }
