@@ -17,9 +17,9 @@ on:
   pull_request:
     paths:
       - "ExileKernel/src/**/*.rs"
+      - "ExileKernel/scripts/**/*.py"
       - "ExileKernel/J2_MANIFEST.json"
 permissions:
-      - "ExileKernel/scripts/**/*.py"
   contents: read
 env:
   RUST_MIN_STACK: "67108864"
