@@ -297,7 +297,7 @@ def check_sources() -> None:
     evidence_fields = handoff.split("pub struct A1Evidence", 1)[-1].split("}", 1)[0]
     if re.search(r"(?m)^\s*pub\s+\w+\s*:", evidence_fields):
         fail("A1Evidence fields must be private; callers must not forge handoff evidence")
-    if not re.search(r"#\\[cfg\\(test\\)\\]\\s+pub\\(super\\)\\s+const fn for_test", handoff):
+    if not re.search(r"#\[cfg\(test\)\]\s+pub\(super\)\s+const fn for_test", handoff):
         fail("synthetic A1Evidence constructor must be test-only")
     if "verified == measured" not in handoff:
         fail("Verified evidence must bind the result to the measured image identity")
