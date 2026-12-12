@@ -37,10 +37,9 @@
   "validation": {
     "source_audit": "pending GitHub Actions",
     "h2_host_tests": "pending GitHub Actions",
-    "u2_host_tests": "pending GitHub Actions",
-    "u3_host_tests_and_no_std": "pending GitHub Actions",
     "default_qemu_boot": "pending GitHub Actions",
-    "u2_u3_qemu_protection_fault_matrix": "pending GitHub Actions"
+    "u2_u3_qemu_protection_fault_matrix": "pending GitHub Actions",
+    "u2_u3_combined_host_tests": "pending GitHub Actions"
   },
   "limitations": [
     "No general arbitrary-region protect/unmap API is claimed; live unmap/reclaim is the U3 guarded-stack lifecycle.",
