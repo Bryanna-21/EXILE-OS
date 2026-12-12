@@ -15,6 +15,7 @@ on:
   push:
     branches:
       - delivery/euk-k2-memory-ownership-protection-2026-12-12
+      - delivery/euk-k2-final-validation-2026-12-12
     paths:
       - "ExileKernel/**"
       - ".github/workflows/euk-k2-memory.yml"
