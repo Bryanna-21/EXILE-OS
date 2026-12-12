@@ -85,12 +85,18 @@ require(not re.search(r'asm!\(\s*"mov\s+cr3\s*,', vm_selftest),
 
 # H2 is the E3 ownership adapter; raw physical addresses cannot substitute for handles.
 h2_source = (SRC / "e3/vm/h2_frame_source.rs").read_text(encoding="utf-8")
-for symbol in (
-    "H2Memory", "memory.allocate(", "memory.validate(", "memory.owner(",
-    "self.memory.release(handle)", "H2FrameHandoff",
-):
+for symbol in ("H2Memory", "H2FrameHandoff"):
     require(symbol in h2_source, f"E3/H2 ownership adapter missing {symbol}")
-release_at = h2_source.find("self.memory.release(handle)")
+for label, pattern in (
+    ("allocate", r"self\s*\.\s*memory\s*\.\s*allocate\s*\("),
+    ("validate", r"self\s*\.\s*memory\s*\.\s*validate\s*\("),
+    ("owner", r"self\s*\.\s*memory\s*\.\s*owner\s*\("),
+    ("release", r"self\s*\.\s*memory\s*\.\s*release\s*\("),
+):
+    require(re.search(pattern, h2_source) is not None,
+            f"E3/H2 ownership adapter missing {label}")
+release_match = re.search(r"self\s*\.\s*memory\s*\.\s*release\s*\(", h2_source)
+release_at = release_match.start() if release_match else -1
 clear_at = h2_source.find("s.handle = None", release_at)
 require(release_at >= 0 and clear_at > release_at,
         "H2 source must retain a handle when release fails")
