@@ -45,6 +45,7 @@ def main():
         "ExileKernel/scripts/audit_j3.py",
         "ExileKernel/scripts/audit_j4.py",
         "ExileKernel/scripts/audit_j5.py",
+        "ExileKernel/scripts/audit_i1.py",
     }, "predecessor audit compatibility inventory mismatch")
     need(set(manifest["new_paths"]) == {
         ".github/workflows/euk-k5-release-readiness.yml",
