@@ -274,15 +274,20 @@ def check_protected(base: str, diff_mode: bool) -> None:
 
     # A2 must stay dormant: nothing outside the guardian trees may reference it,
     # and the default build must not mention GUARDIAN.
+    allowed_a2_adapters = {
+        "ExileKernel/src/guardian_b/a1_adapter.rs",
+        "ExileKernel/src/guardian_b/a2_adapter.rs",
+        "ExileKernel/src/guardian_b/engine.rs",
+    }
     for path in (ROOT / "src").rglob("*.rs"):
         rel = path.relative_to(REPO).as_posix()
-        if rel.startswith(("ExileKernel/src/guardian/", A2_SRC, "ExileKernel/src/guardian_b/")):
+        if rel.startswith(("ExileKernel/src/guardian/", A2_SRC)):
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
-        if re.search(r"\bguardian_a2\b", text) or re.search(
-            r"^\s*(?:pub\s+)?mod\s+guardian\s*;", text, re.M
-        ):
-            fail(f"boot-path activation: {rel} references GUARDIAN")
+        if re.search(r"^\\s*(?:pub\\s+)?mod\\s+guardian\\s*;", text, re.M):
+            fail(f"boot-path activation: {rel} declares the GUARDIAN root module")
+        if re.search(r"\\bguardian_a2\\b", text) and rel not in allowed_a2_adapters:
+            fail(f"unauthorized A2 coupling outside Phase B adapters: {rel}")
     build = (ROOT / "scripts/build.py").read_text(encoding="utf-8")
     if re.search(r"guardian", build, re.I):
         fail("default build script references GUARDIAN")
