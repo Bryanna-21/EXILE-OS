@@ -44,7 +44,7 @@ ALLOWED_PREFIXES = (
     ".github/workflows/euk-k3-user-execution.yml",
     ".github/workflows/euk-j1.yml", ".github/workflows/euk-h5.yml", ".github/workflows/euk-smp-stress.yml", ".github/workflows/exile-native-kernel-build.yml", ".github/workflows/exile-dependency-audit.yml", ".github/workflows/exile-lint.yml", ".github/workflows/exile-unit-tests.yml", ".github/workflows/exile-validation.yml",
     ".github/workflows/euk-j2.yml", ".github/workflows/euk-k2-",
-    "ExileKernel/K2_", "ExileKernel/docs/K2_", "ExileKernel/scripts/audit_k2_", "ExileKernel/scripts/test_k2_",
+    "ExileKernel/scripts/test_u2.py", ".github/workflows/euk-u2.yml", "ExileKernel/K2_", "ExileKernel/docs/K2_", "ExileKernel/scripts/audit_k2_", "ExileKernel/scripts/test_k2_",
     "ExileKernel/scripts/audit_j4.py", "ExileKernel/scripts/audit_j5.py",
     "ExileKernel/src/address_space.rs", "ExileKernel/src/apic.rs", "ExileKernel/src/arch/x86_64/entry.S",
     "ExileKernel/src/d3_demo.rs", "ExileKernel/src/k2_sched_demo.rs", "ExileKernel/src/u2/boot_adapter.rs",
