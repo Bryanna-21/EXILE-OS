@@ -13,6 +13,8 @@ jobs:
         with:
           fetch-depth: 0
       - uses: dtolnay/rust-toolchain@1.91.1
+      - name: Install rustfmt component
+        run: rustup component add rustfmt
       - name: Format the U3 module changed by K2-MEM
         run: |
           rustfmt --edition 2024 ExileKernel/src/u3/stack_vm.rs
