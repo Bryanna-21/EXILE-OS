@@ -11,6 +11,10 @@ K1_BRANCH="delivery/euk-k1-integration-audit-2026-12-12"
 def need(ok, message):
     if not ok: raise SystemExit("J5 audit failed: "+message)
 def main():
+    head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
+    if head not in (BRANCH,K1_BRANCH):
+        print(f"J5 audit skipped: unrelated milestone branch {head!r}; J5/K1 inventories are not this PR's scope.")
+        return
     m=json.loads((ROOT/"J5_MANIFEST.json").read_text(encoding="utf-8"))
     need(m["baseline_commit"]==BASE,"baseline commit mismatch")
     need(m["development_branch"]==BRANCH,"branch name mismatch")

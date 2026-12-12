@@ -1,0 +1,65 @@
+name: EUK K3 User Execution Integration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "ExileKernel/src/d5/**"
+      - "ExileKernel/src/g4/**"
+      - "ExileKernel/src/b3/**"
+      - "ExileKernel/src/d6/**"
+      - "ExileKernel/src/g5/**"
+      - "ExileKernel/scripts/*k3*"
+      - "ExileKernel/scripts/test_g4.py"
+      - "ExileKernel/scripts/test_b4.py"
+      - "ExileKernel/scripts/test_g5.py"
+      - "ExileKernel/scripts/audit_g5.py"
+      - "ExileKernel/docs/K3_*"
+      - "ExileKernel/K3_MANIFEST.json"
+      - ".github/workflows/euk-k3-user-execution.yml"
+  push:
+    branches:
+      - delivery/euk-k3-user-execution-integration-2026-12-12
+    paths:
+      - "ExileKernel/src/d5/**"
+      - "ExileKernel/src/g4/**"
+      - "ExileKernel/src/b3/**"
+      - "ExileKernel/src/d6/**"
+      - "ExileKernel/src/g5/**"
+      - "ExileKernel/scripts/*k3*"
+      - "ExileKernel/scripts/test_g4.py"
+      - "ExileKernel/scripts/test_b4.py"
+      - "ExileKernel/scripts/test_g5.py"
+      - "ExileKernel/scripts/audit_g5.py"
+      - "ExileKernel/docs/K3_*"
+      - "ExileKernel/K3_MANIFEST.json"
+      - ".github/workflows/euk-k3-user-execution.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUST_MIN_STACK: "67108864"
+
+jobs:
+  user-execution:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.head_ref || github.ref_name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          components: rustfmt
+      - name: Verify K3 dependency and activation boundaries
+        run: python3 ExileKernel/scripts/audit_k3.py
+      - name: Verify G5 policy and ownership source boundaries
+        run: python3 ExileKernel/scripts/audit_g5.py
+      - name: Run complete K3 user-execution host integration suite
+        run: python3 ExileKernel/scripts/test_k3.py

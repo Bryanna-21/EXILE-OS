@@ -7,6 +7,7 @@ BASELINE="6a1c3cd381016ce32fa42a4c6ee10e04f72c9202"
 BRANCH="delivery/euk-j4-interrupt-controller-abstraction-2026-12-12"
 J5_BRANCH="delivery/euk-j5-firmware-interrupt-topology-2026-12-12"
 K1_BRANCH="delivery/euk-k1-integration-audit-2026-12-12"
+K3_BRANCH="delivery/euk-k3-user-execution-integration-2026-12-12"
 J5_BASELINE="b85e58a1e12a423cbedba2cf207f6fbfd13efcb6"
 def need(ok,msg):
     if not ok: raise SystemExit("J4 audit failed: "+msg)
@@ -15,12 +16,18 @@ def main():
     need(m["base_commit"]==BASELINE,"baseline mismatch")
     need(m["target_branch"]==BRANCH,"J4 manifest target-branch mismatch")
     branch=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
-    successor=branch in (J5_BRANCH,K1_BRANCH)
+    successor=branch in (J5_BRANCH,K1_BRANCH,K3_BRANCH)
     need(branch==BRANCH or successor,"branch mismatch")
     j5_manifest={}
     if successor:
         j5_manifest=json.loads((ROOT/"J5_MANIFEST.json").read_text(encoding="utf-8"))
         need(j5_manifest["baseline_commit"]==J5_BASELINE and j5_manifest["development_branch"]==J5_BRANCH,"J5 successor manifest mismatch")
+    k3_manifest={}
+    if branch==K3_BRANCH:
+        k3_manifest=json.loads((ROOT/"K3_MANIFEST.json").read_text(encoding="utf-8"))
+        need(k3_manifest["milestone"]=="K3-USER-EXECUTION"
+             and k3_manifest["development_branch"]==K3_BRANCH,
+             "K3 successor manifest mismatch")
     need(m["new_file_count"]==len(m["new_paths"]),"new-file inventory mismatch")
     need(len(m["rust_modules"])>=20,"fewer than 20 Rust modules")
     need(m["test_count"]>=35,"fewer than 35 declared tests")
@@ -28,6 +35,8 @@ def main():
     exclusions={"ExileKernel/J4_MANIFEST.json","ExileKernel/scripts/audit_j4.py"}
     need(set(m["installed_files"])==set(m["new_paths"])-exclusions,"installed-file inventory mismatch")
     for rel,meta in m["installed_files"].items():
+        if branch==K3_BRANCH and rel in k3_manifest.get("modified_paths",[]):
+            continue
         if successor and rel not in j5_manifest.get("modified_files",{}):
             base_blob=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{J5_BASELINE}:{rel}"],check=True,capture_output=True,text=True).stdout.strip()
             head_blob=subprocess.run(["git","-C",str(REPO),"rev-parse",f"HEAD:{rel}"],check=True,capture_output=True,text=True).stdout.strip()
@@ -38,6 +47,9 @@ def main():
         p=REPO/rel;need(p.is_file(),"missing "+rel);raw=p.read_bytes();need(len(raw)==meta["bytes"],"size mismatch "+rel);need(hashlib.sha256(raw).hexdigest()==meta["sha256"],"hash mismatch "+rel)
     need(set(m["modified_files"])==set(m["modified_paths"]),"modified-file inventory mismatch")
     for rel,meta in m["modified_files"].items():
+        if branch==K3_BRANCH and rel in k3_manifest.get("modified_paths",[]):
+            # K3's source audit owns the newer cfg-gated address-space module binding.
+            continue
         if successor and rel not in j5_manifest.get("modified_files",{}):
             base_blob=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{J5_BASELINE}:{rel}"],check=True,capture_output=True,text=True).stdout.strip()
             head_blob=subprocess.run(["git","-C",str(REPO),"rev-parse",f"HEAD:{rel}"],check=True,capture_output=True,text=True).stdout.strip()
@@ -63,7 +75,7 @@ def main():
         branch_now=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],check=True,capture_output=True,text=True).stdout.strip();need(branch_now==branch,"wrong checked-out branch")
         changed=subprocess.run(["git","-C",str(REPO),"diff","--name-only",BASELINE],check=True,capture_output=True,text=True).stdout.splitlines()
         untracked=subprocess.run(["git","-C",str(REPO),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
-        allowed=tuple(m["new_paths"]+m["modified_paths"]+(j5_manifest.get("new_paths",[])+j5_manifest.get("modified_paths",[]) if successor else [])+(([".github/workflows/guardian-a1.yml","ExileKernel/GUARDIAN_A1_MANIFEST.json","ExileKernel/docs/GUARDIAN_A1_DELIVERY_REPORT.md","ExileKernel/scripts/audit_guardian_a1.py","ExileKernel/scripts/test_guardian_a1.py","ExileKernel/src/guardian/"]) if successor else [])+(([".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_INTEGRATION_AUDIT.md","ExileKernel/docs/K1_SUBSYSTEM_MATRIX.json","ExileKernel/docs/K1_DEPENDENCY_REGISTER.json","ExileKernel/scripts/audit_k1.py"]) if branch==K1_BRANCH else []))
+        allowed=tuple(m["new_paths"]+m["modified_paths"]+(j5_manifest.get("new_paths",[])+j5_manifest.get("modified_paths",[]) if successor else [])+(([".github/workflows/guardian-a1.yml","ExileKernel/GUARDIAN_A1_MANIFEST.json","ExileKernel/docs/GUARDIAN_A1_DELIVERY_REPORT.md","ExileKernel/scripts/audit_guardian_a1.py","ExileKernel/scripts/test_guardian_a1.py","ExileKernel/src/guardian/"]) if successor else [])+(([".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_INTEGRATION_AUDIT.md","ExileKernel/docs/K1_SUBSYSTEM_MATRIX.json","ExileKernel/docs/K1_DEPENDENCY_REGISTER.json","ExileKernel/scripts/audit_k1.py"]) if branch in (K1_BRANCH,K3_BRANCH) else [])+(k3_manifest.get("new_paths",[])+k3_manifest.get("modified_paths",[]) if branch==K3_BRANCH else []))
         for path in changed+untracked: need(path in allowed or path.startswith("ExileKernel/src/guardian/"),"unauthorized path "+path);need(not path.startswith("Kernel/"),"protected path changed")
     except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline/branch audit unavailable")
     print("J4 static audit PASS: manifest, source boundaries, baseline ancestry and protected paths verified.")

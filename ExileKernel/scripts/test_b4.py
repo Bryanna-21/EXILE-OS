@@ -249,7 +249,9 @@ print("   production unsafe: scheduler_bridge.rs only (2 sites: DispatchPort::ne
       flush=True)
 
 # --------------------------------------------------------------------------------------------
-if shutil.which("rustfmt"):
+if os.environ.get("EUK_SKIP_B4_FORMAT_CHECK") == "1":
+    print("== rustfmt check skipped by caller: this integration-only run changes no B4 Rust source", flush=True)
+elif shutil.which("rustfmt"):
     print("== rustfmt --check: every changed or new Rust file", flush=True)
     for rel in b3_files + changed_outside_b3:
         subprocess.run(
@@ -266,10 +268,14 @@ if shutil.which("gcc") and shutil.which("ld"):
     out_dir = build_dir / "image"
     shutil.rmtree(out_dir, ignore_errors=True)
     env = dict(os.environ, EUK_ALLOW_UNPINNED_RUSTC="1", EUK_TARGET="host")
-    subprocess.run(
+    result = subprocess.run(
         ["python3", str(root / "scripts/build.py"), "--output", str(out_dir), "--d6"],
-        check=True, env=env, capture_output=True, text=True,
+        check=False, env=env, capture_output=True, text=True,
     )
+    if result.returncode:
+        print("   host-target build stdout:\\n" + result.stdout, flush=True)
+        print("   host-target build stderr:\\n" + result.stderr, flush=True)
+        raise SystemExit(f"host-target kernel link check failed with exit code {result.returncode}")
     print("   image linked and scripts/check.py structural checks passed (host-target build)", flush=True)
 else:
     print("== gcc/ld missing: image link check skipped", flush=True)

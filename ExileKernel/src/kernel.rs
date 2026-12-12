@@ -116,7 +116,7 @@ mod thread;
 
 // D6 and its D5 dependencies are compiled only for the explicit --d6 build.
 // They are not activated by the normal boot path.
-#[cfg(any(euk_d6, euk_g4, euk_g5, euk_high_half))]
+#[cfg(any(euk_d6, euk_g4, euk_g5, euk_high_half))] #[cfg_attr(any(euk_d6, euk_g4, euk_g5), path = "d5/address_space.rs")]
 mod address_space;
 #[cfg(euk_high_half)]
 #[allow(dead_code)]
