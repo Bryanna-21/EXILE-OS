@@ -1,31 +1,31 @@
-name: K2 merge final diagnostics
+name: K2 merge readiness and base synchronization
 
 on:
   push:
     branches:
       - diag/k2-merge-final3-2026-12-12
 
+permissions:
+  contents: write
+
 jobs:
-  merge-check:
+  update-k2-branch:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout candidate with full history
+      - name: Checkout K2 candidate branch
         uses: actions/checkout@v7
         with:
+          ref: delivery/euk-k2-final-validation-2026-12-12
           fetch-depth: 0
-      - name: Check mergeability against main
+      - name: Merge current main into K2 candidate
         shell: bash
         run: |
-          set +e
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch origin main
-          echo "Merge base:"
-          git merge-base origin/main HEAD
-          git merge-tree --write-tree origin/main HEAD > /tmp/merge-tree.out 2>&1
-          rc=$?
-          cat /tmp/merge-tree.out
-          if [ "$rc" -ne 0 ]; then
-            echo "::error::Merge conflicts detected"
-            grep -E 'CONFLICT|changed in both|added in both|removed in both' /tmp/merge-tree.out || true
-            exit 1
-          fi
-          echo "Clean merge tree produced."
+          echo "K2 head before sync: $(git rev-parse HEAD)"
+          echo "Main head: $(git rev-parse origin/main)"
+          git merge --no-ff --no-edit origin/main
+          echo "K2 merge commit: $(git rev-parse HEAD)"
+          git push origin HEAD:refs/heads/delivery/euk-k2-final-validation-2026-12-12
