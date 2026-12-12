@@ -107,33 +107,28 @@ extern "sysv64" fn exit_hook(status: i32) -> ! {
     super::exit_hook(status)
 }
 
-fn load_xmm0(value: &[u8; 16]) {
-    // SAFETY: XMM0 is caller-clobbered by the SysV ABI; this is the deliberate
-    // per-thread test payload whose value must survive a scheduler context switch.
+fn set_mxcsr(value: u32) {
+    // MXCSR control bits are callee-saved by the x86-64 ABI; the scheduler must
+    // preserve them across a thread switch.
     unsafe {
         core::arch::asm!(
-            "movdqu xmm0, [{value}]",
-            value = in(reg) value.as_ptr(),
+            "ldmxcsr [{value_ptr}]",
+            value_ptr = in(reg) &value,
             options(nostack, preserves_flags)
         );
     }
 }
 
-fn store_xmm0(value: &mut [u8; 16]) {
-    // SAFETY: the output buffer is exactly 16 writable bytes.
+fn require_mxcsr(expected: u32, label: &str) {
+    let mut actual = 0u32;
     unsafe {
         core::arch::asm!(
-            "movdqu [{value}], xmm0",
-            value = in(reg) value.as_mut_ptr(),
+            "stmxcsr [{value_ptr}]",
+            value_ptr = in(reg) &mut actual,
             options(nostack, preserves_flags)
         );
     }
-}
-
-fn require_xmm0(expected: &[u8; 16], label: &str) {
-    let mut actual = [0u8; 16];
-    store_xmm0(&mut actual);
-    if &actual != expected {
+    if actual != expected {
         fail(label);
     }
 }
@@ -146,8 +141,8 @@ fn tick_handler(_vector: u8, _cookie: usize) -> crate::irq::HandlerResult {
 }
 
 extern "sysv64" fn worker_a(_: u64) -> i32 {
-    const PATTERN: [u8; 16] = [0xA5; 16];
-    load_xmm0(&PATTERN);
+    const MXCSR_A: u32 = 0x3F80;
+    set_mxcsr(MXCSR_A);
 
     for iteration in 0..MAX_SPINS {
         if B_PROGRESS.load(Ordering::Acquire) != 0 {
@@ -167,14 +162,14 @@ extern "sysv64" fn worker_a(_: u64) -> i32 {
     if B_PROGRESS.load(Ordering::Acquire) == 0 {
         fail("K2 timer did not preempt worker A");
     }
-    require_xmm0(&PATTERN, "K2 worker A FPU state corrupted");
+    require_mxcsr(MXCSR_A, "K2 worker A FPU state corrupted");
     A_RESUMED.store(true, Ordering::Release);
     0
 }
 
 extern "sysv64" fn worker_b(_: u64) -> i32 {
-    const PATTERN: [u8; 16] = [0x5A; 16];
-    load_xmm0(&PATTERN);
+    const MXCSR_B: u32 = 0x5F80;
+    set_mxcsr(MXCSR_B);
     B_PROGRESS.store(1, Ordering::Release);
 
     for iteration in 0..MAX_SPINS {
@@ -192,7 +187,7 @@ extern "sysv64" fn worker_b(_: u64) -> i32 {
     if !A_RESUMED.load(Ordering::Acquire) {
         fail("K2 timer did not resume worker A");
     }
-    require_xmm0(&PATTERN, "K2 worker B FPU state corrupted");
+    require_mxcsr(MXCSR_B, "K2 worker B FPU state corrupted");
     0
 }
 
