@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""K2-MEM QEMU evidence: unchanged default boot, live U2/U3 path, and protection faults."""
+from pathlib import Path
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+BUILD = ROOT / "scripts" / "build.py"
+QEMU = shutil.which(os.environ.get("EUK_QEMU", "qemu-system-x86_64"))
+GRUB = shutil.which(os.environ.get("EUK_GRUB", "grub-mkrescue"))
+
+
+def run(cmd, **kwargs):
+    print("+", " ".join(map(str, cmd)), flush=True)
+    return subprocess.run(cmd, check=True, **kwargs)
+
+
+def image(work, name, flags):
+    out = work / name
+    out.mkdir()
+    run([sys.executable, str(BUILD), "--output", str(out), "--test-exit", *flags])
+    elf = out / "euk.elf"
+    iso_root = out / "iso-root" / "boot" / "grub"
+    iso_root.mkdir(parents=True)
+    shutil.copy2(elf, iso_root.parent / "euk.elf")
+    (iso_root / "grub.cfg").write_text(
+        'set timeout=0\nset default=0\nmenuentry "EUK K2-MEM" {\n'
+        '  multiboot /boot/euk.elf\n  boot\n}\n', encoding="utf-8")
+    iso = out / "euk.iso"
+    run([GRUB, "-o", str(iso), str(out / "iso-root")], stdout=subprocess.DEVNULL)
+    return iso, out / "serial.log"
+
+
+def boot(iso, log, expected, required):
+    cmd = [QEMU, "-machine", "q35", "-accel", "tcg", "-cpu", "qemu64", "-m", "256M",
+           "-cdrom", str(iso), "-boot", "d", "-display", "none", "-serial", "file:" + str(log),
+           "-monitor", "none", "-no-reboot", "-device",
+           "isa-debug-exit,iobase=0xf4,iosize=0x04"]
+    try:
+        result = subprocess.run(cmd, timeout=45, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+        code = result.returncode
+    except subprocess.TimeoutExpired:
+        code = "timeout"
+    transcript = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+    if expected is not None and code != expected:
+        raise SystemExit(f"QEMU expected exit {expected}, got {code}; log={transcript[-3000:]}")
+    if expected is None and (code in (33, "timeout") or "EUK BOOT_OK" in transcript):
+        raise SystemExit(f"QEMU fault probe did not terminate as a fault: exit={code}; log={transcript[-3000:]}")
+    for token in required:
+        if token not in transcript:
+            raise SystemExit(f"QEMU log missing {token!r}; log={transcript[-3000:]}")
+    print(f"PASS {iso.parent.name}: exit={code}; " + ", ".join(required), flush=True)
+
+
+def main():
+    if not QEMU or not GRUB:
+        raise SystemExit("QEMU and grub-mkrescue are required; this workflow must not silently skip")
+    with tempfile.TemporaryDirectory(prefix="euk-k2-mem-") as td:
+        work = Path(td)
+        iso, log = image(work, "default", [])
+        boot(iso, log, 33, ["EUK BOOT_OK"])
+
+        iso, log = image(work, "u3-live", ["--high-half", "--u3"])
+        boot(iso, log, 33, ["EUK: U2 active state verified", "EUK: U3 selftest ok"])
+
+        faults = [
+            ("text-write", "text_write", "U2 fault probe text_write"),
+            ("rodata-write", "rodata_write", "U2 fault probe rodata_write"),
+            ("data-exec", "data_exec", "U2 fault probe data_exec"),
+            ("u2-stack-guard", "stack_guard", "U2 fault probe stack_guard"),
+            ("u3-stack-guard", "u3_overflow", "U3 fault probe u3_overflow"),
+        ]
+        for name, fault, marker in faults:
+            iso, log = image(work, name, ["--high-half", "--u3", "--hh-fault", fault])
+            boot(iso, log, None, [marker])
+
+
+if __name__ == "__main__":
+    main()

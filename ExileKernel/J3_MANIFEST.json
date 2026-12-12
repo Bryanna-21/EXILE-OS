@@ -1,488 +1,488 @@
 {
-    "mission": "EUK J3 — Interrupt Delivery, Acknowledgement and Deferred Completion",
-    "repository": "Bryanna-21/EXILE-OS",
-    "target_branch": "delivery/euk-j3-interrupt-delivery-2026-12-11",
-    "base_commit": "41f3e5d72410ff125b400ba347de4e73333696f5",
-    "j2_dependency_commit": "41f3e5d72410ff125b400ba347de4e73333696f5",
-    "j2_pull_request": {
-        "number": 116,
-        "merged": true,
-        "merge_commit": "41f3e5d72410ff125b400ba347de4e73333696f5",
-        "head": "b4a91a69cd5288b9a5954347751fe2b3d21bb265",
-        "url": "https://github.com/Bryanna-21/EXILE-OS/pull/116"
-    },
-    "j1_dependency_commit": "a34926b4ea4c7e4177184e71d9879b40a363df82",
-    "baseline_blob_shas": {
-        "ExileKernel/src/kernel.rs": "638ba9a8953cd8d9af56ed6b0a0e53bb1b00744d",
-        "ExileKernel/scripts/build.py": "28bd034b76b796d83557f78b8ee020285c9a6785",
-        "ExileKernel/src/j2/handle.rs": "b1b8373b48dda473fe40aded463186cab194d7b9",
-        "ExileKernel/src/j2/mod.rs": "6297306ad55a0ba19f51c2f785678a9a3f8c53dd",
-        "ExileKernel/src/j2/registry.rs": "74310f5867b695f1cc9ecc1fbff8eb8357f54b3a",
-        "ExileKernel/src/irq.rs": "404ba18293a15f56553e3cc979abe4fbd5ba651d",
-        "ExileKernel/src/j1/registry.rs": "89e43d6db4143b40aff5fa5ebfab90dd62ed5105",
-        "ExileKernel/src/j1/snapshot.rs": "6d75fc299f3f8a41bcb058974063b92d5abc587d",
-        "ExileKernel/src/g3/interrupt.rs": "b444884857642ef8c6ac56c00debac4e74187a26",
-        "ExileKernel/src/i1/device.rs": "79ebd6d2ae78cb8180610cc93585bd31977df3b4"
-    },
-    "modified_files": {
-        "ExileKernel/src/kernel.rs": {
-            "baseline_blob_sha": "638ba9a8953cd8d9af56ed6b0a0e53bb1b00744d",
-            "operations": [
-                {
-                    "kind": "replace_once",
-                    "label": "kernel cfg",
-                    "old": "#[cfg(euk_j2)]\n#[allow(dead_code)]\nmod j2;\n",
-                    "new": "#[cfg(euk_j2)]\n#[allow(dead_code)]\nmod j2;\n// J3 interrupt delivery/completion coordinator; dormant unless --j3 is explicit.\n#[cfg(euk_j3)]\n#[allow(dead_code)]\nmod j3;\n"
-                }
-            ],
-            "patch_sha256": "c04b833c608cb83a949dce79ab717fcb8c7c4663e1b09d5b26f8dea9bc4ed6d4",
-            "patch_bytes": 285
-        },
-        "ExileKernel/scripts/build.py": {
-            "baseline_blob_sha": "28bd034b76b796d83557f78b8ee020285c9a6785",
-            "operations": [
-                {
-                    "kind": "replace_once",
-                    "label": "build option",
-                    "old": "p.add_argument('--j2', action='store_true', help='J2: bind J1 interrupt leases to the existing IRQ handler table; implies --j1; no hardware activation')\n",
-                    "new": "p.add_argument('--j2', action='store_true', help='J2: bind J1 interrupt leases to the existing IRQ handler table; implies --j1; no hardware activation')\np.add_argument('--j3', action='store_true', help='J3: compile bounded software interrupt delivery/completion; implies --j2; no hardware activation')\n"
-                },
-                {
-                    "kind": "replace_once",
-                    "label": "build dependency",
-                    "old": "if a.j2: a.j1 = True  # J2 requires J1 lease ownership and the existing IRQ table\n",
-                    "new": "if a.j3: a.j2 = True  # J3 requires the J2 handler binding lifecycle\nif a.j2: a.j1 = True  # J2 requires J1 lease ownership and the existing IRQ table\n"
-                },
-                {
-                    "kind": "replace_once",
-                    "label": "build cfg",
-                    "old": "(['--cfg','euk_j2'] if a.j2 else []) +",
-                    "new": "(['--cfg','euk_j2'] if a.j2 else []) + (['--cfg','euk_j3'] if a.j3 else []) +"
-                }
-            ],
-            "patch_sha256": "9507474ba1eeeab2642f51ea95fbb4a6710b15a4a157b04faf922f9a05ccb330",
-            "patch_bytes": 1006
-        },
-        "ExileKernel/src/j2/handle.rs": {
-            "baseline_blob_sha": "b1b8373b48dda473fe40aded463186cab194d7b9",
-            "sha256": "edd5e5a3c2d7850509b07b9fa57ae2b3e307871767e9d54adb7d7cb64d76ca3b",
-            "bytes": 520,
-            "source": "ExileKernel/src/j2/handle.rs"
+  "mission": "EUK J3 — Interrupt Delivery, Acknowledgement and Deferred Completion",
+  "repository": "Bryanna-21/EXILE-OS",
+  "target_branch": "delivery/euk-j3-interrupt-delivery-2026-12-11",
+  "base_commit": "41f3e5d72410ff125b400ba347de4e73333696f5",
+  "j2_dependency_commit": "41f3e5d72410ff125b400ba347de4e73333696f5",
+  "j2_pull_request": {
+    "number": 116,
+    "merged": true,
+    "merge_commit": "41f3e5d72410ff125b400ba347de4e73333696f5",
+    "head": "b4a91a69cd5288b9a5954347751fe2b3d21bb265",
+    "url": "https://github.com/Bryanna-21/EXILE-OS/pull/116"
+  },
+  "j1_dependency_commit": "a34926b4ea4c7e4177184e71d9879b40a363df82",
+  "baseline_blob_shas": {
+    "ExileKernel/src/kernel.rs": "638ba9a8953cd8d9af56ed6b0a0e53bb1b00744d",
+    "ExileKernel/scripts/build.py": "28bd034b76b796d83557f78b8ee020285c9a6785",
+    "ExileKernel/src/j2/handle.rs": "b1b8373b48dda473fe40aded463186cab194d7b9",
+    "ExileKernel/src/j2/mod.rs": "6297306ad55a0ba19f51c2f785678a9a3f8c53dd",
+    "ExileKernel/src/j2/registry.rs": "74310f5867b695f1cc9ecc1fbff8eb8357f54b3a",
+    "ExileKernel/src/irq.rs": "404ba18293a15f56553e3cc979abe4fbd5ba651d",
+    "ExileKernel/src/j1/registry.rs": "89e43d6db4143b40aff5fa5ebfab90dd62ed5105",
+    "ExileKernel/src/j1/snapshot.rs": "6d75fc299f3f8a41bcb058974063b92d5abc587d",
+    "ExileKernel/src/g3/interrupt.rs": "b444884857642ef8c6ac56c00debac4e74187a26",
+    "ExileKernel/src/i1/device.rs": "79ebd6d2ae78cb8180610cc93585bd31977df3b4"
+  },
+  "modified_files": {
+    "ExileKernel/src/kernel.rs": {
+      "baseline_blob_sha": "638ba9a8953cd8d9af56ed6b0a0e53bb1b00744d",
+      "operations": [
+        {
+          "kind": "replace_once",
+          "label": "kernel cfg",
+          "old": "#[cfg(euk_j2)]\n#[allow(dead_code)]\nmod j2;\n",
+          "new": "#[cfg(euk_j2)]\n#[allow(dead_code)]\nmod j2;\n// J3 interrupt delivery/completion coordinator; dormant unless --j3 is explicit.\n#[cfg(euk_j3)]\n#[allow(dead_code)]\nmod j3;\n"
         }
+      ],
+      "patch_sha256": "c04b833c608cb83a949dce79ab717fcb8c7c4663e1b09d5b26f8dea9bc4ed6d4",
+      "patch_bytes": 285
     },
-    "new_paths": [
-        ".github/workflows/euk-j3.yml",
-        "ExileKernel/J3_MANIFEST.json",
-        "ExileKernel/docs/J3_API.md",
-        "ExileKernel/docs/J3_ARCHITECTURE.md",
-        "ExileKernel/docs/J3_BASELINE_REPORT.md",
-        "ExileKernel/docs/J3_BUILD_PATCHES.md",
-        "ExileKernel/docs/J3_FAILURE_RECOVERY.md",
-        "ExileKernel/docs/J3_FILE_INVENTORY.md",
-        "ExileKernel/docs/J3_TESTING_ACCEPTANCE.md",
-        "ExileKernel/scripts/apply_j3.py",
-        "ExileKernel/scripts/audit_j3.py",
-        "ExileKernel/scripts/j3_common.py",
-        "ExileKernel/scripts/test_j3.py",
-        "ExileKernel/scripts/test_j3_integration.py",
-        "ExileKernel/src/j3/acknowledgement.rs",
-        "ExileKernel/src/j3/admission.rs",
-        "ExileKernel/src/j3/audit.rs",
-        "ExileKernel/src/j3/cancellation.rs",
-        "ExileKernel/src/j3/completion.rs",
-        "ExileKernel/src/j3/completion_token.rs",
-        "ExileKernel/src/j3/deferred.rs",
-        "ExileKernel/src/j3/delivery.rs",
-        "ExileKernel/src/j3/dispatch.rs",
-        "ExileKernel/src/j3/error.rs",
-        "ExileKernel/src/j3/generation.rs",
-        "ExileKernel/src/j3/identity.rs",
-        "ExileKernel/src/j3/inflight.rs",
-        "ExileKernel/src/j3/irq_adapter.rs",
-        "ExileKernel/src/j3/j2_adapter.rs",
-        "ExileKernel/src/j3/mock.rs",
-        "ExileKernel/src/j3/mod.rs",
-        "ExileKernel/src/j3/policy.rs",
-        "ExileKernel/src/j3/queue.rs",
-        "ExileKernel/src/j3/recovery.rs",
-        "ExileKernel/src/j3/registry.rs",
-        "ExileKernel/src/j3/request.rs",
-        "ExileKernel/src/j3/statistics.rs",
-        "ExileKernel/src/j3/tests.rs",
-        "ExileKernel/src/j3/timeout.rs",
-        "ExileKernel/src/j3/types.rs",
-        "ExileKernel/src/j3/validation.rs"
-    ],
-    "modified_paths": [
-        "ExileKernel/scripts/build.py",
-        "ExileKernel/src/j2/handle.rs",
-        "ExileKernel/src/kernel.rs"
-    ],
-    "new_file_count": 41,
-    "modified_file_count": 3,
-    "production_rust_module_count": 25,
-    "rust_test_module_count": 2,
-    "j3_unit_test_cases": [
-        "admits_only_a_live_j2_bound_vector",
-        "rejects_exception_and_reserved_vectors",
-        "rejects_duplicate_active_delivery_identity",
-        "handler_unavailable_after_j2_unregister_is_rejected",
-        "handler_becoming_unavailable_during_j2_unregistration_is_rejected",
-        "dispatch_invokes_handler_through_existing_irq_table",
-        "unhandled_handler_result_remains_acknowledgeable",
-        "wrong_owner_acknowledgement_is_rejected_without_mutation",
-        "acknowledgement_completes_exactly_once_and_stales_handle",
-        "deferred_completion_retains_owner_and_completes_once",
-        "deferred_queue_capacity_exhaustion_is_atomic",
-        "cancellation_before_dispatch_releases_one_inflight_slot",
-        "cancellation_during_deferred_state_removes_queue_entry",
-        "timeout_expiration_retains_delivery_for_recovery",
-        "deferred_timeout_can_be_recovered_without_losing_queue_ownership",
-        "stale_generation_cannot_complete_reused_slot",
-        "in_flight_limit_rejects_without_partial_publication",
-        "registry_capacity_exhaustion_does_not_publish_a_second_record",
-        "invalid_deadline_and_excessive_timeout_are_rejected",
-        "clock_regression_is_rejected",
-        "failed_defer_does_not_change_acknowledgement_state",
-        "irq_table_missing_owner_fails_closed",
-        "audit_detects_inflight_accounting_corruption",
-        "statistics_report_bounded_inflight_and_high_water",
-        "dispatch_cannot_be_cancelled_as_if_it_never_ran",
-        "audit_matches_queue_and_inflight_counts_after_defer",
-        "expired_delivery_rejects_late_irq_outcome_for_recovery",
-        "binding_identity_is_checked_again_when_recording_outcome",
-        "recording_irq_outcome_does_not_invoke_the_handler",
-        "unsupported_irq_outcome_retains_delivery_for_recovery",
-        "outcome_requires_an_explicit_dispatch_start_marker"
-    ],
-    "j3_unit_test_count": 31,
-    "module_inventory": [
-        "acknowledgement.rs",
-        "admission.rs",
-        "audit.rs",
-        "cancellation.rs",
-        "completion.rs",
-        "completion_token.rs",
-        "deferred.rs",
-        "delivery.rs",
-        "dispatch.rs",
-        "error.rs",
-        "generation.rs",
-        "identity.rs",
-        "inflight.rs",
-        "irq_adapter.rs",
-        "j2_adapter.rs",
-        "mock.rs",
-        "mod.rs",
-        "policy.rs",
-        "queue.rs",
-        "recovery.rs",
-        "registry.rs",
-        "request.rs",
-        "statistics.rs",
-        "tests.rs",
-        "timeout.rs",
-        "types.rs",
-        "validation.rs"
-    ],
-    "public_api_inventory": [
-        "DeliveryPolicy::new",
-        "DeliveryPolicy::conservative",
-        "DeliveryCoordinator::new",
-        "DeliveryCoordinator::with_conservative_policy",
-        "DeliveryCoordinator::admit",
-        "DeliveryCoordinator::acknowledge",
-        "DeliveryCoordinator::defer",
-        "DeliveryCoordinator::complete",
-        "DeliveryCoordinator::cancel",
-        "DeliveryCoordinator::expire",
-        "DeliveryCoordinator::recover_delivery",
-        "DeliveryCoordinator::recover_completion",
-        "DeliveryCoordinator::state",
-        "DeliveryCoordinator::outcome",
-        "DeliveryCoordinator::statistics",
-        "DeliveryCoordinator::audit",
-        "DeliveryRequest::new",
-        "CompletionOwner::new",
-        "CompletionOwner::get",
-        "DeliveryHandle::id",
-        "CompletionToken::id",
-        "CompletionToken::owner",
-        "DeliveryCoordinator::record_irq_outcome",
-        "DeliveryCoordinator::begin_irq_delivery"
-    ],
-    "capacity_limits": {
-        "delivery_slots_max": 256,
-        "deferred_queue_max": 256,
-        "default_max_in_flight": 64,
-        "maximum_policy_timeout_ticks": 60000,
-        "caller_supplied_monotonic_tick_domain": true
-    },
-    "feature_gate": {
-        "kernel_cfg": "euk_j3",
-        "build_option": "--j3",
-        "dependencies": [
-            "--j2",
-            "--j1",
-            "--i1",
-            "--g3"
-        ],
-        "default_enabled": false,
-        "boot_path_invocation": false
-    },
-    "integration_contracts": {
-        "j2": "BindingRegistry::state, vectors, audit; BindingHandle::id and registry_tag",
-        "irq": "The authoritative IRQ entry/dispatch path executes handlers in interrupt context; J3 records the returned irq::Outcome and never invokes irq::dispatch itself",
-        "j1": "J2 remains the authority over J1 handler-binding obligations and vector lease generations",
-        "g3": "J1/J2 preserve existing generation-qualified G3 VectorLease identities; J3 does not allocate vectors",
-        "i1": "I1 DeviceTable remains upstream J1 identity authority"
-    },
-    "ownership_model": {
-        "delivery_handle": "non-clonable, registry-tagged, slot-generation checked",
-        "completion_token": "non-clonable, registry-tagged, slot-generation and owner-label checked",
-        "completion_owner": "caller-supplied accounting label, not authentication",
-        "in_flight": "from admission until acknowledgement, cancellation or deferred completion",
-        "deferred_queue": "fixed capacity; enqueue before state transition; queue ownership retained on timeout",
-        "recovery": "A dispatch-started record with unknown outcome may receive a deadline extension while remaining RecoveryRequired; no cancellation or redispatch is allowed",
-        "dispatch": "IRQ handler invocation and per-vector in-flight accounting remain exclusively owned by the authoritative IRQ path; J3 records its outcome",
-        "dispatch_started": "Monotonic marker set before authoritative IRQ entry; prevents cancellation and redispatch when handler outcome is unknown"
-    },
-    "hardware_exclusions": [
-        "No PIC/APIC/IOAPIC/MSI/MSI-X register programming",
-        "No port I/O or MMIO",
-        "No IDT handler installation or interrupt enable/disable",
-        "No CR3/page-table modification",
-        "No inline assembly",
-        "No DMA or bus-master enablement",
-        "No driver startup",
-        "No hardware EOI; J3 software controller acknowledgement methods are no-ops",
-        "No claim of physical interrupt delivery validation"
-    ],
-    "concurrency_assumptions": [
-        "DeliveryCoordinator operations require caller-serialized exclusive &mut access",
-        "No J3 lock, worker, timer, scheduler callback or background execution is introduced",
-        "Existing IrqTable atomic admission/in-flight accounting remains authoritative while the handler executes",
-        "This does not establish J3 SMP safety"
-    ],
-    "validation_commands": [
-        "python3 ExileKernel/scripts/audit_j3.py",
-        "python3 ExileKernel/scripts/test_j3.py",
-        "python3 ExileKernel/scripts/audit_j2.py",
-        "python3 ExileKernel/scripts/test_j2.py",
-        "python3 ExileKernel/scripts/test_j2_integration.py",
-        "python3 ExileKernel/scripts/test_j1.py",
-        "python3 ExileKernel/scripts/test_j1_integration.py",
-        "python3 ExileKernel/scripts/test_i1.py",
-        "python3 ExileKernel/scripts/test_i1_integration.py",
-        "python3 ExileKernel/scripts/test_g3.py",
-        "python3 ExileKernel/scripts/test_h5.py",
-        "python3 ExileKernel/scripts/test_h5_integration.py",
-        "python3 ExileKernel/scripts/test_h5_recovery.py",
-        "python3 ExileKernel/scripts/test_j3_integration.py"
-    ],
-    "validation_status": {
-        "repository_baseline_and_source_api_inspection": "PASS",
-        "python_syntax": "PASS",
-        "workflow_yaml": "PASS",
-        "archive_integrity_and_payload_hashes": "PASS",
-        "rustfmt": "PASS (Rust 1.91.1; formatted source committed; queue-test clock corrected)",
-        "rust_host_tests": "NOT RUN; Rust compiler unavailable in packaging environment",
-        "no_std_compile": "NOT RUN; Rust compiler unavailable in packaging environment",
-        "default_kernel_build": "NOT RUN; Rust compiler unavailable in packaging environment",
-        "opt_in_j3_kernel_build": "NOT RUN; Rust compiler unavailable in packaging environment",
-        "predecessor_regressions": "NOT RUN locally",
-        "github_actions": "NOT RUN for J3; no J3 branch/PR created",
-        "qemu": "NOT RUN",
-        "physical_hardware": "NOT RUN"
-    },
-    "known_limitations": [
-        "The caller must serialize coordinator mutation and provide monotonic ticks",
-        "A completion-owner number is a label, not an authenticated principal",
-        "J3 is dormant unless --j3 is selected and is never invoked by the default boot path",
-        "The existing handler callback contract remains owned by irq.rs; J3 does not make callbacks asynchronous or blocking-safe",
-        "The caller must call begin_irq_delivery immediately before the authoritative IRQ path and report its returned irq::Outcome; J3 cannot authenticate a caller-supplied outcome"
-    ],
-    "installed_files": {
-        ".github/workflows/euk-j3.yml": {
-            "sha256": "56f34cdd02edc19942865c25cce1fd05f8bda85d3b135153c7211954302ee7f7",
-            "bytes": 3600
+    "ExileKernel/scripts/build.py": {
+      "baseline_blob_sha": "28bd034b76b796d83557f78b8ee020285c9a6785",
+      "operations": [
+        {
+          "kind": "replace_once",
+          "label": "build option",
+          "old": "p.add_argument('--j2', action='store_true', help='J2: bind J1 interrupt leases to the existing IRQ handler table; implies --j1; no hardware activation')\n",
+          "new": "p.add_argument('--j2', action='store_true', help='J2: bind J1 interrupt leases to the existing IRQ handler table; implies --j1; no hardware activation')\np.add_argument('--j3', action='store_true', help='J3: compile bounded software interrupt delivery/completion; implies --j2; no hardware activation')\n"
         },
-        "ExileKernel/docs/J3_API.md": {
-            "sha256": "9626b45fa154b3dfef782f9a11ec1502095424ba15b546cd120b93671d776936",
-            "bytes": 1873
+        {
+          "kind": "replace_once",
+          "label": "build dependency",
+          "old": "if a.j2: a.j1 = True  # J2 requires J1 lease ownership and the existing IRQ table\n",
+          "new": "if a.j3: a.j2 = True  # J3 requires the J2 handler binding lifecycle\nif a.j2: a.j1 = True  # J2 requires J1 lease ownership and the existing IRQ table\n"
         },
-        "ExileKernel/docs/J3_ARCHITECTURE.md": {
-            "sha256": "cea3644d7d8fcbb229645eaedc8624cd60fae35cc824bf6efc54be70857d5f32",
-            "bytes": 4023
-        },
-        "ExileKernel/docs/J3_BASELINE_REPORT.md": {
-            "sha256": "f57979a66b7f04ff8724d9dcefc93e06c824542402956ce2f3bfee3e55682a15",
-            "bytes": 1328
-        },
-        "ExileKernel/docs/J3_BUILD_PATCHES.md": {
-            "sha256": "e170e3676455d02f54295c4976a41c91e20adce46b32042c848296f032871840",
-            "bytes": 894
-        },
-        "ExileKernel/docs/J3_FAILURE_RECOVERY.md": {
-            "sha256": "b69dc7236c6bc5927949d2d6a72d68520796831c84737e442ac62f6ccde395f3",
-            "bytes": 2286
-        },
-        "ExileKernel/docs/J3_FILE_INVENTORY.md": {
-            "sha256": "2f04dbcaecd10ef53e60cd7e0c91c7bcd2d2992df05d22dbc13c44c2a0f97ce6",
-            "bytes": 683
-        },
-        "ExileKernel/docs/J3_TESTING_ACCEPTANCE.md": {
-            "sha256": "a884f0f60f69efe3065895b5a7874c3e451854a380f7d42f9c50c7b1580fb779",
-            "bytes": 1168
-        },
-        "ExileKernel/scripts/apply_j3.py": {
-            "sha256": "51c9cad18bd6fa792fd1cee5380b975f4d71f9873f6dc7f486f12660b25ec7de",
-            "bytes": 8754
-        },
-        "ExileKernel/scripts/audit_j3.py": {
-            "bytes": 8466,
-            "sha256": "8f7625fdb15099397c5df63cb791238f400ab719dec0ae0e1d930054321ea6e6"
-        },
-        "ExileKernel/scripts/j3_common.py": {
-            "sha256": "7760beb2504a9ac5eb5351cbc44480d605af354f9597adcf96f69bf003bf3ce0",
-            "bytes": 1171
-        },
-        "ExileKernel/scripts/test_j3.py": {
-            "sha256": "3715703cffc27441455b1e654b6760a804e80530c411faf4427ee5ca9d8dc013",
-            "bytes": 3101
-        },
-        "ExileKernel/scripts/test_j3_integration.py": {
-            "sha256": "4f9067a602c690be43e4018b7ce0923afb3ea7405160cf99ad079ff6ff315f0f",
-            "bytes": 2391
-        },
-        "ExileKernel/src/j3/acknowledgement.rs": {
-            "sha256": "3a4d72b9aec9a3f71515c4f70e02abac79173e6cfef649703a9d1ff2c00fa933",
-            "bytes": 511
-        },
-        "ExileKernel/src/j3/admission.rs": {
-            "sha256": "7f7fda05b4d7cb4b73b5efc7b490afffe454cbbe4f1c9b800a7c2566b1df3da0",
-            "bytes": 1480
-        },
-        "ExileKernel/src/j3/audit.rs": {
-            "sha256": "6c0bfe5f42028957ba665fb02f6646fe25f5ce43af0c87a9de86b24890711ba1",
-            "bytes": 4060
-        },
-        "ExileKernel/src/j3/cancellation.rs": {
-            "sha256": "8341d92a1abf4a7a0efe626f805949b3d0c2a78fb0702bcde3cf3c8f1b2ced35",
-            "bytes": 752
-        },
-        "ExileKernel/src/j3/completion.rs": {
-            "sha256": "cdc536c604ba946316e7978d93bd1d29d15d584bf68a974a56c880f59a4aff39",
-            "bytes": 1142
-        },
-        "ExileKernel/src/j3/completion_token.rs": {
-            "sha256": "2e0c0307ad3d48b45e77778cd07b5bdfea4575f4c51f7a6382bf4014f714c5ea",
-            "bytes": 452
-        },
-        "ExileKernel/src/j3/deferred.rs": {
-            "sha256": "ec176d0b91adde92ebc74dba038ec71714f3ad9c2f6ab0b0c0aa02233a534294",
-            "bytes": 966
-        },
-        "ExileKernel/src/j3/delivery.rs": {
-            "sha256": "6ba5594f1fe2c2f884955639483d4dbf51a699ae8fa5522f7194156b4909bb37",
-            "bytes": 655
-        },
-        "ExileKernel/src/j3/dispatch.rs": {
-            "sha256": "477236dcfe0bb97907c2635ab0843ad2b4374bda8dafed969e5ad04e8242f564",
-            "bytes": 430
-        },
-        "ExileKernel/src/j3/error.rs": {
-            "sha256": "e4b8d0eada0e1ac59a702cf1fa02893c878ad89adad0fbd51e06f1e101bc83bf",
-            "bytes": 616
-        },
-        "ExileKernel/src/j3/generation.rs": {
-            "sha256": "0bdb332f413978ecbcfeec50d84009393fcf45cca81d4d7c99744c1f85741fa2",
-            "bytes": 780
-        },
-        "ExileKernel/src/j3/identity.rs": {
-            "sha256": "1b81b120fc30908501b80b943af836c616fc7766c7976fb49065a468c833c7e6",
-            "bytes": 876
-        },
-        "ExileKernel/src/j3/inflight.rs": {
-            "sha256": "f739fbd2c18cf41f33be9f5c213632bc454c7dbe9e5e1090896a1d07adf1533a",
-            "bytes": 542
-        },
-        "ExileKernel/src/j3/irq_adapter.rs": {
-            "sha256": "fc1a2c61ec8d6d0ffc5ff5a279f9a3ba4dddad41b2098bfe40fb010493018297",
-            "bytes": 562
-        },
-        "ExileKernel/src/j3/j2_adapter.rs": {
-            "sha256": "e10d7969a110ea96f3e16d2af029312b31e270ee8527841046d85150530772df",
-            "bytes": 1324
-        },
-        "ExileKernel/src/j3/mock.rs": {
-            "sha256": "f7ef9280ea982398aaf826a2b22fa759259ca346eb488a24b900d9eb8242a8eb",
-            "bytes": 236
-        },
-        "ExileKernel/src/j3/mod.rs": {
-            "sha256": "78dcd89cb5691cb4f5ad0fd8413ef4cecc84a6350d846a100af15804c7176e98",
-            "bytes": 1144
-        },
-        "ExileKernel/src/j3/policy.rs": {
-            "sha256": "8bc65902edfcfee19190bc8193582b06ce9ae5da971373a028d200fdf5c5feac",
-            "bytes": 1692
-        },
-        "ExileKernel/src/j3/queue.rs": {
-            "sha256": "f2ab66a1d48173a3b91a0d86f2ca89a338f8582ad74036fbef142b2a35453677",
-            "bytes": 511
-        },
-        "ExileKernel/src/j3/recovery.rs": {
-            "sha256": "0a537bc0e74000669feee2028fe829ebf44f7ed9812e12ac155d6a8b2e456521",
-            "bytes": 1046
-        },
-        "ExileKernel/src/j3/registry.rs": {
-            "sha256": "e67c4854557a4af5753f09a730a2f3184bb1eb319bc616dd218478757a1226b6",
-            "bytes": 19156
-        },
-        "ExileKernel/src/j3/request.rs": {
-            "sha256": "de03c1edd919199be3a15524784506d0587e8cb49c75ff66c5e492c7ff4b3c02",
-            "bytes": 586
-        },
-        "ExileKernel/src/j3/statistics.rs": {
-            "sha256": "4911380c62ed8b66de64bbc9461aa986f19f9f1f70b4d4621cc3db2c2d923bd1",
-            "bytes": 563
-        },
-        "ExileKernel/src/j3/tests.rs": {
-            "sha256": "beeb444821410238dbe5a1ea485221392c1a907f9b24c7856839be6a2c00a32e",
-            "bytes": 18642
-        },
-        "ExileKernel/src/j3/timeout.rs": {
-            "sha256": "aee5095712e7dbc192a6ebc0780ece7d54a0212b731456874d6e64f8a0e95c6c",
-            "bytes": 132
-        },
-        "ExileKernel/src/j3/types.rs": {
-            "sha256": "6e90a337d1bf2d88c582e62ee5473fec206a42f296b7c0969d66a6803ec13d8a",
-            "bytes": 1285
-        },
-        "ExileKernel/src/j3/validation.rs": {
-            "sha256": "3073b9fcfe749b6a69024195874ee8da413e626542202552f64128bdb23e3594",
-            "bytes": 490
+        {
+          "kind": "replace_once",
+          "label": "build cfg",
+          "old": "(['--cfg','euk_j2'] if a.j2 else []) +",
+          "new": "(['--cfg','euk_j2'] if a.j2 else []) + (['--cfg','euk_j3'] if a.j3 else []) +"
         }
+      ],
+      "patch_sha256": "9507474ba1eeeab2642f51ea95fbb4a6710b15a4a157b04faf922f9a05ccb330",
+      "patch_bytes": 1006
     },
-    "archive_file_count": 46,
-    "archive_only_files": [
-        "Apply-EUK-J3-NoPython.ps1",
-        "README_FIRST.txt",
-        "FILE_INVENTORY.txt",
-        "SHA256SUMS.txt"
-    ],
-    "applied_file_hashes": {
-        "ExileKernel/src/j2/handle.rs": {
-            "sha256": "d4a8ec81da4d9d890c97452526a4bb16d6f048574e8f93ce0e22f20891f0fbf0",
-            "bytes": 519
-        },
-        "ExileKernel/scripts/build.py": {
-            "sha256": "df498b2451125f1b095237d1388722504f3a3b892645f337efe4f94fd85265d3",
-            "bytes": 11087
-        },
-        "ExileKernel/src/kernel.rs": {
-            "sha256": "78f21f105a709220ef5b6c5e8dba02a25ce989adb0bed5015521991ede7f63aa",
-            "bytes": 88291
-        }
+    "ExileKernel/src/j2/handle.rs": {
+      "baseline_blob_sha": "b1b8373b48dda473fe40aded463186cab194d7b9",
+      "sha256": "edd5e5a3c2d7850509b07b9fa57ae2b3e307871767e9d54adb7d7cb64d76ca3b",
+      "bytes": 520,
+      "source": "ExileKernel/src/j2/handle.rs"
     }
+  },
+  "new_paths": [
+    ".github/workflows/euk-j3.yml",
+    "ExileKernel/J3_MANIFEST.json",
+    "ExileKernel/docs/J3_API.md",
+    "ExileKernel/docs/J3_ARCHITECTURE.md",
+    "ExileKernel/docs/J3_BASELINE_REPORT.md",
+    "ExileKernel/docs/J3_BUILD_PATCHES.md",
+    "ExileKernel/docs/J3_FAILURE_RECOVERY.md",
+    "ExileKernel/docs/J3_FILE_INVENTORY.md",
+    "ExileKernel/docs/J3_TESTING_ACCEPTANCE.md",
+    "ExileKernel/scripts/apply_j3.py",
+    "ExileKernel/scripts/audit_j3.py",
+    "ExileKernel/scripts/j3_common.py",
+    "ExileKernel/scripts/test_j3.py",
+    "ExileKernel/scripts/test_j3_integration.py",
+    "ExileKernel/src/j3/acknowledgement.rs",
+    "ExileKernel/src/j3/admission.rs",
+    "ExileKernel/src/j3/audit.rs",
+    "ExileKernel/src/j3/cancellation.rs",
+    "ExileKernel/src/j3/completion.rs",
+    "ExileKernel/src/j3/completion_token.rs",
+    "ExileKernel/src/j3/deferred.rs",
+    "ExileKernel/src/j3/delivery.rs",
+    "ExileKernel/src/j3/dispatch.rs",
+    "ExileKernel/src/j3/error.rs",
+    "ExileKernel/src/j3/generation.rs",
+    "ExileKernel/src/j3/identity.rs",
+    "ExileKernel/src/j3/inflight.rs",
+    "ExileKernel/src/j3/irq_adapter.rs",
+    "ExileKernel/src/j3/j2_adapter.rs",
+    "ExileKernel/src/j3/mock.rs",
+    "ExileKernel/src/j3/mod.rs",
+    "ExileKernel/src/j3/policy.rs",
+    "ExileKernel/src/j3/queue.rs",
+    "ExileKernel/src/j3/recovery.rs",
+    "ExileKernel/src/j3/registry.rs",
+    "ExileKernel/src/j3/request.rs",
+    "ExileKernel/src/j3/statistics.rs",
+    "ExileKernel/src/j3/tests.rs",
+    "ExileKernel/src/j3/timeout.rs",
+    "ExileKernel/src/j3/types.rs",
+    "ExileKernel/src/j3/validation.rs"
+  ],
+  "modified_paths": [
+    "ExileKernel/scripts/build.py",
+    "ExileKernel/src/j2/handle.rs",
+    "ExileKernel/src/kernel.rs"
+  ],
+  "new_file_count": 41,
+  "modified_file_count": 3,
+  "production_rust_module_count": 25,
+  "rust_test_module_count": 2,
+  "j3_unit_test_cases": [
+    "admits_only_a_live_j2_bound_vector",
+    "rejects_exception_and_reserved_vectors",
+    "rejects_duplicate_active_delivery_identity",
+    "handler_unavailable_after_j2_unregister_is_rejected",
+    "handler_becoming_unavailable_during_j2_unregistration_is_rejected",
+    "dispatch_invokes_handler_through_existing_irq_table",
+    "unhandled_handler_result_remains_acknowledgeable",
+    "wrong_owner_acknowledgement_is_rejected_without_mutation",
+    "acknowledgement_completes_exactly_once_and_stales_handle",
+    "deferred_completion_retains_owner_and_completes_once",
+    "deferred_queue_capacity_exhaustion_is_atomic",
+    "cancellation_before_dispatch_releases_one_inflight_slot",
+    "cancellation_during_deferred_state_removes_queue_entry",
+    "timeout_expiration_retains_delivery_for_recovery",
+    "deferred_timeout_can_be_recovered_without_losing_queue_ownership",
+    "stale_generation_cannot_complete_reused_slot",
+    "in_flight_limit_rejects_without_partial_publication",
+    "registry_capacity_exhaustion_does_not_publish_a_second_record",
+    "invalid_deadline_and_excessive_timeout_are_rejected",
+    "clock_regression_is_rejected",
+    "failed_defer_does_not_change_acknowledgement_state",
+    "irq_table_missing_owner_fails_closed",
+    "audit_detects_inflight_accounting_corruption",
+    "statistics_report_bounded_inflight_and_high_water",
+    "dispatch_cannot_be_cancelled_as_if_it_never_ran",
+    "audit_matches_queue_and_inflight_counts_after_defer",
+    "expired_delivery_rejects_late_irq_outcome_for_recovery",
+    "binding_identity_is_checked_again_when_recording_outcome",
+    "recording_irq_outcome_does_not_invoke_the_handler",
+    "unsupported_irq_outcome_retains_delivery_for_recovery",
+    "outcome_requires_an_explicit_dispatch_start_marker"
+  ],
+  "j3_unit_test_count": 31,
+  "module_inventory": [
+    "acknowledgement.rs",
+    "admission.rs",
+    "audit.rs",
+    "cancellation.rs",
+    "completion.rs",
+    "completion_token.rs",
+    "deferred.rs",
+    "delivery.rs",
+    "dispatch.rs",
+    "error.rs",
+    "generation.rs",
+    "identity.rs",
+    "inflight.rs",
+    "irq_adapter.rs",
+    "j2_adapter.rs",
+    "mock.rs",
+    "mod.rs",
+    "policy.rs",
+    "queue.rs",
+    "recovery.rs",
+    "registry.rs",
+    "request.rs",
+    "statistics.rs",
+    "tests.rs",
+    "timeout.rs",
+    "types.rs",
+    "validation.rs"
+  ],
+  "public_api_inventory": [
+    "DeliveryPolicy::new",
+    "DeliveryPolicy::conservative",
+    "DeliveryCoordinator::new",
+    "DeliveryCoordinator::with_conservative_policy",
+    "DeliveryCoordinator::admit",
+    "DeliveryCoordinator::acknowledge",
+    "DeliveryCoordinator::defer",
+    "DeliveryCoordinator::complete",
+    "DeliveryCoordinator::cancel",
+    "DeliveryCoordinator::expire",
+    "DeliveryCoordinator::recover_delivery",
+    "DeliveryCoordinator::recover_completion",
+    "DeliveryCoordinator::state",
+    "DeliveryCoordinator::outcome",
+    "DeliveryCoordinator::statistics",
+    "DeliveryCoordinator::audit",
+    "DeliveryRequest::new",
+    "CompletionOwner::new",
+    "CompletionOwner::get",
+    "DeliveryHandle::id",
+    "CompletionToken::id",
+    "CompletionToken::owner",
+    "DeliveryCoordinator::record_irq_outcome",
+    "DeliveryCoordinator::begin_irq_delivery"
+  ],
+  "capacity_limits": {
+    "delivery_slots_max": 256,
+    "deferred_queue_max": 256,
+    "default_max_in_flight": 64,
+    "maximum_policy_timeout_ticks": 60000,
+    "caller_supplied_monotonic_tick_domain": true
+  },
+  "feature_gate": {
+    "kernel_cfg": "euk_j3",
+    "build_option": "--j3",
+    "dependencies": [
+      "--j2",
+      "--j1",
+      "--i1",
+      "--g3"
+    ],
+    "default_enabled": false,
+    "boot_path_invocation": false
+  },
+  "integration_contracts": {
+    "j2": "BindingRegistry::state, vectors, audit; BindingHandle::id and registry_tag",
+    "irq": "The authoritative IRQ entry/dispatch path executes handlers in interrupt context; J3 records the returned irq::Outcome and never invokes irq::dispatch itself",
+    "j1": "J2 remains the authority over J1 handler-binding obligations and vector lease generations",
+    "g3": "J1/J2 preserve existing generation-qualified G3 VectorLease identities; J3 does not allocate vectors",
+    "i1": "I1 DeviceTable remains upstream J1 identity authority"
+  },
+  "ownership_model": {
+    "delivery_handle": "non-clonable, registry-tagged, slot-generation checked",
+    "completion_token": "non-clonable, registry-tagged, slot-generation and owner-label checked",
+    "completion_owner": "caller-supplied accounting label, not authentication",
+    "in_flight": "from admission until acknowledgement, cancellation or deferred completion",
+    "deferred_queue": "fixed capacity; enqueue before state transition; queue ownership retained on timeout",
+    "recovery": "A dispatch-started record with unknown outcome may receive a deadline extension while remaining RecoveryRequired; no cancellation or redispatch is allowed",
+    "dispatch": "IRQ handler invocation and per-vector in-flight accounting remain exclusively owned by the authoritative IRQ path; J3 records its outcome",
+    "dispatch_started": "Monotonic marker set before authoritative IRQ entry; prevents cancellation and redispatch when handler outcome is unknown"
+  },
+  "hardware_exclusions": [
+    "No PIC/APIC/IOAPIC/MSI/MSI-X register programming",
+    "No port I/O or MMIO",
+    "No IDT handler installation or interrupt enable/disable",
+    "No CR3/page-table modification",
+    "No inline assembly",
+    "No DMA or bus-master enablement",
+    "No driver startup",
+    "No hardware EOI; J3 software controller acknowledgement methods are no-ops",
+    "No claim of physical interrupt delivery validation"
+  ],
+  "concurrency_assumptions": [
+    "DeliveryCoordinator operations require caller-serialized exclusive &mut access",
+    "No J3 lock, worker, timer, scheduler callback or background execution is introduced",
+    "Existing IrqTable atomic admission/in-flight accounting remains authoritative while the handler executes",
+    "This does not establish J3 SMP safety"
+  ],
+  "validation_commands": [
+    "python3 ExileKernel/scripts/audit_j3.py",
+    "python3 ExileKernel/scripts/test_j3.py",
+    "python3 ExileKernel/scripts/audit_j2.py",
+    "python3 ExileKernel/scripts/test_j2.py",
+    "python3 ExileKernel/scripts/test_j2_integration.py",
+    "python3 ExileKernel/scripts/test_j1.py",
+    "python3 ExileKernel/scripts/test_j1_integration.py",
+    "python3 ExileKernel/scripts/test_i1.py",
+    "python3 ExileKernel/scripts/test_i1_integration.py",
+    "python3 ExileKernel/scripts/test_g3.py",
+    "python3 ExileKernel/scripts/test_h5.py",
+    "python3 ExileKernel/scripts/test_h5_integration.py",
+    "python3 ExileKernel/scripts/test_h5_recovery.py",
+    "python3 ExileKernel/scripts/test_j3_integration.py"
+  ],
+  "validation_status": {
+    "repository_baseline_and_source_api_inspection": "PASS",
+    "python_syntax": "PASS",
+    "workflow_yaml": "PASS",
+    "archive_integrity_and_payload_hashes": "PASS",
+    "rustfmt": "PASS (Rust 1.91.1; formatted source committed; queue-test clock corrected)",
+    "rust_host_tests": "NOT RUN; Rust compiler unavailable in packaging environment",
+    "no_std_compile": "NOT RUN; Rust compiler unavailable in packaging environment",
+    "default_kernel_build": "NOT RUN; Rust compiler unavailable in packaging environment",
+    "opt_in_j3_kernel_build": "NOT RUN; Rust compiler unavailable in packaging environment",
+    "predecessor_regressions": "NOT RUN locally",
+    "github_actions": "NOT RUN for J3; no J3 branch/PR created",
+    "qemu": "NOT RUN",
+    "physical_hardware": "NOT RUN"
+  },
+  "known_limitations": [
+    "The caller must serialize coordinator mutation and provide monotonic ticks",
+    "A completion-owner number is a label, not an authenticated principal",
+    "J3 is dormant unless --j3 is selected and is never invoked by the default boot path",
+    "The existing handler callback contract remains owned by irq.rs; J3 does not make callbacks asynchronous or blocking-safe",
+    "The caller must call begin_irq_delivery immediately before the authoritative IRQ path and report its returned irq::Outcome; J3 cannot authenticate a caller-supplied outcome"
+  ],
+  "installed_files": {
+    ".github/workflows/euk-j3.yml": {
+      "sha256": "f16722c1367e4c99239184f4b664631ffb47cf95f1f783f1f7abe0c8b956a364",
+      "bytes": 3647
+    },
+    "ExileKernel/docs/J3_API.md": {
+      "sha256": "9626b45fa154b3dfef782f9a11ec1502095424ba15b546cd120b93671d776936",
+      "bytes": 1873
+    },
+    "ExileKernel/docs/J3_ARCHITECTURE.md": {
+      "sha256": "cea3644d7d8fcbb229645eaedc8624cd60fae35cc824bf6efc54be70857d5f32",
+      "bytes": 4023
+    },
+    "ExileKernel/docs/J3_BASELINE_REPORT.md": {
+      "sha256": "f57979a66b7f04ff8724d9dcefc93e06c824542402956ce2f3bfee3e55682a15",
+      "bytes": 1328
+    },
+    "ExileKernel/docs/J3_BUILD_PATCHES.md": {
+      "sha256": "e170e3676455d02f54295c4976a41c91e20adce46b32042c848296f032871840",
+      "bytes": 894
+    },
+    "ExileKernel/docs/J3_FAILURE_RECOVERY.md": {
+      "sha256": "b69dc7236c6bc5927949d2d6a72d68520796831c84737e442ac62f6ccde395f3",
+      "bytes": 2286
+    },
+    "ExileKernel/docs/J3_FILE_INVENTORY.md": {
+      "sha256": "2f04dbcaecd10ef53e60cd7e0c91c7bcd2d2992df05d22dbc13c44c2a0f97ce6",
+      "bytes": 683
+    },
+    "ExileKernel/docs/J3_TESTING_ACCEPTANCE.md": {
+      "sha256": "a884f0f60f69efe3065895b5a7874c3e451854a380f7d42f9c50c7b1580fb779",
+      "bytes": 1168
+    },
+    "ExileKernel/scripts/apply_j3.py": {
+      "sha256": "51c9cad18bd6fa792fd1cee5380b975f4d71f9873f6dc7f486f12660b25ec7de",
+      "bytes": 8754
+    },
+    "ExileKernel/scripts/audit_j3.py": {
+      "bytes": 11534,
+      "sha256": "28c70e9a4c90746b54d0bf09a5b02280d54be12e962c7f904552d031fb87d384"
+    },
+    "ExileKernel/scripts/j3_common.py": {
+      "sha256": "7760beb2504a9ac5eb5351cbc44480d605af354f9597adcf96f69bf003bf3ce0",
+      "bytes": 1171
+    },
+    "ExileKernel/scripts/test_j3.py": {
+      "sha256": "3715703cffc27441455b1e654b6760a804e80530c411faf4427ee5ca9d8dc013",
+      "bytes": 3101
+    },
+    "ExileKernel/scripts/test_j3_integration.py": {
+      "sha256": "4f9067a602c690be43e4018b7ce0923afb3ea7405160cf99ad079ff6ff315f0f",
+      "bytes": 2391
+    },
+    "ExileKernel/src/j3/acknowledgement.rs": {
+      "sha256": "3a4d72b9aec9a3f71515c4f70e02abac79173e6cfef649703a9d1ff2c00fa933",
+      "bytes": 511
+    },
+    "ExileKernel/src/j3/admission.rs": {
+      "sha256": "7f7fda05b4d7cb4b73b5efc7b490afffe454cbbe4f1c9b800a7c2566b1df3da0",
+      "bytes": 1480
+    },
+    "ExileKernel/src/j3/audit.rs": {
+      "sha256": "6c0bfe5f42028957ba665fb02f6646fe25f5ce43af0c87a9de86b24890711ba1",
+      "bytes": 4060
+    },
+    "ExileKernel/src/j3/cancellation.rs": {
+      "sha256": "8341d92a1abf4a7a0efe626f805949b3d0c2a78fb0702bcde3cf3c8f1b2ced35",
+      "bytes": 752
+    },
+    "ExileKernel/src/j3/completion.rs": {
+      "sha256": "cdc536c604ba946316e7978d93bd1d29d15d584bf68a974a56c880f59a4aff39",
+      "bytes": 1142
+    },
+    "ExileKernel/src/j3/completion_token.rs": {
+      "sha256": "2e0c0307ad3d48b45e77778cd07b5bdfea4575f4c51f7a6382bf4014f714c5ea",
+      "bytes": 452
+    },
+    "ExileKernel/src/j3/deferred.rs": {
+      "sha256": "ec176d0b91adde92ebc74dba038ec71714f3ad9c2f6ab0b0c0aa02233a534294",
+      "bytes": 966
+    },
+    "ExileKernel/src/j3/delivery.rs": {
+      "sha256": "6ba5594f1fe2c2f884955639483d4dbf51a699ae8fa5522f7194156b4909bb37",
+      "bytes": 655
+    },
+    "ExileKernel/src/j3/dispatch.rs": {
+      "sha256": "477236dcfe0bb97907c2635ab0843ad2b4374bda8dafed969e5ad04e8242f564",
+      "bytes": 430
+    },
+    "ExileKernel/src/j3/error.rs": {
+      "sha256": "e4b8d0eada0e1ac59a702cf1fa02893c878ad89adad0fbd51e06f1e101bc83bf",
+      "bytes": 616
+    },
+    "ExileKernel/src/j3/generation.rs": {
+      "sha256": "0bdb332f413978ecbcfeec50d84009393fcf45cca81d4d7c99744c1f85741fa2",
+      "bytes": 780
+    },
+    "ExileKernel/src/j3/identity.rs": {
+      "sha256": "1b81b120fc30908501b80b943af836c616fc7766c7976fb49065a468c833c7e6",
+      "bytes": 876
+    },
+    "ExileKernel/src/j3/inflight.rs": {
+      "sha256": "f739fbd2c18cf41f33be9f5c213632bc454c7dbe9e5e1090896a1d07adf1533a",
+      "bytes": 542
+    },
+    "ExileKernel/src/j3/irq_adapter.rs": {
+      "sha256": "fc1a2c61ec8d6d0ffc5ff5a279f9a3ba4dddad41b2098bfe40fb010493018297",
+      "bytes": 562
+    },
+    "ExileKernel/src/j3/j2_adapter.rs": {
+      "sha256": "e10d7969a110ea96f3e16d2af029312b31e270ee8527841046d85150530772df",
+      "bytes": 1324
+    },
+    "ExileKernel/src/j3/mock.rs": {
+      "sha256": "f7ef9280ea982398aaf826a2b22fa759259ca346eb488a24b900d9eb8242a8eb",
+      "bytes": 236
+    },
+    "ExileKernel/src/j3/mod.rs": {
+      "sha256": "78dcd89cb5691cb4f5ad0fd8413ef4cecc84a6350d846a100af15804c7176e98",
+      "bytes": 1144
+    },
+    "ExileKernel/src/j3/policy.rs": {
+      "sha256": "8bc65902edfcfee19190bc8193582b06ce9ae5da971373a028d200fdf5c5feac",
+      "bytes": 1692
+    },
+    "ExileKernel/src/j3/queue.rs": {
+      "sha256": "f2ab66a1d48173a3b91a0d86f2ca89a338f8582ad74036fbef142b2a35453677",
+      "bytes": 511
+    },
+    "ExileKernel/src/j3/recovery.rs": {
+      "sha256": "0a537bc0e74000669feee2028fe829ebf44f7ed9812e12ac155d6a8b2e456521",
+      "bytes": 1046
+    },
+    "ExileKernel/src/j3/registry.rs": {
+      "sha256": "e67c4854557a4af5753f09a730a2f3184bb1eb319bc616dd218478757a1226b6",
+      "bytes": 19156
+    },
+    "ExileKernel/src/j3/request.rs": {
+      "sha256": "de03c1edd919199be3a15524784506d0587e8cb49c75ff66c5e492c7ff4b3c02",
+      "bytes": 586
+    },
+    "ExileKernel/src/j3/statistics.rs": {
+      "sha256": "4911380c62ed8b66de64bbc9461aa986f19f9f1f70b4d4621cc3db2c2d923bd1",
+      "bytes": 563
+    },
+    "ExileKernel/src/j3/tests.rs": {
+      "sha256": "beeb444821410238dbe5a1ea485221392c1a907f9b24c7856839be6a2c00a32e",
+      "bytes": 18642
+    },
+    "ExileKernel/src/j3/timeout.rs": {
+      "sha256": "aee5095712e7dbc192a6ebc0780ece7d54a0212b731456874d6e64f8a0e95c6c",
+      "bytes": 132
+    },
+    "ExileKernel/src/j3/types.rs": {
+      "sha256": "6e90a337d1bf2d88c582e62ee5473fec206a42f296b7c0969d66a6803ec13d8a",
+      "bytes": 1285
+    },
+    "ExileKernel/src/j3/validation.rs": {
+      "sha256": "3073b9fcfe749b6a69024195874ee8da413e626542202552f64128bdb23e3594",
+      "bytes": 490
+    }
+  },
+  "archive_file_count": 46,
+  "archive_only_files": [
+    "Apply-EUK-J3-NoPython.ps1",
+    "README_FIRST.txt",
+    "FILE_INVENTORY.txt",
+    "SHA256SUMS.txt"
+  ],
+  "applied_file_hashes": {
+    "ExileKernel/src/j2/handle.rs": {
+      "sha256": "d4a8ec81da4d9d890c97452526a4bb16d6f048574e8f93ce0e22f20891f0fbf0",
+      "bytes": 519
+    },
+    "ExileKernel/scripts/build.py": {
+      "sha256": "e20e22ce34a73f83e283865b4e46dcb5fd1bc6668bc3e967f4ae1ba520997c3a",
+      "bytes": 12686
+    },
+    "ExileKernel/src/kernel.rs": {
+      "sha256": "78f21f105a709220ef5b6c5e8dba02a25ce989adb0bed5015521991ede7f63aa",
+      "bytes": 88291
+    }
+  }
 }

@@ -2,7 +2,7 @@ name: EUK J2 Interrupt Handler Lifecycle
 on:
   workflow_dispatch:
   push:
-    branches: ["delivery/euk-j2-interrupt-handler-lifecycle-2026-12-11"]
+    branches: ["delivery/euk-j2-interrupt-handler-lifecycle-2026-12-11", "delivery/euk-k2-final-validation-2026-12-12"]
     paths:
       - "ExileKernel/src/**"
       - "ExileKernel/scripts/**"

@@ -1,0 +1,57 @@
+name: EUK K2 Memory Ownership and Protection
+
+on:
+  pull_request:
+    branches: [main, "delivery/euk-k2-final-validation-2026-12-12"]
+    paths:
+      - "ExileKernel/src/h2/**"
+      - "ExileKernel/src/h3/**"
+      - "ExileKernel/src/u2/**"
+      - "ExileKernel/src/u3/**"
+      - "ExileKernel/scripts/*k2*"
+      - "ExileKernel/docs/K2_*"
+      - "ExileKernel/K2_MEMORY_MANIFEST.json"
+      - ".github/workflows/euk-k2-memory.yml"
+  push:
+    branches:
+      - delivery/euk-k2-memory-ownership-protection-2026-12-12
+      - delivery/euk-k2-final-validation-2026-12-12
+    paths:
+      - "ExileKernel/**"
+      - ".github/workflows/euk-k2-memory.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  memory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install QEMU and image tools
+        run: |
+          # Ignore the unrelated Microsoft feed: it can return HTTP 403 on hosted runners.
+          for source in /etc/apt/sources.list.d/*microsoft*; do
+            if [ -f "$source" ]; then sudo mv "$source" "$source.disabled"; fi
+          done
+          sudo apt-get update
+          sudo apt-get install -y gcc binutils qemu-system-x86 grub-pc-bin grub-common xorriso mtools
+      - name: Install pinned Rust
+        uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          targets: x86_64-unknown-none
+      - name: Audit K2 ownership and protection boundaries
+        run: python3 ExileKernel/scripts/audit_k2_memory.py
+      - name: Run H2 ownership regression
+        run: python3 ExileKernel/scripts/test_h2.py
+      - name: Run combined U2/U3 mapping, protection and reclaim host tests
+        run: python3 ExileKernel/scripts/test_u3.py
+      - name: Build and boot default path plus K2 fault matrix
+        run: python3 ExileKernel/scripts/test_k2_memory_qemu.py

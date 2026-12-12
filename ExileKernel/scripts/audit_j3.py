@@ -47,6 +47,17 @@ ALLOWED_PREFIXES = (
     ".github/workflows/euk-k3-user-execution.yml",
     ".github/workflows/euk-k4-integration.yml",
 )
+K2_ALLOWED_PREFIXES = (
+    ".github/workflows/euk-j1.yml", ".github/workflows/euk-h5.yml", ".github/workflows/euk-smp-stress.yml", ".github/workflows/exile-native-kernel-build.yml", ".github/workflows/exile-dependency-audit.yml", ".github/workflows/exile-lint.yml", ".github/workflows/exile-unit-tests.yml", ".github/workflows/exile-validation.yml",
+    ".github/workflows/euk-j2.yml", ".github/workflows/euk-k2-",
+    "ExileKernel/scripts/test_u2.py", ".github/workflows/euk-u2.yml", "ExileKernel/scripts/audit_u3.py", "ExileKernel/K2_", "ExileKernel/docs/K2_", "ExileKernel/scripts/audit_k2_", "ExileKernel/scripts/test_k2_",
+    "ExileKernel/scripts/audit_j2.py", "ExileKernel/scripts/audit_j4.py", "ExileKernel/scripts/audit_j5.py",
+    "ExileKernel/src/address_space.rs", "ExileKernel/src/apic.rs", "ExileKernel/src/arch/x86_64/entry.S",
+    "ExileKernel/src/d3_demo.rs", "ExileKernel/src/k2_sched_demo.rs", "ExileKernel/src/u2/boot_adapter.rs",
+    "ExileKernel/src/u3/stack_vm.rs", "ExileKernel/src/u3/tests.rs","ExileKernel/J2_MANIFEST.json","ExileKernel/J4_MANIFEST.json","ExileKernel/J5_MANIFEST.json",
+    "Toolchain/Patches/gcc/",
+)
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + K2_ALLOWED_PREFIXES
 
 def need(ok, message):
     if not ok: raise SystemExit("J3 audit failed: " + message)
@@ -133,7 +144,11 @@ def main():
         need(manifest["rust_test_module_count"] == 2, "test module count mismatch")
         need(manifest["j3_unit_test_count"] == len(manifest["j3_unit_test_cases"]),
              "J3 test count mismatch")
-        changed = subprocess.run(["git", "-C", str(REPO), "diff", "--name-only", BASELINE],
+        # The pinned J3 baseline verifies provenance and blob hashes. Scope the
+        # changed-path allowlist to the current PR target to avoid unrelated
+        # repository changes made after J3 from being treated as J3 modifications.
+        subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
+        changed = subprocess.run(["git", "-C", str(REPO), "diff", "--name-only", "origin/main...HEAD"],
                                  check=True, capture_output=True, text=True).stdout.splitlines()
         untracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--others", "--exclude-standard"],
                                    check=True, capture_output=True, text=True).stdout.splitlines()

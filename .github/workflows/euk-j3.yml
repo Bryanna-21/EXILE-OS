@@ -3,7 +3,7 @@ name: EUK J3 Interrupt Delivery and Completion
 on:
   workflow_dispatch:
   push:
-    branches: ["delivery/euk-j3-interrupt-delivery-2026-12-11"]
+    branches: ["delivery/euk-j3-interrupt-delivery-2026-12-11", "delivery/euk-k2-final-validation-2026-12-12"]
     paths:
       - "ExileKernel/src/j3/**"
       - "ExileKernel/src/j2/handle.rs"

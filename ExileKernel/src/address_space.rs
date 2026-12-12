@@ -2,7 +2,7 @@
 #![no_std]
 #[cfg(test)]
 extern crate std;
-use crate::page_table::Permissions;
+use crate::page_perms::Perms as Permissions;
 use crate::virt_addr::{VirtAddr, VirtRange};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Mapping {

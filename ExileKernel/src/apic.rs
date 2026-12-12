@@ -5,11 +5,10 @@
 //! with fakes and no privileged instruction, MSR or MMIO access happens on the host. `HwMsr` and
 //! `VolatileMmio` are the real implementations.
 //!
-//! **Mapping constraint.** The bootstrap page tables identity-map only the first GiB. The local
-//! APIC (usually 0xFEE00000), IOAPIC (0xFEC00000) and HPET (0xFED00000) registers are outside
-//! it, so `VolatileMmio` must not be created for them until the memory subsystem maps those
-//! pages uncached. [`mmio_reachable`] is the check the kernel uses; this file performs no
-//! mapping itself.
+//! **Mapping constraint.** The default bootstrap map identity-maps only the first GiB. The
+//! explicit K2 `--k2-trap` image additionally maps the standard IOAPIC/HPET and local-APIC
+//! 2 MiB windows as supervisor-RW, uncached, NX pages. [`mmio_reachable`] admits only those
+//! exact opt-in windows; this driver does not create mappings itself.
 //!
 //! Scope: BSP only. No inter-processor interrupts, no application-processor start-up, no
 //! per-CPU state. The APIC timer is not used here.
@@ -28,9 +27,26 @@ use crate::irq::{ControllerError, InterruptController, SPURIOUS_VECTOR};
 /// End of the identity-mapped window the bootstrap provides.
 pub const BOOTSTRAP_MAP_LIMIT: u64 = 1 << 30;
 
-/// True if `[base, base+len)` lies wholly inside the mapped window `limit`.
+/// True if `[base, base+len)` lies wholly inside the ordinary map or the opt-in K2 MMIO windows.
+/// K2 maps only 0xFEC00000..0xFF000000 as uncached, supervisor, NX 2 MiB pages.
 pub fn mmio_reachable(base: u64, len: u64, limit: u64) -> bool {
-    len != 0 && base.checked_add(len).is_some_and(|end| end <= limit)
+    if len == 0 {
+        return false;
+    }
+    let Some(end) = base.checked_add(len) else {
+        return false;
+    };
+    if end <= limit {
+        return true;
+    }
+    #[cfg(euk_k2_trap)]
+    {
+        return base >= 0xFEC0_0000 && end <= 0xFF00_0000;
+    }
+    #[cfg(not(euk_k2_trap))]
+    {
+        false
+    }
 }
 
 pub trait Msr {

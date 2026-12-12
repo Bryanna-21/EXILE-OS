@@ -2,7 +2,7 @@ name: EUK J4 Interrupt Controller Abstraction and Routing Preparation
 on:
   workflow_dispatch:
   push:
-    branches: ["delivery/euk-j4-interrupt-controller-abstraction-2026-12-12"]
+    branches: ["delivery/euk-j4-interrupt-controller-abstraction-2026-12-12", "delivery/euk-k2-final-validation-2026-12-12"]
     paths:
       - "ExileKernel/src/j4/**"
       - "ExileKernel/src/kernel.rs"
