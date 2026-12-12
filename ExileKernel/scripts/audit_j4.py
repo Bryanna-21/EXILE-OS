@@ -6,6 +6,7 @@ ROOT=Path(__file__).resolve().parents[1];REPO=ROOT.parent;SRC=ROOT/"src/j4"
 BASELINE="6a1c3cd381016ce32fa42a4c6ee10e04f72c9202"
 BRANCH="delivery/euk-j4-interrupt-controller-abstraction-2026-12-12"
 J5_BRANCH="delivery/euk-j5-firmware-interrupt-topology-2026-12-12"
+K1_BRANCH="delivery/euk-k1-integration-audit-2026-12-12"
 J5_BASELINE="b85e58a1e12a423cbedba2cf207f6fbfd13efcb6"
 def need(ok,msg):
     if not ok: raise SystemExit("J4 audit failed: "+msg)
@@ -14,7 +15,7 @@ def main():
     need(m["base_commit"]==BASELINE,"baseline mismatch")
     need(m["target_branch"]==BRANCH,"J4 manifest target-branch mismatch")
     branch=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
-    successor=branch==J5_BRANCH
+    successor=branch in (J5_BRANCH,K1_BRANCH)
     need(branch==BRANCH or successor,"branch mismatch")
     j5_manifest={}
     if successor:
@@ -62,7 +63,7 @@ def main():
         branch_now=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],check=True,capture_output=True,text=True).stdout.strip();need(branch_now==branch,"wrong checked-out branch")
         changed=subprocess.run(["git","-C",str(REPO),"diff","--name-only",BASELINE],check=True,capture_output=True,text=True).stdout.splitlines()
         untracked=subprocess.run(["git","-C",str(REPO),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
-        allowed=tuple(m["new_paths"]+m["modified_paths"]+(j5_manifest.get("new_paths",[])+j5_manifest.get("modified_paths",[]) if successor else [])+(([".github/workflows/guardian-a1.yml","ExileKernel/GUARDIAN_A1_MANIFEST.json","ExileKernel/docs/GUARDIAN_A1_DELIVERY_REPORT.md","ExileKernel/scripts/audit_guardian_a1.py","ExileKernel/scripts/test_guardian_a1.py","ExileKernel/src/guardian/"]) if successor else []))
+        allowed=tuple(m["new_paths"]+m["modified_paths"]+(j5_manifest.get("new_paths",[])+j5_manifest.get("modified_paths",[]) if successor else [])+(([".github/workflows/guardian-a1.yml","ExileKernel/GUARDIAN_A1_MANIFEST.json","ExileKernel/docs/GUARDIAN_A1_DELIVERY_REPORT.md","ExileKernel/scripts/audit_guardian_a1.py","ExileKernel/scripts/test_guardian_a1.py","ExileKernel/src/guardian/"]) if successor else [])+(([".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_INTEGRATION_AUDIT.md","ExileKernel/docs/K1_SUBSYSTEM_MATRIX.json","ExileKernel/docs/K1_DEPENDENCY_REGISTER.json","ExileKernel/scripts/audit_k1.py"]) if branch==K1_BRANCH else []))
         for path in changed+untracked: need(path in allowed or path.startswith("ExileKernel/src/guardian/"),"unauthorized path "+path);need(not path.startswith("Kernel/"),"protected path changed")
     except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline/branch audit unavailable")
     print("J4 static audit PASS: manifest, source boundaries, baseline ancestry and protected paths verified.")

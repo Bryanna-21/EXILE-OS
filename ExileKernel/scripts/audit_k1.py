@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""K1 static integration-matrix and protected-boundary audit."""
+from pathlib import Path
+import json
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+REPO = ROOT.parent
+MATRIX = ROOT / "docs" / "K1_SUBSYSTEM_MATRIX.json"
+DEPENDENCIES = ROOT / "docs" / "K1_DEPENDENCY_REGISTER.json"
+ALLOWED_STATUSES = {
+    "default_integrated", "opt_in_runtime", "compiled_dormant",
+    "host_model_only", "partial", "unverified_hardware",
+}
+
+def need(condition: bool, message: str) -> None:
+    if not condition:
+        raise SystemExit("K1 audit FAILED: " + message)
+
+def main() -> None:
+    matrix = json.loads(MATRIX.read_text(encoding="utf-8"))
+    deps = json.loads(DEPENDENCIES.read_text(encoding="utf-8"))
+    need(matrix.get("schema_version") == 1, "unsupported matrix schema")
+    need(deps.get("schema_version") == 1, "unsupported dependency schema")
+    rows = matrix.get("subsystems")
+    need(isinstance(rows, list) and len(rows) >= 25, "matrix must inventory at least 25 subsystems")
+    ids = [row.get("id") for row in rows]
+    need(len(ids) == len(set(ids)), "duplicate subsystem id")
+    for row in rows:
+        need(row.get("status") in ALLOWED_STATUSES, f"invalid status for {row.get('id')}")
+        need(row.get("area") and row.get("claim"), f"incomplete row {row.get('id')}")
+        evidence = row.get("evidence")
+        need(isinstance(evidence, list) and evidence, f"no evidence paths for {row.get('id')}")
+        for rel in evidence:
+            need(not rel.startswith("/") and ".." not in Path(rel).parts, f"unsafe evidence path {rel}")
+            need((REPO / rel).is_file(), f"missing evidence file {rel} for {row.get('id')}")
+    milestones = deps.get("milestones")
+    need(isinstance(milestones, list) and len(milestones) >= 8, "dependency register incomplete")
+    mids = {m.get("id") for m in milestones}
+    need(len(mids) == len(milestones), "duplicate milestone id")
+    for milestone in milestones:
+        need(milestone.get("title") and milestone.get("deliverables") and milestone.get("exit_evidence"),
+             f"incomplete milestone {milestone.get('id')}")
+        for parent in milestone.get("depends_on", []):
+            need(parent == "K1" or parent in mids, f"unknown dependency {parent} for {milestone.get('id')}")
+    kernel = (ROOT / "src" / "kernel.rs").read_text(encoding="utf-8")
+    need('serial("EUK BOOT_OK\\n")' in kernel, "default BOOT_OK marker absent")
+    need("h2::lifecycle::boot_self_check(frames)" in kernel, "default H2 boot self-check call absent")
+    need("heap.initialize(backing.base(), backing.bytes())" in kernel, "default heap initialization call absent")
+    need("#[cfg(euk_smp)]" in kernel and "smp_boot::run" in kernel, "SMP must remain explicit opt-in")
+    need("#[cfg(euk_irq)]" in kernel and "irq_selftest()" in kernel, "IRQ path must remain explicit opt-in")
+    need("#[cfg(euk_d3_demo)]" in kernel and "d3_demo::run()" in kernel, "D3 demo must remain explicit opt-in")
+    need("#[cfg(euk_high_half)]" in kernel and "hh::activate" in kernel, "high-half activation gate missing")
+    result = subprocess.run(
+        ["git", "-C", str(REPO), "diff", "--name-only", "origin/main...HEAD"],
+        capture_output=True, text=True, check=False,
+    )
+    if result.returncode == 0:
+        changed = result.stdout.splitlines()
+        need(not any(p.startswith("Kernel/") for p in changed), "protected Kernel/ path changed")
+        need("ExileKernel/src/kernel.rs" not in changed, "default kernel entry source changed")
+    print(f"K1 audit PASS: {len(rows)} subsystem records, {len(milestones)} dependency milestones; all evidence paths resolve.")
+    print("K1 boundary PASS: no Kernel/ or kernel.rs changes in the PR diff (when origin/main is available).")
+
+if __name__ == "__main__":
+    main()

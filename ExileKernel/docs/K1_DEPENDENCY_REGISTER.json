@@ -1,0 +1,181 @@
+{
+  "schema_version": 1,
+  "audit_baseline": "0b7860c9bae6364b48827b2a0a7a9e11446813c9",
+  "milestones": [
+    {
+      "id": "K2-MEM",
+      "title": "Memory ownership and protection",
+      "depends_on": [
+        "K1"
+      ],
+      "deliverables": [
+        "Authoritative physical-frame and page-table ownership contract",
+        "Live mapping/protection/unmapping/reclamation path",
+        "W^X and actually unmapped guards",
+        "Failure rollback, exhaustion, double-free and leak tests"
+      ],
+      "exit_evidence": [
+        "warnings-denied no_std build",
+        "default boot regression",
+        "QEMU mapping/protection fault injection"
+      ]
+    },
+    {
+      "id": "K2-TRAP",
+      "title": "Exception and interrupt runtime",
+      "depends_on": [
+        "K2-MEM"
+      ],
+      "deliverables": [
+        "Ordered GDT/TSS/IDT setup",
+        "Mapped controller MMIO windows",
+        "Controller admission and fallback policy",
+        "IRQ registration, dispatch, EOI and teardown"
+      ],
+      "exit_evidence": [
+        "QEMU exception matrix",
+        "timer interrupt delivery",
+        "unhandled interrupt containment",
+        "no nested fault/triple fault"
+      ]
+    },
+    {
+      "id": "K2-SCHED",
+      "title": "Timer-driven scheduler",
+      "depends_on": [
+        "K2-TRAP"
+      ],
+      "deliverables": [
+        "Timer-to-reschedule bridge",
+        "IRQ-safe scheduler locks and preemption accounting",
+        "Context-switch lifecycle and stack reclamation",
+        "Blocking, wakeup, sleep and idle semantics"
+      ],
+      "exit_evidence": [
+        "preemption QEMU tests",
+        "context-switch register/FPU tests",
+        "allocation and teardown fault injection"
+      ]
+    },
+    {
+      "id": "K3-PROC",
+      "title": "Process and address-space lifecycle",
+      "depends_on": [
+        "K2-MEM",
+        "K2-SCHED"
+      ],
+      "deliverables": [
+        "Process-owned address space and threads",
+        "CR3/TLB activation and deactivation",
+        "ELF load and ring-3 entry",
+        "Exit, zombie collection and resource reclamation"
+      ],
+      "exit_evidence": [
+        "actual user process boots",
+        "process fault isolation",
+        "complete process exit and memory reclamation"
+      ]
+    },
+    {
+      "id": "K3-ABI",
+      "title": "Syscall, capabilities and IPC",
+      "depends_on": [
+        "K3-PROC",
+        "K2-TRAP"
+      ],
+      "deliverables": [
+        "Versioned syscall ABI and validated return frame",
+        "Process-bound capability ownership and rights checks",
+        "Checked copyin/copyout and handle validation",
+        "IPC transfer, block/resume, cancellation and teardown"
+      ],
+      "exit_evidence": [
+        "ring-3 syscall tests",
+        "negative authority tests",
+        "IPC lifecycle and malformed-buffer tests"
+      ]
+    },
+    {
+      "id": "K4-SMP",
+      "title": "SMP execution integration",
+      "depends_on": [
+        "K2-SCHED",
+        "K3-PROC"
+      ],
+      "deliverables": [
+        "AP startup/online/offline lifecycle",
+        "Per-CPU scheduler and IRQ-safe synchronization",
+        "IPI and TLB shootdown ordering",
+        "Cross-CPU process/thread teardown"
+      ],
+      "exit_evidence": [
+        "multi-vCPU QEMU stress",
+        "race/deadlock/timeouts",
+        "TLB shootdown and CPU-offline tests"
+      ]
+    },
+    {
+      "id": "K4-DEV",
+      "title": "Device and driver boundaries",
+      "depends_on": [
+        "K2-TRAP",
+        "K3-ABI"
+      ],
+      "deliverables": [
+        "Driver admission and resource capability contract",
+        "MMIO/IRQ/DMA ownership",
+        "IOMMU or explicit trusted DMA policy",
+        "Driver crash containment and service restart"
+      ],
+      "exit_evidence": [
+        "device resource negative tests",
+        "DMA isolation tests or documented exclusion",
+        "driver fault containment"
+      ]
+    },
+    {
+      "id": "K5-REL",
+      "title": "Kernel release readiness",
+      "depends_on": [
+        "K3-ABI",
+        "K4-SMP",
+        "K4-DEV"
+      ],
+      "deliverables": [
+        "Initialization/teardown dependency graph",
+        "Failure recovery and panic policy",
+        "Signed boot/update and anti-rollback policy",
+        "Reproducible release artifacts and regression matrix"
+      ],
+      "exit_evidence": [
+        "all required CI green",
+        "QEMU boot/fault/SMP suite",
+        "security review",
+        "hardware acceptance report"
+      ]
+    },
+    {
+      "id": "DEBUG",
+      "title": "Dedicated debugging and hardening",
+      "depends_on": [
+        "K5-REL"
+      ],
+      "deliverables": [
+        "Prioritized defect register",
+        "Reproducible crash traces and fault injection",
+        "Race, memory-safety and resource-leak sweeps",
+        "Soak tests and regression closure"
+      ],
+      "exit_evidence": [
+        "no open release-blocking defects",
+        "repeated clean boot/soak results",
+        "all regression workflows green"
+      ]
+    }
+  ],
+  "non_goals": [
+    "Do not move filesystem/network/package services into the privileged kernel merely to claim completeness.",
+    "Do not change Kernel/ or the existing default boot path without explicit owner approval.",
+    "Do not claim AArch64, real-hardware, or driver support from source presence or compile-only evidence."
+  ]
+}
