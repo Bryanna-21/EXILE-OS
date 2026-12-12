@@ -46,9 +46,7 @@ jobs:
         run: python3 ExileKernel/scripts/audit_k2_memory.py
       - name: Run H2 ownership regression
         run: python3 ExileKernel/scripts/test_h2.py
-      - name: Run U2 page-table transaction and permission tests
-        run: python3 ExileKernel/scripts/test_u2.py
-      - name: Run U3 live-stack map, unmap and reclaim tests
+      - name: Run combined U2/U3 mapping, protection and reclaim host tests
         run: python3 ExileKernel/scripts/test_u3.py
       - name: Build and boot default path plus K2 fault matrix
         run: python3 ExileKernel/scripts/test_k2_memory_qemu.py
