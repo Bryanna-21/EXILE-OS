@@ -1,0 +1,63 @@
+name: Restore archived documentation for CI
+description: Restore missing documentation inputs and record their exact ephemeral paths for validation hygiene checks.
+runs:
+  using: composite
+  steps:
+    - name: Check out documentation archive
+      uses: actions/checkout@v4
+      with:
+        repository: Bryanna-21/EXILE-OS-DOCUMENTATION
+        ref: migration/exile-os-live-docs-2026-12-12
+        path: .ci-documentation-archive
+        persist-credentials: false
+    - name: Restore missing archived validation documents
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -d .ci-documentation-archive/source-tree
+
+        git_root="$(git -C "$GITHUB_WORKSPACE" rev-parse --show-toplevel)"
+        restore_manifest="$RUNNER_TEMP/euk-restored-docs-$GITHUB_RUN_ID.txt"
+        : > "$restore_manifest"
+        restored=0
+
+        restore_documents() {
+          local source_root="$1" pattern="$2"
+          local source relative target
+          while IFS= read -r -d '' source; do
+            relative="${source#"$source_root"/}"
+            target="$GITHUB_WORKSPACE/$relative"
+            if [[ ! -e "$target" ]]; then
+              mkdir -p "$(dirname "$target")"
+              cp -p "$source" "$target"
+              printf '%s\n' "$relative" >> "$restore_manifest"
+              restored=$((restored + 1))
+            fi
+          done < <(find "$source_root" -type f -name "$pattern" -print0)
+        }
+
+        restore_documents "$GITHUB_WORKSPACE/.ci-documentation-archive/source-tree" "*.md"
+        restore_documents "$GITHUB_WORKSPACE/.ci-documentation-archive/source-tree" "*.json"
+        if [[ -d .ci-documentation-archive/EXILE-OS-ROOT ]]; then
+          restore_documents "$GITHUB_WORKSPACE/.ci-documentation-archive/EXILE-OS-ROOT" "*.md"
+          restore_documents "$GITHUB_WORKSPACE/.ci-documentation-archive/EXILE-OS-ROOT" "*.json"
+        fi
+
+        test -f ExileKernel/docs/K1_DEPENDENCY_REGISTER.json
+        test -f ExileKernel/docs/K1_SUBSYSTEM_MATRIX.json
+        test -f ExileKernel/docs/H5_IMPLEMENTATION_MANIFEST.json
+        test -f H4_MANIFEST.json
+
+        rm -rf .ci-documentation-archive
+        printf 'OMNI_RESTORED_DOCS_MANIFEST=%s\n' "$restore_manifest" >> "$GITHUB_ENV"
+
+        unexpected="$(git -C "$git_root" status --porcelain --untracked-files=all)"
+        while IFS= read -r relative; do
+          unexpected="$(printf '%s\n' "$unexpected" | grep -Fvx -- "?? $relative" || true)"
+        done < "$restore_manifest"
+        if [[ -n "$unexpected" ]]; then
+          echo "::error::Documentation restore left unexpected workspace changes:"
+          printf '%s\n' "$unexpected"
+          exit 1
+        fi
+        echo "Restored $restored validation documents; exact restored paths recorded outside the repository."
