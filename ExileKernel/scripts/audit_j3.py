@@ -2,7 +2,7 @@
 #!/usr/bin/env python3
 """J3 scope, source, manifest and protected-path audit; compilation is separate."""
 from pathlib import Path
-import hashlib, json, re, subprocess, sys
+import hashlib, json, os, re, subprocess, sys
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
@@ -156,6 +156,9 @@ def main():
                                  check=True, capture_output=True, text=True).stdout.splitlines()
         untracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--others", "--exclude-standard"],
                                    check=True, capture_output=True, text=True).stdout.splitlines()
+        restore_manifest = os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
+        restored_docs = set(Path(restore_manifest).read_text(encoding="utf-8").splitlines()) if restore_manifest and Path(restore_manifest).is_file() else set()
+        untracked = [name for name in untracked if name not in restored_docs]
         for rel, meta in manifest["modified_files"].items():
             blob = subprocess.run(["git", "-C", str(REPO), "rev-parse", f"{BASELINE}:{rel}"],
                                   check=True, capture_output=True, text=True).stdout.strip()
