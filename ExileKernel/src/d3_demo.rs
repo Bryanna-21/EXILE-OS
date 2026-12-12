@@ -16,9 +16,9 @@ use crate::kthread::{Config, MemError, StackMemory, ThreadParams};
 #[cfg(not(euk_k2_sched))]
 use crate::spin::SpinLock;
 use crate::switch;
+use crate::thread::Priority;
 #[cfg(not(euk_k2_sched))]
 use crate::thread::{BlockReason, Handle};
-use crate::thread::Priority;
 use crate::{MAP_LIMIT, fail, finish, serial};
 
 const SLOTS: usize = 6;
