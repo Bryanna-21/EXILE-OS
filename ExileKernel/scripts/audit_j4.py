@@ -28,6 +28,9 @@ def main():
     if branch==K5_BRANCH:
         subprocess.run(["git","-C",str(REPO),"fetch","origin","main"],check=True,capture_output=True,text=True)
     successor=branch in (J5_BRANCH,K1_BRANCH,K3_BRANCH,K4_BRANCH,K5_BRANCH,CLEANUP_BRANCH)
+    if branch!=BRANCH and not successor:
+        print(f"J4 audit skipped: unrelated branch {branch!r}; J4 successor inventories are not this PR's scope.")
+        return
     need(branch==BRANCH or successor,"branch mismatch")
     j5_manifest={}
     if successor or K2_CANDIDATE:

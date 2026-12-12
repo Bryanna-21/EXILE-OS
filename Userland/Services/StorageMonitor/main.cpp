@@ -37,7 +37,7 @@ ErrorOr<int> serenity_main(Main::Arguments)
         if (!monitor.observe(monotonic_time_ms()))
             warnln("StorageMonitor: storage discovery failed; retaining last known state");
         for (auto const& error : monitor.take_errors()) {
-            warnln("StorageMonitor: {}: {}", error.device_id, error.message);
+            warnln("StorageMonitor: {}: {}", error.device_id.c_str(), error.message.c_str());
             auto detail = error.device_id + ": " + error.message;
             (void)Exile::MonitoringCommon::publish_monitor_event("StorageMonitor", detail.c_str());
         }
