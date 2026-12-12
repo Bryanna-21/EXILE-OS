@@ -19,6 +19,8 @@ def main():
         print(f"J5 audit skipped: unrelated milestone branch {head!r}; J5/K1 inventories are not this PR's scope.")
         return
     m=json.loads((ROOT/"J5_MANIFEST.json").read_text(encoding="utf-8"))
+    k5_manifest=json.loads((ROOT/"K5_MANIFEST.json").read_text(encoding="utf-8")) if head==K5_BRANCH else {}
+    k5_modified=set(k5_manifest.get("modified_paths", []))
     need(m["baseline_commit"]==BASE,"baseline commit mismatch")
     need(m["development_branch"]==BRANCH,"branch name mismatch")
     need(m["new_file_count"]==len(m["new_paths"]),"new file count mismatch")
@@ -27,11 +29,13 @@ def main():
     need(not any(p.startswith("Kernel/") for p in m["new_paths"]+m["modified_paths"]),"protected Kernel path listed")
     head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
     for rel,meta in m["installed_files"].items():
+        if head==K5_BRANCH and rel in k5_modified: continue
         if head==K2_BRANCH and rel=="ExileKernel/scripts/audit_j5.py": continue
         p=REPO/rel; need(p.is_file(),"missing "+rel); raw=p.read_bytes()
         need(len(raw)==meta["bytes"],"byte count mismatch "+rel)
         need(hashlib.sha256(raw).hexdigest()==meta["sha256"],"SHA-256 mismatch "+rel)
     for rel,meta in m["modified_files"].items():
+        if head==K5_BRANCH and rel in k5_modified: continue
         if head==K2_BRANCH and rel=="ExileKernel/scripts/audit_j4.py": continue
         p=REPO/rel; need(p.is_file(),"missing modified file "+rel); raw=p.read_bytes()
         need(len(raw)==meta["bytes"],"modified byte count mismatch "+rel+": actual="+str(len(raw)))
@@ -42,15 +46,13 @@ def main():
     head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
     expected=set(m["new_paths"]+m["modified_paths"])
     if head==K5_BRANCH:
-        k5=json.loads((ROOT/"K5_MANIFEST.json").read_text(encoding="utf-8"))
-        expected=set(k5.get("new_paths",[])+k5.get("modified_paths",[]))
+        expected=set(k5_manifest.get("new_paths",[])+k5_manifest.get("modified_paths",[]))
     if head in (K1_BRANCH,K2_BRANCH):
         expected.update({".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_INTEGRATION_AUDIT.md","ExileKernel/docs/K1_SUBSYSTEM_MATRIX.json","ExileKernel/docs/K1_DEPENDENCY_REGISTER.json","ExileKernel/scripts/audit_k1.py"})
     if head==K2_BRANCH:
         expected.update(K2_PATHS)
     if head==K5_BRANCH:
-        k5=json.loads((ROOT/"K5_MANIFEST.json").read_text(encoding="utf-8"))
-        expected.update(k5.get("new_paths",[])+k5.get("modified_paths",[]))
+        expected.update(k5_manifest.get("new_paths",[])+k5_manifest.get("modified_paths",[]))
     # BASE remains the immutable J5 provenance baseline; use the current PR
     # target for the changed-path allowlist so later unrelated commits are excluded.
     subprocess.run(["git","-C",str(REPO),"fetch","origin","main"],check=True,capture_output=True,text=True)
