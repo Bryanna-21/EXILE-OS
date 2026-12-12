@@ -2,11 +2,9 @@
 """Source-contract audit for K2-MEM. This is not a substitute for runtime evidence."""
 from pathlib import Path
 import json
-import re
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
-DOCS = ROOT / "docs"
 
 
 def need(ok, message):
