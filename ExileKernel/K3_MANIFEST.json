@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "milestone": "K3-USER-EXECUTION",
+  "title": "Process lifecycle, ring-3 execution, syscalls, capabilities and IPC",
+  "baseline_commit": "685c161b6e6794846ac59bd6106eb723679a0235",
+  "development_branch": "delivery/euk-k3-user-execution-integration-2026-12-12",
+  "status": "integration-validation-foundation",
+  "runtime_activation": "blocked",
+  "runtime_prerequisites": [
+    "K2-MEM",
+    "K2-TRAP",
+    "K2-SCHED"
+  ],
+  "new_file_count": 5,
+  "new_paths": [
+    ".github/workflows/euk-k3-user-execution.yml",
+    "ExileKernel/K3_MANIFEST.json",
+    "ExileKernel/docs/K3_USER_EXECUTION.md",
+    "ExileKernel/scripts/audit_k3.py",
+    "ExileKernel/scripts/test_k3.py"
+  ],
+  "production_source_modified": false,
+  "default_boot_path_changed": false,
+  "kernel_module_graph_changed": false,
+  "existing_subsystems_reused": [
+    "src/d5/address_space.rs",
+    "src/d5/process.rs",
+    "src/d5/elf.rs",
+    "src/d5/usermode.rs",
+    "src/g4/",
+    "src/b3/",
+    "src/d6/",
+    "src/g5/"
+  ],
+  "validation": {
+    "source_ownership_audit": "pending GitHub Actions",
+    "G4_ELF_and_D5_process_host_tests": "pending GitHub Actions",
+    "B4_process_syscall_IPC_integration_tests": "pending GitHub Actions",
+    "G5_syscall_policy_capability_usercopy_tests": "pending GitHub Actions",
+    "no_std_metadata_compilation": "included_in_existing_G4_B4_G5_suites",
+    "QEMU_ring3_process": "not_claimed_blocked_on_K2",
+    "physical_hardware": "not_claimed"
+  },
+  "exit_evidence_not_yet_met": [
+    "Real ring-3 ELF process boots under QEMU",
+    "Live CR3 isolation and TLB-safe process activation/deactivation",
+    "Real user-origin syscall and IPC block/wake cycle",
+    "User fault containment without kernel loss",
+    "Complete process/thread/address-space/capability reclamation"
+  ],
+  "limitations": [
+    "This delivery is an integration-validation foundation, not full K3 runtime completion.",
+    "D5 address-space activation explicitly requires the kernel upper half to be mapped.",
+    "K2-MEM, K2-TRAP and K2-SCHED must pass before K3 runtime activation.",
+    "No default boot activation, SMP, dynamic linker, UEFI user-mode or real-hardware support is claimed."
+  ]
+}
