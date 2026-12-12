@@ -44,7 +44,9 @@ def main():
         expected.update({".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_INTEGRATION_AUDIT.md","ExileKernel/docs/K1_SUBSYSTEM_MATRIX.json","ExileKernel/docs/K1_DEPENDENCY_REGISTER.json","ExileKernel/scripts/audit_k1.py"})
     if head==K2_BRANCH:
         expected.update(K2_PATHS)
-    changed=subprocess.run(["git","-C",str(REPO),"diff","--name-only",f"{BASE}...HEAD"],check=True,capture_output=True,text=True).stdout.splitlines()
+    # BASE remains the immutable J5 provenance baseline; use the current PR
+    # target for the changed-path allowlist so later unrelated commits are excluded.
+    changed=subprocess.run(["git","-C",str(REPO),"diff","--name-only","origin/main...HEAD"],check=True,capture_output=True,text=True).stdout.splitlines()
     need(set(changed)==expected,"changed paths differ from manifest: "+repr(sorted(set(changed)^expected)))
     need(not any(p.startswith("Kernel/") for p in changed),"Kernel/ was modified")
     kernel=subprocess.run(["git","-C",str(REPO),"diff","--quiet",BASE,"HEAD","--","ExileKernel/src/kernel.rs"],check=False)
