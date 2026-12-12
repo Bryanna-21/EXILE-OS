@@ -1,7 +1,6 @@
 name: GUARDIAN Phase B one-time formatting
 on:
-  push:
-    branches: ["feat/guardian-b-core-policy-2026-12-13"]
+  pull_request:
     paths: [".github/workflows/guardian-b-format-once.yml"]
 permissions:
   contents: write
