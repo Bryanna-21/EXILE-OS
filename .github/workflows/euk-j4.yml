@@ -18,9 +18,7 @@ on:
       - "ExileKernel/src/kernel.rs"
       - "ExileKernel/scripts/build.py"
       - "ExileKernel/scripts/*j4*.py"
-      - "ExileKernel/docs/J4_*"
       - "ExileKernel/J4_MANIFEST.json"
-      - ".github/workflows/euk-j4.yml"
 permissions:
   contents: read
 env:
