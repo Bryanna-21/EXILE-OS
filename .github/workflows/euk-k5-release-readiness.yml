@@ -1,0 +1,55 @@
+name: EUK K5 Release Readiness
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "ExileKernel/K3_MANIFEST.json"
+      - "ExileKernel/K4_MANIFEST.json"
+      - "ExileKernel/K5_MANIFEST.json"
+      - "ExileKernel/docs/K1_DEPENDENCY_REGISTER.json"
+      - "ExileKernel/docs/K5_RELEASE_READINESS.md"
+      - "ExileKernel/scripts/audit_k1.py"
+      - "ExileKernel/scripts/audit_k3.py"
+      - "ExileKernel/scripts/audit_k4.py"
+      - "ExileKernel/scripts/audit_k5.py"
+      - "ExileKernel/scripts/test_k5.py"
+      - ".github/workflows/euk-k5-release-readiness.yml"
+  push:
+    branches:
+      - delivery/euk-k5-release-readiness-2026-12-12
+    paths:
+      - "ExileKernel/K3_MANIFEST.json"
+      - "ExileKernel/K4_MANIFEST.json"
+      - "ExileKernel/K5_MANIFEST.json"
+      - "ExileKernel/docs/K1_DEPENDENCY_REGISTER.json"
+      - "ExileKernel/docs/K5_RELEASE_READINESS.md"
+      - "ExileKernel/scripts/audit_k1.py"
+      - "ExileKernel/scripts/audit_k3.py"
+      - "ExileKernel/scripts/audit_k4.py"
+      - "ExileKernel/scripts/audit_k5.py"
+      - "ExileKernel/scripts/test_k5.py"
+      - ".github/workflows/euk-k5-release-readiness.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-readiness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.head_ref || github.ref_name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate K1-K5 dependency and release policy
+        run: python3 ExileKernel/scripts/test_k5.py
+      - name: Verify whitespace and protected paths
+        run: |
+          git diff --check origin/main...HEAD
+          test -z "$(git diff --name-only origin/main...HEAD -- Kernel/ ExileKernel/src/)"
