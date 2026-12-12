@@ -110,8 +110,8 @@ _start:
     mov %eax, pdpt_hi + 510 * 8
 #endif
 #if defined(EUK_SMP) || defined(EUK_K2_TRAP)
-    /* PDPT[3] covers 3..4 GiB. SMP maps the full window; K2 maps only the
-     * IOAPIC/HPET (0xFEC00000) and local-APIC (0xFEE00000) 2 MiB windows. */
+    /* PDPT[3] covers 3..4 GiB. SMP maps the full uncached window; K2 maps only the
+     * standard IOAPIC/HPET (0xFEC00000) and local-APIC (0xFEE00000) 2 MiB windows. */
     mov $pd_high, %eax
     or $3, %eax
     mov %eax, pdpt + 24
@@ -127,7 +127,7 @@ _start:
     cmp $512, %ecx
     jne 6b
 #else
-    /* Present, writable, 2 MiB, PWT+PCD, NX. Other PD entries remain unmapped. */
+    /* Present, writable, 2 MiB, PWT+PCD, NX. All other PD entries remain unmapped. */
     movl $0xfec0009b, pd_high + 502 * 8
     movl $0x80000000, pd_high + 502 * 8 + 4
     movl $0xfee0009b, pd_high + 503 * 8
