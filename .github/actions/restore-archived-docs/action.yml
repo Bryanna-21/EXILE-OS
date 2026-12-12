@@ -19,7 +19,7 @@ runs:
         touch .git/info/exclude
 
         restore_documents() {
-          local source_root="$1"
+          local source_root="$1" pattern="$2"
           local relative target
           while IFS= read -r -d '' source; do
             relative="${source#"$source_root"/}"
@@ -29,12 +29,14 @@ runs:
               cp -p "$source" "$target"
               printf '/%s\n' "$relative" >> .git/info/exclude
             fi
-          done < <(find "$source_root" -type f \\( -name '*.md' -o -name '*.json' \\) -print0)
+          done < <(find "$source_root" -type f -name "$pattern" -print0)
         }
 
-        restore_documents "$GITHUB_WORKSPACE/.ci-documentation-archive/source-tree"
+        restore_documents "$GITHUB_WORKSPACE/.ci-documentation-archive/source-tree" "*.md"
+        restore_documents "$GITHUB_WORKSPACE/.ci-documentation-archive/source-tree" "*.json"
         if [[ -d .ci-documentation-archive/EXILE-OS-ROOT ]]; then
-          restore_documents "$GITHUB_WORKSPACE/.ci-documentation-archive/EXILE-OS-ROOT"
+          restore_documents "$GITHUB_WORKSPACE/.ci-documentation-archive/EXILE-OS-ROOT" "*.md"
+          restore_documents "$GITHUB_WORKSPACE/.ci-documentation-archive/EXILE-OS-ROOT" "*.json"
         fi
 
         test -f ExileKernel/docs/K1_DEPENDENCY_REGISTER.json
