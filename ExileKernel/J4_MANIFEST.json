@@ -500,12 +500,12 @@
       "sha256": "f5ad274feca125695d1cc61a95e7f4ea12264f1338cef584e9f10d35d0c9a279"
     },
     "ExileKernel/scripts/audit_j3.py": {
-      "bytes": 11499,
-      "sha256": "1f68b211ac65559a17e38315bae13d0036efea41e2eafd208f8d043c2a40b4c6"
+      "bytes": 11534,
+      "sha256": "28c70e9a4c90746b54d0bf09a5b02280d54be12e962c7f904552d031fb87d384"
     },
     "ExileKernel/J3_MANIFEST.json": {
       "bytes": 20716,
-      "sha256": "3b6c02903bd91faf66c4ea0d12917e8dfad446cdf878730a121824054e54973e"
+      "sha256": "8206b24ad7f427fc2b64a4e88164cbb08c1d7dca14c80f79c60a012224e3044e"
     },
     "ExileKernel/scripts/audit_j1.py": {
       "bytes": 9243,
