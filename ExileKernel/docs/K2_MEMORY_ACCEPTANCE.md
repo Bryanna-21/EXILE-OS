@@ -6,10 +6,10 @@ The K2-MEM workflow keeps source audits, host tests, and QEMU execution as separ
 | --- | --- |
 | H1 is the only physical frame allocator | `audit_k2_memory.py` checks the H2/H1 ownership boundary |
 | H2 owns frame leases and page-table/stack backing | H2 source contract plus H2 host tests |
-| Transactional page-table writes and rollback | U2 host tests |
+| Transactional page-table writes and rollback | U2 transaction tests included in the combined U2/U3 host suite |
 | W^X and supervisor-only mappings | U2 real-table verifier and QEMU protection probes |
 | Actually unmapped guard pages | U2 page-table walk, U3 stack model, QEMU guard probes |
-| Live stack map/unmap/reclaim | U3 host tests and high-half QEMU boot |
+| Live stack map/unmap/reclaim | combined U2/U3 host tests and high-half QEMU boot |
 | Exhaustion, stale/double release, rollback and leak accounting | H2/U2/U3 host regression suites |
 | Default boot remains unchanged | Default-image QEMU BOOT_OK case |
 | No_std production path | U3 warnings-denied no_std compilation and pinned kernel builds |
