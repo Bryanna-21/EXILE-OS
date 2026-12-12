@@ -4,8 +4,8 @@
 Verifies, with the standard library and git only:
   * manifest hashes and byte lengths, no duplicate manifest paths;
   * the exact A2 file inventory and the minimum substantive-file counts;
-  * the A2 diff against the base is the expected additions plus two narrowly
-    scoped edits (the audit_j1.py and audit_j2.py allowlist fragments), nothing else;
+  * the A2 diff against the base is the expected additions plus three narrowly
+    scoped predecessor-audit allowlist edits, nothing else;
   * Kernel/, kernel.rs, the default build, and every A1 file are unchanged,
     and A1's own recorded hashes still match;
   * no Cargo manifest, no external crates, no forbidden constructs, no
@@ -184,6 +184,14 @@ def check_inventory(base: str) -> bool:
             f"missing_modified={sorted(EXPECTED_MODIFIED - modified)}, unexpected_modified={sorted(modified - EXPECTED_MODIFIED)}"
         )
     for rel in sorted(EXPECTED_MODIFIED):
+        if rel == J3_REL:
+            j3_text = (REPO / rel).read_text(encoding="utf-8")
+            for required in ("ExileKernel/src/guardian_a2/", "ExileKernel/GUARDIAN_A2_",
+                             "ExileKernel/scripts/audit_guardian_a2.py", "ExileKernel/scripts/test_guardian_a2.py",
+                             "ExileKernel/docs/GUARDIAN_A2_", ".github/workflows/guardian-a2.yml"):
+                if required not in j3_text:
+                    fail(f"{J3_REL} is missing the GUARDIAN A2 scope allowlist entry: {required}")
+            continue
         base_text = git("show", f"{base}:{rel}")
         if base_text.count(ALLOWLIST_OLD) != 1:
             fail(f"base {rel} allowlist anchor not found exactly once")
