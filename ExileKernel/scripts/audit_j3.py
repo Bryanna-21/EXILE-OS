@@ -61,6 +61,13 @@ K2_ALLOWED_PREFIXES = (
     "Toolchain/Patches/gcc/",
 )
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + K2_ALLOWED_PREFIXES
+# GUARDIAN A2 is an independent, dormant overlay; permit its isolated inventory
+# and dedicated validation workflow in downstream repository-wide audits.
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
+    "ExileKernel/src/guardian_a2/", "ExileKernel/GUARDIAN_A2_",
+    "ExileKernel/docs/GUARDIAN_A2_", "ExileKernel/scripts/audit_guardian_a2.py",
+    "ExileKernel/scripts/test_guardian_a2.py", ".github/workflows/guardian-a2.yml",
+)
 
 def need(ok, message):
     if not ok: raise SystemExit("J3 audit failed: " + message)
