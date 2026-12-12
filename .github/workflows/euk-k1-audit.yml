@@ -1,0 +1,34 @@
+name: EUK K1 Integration Audit
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "ExileKernel/docs/K1_*"
+      - "ExileKernel/scripts/audit_k1.py"
+      - ".github/workflows/euk-k1-audit.yml"
+  push:
+    branches: ["delivery/euk-k1-integration-audit-2026-12-12"]
+    paths:
+      - "ExileKernel/docs/K1_*"
+      - "ExileKernel/scripts/audit_k1.py"
+      - ".github/workflows/euk-k1-audit.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate K1 subsystem inventory and dependency register
+        run: python3 ExileKernel/scripts/audit_k1.py
+      - name: Verify protected paths and default boot entry remain unchanged
+        run: |
+          git diff --check origin/main...HEAD
+          test -z "$(git diff --name-only origin/main...HEAD -- Kernel/ ExileKernel/src/kernel.rs)"
