@@ -23,7 +23,7 @@ jobs:
       - name: K2 scope audit
         run: python3 ExileKernel/scripts/audit_k2.py
       - name: Production no_std compile
-        run: rustc --edition=2021 --crate-type lib ExileKernel/src/k2/mod.rs -D warnings -o /tmp/libeuk_k2.rlib
+        run: rustc --edition=2021 --crate-type lib ExileKernel/scripts/k2_harness.rs -D warnings -o /tmp/libeuk_k2.rlib
       - name: K2 host tests
         run: python3 ExileKernel/scripts/test_k2.py
       - name: K1 regression audit
