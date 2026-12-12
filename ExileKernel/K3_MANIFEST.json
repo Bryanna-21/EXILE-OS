@@ -20,7 +20,12 @@
     "ExileKernel/scripts/test_k3.py"
   ],
   "production_source_modified": true,
-  "modified_paths": ["ExileKernel/src/kernel.rs"],
+  "modified_paths": [
+    "ExileKernel/src/kernel.rs",
+    "ExileKernel/scripts/audit_j1.py",
+    "ExileKernel/scripts/audit_j3.py",
+    "ExileKernel/scripts/audit_j4.py"
+  ],
   "default_boot_path_changed": false,
   "kernel_module_graph_changed": true,
   "existing_subsystems_reused": [
