@@ -12,6 +12,7 @@ on:
       - "AK/**"
       - "Userland/**"
       - ".github/workflows/exile-validation.yml"
+      - ".github/actions/restore-archived-docs/action.yml"
   pull_request:
     paths:
       - "Meta/Exile/**"
