@@ -1,0 +1,150 @@
+{
+  "mission": "EUK J5 — Firmware Interrupt-Topology Discovery and Reconciliation",
+  "repository": "Bryanna-21/EXILE-OS",
+  "baseline_commit": "b85e58a1e12a423cbedba2cf207f6fbfd13efcb6",
+  "development_branch": "delivery/euk-j5-firmware-interrupt-topology-2026-12-12",
+  "status": "implementation committed; GitHub Actions validation pending",
+  "architectural_status": "proposed continuation; not a pre-existing approved J5 specification",
+  "new_file_count": 11,
+  "new_paths": [
+    ".github/workflows/euk-j5.yml",
+    "ExileKernel/src/j5/mod.rs",
+    "ExileKernel/docs/J5_ARCHITECTURE.md",
+    "ExileKernel/docs/J5_TESTING_ACCEPTANCE.md",
+    "ExileKernel/docs/J5_FILE_INVENTORY.md",
+    "ExileKernel/docs/J5_HARDWARE_BOUNDARIES.md",
+    "ExileKernel/scripts/audit_j5.py",
+    "ExileKernel/scripts/j5_common.py",
+    "ExileKernel/scripts/test_j5.py",
+    "ExileKernel/scripts/test_j5_integration.py",
+    "ExileKernel/J5_MANIFEST.json"
+  ],
+  "installed_files": {
+    ".github/workflows/euk-j5.yml": {
+      "bytes": 4317,
+      "sha256": "feb16b22ea39adbdd26b2cc1fd10bfb2608c7a9bc8d14708c4d23bd2e3803679"
+    },
+    "ExileKernel/src/j5/mod.rs": {
+      "bytes": 28245,
+      "sha256": "575643452a443eabf3f48faa14fe2ce0fa61c62b279fd753e45ea9b0edc9fb26"
+    },
+    "ExileKernel/docs/J5_ARCHITECTURE.md": {
+      "bytes": 2858,
+      "sha256": "2c5f935f9fbcfc68073617886bbef8b6bb0951e788369bfb880952f6227f8e6e"
+    },
+    "ExileKernel/docs/J5_TESTING_ACCEPTANCE.md": {
+      "bytes": 1066,
+      "sha256": "ad5cb348cf8daf3ad598d98169391e1a8bedc43b358b65a92a16a1ee1c3fa04b"
+    },
+    "ExileKernel/docs/J5_FILE_INVENTORY.md": {
+      "bytes": 706,
+      "sha256": "950e0695948cadfc4c233e35b98dda002179aa77b739b61cfe1f59718420a397"
+    },
+    "ExileKernel/docs/J5_HARDWARE_BOUNDARIES.md": {
+      "bytes": 502,
+      "sha256": "795cfbf5629682dbc706d5fe9cc084fc4b50afc08d7d8e2cd8537911b6d5f162"
+    },
+    "ExileKernel/scripts/j5_common.py": {
+      "bytes": 1819,
+      "sha256": "0e12112ea309dac0dd36048daf05591f4e3c77726238d8dc3cb0107742e8be3a"
+    },
+    "ExileKernel/scripts/test_j5.py": {
+      "bytes": 2257,
+      "sha256": "da637d81043079404f894d5d71e1d8c1e810ccbdd1528cfc76d8ab718427031d"
+    },
+    "ExileKernel/scripts/test_j5_integration.py": {
+      "bytes": 2516,
+      "sha256": "1c872cf1ed3979fb1edf595aebfbe88dfdbd1aedc807960f2f775d720bdc0204"
+    }
+  },
+  "modified_paths": [
+    "ExileKernel/scripts/build.py",
+    "ExileKernel/src/j4/mod.rs",
+    "ExileKernel/scripts/audit_j1.py",
+    "ExileKernel/scripts/audit_j2.py",
+    "ExileKernel/scripts/audit_j3.py",
+    "ExileKernel/J4_MANIFEST.json",
+    "ExileKernel/scripts/audit_j4.py",
+    "ExileKernel/J3_MANIFEST.json"
+  ],
+  "modified_files": {
+    "ExileKernel/scripts/build.py": {
+      "bytes": 11658,
+      "sha256": "70c348212d8819139623f208786ae7d61f48932590b4ae7b2ff755d0577c88ca"
+    },
+    "ExileKernel/src/j4/mod.rs": {
+      "bytes": 1187,
+      "sha256": "a0d604e10622127bf0587f548581f113a1f67ca2c5cf18e35eecf7b92442e88d"
+    },
+    "ExileKernel/scripts/audit_j1.py": {
+      "bytes": 6832,
+      "sha256": "84306ab4521a51ad015bcae4706c58717ee92c70bfdbe59949f9c77b597bfac2"
+    },
+    "ExileKernel/scripts/audit_j2.py": {
+      "bytes": 7029,
+      "sha256": "5e0ed2bf3b1cb2544f989ab0f457a9b1337532b0ae9cf21d3e92e453e74d6138"
+    },
+    "ExileKernel/scripts/audit_j3.py": {
+      "bytes": 8964,
+      "sha256": "b483f6b6a4255c440a725537b013230adc7fe49e5bf6e59e9459118903767357"
+    },
+    "ExileKernel/J4_MANIFEST.json": {
+      "bytes": 22785,
+      "sha256": "ff06218527fd887f05bf85f5ba43cc327a6ede2c892e553fffdccda9d855cdfa"
+    },
+    "ExileKernel/scripts/audit_j4.py": {
+      "bytes": 6410,
+      "sha256": "abee6bea5047f1f550c5310e4bb3b9fce282bc1a4cdf2906259831b5d9eee139"
+    },
+    "ExileKernel/J3_MANIFEST.json": {
+      "bytes": 22891,
+      "sha256": "42aa0d327768df1dd8bf5e11d0d8f2a3c8bfee9a22938fef0a9e31b5e8f8988c"
+    }
+  },
+  "baseline_blob_shas": {
+    "ExileKernel/scripts/build.py": "1c61626eee394cc0528b8a7b29753cd19795205e",
+    "ExileKernel/src/j4/mod.rs": "798757878dc98137a5a8a86c920159261c6376d7",
+    "ExileKernel/scripts/audit_j1.py": "e26032db8ed7a3ff6ab1dfa37ab318e4ea529807",
+    "ExileKernel/scripts/audit_j2.py": "f40d6ae08c4e96f6e42a681c2fda400bcda6a7db",
+    "ExileKernel/scripts/audit_j3.py": "22121c96d9fe285026f32bdf3e30a207655b2e74",
+    "ExileKernel/J4_MANIFEST.json": "c26b57410ee19555d9e9478cfe975b779c9e753f",
+    "ExileKernel/scripts/audit_j4.py": "a242d3a43754c7bfe9aebed05960b7c624bd7ca6",
+    "ExileKernel/J3_MANIFEST.json": "ab0b2222dda82c1722ff5fe1f1e425d447e351a3"
+  },
+  "implementation": {
+    "production_rust_modules": 1,
+    "named_j5_unit_tests": 26,
+    "capacities": {
+      "processors": 64,
+      "ioapics": 8,
+      "isa_overrides": 16,
+      "nmis": 16
+    },
+    "j5_build_option": "--j5",
+    "dependency_chain": [
+      "--j4",
+      "--j3",
+      "--j2",
+      "--j1",
+      "--i1",
+      "--g3"
+    ],
+    "default_enabled": false,
+    "kernel_module_graph_changed": false,
+    "hardware_operations_supported": false,
+    "ioapic_redirection_capacity_from_madt": "unknown",
+    "firmware_candidates_operational": false
+  },
+  "validation": {
+    "rust_format": "pending GitHub Actions",
+    "python_syntax": "pending GitHub Actions",
+    "j5_and_actual_madt_tests": "pending GitHub Actions",
+    "no_std_compile": "pending GitHub Actions",
+    "default_kernel_build": "pending GitHub Actions",
+    "opt_in_j5_kernel_build": "pending GitHub Actions",
+    "predecessor_regressions": "pending GitHub Actions",
+    "native_x86_64_build": "pending GitHub Actions",
+    "latest_head_workflow": "pending"
+  },
+  "future_work": "No J6+ milestone specified. Future opportunities are proposals only in J5_ARCHITECTURE.md."
+}

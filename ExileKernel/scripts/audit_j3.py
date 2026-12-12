@@ -29,6 +29,12 @@ ALLOWED_PREFIXES = (
     "ExileKernel/scripts/apply_j4.py", "ExileKernel/scripts/audit_j4.py",
     "ExileKernel/scripts/j4_common.py", "ExileKernel/scripts/test_j4.py",
     "ExileKernel/scripts/test_j4_integration.py", ".github/workflows/euk-j4.yml",
+    "ExileKernel/src/j5/", "ExileKernel/docs/J5_", "ExileKernel/J5_MANIFEST.json",
+    "ExileKernel/scripts/audit_j5.py", "ExileKernel/scripts/j5_common.py",
+    "ExileKernel/scripts/test_j5.py", "ExileKernel/scripts/test_j5_integration.py", ".github/workflows/euk-j5.yml",
+    ".github/workflows/guardian-a1.yml", "ExileKernel/GUARDIAN_A1_",
+    "ExileKernel/docs/GUARDIAN_A1_", "ExileKernel/scripts/audit_guardian_a1.py",
+    "ExileKernel/scripts/test_guardian_a1.py", "ExileKernel/src/guardian/",
 )
 
 def need(ok, message):
@@ -72,8 +78,11 @@ def main():
     need("if a.j3: a.j2 = True" in build and "['--cfg','euk_j3'] if a.j3 else []" in build,
          "build feature dependency/cfg missing")
     need("pub const fn registry_tag(&self)" in j2_handle, "minimal J2 registry identity accessor missing")
+    j5_manifest_path = ROOT / "J5_MANIFEST.json"
+    j5_modified = json.loads(j5_manifest_path.read_text(encoding="utf-8")).get("modified_files", {}) if j5_manifest_path.is_file() else {}
     installed = manifest["installed_files"]
     for rel, meta in installed.items():
+        meta = j5_modified.get(rel, meta)
         path = REPO / rel
         need(path.is_file(), f"manifest path missing: {rel}")
         raw = path.read_bytes()
@@ -88,6 +97,7 @@ def main():
     for rel, meta in applied.items():
         # A verified J4 successor owns current hashes for shared integration files.
         meta = successor_modified.get(rel, meta)
+        meta = j5_modified.get(rel, meta)
         path = REPO / rel
         need(path.is_file(), f"modified file missing: {rel}")
         raw = path.read_bytes()

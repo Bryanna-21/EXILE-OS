@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""J5 manifest, source-safety, baseline ancestry and exact-path audit."""
+from pathlib import Path
+import hashlib, json, os, re, subprocess
+
+ROOT=Path(__file__).resolve().parents[1]
+REPO=ROOT.parent
+BASE="b85e58a1e12a423cbedba2cf207f6fbfd13efcb6"
+BRANCH="delivery/euk-j5-firmware-interrupt-topology-2026-12-12"
+def need(ok, message):
+    if not ok: raise SystemExit("J5 audit failed: "+message)
+def main():
+    m=json.loads((ROOT/"J5_MANIFEST.json").read_text(encoding="utf-8"))
+    need(m["baseline_commit"]==BASE,"baseline commit mismatch")
+    need(m["development_branch"]==BRANCH,"branch name mismatch")
+    need(m["new_file_count"]==len(m["new_paths"]),"new file count mismatch")
+    need(set(m["installed_files"])==set(m["new_paths"])-{"ExileKernel/J5_MANIFEST.json","ExileKernel/scripts/audit_j5.py"},"installed inventory mismatch")
+    need(set(m["modified_files"])==set(m["modified_paths"]),"modified inventory mismatch")
+    need(not any(p.startswith("Kernel/") for p in m["new_paths"]+m["modified_paths"]),"protected Kernel path listed")
+    for rel,meta in m["installed_files"].items():
+        p=REPO/rel; need(p.is_file(),"missing "+rel); raw=p.read_bytes()
+        need(len(raw)==meta["bytes"],"byte count mismatch "+rel)
+        need(hashlib.sha256(raw).hexdigest()==meta["sha256"],"SHA-256 mismatch "+rel)
+    for rel,meta in m["modified_files"].items():
+        p=REPO/rel; need(p.is_file(),"missing modified file "+rel); raw=p.read_bytes()
+        need(len(raw)==meta["bytes"],"modified byte count mismatch "+rel+": actual="+str(len(raw)))
+        actual=hashlib.sha256(raw).hexdigest()
+        need(actual==meta["sha256"],"modified SHA-256 mismatch "+rel+": actual="+actual+" bytes="+str(len(raw)))
+        blob=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{BASE}:{rel}"],check=True,capture_output=True,text=True).stdout.strip()
+        need(blob==m["baseline_blob_shas"][rel],"baseline blob mismatch "+rel)
+    expected=set(m["new_paths"]+m["modified_paths"])
+    changed=subprocess.run(["git","-C",str(REPO),"diff","--name-only",f"{BASE}...HEAD"],check=True,capture_output=True,text=True).stdout.splitlines()
+    need(set(changed)==expected,"changed paths differ from manifest: "+repr(sorted(set(changed)^expected)))
+    need(not any(p.startswith("Kernel/") for p in changed),"Kernel/ was modified")
+    kernel=subprocess.run(["git","-C",str(REPO),"diff","--quiet",BASE,"HEAD","--","ExileKernel/src/kernel.rs"],check=False)
+    need(kernel.returncode==0,"kernel.rs changed; J5 must remain nested under J4")
+    head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
+    need(head==BRANCH,"wrong branch "+head)
+    merge_base=subprocess.run(["git","-C",str(REPO),"merge-base","HEAD",BASE],check=True,capture_output=True,text=True).stdout.strip()
+    need(merge_base==BASE,"verified baseline is not an ancestor")
+    j5=(ROOT/"src/j5/mod.rs").read_text(encoding="utf-8")
+    code="\n".join(line for line in j5.splitlines() if not line.lstrip().startswith("//"))
+    for pat,label in [(r"\bunsafe\b","unsafe code"),(r"asm!|global_asm|core::arch|read_volatile|write_volatile","hardware instruction/access"),(r"\b(outb|outw|outl|inb|inw|inl)\b","port I/O"),(r"irq::dispatch","competing interrupt dispatch")]:
+        need(not re.search(pat,code,re.I),label)
+    need("HARDWARE_OPERATIONS_SUPPORTED: bool = false" in j5,"hardware operations must remain unsupported")
+    need("gsi_limit_exclusive: None" in j5,"IOAPIC redirection capacity must remain unknown")
+    need("verified_capabilities: None" in j5,"MADT must not assert verified capabilities")
+    j4=(ROOT/"src/j4/mod.rs").read_text(encoding="utf-8"); build=(ROOT/"scripts/build.py").read_text(encoding="utf-8")
+    need("#[cfg(euk_j5)]" in j4 and "pub mod j5;" in j4,"J5 must be nested opt-in under J4")
+    need("if a.j5: a.j4 = True" in build and "['--cfg','euk_j5'] if a.j5 else []" in build,"J5 build dependency/cfg missing")
+    need("if a.j4: a.j3 = True" in build,"J4 predecessor dependency changed")
+    print(f"J5 audit PASS: {len(m['new_paths'])} new paths, {len(m['modified_paths'])} modified paths, hashes and protected boundaries verified.")
+if __name__=="__main__": main()

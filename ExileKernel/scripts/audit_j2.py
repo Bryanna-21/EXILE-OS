@@ -35,7 +35,7 @@ allowed=("ExileKernel/src/j2/","ExileKernel/src/j1/registry.rs","ExileKernel/src
 "ExileKernel/scripts/apply_j4.py","ExileKernel/scripts/audit_j4.py","ExileKernel/scripts/j4_common.py",
 "ExileKernel/scripts/test_j4.py","ExileKernel/scripts/test_j4_integration.py",".github/workflows/euk-j4.yml",
 "ExileKernel/src/guardian/","ExileKernel/GUARDIAN_A1_","ExileKernel/scripts/audit_guardian_a1.py",
-"ExileKernel/scripts/test_guardian_a1.py","ExileKernel/docs/GUARDIAN_A1_",".github/workflows/guardian-a1.yml")
+"ExileKernel/scripts/test_guardian_a1.py","ExileKernel/docs/GUARDIAN_A1_",".github/workflows/guardian-a1.yml","ExileKernel/src/j5/","ExileKernel/docs/J5_","ExileKernel/J5_MANIFEST.json","ExileKernel/scripts/audit_j5.py","ExileKernel/scripts/j5_common.py","ExileKernel/scripts/test_j5.py","ExileKernel/scripts/test_j5_integration.py",".github/workflows/euk-j5.yml")
 try:
  changed=subprocess.run(["git","-C",str(ROOT.parent),"diff","--name-only",base],check=True,capture_output=True,text=True).stdout.splitlines()
  untracked=subprocess.run(["git","-C",str(ROOT.parent),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()

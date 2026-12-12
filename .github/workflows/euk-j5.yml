@@ -1,0 +1,103 @@
+name: EUK J5 Firmware Interrupt-Topology Discovery
+on:
+  workflow_dispatch:
+  push:
+    branches: ["delivery/euk-j5-firmware-interrupt-topology-2026-12-12"]
+    paths:
+      - "ExileKernel/src/j5/**"
+      - "ExileKernel/src/j4/mod.rs"
+      - "ExileKernel/scripts/*j5*.py"
+      - "ExileKernel/scripts/audit_j1.py"
+      - "ExileKernel/scripts/audit_j2.py"
+      - "ExileKernel/scripts/audit_j3.py"
+      - "ExileKernel/scripts/audit_j4.py"
+      - "ExileKernel/scripts/build.py"
+      - "ExileKernel/docs/J5_*"
+      - "ExileKernel/J5_MANIFEST.json"
+      - "ExileKernel/J4_MANIFEST.json"
+      - ".github/workflows/euk-j5.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "ExileKernel/src/j5/**"
+      - "ExileKernel/src/j4/mod.rs"
+      - "ExileKernel/scripts/*j5*.py"
+      - "ExileKernel/scripts/audit_j1.py"
+      - "ExileKernel/scripts/audit_j2.py"
+      - "ExileKernel/scripts/audit_j3.py"
+      - "ExileKernel/scripts/build.py"
+      - "ExileKernel/docs/J5_*"
+      - "ExileKernel/J5_MANIFEST.json"
+      - "ExileKernel/J4_MANIFEST.json"
+      - ".github/workflows/euk-j5.yml"
+permissions:
+  contents: read
+env:
+  RUST_MIN_STACK: "67108864"
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.head_ref || github.ref_name }}
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: dtolnay/rust-toolchain@1.91.1
+        with: { components: rustfmt, targets: x86_64-unknown-none }
+      - name: Install and verify native link tools
+        run: |
+          command -v gcc
+          command -v ld
+          gcc --version
+          ld --version
+      - name: J5 manifest, SHA-256, baseline and protected-path audit
+        run: python3 ExileKernel/scripts/audit_j5.py
+      - name: Rust formatting
+        run: rustfmt --edition 2024 --check --config skip_children=true ExileKernel/src/j5/*.rs
+      - name: Python syntax
+        run: python3 -m py_compile ExileKernel/scripts/audit_h1.py ExileKernel/scripts/audit_h2.py ExileKernel/scripts/audit_h3.py ExileKernel/scripts/audit_j5.py ExileKernel/scripts/j5_common.py ExileKernel/scripts/test_j5.py ExileKernel/scripts/test_j5_integration.py
+      - name: Actual ACPI/MADT and J5 tests plus no_std compile
+        run: python3 ExileKernel/scripts/test_j5.py
+      - name: Default and opt-in J5 native x86-64 kernel builds
+        run: python3 ExileKernel/scripts/test_j5_integration.py
+      - name: J4 and J3/J2/J1 regressions
+        run: |
+          python3 ExileKernel/scripts/test_j4.py
+          python3 ExileKernel/scripts/test_j4_integration.py
+          python3 ExileKernel/scripts/test_j3.py
+          python3 ExileKernel/scripts/test_j3_integration.py
+          python3 ExileKernel/scripts/test_j2.py
+          python3 ExileKernel/scripts/test_j2_integration.py
+          python3 ExileKernel/scripts/test_j1.py
+          python3 ExileKernel/scripts/test_j1_integration.py
+      - name: I1 and G3 regressions
+        run: |
+          python3 ExileKernel/scripts/test_i1.py
+          python3 ExileKernel/scripts/test_i1_integration.py
+          python3 ExileKernel/scripts/test_g3.py
+      - name: H-series regressions
+        run: |
+          python3 ExileKernel/scripts/audit_h1.py
+          python3 ExileKernel/scripts/audit_h2.py
+          python3 ExileKernel/scripts/audit_h3.py
+          python3 ExileKernel/scripts/test_h2.py
+          python3 ExileKernel/scripts/test_h3.py
+          python3 ExileKernel/scripts/test_h4.py
+          python3 ExileKernel/scripts/test_h4_integration.py
+          python3 ExileKernel/scripts/test_h4_failure_recovery.py
+          python3 ExileKernel/scripts/test_h4_nostd.py
+          python3 ExileKernel/scripts/test_h5.py
+          python3 ExileKernel/scripts/test_h5_integration.py
+          python3 ExileKernel/scripts/test_h5_recovery.py
+          python3 ExileKernel/scripts/test_h5_nostd.py
+      - name: Predecessor audit regression
+        run: |
+          python3 ExileKernel/scripts/audit_j1.py
+          python3 ExileKernel/scripts/audit_j2.py
+          python3 ExileKernel/scripts/audit_j3.py
+          python3 ExileKernel/scripts/audit_j4.py
+      - name: Whitespace validation
+        run: git diff --check origin/main...HEAD
