@@ -56,7 +56,7 @@ def main():
         inherited=set(k3_manifest.get("modified_paths",[])) | K4_SUCCESSOR_PATHS
         m["installed_files"]={rel:meta for rel,meta in m["installed_files"].items() if rel not in inherited}
     for rel,meta in m["installed_files"].items():
-        if branch in (K3_BRANCH,K4_BRANCH) and rel in k3_manifest.get("modified_paths",[]):
+        if branch in (K3_BRANCH,K4_BRANCH,K5_BRANCH) and rel in k3_manifest.get("modified_paths",[]):
             continue
         if successor and rel not in j5_manifest.get("modified_files",{}):
             base_blob=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{J5_BASELINE}:{rel}"],check=True,capture_output=True,text=True).stdout.strip()
@@ -71,7 +71,7 @@ def main():
         inherited=set(k3_manifest.get("modified_paths",[])) | K4_SUCCESSOR_PATHS | {"ExileKernel/scripts/audit_j4.py"}
         m["modified_files"]={rel:meta for rel,meta in m["modified_files"].items() if rel not in inherited}
     for rel,meta in m["modified_files"].items():
-        if branch in (K3_BRANCH,K4_BRANCH) and rel in k3_manifest.get("modified_paths",[]):
+        if branch in (K3_BRANCH,K4_BRANCH,K5_BRANCH) and rel in k3_manifest.get("modified_paths",[]):
             # K3's source audit owns the newer cfg-gated address-space module binding.
             continue
         if successor and rel not in j5_manifest.get("modified_files",{}):
