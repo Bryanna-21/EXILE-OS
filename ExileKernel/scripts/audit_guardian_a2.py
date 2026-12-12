@@ -196,6 +196,12 @@ def check_inventory(base: str) -> bool:
                     fail(f"{J3_REL} is missing the GUARDIAN A2 scope allowlist entry: {required}")
             continue
         if rel in {K5_AUDIT_REL, K5_WORKFLOW_REL}:
+            current_text = (REPO / rel).read_text(encoding="utf-8")
+            if rel == K5_AUDIT_REL:
+                if "The Rust-source restriction belongs to K5's own delivery diff" not in current_text or "development_branch" not in current_text:
+                    fail("K5 audit no longer scopes its Rust-source restriction to its own delivery branch")
+            elif "delivery/euk-k5-release-readiness-2026-12-12" not in current_text:
+                fail("K5 workflow no longer scopes its Rust-source restriction to its own delivery branch")
             continue
         base_text = git("show", f"{base}:{rel}")
         if base_text.count(ALLOWLIST_OLD) != 1:
@@ -365,7 +371,7 @@ def main() -> None:
     check_protected(base, diff_mode)
     print(
         f"GUARDIAN A2 audit passed: {len(manifest['files'])} hashed files; "
-        f"{'additions plus the two documented audit allowlist edits only' if diff_mode else 'post-merge mode'}; "
+        f"{'A2 additions plus predecessor-audit and scoped K5 compatibility edits' if diff_mode else 'post-merge mode'}; "
         "Kernel/, kernel.rs, A1 and the default boot path unchanged; base " + base[:12]
     )
 
