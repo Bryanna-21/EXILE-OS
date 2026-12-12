@@ -40,7 +40,9 @@ it is deliberately not presented as a general user-process VM API.
 - A mapping transaction either commits its page-table changes or restores journaled entries and
   returns only frames allocated by that transaction.
 - If rollback cannot safely restore page-table state, potentially referenced frames are retained
-  and the operation reports corruption; they are not freed speculatively.
+  and the operation reports corruption; they are not freed speculatively. A quarantined create
+  rollback may retain both the stack backing lease and page-table backing lease; accounting tests
+  assert that both remain owned.
 - Exhaustion and metadata exhaustion are explicit errors.
 - A stale, foreign, or already-destroyed handle is rejected.
 - Stack backing is released only after successful unmapping and TLB invalidation.
