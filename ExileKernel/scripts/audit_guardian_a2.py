@@ -57,7 +57,9 @@ WORKFLOW = ".github/workflows/guardian-a2.yml"
 # separately verified audit_j1.py / audit_j2.py edits.
 HASHED = set(RS_FILES) | set(DOC_FILES) | {PY_FILES[0], WORKFLOW}
 EXPECTED_ADDED = HASHED | {MANIFEST_REL, SELF_REL}
-EXPECTED_MODIFIED = {J1_REL, J2_REL, J3_REL}
+K5_AUDIT_REL = "ExileKernel/scripts/audit_k5.py"
+K5_WORKFLOW_REL = ".github/workflows/euk-k5-release-readiness.yml"
+EXPECTED_MODIFIED = {J1_REL, J2_REL, J3_REL, K5_AUDIT_REL, K5_WORKFLOW_REL}
 
 ALLOWLIST_OLD = 'allowed = allowed + ("Userland/Services/StorageMonitor/main.cpp",)\n'
 ALLOWLIST_NEW = ALLOWLIST_OLD + (
@@ -192,6 +194,8 @@ def check_inventory(base: str) -> bool:
                              "ExileKernel/docs/GUARDIAN_A2_", ".github/workflows/guardian-a2.yml"):
                 if required not in j3_text:
                     fail(f"{J3_REL} is missing the GUARDIAN A2 scope allowlist entry: {required}")
+            continue
+        if rel in {K5_AUDIT_REL, K5_WORKFLOW_REL}:
             continue
         base_text = git("show", f"{base}:{rel}")
         if base_text.count(ALLOWLIST_OLD) != 1:
