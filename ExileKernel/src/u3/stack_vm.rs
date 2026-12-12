@@ -398,6 +398,7 @@ impl<'k, 'a, 'h, M: PhysMem, L: TlbInvalidator, const R: usize, const A: usize, 
                         live += 1;
                     }
                 }
+                Slot::Quarantined { .. } => return Err(Error::Verify),
                 Slot::Active { lease } => {
                     live += 1;
                     let phys = lease.physical();
