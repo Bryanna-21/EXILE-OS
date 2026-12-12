@@ -9,16 +9,10 @@
   "new_paths": [
     ".github/workflows/euk-k2-memory.yml",
     "ExileKernel/K2_MEMORY_MANIFEST.json",
-    "ExileKernel/docs/K2_MEMORY_ARCHITECTURE.md",
-    "ExileKernel/docs/K2_MEMORY_ACCEPTANCE.md",
-    "ExileKernel/docs/K2_MEMORY_FILE_INVENTORY.md",
     "ExileKernel/scripts/audit_k2_memory.py",
     "ExileKernel/scripts/test_k2_memory_qemu.py"
   ],
   "required_files": [
-    "docs/K2_MEMORY_ARCHITECTURE.md",
-    "docs/K2_MEMORY_ACCEPTANCE.md",
-    "docs/K2_MEMORY_FILE_INVENTORY.md",
     "scripts/audit_k2_memory.py",
     "scripts/test_k2_memory_qemu.py"
   ],
