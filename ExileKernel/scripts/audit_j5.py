@@ -8,6 +8,8 @@ REPO=ROOT.parent
 BASE="b85e58a1e12a423cbedba2cf207f6fbfd13efcb6"
 BRANCH="delivery/euk-j5-firmware-interrupt-topology-2026-12-12"
 K1_BRANCH="delivery/euk-k1-integration-audit-2026-12-12"
+K2_BRANCH="delivery/euk-k2-memory-ownership-protection-2026-12-12"
+K2_PATHS=${JSON.stringify(k2Paths)}
 def need(ok, message):
     if not ok: raise SystemExit("J5 audit failed: "+message)
 def main():
@@ -31,15 +33,17 @@ def main():
         need(blob==m["baseline_blob_shas"][rel],"baseline blob mismatch "+rel)
     head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
     expected=set(m["new_paths"]+m["modified_paths"])
-    if head==K1_BRANCH:
+    if head in (K1_BRANCH,K2_BRANCH):
         expected.update({".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_INTEGRATION_AUDIT.md","ExileKernel/docs/K1_SUBSYSTEM_MATRIX.json","ExileKernel/docs/K1_DEPENDENCY_REGISTER.json","ExileKernel/scripts/audit_k1.py"})
+    if head==K2_BRANCH:
+        expected.update(K2_PATHS)
     changed=subprocess.run(["git","-C",str(REPO),"diff","--name-only",f"{BASE}...HEAD"],check=True,capture_output=True,text=True).stdout.splitlines()
     need(set(changed)==expected,"changed paths differ from manifest: "+repr(sorted(set(changed)^expected)))
     need(not any(p.startswith("Kernel/") for p in changed),"Kernel/ was modified")
     kernel=subprocess.run(["git","-C",str(REPO),"diff","--quiet",BASE,"HEAD","--","ExileKernel/src/kernel.rs"],check=False)
     need(kernel.returncode==0,"kernel.rs changed; J5 must remain nested under J4")
     head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
-    need(head in (BRANCH,K1_BRANCH),"wrong branch "+head)
+    need(head in (BRANCH,K1_BRANCH,K2_BRANCH),"wrong branch "+head)
     merge_base=subprocess.run(["git","-C",str(REPO),"merge-base","HEAD",BASE],check=True,capture_output=True,text=True).stdout.strip()
     need(merge_base==BASE,"verified baseline is not an ancestor")
     j5=(ROOT/"src/j5/mod.rs").read_text(encoding="utf-8")
