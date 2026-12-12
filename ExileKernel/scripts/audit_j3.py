@@ -55,6 +55,7 @@ K2_ALLOWED_PREFIXES = (
     "ExileKernel/src/address_space.rs", "ExileKernel/src/apic.rs", "ExileKernel/src/arch/x86_64/entry.S",
     "ExileKernel/src/d3_demo.rs", "ExileKernel/src/k2_sched_demo.rs", "ExileKernel/src/u2/boot_adapter.rs",
     "ExileKernel/src/u3/stack_vm.rs", "ExileKernel/src/u3/tests.rs","ExileKernel/J2_MANIFEST.json","ExileKernel/J4_MANIFEST.json","ExileKernel/J5_MANIFEST.json",
+    "Toolchain/Patches/gcc/",
 )
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + K2_ALLOWED_PREFIXES
 
