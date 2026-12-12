@@ -46,6 +46,8 @@ allowed = allowed + (
     "ExileKernel/scripts/audit_k2_",
     "ExileKernel/scripts/test_k2_",
     "ExileKernel/src/address_space.rs",
+    "ExileKernel/src/apic.rs",
+    "ExileKernel/src/arch/x86_64/entry.S",
     "ExileKernel/src/d3_demo.rs",
     "ExileKernel/src/k2_sched_demo.rs",
     "ExileKernel/src/u2/boot_adapter.rs",

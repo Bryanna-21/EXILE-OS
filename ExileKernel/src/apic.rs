@@ -5,11 +5,10 @@
 //! with fakes and no privileged instruction, MSR or MMIO access happens on the host. `HwMsr` and
 //! `VolatileMmio` are the real implementations.
 //!
-//! **Mapping constraint.** The bootstrap page tables identity-map only the first GiB. The local
-//! APIC (usually 0xFEE00000), IOAPIC (0xFEC00000) and HPET (0xFED00000) registers are outside
-//! it, so `VolatileMmio` must not be created for them until the memory subsystem maps those
-//! pages uncached. [`mmio_reachable`] is the check the kernel uses; this file performs no
-//! mapping itself.
+//! **Mapping constraint.** The default bootstrap map identity-maps only the first GiB. The
+//! explicit K2 `--k2-trap` image additionally maps the standard IOAPIC/HPET and local-APIC
+//! 2 MiB windows as supervisor-RW, uncached, NX pages. [`mmio_reachable`] admits only those
+//! exact opt-in windows; this driver does not create mappings itself.
 //!
 //! Scope: BSP only. No inter-processor interrupts, no application-processor start-up, no
 //! per-CPU state. The APIC timer is not used here.

@@ -73,6 +73,15 @@ def main() -> None:
                 "K2-TRAP-IRQ",
             )
 
+        k2_trap = image(work, "k2-trap", ["--k2-trap"])
+        for machine in ("pc", "q35"):
+            boot(
+                k2_trap, machine,
+                ("EUK: local APIC window mapped", "EUK: timer source HPET",
+                 "EUK: PIC timer ok", "EUK: irq selftest ok"),
+                "K2-TRAP-MMIO",
+            )
+
         scheduler = image(work, "scheduler", ["--k2-sched"])
         for machine in ("pc", "q35"):
             boot(

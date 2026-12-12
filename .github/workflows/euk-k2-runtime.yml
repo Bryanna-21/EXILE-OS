@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - "ExileKernel/src/k2_sched_demo.rs"
+      - "ExileKernel/src/apic.rs"
+      - "ExileKernel/src/arch/x86_64/entry.S"
       - "ExileKernel/src/d3_demo.rs"
       - "ExileKernel/scripts/build.py"
       - "ExileKernel/scripts/*k2_runtime*"

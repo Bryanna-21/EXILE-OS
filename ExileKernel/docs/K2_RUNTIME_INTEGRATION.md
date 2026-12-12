@@ -4,9 +4,10 @@
 
 The existing x86-64 trap path is exercised only by explicit build flags. The QEMU matrix builds and boots:
 - traps-only: GDT/TSS/IDT setup, exception entry and breakpoint return;
-- IRQ: PIC remap, ACPI topology discovery, PIC fallback when APIC MMIO is outside the bootstrap map, unhandled-vector storm containment, timer delivery, handler registration, EOI and teardown.
+- IRQ: PIC remap, ACPI topology discovery, unhandled-vector storm containment, PIC/PIT timer delivery, handler registration, EOI and teardown;
+- K2 MMIO: the explicit `--k2-trap` image maps only `0xFEC00000..0xFF000000` using two 2 MiB supervisor-RW, PWT+PCD, NX pages. The test verifies the local APIC window is reachable and that the ACPI HPET timer is selected and operational.
 
-The test deliberately does not claim operational APIC/IOAPIC routing. The current bootstrap identity map does not cover the APIC/IOAPIC MMIO windows, so the verified single-BSP path selects PIC/PIT. APIC MMIO mapping and multi-controller routing remain explicit follow-up work, not hidden behind a successful PIC test.
+The local APIC driver is not started and IOAPIC redirection is not programmed in this milestone. IRQ delivery and EOI remain on the verified PIC path; the `--irq` case also proves the PIC/PIT fallback without the K2 MMIO extension. This does not claim APIC/IOAPIC interrupt routing.
 
 ## K2-SCHED integration
 

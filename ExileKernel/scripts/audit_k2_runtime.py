@@ -23,9 +23,17 @@ for relative in files:
     need(path.stat().st_size > 100, "empty/trivial file " + relative)
 
 build = (ROOT / "scripts" / "build.py").read_text(encoding="utf-8")
+entry = (ROOT / "src" / "arch" / "x86_64" / "entry.S").read_text(encoding="utf-8")
+apic = (ROOT / "src" / "apic.rs").read_text(encoding="utf-8")
 demo = (ROOT / "src" / "d3_demo.rs").read_text(encoding="utf-8")
 sched = (ROOT / "src" / "k2_sched_demo.rs").read_text(encoding="utf-8")
 workflow = (REPO / ".github" / "workflows" / "euk-k2-runtime.yml").read_text(encoding="utf-8")
+need("--k2-trap" in build and "EUK_K2_TRAP" in build and "euk_k2_trap" in build,
+     "K2 trap MMIO mapping is not opt-in or wired into the compiler")
+need("0xfec0009b" in entry and "0xfee0009b" in entry and "0x80000000" in entry,
+     "K2 APIC/IOAPIC/HPET NX uncached page entries missing")
+need("base >= 0xFEC0_0000 && end <= 0xFF00_0000" in apic,
+     "APIC reachability does not match the mapped K2 MMIO window")
 need("--k2-sched" in build and "a.irq = True" in build and "a.demo = True" in build,
      "K2 scheduler must be explicitly opt-in and imply IRQ/D3 prerequisites")
 need("euk_k2_sched" in build and "k2_sched_demo::run()" in demo,
