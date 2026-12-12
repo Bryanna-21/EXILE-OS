@@ -81,9 +81,9 @@
   ],
   "new_file_count": 5,
   "new_paths": [
+    ".github/actions/restore-archived-docs/action.yml",
     ".github/workflows/euk-k5-release-readiness.yml",
     "ExileKernel/K5_MANIFEST.json",
-    "ExileKernel/docs/K5_RELEASE_READINESS.md",
     "ExileKernel/scripts/audit_k5.py",
     "ExileKernel/scripts/test_k5.py"
   ],
@@ -105,5 +105,7 @@
     "ExileKernel/scripts/audit_j3.py",
     "ExileKernel/scripts/audit_j4.py",
     "ExileKernel/scripts/audit_j5.py"
-  ]
+  ],
+  "documentation_repository": "Bryanna-21/EXILE-OS-DOCUMENTATION",
+  "documentation_path": "ExileKernel/docs/K5_RELEASE_READINESS.md"
 }
