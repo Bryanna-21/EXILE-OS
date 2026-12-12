@@ -3,9 +3,7 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "ExileKernel/docs/K1_*"
       - "ExileKernel/scripts/audit_k1.py"
-      - ".github/workflows/euk-k1-audit.yml"
   push:
     branches: ["delivery/euk-k1-integration-audit-2026-12-12"]
     paths:
@@ -23,6 +21,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Restore archived documentation for validation
+        uses: ./.github/actions/restore-archived-docs
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

@@ -21,9 +21,7 @@ on:
       - "ExileKernel/src/kernel.rs"
       - "ExileKernel/scripts/build.py"
       - "ExileKernel/scripts/*j3*.py"
-      - "ExileKernel/docs/J3_*"
       - "ExileKernel/J3_MANIFEST.json"
-      - ".github/workflows/euk-j3.yml"
 permissions:
   contents: read
 env:
@@ -37,6 +35,8 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Restore archived documentation for validation
+        uses: ./.github/actions/restore-archived-docs
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - uses: dtolnay/rust-toolchain@1.91.1

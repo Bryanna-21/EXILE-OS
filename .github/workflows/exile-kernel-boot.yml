@@ -25,6 +25,8 @@ jobs:
       OMNI8_TARGET: x86_64-unknown-none
     steps:
       - uses: actions/checkout@v7
+      - name: Restore archived documentation for validation
+        uses: ./.github/actions/restore-archived-docs
 
       - name: Install QEMU, GRUB and ISO tools
         run: |

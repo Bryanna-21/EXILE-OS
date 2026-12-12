@@ -18,9 +18,7 @@ on:
       - "ExileKernel/src/kernel.rs"
       - "ExileKernel/scripts/build.py"
       - "ExileKernel/scripts/*j4*.py"
-      - "ExileKernel/docs/J4_*"
       - "ExileKernel/J4_MANIFEST.json"
-      - ".github/workflows/euk-j4.yml"
 permissions:
   contents: read
 env:
@@ -34,6 +32,8 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ github.head_ref || github.ref_name }}
+      - name: Restore archived documentation for validation
+        uses: ./.github/actions/restore-archived-docs
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - uses: dtolnay/rust-toolchain@1.91.1

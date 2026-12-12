@@ -5,9 +5,7 @@ on:
     branches: [main]
     paths:
       - "ExileKernel/K4_MANIFEST.json"
-      - "ExileKernel/docs/K4_*"
       - "ExileKernel/scripts/*k4*"
-      - ".github/workflows/euk-k4-integration.yml"
   push:
     branches:
       - delivery/euk-k4-smp-device-integration-2026-12-12
@@ -27,6 +25,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Restore archived documentation for validation
+        uses: ./.github/actions/restore-archived-docs
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

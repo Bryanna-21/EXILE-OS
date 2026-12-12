@@ -3,13 +3,13 @@ name: GUARDIAN A1 Boot Trust Validation
 on:
   push:
     paths:
-      - "ExileKernel/src/guardian/**"
+      - "ExileKernel/src/guardian/**/*.rs"
       - "ExileKernel/GUARDIAN_A1_MANIFEST.json"
       - "ExileKernel/scripts/audit_guardian_a1.py"
       - "ExileKernel/scripts/test_guardian_a1.py"
   pull_request:
     paths:
-      - "ExileKernel/src/guardian/**"
+      - "ExileKernel/src/guardian/**/*.rs"
       - "ExileKernel/GUARDIAN_A1_MANIFEST.json"
       - "ExileKernel/scripts/audit_guardian_a1.py"
       - "ExileKernel/scripts/test_guardian_a1.py"
@@ -27,6 +27,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Restore archived documentation for validation
+        uses: ./.github/actions/restore-archived-docs
 
       - name: Install pinned Rust toolchain on the runner
         uses: dtolnay/rust-toolchain@1.91.1

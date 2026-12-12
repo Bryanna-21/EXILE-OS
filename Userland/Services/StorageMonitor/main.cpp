@@ -43,7 +43,7 @@ ErrorOr<int> serenity_main(Main::Arguments)
         }
         for (auto const& change : monitor.take_changes()) {
             dbgln("StorageMonitor: {} availability {} -> {}, status {}",
-                change.after.device_id,
+                change.after.device_id.c_str(),
                 static_cast<unsigned>(change.before.availability),
                 static_cast<unsigned>(change.after.availability),
                 static_cast<unsigned>(change.after.status));

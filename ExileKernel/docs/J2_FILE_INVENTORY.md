@@ -1,3 +1,0 @@
-# J2 file inventory
-
-The overlay adds 20 production Rust modules and two `#[cfg(test)]` modules (a deterministic IRQ mock and the test suite). New J2 Rust modules: `src/j2/{mod,error,types,generation,handle,identity,lifecycle,request,policy,validation,j1_adapter,irq_adapter,binding,transaction,registration,unregistration,recovery,statistics,audit,registry,mock,tests}.rs`. J1 compatibility extension: `src/j1/snapshot.rs`, a narrow lease obligation field/API, and a read-only registry-tag accessor for foreign-handle rejection. Build integration: `src/kernel.rs`, `scripts/build.py`; validation: `scripts/apply_j2.py`, `audit_j2.py`, `j2_common.py`, `test_j2.py`, `test_j2_integration.py`; workflow: `.github/workflows/euk-j2.yml`; nine J2 docs.

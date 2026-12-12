@@ -5,6 +5,7 @@ on:
     paths:
       - "Meta/Experiments/OMNI-Kernel-Batch-*/**"
       - ".github/workflows/omni-kernel.yml"
+      - ".github/actions/restore-archived-docs/action.yml"
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,6 +19,8 @@ jobs:
       ZIG: zig
     steps:
       - uses: actions/checkout@v7
+      - name: Restore archived documentation for validation
+        uses: ./.github/actions/restore-archived-docs
       - name: Install QEMU and ISO tools required by the pinned toolchain audit
         run: |
           sudo apt-get update
@@ -40,5 +43,7 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v7
+      - name: Restore archived documentation for validation
+        uses: ./.github/actions/restore-archived-docs
       - run: sudo apt-get update && sudo apt-get install -y qemu-system-x86 grub-pc-bin grub-common xorriso mtools
       - run: python3 Meta/Experiments/OMNI-Kernel-Batch-11/scripts/qemu_x86_q35.py

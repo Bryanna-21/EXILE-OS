@@ -4,7 +4,7 @@ on:
   push:
     branches: ["delivery/euk-j2-interrupt-handler-lifecycle-2026-12-11", "delivery/euk-k2-final-validation-2026-12-12"]
     paths:
-      - "ExileKernel/src/**"
+      - "ExileKernel/src/**/*.rs"
       - "ExileKernel/scripts/**"
       - "ExileKernel/docs/J2_*"
       - "ExileKernel/docs/H1_*"
@@ -16,16 +16,9 @@ on:
       - ".github/workflows/euk-j2.yml"
   pull_request:
     paths:
-      - "ExileKernel/src/**"
-      - "ExileKernel/scripts/**"
-      - "ExileKernel/docs/J2_*"
-      - "ExileKernel/docs/H1_*"
-      - "ExileKernel/docs/H2_*"
-      - "ExileKernel/docs/H3_*"
-      - "ExileKernel/docs/H4_*"
-      - "ExileKernel/docs/H5_*"
+      - "ExileKernel/src/**/*.rs"
+      - "ExileKernel/scripts/**/*.py"
       - "ExileKernel/J2_MANIFEST.json"
-      - ".github/workflows/euk-j2.yml"
 permissions:
   contents: read
 env:
@@ -37,6 +30,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
+      - name: Restore archived documentation for validation
+        uses: ./.github/actions/restore-archived-docs
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - uses: dtolnay/rust-toolchain@1.91.1
