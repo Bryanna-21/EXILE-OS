@@ -13,7 +13,7 @@ Verifies, with the standard library and git only:
   * whitespace hygiene of every A2 file.
 
 Recursive self-hashing is avoided on purpose: the manifest does NOT contain
-this script's hash or the hashes of audit_j1.py / audit_j2.py.
+this script's hash or the hashes of audit_j1.py / audit_j2.py / audit_j3.py.
 
 Any failure exits nonzero. The base revision comes from --base, then the
 GUARDIAN_A2_BASE environment variable, then `git merge-base HEAD origin/main`.
@@ -34,7 +34,7 @@ MANIFEST_REL = "ExileKernel/GUARDIAN_A2_MANIFEST.json"
 A1_MANIFEST_REL = "ExileKernel/GUARDIAN_A1_MANIFEST.json"
 SELF_REL = "ExileKernel/scripts/audit_guardian_a2.py"
 J1_REL = "ExileKernel/scripts/audit_j1.py"
-J2_REL = "ExileKernel/scripts/audit_j2.py"
+J2_REL = "ExileKernel/scripts/audit_j2.py"\nJ3_REL = "ExileKernel/scripts/audit_j3.py"
 A2_SRC = "ExileKernel/src/guardian_a2/"
 
 PRODUCTION_RS = (
@@ -56,7 +56,7 @@ WORKFLOW = ".github/workflows/guardian-a2.yml"
 # separately verified audit_j1.py / audit_j2.py edits.
 HASHED = set(RS_FILES) | set(DOC_FILES) | {PY_FILES[0], WORKFLOW}
 EXPECTED_ADDED = HASHED | {MANIFEST_REL, SELF_REL}
-EXPECTED_MODIFIED = {J1_REL, J2_REL}
+EXPECTED_MODIFIED = {J1_REL, J2_REL, J3_REL}
 
 ALLOWLIST_OLD = 'allowed = allowed + ("Userland/Services/StorageMonitor/main.cpp",)\n'
 ALLOWLIST_NEW = ALLOWLIST_OLD + (
