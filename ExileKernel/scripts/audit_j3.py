@@ -36,6 +36,7 @@ ALLOWED_PREFIXES = (
     "ExileKernel/docs/GUARDIAN_A1_", "ExileKernel/scripts/audit_guardian_a1.py",
     "ExileKernel/scripts/test_guardian_a1.py", "ExileKernel/src/guardian/",
     ".github/workflows/euk-k1-audit.yml", "ExileKernel/docs/K1_", "ExileKernel/scripts/audit_k1.py",
+    ".github/workflows/euk-k4-integration.yml",
 )
 
 def need(ok, message):
