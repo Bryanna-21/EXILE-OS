@@ -48,6 +48,7 @@
     "No UEFI high-half, AArch64, or real-hardware claim."
   ],
   "modified_paths": [
-    ".github/workflows/euk-j2.yml"
+    ".github/workflows/euk-j2.yml",
+    "ExileKernel/src/u3/stack_vm.rs"
   ]
 }
