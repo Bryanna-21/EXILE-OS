@@ -28,7 +28,7 @@ def main():
         need(actual==meta["sha256"],"modified SHA-256 mismatch "+rel+": actual="+actual+" bytes="+str(len(raw)))
         blob=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{BASE}:{rel}"],check=True,capture_output=True,text=True).stdout.strip()
         need(blob==m["baseline_blob_shas"][rel],"baseline blob mismatch "+rel)
-    expected=set(m["new_paths"]+m["modified_paths"])\n    if head==K1_BRANCH:\n        expected.update({".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_INTEGRATION_AUDIT.md","ExileKernel/docs/K1_SUBSYSTEM_MATRIX.json","ExileKernel/docs/K1_DEPENDENCY_REGISTER.json","ExileKernel/scripts/audit_k1.py"})
+    head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()\n    expected=set(m["new_paths"]+m["modified_paths"])\n    if head==K1_BRANCH:\n        expected.update({".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_INTEGRATION_AUDIT.md","ExileKernel/docs/K1_SUBSYSTEM_MATRIX.json","ExileKernel/docs/K1_DEPENDENCY_REGISTER.json","ExileKernel/scripts/audit_k1.py"})
     changed=subprocess.run(["git","-C",str(REPO),"diff","--name-only",f"{BASE}...HEAD"],check=True,capture_output=True,text=True).stdout.splitlines()
     need(set(changed)==expected,"changed paths differ from manifest: "+repr(sorted(set(changed)^expected)))
     need(not any(p.startswith("Kernel/") for p in changed),"Kernel/ was modified")
