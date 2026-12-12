@@ -80,7 +80,7 @@ require("h3::" not in kernel,
 vm_selftest = (SRC / "vm_selftest.rs").read_text(encoding="utf-8")
 require("read_cr3()" in vm_selftest and "CR3 unchanged" in vm_selftest,
         "inactive-root self-test must prove the active CR3 did not change")
-require(not re.search(r'asm!\(\s*"mov\\s+cr3\\s*,', vm_selftest),
+require(not re.search(r'asm!\(\s*"mov\s+cr3\s*,', vm_selftest),
         "inactive-root self-test must not write CR3")
 
 # H2 is the E3 ownership adapter; raw physical addresses cannot substitute for handles.
