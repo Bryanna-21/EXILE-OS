@@ -5,6 +5,7 @@ on:
     paths:
       - "Meta/Experiments/OMNI-Kernel-Batch-*/**"
       - ".github/workflows/omni-kernel.yml"
+      - ".github/actions/restore-archived-docs/action.yml"
   workflow_dispatch:
 permissions:
   contents: read
