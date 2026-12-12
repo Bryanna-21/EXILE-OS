@@ -1,0 +1,360 @@
+{
+  "schema_version": 1,
+  "audit_baseline": "0b7860c9bae6364b48827b2a0a7a9e11446813c9",
+  "scope": "ExileKernel",
+  "statuses": [
+    "default_integrated",
+    "opt_in_runtime",
+    "compiled_dormant",
+    "host_model_only",
+    "partial",
+    "unverified_hardware"
+  ],
+  "subsystems": [
+    {
+      "id": "boot_multiboot",
+      "area": "boot",
+      "status": "default_integrated",
+      "evidence": [
+        "ExileKernel/src/kernel.rs",
+        "ExileKernel/src/arch/x86_64/entry.S",
+        "ExileKernel/src/boot_foundation.rs"
+      ],
+      "claim": "Multiboot bootstrap enters the shared bounded memory setup; default boot ends at BOOT_OK."
+    },
+    {
+      "id": "boot_uefi",
+      "area": "boot",
+      "status": "opt_in_runtime",
+      "evidence": [
+        "ExileKernel/src/kernel.rs",
+        "ExileKernel/src/uefi_boot.rs",
+        "ExileKernel/src/bootinfo.rs",
+        "ExileKernel/docs/UEFI_BOOT.md"
+      ],
+      "claim": "Separate UEFI entry and validated BootInfo path; explicit build selection."
+    },
+    {
+      "id": "early_memory",
+      "area": "memory",
+      "status": "default_integrated",
+      "evidence": [
+        "ExileKernel/src/early_alloc.rs",
+        "ExileKernel/src/memmap_norm.rs",
+        "ExileKernel/src/reserve.rs",
+        "ExileKernel/src/kernel.rs"
+      ],
+      "claim": "Early allocator initialized after bounded memory-map normalization and reservation."
+    },
+    {
+      "id": "physical_frames",
+      "area": "memory",
+      "status": "default_integrated",
+      "evidence": [
+        "ExileKernel/src/frame_alloc.rs",
+        "ExileKernel/src/phys_handoff.rs",
+        "ExileKernel/src/kernel.rs"
+      ],
+      "claim": "Persistent frame allocator receives remaining ranges and invariant checks run in boot_tail."
+    },
+    {
+      "id": "h2_ownership",
+      "area": "memory",
+      "status": "default_integrated",
+      "evidence": [
+        "ExileKernel/src/h2/mod.rs",
+        "ExileKernel/src/h2/lifecycle.rs",
+        "ExileKernel/src/kernel.rs"
+      ],
+      "claim": "H2 boot self-check is invoked; not evidence that every H2/H3 API is used by live VM."
+    },
+    {
+      "id": "h3_reclamation",
+      "area": "memory",
+      "status": "compiled_dormant",
+      "evidence": [
+        "ExileKernel/src/h3/mod.rs",
+        "ExileKernel/src/kernel.rs",
+        "ExileKernel/scripts/test_h3.py"
+      ],
+      "claim": "Reclamation manager is compiled; ordinary boot does not invoke its runtime coordinator."
+    },
+    {
+      "id": "h4_teardown",
+      "area": "memory",
+      "status": "opt_in_runtime",
+      "evidence": [
+        "ExileKernel/src/h4/mod.rs",
+        "ExileKernel/src/kernel.rs",
+        "ExileKernel/docs/H4_INTEGRATION_REPORT.md"
+      ],
+      "claim": "Feature-gated teardown integration; no default boot activation."
+    },
+    {
+      "id": "h5_pressure",
+      "area": "memory",
+      "status": "opt_in_runtime",
+      "evidence": [
+        "ExileKernel/src/h5/mod.rs",
+        "ExileKernel/src/kernel.rs",
+        "ExileKernel/docs/H5_INTEGRATION.md"
+      ],
+      "claim": "Feature-gated pressure coordination, explicitly driven."
+    },
+    {
+      "id": "e3_vm",
+      "area": "virtual_memory",
+      "status": "compiled_dormant",
+      "evidence": [
+        "ExileKernel/src/e3/mod.rs",
+        "ExileKernel/src/e3/vm/mod.rs",
+        "ExileKernel/src/kernel.rs"
+      ],
+      "claim": "VM foundation is compiled; full live default VM lifecycle is not established."
+    },
+    {
+      "id": "e4_f4_address_spaces",
+      "area": "virtual_memory",
+      "status": "compiled_dormant",
+      "evidence": [
+        "ExileKernel/src/e4/mod.rs",
+        "ExileKernel/src/kernel.rs",
+        "ExileKernel/scripts/test_f4.py"
+      ],
+      "claim": "F4 address-space layer is compiled but boot path does not call it."
+    },
+    {
+      "id": "u2_high_half",
+      "area": "virtual_memory",
+      "status": "opt_in_runtime",
+      "evidence": [
+        "ExileKernel/src/u2/mod.rs",
+        "ExileKernel/src/kernel.rs",
+        "ExileKernel/scripts/test_u2.py"
+      ],
+      "claim": "High-half activation selected by explicit build cfg."
+    },
+    {
+      "id": "u3_guarded_stacks",
+      "area": "virtual_memory",
+      "status": "opt_in_runtime",
+      "evidence": [
+        "ExileKernel/src/u3/mod.rs",
+        "ExileKernel/src/kernel.rs",
+        "ExileKernel/scripts/test_u3.py"
+      ],
+      "claim": "Guarded kernel-stack integration selected by explicit cfg."
+    },
+    {
+      "id": "u4_high_half_traps",
+      "area": "exceptions",
+      "status": "opt_in_runtime",
+      "evidence": [
+        "ExileKernel/src/u4/mod.rs",
+        "ExileKernel/src/kernel.rs",
+        "ExileKernel/scripts/test_u4.py"
+      ],
+      "claim": "High-half trap readiness selected by explicit cfg."
+    },
+    {
+      "id": "heap",
+      "area": "memory",
+      "status": "default_integrated",
+      "evidence": [
+        "ExileKernel/src/heap.rs",
+        "ExileKernel/src/heap_backing.rs",
+        "ExileKernel/src/kernel.rs"
+      ],
+      "claim": "Identity-mapped backing acquired and kernel heap allocation/deallocation self-test runs in boot_tail."
+    },
+    {
+      "id": "idt_traps",
+      "area": "exceptions",
+      "status": "opt_in_runtime",
+      "evidence": [
+        "ExileKernel/src/idt.rs",
+        "ExileKernel/src/traps.rs",
+        "ExileKernel/src/arch/x86_64/exceptions.S",
+        "ExileKernel/src/kernel.rs",
+        "ExileKernel/scripts/boot_test.py"
+      ],
+      "claim": "IDT/trap load and dispatch are explicit trap path; ordinary default path does not load IDT."
+    },
+    {
+      "id": "pic_pit_irq",
+      "area": "interrupts",
+      "status": "opt_in_runtime",
+      "evidence": [
+        "ExileKernel/src/pic.rs",
+        "ExileKernel/src/pit.rs",
+        "ExileKernel/src/irq.rs",
+        "ExileKernel/src/timer.rs",
+        "ExileKernel/src/kernel.rs"
+      ],
+      "claim": "PIC/PIT interrupt/timer self-test selected by --irq."
+    },
+    {
+      "id": "apic_ioapic_hpet",
+      "area": "interrupts",
+      "status": "unverified_hardware",
+      "evidence": [
+        "ExileKernel/src/apic.rs",
+        "ExileKernel/src/ioapic.rs",
+        "ExileKernel/src/hpet.rs",
+        "ExileKernel/docs/INTERRUPTS.md"
+      ],
+      "claim": "Drivers and discovery exist; actual MMIO mapping and operational APIC/IOAPIC/HPET routing are not established as general runtime."
+    },
+    {
+      "id": "j1_j5_routing",
+      "area": "interrupts",
+      "status": "partial",
+      "evidence": [
+        "ExileKernel/src/j1/mod.rs",
+        "ExileKernel/src/j2/mod.rs",
+        "ExileKernel/src/j3/mod.rs",
+        "ExileKernel/src/j4/mod.rs",
+        "ExileKernel/src/j5/mod.rs",
+        "ExileKernel/docs/J5_HARDWARE_BOUNDARIES.md"
+      ],
+      "claim": "Resource lifecycle, delivery coordination and firmware candidates; J4/J5 do not program hardware."
+    },
+    {
+      "id": "timer",
+      "area": "interrupts",
+      "status": "opt_in_runtime",
+      "evidence": [
+        "ExileKernel/src/timer.rs",
+        "ExileKernel/src/pit.rs",
+        "ExileKernel/src/hpet.rs",
+        "ExileKernel/src/kernel.rs"
+      ],
+      "claim": "Timer source exercised by IRQ self-test; not yet the default scheduler preemption path."
+    },
+    {
+      "id": "thread_policy",
+      "area": "threads",
+      "status": "compiled_dormant",
+      "evidence": [
+        "ExileKernel/src/sched.rs",
+        "ExileKernel/src/runqueue.rs",
+        "ExileKernel/src/thread.rs",
+        "ExileKernel/src/kernel.rs"
+      ],
+      "claim": "Scheduler policy and run queues compiled; default boot does not start scheduler."
+    },
+    {
+      "id": "context_switch",
+      "area": "threads",
+      "status": "opt_in_runtime",
+      "evidence": [
+        "ExileKernel/src/arch/x86_64/context.rs",
+        "ExileKernel/src/arch/x86_64/switch.rs",
+        "ExileKernel/src/d3_demo.rs",
+        "ExileKernel/src/kernel.rs"
+      ],
+      "claim": "Real context-switch demonstration selected by --d3-demo; not ordinary boot."
+    },
+    {
+      "id": "kernel_stacks",
+      "area": "threads",
+      "status": "partial",
+      "evidence": [
+        "ExileKernel/src/kstack.rs",
+        "ExileKernel/src/stacks.rs",
+        "ExileKernel/src/u3/mod.rs"
+      ],
+      "claim": "Stack allocation and guarded-stack work exists; live guard enforcement depends on selected address-space path."
+    },
+    {
+      "id": "processes",
+      "area": "process",
+      "status": "compiled_dormant",
+      "evidence": [
+        "ExileKernel/src/d5/process.rs",
+        "ExileKernel/src/kernel.rs",
+        "ExileKernel/docs/B4_KERNEL_IPC_INTEGRATION.md"
+      ],
+      "claim": "Process model is feature compiled; normal boot does not create a process table."
+    },
+    {
+      "id": "usermode",
+      "area": "privilege",
+      "status": "compiled_dormant",
+      "evidence": [
+        "ExileKernel/src/d5/usermode.rs",
+        "ExileKernel/src/d5/elf.rs",
+        "ExileKernel/src/kernel.rs"
+      ],
+      "claim": "User-mode frame and loader mechanisms exist; ordinary boot does not launch ring-3 code."
+    },
+    {
+      "id": "syscalls_capabilities_ipc",
+      "area": "security_ipc",
+      "status": "partial",
+      "evidence": [
+        "ExileKernel/src/b3/mod.rs",
+        "ExileKernel/src/d6/mod.rs",
+        "ExileKernel/src/g5/mod.rs",
+        "ExileKernel/docs/B4_KERNEL_IPC_INTEGRATION.md"
+      ],
+      "claim": "Capability/IPC/syscall integration code exists behind explicit build gates; no ordinary booted user caller."
+    },
+    {
+      "id": "device_discovery",
+      "area": "devices",
+      "status": "opt_in_runtime",
+      "evidence": [
+        "ExileKernel/src/pci.rs",
+        "ExileKernel/src/e2/mod.rs",
+        "ExileKernel/src/kernel.rs",
+        "ExileKernel/scripts/pci_qemu_test.py"
+      ],
+      "claim": "PCI discovery is opt-in; discovery does not start drivers or enable bus mastering."
+    },
+    {
+      "id": "device_resources",
+      "area": "devices",
+      "status": "partial",
+      "evidence": [
+        "ExileKernel/src/g2/mod.rs",
+        "ExileKernel/src/g3/mod.rs",
+        "ExileKernel/src/i1/mod.rs"
+      ],
+      "claim": "Resource and admission abstractions exist; not a complete driver/service environment."
+    },
+    {
+      "id": "smp",
+      "area": "smp",
+      "status": "opt_in_runtime",
+      "evidence": [
+        "ExileKernel/src/smp/mod.rs",
+        "ExileKernel/src/kernel.rs",
+        "ExileKernel/.github/workflows/euk-smp-stress.yml"
+      ],
+      "claim": "AP startup and per-CPU subsystems are selected by --smp; default boot remains BSP-only."
+    },
+    {
+      "id": "boot_trust",
+      "area": "security",
+      "status": "partial",
+      "evidence": [
+        "ExileKernel/src/guardian/boot/mod.rs",
+        "ExileKernel/docs/GUARDIAN_A1_DELIVERY_REPORT.md",
+        "ExileKernel/src/kernel.rs"
+      ],
+      "claim": "Boot trust components exist; complete production key/update/anti-rollback/recovery policy remains a release gate."
+    },
+    {
+      "id": "aarch64",
+      "area": "architecture",
+      "status": "partial",
+      "evidence": [
+        "ExileKernel/src/arch/aarch64/boot.S",
+        "ExileKernel/src/arch/aarch64/main.rs",
+        "ExileKernel/scripts/build_aarch64.py"
+      ],
+      "claim": "Architecture scaffolding exists; no support claim without separately validated cross-build and emulator boot."
+    }
+  ]
+}
