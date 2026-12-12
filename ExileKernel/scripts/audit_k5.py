@@ -115,10 +115,18 @@ def main():
              "protected Kernel/ path changed")
         need(not any(path.startswith("ExileKernel/src/") and path != "ExileKernel/src/kernel.rs" and path != "ExileKernel/src/k5/mod.rs" for path in changed),
              "K5 changed an unapproved Rust source path")
-        expected_paths = set(manifest["new_paths"]) | set(manifest.get("modified_paths", []))
-        expected_paths |= set(manifest.get("shared_paths", [])) & set(changed)
-        need(set(changed) == expected_paths,
-             "changed paths differ from the K5 manifest: " + repr(sorted(set(changed) ^ expected_paths)))
+        branch = __import__("os").environ.get("GITHUB_HEAD_REF") or __import__("os").environ.get("GITHUB_REF_NAME") or subprocess.run(
+            ["git", "-C", str(REPO), "branch", "--show-current"],
+            capture_output=True, text=True, check=False,
+        ).stdout.strip()
+        # The K5 manifest is authoritative on its own delivery branch. On
+        # downstream PRs, retain the protected-path and K5-source checks above,
+        # but do not compare an unrelated PR's complete diff to K5's inventory.
+        if branch == manifest["development_branch"]:
+            expected_paths = set(manifest["new_paths"]) | set(manifest.get("modified_paths", []))
+            expected_paths |= set(manifest.get("shared_paths", [])) & set(changed)
+            need(set(changed) == expected_paths,
+                 "changed paths differ from the K5 manifest: " + repr(sorted(set(changed) ^ expected_paths)))
 
     print("K5 policy audit PASS: dependency graph, recovery policy, signing/rollback blockers and release matrix verified.")
     print("K5 release disposition: BLOCKED; K3/K4 runtime acceptance and security/reproducibility evidence remain outstanding.")
