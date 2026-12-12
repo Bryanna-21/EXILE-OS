@@ -37,7 +37,8 @@ allowed=("ExileKernel/src/j2/","ExileKernel/src/j1/registry.rs","ExileKernel/src
 "ExileKernel/src/guardian/","ExileKernel/GUARDIAN_A1_","ExileKernel/scripts/audit_guardian_a1.py",
 "ExileKernel/scripts/test_guardian_a1.py","ExileKernel/docs/GUARDIAN_A1_",".github/workflows/guardian-a1.yml","ExileKernel/src/j5/","ExileKernel/docs/J5_","ExileKernel/J5_MANIFEST.json","ExileKernel/scripts/audit_j5.py","ExileKernel/scripts/j5_common.py","ExileKernel/scripts/test_j5.py","ExileKernel/scripts/test_j5_integration.py",".github/workflows/euk-j5.yml",
 ".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_","ExileKernel/scripts/audit_k1.py",
-"ExileKernel/K3_MANIFEST.json","ExileKernel/docs/K3_","ExileKernel/scripts/audit_k3.py","ExileKernel/scripts/test_k3.py",".github/workflows/euk-k3-user-execution.yml",
+"ExileKernel/K3_MANIFEST.json","ExileKernel/docs/K3_","ExileKernel/scripts/audit_k3.py","ExileKernel/scripts/test_k3.py","ExileKernel/scripts/test_b4.py",".github/workflows/euk-k3-user-execution.yml",
+"ExileKernel/src/arch/x86_64/entry.S",
 "ExileKernel/K4_MANIFEST.json","ExileKernel/docs/K4_","ExileKernel/scripts/audit_k4.py","ExileKernel/scripts/test_k4.py",".github/workflows/euk-k4-integration.yml")
 try:
  changed=subprocess.run(["git","-C",str(ROOT.parent),"diff","--name-only",base],check=True,capture_output=True,text=True).stdout.splitlines()
