@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "milestone": "K5-REL",
+  "title": "EUK kernel release readiness and acceptance gate",
+  "development_branch": "delivery/euk-k5-release-readiness-2026-12-12",
+  "status": "release-readiness-framework-only",
+  "release_authorized": false,
+  "runtime_activation": "unchanged",
+  "completed_predecessors": {
+    "K1": "merged",
+    "K2-MEM": "merged",
+    "K2-TRAP": "merged",
+    "K2-SCHED": "merged"
+  },
+  "unaccepted_predecessors": {
+    "K3-PROC": {
+      "current_status": "integration-validation-foundation",
+      "required_status": "runtime-accepted",
+      "missing_evidence": [
+        "QEMU boot of a real static x86-64 ELF process in ring 3",
+        "Live CR3 isolation and TLB-safe activation/deactivation",
+        "User-fault containment without kernel loss",
+        "Complete process/thread/address-space reclamation"
+      ]
+    },
+    "K3-ABI": {
+      "current_status": "integration-validation-foundation",
+      "required_status": "runtime-accepted",
+      "missing_evidence": [
+        "Real user-origin syscall entry and validated return",
+        "Capability authority negative tests from ring 3",
+        "IPC transfer, block/wake, cancellation and teardown from real callers"
+      ]
+    },
+    "K4-SMP": {
+      "current_status": "architecture-validation-foundation",
+      "required_status": "runtime-accepted",
+      "missing_evidence": [
+        "Multi-vCPU QEMU startup/online/offline lifecycle",
+        "Per-CPU scheduler integration and IRQ-safe synchronization",
+        "IPI ordering and cross-CPU TLB shootdown",
+        "Cross-CPU process/thread teardown and stress evidence"
+      ]
+    },
+    "K4-DEV": {
+      "current_status": "architecture-validation-foundation",
+      "required_status": "runtime-accepted",
+      "missing_evidence": [
+        "Driver admission and resource-capability enforcement",
+        "MMIO/IRQ/DMA ownership and teardown tests",
+        "IOMMU isolation or explicit trusted-DMA exclusion",
+        "Driver fault containment and service-restart evidence"
+      ]
+    }
+  },
+  "release_blockers": [
+    "K3-PROC runtime acceptance",
+    "K3-ABI runtime acceptance",
+    "K4-SMP runtime acceptance",
+    "K4-DEV runtime acceptance",
+    "Authenticated boot-chain signature verification and key policy",
+    "Monotonic anti-rollback enforcement",
+    "Reproducible release artifact evidence",
+    "Full QEMU boot/fault/SMP regression matrix",
+    "Security review and hardware acceptance report"
+  ],
+  "release_policy": {
+    "boot_signature_verification": "not-implemented",
+    "anti_rollback_enforcement": "not-implemented",
+    "release_artifact_reproducibility": "not-yet-proven",
+    "hardware_acceptance": "not-performed",
+    "release_authorized": false
+  },
+  "deliverables": [
+    "Initialization and teardown dependency graph",
+    "Fail-closed recovery and panic policy",
+    "Signed boot/update and anti-rollback acceptance requirements",
+    "Reproducible release artifact requirements",
+    "Cross-series regression and evidence matrix",
+    "Machine-checked release blocker inventory"
+  ],
+  "new_file_count": 5,
+  "new_paths": [
+    ".github/workflows/euk-k5-release-readiness.yml",
+    "ExileKernel/K5_MANIFEST.json",
+    "ExileKernel/docs/K5_RELEASE_READINESS.md",
+    "ExileKernel/scripts/audit_k5.py",
+    "ExileKernel/scripts/test_k5.py"
+  ],
+  "production_source_modified": false,
+  "kernel_module_graph_changed": false,
+  "default_boot_path_changed": false,
+  "protected_paths_changed": [],
+  "limitations": [
+    "This branch builds the K5 release-readiness framework; it does not claim a releasable kernel.",
+    "K3 and K4 were merged as validation foundations and remain runtime-unaccepted.",
+    "BootInfo bounds validation is not cryptographic image authentication.",
+    "No secure-boot signature or anti-rollback mechanism is claimed.",
+    "No physical-hardware result is claimed.",
+    "The normal boot path and Kernel/ remain untouched."
+  ]
+}
