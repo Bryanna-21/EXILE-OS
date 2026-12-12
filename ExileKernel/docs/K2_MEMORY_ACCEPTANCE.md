@@ -25,7 +25,8 @@ diagnostic plus the expected `isa-debug-exit` status:
 - U2 stack guard and U3 stack-overflow guard: expected fault exit 35.
 
 QEMU/TCG is emulator evidence only. It is not real-hardware evidence. A build or host test alone is
-not counted as a boot or protection-fault result.
+not counted as a boot or protection-fault result. The no_std host compile is a separate gate from
+QEMU boot evidence and must pass before the emulator matrix runs.
 
 ## Out of scope
 
