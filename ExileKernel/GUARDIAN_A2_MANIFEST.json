@@ -125,8 +125,8 @@
     },
     {
       "path": "ExileKernel/src/guardian_a2/tests.rs",
-      "bytes": 53350,
-      "sha256": "f3729f4ade19e796677b5ae351cd264d9146e64915a67142b9af4f7f2549ce67"
+      "bytes": 53334,
+      "sha256": "000d9865baa103b1faa55f8816c92dda60d43ed29f58dfbc7cef9755498d8ca5"
     },
     {
       "path": "ExileKernel/src/guardian_a2/transitions.rs",
