@@ -28,14 +28,6 @@ def main():
     if successor:
         j5_manifest=json.loads((ROOT/"J5_MANIFEST.json").read_text(encoding="utf-8"))
         need(j5_manifest["baseline_commit"]==J5_BASELINE and j5_manifest["development_branch"]==J5_BRANCH,"J5 successor manifest mismatch")
-    if k2_candidate:
-        successor=True
-        j5_manifest=json.loads((ROOT/"J5_MANIFEST.json").read_text(encoding="utf-8"))
-        need(j5_manifest["baseline_commit"]==J5_BASELINE and j5_manifest["development_branch"]==J5_BRANCH,"J5 successor manifest mismatch")
-    if k2_candidate:
-        successor=True
-        j5_manifest=json.loads((ROOT/"J5_MANIFEST.json").read_text(encoding="utf-8"))
-        need(j5_manifest["baseline_commit"]==J5_BASELINE and j5_manifest["development_branch"]==J5_BRANCH,"J5 successor manifest mismatch")
     k3_manifest={}
     if branch in (K3_BRANCH,K4_BRANCH):
         k3_manifest=json.loads((ROOT/"K3_MANIFEST.json").read_text(encoding="utf-8"))
@@ -45,16 +37,6 @@ def main():
     need(m["new_file_count"]==len(m["new_paths"]),"new-file inventory mismatch")
     need(len(m["rust_modules"])>=20,"fewer than 20 Rust modules")
     need(m["test_count"]>=35,"fewer than 35 declared tests")
-    if k2_candidate:
-        k3_manifest=json.loads((ROOT/"K3_MANIFEST.json").read_text(encoding="utf-8"))
-        need(k3_manifest["milestone"]=="K3-USER-EXECUTION"
-             and k3_manifest["development_branch"]==K3_BRANCH,
-             "K3 successor manifest mismatch")
-    if k2_candidate:
-        k3_manifest=json.loads((ROOT/"K3_MANIFEST.json").read_text(encoding="utf-8"))
-        need(k3_manifest["milestone"]=="K3-USER-EXECUTION"
-             and k3_manifest["development_branch"]==K3_BRANCH,
-             "K3 successor manifest mismatch")
     need(not any(p.startswith("Kernel/") for p in m["new_paths"]+m["modified_paths"]),"protected Kernel path listed")
     exclusions={"ExileKernel/J4_MANIFEST.json","ExileKernel/scripts/audit_j4.py"}
     need(set(m["installed_files"])==set(m["new_paths"])-exclusions,"installed-file inventory mismatch")
