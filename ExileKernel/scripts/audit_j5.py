@@ -46,10 +46,11 @@ def main():
         expected.update(K2_PATHS)
     # BASE remains the immutable J5 provenance baseline; use the current PR
     # target for the changed-path allowlist so later unrelated commits are excluded.
+    subprocess.run(["git","-C",str(REPO),"fetch","origin","main"],check=True,capture_output=True,text=True)
     changed=subprocess.run(["git","-C",str(REPO),"diff","--name-only","origin/main...HEAD"],check=True,capture_output=True,text=True).stdout.splitlines()
     need(set(changed)==expected,"changed paths differ from manifest: "+repr(sorted(set(changed)^expected)))
     need(not any(p.startswith("Kernel/") for p in changed),"Kernel/ was modified")
-    kernel=subprocess.run(["git","-C",str(REPO),"diff","--quiet",BASE,"HEAD","--","ExileKernel/src/kernel.rs"],check=False)
+    kernel=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--","ExileKernel/src/kernel.rs"],check=False)
     need(kernel.returncode==0,"kernel.rs changed; J5 must remain nested under J4")
     head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
     need(head in (BRANCH,K1_BRANCH,K2_BRANCH),"wrong branch "+head)
