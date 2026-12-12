@@ -199,9 +199,11 @@ def audit_protected():
             require(f.is_file() and sha256(f) == digest, f"protected file changed or missing: {path}")
         head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or (git("branch", "--show-current") or "").strip()
         for rel, info in m["files"].items():
-            if head in ("delivery/euk-k5-release-readiness-2026-12-12", "cleanup/remove-remaining-project-docs-2026-12-12") and rel == ".github/workflows/euk-i1.yml":
+            if rel == ".github/workflows/euk-i1.yml" and head != m["branch"]:
+                # The I1 manifest pins its workflow on the I1 delivery branch.
+                # Downstream branches inherit main's workflow and must leave it unchanged.
                 require(git("diff", "--quiet", "origin/main...HEAD", "--", rel) is not None,
-                        "K5 changed inherited I1 workflow")
+                        "downstream PR changed inherited I1 workflow")
                 continue
             f = REPO / rel
             require(f.is_file() and sha256(f) == info["sha256"], f"manifest hash mismatch: {rel}")
