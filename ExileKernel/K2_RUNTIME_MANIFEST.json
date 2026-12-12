@@ -31,7 +31,6 @@
     ".github/workflows/euk-j3.yml",
     ".github/workflows/euk-j4.yml",
     ".github/workflows/euk-j5.yml",
-    ".github/workflows/euk-i1.yml",
     ".github/workflows/euk-h5.yml",
     ".github/workflows/euk-smp-stress.yml",
     ".github/workflows/exile-native-kernel-build.yml",

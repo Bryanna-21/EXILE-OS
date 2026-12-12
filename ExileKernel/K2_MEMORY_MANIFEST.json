@@ -57,7 +57,6 @@
   ],
   "predecessor_audit_compatibility_paths": [
     ".github/workflows/euk-h5.yml",
-    ".github/workflows/euk-i1.yml",
     ".github/workflows/euk-j1.yml",
     ".github/workflows/euk-j2.yml",
     ".github/workflows/euk-j3.yml",

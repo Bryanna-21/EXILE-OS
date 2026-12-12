@@ -5,7 +5,6 @@ on:
   push:
     branches:
       - "delivery/euk-i1-**"
-      - "delivery/euk-k2-final-validation-2026-12-12"
     paths:
       - "ExileKernel/**"
       - "Meta/Exile/platform/src/hal/pci.rs"
