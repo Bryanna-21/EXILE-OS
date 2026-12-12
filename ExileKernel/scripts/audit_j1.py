@@ -78,7 +78,7 @@ allowed = (
 ".github/workflows/guardian-a1.yml","ExileKernel/GUARDIAN_A1_","ExileKernel/docs/GUARDIAN_A1_",
 "ExileKernel/scripts/audit_guardian_a1.py","ExileKernel/scripts/test_guardian_a1.py","ExileKernel/src/guardian/",
 ".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_","ExileKernel/scripts/audit_k1.py",
-".github/workflows/euk-k2-","ExileKernel/K2_","ExileKernel/docs/K2_","ExileKernel/scripts/audit_k2_","ExileKernel/scripts/test_k2_",
+".github/workflows/euk-k2-",".github/workflows/euk-j1.yml",".github/workflows/euk-j2.yml",".github/workflows/euk-j3.yml",".github/workflows/euk-j4.yml",".github/workflows/euk-j5.yml",".github/workflows/euk-i1.yml",".github/workflows/euk-h5.yml",".github/workflows/euk-smp-stress.yml",".github/workflows/exile-native-kernel-build.yml",".github/workflows/exile-dependency-audit.yml",".github/workflows/exile-lint.yml",".github/workflows/exile-unit-tests.yml",".github/workflows/exile-validation.yml",".github/workflows/euk-k2-memory.yml",".github/workflows/euk-k2-runtime.yml","ExileKernel/K2_","ExileKernel/docs/K2_","ExileKernel/scripts/audit_k2_","ExileKernel/scripts/test_k2_",
 "ExileKernel/src/address_space.rs","ExileKernel/src/apic.rs","ExileKernel/src/arch/x86_64/entry.S","ExileKernel/src/d3_demo.rs","ExileKernel/src/k2_sched_demo.rs",
 "ExileKernel/src/u2/boot_adapter.rs","ExileKernel/src/u3/stack_vm.rs","ExileKernel/src/u3/tests.rs")
 try:

@@ -24,5 +24,22 @@
     "timer-driven scheduler preemption QEMU",
     "FXSAVE64/FXRSTOR64 MXCSR isolation",
     "NX/uncached APIC/IOAPIC/HPET MMIO mapping and HPET timer QEMU"
+  ],
+  "regression_workflows": [
+    ".github/workflows/euk-j1.yml",
+    ".github/workflows/euk-j2.yml",
+    ".github/workflows/euk-j3.yml",
+    ".github/workflows/euk-j4.yml",
+    ".github/workflows/euk-j5.yml",
+    ".github/workflows/euk-i1.yml",
+    ".github/workflows/euk-h5.yml",
+    ".github/workflows/euk-smp-stress.yml",
+    ".github/workflows/exile-native-kernel-build.yml",
+    ".github/workflows/exile-dependency-audit.yml",
+    ".github/workflows/exile-lint.yml",
+    ".github/workflows/exile-unit-tests.yml",
+    ".github/workflows/exile-validation.yml",
+    ".github/workflows/euk-k2-memory.yml",
+    ".github/workflows/euk-k2-runtime.yml"
   ]
 }
