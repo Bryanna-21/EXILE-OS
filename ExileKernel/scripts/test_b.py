@@ -17,6 +17,8 @@ MODS = [
     ("frame_alloc", "frame_alloc.rs"),
     ("virt_addr", "virt_addr.rs"),
     ("heap", "heap.rs"),
+    # E3 H2-backed FrameSource dependency.
+    ("h2", "h2/mod.rs"),
     ("e3", "e3/mod.rs"),
 ]
 
