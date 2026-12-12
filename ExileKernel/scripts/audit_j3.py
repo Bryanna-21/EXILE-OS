@@ -50,6 +50,16 @@ ALLOWED_PREFIXES = (
     "ExileKernel/docs/K5_", "ExileKernel/scripts/audit_k5.py", "ExileKernel/scripts/test_k5.py",
 )
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Userland/Services/StorageMonitor/main.cpp", "ExileKernel/scripts/audit_i1.py", "README.md")
+# B-series memory-management delivery is an independent downstream change;
+# permit its complete audited file inventory without relaxing J3 source checks.
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
+    ".github/workflows/euk-b-memory.yml",
+    "ExileKernel/docs/B_MEMORY_MANAGEMENT.md",
+    "ExileKernel/docs/TOOLCHAIN.md",
+    "ExileKernel/scripts/audit_b_memory.py",
+    "ExileKernel/scripts/test_b.py",
+    "ExileKernel/scripts/test_b_memory.py",
+)
 K2_ALLOWED_PREFIXES = (
     ".github/workflows/euk-j1.yml", ".github/workflows/euk-h5.yml", ".github/workflows/euk-smp-stress.yml", ".github/workflows/exile-native-kernel-build.yml", ".github/workflows/exile-dependency-audit.yml", ".github/workflows/exile-lint.yml", ".github/workflows/exile-unit-tests.yml", ".github/workflows/exile-validation.yml",
     ".github/workflows/euk-j2.yml", ".github/workflows/euk-k2-",

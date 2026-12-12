@@ -1,0 +1,160 @@
+name: EUK B-Series Memory Validation and Delivery
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - euk/mission-b-memory-management-mainline
+      - main
+    paths:
+      - "ExileKernel/src/**"
+      - "ExileKernel/scripts/test_b.py"
+      - "ExileKernel/scripts/test_b_memory.py"
+      - "ExileKernel/scripts/audit_b_memory.py"
+      - "ExileKernel/docs/B_MEMORY_MANAGEMENT.md"
+      - "ExileKernel/docs/TOOLCHAIN.md"
+      - ".github/workflows/euk-b-memory.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "ExileKernel/src/**"
+      - "ExileKernel/scripts/test_b.py"
+      - "ExileKernel/scripts/test_b_memory.py"
+      - "ExileKernel/scripts/audit_b_memory.py"
+      - "ExileKernel/docs/B_MEMORY_MANAGEMENT.md"
+      - "ExileKernel/docs/TOOLCHAIN.md"
+      - ".github/workflows/euk-b-memory.yml"
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: euk-b-memory-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-and-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout exact candidate branch head
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install native build utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential binutils clang lld zip
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          targets: x86_64-unknown-none
+          components: rustfmt, clippy
+
+      - name: Export pinned compiler and sysroot
+        shell: bash
+        run: |
+          echo "EUK_RUSTC=$(rustup which --toolchain 1.91.1 rustc)" >> "$GITHUB_ENV"
+          echo "EUK_HOST_RUSTC=$(rustup which --toolchain 1.91.1 rustc)" >> "$GITHUB_ENV"
+          echo "EUK_SYSROOT=$(rustc +1.91.1 --print sysroot)" >> "$GITHUB_ENV"
+
+      - name: Run B-series audit and behavioural validation ladder
+        run: python3 ExileKernel/scripts/test_b_memory.py
+
+      - name: Build default freestanding x86-64 kernel
+        run: |
+          python3 ExileKernel/scripts/build.py --output "$RUNNER_TEMP/euk-b-default" --test-exit
+          test -s "$RUNNER_TEMP/euk-b-default/euk.elf"
+
+      - name: Build opt-in inactive-root VM self-test image
+        run: |
+          python3 ExileKernel/scripts/build.py --output "$RUNNER_TEMP/euk-b-vm-selftest" --vm-selftest --test-exit
+          test -s "$RUNNER_TEMP/euk-b-vm-selftest/euk.elf"
+
+      - name: Verify protected paths and determine package baseline
+        id: manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          if git diff --name-only origin/main...HEAD | grep -E '^(Kernel/|Cargo.toml$|ExileKernel/Cargo.toml$)'; then
+            echo "A protected or unnecessary path changed." >&2
+            exit 1
+          fi
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "base=$(git merge-base origin/main HEAD)" >> "$GITHUB_OUTPUT"
+          echo "branch=${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}" >> "$GITHUB_OUTPUT"
+
+      - name: Assemble scoped B-series source package
+        shell: bash
+        env:
+          BASE_SHA: ${{ steps.manifest.outputs.base }}
+          HEAD_SHA: ${{ steps.manifest.outputs.head }}
+          BRANCH_NAME: ${{ steps.manifest.outputs.branch }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$PR_NUMBER" ]]; then
+            PR_NUMBER="$(gh pr list --repo Bryanna-21/EXILE-OS --head "$BRANCH_NAME" --base main --json number --jq '.[0].number // empty' || true)"
+          fi
+          PR_NUMBER="${PR_NUMBER:-not-created}"
+          PKG="$RUNNER_TEMP/euk-b-memory-package"
+          mkdir -p "$PKG/ExileKernel/src" "$PKG/ExileKernel/scripts" "$PKG/ExileKernel/docs" "$PKG/.github/workflows"
+
+          for file in \
+            frame_alloc.rs phys_handoff.rs heap.rs heap_backing.rs page_perms.rs virt_addr.rs \
+            range.rs early_alloc.rs reserve.rs memmap_norm.rs memory.rs bootinfo.rs kernel.rs vm_selftest.rs
+          do
+            cp "ExileKernel/src/$file" "$PKG/ExileKernel/src/$file"
+          done
+
+          for dir in e3 h2 h3 e4 u2
+          do
+            cp -a "ExileKernel/src/$dir" "$PKG/ExileKernel/src/$dir"
+          done
+
+          for file in test_b.py test_b_memory.py audit_b_memory.py test.py test_h2.py test_h3.py test_u2.py test_f4.py audit_h1.py audit_h2.py audit_h3.py build.py check.py boot_test.py
+          do
+            cp "ExileKernel/scripts/$file" "$PKG/ExileKernel/scripts/$file"
+          done
+
+          cp ExileKernel/docs/B_MEMORY_MANAGEMENT.md "$PKG/ExileKernel/docs/"
+          cp ExileKernel/docs/TOOLCHAIN.md "$PKG/ExileKernel/docs/"
+          cp .github/workflows/euk-b-memory.yml "$PKG/.github/workflows/"
+
+          cat > "$PKG/DELIVERY_MANIFEST.txt" <<EOF
+          EXILE-OS EUK B-Series Memory Management
+          Repository: Bryanna-21/EXILE-OS
+          Branch: $BRANCH_NAME
+          Baseline: $BASE_SHA
+          Source commit: $HEAD_SHA
+          Pull request: $PR_NUMBER
+          Scope: B1 physical memory, B2 E3 virtual memory, B3 kernel integration context, B4 validation
+          Rust: 1.91.1, edition 2024, target x86_64-unknown-none
+          Notes: The default boot path is preserved. E3/F4 and H3 activation limits are documented.
+          EOF
+
+          (cd "$PKG" && zip -qr "$RUNNER_TEMP/euk-b-memory-management.zip" .)
+          sha256sum "$RUNNER_TEMP/euk-b-memory-management.zip" | tee "$RUNNER_TEMP/euk-b-memory-management.sha256"
+          printf '%s\n' "$HEAD_SHA" > "$RUNNER_TEMP/euk-b-memory-source-commit.txt"
+
+      - name: Upload scoped source ZIP and validation metadata
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: euk-b-memory-management-${{ steps.manifest.outputs.head }}
+          path: |
+            ${{ runner.temp }}/euk-b-memory-management.zip
+            ${{ runner.temp }}/euk-b-memory-management.sha256
+            ${{ runner.temp }}/euk-b-memory-source-commit.txt
+          if-no-files-found: warn
+          retention-days: 30
