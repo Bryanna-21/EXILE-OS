@@ -63,7 +63,7 @@ def main():
     architecture = read(DOCS / "K2_MEMORY_ARCHITECTURE.md")
     need("QEMU/TCG is emulator evidence only" in acceptance,
          "hardware evidence boundary missing")
-    need("not a general user-process VM API" in architecture,
+    need("not presented as a general user-process VM API" in architecture,
          "scope boundary missing")
     print("K2-MEM source-contract audit passed.")
 
