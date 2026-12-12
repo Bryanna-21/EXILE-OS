@@ -48,7 +48,7 @@ def main():
 
     need("pub struct AddressSpace" in address and "pub fn destroy" in address,
          "D5 address-space ownership and destroy path missing")
-    need("pub fn activate" in address and "kernel itself is mapped" in address,
+    need("pub unsafe fn activate" in address and "kernel itself is mapped" in address,
          "D5 activation precondition missing")
     need("pub struct ProcessTable" in process and "pub fn collect" in process,
          "D5 process exit/collection lifecycle missing")
