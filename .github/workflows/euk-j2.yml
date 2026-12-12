@@ -4,7 +4,7 @@ on:
   push:
     branches: ["delivery/euk-j2-interrupt-handler-lifecycle-2026-12-11"]
     paths:
-      - "ExileKernel/src/**"
+      - "ExileKernel/src/**/*.rs"
       - "ExileKernel/scripts/**"
       - "ExileKernel/docs/J2_*"
       - "ExileKernel/docs/H1_*"
@@ -16,7 +16,7 @@ on:
       - ".github/workflows/euk-j2.yml"
   pull_request:
     paths:
-      - "ExileKernel/src/**"
+      - "ExileKernel/src/**/*.rs"
       - "ExileKernel/J2_MANIFEST.json"
 permissions:
       - "ExileKernel/scripts/**/*.py"
