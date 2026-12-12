@@ -43,6 +43,9 @@ allowed=("ExileKernel/src/j2/","ExileKernel/src/j1/registry.rs","ExileKernel/src
 "ExileKernel/K4_MANIFEST.json","ExileKernel/docs/K4_","ExileKernel/scripts/audit_k4.py","ExileKernel/scripts/test_k4.py",".github/workflows/euk-k4-integration.yml",".github/workflows/exile-validation.yml")
 allowed = allowed + ("Userland/Services/StorageMonitor/main.cpp",)
 allowed = allowed + ("ExileKernel/src/guardian_a2/","ExileKernel/GUARDIAN_A2_","ExileKernel/scripts/audit_guardian_a2.py","ExileKernel/scripts/test_guardian_a2.py","ExileKernel/docs/GUARDIAN_A2_",".github/workflows/guardian-a2.yml")
+
+# GUARDIAN Phase B isolated overlay allowlist.
+allowed = allowed + ("ExileKernel/src/guardian_b/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py",".github/workflows/guardian-b.yml")
 try:
  # Scope the allowlist to this PR's current target branch. Keep the pinned
  # milestone baseline checks above; it is not the correct path-diff boundary.

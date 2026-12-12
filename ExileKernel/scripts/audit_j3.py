@@ -79,6 +79,8 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
     "ExileKernel/scripts/test_guardian_a2.py", ".github/workflows/guardian-a2.yml",
 )
 
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_b/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py",".github/workflows/guardian-b.yml")
+
 def need(ok, message):
     if not ok: raise SystemExit("J3 audit failed: " + message)
 
