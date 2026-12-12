@@ -49,6 +49,9 @@
   ],
   "modified_paths": [
     ".github/workflows/euk-j2.yml",
-    "ExileKernel/src/u3/stack_vm.rs"
+    "ExileKernel/src/u3/stack_vm.rs",
+    "ExileKernel/src/u3/tests.rs",
+    "ExileKernel/src/u2/boot_adapter.rs",
+    "ExileKernel/src/address_space.rs"
   ]
 }
