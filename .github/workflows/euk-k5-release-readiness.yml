@@ -1,0 +1,78 @@
+name: EUK K5 Release Readiness
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "ExileKernel/K3_MANIFEST.json"
+      - "ExileKernel/K4_MANIFEST.json"
+      - "ExileKernel/K5_MANIFEST.json"
+      - "ExileKernel/docs/K1_DEPENDENCY_REGISTER.json"
+      - "ExileKernel/scripts/audit_k1.py"
+      - "ExileKernel/scripts/audit_k2_memory.py"
+      - "ExileKernel/scripts/audit_k2_runtime.py"
+      - "ExileKernel/scripts/audit_j1.py"
+      - "ExileKernel/scripts/audit_j2.py"
+      - "ExileKernel/scripts/audit_j3.py"
+      - "ExileKernel/scripts/audit_j4.py"
+      - "ExileKernel/scripts/audit_j5.py"
+      - "ExileKernel/scripts/audit_k3.py"
+      - "ExileKernel/scripts/audit_k4.py"
+      - "ExileKernel/scripts/audit_k5.py"
+      - "ExileKernel/scripts/test_k5.py"
+      - "ExileKernel/src/k5/**"
+      - "ExileKernel/src/kernel.rs"
+      - "Userland/Services/StorageMonitor/main.cpp"
+      - "ExileKernel/scripts/build.py"
+      - ".github/workflows/euk-k5-release-readiness.yml"
+      - ".github/actions/restore-archived-docs/action.yml"
+  push:
+    branches:
+      - delivery/euk-k5-release-readiness-2026-12-12
+    paths:
+      - "ExileKernel/K3_MANIFEST.json"
+      - "ExileKernel/K4_MANIFEST.json"
+      - "ExileKernel/K5_MANIFEST.json"
+      - "ExileKernel/docs/K1_DEPENDENCY_REGISTER.json"
+      - "ExileKernel/scripts/audit_k1.py"
+      - "ExileKernel/scripts/audit_k2_memory.py"
+      - "ExileKernel/scripts/audit_k2_runtime.py"
+      - "ExileKernel/scripts/audit_j1.py"
+      - "ExileKernel/scripts/audit_j2.py"
+      - "ExileKernel/scripts/audit_j3.py"
+      - "ExileKernel/scripts/audit_j4.py"
+      - "ExileKernel/scripts/audit_j5.py"
+      - "ExileKernel/scripts/audit_k3.py"
+      - "ExileKernel/scripts/audit_k4.py"
+      - "ExileKernel/scripts/audit_k5.py"
+      - "ExileKernel/scripts/test_k5.py"
+      - "ExileKernel/src/k5/**"
+      - ".github/workflows/euk-k5-release-readiness.yml"
+      - ".github/actions/restore-archived-docs/action.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-readiness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Restore archived documentation for predecessor audits
+        uses: ./.github/actions/restore-archived-docs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.91.1
+      - name: Validate K1-K5 dependency and release policy
+        run: python3 ExileKernel/scripts/test_k5.py
+      - name: Verify whitespace and protected paths
+        run: |
+          git diff --check origin/main...HEAD
+          test -z "$(git diff --name-only origin/main...HEAD -- Kernel/)"
+          test -z "$(git diff --name-only origin/main...HEAD -- ExileKernel/src/ | grep -Fvx 'ExileKernel/src/k5/mod.rs' || true)"
