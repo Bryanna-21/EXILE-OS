@@ -1,0 +1,34 @@
+name: EUK K4 SMP and Device Integration Gate
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "ExileKernel/K4_MANIFEST.json"
+      - "ExileKernel/docs/K4_*"
+      - "ExileKernel/scripts/*k4*"
+      - ".github/workflows/euk-k4-integration.yml"
+  push:
+    branches:
+      - delivery/euk-k4-smp-device-integration-2026-12-12
+    paths:
+      - "ExileKernel/K4_MANIFEST.json"
+      - "ExileKernel/docs/K4_*"
+      - "ExileKernel/scripts/*k4*"
+      - ".github/workflows/euk-k4-integration.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  k4-boundary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Audit K4 dependency, ownership and runtime gates
+        run: python3 ExileKernel/scripts/test_k4.py
