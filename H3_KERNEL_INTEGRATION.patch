@@ -1,9 +1,0 @@
---- a/ExileKernel/src/kernel.rs
-+++ b/ExileKernel/src/kernel.rs
-@@
- #[allow(dead_code)]
- mod h2;
-+// H3 reclamation manager is compiled but never invoked by the boot path.
-+#[allow(dead_code)]
-+mod h3;
- #[cfg(euk_high_half)]

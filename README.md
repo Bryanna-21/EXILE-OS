@@ -1,15 +1,14 @@
 # EXILE-OS
 
-**EXILE-OS source repository.** This repository contains the operating-system source tree, executable build and test infrastructure, CI workflows, machine-readable configuration, runtime resources, and required licensing/third-party notices.
+This repository contains the EXILE-OS source code, kernel, operating-system components, build infrastructure, tests, and CI workflows.
 
-## Documentation
+Project documentation, architecture notes, milestone reports, audits, manifests, validation evidence, and development handoffs are maintained separately:
 
-Architecture references, development guides, audits, delivery reports, validation evidence, manifests, handoff records, and project history are maintained in the companion repository:
+- Documentation repository: https://github.com/Bryanna-21/EXILE-OS-DOCUMENTATION
+- Kernel documentation archive: https://github.com/Bryanna-21/EXILE-OS-DOCUMENTATION/tree/main/source-tree/ExileKernel/docs
+- Root-level milestone archive: https://github.com/Bryanna-21/EXILE-OS-DOCUMENTATION/tree/main/EXILE-OS-ROOT
 
-[EXILE-OS-DOCUMENTATION](https://github.com/Bryanna-21/EXILE-OS-DOCUMENTATION)
-
-The original source-repository README is archived at [source-root/README.md](https://github.com/Bryanna-21/EXILE-OS-DOCUMENTATION/blob/main/source-root/README.md).
-
-## Contributions and security
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+Repository policy:
+- Keep implementation source, build definitions, tests, CI workflows, and essential configuration here.
+- Keep GitHub governance files (CONTRIBUTING.md and SECURITY.md) and required legal notices in this repository.
+- Keep operating-system manual pages and user-facing resources that are part of the built OS.
