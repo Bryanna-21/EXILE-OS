@@ -17,11 +17,12 @@
     "Kernel/",
     "ExileKernel/src/kernel.rs"
   ],
-  "activation": "opt-in via build.py --k2-sched",
+  "activation": "opt-in via build.py --k2-trap and build.py --k2-sched",
   "evidence": [
     "traps-only QEMU",
     "PIC/PIT IRQ QEMU",
     "timer-driven scheduler preemption QEMU",
-    "FXSAVE64/FXRSTOR64 MXCSR isolation"
+    "FXSAVE64/FXRSTOR64 MXCSR isolation",
+    "NX/uncached APIC/IOAPIC/HPET MMIO mapping and HPET timer QEMU"
   ]
 }

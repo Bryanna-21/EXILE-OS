@@ -25,10 +25,10 @@ The QEMU test runs two CPU-bound workers. Their MXCSR control state is deliberat
 ## Safety and limitations
 
 - No modification to Kernel/ or ExileKernel/src/kernel.rs.
-- Default boot remains unchanged; K2-SCHED is explicit opt-in.
+- Default boot remains unchanged; K2-TRAP and K2-SCHED are explicit opt-in.
 - Single BSP only. This does not claim SMP scheduling or remote reschedule IPIs.
 - Preemption occurs at explicit thread-context points; arbitrary kernel instructions are not asynchronously switched at every timer interrupt.
-- PIC/PIT is the verified fallback. APIC/IOAPIC MMIO mapping and real-hardware routing are not claimed.
+- PIC remains the verified IRQ controller and PIT the verified fallback timer. K2 maps the standard APIC/IOAPIC/HPET MMIO windows and verifies HPET operation, but does not start the local APIC driver or program IOAPIC routes; APIC/IOAPIC interrupt routing and real-hardware support are not claimed.
 - The scheduler test validates integer and x87/SSE control-state switching; it is not a user-mode process scheduler.
 
 ## Verification
