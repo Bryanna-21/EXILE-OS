@@ -11,6 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: delivery/euk-k2-memory-ownership-protection-2026-12-12
           fetch-depth: 0
       - uses: dtolnay/rust-toolchain@1.91.1
         with:
