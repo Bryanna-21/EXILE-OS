@@ -14,7 +14,7 @@ on:
       - "ExileKernel/**"
       - ".github/workflows/exile-native-kernel-build.yml"
   push:
-    branches: [main, "ci/**", "fix/**"]
+    branches: [main, "ci/**", "fix/**", "delivery/euk-k4-smp-device-integration-2026-12-12"]
     paths:
       - "Kernel/**"
       - "AK/**"
