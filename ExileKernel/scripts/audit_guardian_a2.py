@@ -276,7 +276,7 @@ def check_protected(base: str, diff_mode: bool) -> None:
     # and the default build must not mention GUARDIAN.
     for path in (ROOT / "src").rglob("*.rs"):
         rel = path.relative_to(REPO).as_posix()
-        if rel.startswith(("ExileKernel/src/guardian/", A2_SRC, "ExileKernel/src/guardian_b/")):
+        if rel.startswith(("ExileKernel/src/guardian/", A2_SRC, "ExileKernel/src/guardian_b/", "ExileKernel/src/guardian_c/")):
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         if re.search(r"\bguardian_a2\b", text) or re.search(
