@@ -104,6 +104,8 @@ extern "sysv64" fn first_run() {
 }
 
 extern "sysv64" fn exit_hook(status: i32) -> ! {
+    // The scheduler switch protocol requires IF=0 from plan through completion.
+    unsafe { crate::irq::disable_interrupts() };
     super::exit_hook(status)
 }
 
