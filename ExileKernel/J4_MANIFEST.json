@@ -492,24 +492,24 @@
       "sha256": "6d8be43ad1449897bccc779f79479c94b83a2475faaa260e19b3ad5a4b14c8de"
     },
     "ExileKernel/scripts/audit_j2.py": {
-      "bytes": 8902,
-      "sha256": "e26dcd7cb345597fc6b46f7c0615288a24061709a0c033570af5e8bc6da293e7"
+      "bytes": 8937,
+      "sha256": "e08e25539e47b0bdc0bd38ad8147b4caf3b9c9fb96b63550895d0b41de932e04"
     },
     "ExileKernel/J2_MANIFEST.json": {
       "bytes": 8256,
       "sha256": "f5ad274feca125695d1cc61a95e7f4ea12264f1338cef584e9f10d35d0c9a279"
     },
     "ExileKernel/scripts/audit_j3.py": {
-      "bytes": 10751,
-      "sha256": "6bc9fdd827255dbf22c365dd97f71648d43abf84fc3af96692a9ac9d2220d7c1"
+      "bytes": 10786,
+      "sha256": "042530aa60c1bcbbeefbe428b1043112429457bd6dd32f3c93badf107112a726"
     },
     "ExileKernel/J3_MANIFEST.json": {
       "bytes": 20716,
-      "sha256": "1113270cdfed84953788f7a22de2634e83d79d1f54a595e8b5d0b3b07fdbfb0b"
+      "sha256": "b31c56518faf9cda0b1b8fff81f848ed97c579c0048da84a79b1e5ab15f037fc"
     },
     "ExileKernel/scripts/audit_j1.py": {
-      "bytes": 8423,
-      "sha256": "eb441ab511056079a005c20953ff310ad273f8e728cd5ce2a3fdbac528624cbb"
+      "bytes": 8458,
+      "sha256": "2845bc2dc51eb9bc9c30c5030106e30a44203a2d7aaafcb822947de86eb8ee5a"
     }
   }
 }
