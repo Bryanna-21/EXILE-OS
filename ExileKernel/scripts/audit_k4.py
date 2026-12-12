@@ -15,7 +15,7 @@ def need(ok, message):
 
 
 def read(path):
-    need(path.is_file(), "missing " + str(path.relative_to(ROOT)))
+    need(path.is_file(), "missing " + str(path.relative_to(ROOT.parent)))
     return path.read_text(encoding="utf-8")
 
 
