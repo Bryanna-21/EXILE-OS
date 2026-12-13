@@ -22,7 +22,6 @@
     "ExileKernel/scripts/audit_j1.py",
     "ExileKernel/scripts/audit_j2.py",
     "ExileKernel/scripts/audit_j3.py",
-    "ExileKernel/scripts/audit_j5.py",
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/scripts/test_k3_ring3_qemu.py",
     "ExileKernel/src/k3/cr3_switch.rs",
@@ -50,8 +49,8 @@
     "physical_hardware": "not claimed",
     "QEMU_invalid_syscall": "previous dual-process candidate passed; rerun on live-IPC/fault-containment candidate pending",
     "process_owned_ipc_host_tests": "previous dual-process candidate passed; rerun on current-main candidate pending",
-    "host_process_ipc_tests": "passed; D5 address-space isolation, process lifecycle, fault termination and reclamation suites plus D6/K3 process-owned IPC model tests",
-    "no_std_compile": "passed; K3 user-execution workflow run 49159132839",
+    "host_process_ipc_tests": "pending fresh current-main CI",
+    "no_std_compile": "pending fresh current-main CI",
     "qemu_pc": "passed; QEMU exit 33; two D5 ProcessTable processes; scheduler-selected handoff; user-copy and invalid-pointer rejection; process/thread/address-space reclamation",
     "qemu_q35": "passed; QEMU exit 33; two D5 ProcessTable processes; scheduler-selected handoff; user-copy and invalid-pointer rejection; process/thread/address-space reclamation",
     "process_exit_reap_reclaim": "previous dual-process candidate passed; expanded faulted-process and final-process reclamation rerun pending",
@@ -73,6 +72,6 @@
     "No default boot activation, UEFI user-mode or real-hardware support is claimed.",
     "User-origin Write copies from the active D5 address space with page-permission validation. The QEMU smoke now exercises D5 process exit, thread reaping and address-space reclamation; K3 process-owned IPC has host/model wire-transfer and blocking/wakeup tests, and the current opt-in QEMU candidate now exercises live B3 IPC ABI transfer and controlled process-B fault containment; pc/q35 reruns remain pending."
   ],
-  "candidate_commit": "ab6fb870706d9cddc73a7c0a221a8f3a8fcb34af",
+  "candidate_commit": "pending final repair commit",
   "validation_run": null
 }
