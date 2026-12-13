@@ -8,6 +8,7 @@ on:
       - EUK-I2-INTERRUPT-MANAGEMENT-COMPLETE.zip
 
 permissions:
+  actions: write
   contents: write
 
 jobs:
@@ -175,3 +176,7 @@ have = subprocess.run(["git", "-C", str(REPO), "cat-file", "-e", base_commit + "
           git diff --cached --check
           git commit -m "Add I2 interrupt management over current EUK baseline"
           git push origin "HEAD:${GITHUB_REF_NAME}"
+      - name: Dispatch I2 validation workflow (GITHUB_TOKEN pushes do not trigger workflows)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run euk-i2.yml --ref "${GITHUB_REF_NAME}"
