@@ -18,7 +18,11 @@ use crate::d6::ipc_message::{
     MAX_PAYLOAD, MAX_WIRE_LEN, Message, MsgFlags, MsgKind, TransferRequest,
 };
 use crate::d6::ipc_wait::{Context as IpcContext, Env as IpcEnv, RecvStatus};
+use crate::dispatch::{self, CpuHooks, Kernel, KernelSlot};
 use crate::frame::TrapFrame;
+use crate::kstack::{StackPool, GUARD_BYTES};
+use crate::kthread::{Config as KThreadConfig, Error as KThreadError, MemError, StackMemory, ThreadParams};
+use crate::switch;
 use crate::g4::loader;
 use crate::gdt::{USER_CODE, USER_DATA};
 use crate::k3::cr3_switch;
@@ -26,7 +30,7 @@ use crate::k3::ipc_runtime::K3IpcRuntime;
 use crate::process::{
     EnvError, ExitStatus, Limits, Pid, ProcHandle, ProcState, ProcessEnv, ProcessTable,
 };
-use crate::sched::{BlockOutcome, Scheduler};
+use crate::sched::{BlockOutcome, Scheduler, WakeOutcome};
 use crate::sync::SyncDomain;
 use crate::thread::{BlockReason, Error as ThreadError, Priority};
 use crate::tls::TlsContext;
@@ -77,10 +81,175 @@ static K3_IPC_STORAGE: StaticCell<K3IpcRuntime> = StaticCell(UnsafeCell::new(K3I
 static K3_SYNC_STORAGE: StaticCell<SyncDomain<4, 96>> =
     StaticCell(UnsafeCell::new(SyncDomain::new()));
 
+const K3_STACK_SLOTS: usize = 4;
+const K3_STACK_BYTES: u64 = 16 * 1024;
+const K3_STACK_POOL_BYTES: usize =
+    K3_STACK_SLOTS * (K3_STACK_BYTES + GUARD_BYTES) as usize;
+
+#[repr(C, align(4096))]
+struct K3StackPoolMem([u8; K3_STACK_POOL_BYTES]);
+
+static mut K3_STACK_POOL: K3StackPoolMem = K3StackPoolMem([0; K3_STACK_POOL_BYTES]);
+
+struct K3StackMem {
+    lo: usize,
+    hi: usize,
+}
+
+impl K3StackMem {
+    fn span(&self, addr: u64, len: usize) -> Result<usize, MemError> {
+        let a = usize::try_from(addr).map_err(|_| MemError)?;
+        let end = a.checked_add(len).ok_or(MemError)?;
+        if a < self.lo || end > self.hi {
+            return Err(MemError);
+        }
+        Ok(a)
+    }
+}
+
+impl StackMemory for K3StackMem {
+    fn write(&mut self, addr: u64, data: &[u8]) -> Result<(), MemError> {
+        let start = self.span(addr, data.len())?;
+        for (offset, byte) in data.iter().enumerate() {
+            // SAFETY: span proves the entire write lies inside the owned static pool.
+            unsafe { core::ptr::write_volatile((start + offset) as *mut u8, *byte) };
+        }
+        Ok(())
+    }
+
+    fn zero(&mut self, addr: u64, len: u64) -> Result<(), MemError> {
+        let len = usize::try_from(len).map_err(|_| MemError)?;
+        let start = self.span(addr, len)?;
+        for offset in 0..len {
+            // SAFETY: span proves the entire scrub lies inside the owned static pool.
+            unsafe { core::ptr::write_volatile((start + offset) as *mut u8, 0) };
+        }
+        Ok(())
+    }
+}
+
+static K3_KERNEL: KernelSlot<4, K3StackMem> = KernelSlot::new();
+
+struct K3Scheduler {
+    slot: &'static KernelSlot<4, K3StackMem>,
+}
+
+static K3_SCHEDULER: K3Scheduler = K3Scheduler { slot: &K3_KERNEL };
+static K3_RESCHED: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+static K3_EXIT_PENDING: StaticCell<Option<(crate::thread::Handle, ProcHandle, i32)>> =
+    StaticCell(UnsafeCell::new(None));
+
+impl K3Scheduler {
+    fn with<R>(&self, f: impl FnOnce(&mut Scheduler<4>) -> R) -> R {
+        self.slot.with(|kernel| f(kernel.sched_mut()))
+    }
+
+    fn create(&self, entry: u64, arg: u64, priority: Priority) -> Result<crate::thread::Handle, KThreadError> {
+        self.slot.with(|kernel| kernel.create(ThreadParams { entry, arg, priority }))
+    }
+
+    fn create_idle(&self, entry: u64, arg: u64) -> Result<crate::thread::Handle, KThreadError> {
+        self.slot.with(|kernel| kernel.create_idle(entry, arg))
+    }
+
+    fn current(&self) -> Option<crate::thread::Handle> {
+        self.slot.with(|kernel| kernel.sched().current())
+    }
+
+    fn check_invariants(&self) -> Result<(), &'static str> {
+        self.slot.with(|kernel| kernel.sched().check_invariants())
+    }
+
+    fn kill(&self, thread: crate::thread::Handle, status: i32) -> Result<(), ThreadError> {
+        self.with(|scheduler| scheduler.kill(thread, status))
+    }
+
+    fn reap(&self, thread: crate::thread::Handle) -> Result<i32, KThreadError> {
+        self.slot.with(|kernel| kernel.destroy(thread))
+    }
+
+    fn wake(&self, thread: crate::thread::Handle) -> Result<WakeOutcome, ThreadError> {
+        self.with(|scheduler| scheduler.wake(thread))
+    }
+
+    fn block_current(&self, reason: BlockReason) -> Result<BlockOutcome, ThreadError> {
+        self.with(|scheduler| scheduler.block_current(reason))
+    }
+
+    fn terminate_current(&self, status: i32) -> Result<(), ThreadError> {
+        self.with(|scheduler| scheduler.terminate_current(status))
+    }
+}
+
+fn k3_entry(f: extern "sysv64" fn(u64) -> i32) -> u64 {
+    f as *const () as usize as u64
+}
+
+fn k3_cpu_id() -> usize { 0 }
+fn k3_irq_save() -> bool { crate::smp::preempt::irq_save() }
+fn k3_irq_restore(was_enabled: bool) { crate::smp::preempt::irq_restore(was_enabled); }
+fn k3_preempt_disable() {
+    if crate::smp::preempt::disable().is_err() {
+        fail("K3 preemption-disable overflow");
+    }
+}
+fn k3_preempt_enable() {
+    match crate::smp::preempt::enable() {
+        Ok(true) => K3_RESCHED.store(true, Ordering::Release),
+        Ok(false) => {}
+        Err(_) => fail("K3 preemption-enable underflow"),
+    }
+}
+unsafe fn k3_fpu_init(area: *mut u8) {
+    let mxcsr: u32 = 0x1f80;
+    // SAFETY: dispatch owns a 64-byte-aligned, 1024-byte FPU area for this thread.
+    unsafe {
+        core::arch::asm!(
+            "fninit",
+            "ldmxcsr [{mxcsr}]",
+            "fxsave64 [{area}]",
+            mxcsr = in(reg) &mxcsr,
+            area = in(reg) area,
+            options(nostack, preserves_flags)
+        );
+    }
+}
+unsafe fn k3_fpu_switch(previous: *mut u8, next: *const u8) {
+    // SAFETY: dispatch calls this with interrupts disabled and stable per-thread FPU areas.
+    unsafe {
+        core::arch::asm!(
+            "fxsave64 [{previous}]",
+            "fxrstor64 [{next}]",
+            previous = in(reg) previous,
+            next = in(reg) next,
+            options(nostack, preserves_flags)
+        );
+    }
+}
+fn k3_set_resched() { K3_RESCHED.store(true, Ordering::Release); }
+fn k3_take_resched() -> bool { K3_RESCHED.swap(false, Ordering::AcqRel) }
+fn k3_kick_cpu(_cpu: usize) {}
+
+static K3_CPU_HOOKS: CpuHooks = CpuHooks {
+    cpu_id: k3_cpu_id,
+    irq_save: k3_irq_save,
+    irq_restore: k3_irq_restore,
+    preempt_disable: k3_preempt_disable,
+    preempt_enable: k3_preempt_enable,
+    fpu_init: k3_fpu_init,
+    fpu_switch: k3_fpu_switch,
+    set_resched: k3_set_resched,
+    take_resched: k3_take_resched,
+    kick_cpu: k3_kick_cpu,
+    switch_thread: k3_switch_thread,
+    switch_complete: k3_switch_complete,
+};
+
 struct K3ProcessEnv<'a> {
     physical: &'a mut dyn PhysMem,
     frames: &'a mut dyn FrameAlloc,
-    scheduler: &'a mut Scheduler<4>,
+    scheduler: &'static K3Scheduler,
     sync: &'a mut SyncDomain<4, 96>,
     ipc: &'a mut K3IpcRuntime,
     ipc_handle_a: IpcHandle,
@@ -89,7 +258,6 @@ struct K3ProcessEnv<'a> {
     thread_a: crate::thread::Handle,
     thread_b: crate::thread::Handle,
     frame_a: TrapFrame,
-    saved_b_frame: Option<TrapFrame>,
     faulted_handle_b: Option<ProcHandle>,
     active_cr3: u64,
 }
