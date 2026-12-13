@@ -28,7 +28,7 @@ expected_modified = {
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "ring3-smoke-runtime-candidate", "status must describe QEMU smoke candidate, not full K3 acceptance")
-need(manifest["runtime_activation"] == "opt-in ring-3 smoke only; full acceptance remains blocked", "runtime must remain opt-in and incomplete")
+need(manifest["runtime_activation"] == "opt-in two-address-space ring-3 smoke only; full acceptance remains blocked", "runtime must remain opt-in and incomplete")
 need(set(manifest["runtime_prerequisites"]) == {"K2-MEM", "K2-TRAP", "K2-SCHED"},
      "K2 prerequisite set changed")
 need(manifest["new_file_count"] == len(manifest["new_paths"]) == len(expected_new),
