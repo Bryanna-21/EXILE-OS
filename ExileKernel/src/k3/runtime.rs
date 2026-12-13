@@ -64,7 +64,7 @@ struct K3ProcessEnv<'a> {
 
 impl ProcessEnv for K3ProcessEnv<'_> {
     fn phys(&mut self) -> (&mut dyn PhysMem, &mut dyn FrameAlloc) {
-        (self.physical, self.frames)
+        (&mut *self.physical, &mut *self.frames)
     }
 
     fn current_thread(&self) -> Option<crate::thread::Handle> {
