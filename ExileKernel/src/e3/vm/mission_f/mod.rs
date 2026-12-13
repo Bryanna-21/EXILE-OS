@@ -1,6 +1,7 @@
-//! Mission F building blocks for a bounded, inactive x86-64 VM root.
+//! Mission F building blocks for a bounded x86-64 VM root.
 //!
-//! This module is intentionally not wired into boot. It never activates a root.
+//! This module is not part of the default boot path. Its opt-in high-half self-test
+//! can install a shared U2 kernel template and activate an E3 root on the BSP only.
 //!
 //! Failure contract (see `OWNERSHIP_CONTRACT.md`): every VM transaction either
 //! restores a verified pre-operation state or leaves the VM explicitly
