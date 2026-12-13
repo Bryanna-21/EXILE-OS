@@ -214,6 +214,10 @@ pub fn run_active<const N: usize>(
         unsafe { port.write(kernel_root) };
         crate::fail("E3 active selftest CR3 load");
     }
+    if vm.mark_root_loaded().is_err() {
+        unsafe { port.write(kernel_root) };
+        crate::fail("E3 active selftest loaded-root state");
+    }
 
     let result = unsafe {
         let target = USER_PROBE as *mut u64;
@@ -232,6 +236,10 @@ pub fn run_active<const N: usize>(
     unsafe { port.write(kernel_root) };
     if crate::u2::cr3::root_of(port.read()) != kernel_root {
         crate::fail("E3 active selftest kernel-root restore");
+    }
+    // SAFETY: the U2 root has been restored and read back above.
+    if unsafe { vm.mark_root_unloaded() }.is_err() {
+        crate::fail("E3 active selftest unloaded-root state");
     }
     if !result || !unmapped {
         crate::fail("E3 active selftest live mapping or unmap");
