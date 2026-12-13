@@ -383,8 +383,10 @@ fn k3_switch_thread(thread: crate::thread::Handle, stack_top: u64) {
         K3_STACK_TOP_B.store(stack_top, Ordering::Release);
         K3_STACK_SWITCHES.fetch_add(1, Ordering::AcqRel);
     }
-    if SYSCALL_CPU.kernel_stack() != stack_top {
-        fail("K3 syscall entry stack does not match incoming dispatcher stack");
+    if SYSCALL_CPU.kernel_stack() != stack_top
+        || crate::stacks::bsp_kernel_stack_top() != Some(stack_top)
+    {
+        fail("K3 TSS.RSP0 and SYSCALL entry stack do not match incoming dispatcher stack");
     }
     ACTIVE_PROCESS.store(active, Ordering::Release);
 }
