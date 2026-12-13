@@ -3,6 +3,14 @@
 //! allocator, the real mapped-window backend and F3's fault-injection wrappers for the
 //! fault sweep. Everything here is host-model evidence only: no CR3 load, no QEMU.
 extern crate std;
+
+// Compile the opt-in activation policies in the host harness as well as in the
+// freestanding runtime build. These modules contain no hardware CR3 implementation.
+#[path = "../runtime/address_space_activation.rs"]
+mod runtime_single_cpu_activation;
+#[path = "../runtime/smp_activation.rs"]
+mod runtime_per_cpu_activation;
+
 use super::{
     AddressSpace, E4Error, VaRange,
     activation::{ActivationError, ActivationManager, test_support::HostLoader},

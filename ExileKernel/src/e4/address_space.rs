@@ -21,7 +21,7 @@ use super::{
     region_tree::RegionMap,
     scrub::FrameScrubber,
     table_allocator::TableQuota,
-    tlb::TrackedTlb,
+    tlb::{ShootdownCallback, TrackedTlb},
     tlb_generation::{TlbGenError, TlbGeneration},
 };
 use crate::e3::vm::{
@@ -94,6 +94,24 @@ where
         quota: TableQuota,
         local_cpu: u8,
     ) -> Result<Self, CreateFailure<F, B, T, Z, N>> {
+        Self::create_with_shootdown(
+            handle, frames, backend, tlb, scrubber, cfg, policy, quota, local_cpu, None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_with_shootdown(
+        handle: SpaceHandle,
+        frames: F,
+        backend: B,
+        tlb: T,
+        scrubber: Z,
+        cfg: VmConfig,
+        policy: RegionPolicy,
+        quota: TableQuota,
+        local_cpu: u8,
+        shootdown: Option<ShootdownCallback>,
+    ) -> Result<Self, CreateFailure<F, B, T, Z, N>> {
         let config_error = if (local_cpu as usize) >= MAX_CPUS {
             Some(E4Error::Config("local cpu out of range"))
         } else if policy.nx_supported != cfg.nx_supported {
@@ -118,7 +136,11 @@ where
                 scrubber,
             });
         }
-        let vm = match PageTableVm::new(frames, backend, TrackedTlb::new(tlb, local_cpu), cfg) {
+        let tracked_tlb = match shootdown {
+            Some(callback) => TrackedTlb::new_with_callback(tlb, local_cpu, callback),
+            None => TrackedTlb::new(tlb, local_cpu),
+        };
+        let vm = match PageTableVm::new(frames, backend, tracked_tlb, cfg) {
             Ok(vm) => vm,
             Err(e) => {
                 return Err(CreateFailure {

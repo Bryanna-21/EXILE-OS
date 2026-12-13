@@ -16,6 +16,16 @@
 use super::frame_source::{FrameLease, FrameSource, FrameSourceError};
 use crate::h2::{AllocationConstraints, FrameOwner, H2Error, H2FrameHandle, H2Memory};
 
+// Exercise the same H2-backed adapters in the host harness; production runtime
+// compilation remains separately gated by euk_vm_runtime.
+#[cfg(test)]
+#[path = "../../runtime/frame_ownership.rs"]
+mod runtime_frame_ownership_tests;
+#[cfg(test)]
+#[path = "../../runtime/d5_frame_source.rs"]
+mod runtime_d5_frame_source_tests;
+
+
 struct Slot {
     handle: Option<H2FrameHandle>,
     generation: u32,
@@ -262,7 +272,7 @@ impl<const R: usize, const A: usize, const N: usize, const SLOTS: usize> FrameSo
 mod tests {
     use super::*;
     use crate::e3::vm::{
-        backend::MockBackend,
+        backend::{MockBackend, PageTableMemory},
         space::{MapOwnership, PageTableVm, VmConfig, VmError, VmHealth},
         tlb::MockTlb,
     };
@@ -404,6 +414,36 @@ mod tests {
         )
         .ok()
         .expect("vm over H2 frames")
+    }
+
+    #[test]
+    fn page_table_vm_inherits_only_the_supervisor_kernel_half() {
+        let mut allocator = allocator(32);
+        let mut memory = H2Memory::<8, 32, 64>::new(&mut allocator);
+        {
+            let frames = H2FrameSource::<8, 32, 64, 32>::new(&mut memory, FrameOwner::Process(88));
+            let mut template = [0u64; 512];
+            template[0] = 0x1003; // transitional identity entry must not be inherited.
+            template[256] = 0x2003; // supervisor kernel mapping.
+            template[511] = 0x3001; // supervisor read-only mapping.
+            let mut backend = MockBackend::<32>::new();
+            backend.seed_table(0x1000, template).unwrap();
+            let mut vm = PageTableVm::new(
+                frames,
+                backend,
+                MockTlb::new(),
+                VmConfig::new(true, 52).with_kernel_template_root(0x1000),
+            )
+            .ok()
+            .expect("verified kernel template is copied during root construction");
+            let root = vm.root.physical();
+            assert_eq!(vm.backend.read_entry(root, 0), Ok(0));
+            assert_eq!(vm.backend.read_entry(root, 256), Ok(0x2003));
+            assert_eq!(vm.backend.read_entry(root, 511), Ok(0x3001));
+            vm.teardown().unwrap();
+        }
+        memory.audit().unwrap();
+        memory.shutdown().unwrap();
     }
 
     #[test]

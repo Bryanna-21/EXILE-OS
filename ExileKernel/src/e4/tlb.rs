@@ -5,9 +5,9 @@
 //! forwards each invalidation, and on success records the page in a bounded batch of
 //! "what remote CPUs would have to invalidate" and advances the TLB generation.
 //!
-//! SMP: the [`ShootdownHook`] trait is the integration point for a future IPI-based
-//! shootdown. There is deliberately no implementation that pretends to reach other
-//! CPUs; [`NoSmp`] refuses, so pending remote invalidations stay visibly pending.
+//! SMP: the default constructor has no remote hook and leaves remote invalidations
+//! visibly pending. An opt-in synchronous callback can use the existing C5 IPI
+//! shootdown path; generation bits are acknowledged only after that callback succeeds.
 use super::{
     generation::Epoch,
     tlb_generation::{TlbGenError, TlbGeneration},
@@ -141,9 +141,10 @@ pub enum ShootdownError {
     Failed,
 }
 
-/// Future SMP integration point. An implementation must deliver `batch` to every CPU
-/// in `cpus` and later report completion through
-/// `TlbGeneration::acknowledge_remote`; returning `Ok` only means "requested".
+/// Manual/asynchronous SMP request interface. Implementations must deliver `batch`
+/// to every CPU in `cpus`; the caller records completion separately through
+/// `TlbGeneration::acknowledge_remote`. For synchronous completion, use
+/// `ShootdownCallback` instead.
 pub trait ShootdownHook {
     fn request(
         &mut self,
@@ -153,7 +154,7 @@ pub trait ShootdownHook {
     ) -> Result<(), ShootdownError>;
 }
 
-/// The only hook shipped: there are no other CPUs to reach, so it refuses.
+/// Default hook when no real remote invalidation mechanism is supplied; it refuses.
 pub struct NoSmp;
 
 impl ShootdownHook for NoSmp {
@@ -170,11 +171,17 @@ impl ShootdownHook for NoSmp {
 /// Pages remembered for remote CPUs before degrading to "flush everything".
 pub const REMOTE_BATCH: usize = 16;
 
+/// Synchronous shootdown callback. Success means every CPU in the mask flushed and
+/// acknowledged the supplied batch; failure leaves all remote bits pending.
+pub type ShootdownCallback =
+    fn(u8, Epoch, &InvalidationBatch<REMOTE_BATCH>) -> Result<(), ShootdownError>;
+
 pub struct TrackedTlb<T: TlbInvalidator> {
     inner: T,
     generation: TlbGeneration,
     cpu: u8,
     remote: InvalidationBatch<REMOTE_BATCH>,
+    shootdown: Option<ShootdownCallback>,
 }
 
 impl<T: TlbInvalidator> TrackedTlb<T> {
@@ -184,8 +191,24 @@ impl<T: TlbInvalidator> TrackedTlb<T> {
             generation: TlbGeneration::new(),
             cpu: local_cpu,
             remote: InvalidationBatch::new(),
+            shootdown: None,
         }
     }
+
+    pub const fn new_with_callback(
+        inner: T,
+        local_cpu: u8,
+        shootdown: ShootdownCallback,
+    ) -> Self {
+        Self {
+            inner,
+            generation: TlbGeneration::new(),
+            cpu: local_cpu,
+            remote: InvalidationBatch::new(),
+            shootdown: Some(shootdown),
+        }
+    }
+
     pub const fn generation(&self) -> &TlbGeneration {
         &self.generation
     }
@@ -221,7 +244,22 @@ impl<T: TlbInvalidator> TrackedTlb<T> {
         self.remote.push(request);
         self.generation
             .complete_local(self.cpu, epoch)
-            .map_err(|_| TlbError::HardwareFault)
+            .map_err(|_| TlbError::HardwareFault)?;
+
+        if let Some(shootdown) = self.shootdown {
+            let cpus = self.generation.remote_pending();
+            if cpus != 0 {
+                shootdown(cpus, epoch, &self.remote).map_err(|_| TlbError::HardwareFault)?;
+                let mut pending = cpus;
+                while pending != 0 {
+                    let cpu = pending.trailing_zeros() as u8;
+                    self.acknowledge_remote(cpu)
+                        .map_err(|_| TlbError::HardwareFault)?;
+                    pending &= pending - 1;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Hands the pending remote work to `hook`. The pending bits are NOT cleared:
@@ -256,6 +294,27 @@ impl<T: TlbInvalidator> TlbInvalidator for TrackedTlb<T> {
     fn invalidate_all(&mut self) -> Result<(), TlbError> {
         self.tracked(InvalidationRequest::Full)
     }
+}
+
+/// Hardware C5 shootdown adapter. It returns success only after the IPI subsystem
+/// reports acknowledgements from every online CPU in the requested active mask.
+#[cfg(all(target_arch = "x86_64", not(test), euk_smp))]
+pub fn c5_shootdown_callback(
+    cpus: u8,
+    _epoch: Epoch,
+    batch: &InvalidationBatch<REMOTE_BATCH>,
+) -> Result<(), ShootdownError> {
+    use crate::smp::shootdown::{shootdown, Request};
+
+    let targets = cpus as u64;
+    if batch.is_full_flush() || batch.is_empty() {
+        shootdown(Request::All, targets).map_err(|_| ShootdownError::Failed)?;
+    } else {
+        for &page in batch.pages() {
+            shootdown(Request::Page(page), targets).map_err(|_| ShootdownError::Failed)?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -389,6 +448,47 @@ mod tests {
             &[0x4000],
             "failed page was not recorded"
         );
+    }
+
+    fn acknowledge_all(
+        cpus: u8,
+        _epoch: Epoch,
+        batch: &InvalidationBatch<REMOTE_BATCH>,
+    ) -> Result<(), ShootdownError> {
+        assert_eq!(cpus, 0b100);
+        assert_eq!(batch.pages(), &[0x6000]);
+        Ok(())
+    }
+
+    fn fail_shootdown(
+        _cpus: u8,
+        _epoch: Epoch,
+        _batch: &InvalidationBatch<REMOTE_BATCH>,
+    ) -> Result<(), ShootdownError> {
+        Err(ShootdownError::Failed)
+    }
+
+    #[test]
+    fn synchronous_shootdown_acknowledges_only_after_hook_success() {
+        let mut tracked =
+            TrackedTlb::new_with_callback(RecordingTlb::default(), 0, acknowledge_all);
+        tracked.generation_mut().activate(0).unwrap();
+        tracked.generation_mut().activate(2).unwrap();
+        tracked.invalidate_page(0x6000).unwrap();
+        assert_eq!(tracked.generation().remote_pending(), 0);
+        assert!(tracked.remote_batch().is_empty());
+        assert!(tracked.generation().is_synced(0).unwrap());
+    }
+
+    #[test]
+    fn failed_shootdown_keeps_remote_cpu_pending() {
+        let mut tracked =
+            TrackedTlb::new_with_callback(RecordingTlb::default(), 0, fail_shootdown);
+        tracked.generation_mut().activate(0).unwrap();
+        tracked.generation_mut().activate(2).unwrap();
+        assert_eq!(tracked.invalidate_page(0x7000), Err(TlbError::HardwareFault));
+        assert_eq!(tracked.generation().remote_pending(), 0b100);
+        assert_eq!(tracked.remote_batch().pages(), &[0x7000]);
     }
 
     #[test]
