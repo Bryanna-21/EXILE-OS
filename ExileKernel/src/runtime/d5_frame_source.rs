@@ -6,7 +6,7 @@
 
 use crate::d5::address_space::{FrameAlloc, FrameError};
 use crate::e3::vm::{
-    frame_source::{FrameLease, FrameOwner, FrameSource, FrameSourceError},
+    frame_source::{FrameLease, FrameOwner, FrameSource},
     h2_frame_source::H2FrameSource,
 };
 use crate::h2::{H2Error, H2Memory};
