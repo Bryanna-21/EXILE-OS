@@ -14,8 +14,15 @@ use crate::address_space::{AddressSpace, FrameAlloc, Perms, PhysMem};
 use crate::frame::TrapFrame;
 use crate::g4::loader;
 use crate::gdt::{USER_CODE, USER_DATA};
-use crate::k3::cr3_switch;
-use crate::process::{EnvError, ExitStatus, Limits, ProcessEnv, ProcessTable, ProcState};
+use crate::d6::{
+    capability::Rights,
+    handle::Handle,
+    ipc_message::{Message, MsgFlags, MsgKind, TransferRequest, MAX_PAYLOAD, MAX_WIRE_LEN},
+    ipc_wait::Env as IpcEnv,
+};
+use crate::k3::{cr3_switch, ipc_runtime::K3IpcRuntime};
+use crate::process::{EnvError, ExitStatus, Limits, Pid, ProcessEnv, ProcessTable, ProcState};
+use crate::sync::SyncDomain;
 use crate::sched::{BlockOutcome, Scheduler};
 use crate::thread::{BlockReason, Error as ThreadError, Priority};
 use crate::tls::TlsContext;
@@ -36,6 +43,10 @@ const PROCESS_B_ARG: u64 = 0xB;
 const UNKNOWN_SYSCALL: u64 = 0xFFFF_FFFF;
 const PROCESS_A_MAGIC: u64 = 0x4B33_5F50_524F_4341;
 const PROCESS_B_MAGIC: u64 = 0x4B33_5F50_524F_4342;
+const K3_SYS_IPC_SEND: u64 = 5;
+const K3_SYS_IPC_RECV: u64 = 6;
+const K3_IPC_TAG: u64 = 0x4B33_4950_435F_3031;
+const USER_IPC_BUFFER: u64 = USER_DATA_VA + 128;
 
 static ACTIVE_PROCESS: AtomicU8 = AtomicU8::new(0);
 static PID_A: AtomicU64 = AtomicU64::new(0);
@@ -60,6 +71,11 @@ struct K3ProcessEnv<'a> {
     physical: &'a mut dyn PhysMem,
     frames: &'a mut dyn FrameAlloc,
     scheduler: &'a mut Scheduler<4>,
+    sync: SyncDomain<4, 96>,
+    ipc: K3IpcRuntime,
+    endpoint_a: Handle,
+    endpoint_b: Handle,
+    transfer_a: Handle,
     active_cr3: u64,
 }
 
@@ -176,6 +192,123 @@ fn user_write(frame: &mut TrapFrame) {
     frame.rax = len;
 }
 
+fn ipc_send_user(frame: &mut TrapFrame) {
+    let len = frame.rsi;
+    if len == 0 || len > MAX_PAYLOAD as u64 {
+        frame.rax = SyscallError::Inval as i64 as u64;
+        return;
+    }
+    let active = ACTIVE_SPACE.load(Ordering::Acquire);
+    if active.is_null() {
+        fail("K3 IPC send without active address space");
+    }
+    let mut payload = [0u8; MAX_PAYLOAD];
+    let mut physical = DirectPhys;
+    // SAFETY: active space remains pinned until this non-returning test completes.
+    if unsafe { &*active }
+        .copy_from_user(&physical, frame.rdi, &mut payload[..len as usize])
+        .is_err()
+    {
+        frame.rax = SyscallError::Fault as i64 as u64;
+        return;
+    }
+
+    let (processes, env) = unsafe { runtime_state() };
+    let current = match env.scheduler.current() {
+        Some(thread) => thread,
+        None => fail("K3 IPC send has no current scheduler thread"),
+    };
+    let pid = Pid(PID_A.load(Ordering::Acquire));
+    if processes.live_owner_identity(current).map(|identity| identity.0) != Some(pid.0) {
+        fail("K3 IPC sender identity does not match D5 current process");
+    }
+    let owner = match K3IpcRuntime::owner_for(pid) {
+        Ok(owner) => owner,
+        Err(_) => fail("K3 IPC sender PID cannot become D6 owner"),
+    };
+    let transfer = [TransferRequest {
+        handle: env.transfer_a.raw(),
+        rights: Rights::SEND.union(Rights::RECV),
+    }];
+    let message = match Message::new(owner, MsgKind::Request, MsgFlags::NONE, K3_IPC_TAG, &payload[..len as usize])
+        .and_then(|message| message.with_transfers(&transfer))
+        .and_then(Message::with_move)
+    {
+        Ok(message) => message,
+        Err(_) => fail("K3 IPC message or capability transfer construction failed"),
+    };
+    let mut wire = [0u8; MAX_WIRE_LEN];
+    let wire_len = match message.encode(&mut wire) {
+        Ok(n) => n,
+        Err(_) => fail("K3 IPC wire encoding failed"),
+    };
+    let K3ProcessEnv { scheduler, sync, ipc, endpoint_a, .. } = env;
+    let mut ipc_env = IpcEnv { sched: scheduler, sync };
+    if ipc.send_wire(&mut ipc_env, pid, endpoint_a, &wire[..wire_len]).is_err() {
+        fail("D6 live IPC send or capability staging failed");
+    }
+    crate::serial("EUK: K3 live IPC request sent with moved capability\n");
+    frame.rax = 0;
+}
+
+fn ipc_receive_user(frame: &mut TrapFrame) {
+    if frame.rsi < MAX_PAYLOAD as u64 || frame.rsi > 4096 {
+        frame.rax = SyscallError::Inval as i64 as u64;
+        return;
+    }
+    let (processes, env) = unsafe { runtime_state() };
+    let current = match env.scheduler.current() {
+        Some(thread) => thread,
+        None => fail("K3 IPC receive has no current scheduler thread"),
+    };
+    let pid = Pid(PID_B.load(Ordering::Acquire));
+    if processes.live_owner_identity(current).map(|identity| identity.0) != Some(pid.0) {
+        fail("K3 IPC receiver identity does not match D5 current process");
+    }
+    let K3ProcessEnv { scheduler, sync, ipc, endpoint_b, .. } = env;
+    let mut ipc_env = IpcEnv { sched: scheduler, sync };
+    let message = match ipc.receive(&mut ipc_env, pid, endpoint_b) {
+        Ok(message) => message,
+        Err(_) => fail("D6 live IPC receive failed"),
+    };
+    let expected_sender = match K3IpcRuntime::owner_for(Pid(PID_A.load(Ordering::Acquire))) {
+        Ok(owner) => owner,
+        Err(_) => fail("K3 IPC expected sender identity invalid"),
+    };
+    if message.sender != expected_sender || message.tag != K3_IPC_TAG || message.payload() != MSG_A {
+        fail("K3 IPC message sender, tag or payload was not authenticated");
+    }
+    if message.transfer_count() != 1 {
+        fail("K3 IPC capability transfer count mismatch");
+    }
+    let received_handle = Handle::from_raw(message.transfers()[0].handle);
+    let rights = match ipc.rights_of(pid, received_handle) {
+        Ok(rights) => rights,
+        Err(_) => fail("K3 IPC transferred capability was not installed for receiver"),
+    };
+    if !rights.contains(Rights::SEND) || !rights.contains(Rights::RECV) {
+        fail("K3 IPC transferred capability rights were not preserved");
+    }
+    if ipc.close_handle(&mut ipc_env, pid, received_handle).is_err() {
+        fail("K3 IPC receiver could not close transferred capability");
+    }
+    let active = ACTIVE_SPACE.load(Ordering::Acquire);
+    if active.is_null() {
+        fail("K3 IPC receive without active address space");
+    }
+    let mut physical = DirectPhys;
+    // SAFETY: active space remains pinned until this non-returning test completes.
+    if unsafe { &*active }
+        .copy_to_user(&mut physical, frame.rdi, message.payload())
+        .is_err()
+    {
+        frame.rax = SyscallError::Fault as i64 as u64;
+        return;
+    }
+    crate::serial("EUK: K3 live IPC request received; transferred rights verified\n");
+    frame.rax = message.payload().len() as u64;
+}
+
 fn syscall_handler(frame: &mut TrapFrame) {
     if frame.cs != USER_CODE as u64
         || frame.ss != USER_DATA as u64
@@ -195,6 +328,10 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 require_stage(&STAGE_A, 1, 2, "process A invalid syscall out of order");
                 frame.rax = SyscallError::NoSys as i64 as u64;
             }
+            n if n == K3_SYS_IPC_SEND => {
+                require_stage(&STAGE_A, 4, 5, "process A IPC send out of order");
+                ipc_send_user(frame);
+            }
             n if n == Sysno::Write as u64 => {
                 let stage = STAGE_A.load(Ordering::Acquire);
                 if stage == 2 {
@@ -211,7 +348,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 }
             }
             n if n == Sysno::Yield as u64 => {
-                require_stage(&STAGE_A, 4, 5, "process A completion out of order");
+                require_stage(&STAGE_A, 5, 6, "process A completion out of order");
                 if frame.rdi != PROCESS_A_MAGIC
                     || read_word(&DirectPhys, DATA_PA_A.load(Ordering::Acquire)) != PROCESS_A_ARG
                 {
@@ -295,6 +432,10 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 require_stage(&STAGE_B, 1, 2, "process B invalid syscall out of order");
                 frame.rax = SyscallError::NoSys as i64 as u64;
             }
+            n if n == K3_SYS_IPC_RECV => {
+                require_stage(&STAGE_B, 4, 5, "process B IPC receive out of order");
+                ipc_receive_user(frame);
+            }
             n if n == Sysno::Write as u64 => {
                 let stage = STAGE_B.load(Ordering::Acquire);
                 if stage == 2 {
@@ -311,7 +452,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 }
             }
             n if n == Sysno::Yield as u64 => {
-                require_stage(&STAGE_B, 4, 5, "process B completion out of order");
+                require_stage(&STAGE_B, 5, 6, "process B completion out of order");
                 if frame.rdi != PROCESS_B_MAGIC {
                     fail("process B did not validate its syscall results");
                 }
@@ -343,6 +484,18 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     Some(handle) => handle,
                     None => fail("D5 process B owner missing during teardown"),
                 };
+                let pid_a = Pid(PID_A.load(Ordering::Acquire));
+                let pid_b = Pid(PID_B.load(Ordering::Acquire));
+                {
+                    let K3ProcessEnv { scheduler, sync, ipc, .. } = env;
+                    let mut ipc_env = IpcEnv { sched: scheduler, sync };
+                    if ipc.destroy_process(&mut ipc_env, pid_a).is_err()
+                        || ipc.destroy_process(&mut ipc_env, pid_b).is_err()
+                        || ipc.check_invariants().is_err()
+                    {
+                        fail("D6 IPC capability/channel teardown invariant failed");
+                    }
+                }
                 if processes.exit(env, handle_a, ExitStatus::Code(0)).is_err()
                     || processes.exit(env, handle_b, ExitStatus::Code(0)).is_err()
                 {
@@ -573,10 +726,32 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     crate::serial("\nEUK: K3 process A and B loaded into independent address spaces\n");
     crate::serial("EUK: K3 activating process A CR3\n");
 
+    let mut sync = SyncDomain::<4, 96>::new();
+    let mut ipc = K3IpcRuntime::new();
+    if ipc.register_process(launch_a.pid).is_err() || ipc.register_process(launch_b.pid).is_err() {
+        fail("D6 process identity registration");
+    }
+    let (endpoint_a, endpoint_b, transfer_a, _transfer_b) = {
+        let mut ipc_env = IpcEnv { sched: &mut scheduler, sync: &mut sync };
+        let (endpoint_a, endpoint_b) = match ipc.create_pair(&mut ipc_env, launch_a.pid, launch_b.pid) {
+            Ok(pair) => pair,
+            Err(_) => fail("D6 primary process IPC channel creation"),
+        };
+        let (transfer_a, transfer_b) = match ipc.create_pair(&mut ipc_env, launch_a.pid, launch_b.pid) {
+            Ok(pair) => pair,
+            Err(_) => fail("D6 capability-transfer channel creation"),
+        };
+        (endpoint_a, endpoint_b, transfer_a, transfer_b)
+    };
     let mut process_env = core::pin::pin!(K3ProcessEnv {
         physical: &mut physical,
         frames,
         scheduler: &mut scheduler,
+        sync,
+        ipc,
+        endpoint_a,
+        endpoint_b,
+        transfer_a,
         active_cr3: kernel_root,
     });
     let process_table_ptr = processes.as_mut().get_mut() as *mut ProcessTable<4>;
