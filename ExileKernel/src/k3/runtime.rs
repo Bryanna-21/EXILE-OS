@@ -120,7 +120,7 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     if pic.init().is_err() || pic.disable_all().is_err() {
         fail("legacy PIC remap and mask");
     }
-    crate::serial("EUK: K3 legacy PIC remapped and all IRQ lines masked\\n");
+    crate::serial("EUK: K3 legacy PIC remapped and all IRQ lines masked\n");
 
     // SAFETY: U4 has installed the BSP GDT/TSS/IDT, the kernel stack is the same TSS.RSP0
     // stack, and this is a single-CPU opt-in test path.
