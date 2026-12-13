@@ -57,7 +57,7 @@ def main():
     need(set(manifest.get("shared_paths", [])) == {".github/actions/restore-archived-docs/action.yml"},
          "shared CI restore action inventory mismatch")
 
-    need(k3.get("status") == "integration-validation-foundation"
+    need(k3.get("status") == "compile-integration-facade"
          and k3.get("runtime_activation") == "blocked",
          "K3 is not yet runtime-accepted; do not silently promote its status")
     need(k4.get("status") == "architecture-validation-foundation"
