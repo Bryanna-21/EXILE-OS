@@ -55,6 +55,8 @@ jobs:
           ld --version
       - name: J5 manifest, SHA-256, baseline and protected-path audit
         run: python3 ExileKernel/scripts/audit_j5.py
+      - name: Audit read-only J5-to-J4 firmware bridge
+        run: python3 ExileKernel/scripts/audit_j5_j4_bridge.py
       - name: Audit J5-to-J4 firmware candidate boundary
         run: python3 ExileKernel/scripts/audit_j5_j4_bridge.py
       - name: Rust formatting
