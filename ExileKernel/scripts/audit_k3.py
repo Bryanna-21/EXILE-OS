@@ -65,7 +65,7 @@ need("kernel upper-half" in (ROOT / "src/k3/cr3_switch.rs").read_text(encoding="
      "CR3 activation safety precondition missing")
 
 process_manager = (ROOT / "src/k3/process_manager.rs").read_text(encoding="utf-8")
-for token in ("pub struct K3ProcessManager", "spawn_elf", "prepare_launch",
+for token in ("pub struct K3ProcessManager", "adopt_g4_space", "ExecutableImage", "prepare_launch",
               "live_owner_identity", "fault_exit", "collect", "register_ipc_owner"):
     need(token in process_manager, "K3 D5 process lifecycle integration missing: " + token)
 ipc_runtime = (ROOT / "src/k3/ipc_runtime.rs").read_text(encoding="utf-8")
