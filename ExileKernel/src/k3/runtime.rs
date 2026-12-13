@@ -59,15 +59,10 @@ static PID_A: AtomicU64 = AtomicU64::new(0);
 static PID_B: AtomicU64 = AtomicU64::new(0);
 static STAGE_A: AtomicU8 = AtomicU8::new(0);
 static STAGE_B: AtomicU8 = AtomicU8::new(0);
-static NEXT_CR3: AtomicU64 = AtomicU64::new(0);
-static PROCESS_A_CR3: AtomicU64 = AtomicU64::new(0);
 static KERNEL_CR3: AtomicU64 = AtomicU64::new(0);
 static ACTIVE_SPACE: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mut());
-static NEXT_SPACE: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mut());
-static PROCESS_A_SPACE: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mut());
 static PROCESS_TABLE_PTR: AtomicPtr<ProcessTable<4>> = AtomicPtr::new(core::ptr::null_mut());
 static PROCESS_ENV_PTR: AtomicPtr<K3ProcessEnv<'static>> = AtomicPtr::new(core::ptr::null_mut());
-static PENDING_SWITCH: AtomicU8 = AtomicU8::new(0);
 const K3_HANDOFF_EVENT: u32 = 0x4B33_0001;
 static DATA_PA_A: AtomicU64 = AtomicU64::new(0);
 static DATA_PA_B: AtomicU64 = AtomicU64::new(0);
@@ -257,7 +252,6 @@ struct K3ProcessEnv<'a> {
     transfer_handle_a: IpcHandle,
     thread_a: crate::thread::Handle,
     thread_b: crate::thread::Handle,
-    frame_a: TrapFrame,
     faulted_handle_b: Option<ProcHandle>,
     active_cr3: u64,
 }
@@ -1066,10 +1060,6 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         Some(launch) => launch,
         None => fail("D5 process B launch record"),
     };
-    let context_b = match processes.switch_context_for(thread_b) {
-        Some(context) => context,
-        None => fail("D5 process B switch context"),
-    };
     if launch_a.pid == launch_b.pid || launch_a.cr3 == launch_b.cr3 {
         fail("D5 ProcessTable returned aliased process identity or CR3");
     }
@@ -1079,34 +1069,26 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     if ipc.register_process(pid_a).is_err() || ipc.register_process(pid_b).is_err() {
         fail("K3 D6 IPC process registration");
     }
-    let (ipc_handle_a, ipc_handle_b, transfer_handle_a, _transfer_handle_b) = {
-        let mut ipc_env = IpcEnv {
-            sched: &mut scheduler,
-            sync: &mut *sync,
-        };
-        let (ipc_handle_a, ipc_handle_b) = match ipc.create_pair(&mut ipc_env, pid_a, pid_b) {
-            Ok(pair) => pair,
-            Err(_) => fail("K3 D6 IPC endpoint-pair creation"),
-        };
-        let (transfer_handle_a, transfer_handle_b) =
-            match ipc.create_pair(&mut ipc_env, pid_a, pid_b) {
+    let (ipc_handle_a, ipc_handle_b, transfer_handle_a, _transfer_handle_b) =
+        scheduler.with(|sched| {
+            let mut ipc_env = IpcEnv { sched, sync: &mut *sync };
+            let first = match ipc.create_pair(&mut ipc_env, pid_a, pid_b) {
+                Ok(pair) => pair,
+                Err(_) => fail("K3 D6 IPC endpoint-pair creation"),
+            };
+            let second = match ipc.create_pair(&mut ipc_env, pid_a, pid_b) {
                 Ok(pair) => pair,
                 Err(_) => fail("K3 D6 capability-transfer endpoint-pair creation"),
             };
-        (
-            ipc_handle_a,
-            ipc_handle_b,
-            transfer_handle_a,
-            transfer_handle_b,
-        )
-    };
+            (first.0, first.1, second.0, second.1)
+        });
     if ipc.check_invariants().is_err() {
         fail("K3 D6 IPC invariants after endpoint-pair creation");
     }
 
     crate::serial("EUK: K3 dispatcher owns distinct per-process kernel stacks\n");
 
-    let (space_ptr_a, space_ptr_b, data_a, data_b, mapped_pages) = {
+    let (data_a, data_b, mapped_pages) = {
         let space_a_ref = match processes.space(handle_a) {
             Ok(Some(space)) => space,
             _ => fail("D5 process A owned address space"),
@@ -1126,25 +1108,13 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         if data_a == data_b {
             fail("D5 process data pages alias");
         }
-        (
-            space_a_ref as *const AddressSpace as *mut AddressSpace,
-            space_b_ref as *const AddressSpace as *mut AddressSpace,
-            data_a,
-            data_b,
-            space_a_ref.mapped_pages() + space_b_ref.mapped_pages(),
-        )
+        (data_a, data_b, space_a_ref.mapped_pages() + space_b_ref.mapped_pages())
     };
-    let frame_a = launch_a.frame;
-    let frame_b = launch_b.frame;
     PID_A.store(launch_a.pid.0, Ordering::Release);
     PID_B.store(launch_b.pid.0, Ordering::Release);
     DATA_PA_A.store(data_a & !0xFFF, Ordering::Release);
     DATA_PA_B.store(data_b & !0xFFF, Ordering::Release);
-    NEXT_CR3.store(context_b.cr3, Ordering::Release);
-    PROCESS_A_CR3.store(launch_a.cr3, Ordering::Release);
     KERNEL_CR3.store(kernel_root, Ordering::Release);
-    NEXT_SPACE.store(space_ptr_b, Ordering::Release);
-    PROCESS_A_SPACE.store(space_ptr_a, Ordering::Release);
 
     let bsp = crate::stacks::bsp_layout();
     let (_, kernel_stack_base, kernel_stack_len) = bsp.stacks[0];
@@ -1191,7 +1161,6 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         transfer_handle_a,
         thread_a,
         thread_b,
-        frame_a,
         faulted_handle_b: None,
         active_cr3: kernel_root,
     });
