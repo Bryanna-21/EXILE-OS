@@ -57,7 +57,7 @@
     "User-origin IPC send/receive and block/wake between two real ring-3 processes under the K2 scheduler"
   ],
   "limitations": [
-    "This batch adds a compile-time integration facade over existing implementations; it does not duplicate their state machines.",
+    "This batch adds an opt-in ring-3 syscall smoke and a process-owned IPC facade over existing implementations; it does not duplicate their state machines.",
     "D5 address-space activation explicitly requires a complete kernel upper-half mapping.",
     "K2-MEM, K2-TRAP and K2-SCHED must pass before K3 runtime activation.",
     "No default boot activation, SMP, dynamic linker, UEFI user-mode or real-hardware support is claimed.",
