@@ -21,6 +21,7 @@ MODIFIED = {
     "ExileKernel/scripts/audit_guardian_c.py",
     "ExileKernel/scripts/audit_guardian_f6.py",
     ".github/workflows/guardian-a2.yml",
+    "ExileKernel/GUARDIAN_A2_MANIFEST.json",
 }
 FORBIDDEN = re.compile(
     r"\b(?:unsafe|todo!|unimplemented!|panic!|expect\s*\(|unwrap\s*\(|"
