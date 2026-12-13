@@ -27,7 +27,9 @@ with tempfile.TemporaryDirectory(prefix="euk-k4-") as temporary:
         + "}\n"
         + f'#[path="{rust_path(ROOT / "src/e2/device_id.rs")}"] pub mod e2_device_id;\n'
         + "pub mod e2 { pub use crate::e2_device_id as device_id; }\n"
-        + f'#[path="{rust_path(ROOT / "src/dma.rs")}"] pub mod dma;\n'
+        + "pub mod dma {\n"
+        + (ROOT / "src" / "dma.rs").read_text(encoding="utf-8").replace("#![no_std]\n", "", 1)
+        + "\n}\n"
         + "pub mod k4 {\n"
         + f'#[path="{rust_path(ROOT / "src/k4/dma_policy.rs")}"] pub mod dma_policy;\n'
         + f'#[path="{rust_path(ROOT / "src/k4/driver_lifecycle.rs")}"] pub mod driver_lifecycle;\n'
