@@ -857,115 +857,55 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
         return false;
     }
     let (reason, address) = match crate::k3::user_fault::classify_user_fault(frame, cr2) {
-        crate::k3::user_fault::FaultAction::TerminateProcess { reason, address } => {
-            (reason, address)
-        }
+        crate::k3::user_fault::FaultAction::TerminateProcess { reason, address } => (reason, address),
         crate::k3::user_fault::FaultAction::Resume | crate::k3::user_fault::FaultAction::Fatal => {
             return false;
         }
     };
     let _ = reason;
     let (processes, env) = unsafe { runtime_state() };
-    let current = match env.scheduler.current() {
-        Some(thread) => thread,
-        None => fail("user-fault containment has no current scheduler thread"),
-    };
-    let handle_b = match processes.owner_of(current) {
-        Some(handle) => handle,
-        None => fail("user-fault containment cannot identify process B"),
-    };
-    let handle_a = match processes.root() {
-        Some(handle) => handle,
-        None => fail("user-fault containment lost surviving process A"),
-    };
+    let current = env.scheduler.current().unwrap_or_else(|| fail("user-fault containment has no current thread"));
+    let handle_b = processes.owner_of(current).unwrap_or_else(|| fail("user-fault containment cannot identify process B"));
+    let handle_a = processes.root().unwrap_or_else(|| fail("user-fault containment lost surviving process A"));
     if processes.owner_of(env.thread_a) != Some(handle_a)
-        || processes
-            .live_owner_identity(env.thread_a)
-            .map(|identity| identity.0)
+        || processes.live_owner_identity(env.thread_a).map(|identity| identity.0)
             != Some(PID_A.load(Ordering::Acquire))
-    {
-        fail("user-fault containment cannot prove surviving process A ownership");
-    }
-    if processes
-        .live_owner_identity(current)
-        .map(|identity| identity.0)
-        != Some(PID_B.load(Ordering::Acquire))
+        || processes.live_owner_identity(current).map(|identity| identity.0)
+            != Some(PID_B.load(Ordering::Acquire))
         || processes.live() != 2
     {
-        fail("user-fault containment process identity/count mismatch");
+        fail("user-fault containment process/thread ownership invariant failed");
     }
-    let pid_b = Pid(PID_B.load(Ordering::Acquire));
-    let cleanup = {
-        let K3ProcessEnv {
-            scheduler,
-            sync,
-            ipc,
-            ..
-        } = env;
-        let mut ipc_env = IpcEnv {
-            sched: &mut **scheduler,
-            sync: &mut **sync,
-        };
-        (
-            ipc.destroy_process(&mut ipc_env, pid_b),
-            ipc.check_invariants(),
-        )
-    };
-    if cleanup.0.is_err() || cleanup.1.is_err() {
-        fail("D6 faulted process capability/IPC cleanup failed");
-    }
-    if processes.exit(env, handle_b, ExitStatus::Code(-1)).is_err()
-        || env.scheduler.terminate_current(-1).is_err()
-        || env.scheduler.wake(env.thread_a).is_err()
-    {
-        fail("D5 faulted process termination or surviving-thread wake failed");
-    }
-    let selected = match env.scheduler.schedule() {
-        Ok(switch) => switch,
-        Err(_) => fail("scheduler failed to resume surviving process A"),
-    };
-    if selected.prev != Some(current) || selected.next != env.thread_a {
-        fail("scheduler selected the wrong survivor after user fault");
-    }
-    let cr3_a = PROCESS_A_CR3.load(Ordering::Acquire);
-    if cr3_a == 0 || unsafe { cr3_switch::activate_cr3_value(cr3_a) }.is_err() {
-        fail("surviving process A CR3 activation failed after user fault");
-    }
-    env.active_cr3 = cr3_a;
-    if env.scheduler.switch_complete(current).is_err() {
-        fail("faulted process B switch completion failed");
-    }
-    env.faulted_handle_b = Some(handle_b);
-    let physical = DirectPhys;
     let pa = DATA_PA_A.load(Ordering::Acquire);
     let pb = DATA_PA_B.load(Ordering::Acquire);
+    let physical = DirectPhys;
     if pa == pb
         || read_word(&physical, pa) != PROCESS_A_ARG
         || read_word(&physical, pb) != PROCESS_B_ARG
     {
         fail("user-fault containment lost process-private data isolation");
     }
-    crate::serial(
-        "EUK: K3 process B marked exiting; resource reap deferred until survivor syscall\n",
-    );
-    let space_a = PROCESS_A_SPACE.load(Ordering::Acquire);
-    if space_a.is_null() {
-        fail("surviving process A address-space pointer missing");
+    let pid_b = Pid(PID_B.load(Ordering::Acquire));
+    let cleanup = env.with_ipc(|ipc, ipc_env| {
+        (ipc.destroy_process(ipc_env, pid_b), ipc.check_invariants())
+    });
+    if cleanup.0.is_err() || cleanup.1.is_err() {
+        fail("D6 faulted process capability/IPC cleanup failed");
     }
-    ACTIVE_SPACE.store(space_a, Ordering::Release);
-    ACTIVE_PROCESS.store(1, Ordering::Release);
-    PENDING_SWITCH.store(0, Ordering::Release);
-    *frame = env.frame_a;
-    frame.rax = 0;
-    if !(USER_START..USER_END).contains(&frame.rip) || !(USER_START..USER_END).contains(&frame.rsp)
+    if processes.exit(env, handle_b, ExitStatus::Code(-1)).is_err()
+        || env.scheduler.wake(env.thread_a).is_err()
     {
-        fail("saved surviving process A return frame is invalid");
+        fail("D5 faulted process termination or surviving-thread wake failed");
     }
-    crate::serial("EUK: K3 process B private data verified; process A data preserved\n");
-    crate::serial("EUK: K3 user fault contained: process B terminated; process A resumed\n");
+    env.faulted_handle_b = Some(handle_b);
+    unsafe { *K3_EXIT_PENDING.0.get() = Some((current, handle_b, -1)); }
+    crate::serial("EUK: K3 process B marked exiting; its stack and address space await switch completion\n");
+    crate::serial("EUK: K3 user fault contained; dispatcher will resume process A on its own kernel stack\n");
     crate::hh::dec(address);
     crate::serial("\n");
-    true
+    // SAFETY: trap entry from ring 3 has IF clear; the dispatcher switches away from B's fault
+    // stack, and its incoming-stack callback performs D5 thread/address-space reclamation.
+    unsafe { dispatch::exit_current(&K3_KERNEL, -1) }
 }
 
 fn syscall_failure(_error: UserError) -> ! {
