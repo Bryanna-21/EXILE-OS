@@ -87,6 +87,10 @@ fn switch_thread(_thread: crate::thread::Handle, _stack_top: u64) {
     // K2-SCHED uses the bootstrap kernel stack and does not enter ring 3.
 }
 
+fn switch_complete(_previous: Option<crate::thread::Handle>) {
+    // No process lifecycle is attached to the standalone K2 scheduler demo.
+}
+
 static CPU_HOOKS: CpuHooks = CpuHooks {
     cpu_id,
     irq_save,
@@ -99,6 +103,7 @@ static CPU_HOOKS: CpuHooks = CpuHooks {
     take_resched,
     kick_cpu,
     switch_thread,
+    switch_complete,
 };
 
 extern "sysv64" fn first_run() {
