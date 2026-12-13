@@ -82,7 +82,10 @@ need("D5 ProcessTable owns two processes and two user threads" in runtime
 need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
      and "processes.create(" in runtime and "processes.add_thread(" in runtime
      and "processes.prepare_launch(" in runtime and "processes.launch_info(" in runtime
-     and "processes.switch_context_for(" in runtime and "enter_user(&frame_a)" in runtime,
+     and "processes.switch_context_for(" in runtime and "processes.exit(" in runtime
+     and "processes.thread_exited(" in runtime and "processes.live() != 0" in runtime
+     and "scheduler.block_current(" in runtime and "scheduler.switch_complete(" in runtime
+     and "enter_user(&frame_a)" in runtime,
      "ring-3 runtime must use D5 ProcessTable ownership, thread records, launch frames and CR3 contexts")
 need("AddressSpace::new" in runtime and "ProcessTable" in runtime and "ProcState::Running" in runtime
      and "processes.owner_of(thread_a)" in runtime and "processes.owner_of(thread_b)" in runtime,
@@ -107,6 +110,7 @@ qemu = (ROOT / "scripts/test_k3_ring3_qemu.py").read_text(encoding="utf-8")
 need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 33" in qemu
      and "dual-process CR3 handoff and isolation ok" in qemu
      and "D5 ProcessTable owns two processes and two user threads" in qemu
+     and "D5 ProcessTable exit/reap/reclaim ok" in qemu
      and "user write syscall accepted: process-A" in qemu
      and "user write syscall accepted: process-B" in qemu,
      "dual-process ring-3 QEMU acceptance runner missing")
