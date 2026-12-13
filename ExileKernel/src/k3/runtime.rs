@@ -757,10 +757,10 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     DATA_PA_A.store(data_a & !0xFFF, Ordering::Release);
     DATA_PA_B.store(data_b & !0xFFF, Ordering::Release);
     NEXT_CR3.store(context_b.cr3, Ordering::Release);
+    PROCESS_A_CR3.store(launch_a.cr3, Ordering::Release);
     KERNEL_CR3.store(kernel_root, Ordering::Release);
-    NEXT_ENTRY.store(frame_b.rip, Ordering::Release);
-    NEXT_RSP.store(frame_b.rsp, Ordering::Release);
     NEXT_SPACE.store(space_ptr_b, Ordering::Release);
+    PROCESS_A_SPACE.store(space_ptr_a, Ordering::Release);
 
     let bsp = crate::stacks::bsp_layout();
     let (_, kernel_stack_base, kernel_stack_len) = bsp.stacks[0];
@@ -793,12 +793,21 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     crate::serial("\nEUK: K3 static ELF loaded; mapped pages=");
     crate::hh::dec(mapped_pages as u64);
     crate::serial("\nEUK: K3 process A and B loaded into independent address spaces\n");
-    crate::serial("EUK: K3 activating process A CR3\n");
+    crate::serial("EUK: K3 D6 IPC endpoint pair registered for both processes\n");
+    crate::serial("EUK: K3 activating process B CR3\n");
 
     let mut process_env = core::pin::pin!(K3ProcessEnv {
         physical: &mut physical,
         frames,
         scheduler: &mut scheduler,
+        sync: &mut sync,
+        ipc,
+        ipc_handle_a,
+        ipc_handle_b,
+        thread_a,
+        thread_b,
+        frame_a,
+        saved_b_frame: None,
         active_cr3: kernel_root,
     });
     let process_table_ptr = processes.as_mut().get_mut() as *mut ProcessTable<4>;
@@ -812,23 +821,23 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     drop(processes);
     drop(process_env);
 
-    ACTIVE_PROCESS.store(1, Ordering::Release);
-    ACTIVE_SPACE.store(space_ptr_a, Ordering::Release);
+    ACTIVE_PROCESS.store(2, Ordering::Release);
+    ACTIVE_SPACE.store(space_ptr_b, Ordering::Release);
     // SAFETY: ProcessTable returned a live D5 root created from the verified U2 kernel template.
-    if unsafe { cr3_switch::activate_cr3_value(launch_a.cr3) }.is_err() {
-        fail("process A CR3 rejected");
+    if unsafe { cr3_switch::activate_cr3_value(context_b.cr3) }.is_err() {
+        fail("process B CR3 rejected");
     }
     let env = PROCESS_ENV_PTR.load(Ordering::Acquire);
     if env.is_null() {
         fail("K3 process environment pointer missing after activation");
     }
     // SAFETY: env points to the pinned, non-returning K3 process environment.
-    unsafe { (*env).active_cr3 = launch_a.cr3; }
+    unsafe { (*env).active_cr3 = context_b.cr3; }
 
-    // SAFETY: U4 is armed; process A's address space is active; SYSCALL_CPU and TSS.RSP0
+    // SAFETY: U4 is armed; process B's address space is active; SYSCALL_CPU and TSS.RSP0
     // share the verified kernel stack; SYSCALL MSRs and GS swap convention are established.
-    match unsafe { enter_user(&frame_a) } {
+    match unsafe { enter_user(&frame_b) } {
         Ok(never) => match never {},
-        Err(_) => fail("process A ring-3 entry rejected"),
+        Err(_) => fail("process B ring-3 entry rejected"),
     }
 }
