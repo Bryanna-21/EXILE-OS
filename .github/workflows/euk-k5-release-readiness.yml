@@ -20,6 +20,7 @@ on:
       - "ExileKernel/scripts/audit_k4.py"
       - "ExileKernel/scripts/audit_k5.py"
       - "ExileKernel/scripts/test_k5.py"
+      - "ExileKernel/scripts/test_reproducible_build.py"
       - "ExileKernel/src/k5/**"
       - "ExileKernel/src/kernel.rs"
       - "Userland/Services/StorageMonitor/main.cpp"
@@ -71,6 +72,8 @@ jobs:
         uses: dtolnay/rust-toolchain@1.91.1
       - name: Validate K1-K5 dependency and release policy
         run: python3 ExileKernel/scripts/test_k5.py
+      - name: Verify reproducible K5 release candidate artifact
+        run: python3 ExileKernel/scripts/test_reproducible_build.py
       - name: Verify whitespace and protected paths
         run: |
           git diff --check origin/main...HEAD
