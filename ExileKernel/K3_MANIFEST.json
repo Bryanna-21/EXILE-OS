@@ -2,8 +2,8 @@
   "schema_version": 1,
   "milestone": "K3-USER-EXECUTION",
   "title": "Process lifecycle, ring-3 execution, syscalls, capabilities and IPC",
-  "baseline_commit": "79e310b395d27a31fbeb9ab8dab1acc387e6e11c",
-  "development_branch": "feat/euk-k3-ring3-smoke-2026-12-13",
+  "baseline_commit": "6d0a4f1ffb818e1c30f3499bdb2a68692565479c",
+  "development_branch": "repair/euk-k3-ring3-audit-followup-2026-12-13",
   "status": "ring3-smoke-runtime-candidate",
   "runtime_activation": "opt-in ring-3 smoke only; full acceptance remains blocked",
   "runtime_prerequisites": [
@@ -11,13 +11,8 @@
     "K2-TRAP",
     "K2-SCHED"
   ],
-  "new_file_count": 4,
-  "new_paths": [
-    "ExileKernel/src/k3/runtime.rs",
-    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
-    "ExileKernel/src/k3/fixtures/ring3_smoke.ld",
-    "ExileKernel/scripts/test_k3_ring3_qemu.py"
-  ],
+  "new_file_count": 0,
+  "new_paths": [],
   "production_source_modified": true,
   "modified_paths": [
     ".github/workflows/euk-k3-user-execution.yml",
@@ -25,9 +20,7 @@
     "ExileKernel/K5_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/scripts/audit_k5.py",
-    "ExileKernel/scripts/build.py",
-    "ExileKernel/src/k3/mod.rs",
-    "ExileKernel/src/kernel.rs"
+    "ExileKernel/src/k3/runtime.rs"
   ],
   "default_boot_path_changed": false,
   "kernel_module_graph_changed": true,
