@@ -80,8 +80,30 @@ diff = subprocess.run(
     cwd=REPO, capture_output=True, text=True, check=True,
 )
 changed = set(diff.stdout.splitlines())
-need(changed == expected_new | expected_modified,
-     "changed-path scope mismatch: " + repr(sorted(changed ^ (expected_new | expected_modified))))
+# This branch intentionally stacks the separately audited K5 recovery overlay
+# and Phase-1 VM runtime regression additions on top of the K3 integration.
+stacked_paths = {
+    ".github/workflows/euk-u2.yml",
+    "ExileKernel/K5_MANIFEST.json",
+    "ExileKernel/scripts/audit_k5.py",
+    "ExileKernel/scripts/test_k5.py",
+    "ExileKernel/scripts/audit_vm_runtime.py",
+    "ExileKernel/scripts/test_vm_runtime_backend.py",
+    "ExileKernel/src/runtime/mod.rs",
+    "ExileKernel/src/runtime/smp_activation.rs",
+    "ExileKernel/src/k5/boot_auth.rs",
+    "ExileKernel/src/k5/crash_storage.rs",
+    "ExileKernel/src/k5/key_policy.rs",
+    "ExileKernel/src/k5/mod.rs",
+    "ExileKernel/src/k5/recovery_runtime.rs",
+    "ExileKernel/src/k5/rollback_guard.rs",
+    "ExileKernel/src/k5/update_transaction.rs",
+}
+expected_scope = expected_new | expected_modified | stacked_paths
+need(expected_new | expected_modified <= changed,
+     "K3-owned paths are missing from the pull request diff")
+need(changed <= expected_scope,
+     "unauthorized stacked path(s): " + repr(sorted(changed - expected_scope)))
 need(not any(path.startswith("Kernel/") for path in changed), "protected Kernel/ changed")
 need(not any(path.startswith("ExileKernel/docs/") for path in changed),
      "documentation must remain in EXILE-OS-DOCUMENTATION")
