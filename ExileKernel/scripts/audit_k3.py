@@ -22,6 +22,7 @@ expected_modified = {
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/scripts/test_k3.py",
     "ExileKernel/src/k3/ipc_runtime.rs",
+    "ExileKernel/scripts/build.py",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "ring3-smoke-runtime-candidate", "status must describe QEMU smoke candidate, not full K3 acceptance")
