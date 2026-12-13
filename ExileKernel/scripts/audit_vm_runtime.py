@@ -123,6 +123,11 @@ require("pub fn audit<S: ActivatableSpace" in smp_activation and "ActivationCoun
         "SMP bookkeeping audit must reconcile lifecycle activation references")
 require("DuplicateRoots" in smp_activation and "RunningRootMismatch" in smp_activation,
         "SMP audit must detect duplicate roots and running-root bookkeeping drift")
+
+require("On `Err`, it must leave that CPU's current root unchanged" in smp_activation,
+        "per-CPU loader must define failure-atomic root-load semantics")
+require("CurrentRootMismatch" in smp_activation and "self.loader.current_root(executing as u8)" in smp_activation,
+        "SMP audit must compare the executing CPU's live root with recorded state")
 require("C5 TicketLock" in smp_activation and "never hold that lock across" in smp_activation,
         "SMP activation must document serialization and IPI lock-order constraints")
 require("pub mod smp_activation;" in runtime_mod and "PerCpuActivation" in runtime_mod,
