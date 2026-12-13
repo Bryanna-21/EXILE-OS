@@ -10,8 +10,8 @@
   "files": [
     {
       "path": ".github/workflows/guardian-a2.yml",
-      "bytes": 2030,
-      "sha256": "13a6b590a8b42786344fdce169a5f2f0db2ea5cd41d00e09e9e39b179cdde71a"
+      "bytes": 2042,
+      "sha256": "734fd9490a3b5e23f62a2428fba438384b4a61e7f5b58c99f6e205b364b92976"
     },
     {
       "path": "ExileKernel/docs/GUARDIAN_A2_ARCHITECTURE.md",
