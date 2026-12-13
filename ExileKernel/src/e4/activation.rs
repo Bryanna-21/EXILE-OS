@@ -2,10 +2,8 @@
 //!
 //! This module decides *whether* a switch is legal and keeps the bookkeeping
 //! (lifecycle activation counts, per-CPU TLB generations, which space each CPU runs).
-//! The act of loading a root is behind RootLoader. A host model and an opt-in
-//! x86-64 bare-metal CR3 loader are provided. The hardware loader is only valid for
-//! roots that share the verified U2 kernel/identity template; QEMU evidence is separate
-//! from physical-hardware acceptance.
+//! The act of loading a root is behind RootLoader. This module currently provides
+//! a host model only; the kernel's U2 CR3 port remains the only bare-metal loader.
 //!
 //! Assumptions (documented, not hidden): roots are loaded without PCID (CR3 low bits
 //! zero), so a CR3 load flushes every non-global translation of the CPU; F4 maps no
@@ -93,41 +91,6 @@ pub trait RootLoader {
     fn current_root(&self) -> u64;
     /// Loads `root`; on `Ok`, `current_root` must report it.
     fn load_root(&mut self, root: u64) -> Result<(), LoadError>;
-}
-
-/// Bare-metal CR3 loader for the x86-64 U2 kernel root and its derived address spaces.
-#[cfg(all(target_arch = "x86_64", target_os = "none"))]
-pub struct X86_64RootLoader {
-    port: crate::u2::cr3::HwCr3,
-    physical_limit: u64,
-}
-
-#[cfg(all(target_arch = "x86_64", target_os = "none"))]
-impl X86_64RootLoader {
-    pub const fn new(physical_limit: u64) -> Self {
-        Self { port: crate::u2::cr3::HwCr3, physical_limit }
-    }
-}
-
-#[cfg(all(target_arch = "x86_64", target_os = "none"))]
-impl RootLoader for X86_64RootLoader {
-    fn current_root(&self) -> u64 {
-        crate::u2::cr3::root_of(crate::u2::cr3::Cr3Port::read(&self.port))
-    }
-
-    fn load_root(&mut self, root: u64) -> Result<(), LoadError> {
-        crate::u2::cr3::validate_root(root, self.physical_limit)
-            .map_err(|_| LoadError::Rejected)?;
-        // SAFETY: caller must provide a root whose current code, stack, data and
-        // identity/direct-map aliases are valid. E3's KernelRootTemplate enforces
-        // the shared U2 mapping structure before this loader is used.
-        unsafe { crate::u2::cr3::Cr3Port::write(&mut self.port, root) };
-        if self.current_root() == root {
-            Ok(())
-        } else {
-            Err(LoadError::Rejected)
-        }
-    }
 }
 
 /// What an address space must expose to be activated.
