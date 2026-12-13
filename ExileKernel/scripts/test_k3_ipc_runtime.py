@@ -31,6 +31,7 @@ MODULES = {
     "usermode": "src/d5/usermode.rs",
     "d6": "src/d6/mod.rs",
     "k3_ipc_runtime": "src/k3/ipc_runtime.rs",
+    "k3_process_manager": "src/k3/process_manager.rs",
 }
 
 
