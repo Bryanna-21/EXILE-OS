@@ -71,6 +71,7 @@ pub const ATOMIC_PLATFORM_BACKEND_IMPLEMENTED:bool=false;
 #[cfg(test)]
 mod tests{
     use super::*;
+    use super::super::boot_auth::ImageHasher;
     struct Backend{active:u8,staged:Option<u8>,staged_digest:[u8;32],staged_len:u64,fail_commit:bool}
     impl UpdateBackend for Backend{
         fn write_inactive(&mut self,slot:u8,image:&[u8])->Result<(),UpdateError>{self.staged=Some(slot);self.staged_digest=Hash.digest(image);self.staged_len=image.len() as u64;Ok(())}
