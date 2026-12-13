@@ -118,6 +118,11 @@ require("WrongExecutingCpu" in smp_activation and "self.loader.load_root(cpu, ro
         "SMP activation must refuse remote CR3 writes and load only the local CPU root")
 require("running: [Option<SpaceHandle>; MAX_CPUS]" in smp_activation and "loaded: [u64; MAX_CPUS]" in smp_activation,
         "SMP activation must track running spaces and loaded roots independently per CPU")
+
+require("pub fn audit<S: ActivatableSpace" in smp_activation and "ActivationCountMismatch" in smp_activation,
+        "SMP bookkeeping audit must reconcile lifecycle activation references")
+require("DuplicateRoots" in smp_activation and "RunningRootMismatch" in smp_activation,
+        "SMP audit must detect duplicate roots and running-root bookkeeping drift")
 require("C5 TicketLock" in smp_activation and "never hold that lock across" in smp_activation,
         "SMP activation must document serialization and IPI lock-order constraints")
 require("pub mod smp_activation;" in runtime_mod and "PerCpuActivation" in runtime_mod,
