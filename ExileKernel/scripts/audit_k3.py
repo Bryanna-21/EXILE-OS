@@ -18,28 +18,14 @@ def need(ok, message):
 manifest = json.loads((ROOT / "K3_MANIFEST.json").read_text(encoding="utf-8"))
 expected_new = set()
 expected_modified = {
-    ".github/workflows/euk-k3-user-execution.yml",
     "ExileKernel/K3_MANIFEST.json",
-    "ExileKernel/scripts/audit_guardian_b.py",
-    "ExileKernel/scripts/audit_guardian_c.py",
-    "ExileKernel/scripts/audit_guardian_d.py",
-    "ExileKernel/scripts/audit_guardian_f6.py",
-    "ExileKernel/scripts/audit_j1.py",
-    "ExileKernel/scripts/audit_j2.py",
-    "ExileKernel/scripts/audit_j3.py",
     "ExileKernel/scripts/audit_k3.py",
-    "ExileKernel/scripts/audit_k5.py",
-    "ExileKernel/scripts/test_k3_ring3_qemu.py",
-    "ExileKernel/src/d5/usermode.rs",
-    "ExileKernel/src/k3/cr3_switch.rs",
-    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
-    "ExileKernel/src/k3/ipc_runtime.rs",
     "ExileKernel/src/k3/runtime.rs",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "live-ipc-runtime-candidate", "status must describe the live IPC candidate, not full K3 acceptance")
 need(manifest["runtime_activation"] == "opt-in two-process ring-3 D5/D6 IPC smoke only; full K3 acceptance remains blocked", "runtime must remain opt-in and incomplete")
-need(manifest["baseline_commit"] == "b46518fac1f07ebf5a9ef47a8e810847f7353b41",
+need(manifest["baseline_commit"] == "de1e0316cfdd339e32bb79087c1767b8d4a8b754",
      "K3 manifest baseline must match current main")
 need(set(manifest["runtime_prerequisites"]) == {"K2-MEM", "K2-TRAP", "K2-SCHED"},
      "K2 prerequisite set changed")

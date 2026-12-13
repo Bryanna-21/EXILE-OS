@@ -12,8 +12,8 @@ use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicPtr, AtomicU8, AtomicU64, Ordering};
 
 use crate::address_space::{AddressSpace, FrameAlloc, Perms, PhysMem};
-use crate::d6::ipc_message::MAX_PAYLOAD;
 use crate::d6::handle::Handle as IpcHandle;
+use crate::d6::ipc_message::MAX_PAYLOAD;
 use crate::d6::ipc_wait::{Context as IpcContext, Env as IpcEnv, RecvStatus};
 use crate::frame::TrapFrame;
 use crate::g4::loader;
@@ -327,7 +327,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 {
                     fail("scheduler current thread is not process A");
                 }
-                if env.scheduler.block_current(BlockReason::Event(K3_HANDOFF_EVENT))
+                if env
+                    .scheduler
+                    .block_current(BlockReason::Event(K3_HANDOFF_EVENT))
                     != Ok(BlockOutcome::Blocked)
                 {
                     fail("scheduler failed to block process A at handoff");
