@@ -47,8 +47,8 @@ jobs:
                   target.parent.mkdir(parents=True, exist_ok=True)
                   target.write_bytes(z.read(item))
                   written.append(target.as_posix())
-          if len(written) != 37:
-              raise SystemExit(f"Expected 37 source/workflow deliverables, extracted {len(written)}")
+          if len(written) != 38:
+              raise SystemExit(f"Expected 38 source/workflow deliverables, extracted {len(written)}")
           print(f"Extracted {len(written)} source/workflow deliverables; documentation intentionally excluded.")
 
           def replace_once(path, old, new):
