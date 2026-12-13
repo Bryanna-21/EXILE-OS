@@ -17,6 +17,7 @@ on:
       - "ExileKernel/scripts/test_g5.py"
       - "ExileKernel/scripts/audit_g5.py"
       - "ExileKernel/K3_MANIFEST.json"
+      - "ExileKernel/src/traps.rs"
       - ".github/workflows/euk-k3-user-execution.yml"
   push:
     branches:
@@ -38,6 +39,7 @@ on:
       - "ExileKernel/scripts/test_g5.py"
       - "ExileKernel/scripts/audit_g5.py"
       - "ExileKernel/K3_MANIFEST.json"
+      - "ExileKernel/src/traps.rs"
       - ".github/workflows/euk-k3-user-execution.yml"
   workflow_dispatch:
 
