@@ -45,15 +45,18 @@
     "No remote TLB shootdown or SMP safety.",
     "No UEFI high-half, AArch64, or real-hardware claim.",
     "E3 provides transactional per-page 4 KiB map/protect/unmap and 2 MiB map/unmap; no bulk range-operation API is claimed.",
-    "E3 QEMU acceptance uses a hardware-backed inactive root and recording-only TLB; it does not claim CR3 activation or SMP shootdown."
+    "E3 QEMU acceptance uses a hardware-backed inactive root and recording-only TLB; it does not claim CR3 activation or SMP shootdown.",
+    "The opt-in VM self-test image uses a 256 KiB boot stack; ordinary builds retain the existing 64 KiB stack."
   ],
   "modified_paths": [
     ".github/workflows/euk-j2.yml",
-    "ExileKernel/src/u3/stack_vm.rs",
-    "ExileKernel/src/u3/tests.rs",
-    "ExileKernel/src/u2/boot_adapter.rs",
+    "ExileKernel/scripts/audit_j2.py",
+    "ExileKernel/scripts/build.py",
     "ExileKernel/src/address_space.rs",
-    "ExileKernel/scripts/audit_j2.py"
+    "ExileKernel/src/arch/x86_64/entry.S",
+    "ExileKernel/src/u2/boot_adapter.rs",
+    "ExileKernel/src/u3/stack_vm.rs",
+    "ExileKernel/src/u3/tests.rs"
   ],
   "predecessor_audit_compatibility_paths": [
     ".github/workflows/euk-h5.yml",
