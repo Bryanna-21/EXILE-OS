@@ -86,7 +86,7 @@ def main() -> None:
         for machine in ("pc", "q35"):
             boot(
                 scheduler, machine,
-                ("EUK: irq selftest ok", "EUK K2 SCHEDULER_OK"),
+                ("EUK: irq selftest ok", "EUK K2 FPU x87+MXCSR isolation OK", "EUK K2 SCHEDULER_OK"),
                 "K2-SCHED",
             )
 
@@ -95,7 +95,7 @@ def main() -> None:
             boot(
                 combined, machine,
                 ("EUK: local APIC window mapped", "EUK: irq selftest ok",
-                 "EUK K2 SCHEDULER_OK"),
+                 "EUK K2 FPU x87+MXCSR isolation OK", "EUK K2 SCHEDULER_OK"),
                 "K2-COMBINED",
             )
 
