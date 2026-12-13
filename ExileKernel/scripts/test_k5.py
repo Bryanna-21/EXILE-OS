@@ -3,6 +3,7 @@
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ("audit_k1.py", "audit_k2_memory.py", "audit_k2_runtime.py", "audit_j1.py", "audit_j2.py", "audit_j3.py", "audit_j4.py", "audit_j5.py", "audit_k3.py", "audit_k4.py", "audit_k5.py")
@@ -16,10 +17,13 @@ def main():
         print("\n=== K5 predecessor/release gate: " + name + " ===", flush=True)
         subprocess.run([sys.executable, str(path)], cwd=ROOT, check=True)
     print("\n=== K5 Rust policy unit tests ===", flush=True)
-    binary = ROOT / "build" / "k5-policy-tests"
-    binary.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["rustc", "--edition=2024", "--test", str(ROOT / "src/k5/mod.rs"), "-o", str(binary)], cwd=ROOT, check=True)
-    subprocess.run([str(binary)], cwd=ROOT, check=True)
+    with tempfile.TemporaryDirectory(prefix="euk-k5-") as temporary:
+        binary = Path(temporary) / "k5-policy-tests"
+        metadata = Path(temporary) / "k5-policy.rmeta"
+        subprocess.run(["rustc", "--edition=2024", "--test", str(ROOT / "src/k5/mod.rs"), "-o", str(binary)], cwd=ROOT, check=True)
+        subprocess.run([str(binary)], cwd=ROOT, check=True)
+        print("\\n=== K5 no_std metadata compilation ===", flush=True)
+        subprocess.run(["rustc", "--edition=2024", "--crate-type=lib", "--emit=metadata", "-D", "warnings", str(ROOT / "src/k5/mod.rs"), "-o", str(metadata)], cwd=ROOT, check=True)
     print("\nK5 recovery policy and predecessor audits passed. Release authorization remains BLOCKED.", flush=True)
 
 
