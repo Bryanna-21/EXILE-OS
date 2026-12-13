@@ -34,7 +34,8 @@ mod guardian_f;
 #[cfg(euk_guardian_f5)]
 #[allow(dead_code)]
 mod guardian_f5;"""
- expected = (original if f5_block in original else original + "\n\n" + f5_block) + "\n\n" + "// K3 integration facade over D5/G4/B3/D6/G5; compile-only and opt-in.\n// It does not activate user mode or alter the default boot path.\n#[cfg(euk_k3)]\n#[allow(dead_code)]\nmod k3;"
+ k3_block = "// K3 integration facade over D5/G4/B3/D6/G5; compile-only and opt-in.\n// It does not activate user mode or alter the default boot path.\n#[cfg(euk_k3)]\n#[allow(dead_code)]\nmod k3;"
+ expected = original if k3_block in original else (original if f5_block in original else original + "\n\n" + f5_block) + "\n\n" + k3_block
  runtime_block = """// Phase 1 VM runtime composition is opt-in and never called from the default boot path.
 #[cfg(euk_vm_runtime)]
 #[allow(dead_code)]
@@ -44,7 +45,7 @@ mod runtime;"""
   current = current.replace(runtime_block + "\n", "", 1)
  if current != expected: raise SystemExit("protected kernel.rs changed beyond cfg-gated F5 and Phase 1 declarations")
 changed=subprocess.check_output(["git","diff","--name-only","origin/main...HEAD"],cwd=R.parent,text=True).splitlines()
-allowed=("ExileKernel/src/guardian_d/","ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py",".github/workflows/guardian-d.yml","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j3.py","Tests/SystemServer/TestServiceStartupOrder.cpp","ExileKernel/src/guardian_f/","ExileKernel/docs/GUARDIAN_F_","ExileKernel/docs/GUARDIAN_SECURITY_SPEC_V1.md","ExileKernel/scripts/audit_guardian_f.py","ExileKernel/scripts/test_guardian_f.py",".github/workflows/guardian-f.yml")
+allowed=("ExileKernel/src/guardian_d/","ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py","ExileKernel/scripts/test_k3_ring3_qemu.py",".github/workflows/guardian-d.yml","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j3.py","Tests/SystemServer/TestServiceStartupOrder.cpp","ExileKernel/src/guardian_f/","ExileKernel/docs/GUARDIAN_F_","ExileKernel/docs/GUARDIAN_SECURITY_SPEC_V1.md","ExileKernel/scripts/audit_guardian_f.py","ExileKernel/scripts/test_guardian_f.py",".github/workflows/guardian-f.yml")
 allowed = allowed + ("ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
 allowed = allowed + (".github/workflows/euk-j4.yml", ".github/workflows/euk-j5.yml", ".github/workflows/euk-k2-memory.yml", ".github/workflows/euk-k2-runtime.yml", ".github/workflows/euk-k3-user-execution.yml", ".github/workflows/euk-k4-integration.yml", "ExileKernel/K5_MANIFEST.json", "ExileKernel/src/k5/")
 allowed = allowed + ("ExileKernel/src/guardian_f5/","ExileKernel/docs/GUARDIAN_F5_","ExileKernel/scripts/audit_guardian_f5.py","ExileKernel/scripts/test_guardian_f5.py",".github/workflows/guardian-f5.yml","ExileKernel/src/kernel.rs")
@@ -60,7 +61,7 @@ allowed = allowed + (".github/workflows/euk-u2.yml", "ExileKernel/scripts/audit_
 allowed = allowed + ("ExileKernel/src/guardian_a5/", "ExileKernel/scripts/audit_guardian_a5.py", "ExileKernel/scripts/test_guardian_a5.py", ".github/workflows/guardian-a5.yml")
 allowed = allowed + ("ExileKernel/scripts/audit_guardian_f7.py", "ExileKernel/scripts/test_guardian_f7.py", ".github/workflows/guardian-f7.yml")
 
-allowed = allowed + ("ExileKernel/src/k3/", "ExileKernel/K3_MANIFEST.json", "ExileKernel/scripts/audit_k3.py", "ExileKernel/scripts/test_k3.py", ".github/workflows/euk-k3-user-execution.yml")
+allowed = allowed + ("ExileKernel/I1_MANIFEST.json", "ExileKernel/src/k3/", "ExileKernel/K3_MANIFEST.json", "ExileKernel/scripts/audit_k3.py", "ExileKernel/scripts/test_k3.py","ExileKernel/scripts/test_k3_ring3_qemu.py", ".github/workflows/euk-k3-user-execution.yml")
 for p in changed:
  if not p.startswith(allowed): raise SystemExit("unauthorized Phase D path: "+p)
 check_f5_kernel()

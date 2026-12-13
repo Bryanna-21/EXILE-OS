@@ -15,6 +15,7 @@ EXPECTED = (
     "EUK: K3 static ELF loaded; mapped pages=",
     "EUK: K3 activating isolated user CR3",
     "EUK: K3 ring3 first syscall accepted",
+    "EUK: K3 ring3 invalid syscall rejected",
     "EUK: K3 ring3 syscall roundtrip ok",
 )
 
@@ -62,7 +63,7 @@ def main():
                     raise SystemExit(f"K3 ring-3 QEMU missing {token!r} on {machine}\n{log}")
             if "EUK FAIL" in result.stdout:
                 raise SystemExit(f"K3 ring-3 QEMU reported failure on {machine}\n{log}")
-            print(f"PASS K3 ring-3 smoke: {machine}; exit=33; user SYSCALL/SYSRET round-trip", flush=True)
+            print(f"PASS K3 ring-3 smoke: {machine}; exit=33; valid/invalid user syscalls and SYSRET round-trips", flush=True)
 
 
 if __name__ == "__main__":

@@ -18,11 +18,20 @@ def need(ok, message):
 manifest = json.loads((ROOT / "K3_MANIFEST.json").read_text(encoding="utf-8"))
 expected_new = set()
 expected_modified = {
-    ".github/workflows/euk-k3-user-execution.yml",
     "ExileKernel/K3_MANIFEST.json",
-    "ExileKernel/K5_MANIFEST.json",
+    "ExileKernel/I1_MANIFEST.json",
+    "ExileKernel/scripts/audit_guardian_a2.py",
+    "ExileKernel/scripts/audit_guardian_b.py",
+    "ExileKernel/scripts/audit_guardian_c.py",
+    "ExileKernel/scripts/audit_guardian_d.py",
+    "ExileKernel/scripts/audit_guardian_f6.py",
+    "ExileKernel/scripts/audit_j1.py",
+    "ExileKernel/scripts/audit_j2.py",
+    "ExileKernel/scripts/audit_j3.py",
     "ExileKernel/scripts/audit_k3.py",
-    "ExileKernel/scripts/audit_k5.py",
+    "ExileKernel/scripts/test_k3_ring3_qemu.py",
+    "ExileKernel/src/k3/cr3_switch.rs",
+    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
     "ExileKernel/src/k3/runtime.rs",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
@@ -63,9 +72,9 @@ need("kernel upper-half" in (ROOT / "src/k3/cr3_switch.rs").read_text(encoding="
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
 need("loader::load" in runtime and "space.activate()" in runtime and "enter_user(&frame)" in runtime, "ring-3 runtime must load ELF, activate CR3 and enter user mode")
-need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "RETURN_MAGIC" in runtime, "user-origin syscall/SYSRET round-trip check missing")
+need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "SyscallError::NoSys" in runtime and "UNKNOWN_SYSCALL" in runtime and "RETURN_MAGIC" in runtime, "valid/invalid user-origin syscall/SYSRET round-trip check missing")
 qemu = (ROOT / "scripts/test_k3_ring3_qemu.py").read_text(encoding="utf-8")
-need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 33" in qemu, "ring-3 QEMU acceptance runner missing")
+need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 33" in qemu and "invalid syscall rejected" in qemu, "ring-3 QEMU valid/invalid syscall acceptance runner missing")
 
 for rel in ("scripts/audit_k3.py", "scripts/test_k3.py", "scripts/test_k3_ring3_qemu.py"):
     ast.parse((ROOT / rel).read_text(encoding="utf-8"), filename=rel)
@@ -87,5 +96,5 @@ need(not any(path.startswith("Kernel/") for path in changed), "protected Kernel/
 need(not any(path.startswith("ExileKernel/docs/") for path in changed),
      "documentation must remain in EXILE-OS-DOCUMENTATION")
 
-print("K3 ring-3 smoke audit PASS: static ELF, opt-in high-half U4 handoff, syscall round-trip test and exact source scope.")
+print("K3 ring-3 smoke audit PASS: static ELF, opt-in high-half U4 handoff, valid/invalid syscall round-trips and exact source scope.")
 print("Full multi-process, IPC, fault-containment, reclamation and hardware acceptance remain blocked.")

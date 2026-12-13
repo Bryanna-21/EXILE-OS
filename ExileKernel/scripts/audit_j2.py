@@ -30,7 +30,6 @@ need("j2::" not in k,"J2 must not be invoked by the boot path")
 need("USE_EXISTING_IRQ_DISPATCH: bool = true" in (SRC/"mod.rs").read_text(),"existing IRQ dispatch must remain authoritative")
 need("HARDWARE_ACTIVATION_PERMITTED: bool = false" in (SRC/"mod.rs").read_text(),"hardware activation must remain disabled")
 K5_BRANCH="delivery/euk-k5-release-readiness-2026-12-12"
-allowed = allowed + ("ExileKernel/src/k3/",)
 # Compare the complete worktree delta to the verified base and reject every path outside J2.
 base="a34926b4ea4c7e4177184e71d9879b40a363df82"
 allowed=("ExileKernel/src/j2/","ExileKernel/src/j1/registry.rs","ExileKernel/src/j1/record.rs","ExileKernel/src/j1/error.rs","ExileKernel/src/j1/mod.rs","ExileKernel/src/j1/handle.rs","ExileKernel/src/j1/snapshot.rs","ExileKernel/src/k5/","ExileKernel/src/kernel.rs","ExileKernel/scripts/build.py","ExileKernel/scripts/apply_j2.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/audit_i1.py","ExileKernel/scripts/j2_common.py","ExileKernel/scripts/test_j2.py","ExileKernel/scripts/test_j2_integration.py","ExileKernel/scripts/test_i1_integration.py","ExileKernel/docs/J2_","ExileKernel/J2_MANIFEST.json","ExileKernel/I1_MANIFEST.json",".github/workflows/euk-j2.yml","ExileKernel/src/j3/","ExileKernel/docs/J3_","ExileKernel/J3_MANIFEST.json","ExileKernel/scripts/apply_j3.py","ExileKernel/scripts/audit_j3.py","ExileKernel/scripts/j3_common.py","ExileKernel/scripts/test_j3.py","ExileKernel/scripts/test_j3_integration.py",".github/workflows/euk-j3.yml",".github/workflows/j3-format-once.yml","README_FIRST.txt","FILE_INVENTORY.txt","SHA256SUMS.txt","ExileKernel/src/j4/","ExileKernel/docs/J4_","ExileKernel/J4_MANIFEST.json",
@@ -39,7 +38,7 @@ allowed=("ExileKernel/src/j2/","ExileKernel/src/j1/registry.rs","ExileKernel/src
 "ExileKernel/src/guardian/","ExileKernel/GUARDIAN_A1_","ExileKernel/scripts/audit_guardian_a1.py",
 "ExileKernel/scripts/test_guardian_a1.py","ExileKernel/docs/GUARDIAN_A1_",".github/workflows/guardian-a1.yml","ExileKernel/src/j5/","ExileKernel/docs/J5_","ExileKernel/J5_MANIFEST.json","ExileKernel/scripts/audit_j5.py","ExileKernel/scripts/j5_common.py","ExileKernel/scripts/test_j5.py","ExileKernel/scripts/test_j5_integration.py",".github/workflows/euk-j5.yml",
 ".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_","ExileKernel/scripts/audit_k1.py",
-"ExileKernel/K3_MANIFEST.json","ExileKernel/docs/K3_","ExileKernel/scripts/audit_k3.py","ExileKernel/scripts/test_k3.py","ExileKernel/scripts/test_b4.py",".github/workflows/euk-k3-user-execution.yml",
+"ExileKernel/K3_MANIFEST.json","ExileKernel/docs/K3_","ExileKernel/scripts/test_k3_ring3_qemu.py","ExileKernel/src/k3/fixtures/ring3_smoke.S","ExileKernel/scripts/audit_k3.py","ExileKernel/scripts/test_k3.py","ExileKernel/scripts/test_b4.py",".github/workflows/euk-k3-user-execution.yml",
 "ExileKernel/src/arch/x86_64/entry.S",
 "ExileKernel/K4_MANIFEST.json","ExileKernel/docs/K4_","ExileKernel/scripts/audit_k4.py","ExileKernel/scripts/test_k4.py",".github/workflows/euk-k4-integration.yml",".github/workflows/exile-validation.yml")
 allowed = allowed + ("Userland/Services/StorageMonitor/main.cpp",)
