@@ -69,7 +69,8 @@ def main() -> None:
             if source.name == "tests.rs":
                 continue
             text = source.read_text(encoding="utf-8")
-            if re.search(r"\bunsafe\b|\b(?:std|alloc)::", text):
+            code = re.sub(r"//[^\n]*|/\*[\s\S]*?\*/", "", text)
+            if re.search(r"\bunsafe\b|\b(?:std|alloc)::", code):
                 raise SystemExit(f"forbidden unsafe/std/alloc token in {source.relative_to(ROOT)}")
 
     kernel = (SRC / "kernel.rs").read_text(encoding="utf-8")
