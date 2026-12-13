@@ -162,16 +162,15 @@ pub type U2ProcessAddressSpace<
     REGIONS,
 >;
 
-/// Production U2/E4 construction with the C5 synchronous shootdown path.
+/// Production U2/E4 construction with a caller-supplied synchronous shootdown.
 ///
 /// # Safety
 /// The direct-map proof must come from successful U2 activation. H2 leases and their
-/// direct-map aliases must remain exclusive. C5's IPI routing, per-CPU state, and local
-/// APIC must already be initialized, and the online CPU mask must remain stable for
-/// the address space lifetime. This constructs an inactive root; it does not load CR3.
-#[cfg(all(target_arch = "x86_64", not(test), euk_smp))]
+/// direct-map aliases must remain exclusive. The callback must return success only
+/// after every CPU in the supplied active mask has flushed and acknowledged. This
+/// constructs an inactive root; it does not load CR3 or activate the new address space.
 #[allow(clippy::too_many_arguments)]
-pub unsafe fn create_u2_process_address_space_smp<
+pub unsafe fn create_u2_process_address_space_with_shootdown<
     'm,
     'a,
     T,
@@ -192,6 +191,7 @@ pub unsafe fn create_u2_process_address_space_smp<
     policy: RegionPolicy,
     quota: TableQuota,
     local_cpu: u8,
+    shootdown: ShootdownCallback,
 ) -> Result<
     U2ProcessAddressSpace<'m, 'a, T, R, A, H2N, SLOTS, TABLES, MAPS, REGIONS>,
     CreateFailure<
@@ -221,60 +221,6 @@ where
         policy,
         quota,
         local_cpu,
-        crate::e4::tlb::c5_shootdown_callback,
-    )
-}
-
-
-/// Constructs an inactive process space with the production U2-backed page-table
-/// backend and frame scrubber. H2 remains the sole authority for every frame lease.
-///
-/// # Safety
-/// direct_map must come from a successful U2 Outcome on the current boot. The
-/// caller must keep the H2 frame leases exclusive, prevent concurrent access through
-/// direct-map aliases, and maintain the single-CPU limitation until real SMP shootdown
-/// support is installed. This function does not load CR3 or activate the new root.
-#[allow(clippy::too_many_arguments)]
-pub unsafe fn create_u2_process_address_space<
-    'm,
-    'a,
-    T,
-    const R: usize,
-    const A: usize,
-    const H2N: usize,
-    const SLOTS: usize,
-    const TABLES: usize,
-    const MAPS: usize,
-    const REGIONS: usize,
->(
-    handle: SpaceHandle,
-    memory: &'m mut H2Memory<'a, R, A, H2N>,
-    process_id: u64,
-    direct_map: VerifiedDirectMap,
-    tlb: T,
-    config: VmConfig,
-    policy: RegionPolicy,
-    quota: TableQuota,
-    local_cpu: u8,
-) -> Result<
-    U2ProcessAddressSpace<'m, 'a, T, R, A, H2N, SLOTS, TABLES, MAPS, REGIONS>,
-    CreateFailure<
-        ProcessFrameSource<'m, 'a, R, A, H2N, SLOTS>,
-        U2DirectMapBackend<TABLES>,
-        T,
-        U2DirectMapScrubber,
-        TABLES,
-    >,
->
-where
-    T: TlbInvalidator,
-{
-    // SAFETY: upheld by this function's caller contract and the U2 proof token.
-    let backend = unsafe { U2DirectMapBackend::<TABLES>::new(direct_map) };
-    // SAFETY: the same exclusive-frame and aliasing requirements apply to scrubbing.
-    let scrubber = unsafe { U2DirectMapScrubber::new(direct_map) };
-    let config = config.with_kernel_template_root(direct_map.kernel_root());
-    create_process_address_space(
-        handle, memory, process_id, backend, tlb, scrubber, config, policy, quota, local_cpu,
+        shootdown,
     )
 }
