@@ -10,6 +10,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = (
     "test_guardian_a1.py",
     "test_guardian_a2.py",
+    "test_guardian_a3.py",
+    "test_guardian_a4.py",
+    "test_guardian_a5.py",
     "test_guardian_b.py",
     "test_guardian_c.py",
     "test_guardian_d.py",
