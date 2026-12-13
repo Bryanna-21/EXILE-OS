@@ -18,6 +18,9 @@ on:
       - "ExileKernel/src/**"
       - "ExileKernel/scripts/test.py"
       - "ExileKernel/scripts/build.py"
+      - "ExileKernel/scripts/audit_k4.py"
+      - "ExileKernel/scripts/test_k4.py"
+      - "ExileKernel/K4_MANIFEST.json"
       - ".github/workflows/euk-smp-stress.yml"
 
 permissions:

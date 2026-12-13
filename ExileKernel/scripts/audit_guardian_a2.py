@@ -301,6 +301,16 @@ mod runtime;"""
 
 
 def check_vm_runtime_build(base: str) -> None:
+    branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or ""
+    if branch != "delivery/guardian-a2-independent-overlay-2026-12-12":
+        # Downstream PRs inherit the current main build driver. A2 historical
+        # opt-in additions are already part of that baseline; compare only the
+        # downstream delta and never reapply A2 historical patch accounting.
+        baseline = git("show", "FETCH_HEAD:ExileKernel/scripts/build.py") + "\n"
+        current = (REPO / "ExileKernel/scripts/build.py").read_text(encoding="utf-8")
+        if current != baseline:
+            fail("downstream build.py differs from fetched main")
+        return
     baseline = git("show", f"{base}:ExileKernel/scripts/build.py") + "\n"
     current = (REPO / "ExileKernel/scripts/build.py").read_text(encoding="utf-8")
     additions = (

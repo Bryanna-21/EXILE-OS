@@ -49,4 +49,12 @@ with tempfile.TemporaryDirectory(prefix="euk-k4-") as temporary:
         cwd=ROOT,
         check=True,
     )
+    # Compile the combined K4 + existing SMP runtime graph without activating it
+    # in the default boot path. QEMU runtime is validated by boot_test.py.
+    subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "build.py"), "--k4", "--smp",
+         "--output", str(work / "kernel-smp")],
+        cwd=ROOT,
+        check=True,
+    )
 print("K4 policy host tests and opt-in no_std compile passed; QEMU/hardware acceptance remains pending.")

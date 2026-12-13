@@ -13,7 +13,9 @@ use core::sync::atomic::{AtomicPtr, AtomicU8, AtomicU64, Ordering};
 
 use crate::address_space::{AddressSpace, FrameAlloc, Perms, PhysMem};
 use crate::d6::capability::Rights;
-use crate::d6::ipc_message::{Message, MsgFlags, MsgKind, TransferRequest, MAX_PAYLOAD, MAX_WIRE_LEN};
+use crate::d6::ipc_message::{
+    MAX_PAYLOAD, MAX_WIRE_LEN, Message, MsgFlags, MsgKind, TransferRequest,
+};
 use crate::d6::handle::Handle as IpcHandle;
 use crate::d6::ipc_wait::{Context as IpcContext, Env as IpcEnv, RecvStatus};
 use crate::frame::TrapFrame;
@@ -221,7 +223,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     Some(handle) => handle,
                     None => fail("surviving process A ownership missing at exit"),
                 };
-                if processes.live_owner_identity(current).map(|identity| identity.0)
+                if processes
+                    .live_owner_identity(current)
+                    .map(|identity| identity.0)
                     != Some(PID_A.load(Ordering::Acquire))
                     || processes.live() != 1
                 {
@@ -229,7 +233,12 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 }
                 let pid_a = Pid(PID_A.load(Ordering::Acquire));
                 let cleanup = {
-                    let K3ProcessEnv { scheduler, sync, ipc, .. } = env;
+                    let K3ProcessEnv {
+                        scheduler,
+                        sync,
+                        ipc,
+                        ..
+                    } = env;
                     let mut ipc_env = IpcEnv {
                         sched: &mut **scheduler,
                         sync: &mut **sync,
@@ -421,7 +430,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     fail("scheduler current thread is not process A");
                 }
                 env.frame_a = *frame;
-                if env.scheduler.block_current(BlockReason::Event(K3_HANDOFF_EVENT))
+                if env
+                    .scheduler
+                    .block_current(BlockReason::Event(K3_HANDOFF_EVENT))
                     != Ok(BlockOutcome::Blocked)
                 {
                     fail("scheduler failed to block process A at handoff");
@@ -492,7 +503,10 @@ fn syscall_handler(frame: &mut TrapFrame) {
                         Ok(rights) => rights,
                         Err(_) => fail("K3 IPC transferred capability was not installed for B"),
                     };
-                    if ipc.close_handle(&mut ipc_env, receiver, received_handle).is_err() {
+                    if ipc
+                        .close_handle(&mut ipc_env, receiver, received_handle)
+                        .is_err()
+                    {
                         fail("K3 IPC receiver could not close transferred capability");
                     }
                     rights
@@ -769,7 +783,9 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
         return false;
     }
     let (reason, address) = match crate::k3::user_fault::classify_user_fault(frame, cr2) {
-        crate::k3::user_fault::FaultAction::TerminateProcess { reason, address } => (reason, address),
+        crate::k3::user_fault::FaultAction::TerminateProcess { reason, address } => {
+            (reason, address)
+        },
         crate::k3::user_fault::FaultAction::Resume | crate::k3::user_fault::FaultAction::Fatal => {
             return false;
         }
@@ -789,12 +805,16 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
         None => fail("user-fault containment lost surviving process A"),
     };
     if processes.owner_of(env.thread_a) != Some(handle_a)
-        || processes.live_owner_identity(env.thread_a).map(|identity| identity.0)
+        || processes
+            .live_owner_identity(env.thread_a)
+            .map(|identity| identity.0)
             != Some(PID_A.load(Ordering::Acquire))
     {
         fail("user-fault containment cannot prove surviving process A ownership");
     }
-    if processes.live_owner_identity(current).map(|identity| identity.0)
+    if processes
+        .live_owner_identity(current)
+        .map(|identity| identity.0)
         != Some(PID_B.load(Ordering::Acquire))
         || processes.live() != 2
     {
@@ -802,12 +822,20 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
     }
     let pid_b = Pid(PID_B.load(Ordering::Acquire));
     let cleanup = {
-        let K3ProcessEnv { scheduler, sync, ipc, .. } = env;
+        let K3ProcessEnv {
+            scheduler,
+            sync,
+            ipc,
+            ..
+        } = env;
         let mut ipc_env = IpcEnv {
             sched: &mut **scheduler,
             sync: &mut **sync,
         };
-        (ipc.destroy_process(&mut ipc_env, pid_b), ipc.check_invariants())
+        (
+            ipc.destroy_process(&mut ipc_env, pid_b),
+            ipc.check_invariants(),
+        )
     };
     if cleanup.0.is_err() || cleanup.1.is_err() {
         fail("D6 faulted process capability/IPC cleanup failed");
@@ -857,8 +885,7 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
     PENDING_SWITCH.store(0, Ordering::Release);
     *frame = env.frame_a;
     frame.rax = 0;
-    if !(USER_START..USER_END).contains(&frame.rip)
-        || !(USER_START..USER_END).contains(&frame.rsp)
+    if !(USER_START..USER_END).contains(&frame.rip) || !(USER_START..USER_END).contains(&frame.rsp)
     {
         fail("saved surviving process A return frame is invalid");
     }
@@ -1019,7 +1046,12 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
                 Ok(pair) => pair,
                 Err(_) => fail("K3 D6 capability-transfer endpoint-pair creation"),
             };
-        (ipc_handle_a, ipc_handle_b, transfer_handle_a, transfer_handle_b)
+        (
+            ipc_handle_a,
+            ipc_handle_b,
+            transfer_handle_a,
+            transfer_handle_b,
+        )
     };
     if ipc.check_invariants().is_err() {
         fail("K3 D6 IPC invariants after endpoint-pair creation");
