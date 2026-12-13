@@ -1,9 +1,9 @@
 //! Fail-closed recovery decision adapter requiring authenticated boot and durable crash storage.
+use super::MonotonicFloorStore;
 use super::boot_auth::AuthenticatedImage;
 use super::crash_storage::{CrashStorageError, DurableCrashStorage};
 use super::rollback_guard::admit_authenticated_image;
 use super::{BootStage, CrashRecord, FailureKind, RecoveryAction, RecoveryPolicy};
-use super::MonotonicFloorStore;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RecoveryRuntimeError {
