@@ -771,6 +771,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 if !transfer_rights.contains(Rights::SEND) || !transfer_rights.contains(Rights::RECV) {
                     fail("K3 IPC transferred capability rights were not preserved");
                 }
+                crate::serial("EUK: K3 live IPC request received; transferred rights verified\\n");
                 let space_ptr = ACTIVE_SPACE.load(Ordering::Acquire);
                 if space_ptr.is_null() {
                     fail("process B address space missing during IPC resume");
