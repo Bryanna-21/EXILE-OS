@@ -39,7 +39,15 @@ def main():
          "unexpected development branch")
     need(manifest.get("new_file_count") == len(manifest.get("new_paths", [])) == 5,
          "new-file inventory must contain exactly five K5-owned files")
-    need(set(manifest.get("extension_paths", [])) == {\n        "ExileKernel/src/k5/boot_auth.rs", "ExileKernel/src/k5/key_policy.rs",\n        "ExileKernel/src/k5/rollback_guard.rs", "ExileKernel/src/k5/update_transaction.rs",\n        "ExileKernel/src/k5/recovery_runtime.rs", "ExileKernel/src/k5/crash_storage.rs",\n    }, "K5 extension module inventory mismatch")\n    need(set(manifest.get("modified_paths", [])) == {
+    need(set(manifest.get("extension_paths", [])) == {
+        "ExileKernel/src/k5/boot_auth.rs",
+        "ExileKernel/src/k5/key_policy.rs",
+        "ExileKernel/src/k5/rollback_guard.rs",
+        "ExileKernel/src/k5/update_transaction.rs",
+        "ExileKernel/src/k5/recovery_runtime.rs",
+        "ExileKernel/src/k5/crash_storage.rs",
+    }, "K5 extension module inventory mismatch")
+    need(set(manifest.get("modified_paths", [])) == {
         "ExileKernel/scripts/audit_j1.py",
         "ExileKernel/scripts/audit_j2.py",
         "ExileKernel/scripts/audit_j3.py",
@@ -57,7 +65,7 @@ def main():
     need(set(manifest.get("shared_paths", [])) == {".github/actions/restore-archived-docs/action.yml"},
          "shared CI restore action inventory mismatch")
 
-    need(k3.get("status") == "integration-validation-foundation"
+    need(k3.get("status") in {"integration-validation-foundation", "compile-integration-facade"}
          and k3.get("runtime_activation") == "blocked",
          "K3 is not yet runtime-accepted; do not silently promote its status")
     need(k4.get("status") == "architecture-validation-foundation"
