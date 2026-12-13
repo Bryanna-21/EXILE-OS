@@ -40,7 +40,6 @@ require("HARDWARE_ACTIVATION_PERMITTED: bool = false" in (SRC / "mod.rs").read_t
 # repository-wide x86-64 build exposed a StringView construction error.
 # Permit only the two constructor replacements; reject any other SystemLog edit.
 systemlog_path = "Userland/Services/SystemLog/main.cpp"
-allowed += ("ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
 
 try:
     diff = subprocess.run(["git", "-C", str(REPO), "diff", "--unified=0", BASE, "--", systemlog_path],
@@ -97,6 +96,7 @@ allowed = allowed + (".github/workflows/euk-b-memory.yml","ExileKernel/docs/B_ME
 allowed = allowed + ("ExileKernel/src/guardian_b/","ExileKernel/src/guardian_c/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/docs/GUARDIAN_C_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/test_guardian_c.py",".github/workflows/guardian-b.yml",".github/workflows/guardian-c.yml","ExileKernel/src/guardian_d/","ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py",".github/workflows/guardian-d.yml")
 allowed += ("Tests/SystemServer/TestServiceStartupOrder.cpp",)
 allowed += ("ExileKernel/src/guardian_f/","ExileKernel/docs/GUARDIAN_F_","ExileKernel/docs/GUARDIAN_SECURITY_SPEC_V1.md","ExileKernel/scripts/audit_guardian_f.py","ExileKernel/scripts/test_guardian_f.py",".github/workflows/guardian-f.yml",)
+allowed += ("ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
 try:
     # Compare this PR with its current target branch, not the historical J1
     # implementation baseline. The latter predates many legitimate repository
