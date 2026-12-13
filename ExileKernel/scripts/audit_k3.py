@@ -141,8 +141,8 @@ need("0x00600000" in fixture and "0x00601000" in fixture
      and "0x0000800000000000" in fixture
      and "cmp rdi, 0xA" in fixture and "cmp rdi, 0xB" in fixture
      and "mov rax, 5" in fixture and "mov rax, 6" in fixture
-     and "mov rax, 0x00601000" in fixture and "ud2" in fixture,
-     "two-process fixture must use distinct process arguments, the shared private VA, IPC syscalls and controlled user fault")
+     and "mov rdi, 0x00601000" in fixture and "ud2" in fixture,
+     "two-process fixture must use distinct process arguments, shared private VA, IPC syscalls and controlled user fault")
 
 for rel in ("scripts/audit_k3.py", "scripts/test_k3.py", "scripts/test_k3_ipc_runtime.py", "scripts/test_k3_ring3_qemu.py"):
     ast.parse((ROOT / rel).read_text(encoding="utf-8"), filename=rel)
