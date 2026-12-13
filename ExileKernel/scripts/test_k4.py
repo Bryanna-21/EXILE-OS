@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the K4 architecture/ownership audit; runtime evidence is separate."""
+"""Run the K4 architecture/ownership audit and fail-closed reclamation tests."""
 from pathlib import Path
 import subprocess
 import sys
@@ -15,10 +15,15 @@ with tempfile.TemporaryDirectory(prefix="euk-k4-") as temporary:
     work = Path(temporary)
     harness = work / "k4-policy-tests.rs"
     binary = work / "k4-policy-tests"
+
     def rust_path(path):
         return path.resolve().as_posix()
+
     harness.write_text(
         "#![allow(dead_code)]\n"
+        + f'#[path="{rust_path(ROOT / "src/e4/generation.rs")}"] pub mod e4_generation;\n'
+        + f'#[path="{rust_path(ROOT / "src/e4/identity.rs")}"] pub mod e4_identity;\n'
+        + "pub mod e4 { pub use crate::e4_generation as generation; pub use crate::e4_identity as identity; }\n"
         + f'#[path="{rust_path(ROOT / "src/e2/device_id.rs")}"] pub mod e2_device_id;\n'
         + "pub mod e2 { pub use crate::e2_device_id as device_id; }\n"
         + f'#[path="{rust_path(ROOT / "src/dma.rs")}"] pub mod dma;\n'
@@ -26,10 +31,15 @@ with tempfile.TemporaryDirectory(prefix="euk-k4-") as temporary:
         + f'#[path="{rust_path(ROOT / "src/k4/dma_policy.rs")}"] pub mod dma_policy;\n'
         + f'#[path="{rust_path(ROOT / "src/k4/driver_lifecycle.rs")}"] pub mod driver_lifecycle;\n'
         + f'#[path="{rust_path(ROOT / "src/k4/driver_fault.rs")}"] pub mod driver_fault;\n'
+        + f'#[path="{rust_path(ROOT / "src/k4/cross_cpu_teardown.rs")}"] pub mod cross_cpu_teardown;\n'
         + "}\n",
         encoding="utf-8",
     )
-    subprocess.run(["rustc", "--edition=2024", "--test", "-D", "warnings", str(harness), "-o", str(binary)], cwd=ROOT, check=True)
+    subprocess.run(
+        ["rustc", "--edition=2024", "--test", "-D", "warnings", str(harness), "-o", str(binary)],
+        cwd=ROOT,
+        check=True,
+    )
     subprocess.run([str(binary), "--test-threads=1"], cwd=ROOT, check=True)
     subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "build.py"), "--k4", "--output", str(work / "kernel")],
