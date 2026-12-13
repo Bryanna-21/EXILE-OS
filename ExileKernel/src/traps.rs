@@ -358,7 +358,7 @@ pub fn handle(frame: &mut TrapFrame, cr2: u64, out: &mut Report) -> Action {
     // Kernel-origin faults and unsupported exception classes retain the normal fatal policy.
     #[cfg(euk_k3_runtime)]
     if crate::k3::runtime::handle_user_fault(frame, cr2) {
-        out.push_str("EUK K3 user fault contained\\n");
+        out.push_str("EUK K3 user fault contained\n");
         return Action::Resume;
     }
 
