@@ -20,6 +20,7 @@ MODIFIED = {
     "ExileKernel/scripts/audit_guardian_a2.py",
     "ExileKernel/scripts/audit_guardian_c.py",
     "ExileKernel/scripts/audit_guardian_f6.py",
+    "ExileKernel/scripts/audit_j1.py",
     ".github/workflows/guardian-a2.yml",
     "ExileKernel/GUARDIAN_A2_MANIFEST.json",
 }
