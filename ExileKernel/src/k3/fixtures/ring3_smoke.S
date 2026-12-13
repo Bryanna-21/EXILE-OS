@@ -32,6 +32,14 @@ _start:
     cmp rax, -14
     jne .failed
 
+    ; Send a real D6 request and move one process-owned capability to B.
+    mov rax, 5
+    mov rdi, 0x00601000
+    mov rsi, 9
+    syscall
+    test rax, rax
+    jne .failed
+
     mov rax, 1
     mov rdi, 0x4B335F50524F4341
     syscall
@@ -60,6 +68,19 @@ _start:
     mov rsi, 1
     syscall
     cmp rax, -14
+    jne .failed
+
+    ; Receive the request and verify the kernel copied it into this process.
+    mov rax, 6
+    mov rdi, 0x00600080
+    mov rsi, 128
+    syscall
+    cmp rax, 9
+    jne .failed
+    mov rbx, [rdi]
+    cmp rbx, 0x2D737365636F7270
+    jne .failed
+    cmp byte [rdi + 8], 0x41
     jne .failed
 
     mov rax, 1
