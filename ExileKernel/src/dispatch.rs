@@ -71,6 +71,8 @@ pub struct CpuHooks {
     /// Installs the incoming thread's address-space and privilege-transition stack before
     /// switching RSP. Called with interrupts disabled and no scheduler lock held.
     pub switch_thread: fn(Handle, u64),
+    /// Runs on the incoming stack after the outgoing scheduler transition is complete.
+    pub switch_complete: fn(Option<Handle>),
 }
 
 static HOOKS: AtomicUsize = AtomicUsize::new(0);
@@ -257,11 +259,16 @@ impl<const N: usize, M: StackMemory> Kernel<N, M> {
 
     /// Step 3: the switch away from the previous thread has finished. A no-op
     /// when nothing is pending (first dispatch from the bootstrap context).
-    pub fn complete_switch(&mut self) -> Result<(), Error> {
-        if let Some(prev) = self.pending_prev.take() {
-            self.sched.switch_complete(prev)?;
+    pub fn complete_switch_prev(&mut self) -> Result<Option<Handle>, Error> {
+        let prev = self.pending_prev.take();
+        if let Some(h) = prev {
+            self.sched.switch_complete(h)?;
         }
-        Ok(())
+        Ok(prev)
+    }
+
+    pub fn complete_switch(&mut self) -> Result<(), Error> {
+        self.complete_switch_prev().map(|_| ())
     }
 
     /// Scheduler and stack accounting must agree. Call at quiescent points.
@@ -546,7 +553,10 @@ mod real {
             // thread; the remaining conditions are this function's contract.
             unsafe { switch::switch_context(p.prev_sp_slot, p.next_sp) };
             // Running on the resumed thread's stack: finish the bookkeeping.
-            slot.with(|k| k.complete_switch())?;
+            let previous = slot.with(|k| k.complete_switch_prev())?;
+            if let Some(hk) = hooks() {
+                (hk.switch_complete)(previous);
+            }
         }
         Ok(())
     }
