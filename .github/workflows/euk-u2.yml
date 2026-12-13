@@ -51,6 +51,24 @@ jobs:
         uses: dtolnay/rust-toolchain@1.91.1
         with:
           targets: x86_64-unknown-none
+          components: rustfmt
+
+      - name: Check Phase 1 Rust formatting
+        run: |
+          rustfmt --check --edition 2021 \
+            ExileKernel/src/e3/vm/backend.rs \
+            ExileKernel/src/e3/vm/h2_frame_source.rs \
+            ExileKernel/src/e3/vm/space.rs \
+            ExileKernel/src/e4/address_space.rs \
+            ExileKernel/src/e4/mod.rs \
+            ExileKernel/src/e4/tlb.rs \
+            ExileKernel/src/runtime/d5_frame_source.rs \
+            ExileKernel/src/runtime/direct_map_backend.rs \
+            ExileKernel/src/runtime/direct_map_scrubber.rs \
+            ExileKernel/src/runtime/mod.rs \
+            ExileKernel/src/runtime/smp_activation.rs \
+            ExileKernel/src/runtime/vm_runtime.rs \
+            ExileKernel/src/u2/boot_adapter.rs
 
       - name: Run focused F4 host tests and no_std check
         run: python3 ExileKernel/scripts/test_f4.py
