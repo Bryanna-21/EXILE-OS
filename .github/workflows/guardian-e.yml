@@ -25,6 +25,8 @@ jobs:
           git add ExileKernel/src/guardian_e/*.rs
           if ! git diff --cached --quiet; then
             git commit -m "Format GUARDIAN Phase E Rust modules"
+            git fetch origin "${{ github.event.pull_request.head.ref || github.ref_name }}"
+            git rebase "origin/${{ github.event.pull_request.head.ref || github.ref_name }}"
             git push origin "HEAD:${{ github.event.pull_request.head.ref || github.ref_name }}"
           fi
       - run: python3 ExileKernel/scripts/audit_guardian_e.py
