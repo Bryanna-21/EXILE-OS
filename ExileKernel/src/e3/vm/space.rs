@@ -104,11 +104,13 @@ impl KernelRootTemplate {
             if entry.user() || entry.physical().map_err(|_| VmError::KernelTemplate)? >= physical_limit {
                 return Err(VmError::KernelTemplate);
             }
-            for (slot, required_slot) in [272usize, 286, 511].into_iter().zip(required.iter_mut()) {
-                if index == slot - 256 {
-                    *required_slot = true;
-                }
-            }
+            let Some(required_index) = [272usize, 286, 511]
+                .iter()
+                .position(|slot| index == slot - 256)
+            else {
+                return Err(VmError::KernelTemplate);
+            };
+            required[required_index] = true;
         }
         if required.iter().any(|present| !present) {
             return Err(VmError::KernelTemplate);
@@ -529,7 +531,7 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize,
                 return Err(VmError::KernelTemplate);
             }
         }
-        let mut writes = [(0usize, 0u64); 257];
+        let mut writes = [(0usize, 0u64); 4];
         let mut count = 0usize;
         writes[count] = (0, template.identity_entry);
         count += 1;
