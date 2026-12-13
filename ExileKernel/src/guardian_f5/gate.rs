@@ -1,5 +1,7 @@
 use super::error::{Error, Result};
-use crate::guardian_b::{context::AccessContext, decision::Decision, engine::GuardianEngine, lifecycle::Phase};
+use crate::guardian_b::{
+    context::AccessContext, decision::Decision, engine::GuardianEngine, lifecycle::Phase,
+};
 use crate::guardian_f::{
     admin::AdminPrincipal,
     control::ControlPlane,
