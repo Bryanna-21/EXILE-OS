@@ -36,6 +36,10 @@ def main():
     u2guard = read(SRC / "u2" / "guard_pages.rs")
     u3mod = read(SRC / "u3" / "mod.rs")
     u3vm = read(SRC / "u3" / "stack_vm.rs")
+    e3mod = read(SRC / "e3" / "vm" / "mod.rs")
+    e3selftest = read(SRC / "e3" / "vm" / "mission_f" / "hw_selftest.rs")
+    vmhook = read(SRC / "kernel.rs")
+    qemu = read(ROOT / "scripts" / "test_k2_memory_qemu.py")
     e3map = read(SRC / "e3" / "vm" / "map.rs")
     e3protect = read(SRC / "e3" / "vm" / "protect.rs")
     e3unmap = read(SRC / "e3" / "vm" / "unmap.rs")
@@ -66,11 +70,21 @@ def main():
 
     # E3 owns general 4 KiB mapping/protection/unmapping. These operations are
     # failure-safe but remain inactive-root operations, not live CR3 evidence.
+    need("pub mod map;" in e3mod and "pub mod protect;" in e3mod and "pub mod unmap;" in e3mod,
+         "E3 VM mapping/protection modules must remain the single implementation owner")
     need("pub fn map_4k(" in e3map, "E3 map_4k implementation absent")
     need("pub fn protect_4k(" in e3protect, "E3 protect_4k implementation absent")
     need("pub fn unmap_4k(" in e3unmap, "E3 unmap_4k implementation absent")
     need("pub fn recover(" in e3space and "pub fn teardown(" in e3space,
          "E3 recovery/teardown lifecycle absent")
+    need("Stage::Map4k" in e3selftest and "Stage::Protect" in e3selftest
+         and "Stage::Unmap" in e3selftest and "Stage::Teardown" in e3selftest,
+         "hardware-backed E3 selftest must exercise map/protect/unmap/teardown")
+    need("vm_selftest::run(frames, MAP_LIMIT as u64)" in vmhook,
+         "E3 selftest must be wired behind its explicit build cfg")
+    need('"--vm-selftest"' in qemu and '"EUK VM STAGE protect ok"' in qemu
+         and '"EUK VM STAGE unmap ok"' in qemu and '"EUK VM: CR3 unchanged"' in qemu,
+         "K2 QEMU matrix must execute and verify E3 hardware-backed inactive-root operations")
     need("H2Memory" in e3h2 and "FrameLease" in e3h2,
          "E3 H2 lease-backed frame source absent")
     need("Local-CPU invalidation only" in e3tlb,
@@ -78,6 +92,10 @@ def main():
     tests = read(ROOT / "scripts" / "test_vm_runtime_backend.py")
     need('("e3", ROOT / "src/e3/mod.rs")' in tests and '"e3::"' in tests,
          "E3 host test harness is not selected for execution")
+    need("e3_inactive_vm_qemu" in manifest["validation"],
+         "E3 inactive-root QEMU validation status missing")
+    need("E3 QEMU acceptance uses a hardware-backed inactive root and recording-only TLB; it does not claim CR3 activation or SMP shootdown."
+         in manifest["limitations"], "E3 inactive-root QEMU limitation missing")
     need(manifest["hardware_operations_claimed"] is False,
          "hardware evidence boundary must remain explicit")
     need("E3 arbitrary mapping/protect/unmap is exercised with host/model backend; it is not live CR3 activation."
