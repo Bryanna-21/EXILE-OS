@@ -1033,11 +1033,11 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     // Start B first so its user-origin receive blocks before A sends the message. Both
     // threads are created by the existing dispatcher, which allocates and owns their stacks.
     let priority = Priority::new(4).unwrap();
-    let thread_b = match scheduler.create(k3_entry(k3_process_entry), PROCESS_B_ARG, priority) {
+    let thread_b = match scheduler.create(k3_entry(k3_process_entry), 2, priority) {
         Ok(thread) => thread,
         Err(_) => fail("D5 process B thread/stack allocation"),
     };
-    let thread_a = match scheduler.create(k3_entry(k3_process_entry), PROCESS_A_ARG, priority) {
+    let thread_a = match scheduler.create(k3_entry(k3_process_entry), 1, priority) {
         Ok(thread) => thread,
         Err(_) => fail("D5 process A thread/stack allocation"),
     };
