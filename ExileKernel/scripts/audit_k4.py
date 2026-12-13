@@ -27,8 +27,11 @@ def main():
     need(set(manifest["prerequisites"]) == {
         "K2-MEM", "K2-TRAP", "K2-SCHED", "K3-PROC", "K3-ABI"
     }, "K4 prerequisite set changed")
-    need(manifest["new_file_count"] == 5, "K4 file count mismatch")
-    need(manifest["production_source_modified"] is False, "production source must remain untouched")
+    need(manifest["new_file_count"] == 5, "K4 legacy manifest inventory changed")
+    expected_k4 = {"ExileKernel/src/k4/mod.rs", "ExileKernel/src/k4/device_admission.rs", "ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/mmio_ownership.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/src/k4/driver_lifecycle.rs", "ExileKernel/src/k4/driver_fault.rs"}
+    need(set(manifest.get("extension_paths", [])) == expected_k4, "K4 device extension inventory mismatch")
+    need(manifest["production_source_modified"] is True, "K4 source integration must be recorded")
+    need(manifest["kernel_module_graph_changed"] is True, "K4 opt-in module graph must be recorded")
     need(manifest["default_boot_path_changed"] is False, "default boot path must remain unchanged")
 
     register = json.loads(read(DOCS / "K1_DEPENDENCY_REGISTER.json"))
@@ -42,6 +45,26 @@ def main():
     kernel = read(SRC / "kernel.rs")
     need("mod smp;" in kernel and "euk_smp" in kernel,
          "existing SMP module/runtime gate missing")
+    need("#[cfg(euk_k4)]" in kernel and "mod k4;" in kernel, "K4 device module must remain opt-in")
+    build = read(ROOT / "scripts" / "build.py")
+    need("--k4" in build and "euk_k4" in build, "K4 build flag/cfg missing")
+    k4 = SRC / "k4"
+    for name in ("mod.rs", "device_admission.rs", "device_capabilities.rs", "mmio_ownership.rs", "dma_policy.rs", "driver_lifecycle.rs", "driver_fault.rs"):
+        source = read(k4 / name)
+        need("std::" not in source and "alloc::" not in source, "K4 adapter must remain no_std: " + name)
+    require_text = {
+        "mod.rs": "K4_DEVICE_HARDWARE_READY: bool = false",
+        "dma_policy.rs": "DMA_DEFAULT_DENY: bool = true",
+        "driver_fault.rs": "AUTOMATIC_DRIVER_RESTART_ENABLED: bool = false",
+        "mmio_ownership.rs": "mapping_permitted(&self) -> bool { false }",
+    }
+    for name, token in require_text.items():
+        need(token in read(k4 / name), "K4 fail-closed boundary missing: " + name)
+    need("is_isolated_user_service" in read(k4 / "driver_lifecycle.rs"),
+         "driver lifecycle must require an isolated user-service proof")
+    need("device_is_iommu_isolated" in read(k4 / "dma_policy.rs"),
+         "DMA admission must require per-device IOMMU evidence")
+
     smp = SRC / "smp"
     for name in ("cpu_local.rs", "startup.rs", "ipi.rs", "shootdown.rs",
                  "ticket_lock.rs", "fpu.rs", "timer.rs"):
