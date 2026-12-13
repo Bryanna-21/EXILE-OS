@@ -86,6 +86,7 @@ fn lockdown_preserves_recovery_reads() {
     assert_eq!(l.begin_recovery(false), Err(Error::RecoveryDenied));
     l.begin_recovery(true).unwrap();
     assert_eq!(l.state(), status::SecurityState::Recovery);
+    assert!(l.recovery_allowed(lockdown::RecoveryOperation::RepairStorage));
 }
 #[test]
 fn control_plane_requires_admin_for_lockdown() {
