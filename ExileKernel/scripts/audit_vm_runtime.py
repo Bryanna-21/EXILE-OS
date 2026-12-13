@@ -10,6 +10,7 @@ REQUIRED = (
     "address_space_activation.rs",
     "frame_ownership.rs",
     "vm_runtime.rs",
+    "smp_activation.rs",
 )
 
 def require(condition: bool, message: str) -> None:
@@ -26,6 +27,7 @@ build = (ROOT / "scripts" / "build.py").read_text(encoding="utf-8")
 activation = (RUNTIME / "address_space_activation.rs").read_text(encoding="utf-8")
 ownership = (RUNTIME / "frame_ownership.rs").read_text(encoding="utf-8")
 factory = (RUNTIME / "vm_runtime.rs").read_text(encoding="utf-8")
+smp = (RUNTIME / "smp_activation.rs").read_text(encoding="utf-8")
 
 require(
     re.search(r"#\[cfg\(euk_vm_runtime\)\]\s*#\[allow\(dead_code\)\]\s*mod runtime;", kernel)
@@ -51,6 +53,17 @@ require("FrameAllocator::new" not in factory and "FrameAllocator::new" not in pr
         "runtime production code must not create a second physical allocator")
 require("unsafe" not in activation and "write_cr3" not in activation,
         "generic activation policy must not hide hardware CR3 access")
+require("SingleCpuActivation" in smp and "fallback_roots" in smp,
+        "SMP activation must compose one validated loader/root per CPU")
+require("active_cpu_count" in smp and "ensure_inactive" in smp,
+        "SMP activation must track cross-CPU ownership before teardown")
+require("SMP_RUNTIME_HARDWARE_READY: bool = false" in smp,
+        "SMP foundation must not claim hardware activation")
+require("REQUIRES_REMOTE_TLB_SHOOTDOWN: bool = true" in smp,
+        "remote TLB shootdown prerequisite must remain explicit")
+backend_test = (ROOT / "scripts" / "test_vm_runtime_backend.py").read_text(encoding="utf-8")
+require("runtime::smp_activation::tests::" in backend_test,
+        "runtime backend test entry point must execute SMP activation tests")
 kernel_code = "\n".join(line.split("//", 1)[0] for line in kernel.splitlines())
 require(re.search(r"(?<![\w:])runtime::", kernel_code) is None,
         "the default kernel boot path must not call the Phase 1 runtime")
