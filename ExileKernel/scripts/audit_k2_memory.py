@@ -94,8 +94,13 @@ def main():
          "E3 host test harness is not selected for execution")
     need("e3_inactive_vm_qemu" in manifest["validation"],
          "E3 inactive-root QEMU validation status missing")
-    need("E3 QEMU acceptance uses a hardware-backed inactive root and recording-only TLB; it does not claim CR3 activation or SMP shootdown."
-         in manifest["limitations"], "E3 inactive-root QEMU limitation missing")
+    inactive_limits = [str(item).strip() for item in manifest.get("limitations", [])]
+    need(any(
+        "E3 QEMU acceptance uses a hardware-backed inactive root" in item
+        and "recording-only TLB" in item
+        and "does not claim CR3 activation or SMP shootdown" in item
+        for item in inactive_limits
+    ), "E3 inactive-root QEMU limitation missing: " + repr(inactive_limits))
     need(manifest["hardware_operations_claimed"] is False,
          "hardware evidence boundary must remain explicit")
     need("E3 arbitrary mapping/protect/unmap is exercised with host/model backend; it is not live CR3 activation."
