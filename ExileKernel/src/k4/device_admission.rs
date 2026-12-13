@@ -1,11 +1,7 @@
 //! Admission proof built only from a live I1 reservation handle and its checked descriptor.
 use crate::{
     e2::device_id::DeviceId,
-    i1::{
-        reservation::ReservationHandle,
-        resource::ResourceDescriptor,
-        types::HolderId,
-    },
+    i1::{reservation::ReservationHandle, resource::ResourceDescriptor, types::HolderId},
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

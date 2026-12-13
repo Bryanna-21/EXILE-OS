@@ -67,6 +67,7 @@ allowed = allowed + ("ExileKernel/J4_MANIFEST.json",)
 allowed = allowed + ("ExileKernel/scripts/audit_i1.py",)
 allowed = allowed + ("ExileKernel/scripts/audit_j5_j4_bridge.py",)
 allowed = allowed + (".github/workflows/euk-i1.yml", "ExileKernel/scripts/test_i1_integration.py",)
+allowed = allowed + ("ExileKernel/scripts/test_k3_ipc_runtime.py",)
 for p in changed:
  if not p.startswith(allowed): raise SystemExit("unauthorized Phase D path: "+p)
 check_f5_kernel()

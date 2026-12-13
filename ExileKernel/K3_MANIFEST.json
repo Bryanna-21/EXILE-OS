@@ -3,25 +3,34 @@
   "milestone": "K3-USER-EXECUTION",
   "title": "Process lifecycle, ring-3 execution, syscalls, capabilities and IPC",
   "baseline_commit": "6d0a4f1ffb818e1c30f3499bdb2a68692565479c",
-  "development_branch": "repair/euk-k3-ring3-audit-followup-2026-12-13",
+  "development_branch": "feat/euk-k3-dual-ring3-isolation-2026-12-13",
   "status": "ring3-smoke-runtime-candidate",
-  "runtime_activation": "opt-in ring-3 smoke only; full acceptance remains blocked",
+  "runtime_activation": "opt-in two-address-space ring-3 smoke only; full acceptance remains blocked",
   "runtime_prerequisites": [
     "K2-MEM",
     "K2-TRAP",
     "K2-SCHED"
   ],
-  "new_file_count": 1,
-  "new_paths": [
-    "ExileKernel/scripts/test_k3_ipc_runtime.py"
-  ],
+  "new_file_count": 0,
+  "new_paths": [],
   "production_source_modified": true,
   "modified_paths": [
     "ExileKernel/K3_MANIFEST.json",
+    "ExileKernel/scripts/audit_guardian_b.py",
+    "ExileKernel/scripts/audit_guardian_c.py",
+    "ExileKernel/scripts/audit_guardian_d.py",
+    "ExileKernel/scripts/audit_guardian_f6.py",
+    "ExileKernel/scripts/audit_j1.py",
+    "ExileKernel/scripts/audit_j2.py",
+    "ExileKernel/scripts/audit_j3.py",
     "ExileKernel/scripts/audit_k3.py",
-    "ExileKernel/scripts/build.py",
-    "ExileKernel/scripts/test_k3.py",
-    "ExileKernel/src/k3/ipc_runtime.rs"
+    "ExileKernel/scripts/test_k3_ipc_runtime.py",
+    "ExileKernel/scripts/test_k3_ring3_qemu.py",
+    "ExileKernel/src/k3/cr3_switch.rs",
+    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
+    "ExileKernel/src/k3/ipc_runtime.rs",
+    "ExileKernel/src/k3/runtime.rs",
+    "ExileKernel/src/k4/device_admission.rs"
   ],
   "default_boot_path_changed": false,
   "kernel_module_graph_changed": true,
@@ -39,23 +48,31 @@
     "source_ownership_audit": "pending GitHub Actions",
     "existing_D5_G4_B3_D6_G5_host_suites": "pending GitHub Actions",
     "no_std_x86_64_unknown_none_build": "--k3-runtime high-half/U4/D5/G4 compile and QEMU test; pending GitHub Actions",
-    "QEMU_ring3_process": "new pc/q35 static-ELF syscall round-trip runner; pending GitHub Actions",
+    "QEMU_ring3_process": "two D5 ProcessTable-owned processes with distinct PIDs, scheduler thread handles and launch frames; scheduler-selected cooperative syscall-boundary CR3 handoff; same-VA private writes; D5-validated user-origin Write and invalid-pointer rejection; live ProcessTable exit, thread reaping and address-space reclamation on pc/q35; pending CI",
     "physical_hardware": "not claimed",
     "QEMU_invalid_syscall": "unknown syscall returns -ENOSYS and user execution resumes; pending GitHub Actions",
-    "process_owned_ipc_host_tests": "pending GitHub Actions"
+    "process_owned_ipc_host_tests": "K3 facade wire send, scheduler-blocked receive, wake/resume, owner stamping, teardown and invariant checks; pending GitHub Actions",
+    "host_process_ipc_tests": "passed; D5 address-space isolation, process lifecycle, fault termination and reclamation suites plus D6/K3 process-owned IPC model tests",
+    "no_std_compile": "passed; K3 user-execution workflow run 49159132839",
+    "qemu_pc": "passed; QEMU exit 33; two D5 ProcessTable processes; scheduler-selected handoff; user-copy and invalid-pointer rejection; process/thread/address-space reclamation",
+    "qemu_q35": "passed; QEMU exit 33; two D5 ProcessTable processes; scheduler-selected handoff; user-copy and invalid-pointer rejection; process/thread/address-space reclamation",
+    "process_exit_reap_reclaim": "passed in pc and q35 QEMU; ProcessTable live count zero and scheduler invariants clean",
+    "live_ipc_syscalls": "not implemented; K3 process-owned IPC send/block/wake/resume remains host/model-only"
   },
   "exit_evidence_not_yet_met": [
-    "QEMU pc and q35 ring-3 ELF smoke must pass in CI",
-    "Two-process live CR3 isolation and TLB-safe activation/deactivation",
-    "User-origin write syscall and IPC transfer/block/wake cycle",
-    "User-fault containment without kernel loss",
-    "Complete process/thread/address-space/capability reclamation"
+    "Architecture-level kernel context switching and per-thread kernel stack ownership for the two process threads",
+    "Live B3 IPC ABI dispatch and capability transfer/block/wake between the two ring-3 processes",
+    "User-fault containment and return to a surviving process",
+    "K4 remote TLB shootdown and SMP-safe address-space lifecycle"
   ],
   "limitations": [
-    "This batch adds a compile-time integration facade over existing implementations; it does not duplicate their state machines.",
-    "D5 address-space activation explicitly requires a complete kernel upper-half mapping.",
-    "K2-MEM, K2-TRAP and K2-SCHED must pass before K3 runtime activation.",
-    "No default boot activation, SMP, dynamic linker, UEFI user-mode or real-hardware support is claimed.",
-    "The QEMU path remains a single static ELF smoke process; it does not yet prove multi-process isolation, user-facing IPC syscalls, IPC block/wake in ring 3, or fault recovery."
-  ]
+    "The runtime registers both address spaces as D5 ProcessTable-owned processes with scheduler thread handles and launch frames. The scheduler selects the cooperative handoff, but the architecture-level kernel context-switch path and per-thread kernel stacks are not yet integrated.",
+    "Both address spaces copy the same supervisor-only kernel upper half; the kernel stack and syscall entry remain mapped during the handoff.",
+    "CR3 switching is single-BSP and uses a local CR3 reload. No remote TLB shootdown, PCID management, SMP scheduling or AP startup is claimed.",
+    "The same user virtual data address is backed by distinct physical frames; the QEMU test checks both values after the second process runs.",
+    "No default boot activation, UEFI user-mode or real-hardware support is claimed.",
+    "User-origin Write copies from the active D5 address space with page-permission validation. The QEMU smoke now exercises D5 process exit, thread reaping and address-space reclamation; K3 process-owned IPC has host/model wire-transfer and blocking/wakeup tests, but live B3 IPC ABI dispatch and capability transfer between the two ring-3 processes and user-fault recovery remain incomplete."
+  ],
+  "candidate_commit": "44ec98d0d2aadbde359c36e4c5970bb2df4ddcc1",
+  "validation_run": "49159132839"
 }
