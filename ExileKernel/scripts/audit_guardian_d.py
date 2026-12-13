@@ -44,7 +44,7 @@ mod runtime;"""
  if runtime_block in current and runtime_block not in original:
   current = current.replace(runtime_block + "\n", "", 1)
  if current != expected: raise SystemExit("protected kernel.rs changed beyond cfg-gated F5 and Phase 1 declarations")
-changed=subprocess.check_output(["git","diff","--name-only","origin/main...HEAD"],cwd=R.parent,text=True).splitlines()
+changed=subprocess.check_output(["git","diff","--name-only","FETCH_HEAD...HEAD"],cwd=R.parent,text=True).splitlines()
 allowed=("ExileKernel/src/guardian_d/","ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py","ExileKernel/scripts/test_k3_ring3_qemu.py",".github/workflows/guardian-d.yml","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j3.py","Tests/SystemServer/TestServiceStartupOrder.cpp","ExileKernel/src/guardian_f/","ExileKernel/docs/GUARDIAN_F_","ExileKernel/docs/GUARDIAN_SECURITY_SPEC_V1.md","ExileKernel/scripts/audit_guardian_f.py","ExileKernel/scripts/test_guardian_f.py",".github/workflows/guardian-f.yml")
 allowed = allowed + ("ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
 allowed = allowed + (".github/workflows/euk-j4.yml", ".github/workflows/euk-j5.yml", ".github/workflows/euk-k2-memory.yml", ".github/workflows/euk-k2-runtime.yml", ".github/workflows/euk-k3-user-execution.yml", ".github/workflows/euk-k4-integration.yml", "ExileKernel/K5_MANIFEST.json", "ExileKernel/src/k5/")
@@ -68,5 +68,5 @@ for p in changed:
 check_f5_kernel()
 
 for p in ("ExileKernel/src/guardian/","ExileKernel/src/guardian_a2/","Kernel/"):
- if subprocess.run(["git","diff","--quiet","origin/main...HEAD","--",p],cwd=R.parent).returncode: raise SystemExit("protected path changed: "+p)
+ if subprocess.run(["git","diff","--quiet","FETCH_HEAD...HEAD","--",p],cwd=R.parent).returncode: raise SystemExit("protected path changed: "+p)
 print("GUARDIAN Phase D scope audit passed")
