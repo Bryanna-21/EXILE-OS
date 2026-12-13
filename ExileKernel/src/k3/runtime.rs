@@ -233,7 +233,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 let thread_b = env.thread_b;
                 let reap_result = processes.thread_exited(env, faulted_handle_b, thread_b, -1);
                 match reap_result {
-                    Ok(()) => crate::serial("EUK: K3 deferred B thread-exit collection succeeded\n"),
+                    Ok(()) => {
+                        crate::serial("EUK: K3 deferred B thread-exit collection succeeded\n")
+                    }
                     Err(crate::process::Error::Env(EnvError::StillOnCpu)) => {
                         fail("deferred B reap still sees process B on CPU");
                     }
