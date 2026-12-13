@@ -7,7 +7,7 @@
 //!
 //! This is live single-CPU CR3-isolation evidence, not full D5 ProcessTable scheduling, IPC,
 //! process termination/reaping, remote TLB shootdown, or SMP acceptance.
-use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicPtr, AtomicU8, AtomicU64, Ordering};
 
 use crate::address_space::{AddressSpace, Perms, PhysMem};
 use crate::frame::TrapFrame;
@@ -23,6 +23,9 @@ use crate::usermode::{
 
 const USER_ELF: &[u8] = include_bytes!("../../build/k3-ring3-user.elf");
 const USER_DATA_VA: u64 = 0x0060_0000;
+const USER_MSG_VA: u64 = 0x0060_1000;
+const MSG_A: &[u8] = b"process-A";
+const MSG_B: &[u8] = b"process-B";
 const PROCESS_A_ARG: u64 = 0xA;
 const PROCESS_B_ARG: u64 = 0xB;
 const UNKNOWN_SYSCALL: u64 = 0xFFFF_FFFF;
@@ -33,6 +36,8 @@ static ACTIVE_PROCESS: AtomicU8 = AtomicU8::new(0);
 static STAGE_A: AtomicU8 = AtomicU8::new(0);
 static STAGE_B: AtomicU8 = AtomicU8::new(0);
 static NEXT_CR3: AtomicU64 = AtomicU64::new(0);
+static ACTIVE_SPACE: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mut());
+static NEXT_SPACE: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mut());
 static NEXT_ENTRY: AtomicU64 = AtomicU64::new(0);
 static NEXT_RSP: AtomicU64 = AtomicU64::new(0);
 static DATA_PA_A: AtomicU64 = AtomicU64::new(0);
@@ -59,6 +64,39 @@ fn require_stage(stage: &AtomicU8, expected: u8, next: u8, label: &str) {
     }
 }
 
+fn user_write(frame: &mut TrapFrame) {
+    let len = frame.rsi;
+    if len == 0 {
+        frame.rax = 0;
+        return;
+    }
+    if len > 64 {
+        frame.rax = SyscallError::Inval as i64 as u64;
+        return;
+    }
+    let pointer = ACTIVE_SPACE.load(Ordering::Acquire);
+    if pointer.is_null() {
+        fail("user write without an active D5 address space");
+    }
+    // SAFETY: both address spaces are pinned in run() and remain alive until the
+    // non-returning runtime finishes. Syscalls are serialized on the single BSP.
+    let space = unsafe { &*pointer };
+    let mut buffer = [0u8; 64];
+    let physical = DirectPhys;
+    if space.copy_from_user(&physical, frame.rdi, &mut buffer[..len as usize]).is_err() {
+        frame.rax = SyscallError::Fault as i64 as u64;
+        return;
+    }
+    let expected = if ACTIVE_PROCESS.load(Ordering::Acquire) == 1 { MSG_A } else { MSG_B };
+    if &buffer[..len as usize] != expected {
+        fail("user write copied unexpected process memory");
+    }
+    crate::serial("EUK: K3 user write syscall accepted: ");
+    crate::serial(core::str::from_utf8(&buffer[..len as usize]).unwrap_or("invalid UTF-8"));
+    crate::serial("\\n");
+    frame.rax = len;
+}
+
 fn syscall_handler(frame: &mut TrapFrame) {
     if frame.cs != USER_CODE as u64
         || frame.ss != USER_DATA as u64
@@ -78,8 +116,23 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 require_stage(&STAGE_A, 1, 2, "process A invalid syscall out of order");
                 frame.rax = SyscallError::NoSys as i64 as u64;
             }
+            n if n == Sysno::Write as u64 => {
+                let stage = STAGE_A.load(Ordering::Acquire);
+                if stage == 2 {
+                    require_stage(&STAGE_A, 2, 3, "process A write out of order");
+                    user_write(frame);
+                } else if stage == 3 {
+                    require_stage(&STAGE_A, 3, 4, "process A invalid-pointer write out of order");
+                    user_write(frame);
+                    if frame.rax != SyscallError::Fault as i64 as u64 {
+                        fail("process A invalid user pointer was not rejected");
+                    }
+                } else {
+                    fail("unexpected process A write stage");
+                }
+            }
             n if n == Sysno::Yield as u64 => {
-                require_stage(&STAGE_A, 2, 3, "process A completion out of order");
+                require_stage(&STAGE_A, 4, 5, "process A completion out of order");
                 if frame.rdi != PROCESS_A_MAGIC || read_word(&DirectPhys, DATA_PA_A.load(Ordering::Acquire)) != PROCESS_A_ARG {
                     fail("process A private data or syscall result was corrupted");
                 }
@@ -97,6 +150,8 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 if unsafe { cr3_switch::activate_cr3_value(next) }.is_err() {
                     fail("process B CR3 rejected");
                 }
+                ACTIVE_SPACE.store(NEXT_SPACE.load(Ordering::Acquire), Ordering::Release);
+                ACTIVE_PROCESS.store(2, Ordering::Release);
                 crate::serial("EUK: K3 process A complete; switched to process B CR3\n");
             }
             _ => fail("unexpected syscall from process A"),
@@ -110,8 +165,23 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 require_stage(&STAGE_B, 1, 2, "process B invalid syscall out of order");
                 frame.rax = SyscallError::NoSys as i64 as u64;
             }
+            n if n == Sysno::Write as u64 => {
+                let stage = STAGE_B.load(Ordering::Acquire);
+                if stage == 2 {
+                    require_stage(&STAGE_B, 2, 3, "process B write out of order");
+                    user_write(frame);
+                } else if stage == 3 {
+                    require_stage(&STAGE_B, 3, 4, "process B invalid-pointer write out of order");
+                    user_write(frame);
+                    if frame.rax != SyscallError::Fault as i64 as u64 {
+                        fail("process B invalid user pointer was not rejected");
+                    }
+                } else {
+                    fail("unexpected process B write stage");
+                }
+            }
             n if n == Sysno::Yield as u64 => {
-                require_stage(&STAGE_B, 2, 3, "process B completion out of order");
+                require_stage(&STAGE_B, 4, 5, "process B completion out of order");
                 if frame.rdi != PROCESS_B_MAGIC {
                     fail("process B did not validate its syscall results");
                 }
@@ -145,10 +215,10 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     }
 
     let mut physical = DirectPhys;
-    let mut space = match AddressSpace::new(&mut physical, frames, kernel_root) {
+    let mut space = core::pin::pin!(match AddressSpace::new(&mut physical, frames, kernel_root) {
         Ok(space) => space,
         Err(_) => fail("D5 process A address-space creation"),
-    };
+    });
     let image_a = match loader::load(USER_ELF, &mut space, &mut physical, frames) {
         Ok(image) => image,
         Err(_) => fail("G4 process A ELF load"),
@@ -160,11 +230,17 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         Ok(Some(mapping)) => mapping,
         _ => fail("process A private data translation"),
     };
+    if space.map_anon(&mut physical, frames, USER_MSG_VA, 4096, Perms::ro()).is_err()
+        || space.load_bytes(&mut physical, USER_MSG_VA, MSG_A).is_err()
+    {
+        fail("process A read-only user message mapping");
+    }
+    let space_ptr_a = space.as_ref().get_ref() as *const AddressSpace as *mut AddressSpace;
 
-    let mut space_b = match AddressSpace::new(&mut physical, frames, kernel_root) {
+    let mut space_b = core::pin::pin!(match AddressSpace::new(&mut physical, frames, kernel_root) {
         Ok(space) => space,
         Err(_) => fail("D5 process B address-space creation"),
-    };
+    });
     let image_b = match loader::load(USER_ELF, &mut space_b, &mut physical, frames) {
         Ok(image) => image,
         Err(_) => fail("G4 process B ELF load"),
@@ -176,6 +252,12 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         Ok(Some(mapping)) => mapping,
         _ => fail("process B private data translation"),
     };
+    if space_b.map_anon(&mut physical, frames, USER_MSG_VA, 4096, Perms::ro()).is_err()
+        || space_b.load_bytes(&mut physical, USER_MSG_VA, MSG_B).is_err()
+    {
+        fail("process B read-only user message mapping");
+    }
+    let space_ptr_b = space_b.as_ref().get_ref() as *const AddressSpace as *mut AddressSpace;
     if data_a == data_b || space.cr3_value() == space_b.cr3_value() {
         fail("D5 returned aliased process resources");
     }
@@ -192,6 +274,7 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     DATA_PA_A.store(data_a & !0xFFF, Ordering::Release);
     DATA_PA_B.store(data_b & !0xFFF, Ordering::Release);
     NEXT_CR3.store(space_b.cr3_value(), Ordering::Release);
+    NEXT_SPACE.store(space_ptr_b, Ordering::Release);
     NEXT_ENTRY.store(frame_b.rip, Ordering::Release);
     NEXT_RSP.store(frame_b.rsp, Ordering::Release);
 
@@ -224,6 +307,7 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     crate::serial("\nEUK: K3 process A and B loaded into independent address spaces\n");
     crate::serial("EUK: K3 activating process A CR3\n");
     ACTIVE_PROCESS.store(1, Ordering::Release);
+    ACTIVE_SPACE.store(space_ptr_a, Ordering::Release);
     // SAFETY: D5 copied the complete, verified kernel upper half from the live U2 root.
     unsafe { space.activate() };
 
