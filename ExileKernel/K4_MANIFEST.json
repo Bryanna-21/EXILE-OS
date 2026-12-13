@@ -15,7 +15,7 @@
   ],
   "tracks": {
     "K4-SMP": {
-      "status": "existing-foundation-requires-integration",
+      "status": "existing SMP primitives exposed through opt-in K4 adapters; hardware activation remains blocked",
       "reuses": [
         "src/smp/cpu_local.rs",
         "src/smp/startup.rs",
@@ -23,7 +23,8 @@
         "src/smp/shootdown.rs",
         "src/smp/ticket_lock.rs",
         "src/smp/fpu.rs",
-        ".github/workflows/euk-smp-stress.yml"
+        ".github/workflows/euk-smp-stress.yml",
+        "src/runtime/smp_activation.rs"
       ],
       "exit_evidence": [
         "multi-vCPU QEMU startup/online/offline lifecycle",
@@ -31,6 +32,22 @@
         "IPI ordering and cross-CPU TLB shootdown",
         "process/thread teardown across CPUs",
         "race/deadlock/timeout stress"
+      ],
+      "adapter_paths": [
+        "ExileKernel/src/k4/cpu_lifecycle.rs",
+        "ExileKernel/src/k4/per_cpu_scheduler.rs",
+        "ExileKernel/src/k4/irq_synchronization.rs",
+        "ExileKernel/src/k4/ipi_coordinator.rs",
+        "ExileKernel/src/k4/tlb_shootdown_runtime.rs",
+        "ExileKernel/src/k4/cross_cpu_teardown.rs"
+      ],
+      "implemented_boundaries": [
+        "AP lifecycle API re-exported from existing startup and CPU-local state machines",
+        "Per-CPU preemption/timer and global scheduler bridge re-exported without duplication",
+        "IRQ-safe ticket lock and preemption controls exposed through one K4 boundary",
+        "IPI and LAPIC ownership re-exported from the existing SMP subsystem",
+        "Cross-CPU TLB shootdown implementation re-exported; hardware evidence remains pending",
+        "Reclamation gate requires all-CPU inactivity and remote TLB acknowledgement"
       ]
     },
     "K4-DEV": {
@@ -89,5 +106,13 @@
     "ExileKernel/src/k4/dma_policy.rs",
     "ExileKernel/src/k4/driver_lifecycle.rs",
     "ExileKernel/src/k4/driver_fault.rs"
+  ],
+  "smp_adapter_paths": [
+    "ExileKernel/src/k4/cpu_lifecycle.rs",
+    "ExileKernel/src/k4/per_cpu_scheduler.rs",
+    "ExileKernel/src/k4/irq_synchronization.rs",
+    "ExileKernel/src/k4/ipi_coordinator.rs",
+    "ExileKernel/src/k4/tlb_shootdown_runtime.rs",
+    "ExileKernel/src/k4/cross_cpu_teardown.rs"
   ]
 }
