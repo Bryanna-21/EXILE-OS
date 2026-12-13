@@ -21,7 +21,6 @@ expected_modified = {
     "ExileKernel/K3_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/scripts/test_k3_ring3_qemu.py",
-    "ExileKernel/scripts/test_k3_ipc_runtime.py",
     "ExileKernel/src/k3/ipc_runtime.rs",
     "ExileKernel/src/k3/runtime.rs",
     "ExileKernel/src/k3/fixtures/ring3_smoke.S",
@@ -29,7 +28,7 @@ expected_modified = {
     "ExileKernel/src/traps.rs",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
-need(manifest["status"] == "ring3-smoke-runtime-candidate", "status must describe QEMU smoke candidate, not full K3 acceptance")
+need(manifest["status"] == "two-process ring-3 candidate with live IPC capability transfer and user-fault containment; validation pending", "status must describe the opt-in candidate without claiming acceptance")
 need(manifest["runtime_activation"] == "opt-in two-address-space ring-3 process/IPC/fault-containment QEMU path only; full K3 acceptance remains blocked", "runtime must remain opt-in and incomplete")
 need(set(manifest["runtime_prerequisites"]) == {"K2-MEM", "K2-TRAP", "K2-SCHED"},
      "K2 prerequisite set changed")
