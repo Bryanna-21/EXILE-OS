@@ -12,7 +12,6 @@ ADDED = {
     "ExileKernel/src/guardian_a5/mod.rs": "A",
     "ExileKernel/scripts/test_guardian_a5.py": "A",
     "ExileKernel/scripts/audit_guardian_a5.py": "A",
-    "ExileKernel/docs/GUARDIAN_A5_BOOT_ATTACK_PROTECTION.md": "A",
     ".github/workflows/guardian-a5.yml": "A",
 }
 MODIFIED = {
