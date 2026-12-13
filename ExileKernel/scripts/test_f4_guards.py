@@ -49,8 +49,17 @@ outside = [
     str(p.relative_to(ROOT)) for p in (ROOT / "src").rglob("*.rs")
     if E4 not in p.parents and re.search(r"\be4::", p.read_text())
 ]
-assert not outside, f"e4 is called from outside itself: {outside}"
+# Phase 1's narrow runtime adapters are the only approved E4 consumers. They are
+# compiled behind euk_vm_runtime and are never called from the boot path.
+allowed_runtime_consumers = {
+    "src/runtime/address_space_activation.rs",
+    "src/runtime/vm_runtime.rs",
+}
+unexpected = sorted(set(outside) - allowed_runtime_consumers)
+assert not unexpected, f"unexpected E4 consumers outside the runtime boundary: {unexpected}"
+assert set(outside) <= allowed_runtime_consumers, f"unreviewed E4 consumer: {outside}"
 assert "e4::" not in kernel, "boot path must not call e4"
+assert re.search(r"#\[cfg\(euk_vm_runtime\)\]\s*#\[allow\(dead_code\)\]\s*mod runtime;", kernel), "runtime must remain opt-in"
 
 # F3/G1 wiring preserved.
 build = (ROOT / "scripts" / "build.py").read_text()
