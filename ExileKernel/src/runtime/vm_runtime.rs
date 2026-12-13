@@ -21,9 +21,18 @@ use super::frame_ownership::ProcessFrameSource;
 
 /// E4 address space whose every frame lease is owned by the named process in H2.
 pub type ProcessAddressSpace<
-    'm, 'a, B, T, Z,
-    const R: usize, const A: usize, const H2N: usize, const SLOTS: usize,
-    const TABLES: usize, const MAPS: usize, const REGIONS: usize,
+    'm,
+    'a,
+    B,
+    T,
+    Z,
+    const R: usize,
+    const A: usize,
+    const H2N: usize,
+    const SLOTS: usize,
+    const TABLES: usize,
+    const MAPS: usize,
+    const REGIONS: usize,
 > = AddressSpace<
     ProcessFrameSource<'m, 'a, R, A, H2N, SLOTS>,
     B, T, Z, TABLES, MAPS, REGIONS,
@@ -54,10 +63,7 @@ pub fn create_process_address_space<
     local_cpu: u8,
 ) -> Result<
     ProcessAddressSpace<'m, 'a, B, T, Z, R, A, H2N, SLOTS, TABLES, MAPS, REGIONS>,
-    CreateFailure<
-        ProcessFrameSource<'m, 'a, R, A, H2N, SLOTS>,
-        B, T, Z, TABLES,
-    >,
+    CreateFailure<ProcessFrameSource<'m, 'a, R, A, H2N, SLOTS>, B, T, Z, TABLES>,
 >
 where
     B: PageTableMemory,
