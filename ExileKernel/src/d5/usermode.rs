@@ -309,6 +309,8 @@ pub enum Sysno {
     SleepTicks = 2,
     GetPid = 3,
     Write = 4,
+    IpcSend = 5,
+    IpcReceive = 6,
 }
 
 impl Sysno {
@@ -319,6 +321,8 @@ impl Sysno {
             2 => Self::SleepTicks,
             3 => Self::GetPid,
             4 => Self::Write,
+            5 => Self::IpcSend,
+            6 => Self::IpcReceive,
             _ => return None,
         })
     }
@@ -410,6 +414,9 @@ pub fn dispatch<H: SyscallHost, M: UserMemory>(
         }
         Sysno::GetPid => Ok(host.getpid()),
         Sysno::Write => sys_write(host, mem, args.a[0], args.a[1]),
+        // The generic D5 dispatcher has no process-owned D6 IPC environment. K3's
+        // opt-in runtime intercepts these numbers and routes them through K3IpcRuntime.
+        Sysno::IpcSend | Sysno::IpcReceive => Err(SyscallError::NoSys),
     };
     SyscallOutcome::Return(encode_result(r))
 }
