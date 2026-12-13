@@ -5,6 +5,13 @@
 #[cfg(test)]
 extern crate std;
 
+pub mod boot_auth;
+pub mod crash_storage;
+pub mod key_policy;
+pub mod recovery_runtime;
+pub mod rollback_guard;
+pub mod update_transaction;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum FailureKind {
