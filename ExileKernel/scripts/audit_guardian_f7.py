@@ -30,7 +30,7 @@ def fail(message: str) -> None:
     raise SystemExit("GUARDIAN F7 RELEASE AUDIT FAILED: " + message)
 
 def main() -> None:
-    git("fetch", "origin", "main", "--depth=1")
+    git("fetch", "--no-tags", "origin", "main")
     changed = set(git("diff", "--name-only", "origin/main...HEAD").splitlines())
     allowed = {
         "ExileKernel/scripts/audit_guardian_b.py",
