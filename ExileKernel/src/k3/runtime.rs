@@ -565,8 +565,12 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     Err(_) => fail("D5 process A thread lookup failed"),
                 };
                 if env.scheduler.switch_complete(thread_a).is_err()
-                    || env.scheduler.current().and_then(|thread| processes.live_owner_identity(thread))
-                        .map(|identity| identity.0) != Some(PID_B.load(Ordering::Acquire))
+                    || env
+                        .scheduler
+                        .current()
+                        .and_then(|thread| processes.live_owner_identity(thread))
+                        .map(|identity| identity.0)
+                        != Some(PID_B.load(Ordering::Acquire))
                 {
                     fail("D5 scheduler did not complete process A to B handoff");
                 }
@@ -614,7 +618,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 {
                     fail("same-VA writes were not isolated by distinct address spaces");
                 }
-                crate::serial("EUK: K3 process B private data verified; process A data preserved\n");
+                crate::serial(
+                    "EUK: K3 process B private data verified; process A data preserved\n",
+                );
 
                 let (processes, env) = unsafe { runtime_state() };
                 let current = match env.scheduler.current() {
