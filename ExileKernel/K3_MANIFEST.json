@@ -2,47 +2,31 @@
   "schema_version": 1,
   "milestone": "K3-USER-EXECUTION",
   "title": "Process lifecycle, ring-3 execution, syscalls, capabilities and IPC",
-  "baseline_commit": "c18048c07d6d422dfd4f25d09e5bf267a1652070",
-  "development_branch": "feat/euk-k3-runtime-integration-2026-12-13",
-  "status": "compile-integration-facade",
-  "runtime_activation": "blocked",
+  "baseline_commit": "79e310b395d27a31fbeb9ab8dab1acc387e6e11c",
+  "development_branch": "feat/euk-k3-ring3-smoke-2026-12-13",
+  "status": "ring3-smoke-runtime-candidate",
+  "runtime_activation": "opt-in ring-3 smoke only; full acceptance remains blocked",
   "runtime_prerequisites": [
     "K2-MEM",
     "K2-TRAP",
     "K2-SCHED"
   ],
-  "new_file_count": 12,
+  "new_file_count": 4,
   "new_paths": [
-    "ExileKernel/src/k3/mod.rs",
-    "ExileKernel/src/k3/process_manager.rs",
-    "ExileKernel/src/k3/address_space_owner.rs",
-    "ExileKernel/src/k3/cr3_switch.rs",
-    "ExileKernel/src/k3/user_entry.rs",
-    "ExileKernel/src/k3/user_fault.rs",
-    "ExileKernel/src/k3/syscall_boundary.rs",
-    "ExileKernel/src/k3/capability_binding.rs",
-    "ExileKernel/src/k3/ipc_runtime.rs",
-    "ExileKernel/src/k3/usercopy.rs",
-    "ExileKernel/src/k3/process_reaper.rs",
-    "ExileKernel/src/k3/return_validation.rs"
+    "ExileKernel/src/k3/runtime.rs",
+    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
+    "ExileKernel/src/k3/fixtures/ring3_smoke.ld",
+    "ExileKernel/scripts/test_k3_ring3_qemu.py"
   ],
   "production_source_modified": true,
   "modified_paths": [
     ".github/workflows/euk-k3-user-execution.yml",
     "ExileKernel/K3_MANIFEST.json",
-    "ExileKernel/scripts/audit_guardian_a2.py",
-    "ExileKernel/scripts/audit_guardian_b.py",
-    "ExileKernel/scripts/audit_guardian_c.py",
-    "ExileKernel/scripts/audit_guardian_d.py",
-    "ExileKernel/scripts/audit_guardian_f6.py",
-    "ExileKernel/scripts/audit_j1.py",
-    "ExileKernel/scripts/audit_j2.py",
-    "ExileKernel/scripts/audit_j3.py",
-    "ExileKernel/scripts/audit_k1.py",
-    "ExileKernel/scripts/audit_k2_runtime.py",
+    "ExileKernel/K5_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
+    "ExileKernel/scripts/audit_k5.py",
     "ExileKernel/scripts/build.py",
-    "ExileKernel/scripts/test_k3.py",
+    "ExileKernel/src/k3/mod.rs",
     "ExileKernel/src/kernel.rs"
   ],
   "default_boot_path_changed": false,
@@ -60,21 +44,22 @@
   "validation": {
     "source_ownership_audit": "pending GitHub Actions",
     "existing_D5_G4_B3_D6_G5_host_suites": "pending GitHub Actions",
-    "no_std_x86_64_unknown_none_build": "dedicated --k3 compile gate in CI; pending GitHub Actions",
-    "QEMU_ring3_process": "not claimed; blocked on K2 runtime acceptance and kernel upper-half mapping",
+    "no_std_x86_64_unknown_none_build": "--k3-runtime high-half/U4/D5/G4 compile and QEMU test; pending GitHub Actions",
+    "QEMU_ring3_process": "new pc/q35 static-ELF syscall round-trip runner; pending GitHub Actions",
     "physical_hardware": "not claimed"
   },
   "exit_evidence_not_yet_met": [
-    "Real ring-3 ELF process boots under QEMU",
-    "Live CR3 isolation and TLB-safe process activation/deactivation",
-    "Real user-origin syscall and IPC block/wake cycle",
-    "User fault containment without kernel loss",
+    "QEMU pc and q35 ring-3 ELF smoke must pass in CI",
+    "Two-process live CR3 isolation and TLB-safe activation/deactivation",
+    "User-origin write syscall and IPC transfer/block/wake cycle",
+    "User-fault containment without kernel loss",
     "Complete process/thread/address-space/capability reclamation"
   ],
   "limitations": [
     "This batch adds a compile-time integration facade over existing implementations; it does not duplicate their state machines.",
     "D5 address-space activation explicitly requires a complete kernel upper-half mapping.",
     "K2-MEM, K2-TRAP and K2-SCHED must pass before K3 runtime activation.",
-    "No default boot activation, SMP, dynamic linker, UEFI user-mode or real-hardware support is claimed."
+    "No default boot activation, SMP, dynamic linker, UEFI user-mode or real-hardware support is claimed.",
+    "The new QEMU path is a single static ELF smoke process that validates one GetPid return and a second user-origin syscall after SYSRET; it is not a process scheduler, multi-process isolation proof, IPC implementation, or fault-recovery runtime."
   ]
 }
