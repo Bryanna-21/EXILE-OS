@@ -1,22 +1,57 @@
 //! Admission proof built only from a live I1 reservation handle and its checked descriptor.
-use crate::{e2::device_id::DeviceId, i1::{reservation::ReservationHandle, resource::ResourceDescriptor, types::HolderId}};
+use crate::{
+    e2::device_id::DeviceId,
+    i1::{
+        reservation::ReservationHandle,
+        resource::ResourceDescriptor,
+        types::HolderId,
+    },
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum AdmissionError { DeviceMismatch, InvalidDescriptor }
+pub enum AdmissionError {
+    DeviceMismatch,
+    InvalidDescriptor,
+}
 
-pub struct DeviceAdmission { handle: ReservationHandle, descriptor: ResourceDescriptor }
+pub struct DeviceAdmission {
+    handle: ReservationHandle,
+    descriptor: ResourceDescriptor,
+}
 
 impl DeviceAdmission {
-    pub fn from_i1(handle: ReservationHandle, descriptor: ResourceDescriptor) -> Result<Self, AdmissionError> {
-        if handle.device() != descriptor.owner() { return Err(AdmissionError::DeviceMismatch); }
-        descriptor.revalidate().map_err(|_| AdmissionError::InvalidDescriptor)?;
+    pub fn from_i1(
+        handle: ReservationHandle,
+        descriptor: ResourceDescriptor,
+    ) -> Result<Self, AdmissionError> {
+        if handle.device() != descriptor.owner() {
+            return Err(AdmissionError::DeviceMismatch);
+        }
+        descriptor
+            .revalidate()
+            .map_err(|_| AdmissionError::InvalidDescriptor)?;
         Ok(Self { handle, descriptor })
     }
-    pub const fn device(&self) -> DeviceId { self.handle.device() }
-    pub const fn holder(&self) -> HolderId { self.handle.holder() }
-    pub const fn descriptor(&self) -> &ResourceDescriptor { &self.descriptor }
-    pub fn reservation_id(&self) -> crate::i1::types::ResourceId { self.handle.id() }
-    pub fn into_handle(self) -> ReservationHandle { self.handle }
+
+    pub const fn device(&self) -> DeviceId {
+        self.handle.device()
+    }
+
+    pub const fn holder(&self) -> HolderId {
+        self.handle.holder()
+    }
+
+    pub const fn descriptor(&self) -> &ResourceDescriptor {
+        &self.descriptor
+    }
+
+    pub fn reservation_id(&self) -> crate::i1::types::ResourceId {
+        self.handle.id()
+    }
+
+    pub fn into_handle(self) -> ReservationHandle {
+        self.handle
+    }
 }
 
 #[cfg(test)]
@@ -37,15 +72,27 @@ mod tests {
         DeviceId::new(BusKind::Pci, 0, 0x100, generation).unwrap()
     }
 
-    fn admission(handle_device: DeviceId, descriptor_device: DeviceId) -> Result<DeviceAdmission, AdmissionError> {
+    fn admission(
+        handle_device: DeviceId,
+        descriptor_device: DeviceId,
+    ) -> Result<DeviceAdmission, AdmissionError> {
         let holder = HolderId::new(7).unwrap();
         let descriptor = ResourceDescriptor::new(
-            descriptor_device, ResourceKind::Mmio64, 0xfee0_0000, 0x1000,
-            false, Some(0), 0x1000,
-        ).unwrap();
+            descriptor_device,
+            ResourceKind::Mmio64,
+            0xfee0_0000,
+            0x1000,
+            false,
+            Some(0),
+            0x1000,
+        )
+        .unwrap();
         let handle = ReservationHandle {
             tag: 1,
-            id: ResourceId { slot: 0, generation: Generation::FIRST },
+            id: ResourceId {
+                slot: 0,
+                generation: Generation::FIRST,
+            },
             device: handle_device,
             holder,
         };
