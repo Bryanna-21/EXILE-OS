@@ -529,7 +529,7 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize,
     /// # Safety
     /// The caller must have loaded this VM's root into the local CPU's CR3 and
     /// must keep the VM alive until mark_root_unloaded is called after switching away.
-    pub unsafe fn mark_root_loaded(&mut self) -> Result<(), VmError> {
+    pub fn mark_root_loaded(&mut self) -> Result<(), VmError> {
         self.ensure_active()?;
         if self.root_loaded {
             return Err(VmError::RootActive);
@@ -1390,6 +1390,14 @@ mod tests {
         assert_eq!(other.install_kernel_template(&template), Err(VmError::KernelTemplate));
         other.unmap_4k(0x4000).unwrap();
         other.teardown().unwrap();
+    }
+
+    #[test]
+    fn teardown_refuses_a_root_marked_loaded() {
+        let mut vm = new_vm();
+        vm.mark_root_loaded().unwrap();
+        assert_eq!(vm.teardown(), Err(VmError::RootActive));
+        assert_eq!(vm.into_h2_handoff().unwrap_err().error, VmError::RootActive);
     }
 
 }
