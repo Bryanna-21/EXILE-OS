@@ -327,12 +327,16 @@ mod tests {
     struct MemoryFloor {
         floor: u64,
         fail_read: bool,
+        fail_after_write: bool,
+        reads: core::cell::Cell<u8>,
         conflict: bool,
     }
 
     impl MonotonicFloorStore for MemoryFloor {
         fn read_floor(&self) -> Result<u64, FloorStoreError> {
-            if self.fail_read {
+            let read_number = self.reads.get();
+            self.reads.set(read_number.saturating_add(1));
+            if self.fail_read || (self.fail_after_write && read_number >= 1) {
                 Err(FloorStoreError::Unavailable)
             } else {
                 Ok(self.floor)
@@ -354,7 +358,7 @@ mod tests {
 
     #[test]
     fn anti_rollback_rejects_zero_and_older_versions_without_mutation() {
-        let mut store = MemoryFloor { floor: 7, fail_read: false, conflict: false };
+        let mut store = MemoryFloor { floor: 7, fail_read: false, fail_after_write: false, reads: core::cell::Cell::new(0), conflict: false };
         assert_eq!(
             enforce_monotonic_version(&mut store, 0),
             Err(AntiRollbackError::InvalidVersion)
@@ -368,7 +372,7 @@ mod tests {
 
     #[test]
     fn anti_rollback_allows_current_version_without_writing() {
-        let mut store = MemoryFloor { floor: 7, fail_read: false, conflict: false };
+        let mut store = MemoryFloor { floor: 7, fail_read: false, fail_after_write: false, reads: core::cell::Cell::new(0), conflict: false };
         let receipt = enforce_monotonic_version(&mut store, 7).unwrap();
         assert_eq!(receipt, FloorReceipt {
             previous_floor: 7,
@@ -380,7 +384,7 @@ mod tests {
 
     #[test]
     fn anti_rollback_advances_only_after_durable_compare_and_advance() {
-        let mut store = MemoryFloor { floor: 7, fail_read: false, conflict: false };
+        let mut store = MemoryFloor { floor: 7, fail_read: false, fail_after_write: false, reads: core::cell::Cell::new(0), conflict: false };
         let receipt = enforce_monotonic_version(&mut store, 9).unwrap();
         assert_eq!(receipt, FloorReceipt {
             previous_floor: 7,
@@ -392,13 +396,13 @@ mod tests {
 
     #[test]
     fn anti_rollback_fails_closed_on_store_error_or_race() {
-        let mut unavailable = MemoryFloor { floor: 7, fail_read: true, conflict: false };
+        let mut unavailable = MemoryFloor { floor: 7, fail_read: true, fail_after_write: false, reads: core::cell::Cell::new(0), conflict: false };
         assert_eq!(
             enforce_monotonic_version(&mut unavailable, 8),
             Err(AntiRollbackError::StoreUnavailable)
         );
 
-        let mut raced = MemoryFloor { floor: 7, fail_read: false, conflict: true };
+        let mut raced = MemoryFloor { floor: 7, fail_read: false, fail_after_write: false, reads: core::cell::Cell::new(0), conflict: true };
         assert_eq!(
             enforce_monotonic_version(&mut raced, 8),
             Err(AntiRollbackError::ConcurrentUpdate)
@@ -408,8 +412,7 @@ mod tests {
 
     #[test]
     fn anti_rollback_rejects_unconfirmed_readback() {
-        let mut store = MemoryFloor { floor: 7, fail_read: false, conflict: false };
-        store.fail_read = true;
+        let mut store = MemoryFloor { floor: 7, fail_read: false, fail_after_write: true, reads: core::cell::Cell::new(0), conflict: false };
         assert_eq!(
             enforce_monotonic_version(&mut store, 8),
             Err(AntiRollbackError::StoreUnavailable)
