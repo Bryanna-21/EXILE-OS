@@ -324,6 +324,101 @@ pub fn enforce_monotonic_version<S: MonotonicFloorStore>(
 mod tests {
     use super::*;
 
+    struct MemoryFloor {
+        floor: u64,
+        fail_read: bool,
+        conflict: bool,
+    }
+
+    impl MonotonicFloorStore for MemoryFloor {
+        fn read_floor(&self) -> Result<u64, FloorStoreError> {
+            if self.fail_read {
+                Err(FloorStoreError::Unavailable)
+            } else {
+                Ok(self.floor)
+            }
+        }
+
+        fn compare_and_advance(
+            &mut self,
+            expected: u64,
+            next: u64,
+        ) -> Result<(), FloorStoreError> {
+            if self.conflict || self.floor != expected || next <= expected {
+                return Err(FloorStoreError::Conflict);
+            }
+            self.floor = next;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn anti_rollback_rejects_zero_and_older_versions_without_mutation() {
+        let mut store = MemoryFloor { floor: 7, fail_read: false, conflict: false };
+        assert_eq!(
+            enforce_monotonic_version(&mut store, 0),
+            Err(AntiRollbackError::InvalidVersion)
+        );
+        assert_eq!(
+            enforce_monotonic_version(&mut store, 6),
+            Err(AntiRollbackError::RollbackDetected { floor: 7, image: 6 })
+        );
+        assert_eq!(store.floor, 7);
+    }
+
+    #[test]
+    fn anti_rollback_allows_current_version_without_writing() {
+        let mut store = MemoryFloor { floor: 7, fail_read: false, conflict: false };
+        let receipt = enforce_monotonic_version(&mut store, 7).unwrap();
+        assert_eq!(receipt, FloorReceipt {
+            previous_floor: 7,
+            accepted_floor: 7,
+            advanced: false,
+        });
+        assert_eq!(store.floor, 7);
+    }
+
+    #[test]
+    fn anti_rollback_advances_only_after_durable_compare_and_advance() {
+        let mut store = MemoryFloor { floor: 7, fail_read: false, conflict: false };
+        let receipt = enforce_monotonic_version(&mut store, 9).unwrap();
+        assert_eq!(receipt, FloorReceipt {
+            previous_floor: 7,
+            accepted_floor: 9,
+            advanced: true,
+        });
+        assert_eq!(store.floor, 9);
+    }
+
+    #[test]
+    fn anti_rollback_fails_closed_on_store_error_or_race() {
+        let mut unavailable = MemoryFloor { floor: 7, fail_read: true, conflict: false };
+        assert_eq!(
+            enforce_monotonic_version(&mut unavailable, 8),
+            Err(AntiRollbackError::StoreUnavailable)
+        );
+
+        let mut raced = MemoryFloor { floor: 7, fail_read: false, conflict: true };
+        assert_eq!(
+            enforce_monotonic_version(&mut raced, 8),
+            Err(AntiRollbackError::ConcurrentUpdate)
+        );
+        assert_eq!(raced.floor, 7);
+    }
+
+    #[test]
+    fn anti_rollback_rejects_unconfirmed_readback() {
+        let mut store = MemoryFloor { floor: 7, fail_read: false, conflict: false };
+        store.fail_read = true;
+        assert_eq!(
+            enforce_monotonic_version(&mut store, 8),
+            Err(AntiRollbackError::StoreUnavailable)
+        );
+        // The write may have become durable even though read-back failed. The caller must
+        // halt/recover; retrying the same version is safe once storage is available again.
+        assert_eq!(store.floor, 8);
+    }
+
     #[test]
     fn journal_is_bounded_and_newest_first() {
         let mut j = CrashJournal::<2>::new();
