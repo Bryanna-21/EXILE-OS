@@ -1,10 +1,11 @@
 //! Driver service lifecycle gate. Drivers are not started inside the privileged kernel.
 use crate::e2::device_id::DeviceId;
+use super::device_admission::DeviceAdmission;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DriverState { Discovered, Admitted, Starting, Running, Quiescing, Stopped, Quarantined }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum LifecycleError { InvalidTransition, UserServiceRuntimeRequired, ResourceNotRevoked }
+pub enum LifecycleError { InvalidTransition, AdmissionMismatch, UserServiceRuntimeRequired, ResourceNotRevoked }
 
 pub trait UserServiceEvidence { fn is_isolated_user_service(&self, device: DeviceId) -> bool; }
 pub trait ResourceRevocationEvidence { fn all_resources_revoked(&self, device: DeviceId) -> bool; }
@@ -14,10 +15,13 @@ impl DriverLifecycle {
     pub const fn discovered(device: DeviceId) -> Self { Self { device, state: DriverState::Discovered } }
     pub const fn state(&self) -> DriverState { self.state }
     pub const fn device(&self) -> DeviceId { self.device }
-    pub fn admit(&mut self) -> Result<(), LifecycleError> {
+    pub fn admit(&mut self, admission: &DeviceAdmission) -> Result<(), LifecycleError> {
         if self.state != DriverState::Discovered { return Err(LifecycleError::InvalidTransition); }
+        if admission.device() != self.device { return Err(LifecycleError::AdmissionMismatch); }
         self.state = DriverState::Admitted; Ok(())
     }
+    #[cfg(test)]
+    fn test_admitted(device: DeviceId) -> Self { Self { device, state: DriverState::Admitted } }
     pub fn begin_start(&mut self) -> Result<(), LifecycleError> {
         if self.state != DriverState::Admitted { return Err(LifecycleError::InvalidTransition); }
         self.state = DriverState::Starting; Ok(())
@@ -50,8 +54,7 @@ mod tests {
     fn device() -> DeviceId { DeviceId::new(BusKind::Virtual, 0, 1, 1).unwrap() }
     #[test]
     fn lifecycle_requires_isolated_service_and_resource_revocation() {
-        let mut d = DriverLifecycle::discovered(device());
-        d.admit().unwrap();
+        let mut d = DriverLifecycle::test_admitted(device());
         d.begin_start().unwrap();
         assert_eq!(d.confirm_running(&Service(false)), Err(LifecycleError::UserServiceRuntimeRequired));
         d.confirm_running(&Service(true)).unwrap();
