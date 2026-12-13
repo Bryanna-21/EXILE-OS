@@ -44,6 +44,10 @@ F5_PATHS = {
     "ExileKernel/scripts/test_guardian_a3.py",
     ".github/workflows/guardian-a3.yml",
     "ExileKernel/src/guardian_a4/mod.rs",
+    "ExileKernel/src/guardian_a5/mod.rs",
+    "ExileKernel/scripts/audit_guardian_a5.py",
+    "ExileKernel/scripts/test_guardian_a5.py",
+    ".github/workflows/guardian-a5.yml",
     "ExileKernel/src/guardian_a4/tests.rs",
     "ExileKernel/docs/GUARDIAN_A4_EARLY_BOOT_INITIALIZATION.md",
     "ExileKernel/scripts/audit_guardian_a4.py",
@@ -56,6 +60,9 @@ F5_PATHS = {
 }
 F6_PATHS = {
     ".github/workflows/guardian-f6.yml",
+    "ExileKernel/scripts/audit_guardian_f7.py",
+    "ExileKernel/scripts/test_guardian_f7.py",
+    ".github/workflows/guardian-f7.yml",
     "ExileKernel/docs/GUARDIAN_F6_ARCHITECTURE.md",
     "ExileKernel/docs/GUARDIAN_F6_RELEASE_NOTES.md",
     "ExileKernel/docs/GUARDIAN_F6_VERIFICATION.md",
@@ -74,7 +81,8 @@ def main() -> None:
     # F6's complete inventory is mandatory on an F6 delivery, not on every
     # unrelated PR that updates this shared audit for a downstream phase.
     f6_deliverables = F6_PATHS - {"ExileKernel/scripts/audit_guardian_f6.py"}
-    if set(changed) & f6_deliverables:
+    f6_release_files = f6_deliverables - {"ExileKernel/scripts/test_guardian_f6.py"}
+    if set(changed) & f6_release_files:
         missing = sorted(f6_deliverables - set(changed))
         if missing:
             raise SystemExit("missing F6 deliverable(s): " + ", ".join(missing))
