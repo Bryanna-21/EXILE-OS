@@ -39,7 +39,13 @@ impl ComponentEvidence {
         authorized: bool,
         measured: bool,
     ) -> Self {
-        Self {\n            kind,\n            expected_digest,\n            measured_digest,\n            authorized,\n            measured,\n        }
+        Self {
+            kind,
+            expected_digest,
+            measured_digest,
+            authorized,
+            measured,
+        }
     }
 }
 
@@ -85,10 +91,14 @@ impl BootEvidence {
         if self.component_count >= MAX_COMPONENTS {
             return Err(FailureReason::ComponentCapacityExceeded);
         }
-        let slot = self\n            .components\n            .get_mut(self.component_count)
+        let slot = self
+            .components
+            .get_mut(self.component_count)
             .ok_or(FailureReason::ComponentCapacityExceeded)?;
         *slot = Some(component);
-        self.component_count = self\n            .component_count\n            .checked_add(1)
+        self.component_count = self
+            .component_count
+            .checked_add(1)
             .ok_or(FailureReason::ComponentCapacityExceeded)?;
         Ok(())
     }
@@ -170,7 +180,10 @@ impl BootProtection {
         if !evidence.rollback_floor_valid {
             return BootDecision::Deny(FailureReason::RollbackFloorInvalid);
         }
-        match Self::validate_components(\n            evidence,\n            &[ComponentKind::Bootloader, ComponentKind::Kernel],\n        ) {
+        match Self::validate_components(
+            evidence,
+            &[ComponentKind::Bootloader, ComponentKind::Kernel],
+        ) {
             Ok(()) => BootDecision::PermitNormalBoot,
             Err(reason) => BootDecision::Deny(reason),
         }
@@ -184,7 +197,9 @@ impl BootProtection {
             return Err(FailureReason::ComponentMissing);
         }
         for index in 0..evidence.component_count {
-            let current = evidence\n                .components\n                .get(index)
+            let current = evidence
+                .components
+                .get(index)
                 .and_then(Option::as_ref)
                 .ok_or(FailureReason::ComponentMissing)?;
             if !current.measured {
@@ -200,7 +215,9 @@ impl BootProtection {
                 return Err(FailureReason::ComponentDigestMismatch);
             }
             for prior_index in 0..index {
-                let prior = evidence\n                    .components\n                    .get(prior_index)
+                let prior = evidence
+                    .components
+                    .get(prior_index)
                     .and_then(Option::as_ref)
                     .ok_or(FailureReason::ComponentMissing)?;
                 if prior.kind == current.kind {
@@ -281,7 +298,11 @@ mod tests {
     fn component_digest_mismatch_denies() {
         let mut evidence = valid_evidence();
         evidence.components[1] = Some(ComponentEvidence::new(
-            ComponentKind::Kernel,\n            [1; DIGEST_SIZE],\n            [2; DIGEST_SIZE],\n            true,\n            true,
+            ComponentKind::Kernel,
+            [1; DIGEST_SIZE],
+            [2; DIGEST_SIZE],
+            true,
+            true,
         ));
         assert_eq!(BootProtection::evaluate(&evidence),
             BootDecision::Deny(FailureReason::ComponentDigestMismatch));
@@ -292,7 +313,11 @@ mod tests {
         let mut evidence = valid_evidence();
         let digest = [0x5A; DIGEST_SIZE];
         evidence.components[1] = Some(ComponentEvidence::new(
-            ComponentKind::Kernel,\n            digest,\n            digest,\n            true,\n            false,
+            ComponentKind::Kernel,
+            digest,
+            digest,
+            true,
+            false,
         ));
         assert_eq!(BootProtection::evaluate(&evidence),
             BootDecision::Deny(FailureReason::ComponentNotMeasured));
@@ -303,7 +328,11 @@ mod tests {
         let mut evidence = valid_evidence();
         let digest = [0x5A; DIGEST_SIZE];
         evidence.components[1] = Some(ComponentEvidence::new(
-            ComponentKind::Kernel,\n            digest,\n            digest,\n            false,\n            true,
+            ComponentKind::Kernel,
+            digest,
+            digest,
+            false,
+            true,
         ));
         assert_eq!(BootProtection::evaluate(&evidence),
             BootDecision::Deny(FailureReason::ComponentNotAuthorized));
@@ -379,7 +408,11 @@ mod tests {
     fn empty_digest_is_not_accepted() {
         let mut evidence = valid_evidence();
         evidence.components[1] = Some(ComponentEvidence::new(
-            ComponentKind::Kernel,\n            [0; DIGEST_SIZE],\n            [0; DIGEST_SIZE],\n            true,\n            true,
+            ComponentKind::Kernel,
+            [0; DIGEST_SIZE],
+            [0; DIGEST_SIZE],
+            true,
+            true,
         ));
         assert_eq!(BootProtection::evaluate(&evidence),
             BootDecision::Deny(FailureReason::ComponentDigestMismatch));
