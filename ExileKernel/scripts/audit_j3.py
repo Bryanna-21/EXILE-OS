@@ -50,7 +50,8 @@ ALLOWED_PREFIXES = (
     ".github/workflows/euk-k5-release-readiness.yml", ".github/actions/restore-archived-docs/action.yml", "ExileKernel/K5_MANIFEST.json",
     "ExileKernel/docs/K5_", "ExileKernel/scripts/audit_k5.py", "ExileKernel/scripts/test_k5.py",
 )
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Userland/Services/StorageMonitor/main.cpp", "ExileKernel/scripts/audit_i1.py", "README.md")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Userland/Services/StorageMonitor/main.cpp", "ExileKernel/scripts/audit_i1.py",
+".github/workflows/euk-i1.yml", "README.md")
 # GUARDIAN A4 is an independently audited dormant downstream overlay.
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/guardian-a4.yml", "ExileKernel/docs/GUARDIAN_A4_", "ExileKernel/scripts/audit_guardian_a4.py", "ExileKernel/scripts/test_guardian_a4.py", "ExileKernel/src/guardian_a4/")
 # B-series memory-management delivery is an independent downstream change;
