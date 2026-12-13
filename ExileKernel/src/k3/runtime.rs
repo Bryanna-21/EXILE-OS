@@ -8,6 +8,7 @@
 //! This is live single-BSP process ownership, IPC send/block/wake/resume, and syscall-boundary
 //! CR3 handoff evidence. It is not an architecture kernel-stack switch, capability transfer,
 //! user-fault recovery, remote TLB shootdown, or SMP acceptance.
+use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicPtr, AtomicU8, AtomicU64, Ordering};
 
 use crate::address_space::{AddressSpace, FrameAlloc, Perms, PhysMem};
@@ -62,13 +63,22 @@ const K3_HANDOFF_EVENT: u32 = 0x4B33_0001;
 static DATA_PA_A: AtomicU64 = AtomicU64::new(0);
 static DATA_PA_B: AtomicU64 = AtomicU64::new(0);
 
+// The opt-in K3 runtime is BSP-only. These large D6 tables live in static storage rather than
+// the 16 KiB boot stack, and all access is serialized by the single-CPU syscall path.
+struct StaticCell<T>(UnsafeCell<T>);
+unsafe impl<T> Sync for StaticCell<T> {}
+
+static K3_IPC_STORAGE: StaticCell<K3IpcRuntime> =
+    StaticCell(UnsafeCell::new(K3IpcRuntime::new()));
+static K3_SYNC_STORAGE: StaticCell<SyncDomain<4, 96>> =
+    StaticCell(UnsafeCell::new(SyncDomain::new()));
 
 struct K3ProcessEnv<'a> {
     physical: &'a mut dyn PhysMem,
     frames: &'a mut dyn FrameAlloc,
     scheduler: &'a mut Scheduler<4>,
     sync: &'a mut SyncDomain<4, 96>,
-    ipc: K3IpcRuntime,
+    ipc: &'a mut K3IpcRuntime,
     ipc_handle_a: IpcHandle,
     ipc_handle_b: IpcHandle,
     thread_a: crate::thread::Handle,
@@ -534,9 +544,18 @@ fn syscall_handler(frame: &mut TrapFrame) {
                         &mut ipc_env,
                         Pid(PID_B.load(Ordering::Acquire)),
                     );
-                    (close_a, close_b, ipc.check_invariants())
+                    (
+                        close_a,
+                        close_b,
+                        ipc.check_invariants(),
+                        sync.live_objects() == 0 && sync.waiting_threads() == 0,
+                    )
                 };
-                if ipc_cleanup.0.is_err() || ipc_cleanup.1.is_err() || ipc_cleanup.2.is_err() {
+                if ipc_cleanup.0.is_err()
+                    || ipc_cleanup.1.is_err()
+                    || ipc_cleanup.2.is_err()
+                    || !ipc_cleanup.3
+                {
                     fail("D6 IPC process endpoint teardown/invariants failed");
                 }
 
@@ -644,8 +663,16 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     if scheduler.init_idle(0, 0).is_err() {
         fail("D5 scheduler idle initialization");
     }
-    let mut sync = SyncDomain::<4, 96>::new();
-    let mut ipc = K3IpcRuntime::new();
+    // SAFETY: K3 is explicitly single-BSP; these static cells are accessed only by this
+    // non-returning runtime and its serialized syscall handler.
+    let sync = unsafe { &mut *K3_SYNC_STORAGE.0.get() };
+    let ipc = unsafe { &mut *K3_IPC_STORAGE.0.get() };
+    if ipc.check_invariants().is_err()
+        || sync.live_objects() != 0
+        || sync.waiting_threads() != 0
+    {
+        fail("K3 static D6 IPC/SyncDomain storage is not clean at startup");
+    }
     // Start B first so its user-origin receive blocks before A sends the message.
     let thread_b = match scheduler.spawn(Priority::new(4).unwrap(), 0, 0) {
         Ok(thread) => thread,
