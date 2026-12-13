@@ -2,10 +2,10 @@
   "schema_version": 1,
   "milestone": "K3-USER-EXECUTION",
   "title": "Process lifecycle, ring-3 execution, syscalls, capabilities and IPC",
-  "baseline_commit": "b46518fac1f07ebf5a9ef47a8e810847f7353b41",
-  "development_branch": "delivery/euk-k3-ipc-fault-containment-current-main-2026-12-13",
-  "status": "live-ipc-runtime-candidate",
-  "runtime_activation": "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment smoke only; full K3 acceptance remains blocked",
+  "baseline_commit": "cc2ac7018b8820cebe3dd55803b16dbf3fed4fb5",
+  "development_branch": "feat/euk-k3-kernel-stack-switch-2026-12-14",
+  "status": "architecture-context-switch-runtime-candidate",
+  "runtime_activation": "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked",
   "runtime_prerequisites": [
     "K2-MEM",
     "K2-TRAP",
@@ -16,20 +16,14 @@
   "production_source_modified": true,
   "modified_paths": [
     "ExileKernel/K3_MANIFEST.json",
-    "ExileKernel/scripts/audit_guardian_a2.py",
-    "ExileKernel/scripts/audit_guardian_b.py",
-    "ExileKernel/scripts/audit_guardian_c.py",
-    "ExileKernel/scripts/audit_guardian_d.py",
-    "ExileKernel/scripts/audit_guardian_f6.py",
-    "ExileKernel/scripts/audit_j1.py",
-    "ExileKernel/scripts/audit_j2.py",
-    "ExileKernel/scripts/audit_j3.py",
-    "ExileKernel/scripts/audit_k1.py",
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/scripts/test_k3_ring3_qemu.py",
-    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
+    "ExileKernel/src/d5/usermode.rs",
+    "ExileKernel/src/dispatch.rs",
+    "ExileKernel/src/k2_sched_demo.rs",
+    "ExileKernel/src/kernel.rs",
     "ExileKernel/src/k3/runtime.rs",
-    "ExileKernel/src/kernel.rs"
+    "ExileKernel/src/stacks.rs"
   ],
   "default_boot_path_changed": false,
   "kernel_module_graph_changed": true,
@@ -44,36 +38,35 @@
     "src/g5/"
   ],
   "validation": {
-    "source_ownership_audit": "pending current-main GitHub Actions",
-    "existing_D5_G4_B3_D6_G5_host_suites": "pending current-main GitHub Actions",
-    "no_std_x86_64_unknown_none_build": "pending current-main GitHub Actions",
-    "QEMU_ring3_process": "B blocks in D6 receive; A sends a user-origin request with a moved process-owned capability; B verifies transferred rights and payload; B's controlled ring-3 #UD marks B Exiting and resumes A; A's next syscall collects B's thread/address space and wait_child reaps its Zombie slot; A then exits; pc/q35 validation pending",
+    "source_ownership_audit": "pending GitHub Actions on architecture context-switch candidate",
+    "existing_D5_G4_B3_D6_G5_host_suites": "pending GitHub Actions",
+    "no_std_x86_64_unknown_none_build": "pending GitHub Actions",
+    "QEMU_ring3_process": "two D5 processes use dispatcher-owned KThreadStacks; D6 receive blocks B on its kernel stack, A blocks and dispatches B, B resumes its saved syscall stack, and B fault switches to A; pc/q35 validation pending",
     "physical_hardware": "not claimed",
     "QEMU_invalid_syscall": "unknown syscall returns -ENOSYS and user execution resumes; pending GitHub Actions",
     "process_owned_ipc_host_tests": "wire encoding, capability move, scheduler-blocked receive, wake/resume, owner stamping, teardown and invariant checks; pending GitHub Actions",
-    "host_process_ipc_tests": "pending GitHub Actions",
     "no_std_compile": "pending GitHub Actions",
-    "qemu_pc": "pending live IPC/capability/fault-containment pc QEMU run",
-    "qemu_q35": "pending live IPC/capability/fault-containment q35 QEMU run",
-    "process_exit_reap_reclaim": "B is marked Exiting in the fault trap; after A resumes, its next Exit syscall collects B's terminated thread/address space, then wait_child reaps B's Zombie process slot before A exits; pending current-main QEMU run",
-    "live_ipc_syscalls": "implemented in opt-in candidate: D6 send_wire moves a process-owned capability; receiver blocks, sender wakes it, receive_resume validates rights and copies payload; QEMU validation pending",
-    "user_fault_containment": "implemented in opt-in candidate: a controlled ring-3 #UD terminates/reaps B, switches CR3 to A and resumes A to exit; QEMU validation pending"
+    "qemu_pc": "pending per-thread kernel-stack, CR3/TSS handoff, IPC, fault containment and reclamation QEMU run",
+    "qemu_q35": "pending per-thread kernel-stack, CR3/TSS handoff, IPC, fault containment and reclamation QEMU run",
+    "process_exit_reap_reclaim": "dispatcher switch-complete callback invokes D5 thread_exited on the incoming stack; KThreadStacks::destroy reclaims the outgoing stack only after on_cpu clears; pending QEMU run",
+    "live_ipc_syscalls": "D6 receive_blocking blocks B; dispatch::reschedule switches to A; A's send wakes B; B resumes receive_resume on its own saved kernel stack; pending QEMU run",
+    "user_fault_containment": "B fault exits through dispatch::exit_current; incoming A stack activates A CR3/TSS RSP0/SYSCALL stack and switch-complete reaps B; pending QEMU run",
+    "per_thread_kernel_stack": "K3 dispatcher uses the existing D3 Kernel/KernelSlot and KThreadStacks; CpuHooks.switch_thread updates CR3, TSS.RSP0 and SYSCALL_CPU; QEMU pending"
   },
   "exit_evidence_not_yet_met": [
-    "QEMU pc/q35 evidence for capability transfer, rights verification and negative authorization between the two live ring-3 processes",
-    "QEMU pc/q35 evidence for process-local user-fault containment and recovery to a surviving process",
-    "Architecture-level kernel context switching and per-thread kernel stack ownership for the two process threads",
-    "K4 remote TLB shootdown and SMP-safe address-space lifecycle"
+    "QEMU pc/q35 evidence for architecture-level kernel-stack context switching, per-thread TSS.RSP0/SYSCALL stack updates and deferred stack reclamation",
+    "QEMU pc/q35 evidence for live negative capability authorization, cancellation/timeout and revocation cases",
+    "K4 remote TLB shootdown and SMP-safe address-space lifecycle",
+    "Physical-hardware user execution and process-isolation acceptance"
   ],
   "limitations": [
-    "The runtime registers both address spaces as D5 ProcessTable-owned processes with scheduler thread handles and launch frames. The scheduler selects the cooperative handoff, but architecture-level kernel context switching and per-thread kernel stacks are not integrated.",
-    "Both address spaces copy the same supervisor-only kernel upper half; the kernel stack and syscall entry remain mapped during the handoff.",
-    "CR3 switching is single-BSP and uses a local CR3 reload. No remote TLB shootdown, PCID management, SMP scheduling or AP startup is claimed.",
-    "The same user virtual data address is backed by distinct physical frames; the QEMU test checks both values after process B runs.",
-    "No default boot activation, UEFI user-mode or real-hardware support is claimed.",
-    "D6 capability transfer and process-local #UD containment are implemented in the opt-in candidate; process-B reaping is deferred until the surviving process returns to the kernel on a later syscall; QEMU validation pending.",
-    "D6 IPC and SyncDomain fixed tables live in static storage rather than the 16 KiB bootstrap stack. This is a BSP-only serialized runtime, not an SMP-safe global or per-CPU IPC design."
+    "The opt-in K3 path remains single-BSP. It reuses the existing D3 dispatcher and KThreadStacks; it does not introduce a second scheduler or process manager.",
+    "Per-thread kernel stacks and CR3/TSS/SYSCALL stack switching are implemented in this candidate but remain unaccepted until pc/q35 QEMU evidence passes.",
+    "Both process roots retain the shared supervisor-only kernel upper half so all K3 thread stacks and kernel state remain mapped during CR3 changes.",
+    "CR3 switching uses local single-BSP activation. No remote TLB shootdown, PCID management, SMP process scheduling or AP startup is claimed.",
+    "D6 capability transfer, IPC block/wake/resume and user-fault containment remain opt-in and require QEMU evidence on this candidate.",
+    "No default boot activation, UEFI user-mode or physical-hardware support is claimed."
   ],
-  "candidate_commit": "8f7a6445cff4574a37e90e55b67c167a080e1b1e",
-  "validation_run": "pending-after-parent-side-zombie-reap-fix"
+  "candidate_commit": "pending-after-commit",
+  "validation_run": "pending"
 }
