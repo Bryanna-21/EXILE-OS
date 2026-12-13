@@ -253,6 +253,20 @@ const fn stack_offset(id: StackId) -> u64 {
     }) * STACK_SIZE as u64
 }
 
+/// Updates the live BSP TSS.RSP0 before switching to a thread-owned kernel stack.
+////// The caller must run on the BSP with interrupts disabled; the new stack must be mapped
+/// writable in every address space that can be active on this CPU.
+pub fn set_bsp_kernel_stack(top: u64) -> Result<(), InstallError> {
+    if !INSTALLED.load(Ordering::Acquire) {
+        return Err(InstallError::NotInstalled);
+    }
+    // SAFETY: single BSP writer, called with interrupts disabled; the hardware reads RSP0 only
+    // on a privilege transition, which cannot race this update on this CPU.
+    let tss = unsafe { &mut *(&raw mut BSP_TSS) };
+    tss.0.set_rsp0(top)?;
+    Ok(())
+}
+
 /// Configures stacks, builds and loads the GDT and TSS for the bootstrap CPU. Call once.
 ///
 /// `map_limit` is the end of the identity-mapped region (the bootstrap maps the first GiB).
