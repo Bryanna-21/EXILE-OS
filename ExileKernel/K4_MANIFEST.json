@@ -2,9 +2,9 @@
   "schema_version": 1,
   "milestone": "K4-HARDWARE-AND-MULTICORE",
   "title": "SMP execution integration and device/driver boundaries",
-  "baseline_commit": "d250c15b94f159578acf539f5b91e089d423a6fd",
+  "baseline_commit": "3c2013339489f834487636a9f223b202c7335b3b",
   "development_branch": "delivery/euk-k4-smp-runtime-validation-2026-12-13",
-  "status": "architecture-validation-foundation",
+  "status": "smp-qemu-runtime-matrix-passed-cross-cpu-process-teardown-pending",
   "runtime_activation": "blocked",
   "prerequisites": [
     "K2-MEM",
@@ -15,7 +15,7 @@
   ],
   "tracks": {
     "K4-SMP": {
-      "status": "existing AP startup, per-CPU scheduler, IPI and shootdown runtime is wired behind --smp; QEMU acceptance rerun pending",
+      "status": "pc 1/2/4-vCPU and q35 2/4-vCPU QEMU runtime matrix passed; cross-CPU process teardown and AP offline/recovery remain pending",
       "reuses": [
         "src/smp/cpu_local.rs",
         "src/smp/startup.rs",
@@ -26,11 +26,9 @@
         ".github/workflows/euk-smp-stress.yml"
       ],
       "exit_evidence": [
-        "multi-vCPU QEMU startup/online/offline lifecycle",
-        "per-CPU scheduler and IRQ-safe synchronization",
-        "IPI ordering and cross-CPU TLB shootdown",
         "process/thread teardown across CPUs",
-        "race/deadlock/timeout stress"
+        "AP offline/recovery lifecycle and race/deadlock/timeout stress",
+        "physical hardware acceptance"
       ],
       "adapter_paths": [
         "ExileKernel/src/k4/cpu_lifecycle.rs",
@@ -87,15 +85,14 @@
   "production_source_modified": true,
   "kernel_module_graph_changed": true,
   "default_boot_path_changed": false,
-  "qemu_multivcpu_passed": false,
+  "qemu_multivcpu_passed": true,
   "physical_hardware_passed": false,
   "limitations": [
-    "This is an architecture and validation foundation, not completed K4 runtime.",
-    "K4-SMP cannot be activated until K2-SCHED and K3-PROC are accepted.",
-    "K4-DEV cannot claim user-space driver isolation until K3-ABI is accepted.",
-    "Existing SMP source and a workflow definition are not evidence of multi-vCPU runtime success.",
-    "DMA isolation is not claimed without IOMMU evidence or an explicit trusted-device policy.",
-    "K4 device adapters are compile-time policy boundaries only; no real driver process, MMIO mapping, interrupt programming, bus mastering, IOMMU backend, or hardware enforcement is implemented."
+    "This is a QEMU-validated SMP runtime foundation, not complete K4 acceptance.",
+    "Cross-CPU process/address-space teardown is not integrated with acknowledged TLB shootdowns.",
+    "AP offline/recovery and physical-hardware acceptance remain pending.",
+    "K4-DEV remains policy/ownership foundation only: no real MMIO mapping, interrupt programming/revocation, DMA/IOMMU enforcement or isolated driver process is implemented.",
+    "DMA isolation is not claimed without IOMMU evidence or an explicit trusted-device policy."
   ],
   "extension_paths": [
     "ExileKernel/src/k4/mod.rs",
@@ -123,7 +120,7 @@
     "mmio_ownership_tests": "host tests prove MMIO reservations do not authorize mappings and reject I/O-port ranges",
     "acceptance": "focused host and no_std checks; CI acceptance pending",
     "smp_no_std_build": "pending GitHub Actions: build.py --k4 --smp",
-    "smp_qemu": "pending current-main euk-smp-stress run 49164387532; pc/1, pc/2, pc/4, q35/2 and q35/4 matrix",
+    "smp_qemu": "passed; run 49177236053; pc 1/2/4-vCPU and q35 2/4-vCPU; AP online, IPI/call-function, per-CPU LAPIC timers, contended ticket locks, acknowledged real-page-table TLB shootdown, per-CPU runqueues, migration/rebalancing, remote wake, timer preemption and FPU isolation",
     "physical_hardware": "not performed; QEMU only",
     "k4_audit": "passed GitHub Actions run 49162856486",
     "k4_policy_host_tests": "passed GitHub Actions run 49162856486",
@@ -147,6 +144,6 @@
       "FPU transparency",
       "per-CPU scheduler migration/wake"
     ],
-    "status": "pending"
+    "status": "passed; run 49177236053"
   }
 }
