@@ -78,6 +78,7 @@ PHASE1_PATHS = {
 K3_PATHS = {"ExileKernel/I1_MANIFEST.json", "ExileKernel/scripts/audit_i1.py", "ExileKernel/scripts/test_i1_integration.py", "ExileKernel/scripts/audit_guardian_f7.py", ".github/workflows/euk-k3-user-execution.yml", "ExileKernel/K3_MANIFEST.json", "ExileKernel/scripts/audit_k3.py", "ExileKernel/scripts/test_k3.py", "ExileKernel/scripts/build.py", "ExileKernel/src/kernel.rs", "ExileKernel/scripts/test_k3_ring3_qemu.py", "ExileKernel/src/k3/fixtures/ring3_smoke.S", ".github/workflows/euk-j5.yml", "ExileKernel/J4_MANIFEST.json", "ExileKernel/J5_MANIFEST.json", "ExileKernel/scripts/audit_j5_j4_bridge.py", "ExileKernel/scripts/test_j5_integration.py", "ExileKernel/scripts/test_j5_j4_bridge.py", "ExileKernel/src/j4/firmware_bridge.rs", "ExileKernel/src/j4/mod.rs"}
 K3_PREFIXES = {"ExileKernel/src/k3/"}
 K5_PATHS = {"ExileKernel/src/k5/recovery_runtime.rs"}
+I1_PATHS = {".github/workflows/euk-i1.yml"}
 F7_PATHS = {
     "ExileKernel/scripts/audit_guardian_f7.py",
     "ExileKernel/scripts/test_guardian_f7.py",
@@ -96,7 +97,7 @@ def main() -> None:
         ["git", "diff", "--name-only", f"{main_ref}...HEAD"],
         cwd=REPO, text=True,
     ).splitlines()
-    unexpected = sorted(p for p in set(changed) - F5_PATHS - F6_PATHS - PHASE1_PATHS - K3_PATHS - K5_PATHS if not any(p.startswith(x) for x in K3_PREFIXES))
+    unexpected = sorted(p for p in set(changed) - F5_PATHS - F6_PATHS - PHASE1_PATHS - K3_PATHS - K5_PATHS - I1_PATHS if not any(p.startswith(x) for x in K3_PREFIXES))
     if unexpected:
         raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))
     # F6's complete inventory is mandatory on an F6 delivery, not on every
