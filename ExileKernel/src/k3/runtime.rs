@@ -1302,11 +1302,44 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         fail("process B private user mappings");
     }
 
-    // D5 is the sole process identity/ownership authority. The scheduler supplies distinct
-    // thread handles; ProcessTable owns both address spaces and records their launch frames.
-    let mut scheduler = Scheduler::<4>::new();
-    if scheduler.init_idle(0, 0).is_err() {
-        fail("D5 scheduler idle initialization");
+    // D5 remains the sole process identity/ownership authority. The existing D3 dispatcher
+    // owns the one scheduler and KThreadStacks supplies a real kernel stack for every process
+    // thread; no parallel scheduler or process manager is introduced.
+    if !dispatch::install_hooks(&K3_CPU_HOOKS) {
+        fail("K3 dispatcher hooks were already installed");
+    }
+    switch::install_hooks(k3_first_run, k3_thread_exit);
+    unsafe extern "C" {
+        static __text_start: u8;
+        static __text_end: u8;
+    }
+    let pool_lo = core::ptr::addr_of_mut!(K3_STACK_POOL) as usize;
+    let pool = match StackPool::new(
+        pool_lo as u64,
+        K3_STACK_POOL_BYTES as u64,
+        K3_STACK_BYTES,
+        crate::MAP_LIMIT as u64,
+    ) {
+        Ok(pool) => pool,
+        Err(_) => fail("K3 per-thread kernel stack pool"),
+    };
+    let config = KThreadConfig {
+        text_start: core::ptr::addr_of!(__text_start) as usize as u64,
+        text_end: core::ptr::addr_of!(__text_end) as usize as u64,
+        trampoline: switch::trampoline_address(),
+    };
+    let kernel = match Kernel::new(
+        config,
+        pool,
+        K3StackMem { lo: pool_lo, hi: pool_lo + K3_STACK_POOL_BYTES },
+    ) {
+        Ok(kernel) => kernel,
+        Err(_) => fail("K3 dispatcher kernel/stack owner initialization"),
+    };
+    K3_KERNEL.install(kernel);
+    let scheduler = &K3_SCHEDULER;
+    if scheduler.create_idle(k3_entry(k3_idle), 0).is_err() {
+        fail("K3 dispatcher idle-thread creation");
     }
     // SAFETY: K3 is explicitly single-BSP; these static cells are accessed only by this
     // non-returning runtime and its serialized syscall handler.
@@ -1315,14 +1348,16 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     if ipc.check_invariants().is_err() || sync.live_objects() != 0 || sync.waiting_threads() != 0 {
         fail("K3 static D6 IPC/SyncDomain storage is not clean at startup");
     }
-    // Start B first so its user-origin receive blocks before A sends the message.
-    let thread_b = match scheduler.spawn(Priority::new(4).unwrap(), 0, 0) {
+    // Start B first so its user-origin receive blocks before A sends the message. Both
+    // threads are created by the existing dispatcher, which allocates and owns their stacks.
+    let priority = Priority::new(4).unwrap();
+    let thread_b = match scheduler.create(k3_entry(k3_process_entry), PROCESS_B_ARG, priority) {
         Ok(thread) => thread,
-        Err(_) => fail("D5 process B thread allocation"),
+        Err(_) => fail("D5 process B thread/stack allocation"),
     };
-    let thread_a = match scheduler.spawn(Priority::new(4).unwrap(), 0, 0) {
+    let thread_a = match scheduler.create(k3_entry(k3_process_entry), PROCESS_A_ARG, priority) {
         Ok(thread) => thread,
-        Err(_) => fail("D5 process A thread allocation"),
+        Err(_) => fail("D5 process A thread/stack allocation"),
     };
 
     let mut processes = core::pin::pin!(ProcessTable::<4>::new());
@@ -1404,18 +1439,7 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         fail("K3 D6 IPC invariants after endpoint-pair creation");
     }
 
-    let first = match scheduler.schedule() {
-        Ok(switch) => switch,
-        Err(_) => fail("D5 scheduler failed to select process B"),
-    };
-    if first.next != thread_b {
-        fail("D5 scheduler did not select process B first");
-    }
-    if let Some(previous) = first.prev
-        && scheduler.switch_complete(previous).is_err()
-    {
-        fail("D5 idle-to-process-B switch completion failed");
-    }
+    crate::serial("EUK: K3 dispatcher owns distinct per-process kernel stacks\n");
 
     let (space_ptr_a, space_ptr_b, data_a, data_b, mapped_pages) = {
         let space_a_ref = match processes.space(handle_a) {
@@ -1494,7 +1518,7 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     let mut process_env = core::pin::pin!(K3ProcessEnv {
         physical: &mut physical,
         frames,
-        scheduler: &mut scheduler,
+        scheduler,
         sync: &mut *sync,
         ipc,
         ipc_handle_a,
@@ -1503,7 +1527,6 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         thread_a,
         thread_b,
         frame_a,
-        saved_b_frame: None,
         faulted_handle_b: None,
         active_cr3: kernel_root,
     });
@@ -1518,25 +1541,12 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     drop(processes);
     drop(process_env);
 
-    ACTIVE_PROCESS.store(2, Ordering::Release);
-    ACTIVE_SPACE.store(space_ptr_b, Ordering::Release);
-    // SAFETY: ProcessTable returned a live D5 root created from the verified U2 kernel template.
-    if unsafe { cr3_switch::activate_cr3_value(context_b.cr3) }.is_err() {
-        fail("process B CR3 rejected");
+    // The first real dispatcher switch selects B, activates its D5 CR3, and installs its
+    // own TSS.RSP0/SYSCALL stack before the new-thread trampoline enters ring 3.
+    // SAFETY: U4 is armed, both process roots share the verified kernel upper half, the K3
+    // dispatcher hooks are installed, and all scheduler/process state is pinned and published.
+    if unsafe { dispatch::reschedule(&K3_KERNEL) }.is_err() {
+        fail("K3 initial architecture context switch failed");
     }
-    let env = PROCESS_ENV_PTR.load(Ordering::Acquire);
-    if env.is_null() {
-        fail("K3 process environment pointer missing after activation");
-    }
-    // SAFETY: env points to the pinned, non-returning K3 process environment.
-    unsafe {
-        (*env).active_cr3 = context_b.cr3;
-    }
-
-    // SAFETY: U4 is armed; process B's address space is active; SYSCALL_CPU and TSS.RSP0
-    // share the verified kernel stack; SYSCALL MSRs and GS swap convention are established.
-    match unsafe { enter_user(&frame_b) } {
-        Ok(never) => match never {},
-        Err(_) => fail("process B ring-3 entry rejected"),
-    }
+    fail("K3 bootstrap context unexpectedly resumed after process execution");
 }
