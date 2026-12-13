@@ -414,13 +414,6 @@ fn trap_dispatch_body(frame: &mut frame::TrapFrame) {
         0
     };
 
-    // K3 may terminate a misbehaving ring-3 process and resume a surviving process.
-    // Kernel-origin faults, double faults and machine checks remain on the fatal path.
-    #[cfg(euk_k3_runtime)]
-    if k3::runtime::handle_user_fault(frame, cr2) {
-        return;
-    }
-
     let report = unsafe { traps::trap_report() };
     let action = traps::handle(frame, cr2, report);
     serial(report.as_str());
