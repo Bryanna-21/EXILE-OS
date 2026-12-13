@@ -1955,6 +1955,11 @@ mod smp_boot {
 #[cfg(euk_g5)]
 #[allow(dead_code)]
 mod g5;
+// K3 integration facade over D5/G4/B3/D6/G5; compile-only and opt-in.
+// It does not activate user mode or alter the default boot path.
+#[cfg(euk_k3)]
+#[allow(dead_code)]
+mod k3;
 
 // ---- U2: H2-backed high-half activation glue ----
 #[cfg(euk_high_half)]
