@@ -8,7 +8,7 @@ const INTERRUPT_ROUTE: u8 = 1 << 2;
 const DMA_ISOLATED: u8 = 1 << 3;
 
 pub trait InterruptRouteEvidence { fn route_is_owned_by(&self, device: DeviceId, holder: u32) -> bool; }
-pub trait DmaIsolationEvidence { fn device_is_iommu_isolated(&self, device: DeviceId) -> bool; }
+pub use super::dma_policy::DmaIsolationEvidence;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DeviceCapabilities { device: DeviceId, holder: u32, bits: u8 }

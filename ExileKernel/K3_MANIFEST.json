@@ -19,6 +19,7 @@
   "modified_paths": [
     "ExileKernel/K3_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
+    "ExileKernel/scripts/build.py",
     "ExileKernel/scripts/test_k3.py",
     "ExileKernel/src/k3/ipc_runtime.rs"
   ],

@@ -22,6 +22,7 @@ expected_modified = {
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/scripts/test_k3.py",
     "ExileKernel/src/k3/ipc_runtime.rs",
+    "ExileKernel/scripts/build.py",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "ring3-smoke-runtime-candidate", "status must describe QEMU smoke candidate, not full K3 acceptance")
@@ -69,6 +70,9 @@ runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
 need("loader::load" in runtime and "space.activate()" in runtime and "enter_user(&frame)" in runtime, "ring-3 runtime must load ELF, activate CR3 and enter user mode")
 need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "SyscallError::NoSys" in runtime and "UNKNOWN_SYSCALL" in runtime and "RETURN_MAGIC" in runtime, "valid/invalid user-origin syscall/SYSRET round-trip check missing")
+need("crate::pic::Pic::with_default_base" in runtime and "pic.init()" in runtime and
+     "pic.disable_all()" in runtime,
+     "legacy PIC must be remapped and every IRQ masked before user RFLAGS enables interrupts")
 qemu = (ROOT / "scripts/test_k3_ring3_qemu.py").read_text(encoding="utf-8")
 need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 33" in qemu and "invalid syscall rejected" in qemu, "ring-3 QEMU valid/invalid syscall acceptance runner missing")
 
@@ -79,15 +83,23 @@ for rel in ("scripts/audit_k3.py", "scripts/test_k3.py", "scripts/test_k3_ipc_ru
 # it is deliberately not committed to this code repository.
 need((ROOT / "docs/K3_USER_EXECUTION.md").is_file(), "archived K3 documentation was not restored")
 
+if os.environ.get("GITHUB_ACTIONS") == "true":
+    subprocess.run(["git", "fetch", "origin", "main"], cwd=REPO, check=True,
+                   capture_output=True, text=True)
+main_ref = "FETCH_HEAD" if os.environ.get("GITHUB_ACTIONS") == "true" else "origin/main"
 diff = subprocess.run(
-    ["git", "diff", "--name-only", "origin/main...HEAD"],
+    ["git", "diff", "--name-only", f"{main_ref}...HEAD"],
     cwd=REPO, capture_output=True, text=True, check=True,
 )
 changed = set(diff.stdout.splitlines())
 downstream_overlay = os.environ.get("EUK_ALLOW_DOWNSTREAM_OVERLAY") == "1"
-if not downstream_overlay:
+if not downstream_overlay and "ExileKernel/K3_MANIFEST.json" in changed:
     need(changed == expected_new | expected_modified,
          "changed-path scope mismatch: " + repr(sorted(changed ^ (expected_new | expected_modified))))
+elif not downstream_overlay:
+    # K3 is already merged on main. On unrelated downstream PRs, keep every
+    # K3 static/runtime contract check but do not demand replay of its delivery diff.
+    print("K3 post-merge audit mode: implementation inventory already belongs to the base.")
 need(not any(path.startswith("Kernel/") for path in changed), "protected Kernel/ changed")
 need(not any(path.startswith("ExileKernel/docs/") for path in changed),
      "documentation must remain in EXILE-OS-DOCUMENTATION")

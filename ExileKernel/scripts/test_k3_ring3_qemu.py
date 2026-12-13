@@ -13,6 +13,7 @@ GRUB = os.environ.get("EUK_GRUB", "grub-mkrescue")
 EXPECTED = (
     "EUK: U4 IDT/GDT/TSS loaded in the high half",
     "EUK: K3 static ELF loaded; mapped pages=",
+    "EUK: K3 legacy PIC remapped and all IRQ lines masked",
     "EUK: K3 activating isolated user CR3",
     "EUK: K3 ring3 first syscall accepted",
     "EUK: K3 ring3 invalid syscall rejected",
@@ -45,14 +46,18 @@ def main():
         subprocess.run([GRUB, "-o", str(iso), str(iso_root)], check=True, stdout=subprocess.DEVNULL)
 
         for machine in ("pc", "q35"):
+            debug_log = out / (machine + ".qemu-debug.log")
             command = [
                 QEMU, "-machine", machine, "-accel", "tcg", "-cpu", "qemu64",
                 "-m", "256M", "-cdrom", str(iso), "-boot", "d", "-display", "none",
                 "-serial", "stdio", "-monitor", "none", "-no-reboot",
                 "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
+                "-d", "int", "-D", str(debug_log),
             ]
             result = subprocess.run(command, capture_output=True, text=True, timeout=45)
             log = result.stdout + result.stderr
+            if result.returncode != 33 and debug_log.exists():
+                log += "\nQEMU interrupt trace:\n" + debug_log.read_text(encoding="utf-8", errors="replace")
             (out / (machine + ".log")).write_text(log, encoding="utf-8")
             if result.returncode != 33:
                 raise SystemExit(

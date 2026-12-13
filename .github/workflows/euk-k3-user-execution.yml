@@ -72,6 +72,22 @@ jobs:
       - name: Run K3 host regressions and no_std compile integration
         run: python3 ExileKernel/scripts/test_k3.py
       - name: Install QEMU and static ELF tooling
-        run: sudo apt-get update && sudo apt-get install -y qemu-system-x86 grub-pc-bin xorriso nasm
+        run: |
+          missing=0
+          for tool in qemu-system-x86_64 grub-mkrescue xorriso nasm mcopy; do
+            command -v "$tool" >/dev/null 2>&1 || missing=1
+          done
+          if [[ "$missing" == "1" ]]; then
+            for source in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+              if [ -f "$source" ] && grep -q "packages.microsoft.com" "$source"; then
+                sudo mv "$source" "${source}.disabled"
+              fi
+            done
+            sudo apt-get update
+            sudo apt-get install -y qemu-system-x86 grub-pc-bin xorriso nasm mtools
+          fi
+          for tool in qemu-system-x86_64 grub-mkrescue xorriso nasm mcopy; do
+            command -v "$tool"
+          done
       - name: Boot static ELF in ring 3 and verify syscall return
         run: python3 ExileKernel/scripts/test_k3_ring3_qemu.py

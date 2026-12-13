@@ -1,4 +1,5 @@
 //! K3 IPC facade over the existing B3 lifecycle and D6 transfer/wait machinery.
+#[cfg(euk_k3_runtime)]
 pub use crate::b3::process_lifecycle;
 pub use crate::d6::ipc as capability_ipc;
 pub use crate::d6::ipc_endpoint as endpoints;
@@ -59,11 +60,8 @@ impl K3IpcRuntime {
         first: Pid,
         second: Pid,
     ) -> Result<(Handle, Handle), Error> {
-        self.ipc.create_pair_handles(
-            env,
-            Self::owner_for(first)?,
-            Self::owner_for(second)?,
-        )
+        self.ipc
+            .create_pair_handles(env, Self::owner_for(first)?, Self::owner_for(second)?)
     }
 
     pub fn send_wire<const N: usize, const S: usize>(
@@ -73,7 +71,8 @@ impl K3IpcRuntime {
         endpoint: Handle,
         bytes: &[u8],
     ) -> Result<MsgId, Error> {
-        self.ipc.send_wire(env, Self::owner_for(sender)?, endpoint, bytes)
+        self.ipc
+            .send_wire(env, Self::owner_for(sender)?, endpoint, bytes)
     }
 
     pub fn receive<const N: usize, const S: usize>(
@@ -97,7 +96,12 @@ impl K3IpcRuntime {
         timeout: Option<u64>,
     ) -> Result<SendStatus, Error> {
         self.ipc.send_blocking(
-            env, context, Self::owner_for(sender)?, endpoint, message, timeout,
+            env,
+            context,
+            Self::owner_for(sender)?,
+            endpoint,
+            message,
+            timeout,
         )
     }
 
@@ -120,9 +124,8 @@ impl K3IpcRuntime {
         endpoint: Handle,
         timeout: Option<u64>,
     ) -> Result<RecvStatus, Error> {
-        self.ipc.recv_blocking(
-            env, context, Self::owner_for(receiver)?, endpoint, timeout,
-        )
+        self.ipc
+            .recv_blocking(env, context, Self::owner_for(receiver)?, endpoint, timeout)
     }
 
     pub fn receive_resume<const N: usize, const S: usize>(
@@ -146,7 +149,8 @@ impl K3IpcRuntime {
         handle: Handle,
         rights: Rights,
     ) -> Result<Handle, Error> {
-        self.ipc.duplicate_handle(Self::owner_for(pid)?, handle, rights)
+        self.ipc
+            .duplicate_handle(Self::owner_for(pid)?, handle, rights)
     }
 
     pub fn close_handle<const N: usize, const S: usize>(
@@ -193,9 +197,6 @@ mod tests {
     fn duplicate_process_registration_is_rejected() {
         let mut ipc = K3IpcRuntime::new();
         ipc.register_process(Pid(303)).unwrap();
-        assert_eq!(
-            ipc.register_process(Pid(303)),
-            Err(Error::ProcessExists)
-        );
+        assert_eq!(ipc.register_process(Pid(303)), Err(Error::ProcessExists));
     }
 }

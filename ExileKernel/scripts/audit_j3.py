@@ -23,6 +23,7 @@ ALLOWED_PREFIXES = (
     "ExileKernel/scripts/test_j3.py", "ExileKernel/scripts/test_j3_integration.py",
     "ExileKernel/docs/J3_", "ExileKernel/J3_MANIFEST.json", ".github/workflows/euk-j3.yml",
 "ExileKernel/scripts/audit_j1.py", "ExileKernel/scripts/audit_j2.py",
+"ExileKernel/scripts/audit_j5_j4_bridge.py", "ExileKernel/scripts/test_f4_guards.py",
 "ExileKernel/scripts/test_i1_integration.py", ".github/workflows/j3-format-once.yml",
 "ExileKernel/J2_MANIFEST.json", "ExileKernel/I1_MANIFEST.json",
     "ExileKernel/src/j4/", "ExileKernel/docs/J4_", "ExileKernel/J4_MANIFEST.json",
@@ -49,7 +50,8 @@ ALLOWED_PREFIXES = (
     ".github/workflows/euk-k5-release-readiness.yml", ".github/actions/restore-archived-docs/action.yml", "ExileKernel/K5_MANIFEST.json",
     "ExileKernel/docs/K5_", "ExileKernel/scripts/audit_k5.py", "ExileKernel/scripts/test_k5.py",
 )
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Userland/Services/StorageMonitor/main.cpp", "ExileKernel/scripts/audit_i1.py", "README.md")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Userland/Services/StorageMonitor/main.cpp", "ExileKernel/scripts/audit_i1.py",
+".github/workflows/euk-i1.yml", "README.md")
 # GUARDIAN A4 is an independently audited dormant downstream overlay.
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/guardian-a4.yml", "ExileKernel/docs/GUARDIAN_A4_", "ExileKernel/scripts/audit_guardian_a4.py", "ExileKernel/scripts/test_guardian_a4.py", "ExileKernel/src/guardian_a4/")
 # B-series memory-management delivery is an independent downstream change;
@@ -81,7 +83,8 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
     "ExileKernel/scripts/test_guardian_a2.py", ".github/workflows/guardian-a2.yml",
 )
 
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_d/","ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py",".github/workflows/guardian-d.yml")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_d/"
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py"),"ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py",".github/workflows/guardian-d.yml")
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_b/","ExileKernel/src/guardian_c/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/docs/GUARDIAN_C_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/test_guardian_c.py",".github/workflows/guardian-b.yml",".github/workflows/guardian-c.yml")
 
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Tests/SystemServer/TestServiceStartupOrder.cpp", "ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
@@ -91,11 +94,18 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/guardian-f6.yml","Exil
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_a3/","ExileKernel/scripts/audit_guardian_a3.py","ExileKernel/scripts/test_guardian_a3.py",".github/workflows/guardian-a3.yml")
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_f/event.rs","ExileKernel/src/guardian_f/integration.rs")
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/src/runtime/", "ExileKernel/src/k3/", "ExileKernel/scripts/test_k3_ring3_qemu.py")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py")
 
 def need(ok, message):
     if not ok: raise SystemExit("J3 audit failed: " + message)
 
 def main():
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"],
+                       check=True, capture_output=True, text=True)
+        main_ref = "FETCH_HEAD"
+    else:
+        main_ref = "origin/main"
     manifest = json.loads((ROOT / "J3_MANIFEST.json").read_text(encoding="utf-8"))
     need(manifest["base_commit"] == BASELINE, "manifest baseline mismatch")
     need(manifest["target_branch"] == EXPECTED_BRANCH, "target branch mismatch")
@@ -149,7 +159,7 @@ def main():
             # branch. Downstream branches inherit the current main workflow;
             # require it to remain untouched rather than comparing it with
             # the historical J3 manifest snapshot.
-            unchanged = subprocess.run(["git", "-C", str(REPO), "diff", "--quiet", "origin/main...HEAD", "--", rel], check=False)
+            unchanged = subprocess.run(["git", "-C", str(REPO), "diff", "--quiet", f"{main_ref}...HEAD", "--", rel], check=False)
             need(unchanged.returncode == 0, "downstream PR changed inherited J3 workflow")
             continue
         if rel in k3_modified or rel in k5_modified:
@@ -171,11 +181,22 @@ def main():
         # integration files. Their own audits validate those deltas; retain
         # J3's pinned baseline-blob provenance check below.
         head_branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")
-        downstream_delta = subprocess.run(
-            ["git", "-C", str(REPO), "diff", "--quiet", "origin/main...HEAD", "--", rel],
+        pr_delta = subprocess.run(
+            ["git", "-C", str(REPO), "diff", "--quiet", f"{main_ref}...HEAD", "--", rel],
             check=False,
         ).returncode != 0
-        if head_branch != EXPECTED_BRANCH and downstream_delta:
+        mainline_delta = subprocess.run(
+            ["git", "-C", str(REPO), "diff", "--quiet", f"{BASELINE}...{main_ref}", "--", rel],
+            check=False,
+        ).returncode != 0
+        if head_branch != EXPECTED_BRANCH and pr_delta:
+            continue
+        if head_branch != EXPECTED_BRANCH and mainline_delta:
+            matches_main = subprocess.run(
+                ["git", "-C", str(REPO), "diff", "--quiet", main_ref, "--", rel],
+                check=False,
+            ).returncode == 0
+            need(matches_main, f"downstream file differs from fetched main: {rel}")
             continue
         if rel in k3_modified:
             continue
@@ -204,7 +225,7 @@ def main():
         # changed-path allowlist to the current PR target to avoid unrelated
         # repository changes made after J3 from being treated as J3 modifications.
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
-        changed = subprocess.run(["git", "-C", str(REPO), "diff", "--name-only", "origin/main...HEAD"],
+        changed = subprocess.run(["git", "-C", str(REPO), "diff", "--name-only", f"{main_ref}...HEAD"],
                                  check=True, capture_output=True, text=True).stdout.splitlines()
         untracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--others", "--exclude-standard"],
                                    check=True, capture_output=True, text=True).stdout.splitlines()

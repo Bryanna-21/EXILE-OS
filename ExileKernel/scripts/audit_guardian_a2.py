@@ -148,7 +148,7 @@ def code_lines(text: str) -> int:
 def resolve_base(argument: str | None) -> str:
     base = argument or os.environ.get("GUARDIAN_A2_BASE")
     if not base:
-        base = git("merge-base", "HEAD", "origin/main", check=False)
+        base = git("merge-base", "HEAD", "FETCH_HEAD", check=False) or git("merge-base", "HEAD", "origin/main", check=False)
     if not base:
         fail("cannot determine the base revision (pass --base or fetch origin/main)")
     return git("rev-parse", "--verify", base + "^{commit}")
@@ -287,7 +287,7 @@ mod guardian_f5;"""
 #[allow(dead_code)]
 mod runtime;"""
     current = (ROOT / "src/kernel.rs").read_text(encoding="utf-8").rstrip("\n")
-    if runtime_block in current:
+    if runtime_block in current and runtime_block not in base_text:
         current = current.replace(runtime_block + "\n", "", 1)
     if current != expected:
         fail("kernel.rs contains changes beyond the exact cfg(euk_guardian_f5) and Phase 1 declarations")
@@ -305,7 +305,8 @@ def check_vm_runtime_build(base: str) -> None:
     for addition in additions:
         if addition not in current:
             fail("build.py is missing an exact Phase 1 opt-in guard")
-        current = current.replace(addition, "", 1)
+        if addition not in baseline:
+            current = current.replace(addition, "", 1)
     if current != baseline:
         fail("build.py contains changes beyond the exact dormant Phase 1 opt-in flag")
 

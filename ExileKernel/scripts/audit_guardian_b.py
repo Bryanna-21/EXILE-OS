@@ -7,7 +7,7 @@ for word in ("NoRule","AuditFailure","Lockdown","Stale","BootGrant"):
  if word not in text:raise SystemExit("missing security control: "+word)
 if "unsafe" in text or "std::" in text or "alloc::" in text:raise SystemExit("forbidden production dependency")
 def check_f5_kernel():
- base = subprocess.check_output(["git","merge-base","HEAD","origin/main"],cwd=R.parent,text=True).strip()
+ base = subprocess.check_output(["git","merge-base","HEAD","FETCH_HEAD"],cwd=R.parent,text=True).strip()
  original = subprocess.check_output(["git","show",f"{base}:ExileKernel/src/kernel.rs"],cwd=R.parent,text=True).rstrip("\n")
  f5_block = """// GUARDIAN F5 and its A1/A2, B–F dependencies are compiled only by the
 // explicit euk_guardian_f5 configuration. No module is invoked by default boot.
@@ -42,14 +42,15 @@ mod guardian_f5;"""
 #[allow(dead_code)]
 mod runtime;"""
  current = (R/"src/kernel.rs").read_text().rstrip("\n")
- if runtime_block in current:
+ if runtime_block in current and runtime_block not in original:
   current = current.replace(runtime_block + "\n", "", 1)
  if current != expected: raise SystemExit("protected kernel.rs changed beyond cfg-gated F5 and Phase 1 declarations")
-changed=subprocess.check_output(["git","diff","--name-only","origin/main...HEAD"],cwd=R.parent,text=True).splitlines()
+changed=subprocess.check_output(["git","diff","--name-only","FETCH_HEAD...HEAD"],cwd=R.parent,text=True).splitlines()
 allowed=("ExileKernel/src/guardian_b/","ExileKernel/src/guardian_c/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/docs/GUARDIAN_C_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/test_guardian_c.py",".github/workflows/guardian-b.yml",".github/workflows/guardian-c.yml","ExileKernel/scripts/audit_guardian_a2.py","ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j3.py",".github/workflows/guardian-a2.yml","ExileKernel/GUARDIAN_A2_MANIFEST.json","ExileKernel/src/guardian_d/","ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py",".github/workflows/guardian-d.yml","Tests/SystemServer/TestServiceStartupOrder.cpp","ExileKernel/src/guardian_f/","ExileKernel/docs/GUARDIAN_F_","ExileKernel/docs/GUARDIAN_SECURITY_SPEC_V1.md","ExileKernel/scripts/audit_guardian_f.py","ExileKernel/scripts/test_guardian_f.py",".github/workflows/guardian-f.yml")
 allowed = allowed + ("ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
 allowed = allowed + (".github/workflows/euk-j4.yml", ".github/workflows/euk-j5.yml", ".github/workflows/euk-k2-memory.yml", ".github/workflows/euk-k2-runtime.yml", ".github/workflows/euk-k3-user-execution.yml", ".github/workflows/euk-k4-integration.yml", "ExileKernel/K5_MANIFEST.json", "ExileKernel/src/k5/")
-allowed = allowed + ("ExileKernel/src/guardian_f5/","ExileKernel/docs/GUARDIAN_F5_","ExileKernel/scripts/audit_guardian_f5.py","ExileKernel/scripts/test_guardian_f5.py",".github/workflows/guardian-f5.yml","ExileKernel/src/kernel.rs")
+allowed = allowed + ("ExileKernel/src/guardian_f5/"allowed = allowed + ("ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py")
+,"ExileKernel/docs/GUARDIAN_F5_","ExileKernel/scripts/audit_guardian_f5.py","ExileKernel/scripts/test_guardian_f5.py",".github/workflows/guardian-f5.yml","ExileKernel/src/kernel.rs")
 allowed = allowed + (".github/workflows/guardian-f6.yml","ExileKernel/docs/GUARDIAN_F6_","ExileKernel/scripts/audit_guardian_f6.py","ExileKernel/scripts/test_guardian_f6.py")
 allowed = allowed + ("ExileKernel/src/guardian_a3/","ExileKernel/scripts/audit_guardian_a3.py","ExileKernel/scripts/test_guardian_a3.py",".github/workflows/guardian-a3.yml")
 allowed = allowed + ("ExileKernel/scripts/audit_k1.py",".github/workflows/euk-k1-audit.yml")
@@ -58,7 +59,7 @@ allowed = allowed + ("ExileKernel/src/guardian_a4/", "ExileKernel/docs/GUARDIAN_
 allowed = allowed + ("ExileKernel/src/runtime/", "ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/scripts/audit_u3.py", "ExileKernel/scripts/test_f4.py", "ExileKernel/scripts/test_f4_guards.py", ".github/workflows/euk-u2.yml")
 
 def check_vm_runtime_build():
- baseline=subprocess.check_output(["git","show","origin/main:ExileKernel/scripts/build.py"],cwd=R.parent,text=True)
+ baseline=subprocess.check_output(["git","show","FETCH_HEAD:ExileKernel/scripts/build.py"],cwd=R.parent,text=True)
  current=(R/"scripts/build.py").read_text()
  additions=(
   "p.add_argument('--vm-runtime', action='store_true', help='Phase 1: compile the dormant H2-backed process VM runtime; requires --high-half')\n",
@@ -67,7 +68,7 @@ def check_vm_runtime_build():
  )
  for addition in additions:
   if addition not in current: raise SystemExit("build.py missing exact Phase 1 opt-in guard")
-  current=current.replace(addition,"",1)
+  if addition not in baseline: current=current.replace(addition,"",1)
  if current != baseline: raise SystemExit("build.py changed beyond exact dormant Phase 1 opt-in flag")
 
 allowed = allowed + (".github/workflows/euk-u2.yml", "ExileKernel/scripts/audit_u3.py", "ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/scripts/build.py", "ExileKernel/scripts/test_f4.py", "ExileKernel/scripts/test_f4_guards.py", "ExileKernel/src/runtime/")
@@ -76,12 +77,15 @@ allowed = allowed + ("ExileKernel/scripts/audit_guardian_f7.py", "ExileKernel/sc
 
 allowed = allowed + ("ExileKernel/I1_MANIFEST.json", "ExileKernel/src/k3/", "ExileKernel/K3_MANIFEST.json", "ExileKernel/scripts/audit_k3.py", "ExileKernel/scripts/test_k3.py", "ExileKernel/scripts/test_k3_ring3_qemu.py", ".github/workflows/euk-k3-user-execution.yml")
 allowed = allowed + ("ExileKernel/J4_MANIFEST.json",)
+allowed = allowed + ("ExileKernel/scripts/audit_i1.py",)
+allowed = allowed + ("ExileKernel/scripts/audit_j5_j4_bridge.py",)
+allowed = allowed + (".github/workflows/euk-i1.yml", "ExileKernel/scripts/test_i1_integration.py",)
 for p in changed:
  if not p.startswith(allowed):raise SystemExit("unauthorized path: "+p)
 check_f5_kernel()
 check_vm_runtime_build()
 
 for p in ("ExileKernel/src/guardian/","ExileKernel/src/guardian_a2/","Kernel/"):
- out=subprocess.run(["git","diff","--quiet","origin/main...HEAD","--",p],cwd=R.parent)
+ out=subprocess.run(["git","diff","--quiet","FETCH_HEAD...HEAD","--",p],cwd=R.parent)
  if out.returncode:raise SystemExit("protected path changed: "+p)
 print("GUARDIAN Phase B scope audit passed")

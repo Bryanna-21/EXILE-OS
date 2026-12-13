@@ -85,12 +85,12 @@ if shutil.which("git") and sh(["git", "-C", str(REPO), "cat-file", "-e", BASE + 
         subprocess.run(["git", "-C", str(REPO), "archive", "-o", str(tar), BASE, "ExileKernel", "Meta/Exile/platform/src/hal"], check=True)
         with tarfile.open(tar) as tf:
             tf.extractall(tmp / "base", filter="data")
-        # Since the I1 baseline, J1, J2, J3 and J4 each add four cfg-gated kernel module lines.
-        # Rust embeds source line numbers (panic locations) in .rodata and hashes into symbol
-        # names, so whole-file equality is not expected. Machine code and initialised data must
-        # remain byte-identical; .rodata must match the base with all twelve added lines blank.
-        # J4's cfg-gated module remains dormant, but its four source lines still shift panic metadata.
-        # This is a source-line metadata adjustment only; no opt-in cfg is enabled in the default image.
+        # Align the baseline's source-line metadata with all kernel.rs insertions since I1:
+        # Phase 1 adds four lines after H3; K5/K4 add eight after H5; J1-J4 add twenty
+        # after G3; and the dormant K3 runtime hook adds three after U3. The F5 module
+        # declarations are appended at EOF and therefore shift no earlier source locations.
+        # Rust embeds source line numbers in .rodata, so blank-line padding preserves the
+        # original compiled code while making panic metadata comparable. No opt-in cfg is enabled.
         def sections(root, flags=()):
             r, _ = build(root, *flags)
             elf = root / "build" / "euk.elf"
@@ -109,9 +109,18 @@ if shutil.which("git") and sh(["git", "-C", str(REPO), "cat-file", "-e", BASE + 
         h3_anchor = "#[allow(dead_code)]\nmod h3;\n"
         assert text.count(h3_anchor) == 1
         text = text.replace(h3_anchor, h3_anchor + "\n" * 4)
+        h5_anchor = "#[cfg(euk_h5)]\n#[allow(dead_code)]\nmod h5;\n"
+        assert text.count(h5_anchor) == 1
+        text = text.replace(h5_anchor, h5_anchor + "\n" * 8)
         anchor = "#[cfg(euk_g3)]\n#[allow(dead_code)]\nmod g3;\n"
         assert text.count(anchor) == 1
-        k.write_text(text.replace(anchor, anchor + "\n" * 16), encoding="utf-8", newline="\n")
+        text = text.replace(anchor, anchor + "\n" * 16)
+        u3_anchor = "super::u3_run(&mut adapter, outcome.root);\n"
+        assert text.count(u3_anchor) == 1
+        address_anchor = "pub(crate) mod address_space;\n"
+        assert text.count(address_anchor) == 1
+        text = text.replace(address_anchor, address_anchor + "\n" * 3)
+        k.write_text(text.replace(u3_anchor, u3_anchor + "\n" * 3), encoding="utf-8", newline="\n")
         sec_shift = sections(base_root)
         # The last ROOT build was --i1, so rebuild the default image for a fresh comparison.
         build(ROOT)

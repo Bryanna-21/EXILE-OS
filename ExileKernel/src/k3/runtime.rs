@@ -109,6 +109,19 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         fail("syscall kernel stack validation");
     }
 
+    // The BIOS leaves the legacy 8259 PIC at vectors 0x08..0x0f. The user frame enables IF,
+    // so entering ring 3 before remapping/masking the PIC can deliver IRQ0 as the #DF vector.
+    // Keep interrupts disabled while remapping it above the exception range and masking all
+    // sixteen lines; real IRQ delivery remains unavailable in this single-CPU smoke runtime.
+    // SAFETY: ring 0, IF is still clear, U4 has loaded the IDT, and this opt-in runtime is the
+    // sole owner of legacy PIC port access.
+    let ports = unsafe { crate::pic::HwPorts::new() };
+    let mut pic = crate::pic::Pic::with_default_base(ports);
+    if pic.init().is_err() || pic.disable_all().is_err() {
+        fail("legacy PIC remap and mask");
+    }
+    crate::serial("EUK: K3 legacy PIC remapped and all IRQ lines masked\n");
+
     // SAFETY: U4 has installed the BSP GDT/TSS/IDT, the kernel stack is the same TSS.RSP0
     // stack, and this is a single-CPU opt-in test path.
     let mut msr = unsafe { HwUserMsr::new() };

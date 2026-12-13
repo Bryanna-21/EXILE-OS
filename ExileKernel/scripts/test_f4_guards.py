@@ -49,14 +49,34 @@ outside = [
     str(p.relative_to(ROOT)).replace("\\", "/") for p in (ROOT / "src").rglob("*.rs")
     if E4 not in p.parents and re.search(r"\be4::", p.read_text())
 ]
-unexpected = [path for path in outside if not path.startswith("src/runtime/")]
-assert not unexpected, f"e4 is called from an unauthorized module: {unexpected}"
-if outside:
+# Runtime operations are confined to the opt-in composition layer. K4's teardown
+# gate may name the opaque F4 SpaceHandle identity, but must not call F4 operations.
+identity_consumer = "src/k4/cross_cpu_teardown.rs"
+unexpected = [
+    path for path in outside
+    if not path.startswith("src/runtime/") and path != identity_consumer
+]
+assert not unexpected, f"e4 is referenced from an unauthorized module: {unexpected}"
+if identity_consumer in outside:
+    teardown = (ROOT / identity_consumer).read_text()
+    identity_refs = re.findall(r"crate::e4::identity::(?:SpaceHandle|SpaceTable)", teardown)
+    other_refs = re.sub(r"crate::e4::identity::(?:SpaceHandle|SpaceTable)", "", teardown)
+    assert len(identity_refs) == 2 and not re.search(r"\be4::", other_refs), (
+        "K4 teardown may depend only on F4 identity tokens, never F4 operations"
+    )
+k4_mod = (ROOT / "src" / "k4" / "mod.rs").read_text()
+assert re.search(
+    r"#\[cfg\(euk_k4_smp\)\]\s*pub mod cross_cpu_teardown;",
+    k4_mod,
+), "K4 E4 reclamation consumer must remain behind cfg(euk_k4_smp)"
+
+if any(path.startswith("src/runtime/") for path in outside):
     assert re.search(
         r"^#\[cfg\(euk_vm_runtime\)\]\s*#\[allow\(dead_code\)\]\s*mod runtime;$",
         kernel,
         re.M,
     ), "runtime E4 consumers must remain behind cfg(euk_vm_runtime)"
+
 assert "e4::" not in kernel, "boot path must not call e4"
 
 # F3/G1 wiring preserved.
