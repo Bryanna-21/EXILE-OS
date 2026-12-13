@@ -112,7 +112,7 @@ mod runtime;"""
                 current_kernel = current_kernel.replace("\n" + k3_macro, "", 1)
             active_e3_block = "#[cfg(euk_vm_selftest)]\n        crate::vm_selftest::run_active(&mut adapter, outcome.root, MAP_LIMIT as u64);"
             if active_e3_block not in base_kernel and active_e3_block in current_kernel:
-                current_kernel = current_kernel.replace(active_e3_block + "\\n", "", 1)
+                current_kernel = current_kernel.replace(active_e3_block + "\n", "", 1)
             need(current_kernel.rstrip("\n") == expected_kernel,
                  "kernel.rs changed beyond the exact cfg-gated F5 and Phase 1 declarations")
     print(f"K1 audit PASS: {len(rows)} subsystem records, {len(milestones)} dependency milestones; all evidence paths resolve.")
