@@ -63,6 +63,7 @@ allowed = allowed + ("ExileKernel/scripts/audit_guardian_f7.py", "ExileKernel/sc
 
 allowed = allowed + ("ExileKernel/I1_MANIFEST.json", "ExileKernel/src/k3/", "ExileKernel/K3_MANIFEST.json", "ExileKernel/scripts/audit_k3.py", "ExileKernel/scripts/test_k3.py","ExileKernel/scripts/test_k3_ring3_qemu.py", ".github/workflows/euk-k3-user-execution.yml")
 allowed = allowed + ("ExileKernel/J4_MANIFEST.json",)
+allowed = allowed + ("ExileKernel/scripts/audit_i1.py",)
 for p in changed:
  if not p.startswith(allowed): raise SystemExit("unauthorized Phase D path: "+p)
 check_f5_kernel()
