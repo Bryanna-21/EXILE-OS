@@ -15,11 +15,21 @@
   "new_paths": [],
   "production_source_modified": true,
   "modified_paths": [
-    ".github/workflows/euk-k3-user-execution.yml",
+    "ExileKernel/I1_MANIFEST.json",
     "ExileKernel/K3_MANIFEST.json",
-    "ExileKernel/K5_MANIFEST.json",
+    "ExileKernel/scripts/audit_guardian_a2.py",
+    "ExileKernel/scripts/audit_guardian_b.py",
+    "ExileKernel/scripts/audit_guardian_c.py",
+    "ExileKernel/scripts/audit_guardian_d.py",
+    "ExileKernel/scripts/audit_guardian_f6.py",
+    "ExileKernel/scripts/audit_guardian_f7.py",
+    "ExileKernel/scripts/audit_j1.py",
+    "ExileKernel/scripts/audit_j2.py",
+    "ExileKernel/scripts/audit_j3.py",
     "ExileKernel/scripts/audit_k3.py",
-    "ExileKernel/scripts/audit_k5.py",
+    "ExileKernel/scripts/test_k3_ring3_qemu.py",
+    "ExileKernel/src/k3/cr3_switch.rs",
+    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
     "ExileKernel/src/k3/runtime.rs"
   ],
   "default_boot_path_changed": false,
@@ -39,7 +49,8 @@
     "existing_D5_G4_B3_D6_G5_host_suites": "pending GitHub Actions",
     "no_std_x86_64_unknown_none_build": "--k3-runtime high-half/U4/D5/G4 compile and QEMU test; pending GitHub Actions",
     "QEMU_ring3_process": "new pc/q35 static-ELF syscall round-trip runner; pending GitHub Actions",
-    "physical_hardware": "not claimed"
+    "physical_hardware": "not claimed",
+    "QEMU_invalid_syscall": "unknown syscall returns -ENOSYS and user execution resumes; pending GitHub Actions"
   },
   "exit_evidence_not_yet_met": [
     "QEMU pc and q35 ring-3 ELF smoke must pass in CI",
@@ -53,6 +64,6 @@
     "D5 address-space activation explicitly requires a complete kernel upper-half mapping.",
     "K2-MEM, K2-TRAP and K2-SCHED must pass before K3 runtime activation.",
     "No default boot activation, SMP, dynamic linker, UEFI user-mode or real-hardware support is claimed.",
-    "The new QEMU path is a single static ELF smoke process that validates one GetPid return and a second user-origin syscall after SYSRET; it is not a process scheduler, multi-process isolation proof, IPC implementation, or fault-recovery runtime."
+    "The new QEMU path is a single static ELF smoke process that validates one GetPid return, an unknown-syscall -ENOSYS rejection, and subsequent user-origin syscall round-trips after SYSRET; it is not a process scheduler, multi-process isolation proof, IPC implementation, or fault-recovery runtime."
   ]
 }
