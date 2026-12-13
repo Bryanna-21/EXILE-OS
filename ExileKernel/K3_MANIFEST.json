@@ -21,7 +21,8 @@
     "ExileKernel/scripts/test_k3_ipc_runtime.py",
     "ExileKernel/src/k3/runtime.rs",
     "ExileKernel/src/k3/fixtures/ring3_smoke.S",
-    "ExileKernel/src/k3/cr3_switch.rs"
+    "ExileKernel/src/k3/cr3_switch.rs",
+    "ExileKernel/src/k3/ipc_runtime.rs"
   ],
   "default_boot_path_changed": false,
   "kernel_module_graph_changed": true,
@@ -42,7 +43,7 @@
     "QEMU_ring3_process": "two independent D5 address spaces, same-VA private writes, validated user-origin Write syscall, invalid-pointer rejection and cooperative syscall-boundary CR3 handoff on pc/q35; pending GitHub Actions",
     "physical_hardware": "not claimed",
     "QEMU_invalid_syscall": "unknown syscall returns -ENOSYS and user execution resumes; pending GitHub Actions",
-    "process_owned_ipc_host_tests": "pending GitHub Actions"
+    "process_owned_ipc_host_tests": "K3 facade wire send, scheduler-blocked receive, wake/resume, owner stamping, teardown and invariant checks; pending GitHub Actions"
   },
   "exit_evidence_not_yet_met": [
     "Full D5 ProcessTable scheduling/launch integration for the two live user processes",
@@ -57,6 +58,6 @@
     "CR3 switching is single-BSP and uses a local CR3 reload. No remote TLB shootdown, PCID management, SMP scheduling or AP startup is claimed.",
     "The same user virtual data address is backed by distinct physical frames; the QEMU test checks both values after the second process runs.",
     "No default boot activation, UEFI user-mode or real-hardware support is claimed.",
-    "User-origin Write now copies from the active D5 address space with page-permission validation; user-facing IPC syscalls, blocking/wakeup between live ring-3 processes, user-fault recovery and complete live process reclamation remain incomplete."
+    "User-origin Write now copies from the active D5 address space with page-permission validation. K3 process-owned IPC has host/model wire-transfer and blocking/wakeup tests, but live ring-3 IPC syscall dispatch, user-fault recovery and complete live process reclamation remain incomplete."
   ]
 }
