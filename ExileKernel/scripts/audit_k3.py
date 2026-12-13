@@ -26,6 +26,13 @@ expected_modified = {
     "ExileKernel/src/k3/fixtures/ring3_smoke.S",
     "ExileKernel/src/k3/cr3_switch.rs",
     "ExileKernel/src/traps.rs",
+    "ExileKernel/scripts/audit_j5.py",
+    "ExileKernel/scripts/audit_j3.py",
+    "ExileKernel/scripts/audit_j2.py",
+    "ExileKernel/scripts/audit_j1.py",
+    "ExileKernel/scripts/audit_guardian_d.py",
+    "ExileKernel/scripts/audit_guardian_c.py",
+    "ExileKernel/scripts/audit_guardian_b.py",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "two-process ring-3 candidate with live IPC capability transfer and user-fault containment; validation pending", "status must describe the opt-in candidate without claiming acceptance")
