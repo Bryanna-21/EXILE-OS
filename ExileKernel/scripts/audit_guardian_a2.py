@@ -423,7 +423,7 @@ def main() -> None:
     print(
         f"GUARDIAN A2 audit passed: {len(manifest['files'])} hashed files; "
         f"{'A2 additions plus predecessor-audit and scoped K5 compatibility edits' if diff_mode else 'post-merge mode'}; "
-        "Kernel/, kernel.rs, A1 and the default boot path unchanged; base " + base[:12]
+        "Kernel/, A1 and the default boot path unchanged; kernel.rs contains only cfg-gated F5 declarations; base " + base[:12]
     )
 
 
