@@ -75,6 +75,12 @@ PHASE1_PATHS = {
     "ExileKernel/src/runtime/mod.rs",
     "ExileKernel/src/runtime/vm_runtime.rs",
 }
+F7_PATHS = {
+    "ExileKernel/scripts/audit_guardian_f7.py",
+    "ExileKernel/scripts/test_guardian_f7.py",
+    ".github/workflows/guardian-f7.yml",
+}
+
 
 def main() -> None:
     changed = subprocess.check_output(
