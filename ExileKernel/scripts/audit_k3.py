@@ -58,8 +58,10 @@ need("a.d6 = True" in build and "a.g4 = True" in build and "a.g5 = True" in buil
 need("euk_k3" in build, "K3 cfg not passed to rustc")
 need("unsafe { space.activate() }" in (ROOT / "src/k3/cr3_switch.rs").read_text(encoding="utf-8"),
      "CR3 activation adapter missing")
-need("kernel upper-half" in (ROOT / "src/k3/cr3_switch.rs").read_text(encoding="utf-8"),
-     "CR3 activation safety precondition missing")
+switch = (ROOT / "src/k3/cr3_switch.rs").read_text(encoding="utf-8")
+need("kernel upper-half" in switch and "activate_cr3_value" in switch and
+     "Cr3SwitchError::InvalidRoot" in switch and "mov cr3" in switch,
+     "validated single-CPU CR3 handoff boundary or safety precondition missing")
 ipc = (ROOT / "src/k3/ipc_runtime.rs").read_text(encoding="utf-8")
 need("pub struct K3IpcRuntime" in ipc and "register_process" in ipc and
      "create_pair_handles" in ipc and "send_blocking" in ipc and "recv_blocking" in ipc and
