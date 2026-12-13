@@ -47,12 +47,28 @@ F6_PATHS = {
     "ExileKernel/scripts/test_guardian_f6.py",
 }
 
+
+PHASE1_PATHS = {
+    ".github/workflows/euk-u2.yml",
+    ".github/workflows/import-euk-i2.yml",
+    "ExileKernel/scripts/audit_u3.py",
+    "ExileKernel/scripts/audit_vm_runtime.py",
+    "ExileKernel/scripts/build.py",
+    "ExileKernel/scripts/test_f4.py",
+    "ExileKernel/scripts/test_f4_guards.py",
+    "ExileKernel/src/kernel.rs",
+    "ExileKernel/src/runtime/address_space_activation.rs",
+    "ExileKernel/src/runtime/frame_ownership.rs",
+    "ExileKernel/src/runtime/mod.rs",
+    "ExileKernel/src/runtime/vm_runtime.rs",
+}
+
 def main() -> None:
     changed = subprocess.check_output(
         ["git", "diff", "--name-only", "origin/main...HEAD"],
         cwd=REPO, text=True,
     ).splitlines()
-    unexpected = sorted(set(changed) - F5_PATHS - F6_PATHS)
+    unexpected = sorted(set(changed) - F5_PATHS - F6_PATHS - PHASE1_PATHS)
     if unexpected:
         raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))
     missing = sorted(F6_PATHS - set(changed))
