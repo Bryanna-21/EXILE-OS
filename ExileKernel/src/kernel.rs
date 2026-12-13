@@ -39,6 +39,10 @@ mod h5;
 #[cfg(euk_k5)]
 #[allow(dead_code)]
 mod k5;
+// K4 device/driver boundary adapters are opt-in and never start hardware or drivers at boot.
+#[cfg(euk_k4)]
+#[allow(dead_code)]
+mod k4;
 #[cfg(euk_high_half)]
 #[allow(dead_code)]
 mod u2;

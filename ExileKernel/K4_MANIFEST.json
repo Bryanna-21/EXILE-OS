@@ -34,7 +34,7 @@
       ]
     },
     "K4-DEV": {
-      "status": "existing-foundation-requires-integration",
+      "status": "opt-in-policy-integration-foundation",
       "reuses": [
         "src/i1/",
         "src/j1/",
@@ -47,12 +47,29 @@
         "MMIO/IRQ/DMA ownership and teardown",
         "IOMMU isolation or explicit trusted-DMA exclusion",
         "driver fault containment and service restart"
+      ],
+      "new_paths": [
+        "ExileKernel/src/k4/mod.rs",
+        "ExileKernel/src/k4/device_admission.rs",
+        "ExileKernel/src/k4/device_capabilities.rs",
+        "ExileKernel/src/k4/mmio_ownership.rs",
+        "ExileKernel/src/k4/dma_policy.rs",
+        "ExileKernel/src/k4/driver_lifecycle.rs",
+        "ExileKernel/src/k4/driver_fault.rs"
+      ],
+      "implemented_boundaries": [
+        "I1 reservation-backed device admission proof",
+        "MMIO reservation ownership without mapping or register access",
+        "Interrupt route and IOMMU evidence-gated capability bits",
+        "DMA deny-by-default policy requiring per-device IOMMU evidence",
+        "User-service evidence-gated driver lifecycle",
+        "Fault quarantine with automatic restart disabled"
       ]
     }
   },
   "new_file_count": 5,
-  "production_source_modified": false,
-  "kernel_module_graph_changed": false,
+  "production_source_modified": true,
+  "kernel_module_graph_changed": true,
   "default_boot_path_changed": false,
   "qemu_multivcpu_passed": false,
   "physical_hardware_passed": false,
@@ -61,6 +78,16 @@
     "K4-SMP cannot be activated until K2-SCHED and K3-PROC are accepted.",
     "K4-DEV cannot claim user-space driver isolation until K3-ABI is accepted.",
     "Existing SMP source and a workflow definition are not evidence of multi-vCPU runtime success.",
-    "DMA isolation is not claimed without IOMMU evidence or an explicit trusted-device policy."
+    "DMA isolation is not claimed without IOMMU evidence or an explicit trusted-device policy.",
+    "K4 device adapters are compile-time policy boundaries only; no real driver process, MMIO mapping, interrupt programming, bus mastering, IOMMU backend, or hardware enforcement is implemented."
+  ],
+  "extension_paths": [
+    "ExileKernel/src/k4/mod.rs",
+    "ExileKernel/src/k4/device_admission.rs",
+    "ExileKernel/src/k4/device_capabilities.rs",
+    "ExileKernel/src/k4/mmio_ownership.rs",
+    "ExileKernel/src/k4/dma_policy.rs",
+    "ExileKernel/src/k4/driver_lifecycle.rs",
+    "ExileKernel/src/k4/driver_fault.rs"
   ]
 }
