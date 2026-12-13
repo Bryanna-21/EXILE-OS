@@ -55,7 +55,7 @@ jobs:
 
       - name: Check Phase 1 Rust formatting
         run: |
-          rustfmt --check --edition 2021 \
+          rustfmt --check --edition 2024 \
             ExileKernel/src/e3/vm/backend.rs \
             ExileKernel/src/e3/vm/h2_frame_source.rs \
             ExileKernel/src/e3/vm/space.rs \
