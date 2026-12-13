@@ -44,7 +44,7 @@
   "default_boot_path_changed": false,
   "kernel_directory_changed": false,
   "kernel_module_graph_changed": false,
-  "runtime_scope": "Existing opt-in x86-64 Multiboot high-half U2/U3 path; E3 general VM operations remain an inactive-root host/no_std tested facility",
+  "runtime_scope": "Existing opt-in x86-64 Multiboot high-half U2/U3 path; E3 general VM operations are tested on real QEMU physical frames in an inactive root with recording-only TLB invalidations",
   "hardware_operations_claimed": false,
   "validation": {
     "source_audit": "pending GitHub Actions",
@@ -53,14 +53,16 @@
     "e3_no_std_compile": "pending GitHub Actions",
     "default_qemu_boot": "pending GitHub Actions",
     "u2_u3_qemu_protection_fault_matrix": "pending GitHub Actions",
-    "u2_u3_combined_host_tests": "pending GitHub Actions"
+    "u2_u3_combined_host_tests": "pending GitHub Actions",
+    "e3_inactive_vm_qemu": "pending GitHub Actions"
   },
   "limitations": [
-    "E3 arbitrary mapping/protect/unmap is exercised with host/model backend; it is not live CR3 activation.",
-    "Live U2/U3 path is the opt-in x86-64 Multiboot high-half path only.",
     "No process-owned address-space or ring-3 admission.",
     "No remote TLB shootdown or SMP safety.",
-    "No UEFI high-half, AArch64, or real-hardware claim."
+    "No UEFI high-half, AArch64, or real-hardware claim.",
+    "E3 provides transactional per-page 4 KiB map/protect/unmap and 2 MiB map/unmap; no bulk range-operation API is claimed.",
+    "E3 QEMU acceptance uses a hardware-backed inactive root and recording-only TLB; it does not claim CR3 activation or SMP shootdown.",
+    "The opt-in VM self-test image uses a 256 KiB boot stack; ordinary builds retain the existing 64 KiB stack."
   ],
   "modified_paths": [
     ".github/workflows/euk-j2.yml",
