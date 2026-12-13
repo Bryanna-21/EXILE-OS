@@ -2,9 +2,9 @@
   "schema_version": 1,
   "milestone": "K2-MEM",
   "title": "Memory ownership and protection integration",
-  "baseline_commit": "afeea347922c2a22aa9c05c3755f6047378b1781",
-  "development_branch": "delivery/euk-k2-e3-active-root-2026-12-14",
-  "status": "integration-validation",
+  "baseline_commit": "3c2013339489f834487636a9f223b202c7335b3b",
+  "development_branch": "repair/k2-k3-k4-register-and-audits-2026-12-14",
+  "status": "active-root-QEMU-validation-pending",
   "new_file_count": 8,
   "new_paths": [
     ".github/workflows/euk-k2-memory.yml",
@@ -56,8 +56,9 @@
     "default_qemu_boot": "passed; GitHub Actions run 49157906064",
     "u2_u3_qemu_protection_fault_matrix": "passed; GitHub Actions run 49157906064",
     "u2_u3_combined_host_tests": "passed; GitHub Actions run 49157906064",
-    "e3_inactive_vm_qemu": "passed; QEMU exit 33; real physical frames; inactive root; CR3 unchanged; GitHub Actions run 49157906064",
-    "e3_active_root_qemu": "pending GitHub Actions QEMU pc/q35"
+    "e3_inactive_vm_qemu": "passed; QEMU pc/q35; real physical frames; inactive root; CR3 unchanged; workflow run 49181734461",
+    "e3_active_root_qemu": "pending current-main pc/q35 QEMU; PR validation will run the opt-in --high-half --vm-selftest active-root stage",
+    "smp_qemu": "separate current-main SMP run 49177236053 passed pc 1/2/4-vCPU and q35 2/4-vCPU; not part of K2 active-root acceptance"
   },
   "limitations": [
     "No process-owned address-space or ring-3 admission.",
@@ -114,6 +115,6 @@
     "ExileKernel/scripts/audit_j5.py"
   ],
   "e3_qemu_limit": "QEMU pc/q35; E3 root shares verified U2 supervisor identity/kernel mappings; real CR3 load/restore; local INVLPG; BSP-only; no SMP shootdown or physical-hardware claim",
-  "candidate_commit": "996e6564be77c026fe234c472d557d11c0d3d455",
+  "candidate_commit": "3c2013339489f834487636a9f223b202c7335b3b",
   "validation_run": "49157906064"
 }
