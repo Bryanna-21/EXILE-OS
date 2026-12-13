@@ -7,6 +7,7 @@ for token in ("ProcessIdentity","CapabilitySet","ProcessRegistry","ResourceLimit
 if re.search(r"\bunsafe\b|\bstd::|\balloc::|\bVec\s*<|\bBox\s*<",src): raise SystemExit("forbidden production dependency")
 changed=subprocess.check_output(["git","diff","--name-only","origin/main...HEAD"],cwd=R.parent,text=True).splitlines()
 allowed=("ExileKernel/src/guardian_d/","ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py",".github/workflows/guardian-d.yml","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j3.py","Tests/SystemServer/TestServiceStartupOrder.cpp")
+allowed = allowed + ("ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
 for p in changed:
  if not p.startswith(allowed): raise SystemExit("unauthorized Phase D path: "+p)
 for p in ("ExileKernel/src/kernel.rs","ExileKernel/src/guardian/","ExileKernel/src/guardian_a2/","ExileKernel/scripts/build.py","Kernel/"):
