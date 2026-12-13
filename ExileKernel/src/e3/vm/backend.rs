@@ -24,6 +24,16 @@ pub trait PageTableMemory {
     /// Drops host-side table metadata after the backing frame has been returned. Hardware backends may leave this as a no-op.
     fn release_table(&mut self, _physical: u64) {}
 
+    /// Copies only the supervisor kernel-half PML4 entries from a verified template.
+    /// Implementations must leave the destination unchanged on failure.
+    fn copy_kernel_half(
+        &mut self,
+        _destination_root: u64,
+        _source_root: u64,
+    ) -> Result<(), BackendError> {
+        Err(BackendError::OwnershipRequired)
+    }
+
     /// Unregisters a table and reports failure. `TableStore` calls this *before* it
     /// returns the frame to its source, so a failure leaves the frame owned and the
     /// registration intact. Implementations must not report success while the table
@@ -68,6 +78,21 @@ impl<const N: usize> MockBackend<N> {
     }
     pub fn fail_after_writes(&mut self, n: usize) {
         self.fail_writes(n, 1);
+    }
+
+    /// Seeds a read-only template table for host tests; it is not a live owned table.
+    pub fn seed_table(
+        &mut self,
+        physical: u64,
+        entries: [u64; 512],
+    ) -> Result<(), BackendError> {
+        if self.tables.iter().flatten().any(|table| table.0 == physical) {
+            return Err(BackendError::DuplicateTable);
+        }
+        let slot = self.tables.iter_mut().find(|table| table.is_none())
+            .ok_or(BackendError::Capacity)?;
+        *slot = Some((physical, entries));
+        Ok(())
     }
     /// After `n` further successful writes, fail the next `count` writes.
     pub fn fail_writes(&mut self, n: usize, count: usize) {
@@ -138,6 +163,44 @@ impl<const N: usize> PageTableMemory for MockBackend<N> {
         }
         self.zero_table(physical)
     }
+    fn copy_kernel_half(
+        &mut self,
+        destination_root: u64,
+        source_root: u64,
+    ) -> Result<(), BackendError> {
+        if destination_root == source_root {
+            return Err(BackendError::InvalidAddress);
+        }
+        let source_index = self.tables.iter()
+            .position(|table| table.is_some_and(|entry| entry.0 == source_root))
+            .ok_or(BackendError::UnknownTable)?;
+        let destination_index = self.tables.iter()
+            .position(|table| table.is_some_and(|entry| entry.0 == destination_root))
+            .ok_or(BackendError::UnknownTable)?;
+        let mut upper = [0u64; 256];
+        for (offset, index) in (256..512).enumerate() {
+            let value = self.tables[source_index]
+                .as_ref()
+                .ok_or(BackendError::UnknownTable)?
+                .1[index];
+            if value & 1 != 0 && (value & (1 << 2) != 0 || value & (1 << 7) != 0) {
+                return Err(BackendError::InvalidAddress);
+            }
+            upper[offset] = value;
+        }
+        let destination = self.tables[destination_index]
+            .as_ref()
+            .ok_or(BackendError::UnknownTable)?;
+        if destination.1[256..512].iter().any(|entry| *entry != 0) {
+            return Err(BackendError::InvalidAddress);
+        }
+        let destination = self.tables[destination_index]
+            .as_mut()
+            .ok_or(BackendError::UnknownTable)?;
+        destination.1[256..512].copy_from_slice(&upper);
+        Ok(())
+    }
+
     fn read_entry(&self, p: u64, i: usize) -> Result<u64, BackendError> {
         if i >= 512 {
             return Err(BackendError::Index);
@@ -186,6 +249,31 @@ impl<const N: usize> PageTableMemory for MockBackend<N> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn kernel_half_copy_preserves_lower_half_and_rejects_user_entries() {
+        let mut backend = MockBackend::<2>::new();
+        let mut template = [0u64; 512];
+        template[0] = 0x1003; // transitional identity entry: never copied.
+        template[256] = 0x2003; // supervisor, present, writable.
+        template[511] = 0x3001; // supervisor, present, read-only.
+        backend.seed_table(0x1000, template).unwrap();
+        backend.zero_table(0x2000).unwrap();
+        backend.copy_kernel_half(0x2000, 0x1000).unwrap();
+        assert_eq!(backend.read_entry(0x2000, 0), Ok(0));
+        assert_eq!(backend.read_entry(0x2000, 256), Ok(0x2003));
+        assert_eq!(backend.read_entry(0x2000, 511), Ok(0x3001));
+
+        let mut invalid = [0u64; 512];
+        invalid[300] = 0x4007; // user-accessible upper-half entry.
+        backend.seed_table(0x3000, invalid).unwrap();
+        backend.zero_table(0x4000).unwrap();
+        assert_eq!(
+            backend.copy_kernel_half(0x4000, 0x3000),
+            Err(BackendError::InvalidAddress)
+        );
+        assert_eq!(backend.read_entry(0x4000, 300), Ok(0));
+    }
+
     #[test]
     fn explicit_zero_initialization_and_bounds() {
         let mut b = MockBackend::<1>::new();

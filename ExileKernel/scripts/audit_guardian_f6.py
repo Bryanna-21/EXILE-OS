@@ -70,6 +70,17 @@ PHASE1_PATHS = {
     "ExileKernel/src/runtime/frame_ownership.rs",
     "ExileKernel/src/runtime/mod.rs",
     "ExileKernel/src/runtime/vm_runtime.rs",
+    "ExileKernel/src/runtime/direct_map_backend.rs",
+    "ExileKernel/src/runtime/direct_map_scrubber.rs",
+    "ExileKernel/src/runtime/d5_frame_source.rs",
+    "ExileKernel/src/u2/boot_adapter.rs",
+    "ExileKernel/scripts/test_vm_runtime_backend.py",
+    "ExileKernel/src/e3/vm/backend.rs",
+    "ExileKernel/src/e3/vm/space.rs",
+    "ExileKernel/src/e3/vm/h2_frame_source.rs",
+    "ExileKernel/src/e4/address_space.rs",
+    "ExileKernel/src/e4/mod.rs",
+    "ExileKernel/src/e4/tlb.rs",
 }
 
 def main() -> None:
