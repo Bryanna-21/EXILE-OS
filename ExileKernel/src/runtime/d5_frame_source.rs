@@ -170,7 +170,7 @@ mod tests {
     }
 
     #[test]
-    fn d5_adapter_uses_h2_leases_and_retries_failed_releases() {
+    fn d5_adapter_retries_a_retained_h2_lease_before_reuse() {
         let mut allocator = allocator::<32>();
         let mut memory = H2Memory::<8, 32, 64>::new(&mut allocator);
         {
@@ -180,9 +180,10 @@ mod tests {
             assert_ne!(first, second);
             frames.audit(13).unwrap();
 
-            frames.free_frame(first).unwrap();
-            frames.audit(13).unwrap();
+            // Model a lease retained after a prior release failure.
+            frames.issued[0] = false;
             frames.retry_pending_releases().unwrap();
+            assert!(frames.leases[0].is_none());
             frames.audit(13).unwrap();
 
             frames.free_frame(second).unwrap();
