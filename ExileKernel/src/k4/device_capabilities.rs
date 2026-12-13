@@ -1,6 +1,6 @@
 //! Explicitly scoped device capabilities; resource reservation is not hardware permission.
-use crate::e2::device_id::DeviceId;
 use super::device_admission::DeviceAdmission;
+use crate::e2::device_id::DeviceId;
 
 const RESOURCE_RESERVED: u8 = 1 << 0;
 const MMIO_RESERVED: u8 = 1 << 1;
@@ -139,7 +139,7 @@ mod tests {
         let holder = proof.holder().get();
         assert!(!capabilities.bind_interrupt_route(&RouteEvidence {
             device,
-            holder: holder + 1,
+            holder: holder + 1
         }));
         assert!(!capabilities.has_interrupt_route());
         assert!(!capabilities.bind_dma_isolation(&DmaEvidence(
