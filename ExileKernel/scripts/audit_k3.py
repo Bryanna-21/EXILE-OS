@@ -79,6 +79,9 @@ need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static use
 need("D5 ProcessTable owns two processes and two user threads" in runtime
      and "processes.prepare_launch(" in runtime and "processes.switch_context_for(" in runtime,
      "QEMU runtime must report D5 ProcessTable-backed process identities")
+need("impl ProcessEnv for K3ProcessEnv" in runtime and "PROCESS_ENV_PTR" in runtime
+     and "runtime_state()" in runtime and "env.active_cr3 = kernel_root" in runtime,
+     "live D5 process teardown must use the real H2-backed physical/frame environment and active-CR3 guard")
 need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
      and "processes.create(" in runtime and "processes.add_thread(" in runtime
      and "processes.prepare_launch(" in runtime and "processes.launch_info(" in runtime
