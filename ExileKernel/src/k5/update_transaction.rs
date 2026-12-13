@@ -19,13 +19,14 @@ pub trait UpdateBackend {
     fn discard_inactive(&mut self, slot:u8)->Result<(),UpdateError>;
 }
 
-pub struct UpdateTransaction { state:UpdateState, inactive_slot:u8 }
+pub struct UpdateTransaction { state:UpdateState, inactive_slot:u8, verified:Option<AuthenticatedImage> }
 impl UpdateTransaction {
-    pub const fn new(inactive_slot:u8)->Self{Self{state:UpdateState::Empty,inactive_slot}}
+    pub const fn new(inactive_slot:u8)->Self{Self{state:UpdateState::Empty,inactive_slot,verified:None}}
     pub const fn state(&self)->UpdateState{self.state}
 
     pub fn stage<B:UpdateBackend>(&mut self,backend:&mut B,image:&[u8])->Result<(),UpdateError>{
         if self.state!=UpdateState::Empty{return Err(UpdateError::InvalidState)}
+        if image.is_empty(){return Err(UpdateError::Storage)}
         self.state=UpdateState::Staging;
         if backend.write_inactive(self.inactive_slot,image).is_err() || backend.flush_inactive(self.inactive_slot).is_err(){
             self.state=UpdateState::Aborted;
@@ -38,19 +39,21 @@ impl UpdateTransaction {
 
     pub fn verify<B:UpdateBackend>(&mut self, backend:&mut B, receipt:&AuthenticatedImage)->Result<(),UpdateError>{
         if self.state!=UpdateState::Staged{return Err(UpdateError::InvalidState)}
-        if receipt.image_len()==0 || receipt.version()==0 {self.state=UpdateState::Aborted;return Err(UpdateError::Verification)}
+        if receipt.image_len()==0 || receipt.version()==0 {self.state=UpdateState::Aborted;let _=backend.discard_inactive(self.inactive_slot);return Err(UpdateError::Verification)}
         let valid = backend.verify_inactive(self.inactive_slot,receipt).unwrap_or(false);
         if !valid {
             self.state=UpdateState::Aborted;
             let _=backend.discard_inactive(self.inactive_slot);
             return Err(UpdateError::Verification);
         }
+        self.verified=Some(*receipt);
         self.state=UpdateState::Verified;
         Ok(())
     }
 
-    pub fn commit<B:UpdateBackend>(&mut self,backend:&mut B,receipt:&AuthenticatedImage)->Result<(),UpdateError>{
+    pub fn commit<B:UpdateBackend>(&mut self,backend:&mut B)->Result<(),UpdateError>{
         if self.state!=UpdateState::Verified{return Err(UpdateError::InvalidState)}
+        let receipt=self.verified.ok_or(UpdateError::Verification)?;
         self.state=UpdateState::Committing;
         match backend.commit_slot_atomically(self.inactive_slot,receipt.version()){
             Ok(())=>{self.state=UpdateState::Committed;Ok(())}
@@ -61,6 +64,7 @@ impl UpdateTransaction {
     pub fn abort<B:UpdateBackend>(&mut self,backend:&mut B)->Result<(),UpdateError>{
         if matches!(self.state,UpdateState::Committed|UpdateState::CommitUncertain|UpdateState::Aborted){return Err(UpdateError::InvalidState)}
         backend.discard_inactive(self.inactive_slot).map_err(|_|UpdateError::RollbackFailed)?;
+        self.verified=None;
         self.state=UpdateState::Aborted;
         Ok(())
     }
@@ -111,7 +115,7 @@ mod tests{
         let receipt=receipt();
         tx.stage(&mut backend,b"candidate").unwrap();
         tx.verify(&mut backend,&receipt).unwrap();
-        tx.commit(&mut backend,&receipt).unwrap();
+        tx.commit(&mut backend).unwrap();
         assert_eq!(backend.active,1);
         assert_eq!(tx.state(),UpdateState::Committed);
     }
@@ -123,7 +127,7 @@ mod tests{
         let receipt=receipt();
         tx.stage(&mut backend,b"candidate").unwrap();
         tx.verify(&mut backend,&receipt).unwrap();
-        assert_eq!(tx.commit(&mut backend,&receipt),Err(UpdateError::CommitUncertain));
+        assert_eq!(tx.commit(&mut backend),Err(UpdateError::CommitUncertain));
         assert_eq!(tx.state(),UpdateState::CommitUncertain);
         assert_eq!(tx.abort(&mut backend),Err(UpdateError::InvalidState));
         assert_eq!(backend.active,0);
