@@ -2,8 +2,8 @@
   "schema_version": 1,
   "milestone": "K3-USER-EXECUTION",
   "title": "Process lifecycle, ring-3 execution, syscalls, capabilities and IPC",
-  "baseline_commit": "6d0a4f1ffb818e1c30f3499bdb2a68692565479c",
-  "development_branch": "repair/euk-k3-ring3-audit-followup-2026-12-13",
+  "baseline_commit": "6dfddf5c9026b7250be1c1c692d09dac444ffe97",
+  "development_branch": "repair/euk-k3-ring3-audit-followup2-2026-12-13",
   "status": "ring3-smoke-runtime-candidate",
   "runtime_activation": "opt-in ring-3 smoke only; full acceptance remains blocked",
   "runtime_prerequisites": [
