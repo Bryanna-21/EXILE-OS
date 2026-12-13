@@ -60,6 +60,10 @@ def main() -> None:
     if actual != expected:
         raise SystemExit(f"unexpected F5 source inventory: {sorted(actual)}")
 
+    a2_module = (SRC / "guardian_a2" / "mod.rs").read_text(encoding="utf-8")
+    if not re.search(r"#\[cfg\(test\)\]\s+mod host_adapter;", a2_module):
+        raise SystemExit("A2 host adapter must remain cfg(test)-only")
+
     for module in ("guardian", "guardian_a2", "guardian_b", "guardian_c",
                    "guardian_d", "guardian_e", "guardian_f", "guardian_f5"):
         directory = SRC / module
@@ -68,6 +72,8 @@ def main() -> None:
         for source in directory.rglob("*.rs"):
             if source.name == "tests.rs":
                 continue
+            if module == "guardian_a2" and source.name == "host_adapter.rs":
+                continue  # This adapter is declared under cfg(test) only.
             text = source.read_text(encoding="utf-8")
             code = re.sub(r"//[^\n]*|/\*[\s\S]*?\*/", "", text)
             if re.search(r"\bunsafe\b|\b(?:std|alloc)::", code):

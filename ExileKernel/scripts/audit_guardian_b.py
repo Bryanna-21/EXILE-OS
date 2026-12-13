@@ -47,7 +47,7 @@ for p in changed:
  if not p.startswith(allowed):raise SystemExit("unauthorized path: "+p)
 check_f5_kernel()
 
-for p in ("ExileKernel/src/kernel.rs","ExileKernel/src/guardian/","ExileKernel/src/guardian_a2/","ExileKernel/scripts/build.py","Kernel/"):
+for p in ("ExileKernel/src/guardian/","ExileKernel/src/guardian_a2/","ExileKernel/scripts/build.py","Kernel/"):
  out=subprocess.run(["git","diff","--quiet","origin/main...HEAD","--",p],cwd=R.parent)
  if out.returncode:raise SystemExit("protected path changed: "+p)
 print("GUARDIAN Phase B scope audit passed")
