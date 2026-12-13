@@ -257,7 +257,7 @@ def check_f5_kernel_optin(base: str) -> None:
     anchor = "\nuse core::arch::asm;"
     if base_text.count(anchor) != 1:
         fail("cannot locate the stable kernel module declaration anchor")
-    expected = base_text.replace(anchor, "\n\n// GUARDIAN F5 and its A1/A2, B–F dependencies are compiled only by the
+    f5_block = """// GUARDIAN F5 and its A1/A2, B–F dependencies are compiled only by the
 // explicit euk_guardian_f5 configuration. No module is invoked by default boot.
 #[cfg(euk_guardian_f5)]
 #[allow(dead_code)]
@@ -282,7 +282,8 @@ mod guardian_e;
 mod guardian_f;
 #[cfg(euk_guardian_f5)]
 #[allow(dead_code)]
-mod guardian_f5;\n\nuse core::arch::asm;")
+mod guardian_f5;"""
+    expected = base_text.replace(anchor, "\n\n" + f5_block + "\n\nuse core::arch::asm;")
     current = (ROOT / "src/kernel.rs").read_text(encoding="utf-8")
     if current != expected:
         fail("kernel.rs contains changes beyond the exact cfg(euk_guardian_f5) module declarations")

@@ -24,12 +24,19 @@ struct FakeBackend {
 
 impl FakeBackend {
     const fn active(allow: bool) -> Self {
-        Self { active: true, allow, version: 7, locked: false }
+        Self {
+            active: true,
+            allow,
+            version: 7,
+            locked: false,
+        }
     }
 }
 
 impl AuthorizationBackend for FakeBackend {
-    fn is_active(&self) -> bool { self.active && !self.locked }
+    fn is_active(&self) -> bool {
+        self.active && !self.locked
+    }
 
     fn authorize(&mut self, _: &AccessContext) -> Decision {
         if self.allow {
@@ -39,9 +46,13 @@ impl AuthorizationBackend for FakeBackend {
         }
     }
 
-    fn policy_version(&self) -> u64 { self.version }
+    fn policy_version(&self) -> u64 {
+        self.version
+    }
 
-    fn lockdown(&mut self) { self.locked = true; }
+    fn lockdown(&mut self) {
+        self.locked = true;
+    }
 }
 
 fn context() -> AccessContext {
@@ -66,7 +77,12 @@ fn request() -> SecurityRequest {
 #[test]
 fn activation_requires_active_policy_backend() {
     let mut gate = IntegrationCoordinator::new();
-    let dormant = FakeBackend { active: false, allow: true, version: 1, locked: false };
+    let dormant = FakeBackend {
+        active: false,
+        allow: true,
+        version: 1,
+        locked: false,
+    };
     assert_eq!(gate.activate(&dormant, 1), Err(super::Error::Inactive));
     assert_eq!(gate.status().state, SecurityState::Uninitialized);
     let active = FakeBackend::active(true);
@@ -80,10 +96,12 @@ fn allow_records_evidence_before_operation() {
     let mut backend = FakeBackend::active(true);
     assert!(gate.activate(&backend, 1).is_ok());
     let mut ran = false;
-    let (value, receipt) = gate.mediate(&mut backend, request(), &context(), 2, || {
-        ran = true;
-        42
-    }).unwrap();
+    let (value, receipt) = gate
+        .mediate(&mut backend, request(), &context(), 2, || {
+            ran = true;
+            42
+        })
+        .unwrap();
     assert!(ran);
     assert_eq!(value, 42);
     assert_eq!(receipt.policy_version, 7);
