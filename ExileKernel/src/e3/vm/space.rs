@@ -5,6 +5,7 @@ use super::{
     guard::GuardSet,
     table_store::{StoreError, TableStore, TableToken},
     tlb::TlbInvalidator,
+    entry::Entry,
 };
 use crate::page_perms::Perms;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +33,7 @@ pub enum VmError {
     UnsupportedFeature,
     /// A failed transaction left cleanup owed; call `recover` (or `teardown`).
     CleanupPending,
+    KernelTemplate,
 }
 /// CPU paging capabilities supplied by the boot-time feature detector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +61,66 @@ impl VmConfig {
         1u64 << self.physical_address_bits
     }
 }
+/// Immutable proof material copied from the active U2 kernel root.
+///
+/// # Safety
+/// The caller must copy these entries from the currently active, fully verified U2
+/// root. That root must map the current kernel code, stack, direct map and transitional
+/// identity window, and its shared page-table frames must remain alive for the entire
+/// lifetime of every VM that installs this template.
+#[derive(Clone)]
+pub struct KernelRootTemplate {
+    source_root: u64,
+    identity_entry: u64,
+    kernel_half: [u64; 256],
+}
+
+impl KernelRootTemplate {
+    /// # Safety
+    /// identity_entry and kernel_half must be exact entries read from source_root
+    /// while it is the active, verified kernel CR3. The caller guarantees the mappings
+    /// remain live and supervisor-only for the new address space's lifetime.
+    pub unsafe fn from_active_root(
+        source_root: u64,
+        identity_entry: u64,
+        kernel_half: [u64; 256],
+        physical_limit: u64,
+    ) -> Result<Self, VmError> {
+        if source_root == 0 || source_root & 4095 != 0
+            || source_root.checked_add(4096).is_none_or(|end| end > physical_limit)
+        {
+            return Err(VmError::KernelTemplate);
+        }
+        let identity = Entry::parse(identity_entry, 4).map_err(|_| VmError::KernelTemplate)?;
+        if identity.user() || identity.physical().map_err(|_| VmError::KernelTemplate)? >= physical_limit {
+            return Err(VmError::KernelTemplate);
+        }
+        let mut required = [false; 3];
+        for (index, raw) in kernel_half.iter().copied().enumerate() {
+            if raw == 0 {
+                continue;
+            }
+            let entry = Entry::parse(raw, 4).map_err(|_| VmError::KernelTemplate)?;
+            if entry.user() || entry.physical().map_err(|_| VmError::KernelTemplate)? >= physical_limit {
+                return Err(VmError::KernelTemplate);
+            }
+            for (slot, required_slot) in [272usize, 286, 511].into_iter().zip(required.iter_mut()) {
+                if index == slot - 256 {
+                    *required_slot = true;
+                }
+            }
+        }
+        if required.iter().any(|present| !present) {
+            return Err(VmError::KernelTemplate);
+        }
+        Ok(Self { source_root, identity_entry, kernel_half })
+    }
+
+    pub const fn source_root(&self) -> u64 { self.source_root }
+    pub const fn identity_entry(&self) -> u64 { self.identity_entry }
+    pub fn kernel_half(&self) -> &[u64; 256] { &self.kernel_half }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MapOwnership {
     Borrowed,
@@ -130,6 +192,7 @@ pub struct PageTableVm<
     pub(super) tlb: T,
     pub(super) root: TableToken,
     pub(super) config: VmConfig,
+    pub(super) kernel_template_source: Option<u64>,
     pub(super) mappings: [Option<MappingRecord>; MAPS],
     pub(super) mapping_len: usize,
     pub(super) data_frames: [Option<FrameLease>; MAPS],
@@ -267,6 +330,7 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize,
             tlb,
             root,
             config,
+            kernel_template_source: None,
             mappings: [None; MAPS],
             mapping_len: 0,
             data_frames: [None; MAPS],
@@ -442,6 +506,53 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize,
     }
     pub const fn root_physical(&self) -> u64 {
         self.root.physical()
+    }
+    pub const fn kernel_template_source(&self) -> Option<u64> {
+        self.kernel_template_source
+    }
+
+    /// Installs shared, supervisor-only U2 mappings before any user mappings exist.
+    /// The shared identity and kernel page-table subtrees are borrowed and are never
+    /// registered with or released by this VM's TableStore.
+    pub fn install_kernel_template(&mut self, template: &KernelRootTemplate) -> Result<(), VmError> {
+        self.ensure_active()?;
+        if self.kernel_template_source.is_some()
+            || self.mapping_len != 0
+            || self.data_frame_len != 0
+            || self.store.live() != 1
+        {
+            return Err(VmError::KernelTemplate);
+        }
+        let root = self.root.physical();
+        for index in 0..512 {
+            if self.backend.read_entry(root, index).map_err(|_| VmError::Backend)? != 0 {
+                return Err(VmError::KernelTemplate);
+            }
+        }
+        let mut writes = [(0usize, 0u64); 257];
+        let mut count = 0usize;
+        writes[count] = (0, template.identity_entry);
+        count += 1;
+        for (offset, raw) in template.kernel_half.iter().copied().enumerate() {
+            if raw != 0 {
+                writes[count] = (256 + offset, raw);
+                count += 1;
+            }
+        }
+        for (index, raw) in writes[..count].iter().copied() {
+            self.owe(Obligation::Write { table: root, index, from: 0, to: raw, flush: false });
+            if self.backend.write_entry(root, index, raw).is_err()
+                || self.backend.read_entry(root, index) != Ok(raw)
+            {
+                return match self.recover() {
+                    Ok(_) => Err(VmError::Backend),
+                    Err(_) => Err(VmError::Poisoned),
+                };
+            }
+        }
+        self.kernel_template_source = Some(template.source_root);
+        self.commit_transaction();
+        Ok(())
     }
     pub const fn mapping_count(&self) -> usize {
         self.mapping_len
