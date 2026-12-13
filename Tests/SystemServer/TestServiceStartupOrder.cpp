@@ -131,9 +131,9 @@ TEST_CASE(multiple_dependents_follow_one_provider)
         return;
     EXPECT_EQ(order.value().size(), 3u);
     if (order.value().size() == 3u) {
-        auto provider_position = order.value().find(2).value_or(3);
-        auto client_a_position = order.value().find(0).value_or(3);
-        auto client_b_position = order.value().find(1).value_or(3);
+        auto provider_position = order.value().find_first_index(2).value_or(3);
+        auto client_a_position = order.value().find_first_index(0).value_or(3);
+        auto client_b_position = order.value().find_first_index(1).value_or(3);
         EXPECT(provider_position < client_a_position);
         EXPECT(provider_position < client_b_position);
     }
