@@ -21,3 +21,6 @@ pub mod usercopy;
 pub const RUNTIME_ACTIVATION_BLOCKED: bool = true;
 pub const REQUIRES_KERNEL_UPPER_HALF: bool = true;
 pub const REQUIRES_K2_MEMORY_TRAP_SCHEDULER: bool = true;
+
+#[cfg(euk_k3_runtime)]
+pub mod runtime;
