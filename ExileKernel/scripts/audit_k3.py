@@ -45,7 +45,8 @@ for rel in sorted(expected_new):
     source = path.read_text(encoding="utf-8")
     need("std::" not in source and "alloc::" not in source, "std/alloc leaked into " + rel)
 
-kernel = (ROOT / "src/kernel.rs").read_text(encoding="utf-8")\ntraps = (ROOT / "src/traps.rs").read_text(encoding="utf-8")
+kernel = (ROOT / "src/kernel.rs").read_text(encoding="utf-8")
+traps = (ROOT / "src/traps.rs").read_text(encoding="utf-8")
 build = (ROOT / "scripts/build.py").read_text(encoding="utf-8")
 need("#[cfg(euk_k3)]" in kernel and "mod k3;" in kernel, "K3 compile gate missing")
 need("#[cfg(euk_k3_runtime)]" in kernel and "super::k3::runtime::run" in kernel, "K3 runtime handoff must be behind its explicit cfg")
