@@ -50,7 +50,7 @@ mod runtime;"""
   current = current.replace(k3_invocation, "\n", 1)
  if k3_macro not in original and k3_macro in current:
   current = current.replace("\n" + k3_macro, "", 1)
- active_e3_block = "#[cfg(euk_vm_selftest)]\n        crate::vm_selftest::run_active(&mut adapter, outcome.root, MAP_LIMIT as u64);"
+ active_e3_block = "        #[cfg(euk_vm_selftest)]\n        crate::vm_selftest::run_active(&mut adapter, outcome.root, MAP_LIMIT as u64);"
  if active_e3_block not in original and active_e3_block in current:
   current = current.replace(active_e3_block + "\n", "", 1)
  active_e3_call = "crate::vm_selftest::run_active(&mut adapter, outcome.root, MAP_LIMIT as u64);"
