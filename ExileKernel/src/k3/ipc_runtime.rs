@@ -201,6 +201,7 @@ mod tests {
         assert!(ipc.has_process(Pid(202)));
     }
 
+
     #[test]
     fn process_owned_wire_send_blocks_wakes_resumes_and_teardown_revokes_handles() {
         let mut runtime = K3IpcRuntime::new();
@@ -210,21 +211,26 @@ mod tests {
         runtime.register_process(sender).unwrap();
         runtime.register_process(receiver).unwrap();
 
-        let (send_handle, recv_handle) = runtime
-            .create_pair(&mut rig.env(), sender, receiver)
-            .unwrap();
+        let (send_handle, recv_handle) =
+            runtime.create_pair(&mut rig.env(), sender, receiver).unwrap();
         let waiter = rig.spawn(4);
         rig.run_until(waiter);
         assert_eq!(
-            runtime.receive_blocking(&mut rig.env(), Context::THREAD, receiver, recv_handle, None,),
+            runtime.receive_blocking(
+                &mut rig.env(),
+                Context::THREAD,
+                receiver,
+                recv_handle,
+                None,
+            ),
             Ok(RecvStatus::Blocked)
         );
         assert_eq!(rig.sched.thread(waiter).unwrap().state(), State::Blocked);
         rig.run_once();
 
         let owner = K3IpcRuntime::owner_for(sender).unwrap();
-        let message =
-            Message::new(owner, MsgKind::Data, MsgFlags::NONE, 0xCAFE, b"hello-k3").unwrap();
+        let message = Message::new(owner, MsgKind::Data, MsgFlags::NONE, 0xCAFE, b"hello-k3")
+            .unwrap();
         let mut wire = [0u8; MAX_WIRE_LEN];
         let wire_len = message.encode(&mut wire).unwrap();
         runtime
