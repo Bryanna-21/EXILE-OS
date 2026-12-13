@@ -86,23 +86,24 @@ need("process_owned_wire_send_blocks_wakes_resumes_and_teardown_revokes_handles"
      "K3 process-owned IPC must test transfer, block/wake/resume and teardown")
 
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
+runtime_compact = "".join(runtime.split())
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
 need("D5 ProcessTable owns two processes and two user threads" in runtime
-     and "processes.prepare_launch(" in runtime and "processes.switch_context_for(" in runtime,
+     and "processes.prepare_launch(" in runtime_compact and "processes.switch_context_for(" in runtime_compact,
      "QEMU runtime must report D5 ProcessTable-backed process identities")
 need("impl ProcessEnv for K3ProcessEnv" in runtime and "PROCESS_ENV_PTR" in runtime
      and "runtime_state()" in runtime and "env.active_cr3 = kernel_root" in runtime,
      "live D5 process teardown must use the real H2-backed physical/frame environment and active-CR3 guard")
 need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
-     and "processes.create(" in runtime and "processes.add_thread(" in runtime
-     and "processes.prepare_launch(" in runtime and "processes.launch_info(" in runtime
-     and "processes.switch_context_for(" in runtime and "processes.exit(" in runtime
-     and "processes.thread_exited(" in runtime and "processes.live() != 0" in runtime
-     and "scheduler.block_current(" in runtime and "scheduler.switch_complete(" in runtime
-     and "enter_user(&frame_b)" in runtime,
+     and "processes.create(" in runtime_compact and "processes.add_thread(" in runtime_compact
+     and "processes.prepare_launch(" in runtime_compact and "processes.launch_info(" in runtime_compact
+     and "processes.switch_context_for(" in runtime_compact and "processes.exit(" in runtime_compact
+     and "processes.thread_exited(" in runtime_compact and "processes.live() != 0" in runtime_compact
+     and "scheduler.block_current(" in runtime_compact and "scheduler.switch_complete(" in runtime_compact
+     and "enter_user(&frame_b)" in runtime_compact,
      "ring-3 runtime must use D5 ProcessTable ownership, thread records, launch frames and CR3 contexts")
 need("AddressSpace::new" in runtime and "ProcessTable" in runtime and "ProcState::Running" in runtime
-     and "processes.owner_of(thread_a)" in runtime and "processes.owner_of(thread_b)" in runtime,
+     and "processes.owner_of(thread_a)" in runtime_compact and "processes.owner_of(thread_b)" in runtime_compact,
      "two live D5 ProcessTable processes and their owned threads must be retained by the runtime")
 need("USER_DATA_VA" in runtime and "data_a == data_b" in runtime and "activate_cr3_value" in runtime,
      "same-VA private mapping and syscall-boundary CR3 handoff missing")
