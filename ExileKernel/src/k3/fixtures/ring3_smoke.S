@@ -12,7 +12,7 @@ _start:
 .process_a:
     mov rax, 3
     syscall
-    cmp rax, 42
+    cmp rax, 1
     jne .failed
     mov rax, 0xFFFFFFFF
     syscall
@@ -42,7 +42,7 @@ _start:
     jne .failed
     mov rax, 3
     syscall
-    cmp rax, 84
+    cmp rax, 2
     jne .failed
     mov rax, 0xFFFFFFFF
     syscall
