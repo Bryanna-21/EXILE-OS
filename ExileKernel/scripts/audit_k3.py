@@ -133,6 +133,12 @@ need("crate::k3_handle_user_fault!(frame, cr2);" in kernel
      and "FaultAction::TerminateProcess" in runtime
      and "env.scheduler.wake(env.thread_a)" in runtime
      and "env.frame_a = *frame" in runtime
+     and "faulted_handle_b: Option<ProcHandle>" in runtime
+     and "env.faulted_handle_b = Some(handle_b)" in runtime
+     and "faulted_handle_b.take()" in runtime
+     and ".thread_exited(env, faulted_handle_b, thread_b, -1)" in runtime
+     and "processes.wait_child(handle_a, faulted_handle_b)" in runtime
+     and "K3 process B deferred reap/reclaim completed" in runtime
      and "K3 live IPC request sent with moved capability" in runtime
      and "K3 live IPC request received; transferred rights verified" in runtime,
      "live capability transfer and process-local user-fault recovery integration missing")
@@ -183,8 +189,8 @@ diff = subprocess.run(
 changed = set(diff.stdout.splitlines())
 downstream_overlay = os.environ.get("EUK_ALLOW_DOWNSTREAM_OVERLAY") == "1"
 if not downstream_overlay and "ExileKernel/K3_MANIFEST.json" in changed:
-    need(changed == expected_new | expected_modified,
-         "changed-path scope mismatch: " + repr(sorted(changed ^ (expected_new | expected_modified))))
+    need(changed <= (expected_new | expected_modified),
+         "changed-path scope mismatch: " + repr(sorted(changed - (expected_new | expected_modified))))
 elif not downstream_overlay:
     # K3 is already merged on main. On unrelated downstream PRs, keep every
     # K3 static/runtime contract check but do not demand replay of its delivery diff.

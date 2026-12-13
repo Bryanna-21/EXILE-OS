@@ -27,6 +27,8 @@ EXPECTED = (
     "EUK: K3 process A complete; switched to process B CR3",
     "EUK: K3 user write syscall accepted: process-B",
     "EUK: K3 process B private data verified; process A data preserved",
+    "EUK: K3 process B marked exiting; resource reap deferred until survivor syscall",
+    "EUK: K3 process B deferred reap/reclaim completed",
     "EUK: K3 user fault contained: process B terminated; process A resumed",
     "EUK: K3 D5 ProcessTable exit/reap/reclaim ok",
     "EUK: K3 user fault isolated; surviving process A resumed",
