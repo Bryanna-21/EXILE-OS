@@ -5,8 +5,8 @@ F4 must stay a pure policy/bookkeeping layer over the F3 VM:
   * no instruction that can switch or flush the live address space,
   * no inline assembly at all,
   * `unsafe` only in the frame scrubber (volatile zeroing through a checked window),
-  * the kernel only declares the module; nothing outside e4 calls into it, so the
-    default boot path cannot reach it,
+  * the default boot path cannot reach it; only the cfg(euk_vm_runtime) composition
+    layer may call into E4, and that layer remains dormant unless explicitly built,
   * F3 and G1 configuration wiring is untouched.
 """
 import re
@@ -46,10 +46,17 @@ for f in files:
 kernel = (ROOT / "src" / "kernel.rs").read_text()
 assert re.search(r"^mod e4;$", kernel, re.M), "kernel must declare the e4 module"
 outside = [
-    str(p.relative_to(ROOT)) for p in (ROOT / "src").rglob("*.rs")
+    str(p.relative_to(ROOT)).replace("\\", "/") for p in (ROOT / "src").rglob("*.rs")
     if E4 not in p.parents and re.search(r"\be4::", p.read_text())
 ]
-assert not outside, f"e4 is called from outside itself: {outside}"
+unexpected = [path for path in outside if not path.startswith("src/runtime/")]
+assert not unexpected, f"e4 is called from an unauthorized module: {unexpected}"
+if outside:
+    assert re.search(
+        r"^#\[cfg\(euk_vm_runtime\)\]\s*#\[allow\(dead_code\)\]\s*mod runtime;$",
+        kernel,
+        re.M,
+    ), "runtime E4 consumers must remain behind cfg(euk_vm_runtime)"
 assert "e4::" not in kernel, "boot path must not call e4"
 
 # F3/G1 wiring preserved.

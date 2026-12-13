@@ -105,6 +105,10 @@ if shutil.which("git") and sh(["git", "-C", str(REPO), "cat-file", "-e", BASE + 
         sec_base = sections(base_root)
         k = base_root / "src" / "kernel.rs"
         text = k.read_text(encoding="utf-8")
+        # Phase 1 adds a four-line cfg-gated runtime declaration immediately after H3.
+        h3_anchor = "#[allow(dead_code)]\nmod h3;\n"
+        assert text.count(h3_anchor) == 1
+        text = text.replace(h3_anchor, h3_anchor + "\n" * 4)
         anchor = "#[cfg(euk_g3)]\n#[allow(dead_code)]\nmod g3;\n"
         assert text.count(anchor) == 1
         k.write_text(text.replace(anchor, anchor + "\n" * 16), encoding="utf-8", newline="\n")

@@ -23,6 +23,10 @@ mod h2;
 // H3 reclamation manager is compiled but never invoked by the boot path.
 #[allow(dead_code)]
 mod h3;
+// Phase 1 VM runtime composition is opt-in and never called from the default boot path.
+#[cfg(euk_vm_runtime)]
+#[allow(dead_code)]
+mod runtime;
 // H4 teardown integration is opt-in and never invoked by the default boot path.
 #[cfg(euk_h4)]
 #[allow(dead_code)]

@@ -90,9 +90,16 @@ mod guardian_f;
 #[cfg(euk_guardian_f5)]
 #[allow(dead_code)]
 mod guardian_f5;"""
-            expected_kernel = base_kernel + "\n\n" + f5_block
-            need(kernel.rstrip("\n") == expected_kernel,
-                 "kernel.rs changed beyond the exact cfg-gated F5 declarations")
+            expected_kernel = base_kernel if f5_block in base_kernel else base_kernel + "\n\n" + f5_block
+            runtime_block = r"""// Phase 1 VM runtime composition is opt-in and never called from the default boot path.
+#[cfg(euk_vm_runtime)]
+#[allow(dead_code)]
+mod runtime;"""
+            current_kernel = kernel.rstrip("\n")
+            if runtime_block in current_kernel:
+                current_kernel = current_kernel.replace(runtime_block + "\n", "", 1)
+            need(current_kernel.rstrip("\n") == expected_kernel,
+                 "kernel.rs changed beyond the exact cfg-gated F5 and Phase 1 declarations")
     print(f"K1 audit PASS: {len(rows)} subsystem records, {len(milestones)} dependency milestones; all evidence paths resolve.")
     print("K1 boundary PASS: no Kernel/ or kernel.rs changes in the PR diff (when origin/main is available).")
 
