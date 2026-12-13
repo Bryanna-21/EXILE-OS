@@ -75,6 +75,6 @@
     "D6 capability transfer and process-local #UD containment are implemented in the opt-in candidate; they remain unverified until the current-main pc/q35 QEMU suite passes.",
     "D6 IPC and SyncDomain fixed tables live in static storage rather than the 16 KiB bootstrap stack. This is a BSP-only serialized runtime, not an SMP-safe global or per-CPU IPC design."
   ],
-  "candidate_commit": "pending",
+  "candidate_commit": "d1fd68936b8ea7dcdd7abc272ac71a80b527790d",
   "validation_run": "pending"
 }
