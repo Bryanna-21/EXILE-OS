@@ -267,6 +267,17 @@ pub fn set_bsp_kernel_stack(top: u64) -> Result<(), InstallError> {
     Ok(())
 }
 
+/// Reads the live BSP privilege-transition stack. Intended for the single-BSP runtime's
+/// switch-time invariant checks; returns None until the GDT/TSS has been installed.
+pub fn bsp_kernel_stack_top() -> Option<u64> {
+    if !INSTALLED.load(Ordering::Acquire) {
+        return None;
+    }
+    // SAFETY: read-only TSS inspection while the caller has local interrupts disabled.
+    let tss = unsafe { &*(&raw const BSP_TSS) };
+    Some(tss.0.rsp0())
+}
+
 /// Configures stacks, builds and loads the GDT and TSS for the bootstrap CPU. Call once.
 ///
 /// `map_limit` is the end of the identity-mapped region (the bootstrap maps the first GiB).
