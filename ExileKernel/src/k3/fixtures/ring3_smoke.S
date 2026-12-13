@@ -18,6 +18,20 @@ _start:
     syscall
     cmp rax, -38
     jne .failed
+    mov rax, 4
+    mov rdi, 0x00601000
+    mov rsi, 9
+    syscall
+    cmp rax, 9
+    jne .failed
+
+    mov rax, 4
+    mov rdi, 0x0000800000000000
+    mov rsi, 1
+    syscall
+    cmp rax, -14
+    jne .failed
+
     mov rax, 1
     mov rdi, 0x4B335F50524F4341
     syscall
@@ -34,6 +48,20 @@ _start:
     syscall
     cmp rax, -38
     jne .failed
+    mov rax, 4
+    mov rdi, 0x00601000
+    mov rsi, 9
+    syscall
+    cmp rax, 9
+    jne .failed
+
+    mov rax, 4
+    mov rdi, 0x0000800000000000
+    mov rsi, 1
+    syscall
+    cmp rax, -14
+    jne .failed
+
     mov rax, 1
     mov rdi, 0x4B335F50524F4342
     syscall
