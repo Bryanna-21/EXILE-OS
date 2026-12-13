@@ -5,13 +5,22 @@ use super::*;
 fn journal_is_bounded_append_only_and_sequenced() {
     let mut journal = InitJournal::new();
     for index in 0..EVENT_CAPACITY {
-        journal.append(InitEventKind::ValidationStarted, index as u16).unwrap();
+        journal
+            .append(InitEventKind::ValidationStarted, index as u16)
+            .unwrap();
     }
     assert_eq!(journal.len(), EVENT_CAPACITY);
-    assert_eq!(journal.iter().map(|e| e.sequence).collect::<std::vec::Vec<_>>(),
-        (0..EVENT_CAPACITY as u8).collect::<std::vec::Vec<_>>());
-    assert_eq!(journal.append(InitEventKind::Activated, 0),
-        Err(InitError::EventCapacityExhausted));
+    assert_eq!(
+        journal
+            .iter()
+            .map(|e| e.sequence)
+            .collect::<std::vec::Vec<_>>(),
+        (0..EVENT_CAPACITY as u8).collect::<std::vec::Vec<_>>()
+    );
+    assert_eq!(
+        journal.append(InitEventKind::Activated, 0),
+        Err(InitError::EventCapacityExhausted)
+    );
     assert_eq!(journal.len(), EVENT_CAPACITY);
 }
 
