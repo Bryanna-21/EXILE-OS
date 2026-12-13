@@ -75,6 +75,18 @@ def main() -> None:
             check=True,
             env={**os.environ, "RUST_MIN_STACK": str(64 * 1024 * 1024)},
         )
+        print("== D5 process lifecycle tests", flush=True)
+        subprocess.run(
+            [str(binary), "process::tests", "--test-threads=1"],
+            check=True,
+            env={**os.environ, "RUST_MIN_STACK": str(64 * 1024 * 1024)},
+        )
+        print("== K3 process-manager facade tests", flush=True)
+        subprocess.run(
+            [str(binary), "k3_process_manager::tests", "--test-threads=1"],
+            check=True,
+            env={**os.environ, "RUST_MIN_STACK": str(64 * 1024 * 1024)},
+        )
         print("== K3 process-owned IPC facade tests", flush=True)
         subprocess.run(
             [str(binary), "k3_ipc_runtime::", "--test-threads=1"],
