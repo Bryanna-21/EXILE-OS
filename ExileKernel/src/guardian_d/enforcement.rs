@@ -1,5 +1,5 @@
 use super::error::{Error, Result};
-use crate::guardian_b::{GuardianEngine, ids::Generation};
+use crate::guardian_b::GuardianEngine;
 use crate::guardian_c::{
     broker, context::GuardContext, domain::Domain, epoch::PolicyEpoch, error::Error as CE,
     receipt::Receipt, registry::GuardRegistry,
@@ -17,7 +17,7 @@ pub fn authorize_process(
     c: GuardContext,
 ) -> Result<Receipt> {
     let p = broker::authorize(e, r, c, Domain::Process).map_err(map_error)?;
-    p.consume(c, PolicyEpoch(Generation(e.state().generation)))
+    p.consume(c, PolicyEpoch(e.state().generation))
         .map_err(map_error)
 }
 pub fn authorize_service(
@@ -26,6 +26,6 @@ pub fn authorize_service(
     c: GuardContext,
 ) -> Result<Receipt> {
     let p = broker::authorize(e, r, c, Domain::Service).map_err(map_error)?;
-    p.consume(c, PolicyEpoch(Generation(e.state().generation)))
+    p.consume(c, PolicyEpoch(e.state().generation))
         .map_err(map_error)
 }
