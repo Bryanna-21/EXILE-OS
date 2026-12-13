@@ -127,5 +127,16 @@
     "ExileKernel/src/k5/update_transaction.rs",
     "ExileKernel/src/k5/recovery_runtime.rs",
     "ExileKernel/src/k5/crash_storage.rs"
-  ]
+  ],
+  "validation_scripts": [
+    "ExileKernel/scripts/test_k5_auth.py",
+    "ExileKernel/scripts/test_k5_rollback.py",
+    "ExileKernel/scripts/test_reproducible_build.py"
+  ],
+  "validation": {
+    "reproducible_build": "implemented; CI acceptance pending",
+    "boot_auth_policy_tests": "focused host tests; cryptographic provider and trust-root provisioning remain unimplemented",
+    "rollback_policy_tests": "focused host tests; durable monotonic storage backend remains unimplemented",
+    "update_transaction_tests": "focused host tests; durable interrupted-update backend remains unimplemented"
+  }
 }

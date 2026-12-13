@@ -20,6 +20,9 @@ on:
       - "ExileKernel/scripts/audit_k4.py"
       - "ExileKernel/scripts/audit_k5.py"
       - "ExileKernel/scripts/test_k5.py"
+      - "ExileKernel/scripts/test_k5_auth.py"
+      - "ExileKernel/scripts/test_k5_rollback.py"
+      - "ExileKernel/scripts/test_reproducible_build.py"
       - "ExileKernel/src/k5/**"
       - "ExileKernel/src/kernel.rs"
       - "Userland/Services/StorageMonitor/main.cpp"
@@ -46,6 +49,9 @@ on:
       - "ExileKernel/scripts/audit_k4.py"
       - "ExileKernel/scripts/audit_k5.py"
       - "ExileKernel/scripts/test_k5.py"
+      - "ExileKernel/scripts/test_k5_auth.py"
+      - "ExileKernel/scripts/test_k5_rollback.py"
+      - "ExileKernel/scripts/test_reproducible_build.py"
       - "ExileKernel/src/k5/**"
       - ".github/workflows/euk-k5-release-readiness.yml"
       - ".github/actions/restore-archived-docs/action.yml"
@@ -67,10 +73,25 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install NASM for the freestanding kernel build
+        run: |
+          for source in /etc/apt/sources.list.d/*microsoft*; do
+            if [ -f "$source" ]; then sudo mv "$source" "$source.disabled"; fi
+          done
+          sudo apt-get update
+          sudo apt-get install -y nasm
       - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          targets: x86_64-unknown-none
       - name: Validate K1-K5 dependency and release policy
         run: python3 ExileKernel/scripts/test_k5.py
+      - name: Run focused K5 boot-auth and key-policy tests
+        run: python3 ExileKernel/scripts/test_k5_auth.py
+      - name: Run focused K5 rollback and update-transaction tests
+        run: python3 ExileKernel/scripts/test_k5_rollback.py
+      - name: Verify reproducible K5 release candidate artifact
+        run: python3 ExileKernel/scripts/test_reproducible_build.py
       - name: Verify whitespace and protected paths
         run: |
           git diff --check origin/main...HEAD
