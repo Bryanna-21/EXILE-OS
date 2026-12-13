@@ -53,7 +53,7 @@ mod tests {
     }
 
     #[test]
-    fn admission_requires_matching_live_i1_device_identity() {
+    fn admission_requires_matching_i1_handle_identity() {
         let id = device(1);
         let proof = admission(id, id).unwrap();
         assert_eq!(proof.device(), id);
