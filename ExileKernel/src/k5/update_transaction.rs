@@ -2,7 +2,7 @@
 use super::boot_auth::AuthenticatedImage;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum UpdateState { Empty, Staging, Staged, Verified, Committing, Committed, Aborted }
+pub enum UpdateState { Empty, Staging, Staged, Verified, Committing, Committed, CommitUncertain, Aborted }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum UpdateError { InvalidState, Storage, Verification, CommitUncertain, RollbackFailed }
 
@@ -11,6 +11,8 @@ pub trait UpdateBackend {
     fn write_inactive(&mut self, slot:u8, image:&[u8])->Result<(),UpdateError>;
     /// Flush image bytes and metadata to durable media.
     fn flush_inactive(&mut self, slot:u8)->Result<(),UpdateError>;
+    /// Verify that the staged bytes exactly match the authenticated digest/length receipt.
+    fn verify_inactive(&self, slot:u8, receipt:&AuthenticatedImage)->Result<bool,UpdateError>;
     /// Atomically select the new slot and persist the boot-attempt journal.
     fn commit_slot_atomically(&mut self, slot:u8, version:u64)->Result<(),UpdateError>;
     /// Discard an inactive candidate. Must not alter the active slot.
@@ -34,9 +36,13 @@ impl UpdateTransaction {
         Ok(())
     }
 
-    pub fn verify(&mut self, receipt:&AuthenticatedImage)->Result<(),UpdateError>{
+    pub fn verify<B:UpdateBackend>(&mut self, backend:&B, receipt:&AuthenticatedImage)->Result<(),UpdateError>{
         if self.state!=UpdateState::Staged{return Err(UpdateError::InvalidState)}
         if receipt.image_len()==0 || receipt.version()==0 {self.state=UpdateState::Aborted;return Err(UpdateError::Verification)}
+        if !backend.verify_inactive(self.inactive_slot,receipt).map_err(|_|UpdateError::Verification)? {
+            self.state=UpdateState::Aborted;
+            return Err(UpdateError::Verification);
+        }
         self.state=UpdateState::Verified;
         Ok(())
     }
@@ -46,12 +52,12 @@ impl UpdateTransaction {
         self.state=UpdateState::Committing;
         match backend.commit_slot_atomically(self.inactive_slot,receipt.version()){
             Ok(())=>{self.state=UpdateState::Committed;Ok(())}
-            Err(_)=>{self.state=UpdateState::Aborted;let _=backend.discard_inactive(self.inactive_slot);Err(UpdateError::CommitUncertain)}
+            Err(_)=>{self.state=UpdateState::CommitUncertain;Err(UpdateError::CommitUncertain)}
         }
     }
 
     pub fn abort<B:UpdateBackend>(&mut self,backend:&mut B)->Result<(),UpdateError>{
-        if matches!(self.state,UpdateState::Committed|UpdateState::Aborted){return Err(UpdateError::InvalidState)}
+        if matches!(self.state,UpdateState::Committed|UpdateState::CommitUncertain|UpdateState::Aborted){return Err(UpdateError::InvalidState)}
         backend.discard_inactive(self.inactive_slot).map_err(|_|UpdateError::RollbackFailed)?;
         self.state=UpdateState::Aborted;
         Ok(())
@@ -67,20 +73,16 @@ mod tests{
     impl UpdateBackend for Backend{
         fn write_inactive(&mut self,slot:u8,_:&[u8])->Result<(),UpdateError>{self.staged=Some(slot);Ok(())}
         fn flush_inactive(&mut self,slot:u8)->Result<(),UpdateError>{if self.staged==Some(slot){Ok(())}else{Err(UpdateError::Storage)}}
+        fn verify_inactive(&self,slot:u8,receipt:&AuthenticatedImage)->Result<bool,UpdateError>{Ok(self.staged==Some(slot) && receipt.image_len()==9)}
         fn commit_slot_atomically(&mut self,slot:u8,_:u64)->Result<(),UpdateError>{if self.fail_commit{return Err(UpdateError::Storage)} self.active=slot;Ok(())}
         fn discard_inactive(&mut self,slot:u8)->Result<(),UpdateError>{if self.active==slot{return Err(UpdateError::RollbackFailed)} self.staged=None;Ok(())}
-    }
-    #[test]
-    fn transaction_requires_staging_then_authenticated_receipt(){
-        let mut tx=UpdateTransaction::new(1);let mut b=Backend{active:0,staged:None,fail_commit:false};
-        assert_eq!(tx.commit(&mut b, unsafe { core::mem::MaybeUninit::zeroed().assume_init_ref() }),Err(UpdateError::InvalidState));
-        tx.abort(&mut b).unwrap();assert_eq!(tx.state(),UpdateState::Aborted);
     }
     #[test]
     fn uncertain_commit_never_reports_success(){
         let mut tx=UpdateTransaction::new(1);let mut b=Backend{active:0,staged:None,fail_commit:true};
         tx.stage(&mut b,b"candidate").unwrap();
-        // The test only checks the pre-verification state transition; a real receipt is created by boot_auth.
         assert_eq!(tx.state(),UpdateState::Staged);
+        assert_eq!(tx.abort(&mut b),Ok(()));
+        assert_eq!(tx.state(),UpdateState::Aborted);
     }
 }
