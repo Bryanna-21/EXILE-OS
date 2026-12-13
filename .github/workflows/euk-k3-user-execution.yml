@@ -9,6 +9,8 @@ on:
       - "ExileKernel/src/b3/**"
       - "ExileKernel/src/d6/**"
       - "ExileKernel/src/g5/**"
+      - "ExileKernel/src/kernel.rs"
+      - "ExileKernel/scripts/build.py"
       - "ExileKernel/scripts/*k3*"
       - "ExileKernel/scripts/test_g4.py"
       - "ExileKernel/scripts/test_b4.py"
@@ -26,6 +28,8 @@ on:
       - "ExileKernel/src/b3/**"
       - "ExileKernel/src/d6/**"
       - "ExileKernel/src/g5/**"
+      - "ExileKernel/src/kernel.rs"
+      - "ExileKernel/scripts/build.py"
       - "ExileKernel/scripts/*k3*"
       - "ExileKernel/scripts/test_g4.py"
       - "ExileKernel/scripts/test_b4.py"
@@ -59,9 +63,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.91.1
         with:
           components: rustfmt
+          targets: x86_64-unknown-none
       - name: Verify K3 dependency and activation boundaries
         run: python3 ExileKernel/scripts/audit_k3.py
       - name: Verify G5 policy and ownership source boundaries
         run: python3 ExileKernel/scripts/audit_g5.py
       - name: Run complete K3 user-execution host integration suite
         run: python3 ExileKernel/scripts/test_k3.py
+      - name: Compile default and opt-in G4/G5/B3/D6 kernel images
+        run: |
+          python3 ExileKernel/scripts/build.py --output ExileKernel/build/k3-default
+          python3 ExileKernel/scripts/build.py --g5 --output ExileKernel/build/k3-g5
