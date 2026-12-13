@@ -18,14 +18,8 @@ def need(ok, message):
 manifest = json.loads((ROOT / "K3_MANIFEST.json").read_text(encoding="utf-8"))
 expected_new = set()
 expected_modified = {
-    ".github/workflows/euk-k3-user-execution.yml",
     "ExileKernel/K3_MANIFEST.json",
-    "ExileKernel/K5_MANIFEST.json",
-    "ExileKernel/scripts/audit_k3.py",
-    "ExileKernel/scripts/audit_k5.py",
-    "ExileKernel/scripts/test_k3_ring3_qemu.py",
-    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
-    "ExileKernel/src/k3/runtime.rs",
+    "ExileKernel/I1_MANIFEST.json",
     "ExileKernel/scripts/audit_guardian_a2.py",
     "ExileKernel/scripts/audit_guardian_b.py",
     "ExileKernel/scripts/audit_guardian_c.py",
@@ -34,8 +28,11 @@ expected_modified = {
     "ExileKernel/scripts/audit_j1.py",
     "ExileKernel/scripts/audit_j2.py",
     "ExileKernel/scripts/audit_j3.py",
-    "ExileKernel/scripts/audit_i1.py",
-    "ExileKernel/I1_MANIFEST.json",
+    "ExileKernel/scripts/audit_k3.py",
+    "ExileKernel/scripts/test_k3_ring3_qemu.py",
+    "ExileKernel/src/k3/cr3_switch.rs",
+    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
+    "ExileKernel/src/k3/runtime.rs",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "ring3-smoke-runtime-candidate", "status must describe QEMU smoke candidate, not full K3 acceptance")
