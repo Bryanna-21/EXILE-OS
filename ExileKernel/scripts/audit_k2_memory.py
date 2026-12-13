@@ -82,17 +82,8 @@ def main():
     need("Local-CPU invalidation only" in e3tlb,
          "E3 TLB evidence boundary must remain local-CPU only")
     tests = read(ROOT / "scripts" / "test_vm_runtime_backend.py")
-    need('("e3", ROOT / "src/e3/mod.rs")' in tests,
-         "E3 host/no_std test harness is not selected")
-    need("pub fn map_4k(" in e3map, "E3 map_4k implementation absent")
-    need("pub fn protect_4k(" in e3protect, "E3 protect_4k implementation absent")
-    need("pub fn unmap_4k(" in e3unmap, "E3 unmap_4k implementation absent")
-    need("pub fn recover(" in e3space and "pub fn teardown(" in e3space, "E3 recovery/teardown lifecycle absent")
-    need("H2Memory" in e3h2 and "FrameLease" in e3h2, "E3 H2 lease-backed frame source absent")
-    need("Local-CPU invalidation only" in e3tlb, "E3 TLB boundary must remain local-CPU only")
-    tests = read(ROOT / "scripts" / "test_vm_runtime_backend.py")
-    need(tests.is_file(), "E3 host/no_std harness missing")
-    need("E3 arbitrary mapping/protect/unmap is exercised with host/model backend; it is not live CR3 activation." in manifest["limitations"], "inactive-root limitation missing")
+    need('("e3", ROOT / "src/e3/mod.rs")' in tests and '"e3::"' in tests,
+         "E3 host test harness is not selected for execution")
     need(manifest["hardware_operations_claimed"] is False,
          "hardware evidence boundary must remain explicit")
     need("E3 arbitrary mapping/protect/unmap is exercised with host/model backend; it is not live CR3 activation."
