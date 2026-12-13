@@ -21,9 +21,10 @@ with tempfile.TemporaryDirectory(prefix="euk-k4-") as temporary:
 
     harness.write_text(
         "#![allow(dead_code)]\n"
-        + f'#[path="{rust_path(ROOT / "src/e4/generation.rs")}"] pub mod e4_generation;\n'
-        + f'#[path="{rust_path(ROOT / "src/e4/identity.rs")}"] pub mod e4_identity;\n'
-        + "pub mod e4 { pub use crate::e4_generation as generation; pub use crate::e4_identity as identity; }\n"
+        + "pub mod e4 {\n"
+        + f'#[path="{rust_path(ROOT / "src/e4/generation.rs")}"] pub mod generation;\n'
+        + f'#[path="{rust_path(ROOT / "src/e4/identity.rs")}"] pub mod identity;\n'
+        + "}\n"
         + f'#[path="{rust_path(ROOT / "src/e2/device_id.rs")}"] pub mod e2_device_id;\n'
         + "pub mod e2 { pub use crate::e2_device_id as device_id; }\n"
         + f'#[path="{rust_path(ROOT / "src/dma.rs")}"] pub mod dma;\n'
