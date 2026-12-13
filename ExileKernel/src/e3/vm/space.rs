@@ -534,6 +534,9 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize,
             return Err(VmError::KernelTemplate);
         }
         let root = self.root.physical();
+        if template.source_root == root {
+            return Err(VmError::KernelTemplate);
+        }
         for index in 0..512 {
             if self.backend.read_entry(root, index).map_err(|_| VmError::Backend)? != 0 {
                 return Err(VmError::KernelTemplate);
@@ -1307,7 +1310,7 @@ mod tests {
             kernel_half[slot - 256] = (0x20_0000 + (slot as u64) * 4096) | 0b11;
         }
         KernelRootTemplate {
-            source_root: 0x10_0000,
+            source_root: 0x80_0000,
             identity_entry: 0x11_0000 | 0b11,
             kernel_half,
         }
@@ -1344,6 +1347,7 @@ mod tests {
         other.map_4k(0x4000, 0x90_0000, rw(), MapOwnership::Borrowed).unwrap();
         assert_eq!(other.install_kernel_template(&template), Err(VmError::KernelTemplate));
         other.unmap_4k(0x4000).unwrap();
+        other.teardown().unwrap();
     }
 
 }
