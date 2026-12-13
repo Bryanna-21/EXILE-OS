@@ -71,12 +71,12 @@ def main() -> None:
         for source in directory.rglob("*.rs"):
             if source.name == "tests.rs" or (module == "guardian_a2" and source.name == "host_adapter.rs"):
                 continue
-            code = re.sub(r"//[^\\n]*|/\\*[\\s\\S]*?\\*/", "", source.read_text(encoding="utf-8"))
-            if re.search(r"\\bunsafe\\b|\\b(?:std|alloc)::", code):
+            code = re.sub(r"//[^\n]*|/\*[\s\S]*?\*/", "", source.read_text(encoding="utf-8"))
+            if re.search(r"\bunsafe\b|\b(?:std|alloc)::", code):
                 fail(f"forbidden production construct in {source.relative_to(ROOT)}")
 
     kernel = (SRC / "kernel.rs").read_text(encoding="utf-8")
-    if re.search(r"(?m)^\\s*(?:pub\\s+)?mod\\s+guardian_a5\\s*;", kernel):
+    if re.search(r"(?m)^\s*(?:pub\s+)?mod\s+guardian_a5\s*;", kernel):
         fail("A5 must remain dormant until a separately reviewed integration change")
     if "guardian_f7" in kernel:
         fail("F7 is a validation/release gate, not a production kernel module")
