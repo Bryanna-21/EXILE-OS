@@ -36,7 +36,7 @@ impl IntegrationReceipt {
             kind: if matches!(self.decision, GateDecision::Deny) {
                 super::event::EventKind::Denied
             } else {
-                super::event::EventKind::StateChanged
+                super::event::EventKind::Authorized
             },
             severity: if matches!(self.decision, GateDecision::Deny) {
                 2

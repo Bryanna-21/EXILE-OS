@@ -87,6 +87,8 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Tests/SystemServer/TestServiceStartupOrd
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_f/","ExileKernel/docs/GUARDIAN_F_","ExileKernel/docs/GUARDIAN_SECURITY_SPEC_V1.md","ExileKernel/scripts/audit_guardian_f.py","ExileKernel/scripts/test_guardian_f.py",".github/workflows/guardian-f.yml")
 
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_f5/","ExileKernel/docs/GUARDIAN_F5_","ExileKernel/scripts/audit_guardian_f5.py","ExileKernel/scripts/test_guardian_f5.py",".github/workflows/guardian-f5.yml")
+
 
 def need(ok, message):
     if not ok: raise SystemExit("J3 audit failed: " + message)

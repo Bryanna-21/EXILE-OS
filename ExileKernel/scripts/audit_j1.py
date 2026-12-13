@@ -97,6 +97,7 @@ allowed = allowed + ("ExileKernel/src/guardian_b/","ExileKernel/src/guardian_c/"
 allowed += ("Tests/SystemServer/TestServiceStartupOrder.cpp",)
 allowed += ("ExileKernel/src/guardian_f/","ExileKernel/docs/GUARDIAN_F_","ExileKernel/docs/GUARDIAN_SECURITY_SPEC_V1.md","ExileKernel/scripts/audit_guardian_f.py","ExileKernel/scripts/test_guardian_f.py",".github/workflows/guardian-f.yml",)
 allowed += ("ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
+allowed += ("ExileKernel/src/guardian_f5/","ExileKernel/docs/GUARDIAN_F5_","ExileKernel/scripts/audit_guardian_f5.py","ExileKernel/scripts/test_guardian_f5.py",".github/workflows/guardian-f5.yml")
 try:
     # Compare this PR with its current target branch, not the historical J1
     # implementation baseline. The latter predates many legitimate repository

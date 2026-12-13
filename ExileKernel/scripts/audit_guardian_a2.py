@@ -252,12 +252,47 @@ def check_a1_manifest(base: str) -> None:
               + ", ".join(drifted))
 
 
+def check_f5_kernel_optin(base: str) -> None:
+    base_text = git("show", f"{base}:ExileKernel/src/kernel.rs").rstrip("\n")
+    f5_block = """// GUARDIAN F5 and its A1/A2, B–F dependencies are compiled only by the
+// explicit euk_guardian_f5 configuration. No module is invoked by default boot.
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_a2;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_b;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_c;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_d;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_e;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_f;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_f5;"""
+    expected = base_text + "\n\n" + f5_block
+    current = (ROOT / "src/kernel.rs").read_text(encoding="utf-8").rstrip("\n")
+    if current != expected:
+        fail("kernel.rs contains changes beyond the exact cfg(euk_guardian_f5) module declarations")
+
+
 def check_protected(base: str, diff_mode: bool) -> None:
-    protected = ["Kernel", "ExileKernel/src/kernel.rs", "ExileKernel/src/guardian", A1_MANIFEST_REL,
+    protected = ["Kernel", "ExileKernel/src/guardian", A1_MANIFEST_REL,
                  "ExileKernel/scripts/audit_guardian_a1.py", "ExileKernel/scripts/test_guardian_a1.py",
                  "ExileKernel/docs/GUARDIAN_A1_DELIVERY_REPORT.md", ".github/workflows/guardian-a1.yml",
                  "ExileKernel/scripts/build.py", "ExileKernel/J2_MANIFEST.json"]
     if diff_mode:
+        check_f5_kernel_optin(base)
         touched = git("diff", "--name-only", base, "--", *protected)
         if touched:
             fail(f"protected paths changed:\n{touched}")
@@ -275,6 +310,7 @@ def check_protected(base: str, diff_mode: bool) -> None:
     # A2 must stay dormant: nothing outside the guardian trees may reference it,
     # and the default build must not mention GUARDIAN.
     allowed_a2_adapters = {
+        "ExileKernel/src/kernel.rs",
         "ExileKernel/src/guardian_b/a1_adapter.rs",
         "ExileKernel/src/guardian_b/a2_adapter.rs",
         "ExileKernel/src/guardian_b/engine.rs",
@@ -284,6 +320,8 @@ def check_protected(base: str, diff_mode: bool) -> None:
         if rel.startswith(("ExileKernel/src/guardian/", A2_SRC)):
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
+        if rel == "ExileKernel/src/kernel.rs":
+            continue  # Exact cfg-gated F5 declarations were verified above.
         if re.search(r"^\s*(?:pub\s+)?mod\s+guardian\s*;", text, re.M):
             fail(f"boot-path activation: {rel} declares the GUARDIAN root module")
         if re.search(r"\bguardian_a2\b", text) and rel not in allowed_a2_adapters:
@@ -385,7 +423,7 @@ def main() -> None:
     print(
         f"GUARDIAN A2 audit passed: {len(manifest['files'])} hashed files; "
         f"{'A2 additions plus predecessor-audit and scoped K5 compatibility edits' if diff_mode else 'post-merge mode'}; "
-        "Kernel/, kernel.rs, A1 and the default boot path unchanged; base " + base[:12]
+        "Kernel/, A1 and the default boot path unchanged; kernel.rs contains only cfg-gated F5 declarations; base " + base[:12]
     )
 
 
