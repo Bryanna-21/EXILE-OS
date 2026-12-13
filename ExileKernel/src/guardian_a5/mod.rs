@@ -251,12 +251,9 @@ mod tests {
         evidence.boot_configuration_authenticated = true;
         evidence.rollback_floor_valid = true;
         let digest = [0x5A; DIGEST_SIZE];
-        let bootloader = ComponentEvidence::new(
-            ComponentKind::Bootloader, digest, digest, true, true,
-        );
-        let kernel = ComponentEvidence::new(
-            ComponentKind::Kernel, digest, digest, true, true,
-        );
+        let bootloader =
+            ComponentEvidence::new(ComponentKind::Bootloader, digest, digest, true, true);
+        let kernel = ComponentEvidence::new(ComponentKind::Kernel, digest, digest, true, true);
         assert_eq!(evidence.push_component(bootloader), Ok(()));
         assert_eq!(evidence.push_component(kernel), Ok(()));
         evidence
@@ -274,24 +271,30 @@ mod tests {
     fn missing_a1_evidence_denies() {
         let mut evidence = valid_evidence();
         evidence.a1_verified = false;
-        assert_eq!(BootProtection::evaluate(&evidence),
-            BootDecision::Deny(FailureReason::A1NotVerified));
+        assert_eq!(
+            BootProtection::evaluate(&evidence),
+            BootDecision::Deny(FailureReason::A1NotVerified)
+        );
     }
 
     #[test]
     fn unauthenticated_boot_configuration_denies() {
         let mut evidence = valid_evidence();
         evidence.boot_configuration_authenticated = false;
-        assert_eq!(BootProtection::evaluate(&evidence),
-            BootDecision::Deny(FailureReason::BootConfigurationUnauthenticated));
+        assert_eq!(
+            BootProtection::evaluate(&evidence),
+            BootDecision::Deny(FailureReason::BootConfigurationUnauthenticated)
+        );
     }
 
     #[test]
     fn stale_rollback_floor_denies() {
         let mut evidence = valid_evidence();
         evidence.rollback_floor_valid = false;
-        assert_eq!(BootProtection::evaluate(&evidence),
-            BootDecision::Deny(FailureReason::RollbackFloorInvalid));
+        assert_eq!(
+            BootProtection::evaluate(&evidence),
+            BootDecision::Deny(FailureReason::RollbackFloorInvalid)
+        );
     }
 
     #[test]
@@ -304,8 +307,10 @@ mod tests {
             true,
             true,
         ));
-        assert_eq!(BootProtection::evaluate(&evidence),
-            BootDecision::Deny(FailureReason::ComponentDigestMismatch));
+        assert_eq!(
+            BootProtection::evaluate(&evidence),
+            BootDecision::Deny(FailureReason::ComponentDigestMismatch)
+        );
     }
 
     #[test]
@@ -319,8 +324,10 @@ mod tests {
             true,
             false,
         ));
-        assert_eq!(BootProtection::evaluate(&evidence),
-            BootDecision::Deny(FailureReason::ComponentNotMeasured));
+        assert_eq!(
+            BootProtection::evaluate(&evidence),
+            BootDecision::Deny(FailureReason::ComponentNotMeasured)
+        );
     }
 
     #[test]
@@ -334,19 +341,30 @@ mod tests {
             false,
             true,
         ));
-        assert_eq!(BootProtection::evaluate(&evidence),
-            BootDecision::Deny(FailureReason::ComponentNotAuthorized));
+        assert_eq!(
+            BootProtection::evaluate(&evidence),
+            BootDecision::Deny(FailureReason::ComponentNotAuthorized)
+        );
     }
 
     #[test]
     fn duplicate_component_kind_denies() {
         let mut evidence = valid_evidence();
         let digest = [0x5A; DIGEST_SIZE];
-        assert_eq!(evidence.push_component(ComponentEvidence::new(
-            ComponentKind::Kernel, digest, digest, true, true,
-        )), Ok(()));
-        assert_eq!(BootProtection::evaluate(&evidence),
-            BootDecision::Deny(FailureReason::DuplicateComponent));
+        assert_eq!(
+            evidence.push_component(ComponentEvidence::new(
+                ComponentKind::Kernel,
+                digest,
+                digest,
+                true,
+                true,
+            )),
+            Ok(())
+        );
+        assert_eq!(
+            BootProtection::evaluate(&evidence),
+            BootDecision::Deny(FailureReason::DuplicateComponent)
+        );
     }
 
     #[test]
@@ -354,13 +372,27 @@ mod tests {
         let mut evidence = BootEvidence::empty();
         let digest = [0x5A; DIGEST_SIZE];
         for _ in 0..MAX_COMPONENTS {
-            assert_eq!(evidence.push_component(ComponentEvidence::new(
-                ComponentKind::Other, digest, digest, true, true,
-            )), Ok(()));
+            assert_eq!(
+                evidence.push_component(ComponentEvidence::new(
+                    ComponentKind::Other,
+                    digest,
+                    digest,
+                    true,
+                    true,
+                )),
+                Ok(())
+            );
         }
-        assert_eq!(evidence.push_component(ComponentEvidence::new(
-            ComponentKind::Kernel, digest, digest, true, true,
-        )), Err(FailureReason::ComponentCapacityExceeded));
+        assert_eq!(
+            evidence.push_component(ComponentEvidence::new(
+                ComponentKind::Kernel,
+                digest,
+                digest,
+                true,
+                true,
+            )),
+            Err(FailureReason::ComponentCapacityExceeded)
+        );
     }
 
     #[test]
@@ -368,8 +400,10 @@ mod tests {
         let mut evidence = valid_evidence();
         evidence.recovery_requested = true;
         evidence.recovery_image_authorized = false;
-        assert_eq!(BootProtection::evaluate(&evidence),
-            BootDecision::Deny(FailureReason::RecoveryNotAuthorized));
+        assert_eq!(
+            BootProtection::evaluate(&evidence),
+            BootDecision::Deny(FailureReason::RecoveryNotAuthorized)
+        );
     }
 
     #[test]
@@ -380,11 +414,20 @@ mod tests {
         let digest = [0x33; DIGEST_SIZE];
         evidence.components = [None; MAX_COMPONENTS];
         evidence.component_count = 0;
-        assert_eq!(evidence.push_component(ComponentEvidence::new(
-            ComponentKind::RecoveryImage, digest, digest, true, true,
-        )), Ok(()));
-        assert_eq!(BootProtection::evaluate(&evidence),
-            BootDecision::PermitRestrictedRecovery);
+        assert_eq!(
+            evidence.push_component(ComponentEvidence::new(
+                ComponentKind::RecoveryImage,
+                digest,
+                digest,
+                true,
+                true,
+            )),
+            Ok(())
+        );
+        assert_eq!(
+            BootProtection::evaluate(&evidence),
+            BootDecision::PermitRestrictedRecovery
+        );
     }
 
     #[test]
@@ -392,16 +435,20 @@ mod tests {
         let mut evidence = valid_evidence();
         evidence.a1_verified = false;
         evidence.recovery_requested = false;
-        assert_eq!(BootProtection::evaluate(&evidence),
-            BootDecision::Deny(FailureReason::A1NotVerified));
+        assert_eq!(
+            BootProtection::evaluate(&evidence),
+            BootDecision::Deny(FailureReason::A1NotVerified)
+        );
     }
 
     #[test]
     fn missing_component_record_denies() {
         let mut evidence = valid_evidence();
         evidence.components[1] = None;
-        assert_eq!(BootProtection::evaluate(&evidence),
-            BootDecision::Deny(FailureReason::ComponentMissing));
+        assert_eq!(
+            BootProtection::evaluate(&evidence),
+            BootDecision::Deny(FailureReason::ComponentMissing)
+        );
     }
 
     #[test]
@@ -414,7 +461,9 @@ mod tests {
             true,
             true,
         ));
-        assert_eq!(BootProtection::evaluate(&evidence),
-            BootDecision::Deny(FailureReason::ComponentDigestMismatch));
+        assert_eq!(
+            BootProtection::evaluate(&evidence),
+            BootDecision::Deny(FailureReason::ComponentDigestMismatch)
+        );
     }
 }
