@@ -21,17 +21,26 @@ struct FakeBackend {
     version: u64,
     locked: bool,
 }
+
 impl FakeBackend {
     const fn active(allow: bool) -> Self {
         Self { active: true, allow, version: 7, locked: false }
     }
 }
+
 impl AuthorizationBackend for FakeBackend {
     fn is_active(&self) -> bool { self.active && !self.locked }
+
     fn authorize(&mut self, _: &AccessContext) -> Decision {
-        if self.allow { Decision::Allow(1) } else { Decision::Deny(crate::guardian_b::decision::DenialReason::NoRule) }
+        if self.allow {
+            Decision::Allow(1)
+        } else {
+            Decision::Deny(crate::guardian_b::decision::DenialReason::NoRule)
+        }
     }
+
     fn policy_version(&self) -> u64 { self.version }
+
     fn lockdown(&mut self) { self.locked = true; }
 }
 
@@ -43,6 +52,7 @@ fn context() -> AccessContext {
         1,
     )
 }
+
 fn request() -> SecurityRequest {
     SecurityRequest {
         point: EnforcementPoint::DeviceAccess,
@@ -77,7 +87,10 @@ fn allow_records_evidence_before_operation() {
     assert!(ran);
     assert_eq!(value, 42);
     assert_eq!(receipt.policy_version, 7);
-    assert_eq!(gate.pop_log().unwrap().event.kind, crate::guardian_f::event::EventKind::Authorized);
+    assert_eq!(
+        gate.pop_log().unwrap().event.kind,
+        crate::guardian_f::event::EventKind::Authorized
+    );
 }
 
 #[test]
@@ -86,10 +99,15 @@ fn denied_operation_never_runs() {
     let mut backend = FakeBackend::active(false);
     assert!(gate.activate(&backend, 1).is_ok());
     let mut ran = false;
-    let result = gate.mediate(&mut backend, request(), &context(), 2, || { ran = true; });
+    let result = gate.mediate(&mut backend, request(), &context(), 2, || {
+        ran = true;
+    });
     assert_eq!(result, Err(super::Error::Denied));
     assert!(!ran);
-    assert_eq!(gate.pop_event().unwrap().kind, crate::guardian_f::event::EventKind::Denied);
+    assert_eq!(
+        gate.pop_event().unwrap().kind,
+        crate::guardian_f::event::EventKind::Denied
+    );
 }
 
 #[test]
@@ -99,10 +117,16 @@ fn request_cannot_lie_about_point_or_identity() {
     assert!(gate.activate(&backend, 1).is_ok());
     let mut bad = request();
     bad.subsystem = Subsystem::Network;
-    assert_eq!(gate.authorize(&mut backend, bad, &context(), 2), Err(super::Error::InvalidRequest));
+    assert_eq!(
+        gate.authorize(&mut backend, bad, &context(), 2),
+        Err(super::Error::InvalidRequest)
+    );
     bad = request();
     bad.subject = 8;
-    assert_eq!(gate.authorize(&mut backend, bad, &context(), 2), Err(super::Error::InvalidRequest));
+    assert_eq!(
+        gate.authorize(&mut backend, bad, &context(), 2),
+        Err(super::Error::InvalidRequest)
+    );
 }
 
 #[test]
@@ -110,10 +134,20 @@ fn lockdown_tightens_backend_and_blocks_future_operations() {
     let mut gate = IntegrationCoordinator::new();
     let mut backend = FakeBackend::active(true);
     assert!(gate.activate(&backend, 1).is_ok());
-    let admin = AdminPrincipal { id: 1, rights: AdminRights::LOCKDOWN, generation: 1 };
-    assert!(gate.emergency_lockdown(&mut backend, admin, true, 2).is_ok());
+    let admin = AdminPrincipal {
+        id: 1,
+        rights: AdminRights::LOCKDOWN,
+        generation: 1,
+    };
+    assert!(
+        gate.emergency_lockdown(&mut backend, admin, true, 2)
+            .is_ok()
+    );
     assert_eq!(gate.status().state, SecurityState::Lockdown);
-    assert_eq!(gate.authorize(&mut backend, request(), &context(), 3), Err(super::Error::Inactive));
+    assert_eq!(
+        gate.authorize(&mut backend, request(), &context(), 3),
+        Err(super::Error::Inactive)
+    );
 }
 
 #[test]
@@ -121,8 +155,21 @@ fn lockdown_recovery_requires_explicit_rights() {
     let mut gate = IntegrationCoordinator::new();
     let mut backend = FakeBackend::active(true);
     assert!(gate.activate(&backend, 1).is_ok());
-    let admin = AdminPrincipal { id: 2, rights: AdminRights::LOCKDOWN.union(AdminRights::RECOVERY), generation: 1 };
-    assert!(gate.emergency_lockdown(&mut backend, admin, true, 2).is_ok());
-    assert!(gate.recover(admin, true, RecoveryOperation::ReadStatus, 3).is_ok());
-    assert_eq!(gate.recover(admin, true, RecoveryOperation::RepairStorage, 4), Err(super::Error::ControlPlane));
+    let admin = AdminPrincipal {
+        id: 2,
+        rights: AdminRights::LOCKDOWN.union(AdminRights::RECOVERY),
+        generation: 1,
+    };
+    assert!(
+        gate.emergency_lockdown(&mut backend, admin, true, 2)
+            .is_ok()
+    );
+    assert!(
+        gate.recover(admin, true, RecoveryOperation::ReadStatus, 3)
+            .is_ok()
+    );
+    assert_eq!(
+        gate.recover(admin, true, RecoveryOperation::RepairStorage, 4),
+        Err(super::Error::ControlPlane)
+    );
 }
