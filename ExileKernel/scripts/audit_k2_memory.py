@@ -37,6 +37,13 @@ def main():
     u2guard = read(SRC / "u2" / "guard_pages.rs")
     u3mod = read(SRC / "u3" / "mod.rs")
     u3vm = read(SRC / "u3" / "stack_vm.rs")
+    e3mod = read(SRC / "e3" / "vm" / "mod.rs")
+    e3map = read(SRC / "e3" / "vm" / "map.rs")
+    e3protect = read(SRC / "e3" / "vm" / "protect.rs")
+    e3unmap = read(SRC / "e3" / "vm" / "unmap.rs")
+    e3selftest = read(SRC / "e3" / "vm" / "mission_f" / "hw_selftest.rs")
+    vmhook = read(SRC / "vm_selftest.rs")
+    qemu = read(ROOT / "scripts" / "test_k2_memory_qemu.py")
 
     need("pub struct FrameAllocator" in h1, "H1 allocator definition absent")
     need("FrameAllocator" in h2own and "allocator:" in h2own,
@@ -58,6 +65,23 @@ def main():
          "U3 unmap/release lifecycle absent")
     need("Slot::Quarantined { .. } => return Err(Error::Verify)" in u3vm,
          "quarantined stack slots must fail closed during audit")
+
+    need("pub mod map;" in e3mod and "pub mod protect;" in e3mod and "pub mod unmap;" in e3mod,
+         "E3 VM mapping/protection modules must remain the single implementation owner")
+    need("pub fn map_4k(" in e3map and "pub fn map_4k_device(" in e3map,
+         "E3 transactional 4 KiB mapping API absent")
+    need("pub fn protect_4k(" in e3protect and "pub fn check_access(" in e3protect,
+         "E3 transactional protection/access API absent")
+    need("pub fn unmap_4k(" in e3unmap,
+         "E3 transactional unmapping API absent")
+    need("Stage::Map4k" in e3selftest and "Stage::Protect" in e3selftest
+         and "Stage::Unmap" in e3selftest and "Stage::Teardown" in e3selftest,
+         "hardware-backed E3 selftest must exercise map/protect/unmap/teardown")
+    need("vm_selftest::run(frames, MAP_LIMIT as u64)" in vmhook,
+         "E3 selftest must be wired behind its explicit build cfg")
+    need('"--vm-selftest"' in qemu and '"EUK VM STAGE protect ok"' in qemu
+         and '"EUK VM STAGE unmap ok"' in qemu and '"EUK VM: CR3 unchanged"' in qemu,
+         "K2 QEMU matrix must execute and verify E3 hardware-backed inactive-root operations")
 
     need(manifest["hardware_operations_claimed"] is False,
          "hardware evidence boundary must remain explicit")
