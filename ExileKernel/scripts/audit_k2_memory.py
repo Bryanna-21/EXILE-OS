@@ -85,7 +85,8 @@ def main():
          "E3 cannot install a verified shared kernel root template")
     need("kernel_template_source" in e3audit and "shared_root_entries" in e3audit,
          "E3 audit does not account for borrowed shared kernel/identity tables")
-    need("pub fn run_active" in e3runtime and "Cr3Port::write" in e3runtime
+    need("pub fn run_active" in e3runtime and "port.write(vm.root_physical())" in e3runtime
+         and "port.write(kernel_root)" in e3runtime
          and "active E3 CR3 map/unmap" in e3runtime,
          "E3 live CR3 mapping/restore self-test is missing")
     need("run_active(&mut adapter, outcome.root" in vmhook,
