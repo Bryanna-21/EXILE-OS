@@ -55,12 +55,18 @@ jobs:
           ld --version
       - name: J5 manifest, SHA-256, baseline and protected-path audit
         run: python3 ExileKernel/scripts/audit_j5.py
+      - name: Audit read-only J5-to-J4 firmware bridge
+        run: python3 ExileKernel/scripts/audit_j5_j4_bridge.py
+      - name: Audit J5-to-J4 firmware candidate boundary
+        run: python3 ExileKernel/scripts/audit_j5_j4_bridge.py
       - name: Rust formatting
         run: rustfmt --edition 2024 --check --config skip_children=true ExileKernel/src/j5/*.rs
       - name: Python syntax
-        run: python3 -m py_compile ExileKernel/scripts/audit_h1.py ExileKernel/scripts/audit_h2.py ExileKernel/scripts/audit_h3.py ExileKernel/scripts/audit_j5.py ExileKernel/scripts/j5_common.py ExileKernel/scripts/test_j5.py ExileKernel/scripts/test_j5_integration.py
+        run: python3 -m py_compile ExileKernel/scripts/audit_h1.py ExileKernel/scripts/audit_h2.py ExileKernel/scripts/audit_h3.py ExileKernel/scripts/audit_j5.py ExileKernel/scripts/j5_common.py ExileKernel/scripts/test_j5.py ExileKernel/scripts/test_j5_integration.py ExileKernel/scripts/audit_j5_j4_bridge.py ExileKernel/scripts/test_j5_j4_bridge.py
       - name: Actual ACPI/MADT and J5 tests plus no_std compile
         run: python3 ExileKernel/scripts/test_j5.py
+      - name: Test actual J4/J5 bridge host behavior and no_std compilation
+        run: python3 ExileKernel/scripts/test_j5_j4_bridge.py
       - name: Default and opt-in J5 native x86-64 kernel builds
         run: python3 ExileKernel/scripts/test_j5_integration.py
       - name: J4 and J3/J2/J1 regressions

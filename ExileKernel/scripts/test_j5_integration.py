@@ -11,6 +11,9 @@ if "j5::" in KERNEL: raise SystemExit("J5 must not be invoked from the boot path
 if "--j5" not in BUILD or "if a.j5: a.j4 = True" not in BUILD or "euk_j5" not in BUILD: raise SystemExit("J5 build dependency/cfg missing")
 if "if a.j4: a.j3 = True" not in BUILD: raise SystemExit("J4 predecessor dependency missing")
 production="\n".join(p.read_text(encoding="utf-8") for p in J5.glob("*.rs") if p.name!="tests.rs")
+bridge=(ROOT/"src/j4/firmware_bridge.rs").read_text(encoding="utf-8")
+for token in ("J4FirmwarePlan","j4_local_apic_candidate","j4_ioapic_candidate","j4_isa_source_candidate","HardwareEvidenceRequired","validate_freshness"):
+    if token not in bridge: raise SystemExit("Missing J5-to-J4 bridge contract: "+token)
 for token in ("pub fn from_madt","pub fn gsi_candidate","pub fn j4_local_apic_candidate","pub fn j4_ioapic_candidate","pub fn j4_isa_source_candidate","HardwareEvidenceRequired"):
     if token not in production: raise SystemExit("Missing J5 architecture contract: "+token)
 for forbidden in ("asm!","global_asm","read_volatile","write_volatile","core::arch","irq::dispatch","ProgramMsi","EnableInterrupts"):

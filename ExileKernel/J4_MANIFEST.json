@@ -511,5 +511,14 @@
       "bytes": 9243,
       "sha256": "353eabaa6adf90fddd3022289b9841119021ab30e312a3ade75090fecad62a6a"
     }
+  },
+  "j5_firmware_bridge": {
+    "path": "ExileKernel/src/j4/firmware_bridge.rs",
+    "status": "candidate-only J5-to-J4 plan; no controller registry writes or hardware operations",
+    "hardware_operations_supported": false,
+    "verified_capabilities_from_firmware": false,
+    "source_candidates": "bounded ISA IRQ candidates",
+    "ioapic_capacity": "remains unknown until hardware evidence",
+    "requires_external_hardware_admission": true
   }
 }
