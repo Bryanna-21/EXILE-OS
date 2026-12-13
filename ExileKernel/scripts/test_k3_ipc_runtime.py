@@ -30,8 +30,6 @@ MODULES = {
     "tls": "src/d5/tls.rs",
     "usermode": "src/d5/usermode.rs",
     "d6": "src/d6/mod.rs",
-    "k3_ipc_runtime": "src/k3/ipc_runtime.rs",
-    "k3_process_manager": "src/k3/process_manager.rs",
 }
 
 
@@ -60,6 +58,12 @@ def main() -> None:
         f'#[path = "{rust_path(ROOT / path)}"] pub mod {name};\n'
         for name, path in MODULES.items()
     )
+    declarations += (
+        "pub mod k3 {\\n"
+        f'  #[path = "{rust_path(ROOT / "src/k3/ipc_runtime.rs")}"] pub mod ipc_runtime;\\n'
+        f'  #[path = "{rust_path(ROOT / "src/k3/process_manager.rs")}"] pub mod process_manager;\\n'
+        "}\\n"
+    )
     with tempfile.TemporaryDirectory(prefix="euk-k3-ipc-") as temporary:
         out = Path(temporary)
         host_root = out / "k3_ipc_host.rs"
@@ -83,13 +87,13 @@ def main() -> None:
         )
         print("== K3 process-manager facade tests", flush=True)
         subprocess.run(
-            [str(binary), "k3_process_manager::tests", "--test-threads=1"],
+            [str(binary), "k3::process_manager::tests", "--test-threads=1"],
             check=True,
             env={**os.environ, "RUST_MIN_STACK": str(64 * 1024 * 1024)},
         )
         print("== K3 process-owned IPC facade tests", flush=True)
         subprocess.run(
-            [str(binary), "k3_ipc_runtime::", "--test-threads=1"],
+            [str(binary), "k3::ipc_runtime::", "--test-threads=1"],
             check=True,
             env={**os.environ, "RUST_MIN_STACK": str(64 * 1024 * 1024)},
         )
