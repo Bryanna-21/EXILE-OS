@@ -305,7 +305,8 @@ def check_vm_runtime_build(base: str) -> None:
     for addition in additions:
         if addition not in current:
             fail("build.py is missing an exact Phase 1 opt-in guard")
-        current = current.replace(addition, "", 1)
+        if addition not in baseline:
+            current = current.replace(addition, "", 1)
     if current != baseline:
         fail("build.py contains changes beyond the exact dormant Phase 1 opt-in flag")
 
