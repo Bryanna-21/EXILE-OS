@@ -6,7 +6,7 @@
 use crate::{
     address_space::AddressSpace,
     d6::object::{Error as IpcError, Owner},
-    elf::LoadedImage,
+    g4::image::ExecutableImage,
     process::{
         Error as ProcessError, ExitStatus, Launch, Limits, Pid, ProcHandle, ProcState,
         ProcessEnv, ProcessTable, SwitchContext, Usage,
@@ -75,16 +75,26 @@ impl<const P: usize> K3ProcessManager<P> {
         self.table.create(parent, limits, space)
     }
 
-    /// D5 performs all-or-nothing ELF load, page-limit accounting and process registration.
-    pub fn spawn_elf<E: ProcessEnv>(
+    /// Adopts an address space populated by the strict G4 loader into D5 process ownership.
+    /// The caller retains responsibility for destroying the returned space if adoption fails.
+    pub fn adopt_g4_space(
         &mut self,
-        env: &mut E,
         parent: Option<ProcHandle>,
         limits: Limits,
-        kernel_pml4: u64,
-        image: &[u8],
-    ) -> Result<(ProcHandle, LoadedImage), ProcessError> {
-        self.table.spawn_elf(env, parent, limits, kernel_pml4, image)
+        space: AddressSpace,
+    ) -> Result<ProcHandle, (ProcessError, AddressSpace)> {
+        self.table.create(parent, limits, space)
+    }
+
+    /// D5 validates and stores the first-entry frame using the G4-validated executable image.
+    pub fn prepare_launch(
+        &mut self,
+        process: ProcHandle,
+        thread: Handle,
+        image: &ExecutableImage,
+        argument: u64,
+    ) -> Result<(), ProcessError> {
+        self.table.prepare_launch(process, thread, &image.loaded, argument)
     }
 
     pub fn add_thread(
