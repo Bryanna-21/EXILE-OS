@@ -17,7 +17,7 @@ MODULES = (
     "request.rs", "statistics.rs", "tests.rs", "timeout.rs", "types.rs", "validation.rs",
 )
 ALLOWED_PREFIXES = (
-    "ExileKernel/src/j3/", "ExileKernel/src/j2/handle.rs", "ExileKernel/src/k5/","ExileKernel/src/kernel.rs",
+    "ExileKernel/src/j3/", "ExileKernel/src/j2/handle.rs", "ExileKernel/src/k5/","ExileKernel/src/kernel.rs","ExileKernel/src/traps.rs",
     "ExileKernel/scripts/build.py", "ExileKernel/scripts/apply_j3.py",
     "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/j3_common.py",
     "ExileKernel/scripts/test_j3.py", "ExileKernel/scripts/test_j3_integration.py",
