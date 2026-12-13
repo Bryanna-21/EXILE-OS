@@ -59,7 +59,7 @@ require("self.inner.memory().audit()" in ownership,
         "process frame source must expose H2 audit validation")
 require("H2Memory" in factory and "AddressSpace::create(" in factory,
         "factory must compose H2 ownership with the existing E4 constructor")
-require("create_u2_process_address_space" in factory and "U2DirectMapBackend" in factory and "U2DirectMapScrubber" in factory,
+require("create_u2_process_address_space" in factory and "create_u2_process_address_space_with_shootdown" in factory and "U2DirectMapBackend" in factory and "U2DirectMapScrubber" in factory,
         "production factory must wire the verified U2 backend and scrubber into E4")
 e3_backend = (ROOT / "src" / "e3" / "vm" / "backend.rs").read_text(encoding="utf-8")
 e3_space = (ROOT / "src" / "e3" / "vm" / "space.rs").read_text(encoding="utf-8")
