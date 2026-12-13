@@ -65,7 +65,7 @@
     "CR3 switching is single-BSP and uses a local CR3 reload. No remote TLB shootdown, PCID management, SMP scheduling or AP startup is claimed.",
     "The same user virtual data address is backed by distinct physical frames; the QEMU test checks both values after the second process runs.",
     "No default boot activation, UEFI user-mode or real-hardware support is claimed.",
-    "User-origin Write copies from the active D5 address space with page-permission validation. The QEMU smoke now exercises D5 process exit, thread reaping and address-space reclamation; K3 process-owned IPC has host/model wire-transfer and blocking/wakeup tests, but live B3 IPC ABI dispatch and capability transfer between the two ring-3 processes and user-fault recovery remain incomplete."
+    "User-origin Write copies from the active D5 address space with page-permission validation. The QEMU smoke now exercises D5 process exit, thread reaping and address-space reclamation; K3 process-owned IPC has host/model wire-transfer and blocking/wakeup tests, and the current opt-in QEMU candidate now exercises live B3 IPC ABI transfer and controlled process-B fault containment; pc/q35 reruns remain pending."
   ],
   "candidate_commit": "ab6fb870706d9cddc73a7c0a221a8f3a8fcb34af",
   "validation_run": null
