@@ -95,6 +95,11 @@ def main():
     need("e3_inactive_vm_qemu" in manifest["validation"],
          "E3 inactive-root QEMU validation status missing")
     inactive_limits = [str(item).strip() for item in manifest.get("limitations", [])]
+    need(
+        manifest.get("e3_qemu_limit")
+        == "hardware-backed inactive page-table root; recording-only TLB; CR3 unchanged; no live activation or SMP shootdown",
+        "E3 inactive-root QEMU limit field missing",
+    )
     need(any(
         "E3 QEMU acceptance uses a hardware-backed inactive root" in item
         and "recording-only TLB" in item
