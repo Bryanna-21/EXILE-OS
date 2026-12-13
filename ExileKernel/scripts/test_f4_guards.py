@@ -64,6 +64,12 @@ if identity_consumer in outside:
     assert len(identity_refs) == 2 and not re.search(r"\be4::", other_refs), (
         "K4 teardown may depend only on F4 identity tokens, never F4 operations"
     )
+k4_mod = (ROOT / "src" / "k4" / "mod.rs").read_text()
+assert re.search(
+    r"#\\[cfg\\(euk_k4_smp\\)\\]\\s*pub mod cross_cpu_teardown;",
+    k4_mod,
+), "K4 E4 reclamation consumer must remain behind cfg(euk_k4_smp)"
+
 if any(path.startswith("src/runtime/") for path in outside):
     assert re.search(
         r"^#\[cfg\(euk_vm_runtime\)\]\s*#\[allow\(dead_code\)\]\s*mod runtime;$",
