@@ -16,7 +16,5 @@ pub use d5_frame_source::{D5FrameAuditError, D5H2FrameAlloc};
 pub use frame_ownership::{ProcessFrameError, ProcessFrameSource};
 pub use vm_runtime::{
     ProcessAddressSpace, U2ProcessAddressSpace, create_process_address_space,
-    create_u2_process_address_space,
+    create_u2_process_address_space, create_u2_process_address_space_with_shootdown,
 };
-#[cfg(all(target_arch = "x86_64", not(test), euk_smp))]
-pub use vm_runtime::create_u2_process_address_space_smp;
