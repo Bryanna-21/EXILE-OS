@@ -6,6 +6,7 @@ on:
     paths:
       - "ExileKernel/K4_MANIFEST.json"
       - "ExileKernel/scripts/*k4*"
+      - ".github/workflows/euk-k4-integration.yml"
   push:
     branches:
       - delivery/euk-k4-smp-device-integration-2026-12-12
