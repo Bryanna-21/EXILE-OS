@@ -42,7 +42,7 @@ def main():
     e3protect = read(SRC / "e3" / "vm" / "protect.rs")
     e3unmap = read(SRC / "e3" / "vm" / "unmap.rs")
     e3selftest = read(SRC / "e3" / "vm" / "mission_f" / "hw_selftest.rs")
-    vmhook = read(SRC / "vm_selftest.rs")
+    vmhook = read(SRC / "kernel.rs")
     qemu = read(ROOT / "scripts" / "test_k2_memory_qemu.py")
 
     need("pub struct FrameAllocator" in h1, "H1 allocator definition absent")
