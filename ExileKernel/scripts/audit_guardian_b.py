@@ -67,7 +67,7 @@ def check_vm_runtime_build():
  )
  for addition in additions:
   if addition not in current: raise SystemExit("build.py missing exact Phase 1 opt-in guard")
-  current=current.replace(addition,"",1)
+  if addition not in baseline: current=current.replace(addition,"",1)
  if current != baseline: raise SystemExit("build.py changed beyond exact dormant Phase 1 opt-in flag")
 
 allowed = allowed + (".github/workflows/euk-u2.yml", "ExileKernel/scripts/audit_u3.py", "ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/scripts/build.py", "ExileKernel/scripts/test_f4.py", "ExileKernel/scripts/test_f4_guards.py", "ExileKernel/src/runtime/")
