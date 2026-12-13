@@ -21,6 +21,7 @@ on:
   push:
     branches:
       - feat/euk-k3-runtime-integration-2026-12-13
+      - feat/euk-k3-live-ipc-syscall-2026-12-13
       - delivery/euk-k3-user-execution-integration-2026-12-12
       - delivery/euk-remaining-roadmap-implementation-2026-12-13
     paths:
@@ -89,5 +90,5 @@ jobs:
           for tool in qemu-system-x86_64 grub-mkrescue xorriso nasm mcopy; do
             command -v "$tool"
           done
-      - name: Boot static ELF in ring 3 and verify syscall return
+      - name: Boot two ring-3 processes and verify D6 IPC block/wake/resume and reclamation
         run: python3 ExileKernel/scripts/test_k3_ring3_qemu.py
