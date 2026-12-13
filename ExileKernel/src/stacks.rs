@@ -254,7 +254,7 @@ const fn stack_offset(id: StackId) -> u64 {
 }
 
 /// Updates the live BSP TSS.RSP0 before switching to a thread-owned kernel stack.
-////// The caller must run on the BSP with interrupts disabled; the new stack must be mapped
+/// The caller must run on the BSP with interrupts disabled; the new stack must be mapped
 /// writable in every address space that can be active on this CPU.
 pub fn set_bsp_kernel_stack(top: u64) -> Result<(), InstallError> {
     if !INSTALLED.load(Ordering::Acquire) {
