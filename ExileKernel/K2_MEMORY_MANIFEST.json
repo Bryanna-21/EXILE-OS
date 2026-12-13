@@ -43,7 +43,8 @@
     "No process-owned address-space or ring-3 admission.",
     "No remote TLB shootdown or SMP safety.",
     "No UEFI high-half, AArch64, or real-hardware claim.",
-    "The opt-in VM self-test image uses a 256 KiB boot stack; ordinary builds retain the existing 64 KiB stack."
+    "The opt-in VM self-test image uses a 256 KiB boot stack; ordinary builds retain the existing 64 KiB stack.",
+    "E3 arbitrary mapping/protect/unmap is exercised with host/model backend; it is not live CR3 activation."
   ],
   "modified_paths": [
     ".github/workflows/euk-j2.yml",
