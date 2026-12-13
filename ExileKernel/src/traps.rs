@@ -354,6 +354,14 @@ pub fn write_fault_report(frame: &TrapFrame, cr2: u64, out: &mut Report) {
 /// Classifies the trap and writes its report. Pure: all hardware reads (CR2) are done by the
 /// caller, so this is exercised with synthetic frames on the host.
 pub fn handle(frame: &mut TrapFrame, cr2: u64, out: &mut Report) -> Action {
+    // K3's opt-in process runtime may contain a user fault and resume its surviving process.
+    // Kernel-origin faults and unsupported exception classes retain the normal fatal policy.
+    #[cfg(euk_k3_runtime)]
+    if crate::k3::runtime::handle_user_fault(frame, cr2) {
+        out.push_str("EUK K3 user fault contained\\n");
+        return Action::Resume;
+    }
+
     let Some(vector) = frame.vector_u8() else {
         write_fault_report(frame, cr2, out);
         return Action::Fatal;
