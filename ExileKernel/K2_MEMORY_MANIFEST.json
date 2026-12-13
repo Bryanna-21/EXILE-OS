@@ -101,5 +101,6 @@
     "ExileKernel/scripts/audit_j3.py",
     "ExileKernel/scripts/audit_j4.py",
     "ExileKernel/scripts/audit_j5.py"
-  ]
+  ],
+  "e3_qemu_limit": "hardware-backed inactive page-table root; recording-only TLB; CR3 unchanged; no live activation or SMP shootdown"
 }
