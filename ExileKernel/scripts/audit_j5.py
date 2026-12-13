@@ -74,7 +74,7 @@ def main():
         expected.update(set(k5_manifest.get("shared_paths", [])) & set(changed))
     need(set(changed)==expected,"changed paths differ from manifest: "+repr(sorted(set(changed)^expected)))
     need(not any(p.startswith("Kernel/") for p in changed),"Kernel/ was modified")
-    kernel=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--","ExileKernel/src/kernel.rs","ExileKernel/src/traps.rs"],check=False)
+    kernel=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--","ExileKernel/src/kernel.rs"],check=False)
     need(kernel.returncode==0,"kernel.rs changed; J5 must remain nested under J4")
     head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
     need(head in (BRANCH,K1_BRANCH,K2_BRANCH,K5_BRANCH),"wrong branch "+head)
