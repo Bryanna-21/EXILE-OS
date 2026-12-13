@@ -114,7 +114,7 @@ if shutil.which("git") and sh(["git", "-C", str(REPO), "cat-file", "-e", BASE + 
         text = text.replace(h5_anchor, h5_anchor + "\n" * 8)
         anchor = "#[cfg(euk_g3)]\n#[allow(dead_code)]\nmod g3;\n"
         assert text.count(anchor) == 1
-        text = text.replace(anchor, anchor + "\n" * 20)
+        text = text.replace(anchor, anchor + "\n" * 16)
         u3_anchor = "super::u3_run(&mut adapter, outcome.root);\n"
         assert text.count(u3_anchor) == 1
         k.write_text(text.replace(u3_anchor, u3_anchor + "\n" * 3), encoding="utf-8", newline="\n")
