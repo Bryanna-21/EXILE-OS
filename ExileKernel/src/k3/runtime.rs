@@ -216,6 +216,10 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 }
                 frame.rax = PID_A.load(Ordering::Acquire);
             }
+            n if n == UNKNOWN_SYSCALL => {
+                require_stage(&STAGE_A, 1, 2, "process A unknown syscall out of order");
+                frame.rax = SyscallError::NoSys as i64 as u64;
+            }
             n if n == Sysno::Write as u64 => {
                 let stage = STAGE_A.load(Ordering::Acquire);
                 if stage == 2 {
@@ -386,7 +390,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 crate::serial("EUK: K3 D6 IPC send/block/wake/resume accepted\n");
                 crate::serial("EUK: K3 process A complete; switched to process B CR3\n");
             }
-            _ => syscall_failure(frame, 1),
+            _ => fail("unexpected syscall from process A"),
         },
         2 => match frame.rax {
             n if n == Sysno::IpcReceive as u64 => {
@@ -451,6 +455,10 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 PENDING_SWITCH.store(2, Ordering::Release);
                 *frame = env.frame_a;
                 crate::serial("EUK: K3 D6 IPC receiver blocked; scheduler selected process A\n");
+            }
+            n if n == UNKNOWN_SYSCALL => {
+                require_stage(&STAGE_B, 2, 3, "process B unknown syscall out of order");
+                frame.rax = SyscallError::NoSys as i64 as u64;
             }
             n if n == Sysno::GetPid as u64 => {
                 require_stage(&STAGE_B, 1, 2, "process B getpid out of order");
@@ -579,7 +587,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 crate::serial("EUK: K3 dual-process CR3 handoff and isolation ok\n");
                 crate::finish(true);
             }
-            _ => syscall_failure(frame, 2),
+            _ => fail("unexpected syscall from process B"),
         },
         _ => fail("K3 syscall from unknown active process"),
     }
