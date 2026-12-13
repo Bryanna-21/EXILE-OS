@@ -98,7 +98,7 @@ need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
      and "processes.create(" in runtime_compact and "processes.add_thread(" in runtime_compact
      and "processes.prepare_launch(" in runtime_compact and "processes.launch_info(" in runtime_compact
      and "processes.switch_context_for(" in runtime_compact and "processes.exit(" in runtime_compact
-     and "processes.thread_exited(" in runtime_compact and "processes.live() != 0" in runtime_compact
+     and "processes.thread_exited(" in runtime_compact and "processes.live() != 0" in runtime
      and "scheduler.block_current(" in runtime_compact and "scheduler.switch_complete(" in runtime_compact
      and "enter_user(&frame_b)" in runtime_compact,
      "ring-3 runtime must use D5 ProcessTable ownership, thread records, launch frames and CR3 contexts")
