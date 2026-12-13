@@ -2,7 +2,7 @@
 //!
 //! # Safety
 //! The caller must prove that the supplied address space contains the complete kernel
-//! upper-half mapping, that its page-table frames remain owned and pinned, that all
+//! mapping. The kernel upper-half mapping must be complete before activation; its that its page-table frames remain owned and pinned, that all
 //! required kernel stacks/entry mappings are present, and that no remote CPU can still
 //! use the previous address space. D5 itself documents that the current bootstrap
 //! lower-half mapping is not a valid kernel template. This function is not called by
