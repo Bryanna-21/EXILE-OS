@@ -1,35 +1,62 @@
-//! Opt-in single-ELF ring-3 smoke runtime.
+//! Opt-in two-address-space ring-3 handoff smoke runtime.
 //!
-//! This is a first hardware execution proof, not the complete K3 process service environment.
-//! It loads a static ELF through G4 into a fresh D5 address space, activates that address space,
-//! enters ring 3, and requires valid and invalid user-origin syscall/SYSRET round trips before QEMU success.
-use core::sync::atomic::{AtomicU8, Ordering};
+//! Loads the same static ELF into two independently owned D5 address spaces. Both processes
+//! write to the same user virtual address; the syscall boundary cooperatively switches CR3
+//! from process A to process B. The kernel verifies that each address space retained its own
+//! physical data page and that both user-origin syscall sequences completed.
+//!
+//! This is live single-CPU CR3-isolation evidence, not full D5 ProcessTable scheduling, IPC,
+//! process termination/reaping, remote TLB shootdown, or SMP acceptance.
+use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 
-use crate::address_space::AddressSpace;
+use crate::address_space::{AddressSpace, Perms, PhysMem};
 use crate::frame::TrapFrame;
 use crate::g4::loader;
 use crate::gdt::{USER_CODE, USER_DATA};
+use crate::k3::cr3_switch;
 use crate::u2::boot_adapter::KernelFrames;
 use crate::u3::hw::DirectPhys;
 use crate::usermode::{
-    HwUserMsr, SYSCALL_CPU, SyscallError, Sysno, USER_END, USER_START, UserError, build_user_frame,
-    enter_user, install_syscall_hooks, program_syscall, syscall_entry_address,
+    HwUserMsr, SYSCALL_CPU, SyscallError, Sysno, USER_END, USER_RFLAGS, USER_START, UserError,
+    build_user_frame, enter_user, install_syscall_hooks, program_syscall, syscall_entry_address,
 };
 
 const USER_ELF: &[u8] = include_bytes!("../../build/k3-ring3-user.elf");
-const RETURN_MAGIC: u64 = 0x4B33_5F52_4554_5552;
+const USER_DATA_VA: u64 = 0x0060_0000;
+const PROCESS_A_ARG: u64 = 0xA;
+const PROCESS_B_ARG: u64 = 0xB;
 const UNKNOWN_SYSCALL: u64 = 0xFFFF_FFFF;
-static SYSCALL_STAGE: AtomicU8 = AtomicU8::new(0);
+const PROCESS_A_MAGIC: u64 = 0x4B33_5F50_524F_4341;
+const PROCESS_B_MAGIC: u64 = 0x4B33_5F50_524F_4342;
+
+static ACTIVE_PROCESS: AtomicU8 = AtomicU8::new(0);
+static STAGE_A: AtomicU8 = AtomicU8::new(0);
+static STAGE_B: AtomicU8 = AtomicU8::new(0);
+static NEXT_CR3: AtomicU64 = AtomicU64::new(0);
+static NEXT_ENTRY: AtomicU64 = AtomicU64::new(0);
+static NEXT_RSP: AtomicU64 = AtomicU64::new(0);
+static DATA_PA_A: AtomicU64 = AtomicU64::new(0);
+static DATA_PA_B: AtomicU64 = AtomicU64::new(0);
 
 fn fail(reason: &str) -> ! {
-    crate::serial("EUK: K3 ring3 FAIL: ");
+    crate::serial("EUK: K3 dual-process FAIL: ");
     crate::serial(reason);
     crate::serial("\n");
     crate::finish(false)
 }
 
-fn syscall_failure(_error: UserError) -> ! {
-    fail("invalid syscall return frame")
+fn read_word(physical: &DirectPhys, address: u64) -> u64 {
+    let mut bytes = [0u8; 8];
+    if physical.read_bytes(address, &mut bytes).is_err() {
+        fail("private user data frame outside the kernel direct map");
+    }
+    u64::from_le_bytes(bytes)
+}
+
+fn require_stage(stage: &AtomicU8, expected: u8, next: u8, label: &str) {
+    if stage.compare_exchange(expected, next, Ordering::AcqRel, Ordering::Acquire).is_err() {
+        fail(label);
+    }
 }
 
 fn syscall_handler(frame: &mut TrapFrame) {
@@ -41,41 +68,77 @@ fn syscall_handler(frame: &mut TrapFrame) {
         fail("syscall did not originate from a validated user frame");
     }
 
-    match frame.rax {
-        n if n == Sysno::GetPid as u64 => {
-            if SYSCALL_STAGE
-                .compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
-                .is_err()
-            {
-                fail("duplicate first syscall");
+    match ACTIVE_PROCESS.load(Ordering::Acquire) {
+        1 => match frame.rax {
+            n if n == Sysno::GetPid as u64 => {
+                require_stage(&STAGE_A, 0, 1, "process A duplicate getpid");
+                frame.rax = 42;
             }
-            frame.rax = 42;
-            crate::serial("EUK: K3 ring3 first syscall accepted\n");
-        }
-        UNKNOWN_SYSCALL => {
-            if SYSCALL_STAGE
-                .compare_exchange(1, 2, Ordering::AcqRel, Ordering::Acquire)
-                .is_err()
-            {
-                fail("unknown syscall arrived out of sequence");
+            UNKNOWN_SYSCALL => {
+                require_stage(&STAGE_A, 1, 2, "process A invalid syscall out of order");
+                frame.rax = SyscallError::NoSys as i64 as u64;
             }
-            frame.rax = SyscallError::NoSys as i64 as u64;
-            crate::serial("EUK: K3 ring3 invalid syscall rejected\n");
-        }
-        n if n == Sysno::Yield as u64 => {
-            if SYSCALL_STAGE.load(Ordering::Acquire) != 2 || frame.rdi != RETURN_MAGIC {
-                fail("user did not validate syscall return values");
+            n if n == Sysno::Yield as u64 => {
+                require_stage(&STAGE_A, 2, 3, "process A completion out of order");
+                if frame.rdi != PROCESS_A_MAGIC || read_word(&DirectPhys, DATA_PA_A.load(Ordering::Acquire)) != PROCESS_A_ARG {
+                    fail("process A private data or syscall result was corrupted");
+                }
+                ACTIVE_PROCESS.store(2, Ordering::Release);
+                *frame = TrapFrame::default();
+                frame.rip = NEXT_ENTRY.load(Ordering::Acquire);
+                frame.cs = USER_CODE as u64;
+                frame.rflags = USER_RFLAGS;
+                frame.rsp = NEXT_RSP.load(Ordering::Acquire);
+                frame.ss = USER_DATA as u64;
+                frame.rdi = PROCESS_B_ARG;
+                let next = NEXT_CR3.load(Ordering::Acquire);
+                // SAFETY: process B was created from the same live kernel root and remains
+                // owned for the lifetime of this non-returning QEMU runtime.
+                if unsafe { cr3_switch::activate_cr3_value(next) }.is_err() {
+                    fail("process B CR3 rejected");
+                }
+                crate::serial("EUK: K3 process A complete; switched to process B CR3\n");
             }
-            crate::serial("EUK: K3 ring3 syscall roundtrip ok\n");
-            crate::finish(true);
-        }
-        _ => fail("unexpected user syscall"),
+            _ => fail("unexpected syscall from process A"),
+        },
+        2 => match frame.rax {
+            n if n == Sysno::GetPid as u64 => {
+                require_stage(&STAGE_B, 0, 1, "process B duplicate getpid");
+                frame.rax = 84;
+            }
+            UNKNOWN_SYSCALL => {
+                require_stage(&STAGE_B, 1, 2, "process B invalid syscall out of order");
+                frame.rax = SyscallError::NoSys as i64 as u64;
+            }
+            n if n == Sysno::Yield as u64 => {
+                require_stage(&STAGE_B, 2, 3, "process B completion out of order");
+                if frame.rdi != PROCESS_B_MAGIC {
+                    fail("process B did not validate its syscall results");
+                }
+                let physical = DirectPhys;
+                let pa = DATA_PA_A.load(Ordering::Acquire);
+                let pb = DATA_PA_B.load(Ordering::Acquire);
+                if pa == pb || read_word(&physical, pa) != PROCESS_A_ARG || read_word(&physical, pb) != PROCESS_B_ARG {
+                    fail("same-VA writes were not isolated by distinct address spaces");
+                }
+                crate::serial("EUK: K3 process B private data verified; process A data preserved\n");
+                crate::serial("EUK: K3 dual-process CR3 handoff and isolation ok\n");
+                crate::finish(true);
+            }
+            _ => fail("unexpected syscall from process B"),
+        },
+        _ => fail("syscall without an active user process"),
     }
+}
+
+fn syscall_failure(_error: UserError) -> ! {
+    fail("invalid syscall return frame")
 }
 
 /// # Safety
 /// Called only after U2 has activated a kernel root with a valid upper-half template and U4 has
-/// loaded a verified GDT/TSS/IDT. The H2 owner and frame adapter remain live in the caller scope.
+/// loaded a verified GDT/TSS/IDT. Both D5 address spaces retain that kernel mapping; the H2
+/// owner and frame adapter remain live for the complete non-returning test.
 pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_root: u64) -> ! {
     if USER_ELF.len() < 64 {
         fail("static user ELF missing or truncated");
@@ -84,20 +147,53 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     let mut physical = DirectPhys;
     let mut space = match AddressSpace::new(&mut physical, frames, kernel_root) {
         Ok(space) => space,
-        Err(_) => fail("D5 address-space creation"),
+        Err(_) => fail("D5 process A address-space creation"),
     };
-    let image = match loader::load(USER_ELF, &mut space, &mut physical, frames) {
+    let image_a = match loader::load(USER_ELF, &mut space, &mut physical, frames) {
         Ok(image) => image,
-        Err(_) => fail("G4 static ELF load"),
+        Err(_) => fail("G4 process A ELF load"),
     };
-    if image.loaded.entry < USER_START
-        || image.loaded.entry >= USER_END
-        || image.loaded.stack_top <= USER_START
-        || image.loaded.stack_top > USER_END
-        || space.mapped_pages() == 0
-    {
-        fail("loaded ELF entry/stack validation");
+    if space.map_anon(&mut physical, frames, USER_DATA_VA, 4096, Perms::rw()).is_err() {
+        fail("process A private data mapping");
     }
+    let (data_a, _) = match space.translate(&physical, USER_DATA_VA) {
+        Ok(Some(mapping)) => mapping,
+        _ => fail("process A private data translation"),
+    };
+
+    let mut space_b = match AddressSpace::new(&mut physical, frames, kernel_root) {
+        Ok(space) => space,
+        Err(_) => fail("D5 process B address-space creation"),
+    };
+    let image_b = match loader::load(USER_ELF, &mut space_b, &mut physical, frames) {
+        Ok(image) => image,
+        Err(_) => fail("G4 process B ELF load"),
+    };
+    if space_b.map_anon(&mut physical, frames, USER_DATA_VA, 4096, Perms::rw()).is_err() {
+        fail("process B private data mapping");
+    }
+    let (data_b, _) = match space_b.translate(&physical, USER_DATA_VA) {
+        Ok(Some(mapping)) => mapping,
+        _ => fail("process B private data translation"),
+    };
+    if data_a == data_b || space.cr3_value() == space_b.cr3_value() {
+        fail("D5 returned aliased process resources");
+    }
+
+    let frame_a = match build_user_frame(image_a.loaded.entry, image_a.loaded.stack_top, PROCESS_A_ARG) {
+        Ok(frame) => frame,
+        Err(_) => fail("process A initial ring-3 frame"),
+    };
+    let frame_b = match build_user_frame(image_b.loaded.entry, image_b.loaded.stack_top, PROCESS_B_ARG) {
+        Ok(frame) => frame,
+        Err(_) => fail("process B initial ring-3 frame"),
+    };
+
+    DATA_PA_A.store(data_a & !0xFFF, Ordering::Release);
+    DATA_PA_B.store(data_b & !0xFFF, Ordering::Release);
+    NEXT_CR3.store(space_b.cr3_value(), Ordering::Release);
+    NEXT_ENTRY.store(frame_b.rip, Ordering::Release);
+    NEXT_RSP.store(frame_b.rsp, Ordering::Release);
 
     let bsp = crate::stacks::bsp_layout();
     let (_, kernel_stack_base, kernel_stack_len) = bsp.stacks[0];
@@ -109,12 +205,7 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         fail("syscall kernel stack validation");
     }
 
-    // The BIOS leaves the legacy 8259 PIC at vectors 0x08..0x0f. The user frame enables IF,
-    // so entering ring 3 before remapping/masking the PIC can deliver IRQ0 as the #DF vector.
-    // Keep interrupts disabled while remapping it above the exception range and masking all
-    // sixteen lines; real IRQ delivery remains unavailable in this single-CPU smoke runtime.
-    // SAFETY: ring 0, IF is still clear, U4 has loaded the IDT, and this opt-in runtime is the
-    // sole owner of legacy PIC port access.
+    // Ring 3 enables IF. Remap the legacy PIC above exception vectors and mask all lines.
     let ports = unsafe { crate::pic::HwPorts::new() };
     let mut pic = crate::pic::Pic::with_default_base(ports);
     if pic.init().is_err() || pic.disable_all().is_err() {
@@ -122,31 +213,22 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     }
     crate::serial("EUK: K3 legacy PIC remapped and all IRQ lines masked\n");
 
-    // SAFETY: U4 has installed the BSP GDT/TSS/IDT, the kernel stack is the same TSS.RSP0
-    // stack, and this is a single-CPU opt-in test path.
     let mut msr = unsafe { HwUserMsr::new() };
     if program_syscall(&mut msr, syscall_entry_address(), SYSCALL_CPU.address()).is_err() {
         fail("SYSCALL MSR setup");
     }
     install_syscall_hooks(syscall_handler, syscall_failure);
 
-    let frame = match build_user_frame(image.loaded.entry, image.loaded.stack_top, 0) {
-        Ok(frame) => frame,
-        Err(_) => fail("initial ring-3 frame validation"),
-    };
-
-    crate::serial("EUK: K3 static ELF loaded; mapped pages=");
-    crate::hh::dec(space.mapped_pages() as u64);
-    crate::serial("\nEUK: K3 activating isolated user CR3\n");
-
+    crate::serial("EUK: K3 process A and B loaded into independent address spaces\n");
+    crate::serial("EUK: K3 activating process A CR3\n");
+    ACTIVE_PROCESS.store(1, Ordering::Release);
     // SAFETY: D5 copied the complete, verified kernel upper half from the live U2 root.
-    // Kernel code, stack, syscall entry and U4 objects remain mapped in that upper half.
     unsafe { space.activate() };
 
-    // SAFETY: U4 is armed; the user address space is active; SYSCALL_CPU and the matching
-    // TSS.RSP0 stack are configured; program_syscall established the GS swap convention.
-    match unsafe { enter_user(&frame) } {
+    // SAFETY: U4 is armed; process A's address space is active; SYSCALL_CPU and TSS.RSP0
+    // share the verified kernel stack; SYSCALL MSRs and GS swap convention are established.
+    match unsafe { enter_user(&frame_a) } {
         Ok(never) => match never {},
-        Err(_) => fail("ring-3 entry rejected"),
+        Err(_) => fail("process A ring-3 entry rejected"),
     }
 }
