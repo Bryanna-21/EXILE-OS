@@ -1283,4 +1283,49 @@ mod tests {
         );
         assert_eq!(vm.mapping_count(), 0);
     }
+    fn synthetic_kernel_template() -> KernelRootTemplate {
+        let mut kernel_half = [0u64; 256];
+        for slot in [272usize, 286, 511] {
+            kernel_half[slot - 256] = (0x20_0000 + (slot as u64) * 4096) | 0b11;
+        }
+        KernelRootTemplate {
+            source_root: 0x10_0000,
+            identity_entry: 0x11_0000 | 0b11,
+            kernel_half,
+        }
+    }
+
+    #[test]
+    fn shared_kernel_template_is_audited_but_never_owned_or_released() {
+        let mut vm = new_vm();
+        let template = synthetic_kernel_template();
+        vm.install_kernel_template(&template).unwrap();
+        assert_eq!(vm.kernel_template_source(), Some(template.source_root()));
+        let report = vm.audit().unwrap();
+        assert_eq!(report.shared_root_entries, 4);
+        assert_eq!(vm.store.live(), 1);
+
+        let user = Perms { read: true, write: true, execute: false, user: true };
+        let va = 0x0000_0080_0000_1000;
+        vm.map_4k(va, 0x90_0000, user, MapOwnership::Borrowed).unwrap();
+        assert_eq!(vm.map_4k(0x4000, 0x91_0000, user, MapOwnership::Borrowed),
+                   Err(VmError::KernelTemplate));
+        assert_eq!(vm.audit().unwrap().shared_root_entries, 4);
+        vm.unmap_4k(va).unwrap();
+        vm.teardown().unwrap();
+    }
+
+    #[test]
+    fn kernel_template_is_single_install_and_requires_an_empty_vm() {
+        let mut vm = new_vm();
+        let template = synthetic_kernel_template();
+        vm.install_kernel_template(&template).unwrap();
+        assert_eq!(vm.install_kernel_template(&template), Err(VmError::KernelTemplate));
+
+        let mut other = new_vm();
+        other.map_4k(0x4000, 0x90_0000, rw(), MapOwnership::Borrowed).unwrap();
+        assert_eq!(other.install_kernel_template(&template), Err(VmError::KernelTemplate));
+        other.unmap_4k(0x4000).unwrap();
+    }
+
 }
