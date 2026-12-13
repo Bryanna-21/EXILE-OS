@@ -33,6 +33,9 @@ impl ControlPlane {
         expected: u64,
         rules: &[ControlRule],
     ) -> Result<u64> {
+        if matches!(self.status.state, SecurityState::Lockdown | SecurityState::Recovery) {
+            return Err(Error::Locked);
+        }
         a.authorize(AdminRights::POLICY, auth)?;
         let v = self.policy.replace(expected, rules, true)?;
         self.status.policy_version = v;
