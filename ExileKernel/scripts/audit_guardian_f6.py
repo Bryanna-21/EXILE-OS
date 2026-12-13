@@ -43,6 +43,12 @@ F5_PATHS = {
     "ExileKernel/scripts/audit_guardian_a3.py",
     "ExileKernel/scripts/test_guardian_a3.py",
     ".github/workflows/guardian-a3.yml",
+    "ExileKernel/src/guardian_a4/mod.rs",
+    "ExileKernel/src/guardian_a4/tests.rs",
+    "ExileKernel/docs/GUARDIAN_A4_EARLY_BOOT_INITIALIZATION.md",
+    "ExileKernel/scripts/audit_guardian_a4.py",
+    "ExileKernel/scripts/test_guardian_a4.py",
+    ".github/workflows/guardian-a4.yml",
 }
 F6_PATHS = {
     ".github/workflows/guardian-f6.yml",
@@ -79,7 +85,7 @@ def main() -> None:
         raise SystemExit("A2 host adapter must remain cfg(test)-only")
 
     for module in ("guardian", "guardian_a2", "guardian_b", "guardian_c",
-                   "guardian_d", "guardian_e", "guardian_f", "guardian_f5", "guardian_a3"):
+                   "guardian_d", "guardian_e", "guardian_f", "guardian_f5", "guardian_a3", "guardian_a4"):
         directory = SRC / module
         if not directory.is_dir():
             raise SystemExit(f"missing security module: {module}")
