@@ -19,7 +19,7 @@ on:
       - delivery/euk-k2-final-validation-2026-12-12
       - delivery/euk-remaining-roadmap-implementation-2026-12-13
       - cleanup/remove-remaining-project-docs-2026-12-12
-      - feat/euk-k2-e3-memory-acceptance-2026-12-13
+      - feat/euk-k2-e3-memory-acceptance-v2-2026-12-13
     paths:
       - "ExileKernel/**"
       - ".github/workflows/euk-k2-memory.yml"
