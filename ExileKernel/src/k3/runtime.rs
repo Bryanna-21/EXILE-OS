@@ -22,7 +22,7 @@ use crate::u2::boot_adapter::KernelFrames;
 use crate::u3::hw::DirectPhys;
 use crate::usermode::{
     HwUserMsr, SYSCALL_CPU, SyscallError, Sysno, USER_END, USER_RFLAGS, USER_START, UserError,
-    build_user_frame, enter_user, install_syscall_hooks, program_syscall, syscall_entry_address,
+    enter_user, install_syscall_hooks, program_syscall, syscall_entry_address,
 };
 
 const USER_ELF: &[u8] = include_bytes!("../../build/k3-ring3-user.elf");
