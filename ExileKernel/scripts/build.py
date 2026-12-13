@@ -46,9 +46,6 @@ if a.k2_sched:
     a.demo = True
     a.irq = True
 if a.j5: a.j4 = True  # J5 requires J4 controller/source abstractions; firmware-only and inactive
-if a.g5:
-    a.g4 = True  # G5 uses the strict G4 process-image loader.
-    a.d6 = True  # G5 reuses B3/D6 capability and IPC implementations.
 if a.j4: a.j3 = True  # J4 requires J3/J2/J1 ownership and delivery contracts
 if a.j3: a.j2 = True  # J3 requires the J2 handler binding lifecycle
 if a.j2: a.j1 = True  # J2 requires J1 lease ownership and the existing IRQ table
