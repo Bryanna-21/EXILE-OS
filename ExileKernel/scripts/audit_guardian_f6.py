@@ -75,7 +75,7 @@ PHASE1_PATHS = {
     "ExileKernel/src/runtime/mod.rs",
     "ExileKernel/src/runtime/vm_runtime.rs",
 }
-K3_PATHS = {"ExileKernel/I1_MANIFEST.json", ".github/workflows/euk-k3-user-execution.yml", "ExileKernel/K3_MANIFEST.json", "ExileKernel/scripts/audit_k3.py", "ExileKernel/scripts/test_k3.py", "ExileKernel/scripts/build.py", "ExileKernel/src/kernel.rs", "ExileKernel/scripts/test_k3_ring3_qemu.py", "ExileKernel/src/k3/fixtures/ring3_smoke.S"}
+K3_PATHS = {"ExileKernel/I1_MANIFEST.json", "ExileKernel/scripts/audit_guardian_f7.py", ".github/workflows/euk-k3-user-execution.yml", "ExileKernel/K3_MANIFEST.json", "ExileKernel/scripts/audit_k3.py", "ExileKernel/scripts/test_k3.py", "ExileKernel/scripts/build.py", "ExileKernel/src/kernel.rs", "ExileKernel/scripts/test_k3_ring3_qemu.py", "ExileKernel/src/k3/fixtures/ring3_smoke.S"}
 K3_PREFIXES = {"ExileKernel/src/k3/"}
 F7_PATHS = {
     "ExileKernel/scripts/audit_guardian_f7.py",
