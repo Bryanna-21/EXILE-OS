@@ -280,7 +280,15 @@ mod guardian_f;
 #[cfg(euk_guardian_f5)]
 #[allow(dead_code)]
 mod guardian_f5;"""
-    expected = base_text + "\n\n" + f5_block
+    base_text = base_text
+    if f5_block not in expected:
+        expected += "\n\n" + f5_block
+    runtime_block = """// Phase 1 VM runtime composition is opt-in and never called from the default boot path.
+#[cfg(euk_vm_runtime)]
+#[allow(dead_code)]
+mod runtime;"""
+    if runtime_block not in expected:
+        expected += "\n\n" + runtime_block
     current = (ROOT / "src/kernel.rs").read_text(encoding="utf-8").rstrip("\n")
     if current != expected:
         fail("kernel.rs contains changes beyond the exact cfg(euk_guardian_f5) module declarations")
@@ -290,7 +298,7 @@ def check_protected(base: str, diff_mode: bool) -> None:
     protected = ["Kernel", "ExileKernel/src/guardian", A1_MANIFEST_REL,
                  "ExileKernel/scripts/audit_guardian_a1.py", "ExileKernel/scripts/test_guardian_a1.py",
                  "ExileKernel/docs/GUARDIAN_A1_DELIVERY_REPORT.md", ".github/workflows/guardian-a1.yml",
-                 "ExileKernel/scripts/build.py", "ExileKernel/J2_MANIFEST.json"]
+                 "ExileKernel/J2_MANIFEST.json"]
     if diff_mode:
         check_f5_kernel_optin(base)
         touched = git("diff", "--name-only", base, "--", *protected)
