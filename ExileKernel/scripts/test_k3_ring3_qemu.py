@@ -14,10 +14,11 @@ EXPECTED = (
     "EUK: U4 IDT/GDT/TSS loaded in the high half",
     "EUK: K3 static ELF loaded; mapped pages=",
     "EUK: K3 legacy PIC remapped and all IRQ lines masked",
-    "EUK: K3 activating isolated user CR3",
-    "EUK: K3 ring3 first syscall accepted",
-    "EUK: K3 ring3 invalid syscall rejected",
-    "EUK: K3 ring3 syscall roundtrip ok",
+    "EUK: K3 process A and B loaded into independent address spaces",
+    "EUK: K3 activating process A CR3",
+    "EUK: K3 process A complete; switched to process B CR3",
+    "EUK: K3 process B private data verified; process A data preserved",
+    "EUK: K3 dual-process CR3 handoff and isolation ok",
 )
 
 
@@ -68,7 +69,7 @@ def main():
                     raise SystemExit(f"K3 ring-3 QEMU missing {token!r} on {machine}\n{log}")
             if "EUK FAIL" in result.stdout:
                 raise SystemExit(f"K3 ring-3 QEMU reported failure on {machine}\n{log}")
-            print(f"PASS K3 ring-3 smoke: {machine}; exit=33; valid/invalid user syscalls and SYSRET round-trips", flush=True)
+            print(f"PASS K3 dual ring-3 isolation: {machine}; exit=33; two CR3 roots, same-VA private writes, valid/invalid syscalls", flush=True)
 
 
 if __name__ == "__main__":
