@@ -34,12 +34,12 @@ def main():
     need(manifest.get("status") == "recovery-policy-implemented-release-gate-incomplete",
          "K5 must not claim release acceptance")
     need(manifest.get("release_authorized") is False, "release authorization must remain false")
-    need(manifest.get("runtime_activation") == "unchanged", "K5 must not activate runtime paths")
+    need(manifest.get("runtime_activation") == "opt-in compile only; not wired into boot", "K5 must remain compile-only")
     need(manifest.get("development_branch") == "delivery/euk-k5-release-readiness-2026-12-12",
          "unexpected development branch")
     need(manifest.get("new_file_count") == len(manifest.get("new_paths", [])) == 5,
          "new-file inventory must contain exactly five K5-owned files")
-    need(set(manifest.get("modified_paths", [])) == {
+    need(set(manifest.get("extension_paths", [])) == {\n        "ExileKernel/src/k5/boot_auth.rs", "ExileKernel/src/k5/key_policy.rs",\n        "ExileKernel/src/k5/rollback_guard.rs", "ExileKernel/src/k5/update_transaction.rs",\n        "ExileKernel/src/k5/recovery_runtime.rs", "ExileKernel/src/k5/crash_storage.rs",\n    }, "K5 extension module inventory mismatch")\n    need(set(manifest.get("modified_paths", [])) == {
         "ExileKernel/scripts/audit_j1.py",
         "ExileKernel/scripts/audit_j2.py",
         "ExileKernel/scripts/audit_j3.py",
@@ -102,7 +102,7 @@ def main():
     need(manifest.get("documentation_path") == "ExileKernel/docs/K5_RELEASE_READINESS.md",
          "K5 documentation reference mismatch")
 
-    for rel in manifest["new_paths"] + manifest.get("shared_paths", []):
+    for rel in manifest["new_paths"] + manifest.get("shared_paths", []) + manifest.get("extension_paths", []):
         need((REPO / rel).is_file(), "missing inventoried K5 path: " + rel)
 
     result = subprocess.run(
@@ -132,6 +132,20 @@ def main():
             need(set(changed) == expected_paths,
                  "changed paths differ from the K5 manifest: " + repr(sorted(set(changed) ^ expected_paths)))
 
+    kernel = (ROOT / "src" / "kernel.rs").read_text(encoding="utf-8")
+    build = (ROOT / "scripts" / "build.py").read_text(encoding="utf-8")
+    need("#[cfg(euk_k5)]" in kernel and "mod k5;" in kernel, "K5 must be opt-in in kernel graph")
+    need("--k5" in build and "euk_k5" in build, "K5 compile flag is not wired")
+    for name in ("boot_auth.rs", "key_policy.rs", "rollback_guard.rs", "update_transaction.rs", "recovery_runtime.rs", "crash_storage.rs"):
+        source = (ROOT / "src" / "k5" / name).read_text(encoding="utf-8")
+        need("std::" not in source and "alloc::" not in source, "K5 module must remain no_std: " + name)
+    auth = (ROOT / "src" / "k5" / "boot_auth.rs").read_text(encoding="utf-8")
+    storage = (ROOT / "src" / "k5" / "crash_storage.rs").read_text(encoding="utf-8")
+    update = (ROOT / "src" / "k5" / "update_transaction.rs").read_text(encoding="utf-8")
+    need("trait SignatureVerifier" in auth and "trait ImageHasher" in auth, "reviewed external crypto backend must be explicit")
+    need("DURABLE_BACKEND_IMPLEMENTED: bool = false" in storage, "durable backend must not be overclaimed")
+    need("CommitUncertain" in update and "verify_inactive" in update, "update commit ambiguity and staged-image binding must be explicit")
+    need("euk_k5" not in (kernel[kernel.find("fn kernel_main"):] if "fn kernel_main" in kernel else ""), "K5 must not be boot invoked")
     print("K5 policy audit PASS: dependency graph, recovery policy, signing/rollback blockers and release matrix verified.")
     print("K5 release disposition: BLOCKED; K3/K4 runtime acceptance and security/reproducibility evidence remain outstanding.")
     print("K5 boundary PASS: standalone no_std recovery core; default boot graph and Kernel/ remain unchanged.")
