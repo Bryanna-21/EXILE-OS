@@ -1,4 +1,5 @@
 //! K3 IPC facade over the existing B3 lifecycle and D6 transfer/wait machinery.
+#[cfg(euk_k3_runtime)]
 pub use crate::b3::process_lifecycle;
 pub use crate::d6::ipc as capability_ipc;
 pub use crate::d6::ipc_endpoint as endpoints;
