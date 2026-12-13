@@ -99,7 +99,7 @@ mod runtime;"""
             if runtime_block in current_kernel:
                 current_kernel = current_kernel.replace(runtime_block + "\n", "", 1)
             k3_invocation = "    crate::k3_handle_user_fault!(frame, cr2);\n"
-            k3_macro = "#[macro_export]\nmacro_rules! k3_handle_user_fault {\n    ($frame:expr, $cr2:expr) => {\n        #[cfg(euk_k3_runtime)]\n        if $crate::k3::runtime::handle_user_fault($frame, $cr2) {\n            return;\n        }\n    };\n}\n"
+            k3_macro = "#[macro_export]\nmacro_rules! k3_handle_user_fault {\n    ($frame:expr, $cr2:expr) => {\n        #[cfg(euk_k3_runtime)]\n        if $crate::k3::runtime::handle_user_fault($frame, $cr2) {\n            return;\n        }\n    };\n}"
             if k3_invocation not in base_kernel and k3_invocation in current_kernel:
                 current_kernel = current_kernel.replace(k3_invocation, "\n", 1)
             if k3_macro not in base_kernel and k3_macro in current_kernel:
