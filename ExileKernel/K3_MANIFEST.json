@@ -5,7 +5,7 @@
   "baseline_commit": "6d0a4f1ffb818e1c30f3499bdb2a68692565479c",
   "development_branch": "feat/euk-k3-dual-ring3-isolation-2026-12-13",
   "status": "ring3-smoke-runtime-candidate",
-  "runtime_activation": "opt-in ring-3 smoke only; full acceptance remains blocked",
+  "runtime_activation": "opt-in two-address-space ring-3 smoke only; full acceptance remains blocked",
   "runtime_prerequisites": [
     "K2-MEM",
     "K2-TRAP",
