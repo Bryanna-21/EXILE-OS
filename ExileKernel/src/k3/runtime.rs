@@ -43,6 +43,7 @@ static PID_B: AtomicU64 = AtomicU64::new(0);
 static STAGE_A: AtomicU8 = AtomicU8::new(0);
 static STAGE_B: AtomicU8 = AtomicU8::new(0);
 static NEXT_CR3: AtomicU64 = AtomicU64::new(0);
+static KERNEL_CR3: AtomicU64 = AtomicU64::new(0);
 static ACTIVE_SPACE: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mut());
 static NEXT_SPACE: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mut());
 static PROCESS_TABLE_PTR: AtomicPtr<ProcessTable<4>> = AtomicPtr::new(core::ptr::null_mut());
@@ -357,7 +358,10 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 if outgoing.prev != Some(current) {
                     fail("scheduler teardown selected an unexpected outgoing thread");
                 }
-                if unsafe { cr3_switch::activate_cr3_value(kernel_root) }.is_err() {
+                let kernel_root = KERNEL_CR3.load(Ordering::Acquire);
+                if kernel_root == 0
+                    || unsafe { cr3_switch::activate_cr3_value(kernel_root) }.is_err()
+                {
                     fail("kernel CR3 restore before process reclamation failed");
                 }
                 env.active_cr3 = kernel_root;
@@ -531,6 +535,7 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     DATA_PA_A.store(data_a & !0xFFF, Ordering::Release);
     DATA_PA_B.store(data_b & !0xFFF, Ordering::Release);
     NEXT_CR3.store(context_b.cr3, Ordering::Release);
+    KERNEL_CR3.store(kernel_root, Ordering::Release);
     NEXT_ENTRY.store(frame_b.rip, Ordering::Release);
     NEXT_RSP.store(frame_b.rsp, Ordering::Release);
     NEXT_SPACE.store(space_ptr_b, Ordering::Release);
