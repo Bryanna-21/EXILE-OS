@@ -13,6 +13,7 @@ GRUB = os.environ.get("EUK_GRUB", "grub-mkrescue")
 EXPECTED = (
     "EUK: U4 IDT/GDT/TSS loaded in the high half",
     "EUK: K3 static ELF loaded; mapped pages=",
+    "EUK: K3 legacy PIC remapped and all IRQ lines masked",
     "EUK: K3 activating isolated user CR3",
     "EUK: K3 ring3 first syscall accepted",
     "EUK: K3 ring3 invalid syscall rejected",
