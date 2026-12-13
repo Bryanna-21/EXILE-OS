@@ -7,14 +7,19 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
-MODULES = ("guardian", "guardian_a2", "guardian_b", "guardian_c", "guardian_d", "guardian_e", "guardian_f", "guardian_f5")
+ROOT_MODULES = ("bootinfo", "memory", "range", "memmap_norm", "boot_foundation")
+GUARDIAN_MODULES = ("guardian", "guardian_a2", "guardian_b", "guardian_c", "guardian_d", "guardian_e", "guardian_f", "guardian_f5")
 
 def harness(test_mode):
     prefix = "#![allow(dead_code, unused_imports)]\n"
     prefix += "extern crate std;\n" if test_mode else "#![no_std]\n"
     declarations = "".join(
+        f"#[path={json.dumps((SRC / f'{name}.rs').resolve().as_posix())}] mod {name};\n"
+        for name in ROOT_MODULES
+    )
+    declarations += "".join(
         f"#[path={json.dumps((SRC / name / 'mod.rs').resolve().as_posix())}] mod {name};\n"
-        for name in MODULES
+        for name in GUARDIAN_MODULES
     )
     return prefix + declarations
 

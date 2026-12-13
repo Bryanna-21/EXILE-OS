@@ -34,7 +34,7 @@ impl AuthorizationBackend for GuardianEngine {
     }
 
     fn policy_version(&self) -> u64 {
-        self.state().generation
+        self.state().generation.0
     }
 
     fn lockdown(&mut self) {
