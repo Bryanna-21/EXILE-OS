@@ -1,0 +1,7 @@
+# GUARDIAN Phase D Threat Model
+
+Controls: process identities include nonzero subject IDs and incarnation numbers; capability requests are bounded by explicit ceilings; execution requires a verified-image assertion, executable profile, runnable state, and Execute capability; resource charges use checked arithmetic and commit atomically; process and service tables have fixed capacities; service IDs cannot be re-registered by a different owner; IPC validates sender/receiver ownership, endpoint generation, sequence, rights, process state, and message length; memory-sharing grants bind both process incarnations and require both parties' MemoryShare capability.
+
+Detection is separate from enforcement. Behaviour counters saturate and response recommendations are advisory; they do not kill, quarantine, or modify processes automatically.
+
+Residual risks: caller-supplied identities and verified-image assertions are not authenticated by a loader; IPC checks are metadata-level until a transport invokes them; memory-sharing grants do not map or isolate pages; process resource accounting is an API and must be charged by real allocators/schedulers; no concurrency synchronization is claimed; service restart and process teardown integration remain external.
