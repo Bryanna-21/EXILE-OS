@@ -55,8 +55,19 @@ jobs:
           )
           after = pathlib.Path("ExileKernel/scripts/build.py").read_text(encoding="utf-8")
           addition = " + (['-DEUK_VM_SELFTEST'] if a.vm_selftest else [])"
-          if after.count(addition) != before.count(addition) + 1 or after.replace(addition, "", 1) != before:
-              raise SystemExit("build.py may only add the strictly opt-in VM self-test assembler define")
+          base_count = before.count(addition)
+          if base_count == 0:
+              # On the original A1 delivery, the opt-in define must be added
+              # exactly once and no other build.py content may change.
+              if after.count(addition) != 1 or after.replace(addition, "", 1) != before:
+                  raise SystemExit("build.py may only add the strictly opt-in VM self-test assembler define")
+          elif base_count == 1:
+              # Downstream overlays must preserve the established A1 build
+              # contract without being forced to re-add it.
+              if after != before:
+                  raise SystemExit("downstream changes must leave the established A1 build.py baseline unchanged")
+          else:
+              raise SystemExit("base build.py contains an ambiguous VM self-test assembler define")
           entry = pathlib.Path("ExileKernel/src/arch/x86_64/entry.S").read_text(encoding="utf-8")
           if "#ifdef EUK_VM_SELFTEST" not in entry or "stack: .skip 262144" not in entry or "stack: .skip 65536" not in entry:
               raise SystemExit("VM self-test stack must be opt-in and default stack must remain 64 KiB")
