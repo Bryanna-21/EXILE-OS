@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = (
     "audit_k3.py",
     "audit_g5.py",
+    "test_k3_ipc_runtime.py",
     "test_g4.py",
     "test_b4.py",
     "test_g5.py",

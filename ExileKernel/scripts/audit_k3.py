@@ -16,24 +16,12 @@ def need(ok, message):
 
 
 manifest = json.loads((ROOT / "K3_MANIFEST.json").read_text(encoding="utf-8"))
-expected_new = set()
+expected_new = {"ExileKernel/scripts/test_k3_ipc_runtime.py"}
 expected_modified = {
     "ExileKernel/K3_MANIFEST.json",
-    "ExileKernel/I1_MANIFEST.json",
-    "ExileKernel/scripts/audit_guardian_a2.py",
-    "ExileKernel/scripts/audit_guardian_b.py",
-    "ExileKernel/scripts/audit_guardian_c.py",
-    "ExileKernel/scripts/audit_guardian_d.py",
-    "ExileKernel/scripts/audit_guardian_f6.py",
-    "ExileKernel/scripts/audit_j1.py",
-    "ExileKernel/scripts/audit_j2.py",
-    "ExileKernel/scripts/audit_j3.py",
-    "ExileKernel/scripts/audit_guardian_f7.py",
     "ExileKernel/scripts/audit_k3.py",
-    "ExileKernel/scripts/test_k3_ring3_qemu.py",
-    "ExileKernel/src/k3/cr3_switch.rs",
-    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
-    "ExileKernel/src/k3/runtime.rs",
+    "ExileKernel/scripts/test_k3.py",
+    "ExileKernel/src/k3/ipc_runtime.rs",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "ring3-smoke-runtime-candidate", "status must describe QEMU smoke candidate, not full K3 acceptance")
@@ -69,6 +57,13 @@ need("unsafe { space.activate() }" in (ROOT / "src/k3/cr3_switch.rs").read_text(
      "CR3 activation adapter missing")
 need("kernel upper-half" in (ROOT / "src/k3/cr3_switch.rs").read_text(encoding="utf-8"),
      "CR3 activation safety precondition missing")
+ipc = (ROOT / "src/k3/ipc_runtime.rs").read_text(encoding="utf-8")
+need("pub struct K3IpcRuntime" in ipc and "register_process" in ipc and
+     "create_pair_handles" in ipc and "send_blocking" in ipc and "recv_blocking" in ipc and
+     "destroy_process" in ipc, "process-owned D6 IPC facade is incomplete")
+ipc_test = (ROOT / "scripts/test_k3_ipc_runtime.py").read_text(encoding="utf-8")
+need("K3 process-owned IPC facade tests" in ipc_test and "no_std metadata compile" in ipc_test,
+     "K3 IPC host/no_std test coverage missing")
 
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
@@ -77,7 +72,7 @@ need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "SyscallError:
 qemu = (ROOT / "scripts/test_k3_ring3_qemu.py").read_text(encoding="utf-8")
 need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 33" in qemu and "invalid syscall rejected" in qemu, "ring-3 QEMU valid/invalid syscall acceptance runner missing")
 
-for rel in ("scripts/audit_k3.py", "scripts/test_k3.py", "scripts/test_k3_ring3_qemu.py"):
+for rel in ("scripts/audit_k3.py", "scripts/test_k3.py", "scripts/test_k3_ipc_runtime.py", "scripts/test_k3_ring3_qemu.py"):
     ast.parse((ROOT / rel).read_text(encoding="utf-8"), filename=rel)
 
 # Documentation is restored from EXILE-OS-DOCUMENTATION by the workflow action;
