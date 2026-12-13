@@ -18,11 +18,11 @@ EXPECTED = (
     "EUK: K3 process A and B loaded into independent address spaces",
     "EUK: K3 activating process A CR3",
     "EUK: K3 user write syscall accepted: process-A",
+    "EUK: K3 live IPC request sent with moved capability",
     "EUK: K3 process A complete; switched to process B CR3",
     "EUK: K3 user write syscall accepted: process-B",
-    "EUK: K3 process B private data verified; process A data preserved",
-    "EUK: K3 live IPC request sent with moved capability",
     "EUK: K3 live IPC request received; transferred rights verified",
+    "EUK: K3 process B private data verified; process A data preserved",
     "EUK: K3 D5 ProcessTable exit/reap/reclaim ok",
     "EUK: K3 dual-process CR3 handoff and isolation ok",
 )
