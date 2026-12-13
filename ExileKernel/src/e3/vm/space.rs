@@ -857,6 +857,7 @@ impl<
                     tlb,
                     root,
                     config,
+                     kernel_template_source,
                     mappings,
                     mapping_len,
                     data_frames,
