@@ -48,14 +48,14 @@
   "runtime_scope": "Existing opt-in x86-64 Multiboot high-half U2/U3 path; E3 general VM operations are tested on real QEMU physical frames in an inactive root with recording-only TLB invalidations",
   "hardware_operations_claimed": false,
   "validation": {
-    "source_audit": "pending GitHub Actions",
-    "h2_host_tests": "pending GitHub Actions",
-    "e3_mapping_wx_rollback_host_tests": "pending GitHub Actions",
-    "e3_no_std_compile": "pending GitHub Actions",
-    "default_qemu_boot": "pending GitHub Actions",
-    "u2_u3_qemu_protection_fault_matrix": "pending GitHub Actions",
-    "u2_u3_combined_host_tests": "pending GitHub Actions",
-    "e3_inactive_vm_qemu": "pending GitHub Actions"
+    "source_audit": "passed; GitHub Actions run 49157906064",
+    "h2_host_tests": "passed; GitHub Actions run 49157906064",
+    "e3_mapping_wx_rollback_host_tests": "passed; GitHub Actions run 49157906064",
+    "e3_no_std_compile": "passed; GitHub Actions run 49157906064",
+    "default_qemu_boot": "passed; GitHub Actions run 49157906064",
+    "u2_u3_qemu_protection_fault_matrix": "passed; GitHub Actions run 49157906064",
+    "u2_u3_combined_host_tests": "passed; GitHub Actions run 49157906064",
+    "e3_inactive_vm_qemu": "passed; QEMU exit 33; real physical frames; inactive root; CR3 unchanged; GitHub Actions run 49157906064"
   },
   "limitations": [
     "No process-owned address-space or ring-3 admission.",
@@ -102,5 +102,7 @@
     "ExileKernel/scripts/audit_j4.py",
     "ExileKernel/scripts/audit_j5.py"
   ],
-  "e3_qemu_limit": "hardware-backed inactive page-table root; recording-only TLB; CR3 unchanged; no live activation or SMP shootdown"
+  "e3_qemu_limit": "hardware-backed inactive page-table root; recording-only TLB; CR3 unchanged; no live activation or SMP shootdown",
+  "candidate_commit": "996e6564be77c026fe234c472d557d11c0d3d455",
+  "validation_run": "49157906064"
 }
