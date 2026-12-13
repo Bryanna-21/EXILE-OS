@@ -9,14 +9,14 @@
 //! process termination/reaping, remote TLB shootdown, or SMP acceptance.
 use core::sync::atomic::{AtomicPtr, AtomicU8, AtomicU64, Ordering};
 
-use crate::address_space::{AddressSpace, Perms, PhysMem};
+use crate::address_space::{AddressSpace, FrameAlloc, Perms, PhysMem};
 use crate::frame::TrapFrame;
 use crate::g4::loader;
 use crate::gdt::{USER_CODE, USER_DATA};
 use crate::k3::cr3_switch;
-use crate::process::{Limits, ProcessTable, ProcState};
-use crate::sched::Scheduler;
-use crate::thread::Priority;
+use crate::process::{EnvError, ExitStatus, Limits, ProcessEnv, ProcessTable, ProcState};
+use crate::sched::{BlockOutcome, Scheduler};
+use crate::thread::{BlockReason, Error as ThreadError, Priority};
 use crate::tls::TlsContext;
 use crate::u2::boot_adapter::KernelFrames;
 use crate::u3::hw::DirectPhys;
@@ -44,10 +44,81 @@ static STAGE_B: AtomicU8 = AtomicU8::new(0);
 static NEXT_CR3: AtomicU64 = AtomicU64::new(0);
 static ACTIVE_SPACE: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mut());
 static NEXT_SPACE: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mut());
+static PROCESS_TABLE_PTR: AtomicPtr<ProcessTable<4>> = AtomicPtr::new(core::ptr::null_mut());
+static PROCESS_ENV_PTR: AtomicPtr<K3ProcessEnv<'static>> = AtomicPtr::new(core::ptr::null_mut());
+static PENDING_SWITCH: AtomicU8 = AtomicU8::new(0);
+const K3_HANDOFF_EVENT: u64 = 0x4B33_0001;
 static NEXT_ENTRY: AtomicU64 = AtomicU64::new(0);
 static NEXT_RSP: AtomicU64 = AtomicU64::new(0);
 static DATA_PA_A: AtomicU64 = AtomicU64::new(0);
 static DATA_PA_B: AtomicU64 = AtomicU64::new(0);
+
+
+struct K3ProcessEnv<'a> {
+    physical: &'a mut dyn PhysMem,
+    frames: &'a mut dyn FrameAlloc,
+    scheduler: &'a mut Scheduler<4>,
+    active_cr3: u64,
+}
+
+impl ProcessEnv for K3ProcessEnv<'_> {
+    fn phys(&mut self) -> (&mut dyn PhysMem, &mut dyn FrameAlloc) {
+        (self.physical, self.frames)
+    }
+
+    fn current_thread(&self) -> Option<crate::thread::Handle> {
+        self.scheduler.current()
+    }
+
+    fn active_cr3(&self) -> u64 {
+        self.active_cr3
+    }
+
+    fn kill_thread(
+        &mut self,
+        thread: crate::thread::Handle,
+        status: i32,
+    ) -> Result<(), EnvError> {
+        match self.scheduler.kill(thread, status) {
+            Ok(()) => Ok(()),
+            Err(ThreadError::Stale) => Err(EnvError::Gone),
+            Err(_) => Err(EnvError::Failed),
+        }
+    }
+
+    fn reap_thread(&mut self, thread: crate::thread::Handle) -> Result<(), EnvError> {
+        match self.scheduler.reap(thread) {
+            Ok(_) => Ok(()),
+            Err(ThreadError::Stale) => Err(EnvError::Gone),
+            Err(ThreadError::StillOnCpu) => Err(EnvError::StillOnCpu),
+            Err(_) => Err(EnvError::Failed),
+        }
+    }
+
+    fn free_tls(&mut self, _key: u64) -> Result<(), EnvError> {
+        // K3 smoke threads use the validated empty TLS context.
+        Ok(())
+    }
+}
+
+/// Returns the pinned process table and process environment. The opt-in runtime is single-BSP;
+/// the two objects are disjoint and no other code accesses them after their pointers are published.
+///
+/// # Safety
+/// The pointers are published only by run(), whose stack frame never returns. Access is
+/// serialized by the single CPU's syscall path. No mutable references are retained elsewhere.
+unsafe fn runtime_state() -> (
+    &'static mut ProcessTable<4>,
+    &'static mut K3ProcessEnv<'static>,
+) {
+    let processes = PROCESS_TABLE_PTR.load(Ordering::Acquire);
+    let env = PROCESS_ENV_PTR.load(Ordering::Acquire);
+    if processes.is_null() || env.is_null() {
+        fail("K3 process runtime state is not initialized");
+    }
+    // SAFETY: see the function contract; the runtime is single-CPU and non-returning.
+    unsafe { (&mut *processes, &mut *env) }
+}
 
 fn fail(reason: &str) -> ! {
     crate::serial("EUK: K3 dual-process FAIL: ");
@@ -139,10 +210,37 @@ fn syscall_handler(frame: &mut TrapFrame) {
             }
             n if n == Sysno::Yield as u64 => {
                 require_stage(&STAGE_A, 4, 5, "process A completion out of order");
-                if frame.rdi != PROCESS_A_MAGIC || read_word(&DirectPhys, DATA_PA_A.load(Ordering::Acquire)) != PROCESS_A_ARG {
+                if frame.rdi != PROCESS_A_MAGIC
+                    || read_word(&DirectPhys, DATA_PA_A.load(Ordering::Acquire)) != PROCESS_A_ARG
+                {
                     fail("process A private data or syscall result was corrupted");
                 }
-                ACTIVE_PROCESS.store(2, Ordering::Release);
+                let (processes, env) = unsafe { runtime_state() };
+                let current = match env.scheduler.current() {
+                    Some(thread) => thread,
+                    None => fail("scheduler has no current process A thread"),
+                };
+                if processes.live_owner_identity(current).map(|identity| identity.0)
+                    != Some(PID_A.load(Ordering::Acquire))
+                {
+                    fail("scheduler current thread is not process A");
+                }
+                if env.scheduler.block_current(BlockReason::Event(K3_HANDOFF_EVENT))
+                    != Ok(BlockOutcome::Blocked)
+                {
+                    fail("scheduler failed to block process A at handoff");
+                }
+                let selected = match env.scheduler.schedule() {
+                    Ok(switch) => switch,
+                    Err(_) => fail("scheduler failed to select process B"),
+                };
+                if selected.prev != Some(current)
+                    || processes.live_owner_identity(selected.next).map(|identity| identity.0)
+                        != Some(PID_B.load(Ordering::Acquire))
+                {
+                    fail("scheduler did not select process B after process A blocked");
+                }
+                PENDING_SWITCH.store(1, Ordering::Release);
                 *frame = TrapFrame::default();
                 frame.rip = NEXT_ENTRY.load(Ordering::Acquire);
                 frame.cs = USER_CODE as u64;
@@ -156,6 +254,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 if unsafe { cr3_switch::activate_cr3_value(next) }.is_err() {
                     fail("process B CR3 rejected");
                 }
+                env.active_cr3 = next;
                 ACTIVE_SPACE.store(NEXT_SPACE.load(Ordering::Acquire), Ordering::Release);
                 ACTIVE_PROCESS.store(2, Ordering::Release);
                 crate::serial("EUK: K3 process A complete; switched to process B CR3\n");
@@ -165,6 +264,29 @@ fn syscall_handler(frame: &mut TrapFrame) {
         2 => match frame.rax {
             n if n == Sysno::GetPid as u64 => {
                 require_stage(&STAGE_B, 0, 1, "process B duplicate getpid");
+                if PENDING_SWITCH.swap(0, Ordering::AcqRel) != 1 {
+                    fail("process B entered without a scheduler-selected handoff");
+                }
+                // The first syscall from B confirms that execution has crossed the user
+                // boundary; only now is process A's outgoing scheduler context off-CPU.
+                let (processes, env) = unsafe { runtime_state() };
+                let root = match processes.root() {
+                    Some(root) => root,
+                    None => fail("D5 root process disappeared before handoff completion"),
+                };
+                let thread_a = match processes.threads(root) {
+                    Ok(mut threads) => match threads.next() {
+                        Some(thread) => thread,
+                        None => fail("D5 process A thread record missing"),
+                    },
+                    Err(_) => fail("D5 process A thread lookup failed"),
+                };
+                if env.scheduler.switch_complete(thread_a).is_err()
+                    || env.scheduler.current().and_then(|thread| processes.live_owner_identity(thread))
+                        .map(|identity| identity.0) != Some(PID_B.load(Ordering::Acquire))
+                {
+                    fail("D5 scheduler did not complete process A to B handoff");
+                }
                 frame.rax = PID_B.load(Ordering::Acquire);
             }
             UNKNOWN_SYSCALL => {
@@ -290,6 +412,18 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     {
         fail("D5 ProcessTable ownership invariant");
     }
+    let first = match scheduler.schedule() {
+        Ok(switch) => switch,
+        Err(_) => fail("D5 scheduler failed to select process A"),
+    };
+    if first.next != thread_a {
+        fail("D5 scheduler did not select process A first");
+    }
+    if let Some(previous) = first.prev
+        && scheduler.switch_complete(previous).is_err()
+    {
+        fail("D5 idle-to-process-A switch completion failed");
+    }
 
     let launch_a = match processes.launch_info(thread_a) {
         Some(launch) => launch,
@@ -307,28 +441,34 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         fail("D5 ProcessTable returned aliased process identity or CR3");
     }
 
-    let space_a_ref = match processes.space(handle_a) {
-        Ok(Some(space)) => space,
-        _ => fail("D5 process A owned address space"),
+    let (space_ptr_a, space_ptr_b, data_a, data_b, mapped_pages) = {
+        let space_a_ref = match processes.space(handle_a) {
+            Ok(Some(space)) => space,
+            _ => fail("D5 process A owned address space"),
+        };
+        let space_b_ref = match processes.space(handle_b) {
+            Ok(Some(space)) => space,
+            _ => fail("D5 process B owned address space"),
+        };
+        let (data_a, _) = match space_a_ref.translate(&physical, USER_DATA_VA) {
+            Ok(Some(mapping)) => mapping,
+            _ => fail("process A private data translation"),
+        };
+        let (data_b, _) = match space_b_ref.translate(&physical, USER_DATA_VA) {
+            Ok(Some(mapping)) => mapping,
+            _ => fail("process B private data translation"),
+        };
+        if data_a == data_b {
+            fail("D5 process data pages alias");
+        }
+        (
+            space_a_ref as *const AddressSpace as *mut AddressSpace,
+            space_b_ref as *const AddressSpace as *mut AddressSpace,
+            data_a,
+            data_b,
+            space_a_ref.mapped_pages() + space_b_ref.mapped_pages(),
+        )
     };
-    let space_b_ref = match processes.space(handle_b) {
-        Ok(Some(space)) => space,
-        _ => fail("D5 process B owned address space"),
-    };
-    let (data_a, _) = match space_a_ref.translate(&physical, USER_DATA_VA) {
-        Ok(Some(mapping)) => mapping,
-        _ => fail("process A private data translation"),
-    };
-    let (data_b, _) = match space_b_ref.translate(&physical, USER_DATA_VA) {
-        Ok(Some(mapping)) => mapping,
-        _ => fail("process B private data translation"),
-    };
-    if data_a == data_b {
-        fail("D5 process data pages alias");
-    }
-
-    let space_ptr_a = space_a_ref as *const AddressSpace as *mut AddressSpace;
-    let space_ptr_b = space_b_ref as *const AddressSpace as *mut AddressSpace;
     let frame_a = launch_a.frame;
     let frame_b = launch_b.frame;
     PID_A.store(launch_a.pid.0, Ordering::Release);
