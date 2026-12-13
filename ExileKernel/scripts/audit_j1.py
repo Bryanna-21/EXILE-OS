@@ -98,8 +98,8 @@ allowed += ("ExileKernel/src/guardian_f5/","ExileKernel/docs/GUARDIAN_F5_","Exil
 allowed += (".github/workflows/guardian-f6.yml","ExileKernel/docs/GUARDIAN_F6_","ExileKernel/scripts/audit_guardian_f6.py","ExileKernel/scripts/test_guardian_f6.py","ExileKernel/scripts/audit_guardian_f7.py")
 allowed += ("ExileKernel/src/guardian_f/event.rs","ExileKernel/src/guardian_f/integration.rs")
 allowed += ("Tests/SystemServer/TestServiceStartupOrder.cpp", "ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
-allowed += ("ExileKernel/src/guardian_a3/","ExileKernel/scripts/audit_guardian_a3.py"
-allowed += ("ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py"),"ExileKernel/scripts/test_guardian_a3.py",".github/workflows/guardian-a3.yml")
+allowed += ("ExileKernel/src/guardian_a3/","ExileKernel/scripts/audit_guardian_a3.py","ExileKernel/scripts/test_guardian_a3.py",".github/workflows/guardian-a3.yml")
+allowed += ("ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py")
 # GUARDIAN A4 early-boot coordinator remains a separately audited dormant overlay.
 allowed += (".github/workflows/guardian-a4.yml","ExileKernel/docs/GUARDIAN_A4_","ExileKernel/scripts/audit_guardian_a4.py","ExileKernel/scripts/test_guardian_a4.py","ExileKernel/src/guardian_a4/")
 allowed += ("ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/src/runtime/")
