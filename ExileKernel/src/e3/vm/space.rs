@@ -902,6 +902,7 @@ impl<
                     root,
                     config,
                      kernel_template_source,
+                    root_loaded,
                     mappings,
                     mapping_len,
                     data_frames,
