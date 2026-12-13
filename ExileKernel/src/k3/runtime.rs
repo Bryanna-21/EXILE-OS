@@ -11,16 +11,21 @@
 use core::sync::atomic::{AtomicPtr, AtomicU8, AtomicU64, Ordering};
 
 use crate::address_space::{AddressSpace, FrameAlloc, Perms, PhysMem};
+use crate::d6::handle::Handle as IpcHandle;
+use crate::d6::ipc_wait::{Context as IpcContext, Env as IpcEnv, RecvStatus};
 use crate::frame::TrapFrame;
 use crate::g4::loader;
 use crate::gdt::{USER_CODE, USER_DATA};
 use crate::k3::cr3_switch;
-use crate::process::{EnvError, ExitStatus, Limits, ProcessEnv, ProcessTable, ProcState};
+use crate::k3::ipc_runtime::K3IpcRuntime;
+use crate::process::{EnvError, ExitStatus, Limits, Pid, ProcessEnv, ProcessTable, ProcState};
 use crate::sched::{BlockOutcome, Scheduler};
 use crate::thread::{BlockReason, Error as ThreadError, Priority};
+use crate::sync::SyncDomain;
 use crate::tls::TlsContext;
 use crate::u2::boot_adapter::KernelFrames;
 use crate::u3::hw::DirectPhys;
+use crate::d6::ipc_message::MAX_PAYLOAD;
 use crate::usermode::{
     HwUserMsr, SYSCALL_CPU, SyscallError, Sysno, USER_END, USER_RFLAGS, USER_START, UserError,
     enter_user, install_syscall_hooks, program_syscall, syscall_entry_address,
@@ -29,6 +34,8 @@ use crate::usermode::{
 const USER_ELF: &[u8] = include_bytes!("../../build/k3-ring3-user.elf");
 const USER_DATA_VA: u64 = 0x0060_0000;
 const USER_MSG_VA: u64 = 0x0060_1000;
+const USER_IPC_VA: u64 = 0x0060_2000;
+const IPC_TAG: u64 = 0xCAFE;
 const MSG_A: &[u8] = b"process-A";
 const MSG_B: &[u8] = b"process-B";
 const PROCESS_A_ARG: u64 = 0xA;
@@ -43,15 +50,16 @@ static PID_B: AtomicU64 = AtomicU64::new(0);
 static STAGE_A: AtomicU8 = AtomicU8::new(0);
 static STAGE_B: AtomicU8 = AtomicU8::new(0);
 static NEXT_CR3: AtomicU64 = AtomicU64::new(0);
+static PROCESS_A_CR3: AtomicU64 = AtomicU64::new(0);
 static KERNEL_CR3: AtomicU64 = AtomicU64::new(0);
 static ACTIVE_SPACE: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mut());
 static NEXT_SPACE: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mut());
+static PROCESS_A_SPACE: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mut());
 static PROCESS_TABLE_PTR: AtomicPtr<ProcessTable<4>> = AtomicPtr::new(core::ptr::null_mut());
 static PROCESS_ENV_PTR: AtomicPtr<K3ProcessEnv<'static>> = AtomicPtr::new(core::ptr::null_mut());
 static PENDING_SWITCH: AtomicU8 = AtomicU8::new(0);
 const K3_HANDOFF_EVENT: u32 = 0x4B33_0001;
-static NEXT_ENTRY: AtomicU64 = AtomicU64::new(0);
-static NEXT_RSP: AtomicU64 = AtomicU64::new(0);
+const K3_RECEIVE_EVENT: u32 = 0x4B33_0002;
 static DATA_PA_A: AtomicU64 = AtomicU64::new(0);
 static DATA_PA_B: AtomicU64 = AtomicU64::new(0);
 
@@ -60,6 +68,14 @@ struct K3ProcessEnv<'a> {
     physical: &'a mut dyn PhysMem,
     frames: &'a mut dyn FrameAlloc,
     scheduler: &'a mut Scheduler<4>,
+    sync: &'a mut SyncDomain<4, 96>,
+    ipc: K3IpcRuntime,
+    ipc_handle_a: IpcHandle,
+    ipc_handle_b: IpcHandle,
+    thread_a: crate::thread::Handle,
+    thread_b: crate::thread::Handle,
+    frame_a: TrapFrame,
+    saved_b_frame: Option<TrapFrame>,
     active_cr3: u64,
 }
 
