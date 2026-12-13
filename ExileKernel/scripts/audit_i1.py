@@ -223,6 +223,7 @@ def audit_protected():
             require(f.is_file() and sha256(f) == digest, f"protected file changed or missing: {path}")
         head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or (git("branch", "--show-current") or "").strip()
         for rel, info in m["files"].items():
+            f = REPO / rel
             if rel == ".github/workflows/euk-i1.yml" and head != m["branch"]:
                 # Downstream PRs normally inherit this workflow unchanged. Permit only the
                 # narrowly scoped hosted-runner apt-feed workaround: preserve the complete
@@ -255,7 +256,6 @@ def audit_protected():
                 require(unchanged or apt_workaround,
                         "downstream PR changed I1 workflow outside the exact hosted-runner apt workaround")
                 continue
-            f = REPO / rel
             require(f.is_file() and sha256(f) == info["sha256"], f"manifest hash mismatch: {rel}")
         require(len(m["files"]) >= 32, "manifest lists fewer than 32 new files")
         require(m["modified_files"] == list(ALLOWED_MODIFIED), "manifest modified-file list is wrong")
