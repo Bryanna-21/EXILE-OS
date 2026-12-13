@@ -116,7 +116,7 @@ mod runtime;"""
             need(current_kernel.rstrip("\n") == expected_kernel,
                  "kernel.rs changed beyond the exact cfg-gated F5 and Phase 1 declarations")
     print(f"K1 audit PASS: {len(rows)} subsystem records, {len(milestones)} dependency milestones; all evidence paths resolve.")
-    print("K1 boundary PASS: no Kernel/ or kernel.rs changes in the PR diff (when origin/main is available).")
+    print("K1 boundary PASS: no Kernel/ changes or unauthorized kernel.rs changes in the PR diff (when origin/main is available).")
 
 if __name__ == "__main__":
     main()
