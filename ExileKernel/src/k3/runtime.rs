@@ -146,7 +146,9 @@ unsafe fn runtime_state() -> (
 fn fail(reason: &str) -> ! {
     crate::serial("EUK: K3 dual-process FAIL: ");
     crate::serial(reason);
-    crate::serial("\n");
+    crate::serial("|| processes
+                        .live_owner_identity()
+                        .map(|identity| identity.0)n");
     crate::finish(false)
 }
 
@@ -195,7 +197,9 @@ fn user_write(frame: &mut TrapFrame, expected: &[u8]) -> i64 {
     }
     crate::serial("EUK: K3 user write syscall accepted: ");
     crate::serial(core::str::from_utf8(&buffer[..len as usize]).unwrap_or("invalid UTF-8"));
-    crate::serial("\n");
+    crate::serial("|| processes
+                        .live_owner_identity()
+                        .map(|identity| identity.0)n");
     len as i64
 }
 
@@ -217,9 +221,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     None => fail("scheduler has no current process A thread"),
                 };
                 if env.scheduler.switch_complete(env.thread_b).is_err()
-                    ||processes
-     .live_owner_identity(current)
-     .map(|identity| identity.0)
+                    |||| processes
+                        .live_owner_identity(current)
+                        .map(|identity| identity.0)
                         != Some(PID_A.load(Ordering::Acquire))
                 {
                     fail("scheduler failed to complete process B to A handoff");
@@ -246,7 +250,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                         fail("process A invalid user pointer was not rejected");
                     }
                     frame.rax = result as u64;
-                    crate::serial("EUK: K3 process A invalid user pointer rejected\n");
+                    crate::serial("EUK: K3 process A invalid user pointer rejected|| processes
+                        .live_owner_identity()
+                        .map(|identity| identity.0)n");
                 } else {
                     fail("process A unexpected write syscall");
                 }
@@ -276,9 +282,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     Some(thread) => thread,
                     None => fail("scheduler has no current thread for IPC send"),
                 };
-                ifprocesses
-     .live_owner_identity(current)
-     .map(|identity| identity.0)
+                if || processes
+                        .live_owner_identity(current)
+                        .map(|identity| identity.0)
                     != Some(sender.0)
                 {
                     fail("K3 IPC sender does not own the current D5 thread");
@@ -307,7 +313,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     fail("process A D6 IPC send failed");
                 }
                 frame.rax = len as u64;
-                crate::serial("EUK: K3 D6 IPC send accepted: process-A\n");
+                crate::serial("EUK: K3 D6 IPC send accepted: process-A|| processes
+                        .live_owner_identity()
+                        .map(|identity| identity.0)n");
             }
             n if n == Sysno::Yield as u64 => {
                 require_stage(&STAGE_A, 5, 6, "process A completion out of order");
@@ -321,9 +329,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     Some(thread) => thread,
                     None => fail("scheduler has no current process A thread"),
                 };
-                ifprocesses
-     .live_owner_identity(current)
-     .map(|identity| identity.0)
+                if || processes
+                        .live_owner_identity(current)
+                        .map(|identity| identity.0)
                     != Some(PID_A.load(Ordering::Acquire))
                 {
                     fail("scheduler current thread is not process A");
@@ -340,9 +348,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     Err(_) => fail("scheduler failed to select process B after IPC wake"),
                 };
                 if selected.prev != Some(current)
-                    ||processes
-     .live_owner_identity(selected.next)
-     .map(|identity| identity.0)
+                    |||| processes
+                        .live_owner_identity(selected.next)
+                        .map(|identity| identity.0)
                         != Some(PID_B.load(Ordering::Acquire))
                 {
                     fail("scheduler did not select the IPC-woken process B");
@@ -412,8 +420,12 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 ACTIVE_SPACE.store(NEXT_SPACE.load(Ordering::Acquire), Ordering::Release);
                 ACTIVE_PROCESS.store(2, Ordering::Release);
                 PENDING_SWITCH.store(1, Ordering::Release);
-                crate::serial("EUK: K3 D6 IPC send/block/wake/resume accepted\n");
-                crate::serial("EUK: K3 process A complete; switched to process B CR3\n");
+                crate::serial("EUK: K3 D6 IPC send/block/wake/resume accepted|| processes
+                        .live_owner_identity()
+                        .map(|identity| identity.0)n");
+                crate::serial("EUK: K3 process A complete; switched to process B CR3|| processes
+                        .live_owner_identity()
+                        .map(|identity| identity.0)n");
             }
             _ => fail("unexpected syscall from process A"),
         },
@@ -428,9 +440,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     Some(thread) => thread,
                     None => fail("scheduler has no current process B thread"),
                 };
-                ifprocesses
-     .live_owner_identity(current)
-     .map(|identity| identity.0)
+                if || processes
+                        .live_owner_identity(current)
+                        .map(|identity| identity.0)
                     != Some(PID_B.load(Ordering::Acquire))
                 {
                     fail("scheduler current thread is not process B");
@@ -464,9 +476,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     Err(_) => fail("scheduler failed to select process A after process B blocked"),
                 };
                 if selected.prev != Some(current)
-                    ||processes
-     .live_owner_identity(selected.next)
-     .map(|identity| identity.0)
+                    |||| processes
+                        .live_owner_identity(selected.next)
+                        .map(|identity| identity.0)
                         != Some(PID_A.load(Ordering::Acquire))
                 {
                     fail("scheduler did not select process A after process B blocked");
@@ -480,7 +492,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 ACTIVE_PROCESS.store(1, Ordering::Release);
                 PENDING_SWITCH.store(2, Ordering::Release);
                 *frame = env.frame_a;
-                crate::serial("EUK: K3 D6 IPC receiver blocked; scheduler selected process A\n");
+                crate::serial("EUK: K3 D6 IPC receiver blocked; scheduler selected process A|| processes
+                        .live_owner_identity()
+                        .map(|identity| identity.0)n");
             }
             n if n == UNKNOWN_SYSCALL => {
                 require_stage(&STAGE_B, 2, 3, "process B unknown syscall out of order");
@@ -497,9 +511,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     None => fail("scheduler has no current process B thread"),
                 };
                 if env.scheduler.switch_complete(env.thread_a).is_err()
-                    ||processes
-     .live_owner_identity(current)
-     .map(|identity| identity.0)
+                    |||| processes
+                        .live_owner_identity(current)
+                        .map(|identity| identity.0)
                         != Some(PID_B.load(Ordering::Acquire))
                 {
                     fail("scheduler failed to complete process A to B handoff");
@@ -522,7 +536,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                         fail("process B invalid user pointer was not rejected");
                     }
                     frame.rax = result as u64;
-                    crate::serial("EUK: K3 process B invalid user pointer rejected\n");
+                    crate::serial("EUK: K3 process B invalid user pointer rejected|| processes
+                        .live_owner_identity()
+                        .map(|identity| identity.0)n");
                 } else {
                     fail("process B unexpected write syscall");
                 }
@@ -536,7 +552,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     fail("process B private data or process A isolation was corrupted");
                 }
                 crate::serial(
-                    "EUK: K3 process B private data verified; process A data preserved\n",
+                    "EUK: K3 process B private data verified; process A data preserved|| processes
+                        .live_owner_identity()
+                        .map(|identity| identity.0)n",
                 );
 
                 let (processes, env) = unsafe { runtime_state() };
@@ -624,8 +642,12 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 ACTIVE_PROCESS.store(0, Ordering::Release);
                 PROCESS_TABLE_PTR.store(core::ptr::null_mut(), Ordering::Release);
                 PROCESS_ENV_PTR.store(core::ptr::null_mut(), Ordering::Release);
-                crate::serial("EUK: K3 D5 ProcessTable exit/reap/reclaim ok\n");
-                crate::serial("EUK: K3 dual-process CR3 handoff and isolation ok\n");
+                crate::serial("EUK: K3 D5 ProcessTable exit/reap/reclaim ok|| processes
+                        .live_owner_identity()
+                        .map(|identity| identity.0)n");
+                crate::serial("EUK: K3 dual-process CR3 handoff and isolation ok|| processes
+                        .live_owner_identity()
+                        .map(|identity| identity.0)n");
                 crate::finish(true);
             }
             _ => fail("unexpected syscall from process B"),
@@ -853,7 +875,9 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     if pic.init().is_err() || pic.disable_all().is_err() {
         fail("legacy PIC remap and mask");
     }
-    crate::serial("EUK: K3 legacy PIC remapped and all IRQ lines masked\n");
+    crate::serial("EUK: K3 legacy PIC remapped and all IRQ lines masked|| processes
+                        .live_owner_identity()
+                        .map(|identity| identity.0)n");
 
     let mut msr = unsafe { HwUserMsr::new() };
     if program_syscall(&mut msr, syscall_entry_address(), SYSCALL_CPU.address()).is_err() {
@@ -865,11 +889,21 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     crate::hh::dec(PID_A.load(Ordering::Acquire));
     crate::serial(",");
     crate::hh::dec(PID_B.load(Ordering::Acquire));
-    crate::serial("\nEUK: K3 static ELF loaded; mapped pages=");
+    crate::serial("|| processes
+                        .live_owner_identity()
+                        .map(|identity| identity.0)nEUK: K3 static ELF loaded; mapped pages=");
     crate::hh::dec(mapped_pages as u64);
-    crate::serial("\nEUK: K3 process A and B loaded into independent address spaces\n");
-    crate::serial("EUK: K3 D6 IPC endpoint pair registered for both processes\n");
-    crate::serial("EUK: K3 activating process B CR3\n");
+    crate::serial("|| processes
+                        .live_owner_identity()
+                        .map(|identity| identity.0)nEUK: K3 process A and B loaded into independent address spaces|| processes
+                        .live_owner_identity()
+                        .map(|identity| identity.0)n");
+    crate::serial("EUK: K3 D6 IPC endpoint pair registered for both processes|| processes
+                        .live_owner_identity()
+                        .map(|identity| identity.0)n");
+    crate::serial("EUK: K3 activating process B CR3|| processes
+                        .live_owner_identity()
+                        .map(|identity| identity.0)n");
 
     let mut process_env = core::pin::pin!(K3ProcessEnv {
         physical: &mut physical,

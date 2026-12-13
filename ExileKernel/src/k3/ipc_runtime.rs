@@ -11,7 +11,7 @@ use crate::d6::{
     capability::Rights,
     handle::Handle,
     ipc::{Ipc, IpcStats},
-    ipc_message::{Message, MsgFlags, MsgId, MsgKind, MAX_WIRE_LEN},
+    ipc_message::{MAX_WIRE_LEN, Message, MsgFlags, MsgId, MsgKind},
     ipc_wait::{Context, Env, RecvStatus, SendStatus},
     object::{Error, Owner},
 };
@@ -226,18 +226,13 @@ mod tests {
         runtime.register_process(sender).unwrap();
         runtime.register_process(receiver).unwrap();
 
-        let (send_handle, recv_handle) =
-            runtime.create_pair(&mut rig.env(), sender, receiver).unwrap();
+        let (send_handle, recv_handle) = runtime
+            .create_pair(&mut rig.env(), sender, receiver)
+            .unwrap();
         let waiter = rig.spawn(4);
         rig.run_until(waiter);
         assert_eq!(
-            runtime.receive_blocking(
-                &mut rig.env(),
-                Context::THREAD,
-                receiver,
-                recv_handle,
-                None,
-            ),
+            runtime.receive_blocking(&mut rig.env(), Context::THREAD, receiver, recv_handle, None,),
             Ok(RecvStatus::Blocked)
         );
         assert_eq!(rig.sched.thread(waiter).unwrap().state(), State::Blocked);
