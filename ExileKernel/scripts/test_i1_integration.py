@@ -117,7 +117,7 @@ if shutil.which("git") and sh(["git", "-C", str(REPO), "cat-file", "-e", BASE + 
         text = text.replace(anchor, anchor + "\n" * 16)
         u3_anchor = "super::u3_run(&mut adapter, outcome.root);\n"
         assert text.count(u3_anchor) == 1
-        address_anchor = "pub(crate) mod address_space;\n"
+        address_anchor = "mod address_space;\n"
         assert text.count(address_anchor) == 1
         text = text.replace(address_anchor, address_anchor + "\n" * 3)
         k.write_text(text.replace(u3_anchor, u3_anchor + "\n" * 3), encoding="utf-8", newline="\n")
