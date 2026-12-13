@@ -35,6 +35,10 @@ mod h4;
 #[cfg(euk_h5)]
 #[allow(dead_code)]
 mod h5;
+// K5 security/recovery contracts are opt-in; no platform backend or boot activation is claimed.
+#[cfg(euk_k5)]
+#[allow(dead_code)]
+mod k5;
 #[cfg(euk_high_half)]
 #[allow(dead_code)]
 mod u2;
