@@ -3,7 +3,7 @@ use super::{
     error::{Error, Result},
     packet::PacketView,
     protocol::Protocol,
-    tcp, udp,
+    icmp, tcp, udp,
 };
 pub fn parse(b: &[u8]) -> Result<PacketView> {
     if b.len() < 40 {
@@ -37,6 +37,10 @@ pub fn parse(b: &[u8]) -> Result<PacketView> {
         Protocol::Udp => {
             let x = udp::ports(&b[40..n])?;
             (Some(x.0), Some(x.1))
+        }
+        Protocol::IcmpV6 => {
+            let _ = icmp::parse(&b[40..n])?;
+            (None, None)
         }
         _ => (None, None),
     };
