@@ -97,7 +97,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="euk-k4-device-boundaries-") as temporary:
         out = Path(temporary)
         dma_source = (ROOT / MODULES["dma"]).read_text(encoding="utf-8")
-        dma_source = dma_source.replace("#![no_std]\\n", "", 1)
+        dma_source = dma_source.replace("#![no_std]\n", "", 1)
         if "#![no_std]" in dma_source:
             raise SystemExit("failed to remove the crate-level no_std attribute from the included DMA module")
         dma_copy = out / "dma.rs"
