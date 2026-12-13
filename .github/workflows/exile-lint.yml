@@ -44,10 +44,15 @@ jobs:
       - name: Check EUK Rust formatting for changed modules
         shell: bash
         env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PUSH_BASE_SHA: ${{ github.event.before }}
         run: |
-          base="${PR_BASE_SHA:-${PUSH_BASE_SHA}}"
+          git fetch origin main
+          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+            # Use the fetched target branch, not a possibly stale PR event base SHA.
+            base="$(git merge-base origin/main "$GITHUB_SHA")"
+          else
+            base="${PUSH_BASE_SHA:-}"
+          fi
           if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
             base="$(git rev-parse HEAD^)"
           fi
