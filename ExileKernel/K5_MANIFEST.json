@@ -5,7 +5,7 @@
   "development_branch": "delivery/euk-k5-release-readiness-2026-12-12",
   "status": "recovery-policy-implemented-release-gate-incomplete",
   "release_authorized": false,
-  "runtime_activation": "unchanged",
+  "runtime_activation": "opt-in compile only; not wired into boot",
   "completed_predecessors": {
     "K1": "merged",
     "K2-MEM": "merged",
@@ -79,7 +79,9 @@
     "Cross-series regression and evidence matrix",
     "Machine-checked release blocker inventory",
     "Opt-in no_std crash journal and fail-closed recovery decision engine",
-    "Monotonic rollback-floor API contract with atomic durable compare-and-advance requirements (no platform backend claimed)."
+    "Monotonic rollback-floor API contract with atomic durable compare-and-advance requirements (no platform backend claimed).",
+    "Boot image authentication pipeline interface with external reviewed hasher/signature verifier and authorized key enrollment/revocation policy.",
+    "Update transaction state machine bound to authenticated staged bytes and explicit uncertain-commit recovery state."
   ],
   "new_file_count": 5,
   "new_paths": [
@@ -89,8 +91,8 @@
     "ExileKernel/scripts/test_k5.py",
     "ExileKernel/src/k5/mod.rs"
   ],
-  "production_source_modified": false,
-  "kernel_module_graph_changed": false,
+  "production_source_modified": true,
+  "kernel_module_graph_changed": true,
   "default_boot_path_changed": false,
   "protected_paths_changed": [],
   "limitations": [
@@ -101,7 +103,8 @@
     "No secure-boot signature or anti-rollback mechanism is claimed.",
     "No physical-hardware result is claimed.",
     "The normal boot path and Kernel/ remain untouched.",
-    "Monotonic floor API is a storage contract only; no durable TPM/UEFI backend is implemented or wired into boot."
+    "Monotonic floor API is a storage contract only; no durable TPM/UEFI backend is implemented or wired into boot.",
+    "No cryptographic algorithm implementation, key provisioning root, TPM/UEFI durable store, or platform update/crash backend is supplied."
   ],
   "modified_paths": [
     "ExileKernel/scripts/audit_j1.py",
@@ -115,5 +118,13 @@
   "documentation_path": "ExileKernel/docs/K5_RELEASE_READINESS.md",
   "shared_paths": [
     ".github/actions/restore-archived-docs/action.yml"
+  ],
+  "extension_paths": [
+    "ExileKernel/src/k5/boot_auth.rs",
+    "ExileKernel/src/k5/key_policy.rs",
+    "ExileKernel/src/k5/rollback_guard.rs",
+    "ExileKernel/src/k5/update_transaction.rs",
+    "ExileKernel/src/k5/recovery_runtime.rs",
+    "ExileKernel/src/k5/crash_storage.rs"
   ]
 }
