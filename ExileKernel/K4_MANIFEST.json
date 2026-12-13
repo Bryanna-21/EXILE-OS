@@ -15,7 +15,7 @@
   ],
   "tracks": {
     "K4-SMP": {
-      "status": "existing SMP primitives exposed through opt-in K4 adapters; hardware activation remains blocked",
+      "status": "existing SMP primitives exposed through opt-in K4 adapters; AP startup, per-CPU runqueues and hardware activation remain unaccepted",
       "reuses": [
         "src/smp/cpu_local.rs",
         "src/smp/startup.rs",
@@ -23,8 +23,7 @@
         "src/smp/shootdown.rs",
         "src/smp/ticket_lock.rs",
         "src/smp/fpu.rs",
-        ".github/workflows/euk-smp-stress.yml",
-        "src/runtime/smp_activation.rs"
+        ".github/workflows/euk-smp-stress.yml"
       ],
       "exit_evidence": [
         "multi-vCPU QEMU startup/online/offline lifecycle",
@@ -42,12 +41,12 @@
         "ExileKernel/src/k4/cross_cpu_teardown.rs"
       ],
       "implemented_boundaries": [
-        "AP lifecycle API re-exported from existing startup and CPU-local state machines",
-        "Per-CPU preemption/timer and global scheduler bridge re-exported without duplication",
+        "AP startup, CPU-local state and topology APIs re-exported from existing SMP owners; APs are not started",
+        "Per-CPU preemption and timer accounting exposed; per-CPU runqueues and scheduler migration remain pending",
         "IRQ-safe ticket lock and preemption controls exposed through one K4 boundary",
-        "IPI and LAPIC ownership re-exported from the existing SMP subsystem",
-        "Cross-CPU TLB shootdown implementation re-exported; hardware evidence remains pending",
-        "Reclamation gate requires all-CPU inactivity and remote TLB acknowledgement"
+        "IPI and LAPIC APIs re-exported from existing SMP owners; no IPI is sent by this adapter",
+        "Cross-CPU TLB shootdown implementation re-exported; remote hardware acknowledgement remains unproven",
+        "Reclamation contract requires all-CPU inactivity and remote TLB acknowledgement before freeing"
       ]
     },
     "K4-DEV": {
