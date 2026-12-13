@@ -123,8 +123,12 @@
     "mmio_ownership_tests": "host tests prove MMIO reservations do not authorize mappings and reject I/O-port ranges",
     "acceptance": "focused host and no_std checks; CI acceptance pending",
     "smp_no_std_build": "pending GitHub Actions: build.py --k4 --smp",
-    "smp_qemu": "pending GitHub Actions: existing boot_test.py 1/2/4-vCPU pc and 2/4-vCPU q35 matrix, AP startup, IPI, LAPIC timers, cross-CPU TLB shootdown, FPU transparency and per-CPU scheduler",
-    "physical_hardware": "not performed; QEMU evidence only"
+    "smp_qemu": "pending current-main euk-smp-stress run 49164387532; pc/1, pc/2, pc/4, q35/2 and q35/4 matrix",
+    "physical_hardware": "not performed; QEMU only",
+    "k4_audit": "passed GitHub Actions run 49162856486",
+    "k4_policy_host_tests": "passed GitHub Actions run 49162856486",
+    "k4_no_std_build": "passed GitHub Actions run 49162856486",
+    "k4_plus_smp_no_std_build": "passed GitHub Actions run 49162856486; cfg euk_k4, euk_k4_smp and euk_smp; ELF64/static-link checks passed"
   },
   "qemu_matrix": {
     "runner": "ExileKernel/scripts/boot_test.py",
