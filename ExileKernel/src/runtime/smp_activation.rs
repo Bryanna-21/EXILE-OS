@@ -267,6 +267,41 @@ impl<L: PerCpuRootLoader> PerCpuActivation<L> {
 
         Ok(running)
     }
+
+    /// Tears down a process address space only after every CPU has stopped running it.
+    ///
+    /// E4 additionally refuses destruction while lifecycle activation references or
+    /// remote TLB acknowledgements remain outstanding. The handle is removed only
+    /// after teardown succeeds, so a failed teardown remains addressable for recovery.
+    pub fn destroy_space<
+        F,
+        B,
+        T,
+        Z,
+        const N: usize,
+        const M: usize,
+        const R: usize,
+        const S: usize,
+    >(
+        &mut self,
+        table: &mut SpaceTable<crate::e4::AddressSpace<F, B, T, Z, N, M, R>, S>,
+        handle: SpaceHandle,
+    ) -> Result<crate::e4::DestroyReport, crate::e4::E4Error>
+    where
+        F: crate::e3::vm::frame_source::FrameSource,
+        B: crate::e3::vm::backend::PageTableMemory,
+        T: crate::e3::vm::tlb::TlbInvalidator,
+        Z: crate::e4::FrameScrubber,
+    {
+        if self.is_running_anywhere(handle) {
+            return Err(crate::e4::activation::ActivationError::SpaceInUse.into());
+        }
+
+        let report = table.get_mut(handle)?.destroy()?;
+        table.remove(handle)?;
+        Ok(report)
+    }
+
 }
 
 #[cfg(test)]
