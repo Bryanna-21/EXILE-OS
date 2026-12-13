@@ -52,7 +52,6 @@ F5_PATHS = {
     "ExileKernel/src/guardian_a5/mod.rs",
     "ExileKernel/scripts/audit_guardian_a5.py",
     "ExileKernel/scripts/test_guardian_a5.py",
-    "ExileKernel/docs/GUARDIAN_A5_BOOT_ATTACK_PROTECTION.md",
     ".github/workflows/guardian-a5.yml",
 }
 F6_PATHS = {
