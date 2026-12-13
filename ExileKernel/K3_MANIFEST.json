@@ -22,11 +22,12 @@
   "modified_paths": [
     ".github/workflows/euk-k3-user-execution.yml",
     "ExileKernel/K3_MANIFEST.json",
+    "ExileKernel/K5_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/scripts/audit_k5.py",
     "ExileKernel/scripts/build.py",
-    "ExileKernel/src/kernel.rs",
-    "ExileKernel/src/k3/mod.rs"
+    "ExileKernel/src/k3/mod.rs",
+    "ExileKernel/src/kernel.rs"
   ],
   "default_boot_path_changed": false,
   "kernel_module_graph_changed": true,
