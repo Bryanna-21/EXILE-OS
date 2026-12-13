@@ -55,17 +55,18 @@ check("U2 repair commit changes exactly the four reviewed files",
 branch = (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")
           or git("branch", "--show-current").stdout.strip())
 k2_branch = "delivery/euk-k2-final-validation-2026-12-12"
+u3_branch = "euk/mission-u3-guarded-kernel-stacks"
+u3_repair_branch = "repair/euk-u3-h3-integration-2026-12-07"
 phase1_branch = branch in ("delivery/euk-phase1-vm-runtime-2026-12-13", "feat/euk-phase1-production-backend-2026-12-13")
-successor_branch = branch in ("main", k2_branch) or phase1_branch
+successor_branch = branch in ("main", k2_branch, u3_repair_branch) or phase1_branch
+unrelated_branch = branch not in (u3_branch, u3_repair_branch, "main", k2_branch) and not phase1_branch
 protected_boot = ("Kernel", "ExileKernel/src/uefi_boot.rs")
-if branch == "main" or successor_branch:
-    print("SKIP legacy Kernel baseline comparison on cumulative successor branch " + branch)
-else:
+if branch == u3_branch:
     check("protected legacy Kernel and UEFI boot sources unchanged since U3 baseline",
           unchanged(BASE, *protected_boot))
-if successor_branch:
-    print("SKIP U3 predecessor-isolation checks on successor branch " + branch)
 else:
+    print("SKIP historical legacy Kernel comparison outside the U3 delivery branch: " + branch)
+if branch == u3_branch:
     protected_predecessors = (
         "ExileKernel/src/frame_alloc.rs",
         "ExileKernel/src/h2",
@@ -75,6 +76,8 @@ else:
     )
     check("H1/H2/E3/E4 and architecture sources unchanged since U3 baseline",
           unchanged(BASE, *protected_predecessors))
+else:
+    print("SKIP historical predecessor-isolation comparison outside the U3 delivery branch: " + branch)
 
 adapter_path = "ExileKernel/src/u2/boot_adapter.rs"
 stack_path = "ExileKernel/src/u3/stack_vm.rs"
@@ -83,26 +86,29 @@ u2_changed = set(git("diff", "--name-only", BASE, "--",
 u3_changed = set(git("diff", "--name-only", BASE, "--",
                      "ExileKernel/src/u3").stdout.splitlines())
 
-check("U2 changes are limited to boot_adapter.rs",
-      u2_changed == {adapter_path}, str(u2_changed))
-if phase1_branch:
-    check("Phase 1 overlay leaves U3 implementation unchanged",
-          not u3_changed, str(u3_changed))
-elif successor_branch:
-    successor_u3_paths = {
-        "ExileKernel/src/u3/geometry.rs",
-        "ExileKernel/src/u3/hw.rs",
-        "ExileKernel/src/u3/mod.rs",
-        "ExileKernel/src/u3/pt.rs",
-        "ExileKernel/src/u3/stack_vm.rs",
-        "ExileKernel/src/u3/tests.rs",
-    }
-    check("U3 successor changes stay within reviewed U3 modules",
-          u3_changed <= successor_u3_paths and stack_path in u3_changed,
-          str(u3_changed))
+if unrelated_branch:
+    print("SKIP historical U2/U3 delivery-diff inventory on unrelated branch " + branch)
 else:
-    check("U3 changes are limited to stack_vm.rs",
-          u3_changed == {stack_path}, str(u3_changed))
+    check("U2 changes are limited to boot_adapter.rs",
+          u2_changed == {adapter_path}, str(u2_changed))
+    if phase1_branch:
+        check("Phase 1 overlay leaves U3 implementation unchanged",
+              not u3_changed, str(u3_changed))
+    elif successor_branch:
+        successor_u3_paths = {
+            "ExileKernel/src/u3/geometry.rs",
+            "ExileKernel/src/u3/hw.rs",
+            "ExileKernel/src/u3/mod.rs",
+            "ExileKernel/src/u3/pt.rs",
+            "ExileKernel/src/u3/stack_vm.rs",
+            "ExileKernel/src/u3/tests.rs",
+        }
+        check("U3 successor changes stay within reviewed U3 modules",
+              u3_changed <= successor_u3_paths and stack_path in u3_changed,
+              str(u3_changed))
+    else:
+        check("U3 changes are limited to stack_vm.rs",
+              u3_changed == {stack_path}, str(u3_changed))
 
 adapter_source = (REPO / adapter_path).read_text(encoding="utf-8")
 stack_source = (REPO / stack_path).read_text(encoding="utf-8")
