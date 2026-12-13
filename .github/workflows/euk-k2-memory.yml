@@ -2,13 +2,15 @@ name: EUK K2 Memory Ownership and Protection
 
 on:
   pull_request:
-    branches: [main, "delivery/euk-k2-final-validation-2026-12-12"]
+    branches: [main, "delivery/euk-k2-final-validation-2026-12-12", "main"]
     paths:
+      - "ExileKernel/src/e3/**"
       - "ExileKernel/src/h2/**"
       - "ExileKernel/src/h3/**"
       - "ExileKernel/src/u2/**"
       - "ExileKernel/src/u3/**"
       - "ExileKernel/scripts/*k2*"
+      - "ExileKernel/scripts/test_vm_runtime_backend.py"
       - "ExileKernel/K2_MEMORY_MANIFEST.json"
       - ".github/workflows/euk-k2-memory.yml"
   push:
@@ -17,6 +19,7 @@ on:
       - delivery/euk-k2-final-validation-2026-12-12
       - delivery/euk-remaining-roadmap-implementation-2026-12-13
       - cleanup/remove-remaining-project-docs-2026-12-12
+      - repair/pr-192-k2-memory-acceptance-mainline-2026-12-13
     paths:
       - "ExileKernel/**"
       - ".github/workflows/euk-k2-memory.yml"
@@ -52,6 +55,8 @@ jobs:
         run: python3 ExileKernel/scripts/audit_k2_memory.py
       - name: Run H2 ownership regression
         run: python3 ExileKernel/scripts/test_h2.py
+      - name: Run E3 general mapping, W^X, rollback and reclamation host tests plus no_std compile
+        run: python3 ExileKernel/scripts/test_vm_runtime_backend.py
       - name: Run combined U2/U3 mapping, protection and reclaim host tests
         run: python3 ExileKernel/scripts/test_u3.py
       - name: Build and boot default path plus K2 fault matrix

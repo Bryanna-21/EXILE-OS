@@ -61,11 +61,22 @@ with tempfile.TemporaryDirectory(prefix="euk-vm-runtime-") as temporary:
         "runtime::frame_ownership::tests::",
         "runtime::smp_activation::tests::",
     )
+    e3_count = sum(line.startswith("e3::vm::") for line in listed)
+    if e3_count == 0:
+        raise SystemExit("missing E3 VM unit tests; mapping/failure-injection suite is not compiled")
+    print(f"  e3::vm::: {e3_count}", flush=True)
     for prefix in required:
         count = sum(line.startswith(prefix) for line in listed)
         if count == 0:
             raise SystemExit("missing VM runtime test group: " + prefix)
         print(f"  {prefix}: {count}", flush=True)
+
+    print("== Run E3 page-table VM host tests", flush=True)
+    subprocess.run(
+        [str(host_binary), "e3::", "--test-threads=1"],
+        check=True,
+        env={**os.environ, "RUST_MIN_STACK": str(64 * 1024 * 1024)},
+    )
 
     print("== Run Phase 1 VM runtime tests", flush=True)
     subprocess.run(
