@@ -57,8 +57,6 @@ jobs:
         run: python3 ExileKernel/scripts/audit_j5.py
       - name: Audit read-only J5-to-J4 firmware bridge
         run: python3 ExileKernel/scripts/audit_j5_j4_bridge.py
-      - name: Audit J5-to-J4 firmware candidate boundary
-        run: python3 ExileKernel/scripts/audit_j5_j4_bridge.py
       - name: Rust formatting
         run: rustfmt --edition 2024 --check --config skip_children=true ExileKernel/src/j5/*.rs
       - name: Python syntax
