@@ -190,4 +190,8 @@ fn lockdown_recovery_requires_explicit_rights() {
         gate.recover(admin, true, RecoveryOperation::RepairStorage, 4),
         Err(super::Error::ControlPlane)
     );
+    assert_eq!(
+        gate.authorize(&mut backend, request(), &context(), 5),
+        Err(super::Error::Inactive)
+    );
 }

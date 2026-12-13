@@ -13,3 +13,5 @@ Evidence boundaries:
 - The static audit is source-structure evidence.
 - This workflow does not constitute QEMU, physical-hardware, DMA/IOMMU, or end-to-end network-stack evidence.
 - Existing production call sites are not claimed to be mediated until they explicitly invoke `IntegrationCoordinator::mediate`.
+
+Recovery validation also confirms that a successful control-plane recovery does not unlock the B policy engine or resume protected operations; a fresh verified activation is required.

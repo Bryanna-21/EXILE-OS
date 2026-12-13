@@ -16,7 +16,7 @@ The kernel declares GUARDIAN A1/A2 and B–F modules only under the explicit `eu
 6. The bounded monitor and audit log must both accept the event before the protected closure runs.
 7. Any inactive state, invalid request, policy denial, or evidence-capacity failure blocks the protected closure.
 8. Administrative lockdown is applied to the F control plane and then tightens the B engine.
-9. Recovery remains restricted to F's explicitly authorized recovery operations.
+9. Recovery remains restricted to F's explicitly authorized recovery operations. It restores only the control plane; it does not unlock the B policy engine. Protected operations remain denied until a fresh verified activation.
 
 ## Integration API
 

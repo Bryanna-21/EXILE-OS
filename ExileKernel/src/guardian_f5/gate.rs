@@ -82,6 +82,8 @@ impl IntegrationCoordinator {
         Ok(())
     }
 
+    /// Recovers only the control plane. It never unlocks the B policy engine;
+    /// protected operations remain denied until a fresh verified activation.
     pub fn recover(
         &mut self,
         admin: AdminPrincipal,
