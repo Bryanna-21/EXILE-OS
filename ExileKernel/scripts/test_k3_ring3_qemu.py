@@ -12,6 +12,7 @@ QEMU = os.environ.get("EUK_QEMU", "qemu-system-x86_64")
 GRUB = os.environ.get("EUK_GRUB", "grub-mkrescue")
 EXPECTED = (
     "EUK: U4 IDT/GDT/TSS loaded in the high half",
+    "EUK: K3 D5 ProcessTable owns two processes and two user threads; pids=",
     "EUK: K3 static ELF loaded; mapped pages=",
     "EUK: K3 legacy PIC remapped and all IRQ lines masked",
     "EUK: K3 process A and B loaded into independent address spaces",
