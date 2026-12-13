@@ -49,11 +49,15 @@ impl InitJournal {
         self.entries[..self.len].iter().filter_map(Option::as_ref)
     }
     fn append(&mut self, kind: InitEventKind, reason: u16) -> Result<(), InitError> {
-        if self.len >= EVENT_CAPACITY { return Err(InitError::EventCapacityExhausted); }
+        if self.len >= EVENT_CAPACITY {
+            return Err(InitError::EventCapacityExhausted);
+        }
         let sequence = u8::try_from(self.len).map_err(|_| InitError::EventCapacityExhausted)?;
-        let slot = self.entries.get_mut(self.len).ok_or(InitError::EventCapacityExhausted)?;
+        let slot = self.entries.get_mut(self.len)
+            .ok_or(InitError::EventCapacityExhausted)?;
         *slot = Some(InitEvent { sequence, kind, reason });
-        self.len = self.len.checked_add(1).ok_or(InitError::EventCapacityExhausted)?;
+        self.len = self.len.checked_add(1)
+            .ok_or(InitError::EventCapacityExhausted)?;
         Ok(())
     }
 }
@@ -76,7 +80,9 @@ impl EarlyBoot {
         session: &BootTrustSession,
         monitor: &mut Monitor,
     ) -> Result<Grant, InitError> {
-        if self.state != InitState::Dormant { return Err(InitError::AlreadyStarted); }
+        if self.state != InitState::Dormant {
+            return Err(InitError::AlreadyStarted);
+        }
         self.state = InitState::Validating;
         self.journal.append(InitEventKind::ValidationStarted, 0)?;
 
@@ -110,8 +116,12 @@ impl EarlyBoot {
         session: &BootTrustSession,
         monitor: &mut Monitor,
     ) -> Result<Grant, InitError> {
-        if session.state() != TrustState::Verified { return Err(InitError::A1NotVerified); }
-        if !session.log().verify_chain() { return Err(InitError::MeasurementChainInvalid); }
+        if session.state() != TrustState::Verified {
+            return Err(InitError::A1NotVerified);
+        }
+        if !session.log().verify_chain() {
+            return Err(InitError::MeasurementChainInvalid);
+        }
 
         let mut verified = false;
         let mut measured = false;
@@ -119,13 +129,19 @@ impl EarlyBoot {
             match record.event() {
                 MeasurementEvent::VerificationResult {
                     identity, result: MeasuredResult::Verified, ..
-                } if *identity == authorization.identity() => verified = true,
+                } if *identity == authorization.identity() => {
+                    verified = true;
+                }
                 MeasurementEvent::ImageMeasured { identity, .. }
-                    if *identity == authorization.identity() => measured = true,
+                    if *identity == authorization.identity() => {
+                        measured = true;
+                    }
                 _ => {}
             }
         }
-        if !verified || !measured { return Err(InitError::AuthorizationMismatch); }
+        if !verified || !measured {
+            return Err(InitError::AuthorizationMismatch);
+        }
 
         let evidence = A1Evidence::from_session(session);
         let grant = validate_evidence(&evidence, false)?;
