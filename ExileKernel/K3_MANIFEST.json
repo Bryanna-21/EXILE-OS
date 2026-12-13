@@ -2,7 +2,7 @@
   "schema_version": 1,
   "milestone": "K3-USER-EXECUTION",
   "title": "Process lifecycle, ring-3 execution, syscalls, capabilities and IPC",
-  "baseline_commit": "c18048c07d6d422dfd4f25d09e5bf267a1652070",
+  "baseline_commit": "2875739273b9f6d96de87d7299fa349d15b51c5a",
   "development_branch": "feat/euk-k3-runtime-integration-2026-12-13",
   "status": "compile-integration-facade",
   "runtime_activation": "blocked",
