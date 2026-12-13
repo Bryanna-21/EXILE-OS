@@ -4,12 +4,12 @@
 //! per-CPU loader is implemented, this wrapper deliberately permits activation only
 //! on the CPU that owns that loader. It does not activate itself during boot.
 use crate::e4::{
+    MAX_CPUS,
     activation::{
-        ActivationError, ActivationManager, ActivationReport, ActivatableSpace, RootLoader,
+        ActivatableSpace, ActivationError, ActivationManager, ActivationReport, RootLoader,
         validate_root,
     },
     identity::{SpaceHandle, SpaceTable},
-    MAX_CPUS,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,10 +58,17 @@ impl<L: RootLoader> SingleCpuActivation<L> {
         })
     }
 
-    pub const fn local_cpu(&self) -> u8 { self.local_cpu }
-    pub const fn fallback_root(&self) -> u64 { self.fallback_root }
+    pub const fn local_cpu(&self) -> u8 {
+        self.local_cpu
+    }
 
-    pub fn loader(&self) -> &L { self.manager.loader() }
+    pub const fn fallback_root(&self) -> u64 {
+        self.fallback_root
+    }
+
+    pub fn loader(&self) -> &L {
+        self.manager.loader()
+    }
 
     pub fn activate<S: ActivatableSpace, const N: usize>(
         &mut self,
@@ -70,7 +77,8 @@ impl<L: RootLoader> SingleCpuActivation<L> {
         handle: SpaceHandle,
     ) -> Result<ActivationReport, RuntimeActivationError> {
         self.require_local_cpu(cpu)?;
-        self.manager.activate(spaces, cpu, handle)
+        self.manager
+            .activate(spaces, cpu, handle)
             .map_err(RuntimeActivationError::Activation)
     }
 
@@ -80,13 +88,20 @@ impl<L: RootLoader> SingleCpuActivation<L> {
         cpu: u8,
     ) -> Result<SpaceHandle, RuntimeActivationError> {
         self.require_local_cpu(cpu)?;
-        self.manager.deactivate(spaces, cpu, self.fallback_root, self.physical_limit)
+        self.manager
+            .deactivate(spaces, cpu, self.fallback_root, self.physical_limit)
             .map_err(RuntimeActivationError::Activation)
     }
 
     pub fn destroy_space<
-        F, B, T, Z,
-        const N: usize, const M: usize, const R: usize, const S: usize,
+        F,
+        B,
+        T,
+        Z,
+        const N: usize,
+        const M: usize,
+        const R: usize,
+        const S: usize,
     >(
         &mut self,
         spaces: &mut SpaceTable<crate::e4::AddressSpace<F, B, T, Z, N, M, R>, S>,
@@ -121,9 +136,13 @@ mod tests {
         tlb_generation::TlbGeneration,
     };
 
-    struct FakeLoader { root: u64 }
+    struct FakeLoader {
+        root: u64,
+    }
     impl RootLoader for FakeLoader {
-        fn current_root(&self) -> u64 { self.root }
+        fn current_root(&self) -> u64 {
+            self.root
+        }
         fn load_root(&mut self, root: u64) -> Result<(), LoadError> {
             self.root = root;
             Ok(())
@@ -137,18 +156,33 @@ mod tests {
         root: u64,
     }
     impl ActivatableSpace for FakeSpace {
-        fn handle(&self) -> SpaceHandle { self.handle }
-        fn root(&self) -> u64 { self.root }
-        fn physical_limit(&self) -> u64 { 0x20_0000 }
-        fn lifecycle(&self) -> &Lifecycle { &self.lifecycle }
-        fn lifecycle_mut(&mut self) -> &mut Lifecycle { &mut self.lifecycle }
-        fn tlb_generation_mut(&mut self) -> &mut TlbGeneration { &mut self.generation }
-        fn is_healthy(&self) -> bool { true }
+        fn handle(&self) -> SpaceHandle {
+            self.handle
+        }
+        fn root(&self) -> u64 {
+            self.root
+        }
+        fn physical_limit(&self) -> u64 {
+            0x20_0000
+        }
+        fn lifecycle(&self) -> &Lifecycle {
+            &self.lifecycle
+        }
+        fn lifecycle_mut(&mut self) -> &mut Lifecycle {
+            &mut self.lifecycle
+        }
+        fn tlb_generation_mut(&mut self) -> &mut TlbGeneration {
+            &mut self.generation
+        }
+        fn is_healthy(&self) -> bool {
+            true
+        }
     }
 
     fn spaces() -> (SpaceTable<FakeSpace, 2>, SpaceHandle) {
         let mut table = SpaceTable::<FakeSpace, 2>::new();
-        let handle = table.insert_with(|handle| {
+        let handle = table
+            .insert_with(|handle| {
             let mut lifecycle = Lifecycle::new();
             lifecycle.transition(LifecycleState::Live).unwrap();
             Ok::<_, ()>(FakeSpace {
@@ -157,7 +191,8 @@ mod tests {
                 generation: TlbGeneration::new(),
                 root: 0x2000,
             })
-        }).unwrap();
+            })
+            .unwrap();
         (table, handle)
     }
 
@@ -168,7 +203,10 @@ mod tests {
         let (mut table, handle) = spaces();
         assert_eq!(
             activation.activate(&mut table, 1, handle),
-            Err(RuntimeActivationError::WrongCpu { expected: 0, found: 1 })
+            Err(RuntimeActivationError::WrongCpu {
+                expected: 0,
+                found: 1
+            })
         );
         assert_eq!(activation.loader().current_root(), 0x1000);
         assert_eq!(table.get(handle).unwrap().lifecycle.activations(), 0);
