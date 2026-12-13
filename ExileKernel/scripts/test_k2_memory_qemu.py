@@ -64,6 +64,25 @@ def main():
         iso, log = image(work, "default", [])
         boot(iso, log, 33, ["EUK BOOT_OK"])
 
+        # Exercise E3's real page-table backend and H1 allocator on physical QEMU
+        # frames. The root remains inactive and TLB invalidations are recorded only.
+        iso, log = image(work, "e3-inactive-vm", ["--vm-selftest"])
+        boot(iso, log, 33, [
+            "EUK VM: selftest start",
+            "EUK VM STAGE root ok",
+            "EUK VM STAGE map-4k ok",
+            "EUK VM STAGE map-2m ok",
+            "EUK VM STAGE unmap ok",
+            "EUK VM STAGE protect ok",
+            "EUK VM STAGE policy ok",
+            "EUK VM STAGE owned-frames ok",
+            "EUK VM STAGE teardown ok",
+            "EUK VM STAGE injected-failures ok",
+            "EUK VM STAGE fault-sweep ok",
+            "EUK VM: CR3 unchanged",
+            "EUK VM OK checks=",
+        ])
+
         iso, log = image(work, "u3-live", ["--high-half", "--u3"])
         boot(iso, log, 33, ["EUK: U2 active state verified", "EUK: U3 selftest ok"])
 
