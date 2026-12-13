@@ -176,7 +176,6 @@ where
     pub fn root_physical(&self) -> u64 {
         self.vm.root_physical()
     }
-
     /// Highest physical address the VM can address (its own configuration).
     pub(super) fn vm_physical_limit(&self) -> u64 {
         self.policy.physical_limit
