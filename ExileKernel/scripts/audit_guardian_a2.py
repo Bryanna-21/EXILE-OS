@@ -301,6 +301,7 @@ def check_vm_runtime_build(base: str) -> None:
         "p.add_argument('--vm-runtime', action='store_true', help='Phase 1: compile the dormant H2-backed process VM runtime; requires --high-half')\n",
         "if a.vm_runtime and not a.high_half:\n    p.error('--vm-runtime requires --high-half')\n",
         " + (['--cfg','euk_vm_runtime'] if a.vm_runtime else [])",
+        " + (['-DEUK_VM_SELFTEST'] if a.vm_selftest else [])",
     )
     for addition in additions:
         if addition not in current:

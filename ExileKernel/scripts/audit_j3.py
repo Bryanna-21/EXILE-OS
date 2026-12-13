@@ -67,7 +67,7 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
 K2_ALLOWED_PREFIXES = (
     ".github/workflows/euk-j1.yml", ".github/workflows/euk-h5.yml", ".github/workflows/euk-smp-stress.yml", ".github/workflows/exile-native-kernel-build.yml", ".github/workflows/exile-dependency-audit.yml", ".github/workflows/exile-lint.yml", ".github/workflows/exile-unit-tests.yml", ".github/workflows/exile-validation.yml",
     ".github/workflows/euk-j2.yml", ".github/workflows/euk-k2-",
-    "ExileKernel/scripts/test_u2.py", ".github/workflows/euk-u2.yml", "ExileKernel/scripts/audit_u3.py", "ExileKernel/K2_", "ExileKernel/docs/K2_", "ExileKernel/scripts/audit_k2_", "ExileKernel/scripts/test_k2_",
+    "ExileKernel/scripts/test_u2.py", ".github/workflows/euk-u2.yml", "ExileKernel/scripts/audit_u3.py", "ExileKernel/K2_", "ExileKernel/docs/K2_", "ExileKernel/scripts/audit_k2_", "ExileKernel/scripts/test_k2_", "ExileKernel/src/arch/x86_64/entry.S",
     "ExileKernel/scripts/audit_j2.py", "ExileKernel/scripts/audit_j4.py", "ExileKernel/scripts/audit_j5.py",
     "ExileKernel/src/address_space.rs", "ExileKernel/src/apic.rs", "ExileKernel/src/arch/x86_64/entry.S",
     "ExileKernel/src/d3_demo.rs", "ExileKernel/src/k2_sched_demo.rs", "ExileKernel/src/u2/boot_adapter.rs",
@@ -83,8 +83,8 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
     "ExileKernel/scripts/test_guardian_a2.py", ".github/workflows/guardian-a2.yml",
 )
 
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_d/"
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py"),"ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py",".github/workflows/guardian-d.yml")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_d/","ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py",".github/workflows/guardian-d.yml")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/k4/device_admission.rs", "ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py", "ExileKernel/scripts/test_k4_device_boundaries.py")
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_b/","ExileKernel/src/guardian_c/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/docs/GUARDIAN_C_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/test_guardian_c.py",".github/workflows/guardian-b.yml",".github/workflows/guardian-c.yml")
 
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Tests/SystemServer/TestServiceStartupOrder.cpp", "ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")

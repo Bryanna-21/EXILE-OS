@@ -52,8 +52,8 @@ allowed = allowed + ("ExileKernel/src/guardian_f5/","ExileKernel/docs/GUARDIAN_F
 allowed += (".github/workflows/guardian-f6.yml","ExileKernel/docs/GUARDIAN_F6_","ExileKernel/scripts/audit_guardian_f6.py","ExileKernel/scripts/test_guardian_f6.py","ExileKernel/scripts/audit_guardian_f7.py")
 allowed += ("ExileKernel/src/guardian_f/event.rs","ExileKernel/src/guardian_f/integration.rs")
 allowed += ("ExileKernel/scripts/audit_j5_j4_bridge.py",)
-allowed += ("ExileKernel/scripts/test_f4_guards.py",allowed += ("ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py")
- "ExileKernel/src/k3/ipc_runtime.rs", "ExileKernel/src/k3/runtime.rs", "ExileKernel/scripts/audit_guardian_a2.py", "ExileKernel/scripts/audit_guardian_b.py", "ExileKernel/scripts/audit_guardian_c.py", "ExileKernel/scripts/audit_guardian_d.py", "ExileKernel/scripts/audit_k3.py")
+allowed += ("ExileKernel/scripts/test_f4_guards.py", "ExileKernel/src/k3/ipc_runtime.rs", "ExileKernel/src/k3/runtime.rs", "ExileKernel/scripts/audit_guardian_a2.py", "ExileKernel/scripts/audit_guardian_b.py", "ExileKernel/scripts/audit_guardian_c.py", "ExileKernel/scripts/audit_guardian_d.py", "ExileKernel/scripts/audit_k3.py")
+allowed += ("ExileKernel/src/k4/device_admission.rs", "ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py", "ExileKernel/scripts/test_k4_device_boundaries.py")
 try:
  # Scope the allowlist to this PR's current target branch. Keep the pinned
  # milestone baseline checks above; it is not the correct path-diff boundary.
@@ -73,6 +73,7 @@ try:
      "ExileKernel/docs/K2_",
      "ExileKernel/scripts/audit_k2_",
      "ExileKernel/scripts/test_k2_",
+      "ExileKernel/src/arch/x86_64/entry.S",
      "ExileKernel/src/address_space.rs",
      "ExileKernel/src/apic.rs",
      "ExileKernel/src/arch/x86_64/entry.S",

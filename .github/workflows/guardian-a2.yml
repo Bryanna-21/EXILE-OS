@@ -42,10 +42,35 @@ jobs:
       - name: Verify protected paths and the unchanged boot path
         run: |
           base="$(git merge-base origin/main HEAD)"
-          # The A2 audit separately verifies that kernel.rs differs only by the
-          # exact cfg(euk_guardian_f5) module declarations; no default activation.
-          git diff --exit-code "$base" HEAD -- Kernel ExileKernel/src/guardian ExileKernel/GUARDIAN_A1_MANIFEST.json ExileKernel/scripts/build.py
-          if grep -rIl "guardian_a2" ExileKernel/src --include='*.rs' | grep -vE '^ExileKernel/src/(guardian_a2|guardian_a4|guardian_b)/' | grep -v '^ExileKernel/src/kernel.rs$'; then
+          # The A2 audit separately verifies the exact test-only VM define; the
+          # ordinary build must retain its original 64 KiB stack and boot behavior.
+          git diff --exit-code "$base" HEAD -- Kernel ExileKernel/src/guardian ExileKernel/GUARDIAN_A1_MANIFEST.json
+          python3 - "$base" <<'PY'
+          import pathlib, subprocess, sys
+          base = sys.argv[1]
+          before = subprocess.check_output(
+              ["git", "show", f"{base}:ExileKernel/scripts/build.py"], text=True
+          )
+          after = pathlib.Path("ExileKernel/scripts/build.py").read_text(encoding="utf-8")
+          addition = " + (['-DEUK_VM_SELFTEST'] if a.vm_selftest else [])"
+          if after.count(addition) != before.count(addition) + 1 or after.replace(addition, "", 1) != before:
+              raise SystemExit("build.py may only add the strictly opt-in VM self-test assembler define")
+          entry = pathlib.Path("ExileKernel/src/arch/x86_64/entry.S").read_text(encoding="utf-8")
+          if "#ifdef EUK_VM_SELFTEST" not in entry or "stack: .skip 262144" not in entry or "stack: .skip 65536" not in entry:
+              raise SystemExit("VM self-test stack must be opt-in and default stack must remain 64 KiB")
+          PY
+          if grep -rIl "guardian_a2" ExileKernel/src --include='*.rs' | grep -vE '^ExileKernel/src/(guardian_a2|guardian_a4|guardian_b)/' | grep -v '^ExileKernel/src/kernel.rs            echo "A2 is referenced outside its own module" >&2
+            exit 1
+          fi
+
+      - name: Existing dependency gate and script syntax
+        run: |
+          python3 ExileKernel/scripts/audit.py
+          python3 -m compileall -q ExileKernel/scripts
+
+      - name: Whitespace and patch integrity
+        run: git diff --check "$(git merge-base origin/main HEAD)"
+; then
             echo "A2 is referenced outside its own module" >&2
             exit 1
           fi

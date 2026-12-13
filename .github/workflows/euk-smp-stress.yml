@@ -65,8 +65,11 @@ jobs:
           echo "EUK_HOST_RUSTC=$RUSTC_PATH" >> "$GITHUB_ENV"
           echo "EUK_SYSROOT=$SYSROOT" >> "$GITHUB_ENV"
 
-      - name: Run full EUK QEMU regression, including 1/2/4-vCPU SMP matrix
+      - name: Run the full EUK host regression suite
         run: python3 ExileKernel/scripts/test.py
+
+      - name: Run real QEMU boot and 1/2/4-vCPU SMP matrix
+        run: python3 ExileKernel/scripts/boot_test.py
 
       - name: Upload SMP, boot and serial evidence
         if: always()

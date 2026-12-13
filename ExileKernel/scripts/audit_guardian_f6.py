@@ -65,6 +65,7 @@ F6_PATHS = {
 
 PHASE1_PATHS = {
     ".github/workflows/euk-u2.yml",
+    ".github/workflows/euk-smp-stress.yml",
     "ExileKernel/scripts/audit_u3.py",
     "ExileKernel/scripts/audit_vm_runtime.py",
     "ExileKernel/scripts/build.py",
@@ -79,7 +80,8 @@ K3_PATHS = {"ExileKernel/I1_MANIFEST.json", "ExileKernel/scripts/audit_i1.py", "
 K3_PREFIXES = {"ExileKernel/src/k3/"}
 K5_PATHS = {"ExileKernel/src/k5/recovery_runtime.rs"}
 I1_PATHS = {".github/workflows/euk-i1.yml"}
-K4_PATHS = {".github/workflows/euk-k4-integration.yml", "ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py"}
+K4_PATHS = {".github/workflows/euk-k4-integration.yml", "ExileKernel/src/k4/device_admission.rs", "ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py", "ExileKernel/scripts/test_k4_device_boundaries.py"}
+K2_PATHS = {".github/workflows/euk-k2-memory.yml", "ExileKernel/K2_MEMORY_MANIFEST.json", "ExileKernel/scripts/test_k2_memory_qemu.py", "ExileKernel/src/arch/x86_64/entry.S"}
 F7_PATHS = {
     "ExileKernel/scripts/audit_guardian_f7.py",
     "ExileKernel/scripts/test_guardian_f7.py",
@@ -98,7 +100,7 @@ def main() -> None:
         ["git", "diff", "--name-only", f"{main_ref}...HEAD"],
         cwd=REPO, text=True,
     ).splitlines()
-    unexpected = sorted(p for p in set(changed) - F5_PATHS - F6_PATHS - PHASE1_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS if not any(p.startswith(x) for x in K3_PREFIXES))
+    unexpected = sorted(p for p in set(changed) - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS if not any(p.startswith(x) for x in K3_PREFIXES))
     if unexpected:
         raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))
     # F6's complete inventory is mandatory on an F6 delivery, not on every
