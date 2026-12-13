@@ -66,7 +66,7 @@ if identity_consumer in outside:
     )
 k4_mod = (ROOT / "src" / "k4" / "mod.rs").read_text()
 assert re.search(
-    r"#\\[cfg\\(euk_k4_smp\\)\\]\\s*pub mod cross_cpu_teardown;",
+    r"#\[cfg\(euk_k4_smp\)\]\s*pub mod cross_cpu_teardown;",
     k4_mod,
 ), "K4 E4 reclamation consumer must remain behind cfg(euk_k4_smp)"
 
