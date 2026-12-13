@@ -204,6 +204,34 @@ mod j3;
 #[allow(dead_code)]
 mod j4;
 
+
+// GUARDIAN F5 and its A1/A2, B–F dependencies are compiled only by the
+// explicit euk_guardian_f5 configuration. No module is invoked by default boot.
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_a2;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_b;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_c;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_d;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_e;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_f;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_f5;
+
 use core::arch::asm;
 use core::panic::PanicInfo;
 use memory::{Region, parse_map};
