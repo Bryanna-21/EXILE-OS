@@ -78,6 +78,11 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
         }
         let slot = self.free_mapping_slot()?;
         let ix = geometry::indices(PageMode::FourLevel, v).map_err(|_| VmError::NonCanonical)?;
+        // PML4 slot 0 is the shared transitional identity window in an activated
+        // U2-derived root; user mappings must begin in a different lower-half slot.
+        if self.kernel_template_source.is_some() && ix.pml4 == 0 {
+            return Err(VmError::KernelTemplate);
+        }
         let indices = [ix.pml4, ix.pdpt, ix.pd];
         let mut table = self.root.physical();
         // Write-ahead ledger: every table is recorded as owed (`Release`) the moment it
