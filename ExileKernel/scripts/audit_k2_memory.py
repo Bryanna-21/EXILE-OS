@@ -42,12 +42,6 @@ def main():
     e3space = read(SRC / "e3" / "vm" / "space.rs")
     e3h2 = read(SRC / "e3" / "vm" / "h2_frame_source.rs")
     e3tlb = read(SRC / "e3" / "vm" / "tlb.rs")
-    e3map = read(SRC / "e3" / "vm" / "map.rs")
-    e3protect = read(SRC / "e3" / "vm" / "protect.rs")
-    e3unmap = read(SRC / "e3" / "vm" / "unmap.rs")
-    e3space = read(SRC / "e3" / "vm" / "space.rs")
-    e3h2 = read(SRC / "e3" / "vm" / "h2_frame_source.rs")
-    e3tlb = read(SRC / "e3" / "vm" / "tlb.rs")
 
     need("pub struct FrameAllocator" in h1, "H1 allocator definition absent")
     need("FrameAllocator" in h2own and "allocator:" in h2own,
