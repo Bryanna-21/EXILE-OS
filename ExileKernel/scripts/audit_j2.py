@@ -114,7 +114,7 @@ try:
    # On downstream/unrelated PRs, this workflow is inherited from main.
    # Its historical J2 manifest hash is only authoritative on the J2 mission
    # branch; elsewhere require that the PR leaves the workflow untouched.
-   unchanged=subprocess.run(["git","-C",str(ROOT.parent),"diff","--quiet","origin/main...HEAD","--",rel],check=False)
+   unchanged=subprocess.run(["git","-C",str(ROOT.parent),"diff","--quiet","FETCH_HEAD...HEAD","--",rel],check=False)
    need(unchanged.returncode==0,"downstream PR changed inherited J2 workflow")
    continue
   f=ROOT.parent/rel
