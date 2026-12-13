@@ -18,6 +18,7 @@ EXPECTED = {
     "ExileKernel/scripts/audit_guardian_a2.py",
     "ExileKernel/scripts/audit_j1.py",
     "ExileKernel/scripts/audit_j2.py",
+    "ExileKernel/scripts/audit_j3.py",
     "ExileKernel/scripts/audit_guardian_b.py",
     "ExileKernel/scripts/audit_guardian_c.py",
     "ExileKernel/scripts/audit_guardian_d.py",
