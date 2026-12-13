@@ -23,6 +23,7 @@ ALLOWED_PREFIXES = (
     "ExileKernel/scripts/test_j3.py", "ExileKernel/scripts/test_j3_integration.py",
     "ExileKernel/docs/J3_", "ExileKernel/J3_MANIFEST.json", ".github/workflows/euk-j3.yml",
 "ExileKernel/scripts/audit_j1.py", "ExileKernel/scripts/audit_j2.py",
+"ExileKernel/scripts/audit_j5_j4_bridge.py", "ExileKernel/scripts/test_f4_guards.py",
 "ExileKernel/scripts/test_i1_integration.py", ".github/workflows/j3-format-once.yml",
 "ExileKernel/J2_MANIFEST.json", "ExileKernel/I1_MANIFEST.json",
     "ExileKernel/src/j4/", "ExileKernel/docs/J4_", "ExileKernel/J4_MANIFEST.json",
@@ -96,6 +97,12 @@ def need(ok, message):
     if not ok: raise SystemExit("J3 audit failed: " + message)
 
 def main():
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"],
+                       check=True, capture_output=True, text=True)
+        main_ref = "FETCH_HEAD"
+    else:
+        main_ref = "origin/main"
     manifest = json.loads((ROOT / "J3_MANIFEST.json").read_text(encoding="utf-8"))
     need(manifest["base_commit"] == BASELINE, "manifest baseline mismatch")
     need(manifest["target_branch"] == EXPECTED_BRANCH, "target branch mismatch")
@@ -149,7 +156,7 @@ def main():
             # branch. Downstream branches inherit the current main workflow;
             # require it to remain untouched rather than comparing it with
             # the historical J3 manifest snapshot.
-            unchanged = subprocess.run(["git", "-C", str(REPO), "diff", "--quiet", "origin/main...HEAD", "--", rel], check=False)
+            unchanged = subprocess.run(["git", "-C", str(REPO), "diff", "--quiet", f"{main_ref}...HEAD", "--", rel], check=False)
             need(unchanged.returncode == 0, "downstream PR changed inherited J3 workflow")
             continue
         if rel in k3_modified or rel in k5_modified:
@@ -171,11 +178,22 @@ def main():
         # integration files. Their own audits validate those deltas; retain
         # J3's pinned baseline-blob provenance check below.
         head_branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")
-        downstream_delta = subprocess.run(
-            ["git", "-C", str(REPO), "diff", "--quiet", "origin/main...HEAD", "--", rel],
+        pr_delta = subprocess.run(
+            ["git", "-C", str(REPO), "diff", "--quiet", f"{main_ref}...HEAD", "--", rel],
             check=False,
         ).returncode != 0
-        if head_branch != EXPECTED_BRANCH and downstream_delta:
+        mainline_delta = subprocess.run(
+            ["git", "-C", str(REPO), "diff", "--quiet", f"{BASELINE}...{main_ref}", "--", rel],
+            check=False,
+        ).returncode != 0
+        if head_branch != EXPECTED_BRANCH and pr_delta:
+            continue
+        if head_branch != EXPECTED_BRANCH and mainline_delta:
+            matches_main = subprocess.run(
+                ["git", "-C", str(REPO), "diff", "--quiet", main_ref, "--", rel],
+                check=False,
+            ).returncode == 0
+            need(matches_main, f"downstream file differs from fetched main: {rel}")
             continue
         if rel in k3_modified:
             continue
@@ -204,7 +222,7 @@ def main():
         # changed-path allowlist to the current PR target to avoid unrelated
         # repository changes made after J3 from being treated as J3 modifications.
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
-        changed = subprocess.run(["git", "-C", str(REPO), "diff", "--name-only", "origin/main...HEAD"],
+        changed = subprocess.run(["git", "-C", str(REPO), "diff", "--name-only", f"{main_ref}...HEAD"],
                                  check=True, capture_output=True, text=True).stdout.splitlines()
         untracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--others", "--exclude-standard"],
                                    check=True, capture_output=True, text=True).stdout.splitlines()
