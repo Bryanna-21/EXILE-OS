@@ -3,7 +3,7 @@
   "milestone": "K2-MEM",
   "title": "Memory ownership and protection integration",
   "baseline_commit": "685c161b6e6794846ac59bd6106eb723679a0235",
-  "development_branch": "delivery/euk-k2-memory-ownership-protection-2026-12-12",
+  "development_branch": "repair/pr-192-k2-memory-acceptance-mainline-2026-12-13",
   "status": "integration-validation",
   "new_file_count": 7,
   "new_paths": [
@@ -17,29 +17,47 @@
   ],
   "required_files": [
     "scripts/audit_k2_memory.py",
-    "scripts/test_k2_memory_qemu.py"
+    "scripts/test_k2_memory_qemu.py",
+    "scripts/test_vm_runtime_backend.py"
   ],
   "production_modules_reused": [
     "src/frame_alloc.rs",
     "src/h2/",
     "src/h3/",
+    "src/e3/vm/",
     "src/u2/",
     "src/u3/"
   ],
+  "memory_acceptance": {
+    "general_mapping_owner": "E3 PageTableVm",
+    "mapping_operations": [
+      "map_4k",
+      "protect_4k",
+      "unmap_4k"
+    ],
+    "ownership_source": "H1 allocator through H2 leases and E3 H2FrameSource",
+    "transaction_recovery": "E3 write-ahead obligations and recover()",
+    "permission_policy": "E3 effective permission checks and W^X validation",
+    "host_evidence": "test_vm_runtime_backend.py; real E3 VM components and failure-injection tests",
+    "no_std_evidence": "test_vm_runtime_backend.py compiles E3/E4/Phase 1 runtime with warnings denied"
+  },
   "default_boot_path_changed": false,
   "kernel_directory_changed": false,
   "kernel_module_graph_changed": false,
-  "runtime_scope": "Existing opt-in x86-64 Multiboot high-half U2/U3 path only",
+  "runtime_scope": "Existing opt-in x86-64 Multiboot high-half U2/U3 path; E3 general VM operations remain an inactive-root host/no_std tested facility",
   "hardware_operations_claimed": false,
   "validation": {
     "source_audit": "pending GitHub Actions",
     "h2_host_tests": "pending GitHub Actions",
+    "e3_mapping_wx_rollback_host_tests": "pending GitHub Actions",
+    "e3_no_std_compile": "pending GitHub Actions",
     "default_qemu_boot": "pending GitHub Actions",
     "u2_u3_qemu_protection_fault_matrix": "pending GitHub Actions",
     "u2_u3_combined_host_tests": "pending GitHub Actions"
   },
   "limitations": [
-    "No general arbitrary-region protect/unmap API is claimed; live unmap/reclaim is the U3 guarded-stack lifecycle.",
+    "E3 arbitrary mapping/protect/unmap is exercised with host/model backend; it is not live CR3 activation.",
+    "Live U2/U3 path is the opt-in x86-64 Multiboot high-half path only.",
     "No process-owned address-space or ring-3 admission.",
     "No remote TLB shootdown or SMP safety.",
     "No UEFI high-half, AArch64, or real-hardware claim."
