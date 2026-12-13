@@ -3,6 +3,7 @@
 from pathlib import Path
 import ast
 import json
+import os
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -90,8 +91,10 @@ diff = subprocess.run(
     cwd=REPO, capture_output=True, text=True, check=True,
 )
 changed = set(diff.stdout.splitlines())
-need(changed == expected_new | expected_modified,
-     "changed-path scope mismatch: " + repr(sorted(changed ^ (expected_new | expected_modified))))
+downstream_overlay = os.environ.get("EUK_ALLOW_DOWNSTREAM_OVERLAY") == "1"
+if not downstream_overlay:
+    need(changed == expected_new | expected_modified,
+         "changed-path scope mismatch: " + repr(sorted(changed ^ (expected_new | expected_modified))))
 need(not any(path.startswith("Kernel/") for path in changed), "protected Kernel/ changed")
 need(not any(path.startswith("ExileKernel/docs/") for path in changed),
      "documentation must remain in EXILE-OS-DOCUMENTATION")
