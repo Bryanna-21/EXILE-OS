@@ -39,6 +39,8 @@ pub mod transaction_state;
 pub mod trigger;
 // J5 is a nested opt-in extension of J4; it remains absent from default builds.
 #[cfg(euk_j5)]
+pub mod firmware_bridge;
+#[cfg(euk_j5)]
 #[path = "../j5/mod.rs"]
 pub mod j5;
 pub const HARDWARE_OPERATIONS_SUPPORTED: bool = false;

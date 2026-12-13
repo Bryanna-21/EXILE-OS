@@ -158,5 +158,17 @@
     "native_x86_64_build": "pending GitHub Actions",
     "latest_head_workflow": "pending"
   },
-  "future_work": "No J6+ milestone specified. Future opportunities are proposals only in J5_ARCHITECTURE.md."
+  "future_work": "No J6+ milestone specified. Future opportunities are proposals only in J5_ARCHITECTURE.md.",
+  "j4_firmware_bridge": {
+    "path": "ExileKernel/src/j4/firmware_bridge.rs",
+    "status": "read-only candidate plan",
+    "default_enabled": false,
+    "controller_registry_mutation": false,
+    "route_registry_mutation": false,
+    "hardware_operations_supported": false,
+    "verified_capabilities": false,
+    "ioapic_redirection_capacity": "unknown",
+    "source_candidates": 16,
+    "validation": "actual J4+J5 host and no_std integration test"
+  }
 }
