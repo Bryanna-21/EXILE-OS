@@ -15,6 +15,7 @@ pub struct AcceptedBoot {
 impl AcceptedBoot {
     pub const fn version(&self)->u64{self.version}
     pub const fn key_id(&self)->super::boot_auth::KeyId{self.key}
+    pub const fn key_id(&self)->super::boot_auth::KeyId{self.key}
 }
 
 /// Authenticates the provenance of the image receipt against the durable rollback floor.
