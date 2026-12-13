@@ -33,8 +33,8 @@ mod tests {
         },
     };
 
-    fn device(function: u8) -> DeviceId {
-        DeviceId::new(BusKind::Pci, 0, 0x100, function).unwrap()
+    fn device(generation: u32) -> DeviceId {
+        DeviceId::new(BusKind::Pci, 0, 0x100, generation).unwrap()
     }
 
     fn admission(handle_device: DeviceId, descriptor_device: DeviceId) -> Result<DeviceAdmission, AdmissionError> {
