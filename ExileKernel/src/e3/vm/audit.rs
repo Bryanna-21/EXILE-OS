@@ -37,6 +37,10 @@ fn visit<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, 
             .read_entry(phys, i)
             .map_err(|_| VmError::Backend)?;
         if level == 4 && vm.kernel_template_source.is_some() && (i == 0 || i >= 256) {
+            let required = i == 0 || i == 272 || i == 286 || i == 511;
+            if required != (raw != 0) {
+                return Err(VmError::Malformed);
+            }
             if raw != 0 {
                 let entry = Entry::parse(raw, 4).map_err(|_| VmError::Malformed)?;
                 const ROOT_FLAGS: u64 = 1 | (1 << 1) | (1 << 5) | (1 << 6);
