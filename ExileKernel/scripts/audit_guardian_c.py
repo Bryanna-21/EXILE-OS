@@ -55,7 +55,7 @@ allowed = allowed + ("ExileKernel/scripts/audit_k2_runtime.py",)
 allowed = allowed + ("ExileKernel/src/guardian_a4/", "ExileKernel/docs/GUARDIAN_A4_", "ExileKernel/scripts/audit_guardian_a4.py", "ExileKernel/scripts/test_guardian_a4.py", ".github/workflows/guardian-a4.yml")
 allowed = allowed + (".github/workflows/euk-u2.yml", "ExileKernel/scripts/audit_u3.py", "ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/scripts/test_vm_runtime_backend.py", "ExileKernel/scripts/build.py", "ExileKernel/scripts/test_f4.py", "ExileKernel/scripts/test_f4_guards.py", "ExileKernel/src/runtime/")
 allowed = allowed + ("ExileKernel/src/e3/vm/backend.rs", "ExileKernel/src/e3/vm/space.rs", "ExileKernel/src/e3/vm/h2_frame_source.rs")
-allowed = allowed + ("ExileKernel/src/e4/address_space.rs", "ExileKernel/src/e4/mod.rs", "ExileKernel/src/e4/tlb.rs")
+allowed = allowed + ("ExileKernel/src/e4/address_space.rs", "ExileKernel/src/e4/mod.rs", "ExileKernel/src/e4/tests.rs", "ExileKernel/src/e4/tlb.rs")
 for p in changed:
  if not p.startswith(allowed): raise SystemExit("unauthorized path: "+p)
 check_f5_kernel()
