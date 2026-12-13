@@ -36,11 +36,13 @@ impl UpdateTransaction {
         Ok(())
     }
 
-    pub fn verify<B:UpdateBackend>(&mut self, backend:&B, receipt:&AuthenticatedImage)->Result<(),UpdateError>{
+    pub fn verify<B:UpdateBackend>(&mut self, backend:&mut B, receipt:&AuthenticatedImage)->Result<(),UpdateError>{
         if self.state!=UpdateState::Staged{return Err(UpdateError::InvalidState)}
         if receipt.image_len()==0 || receipt.version()==0 {self.state=UpdateState::Aborted;return Err(UpdateError::Verification)}
-        if !backend.verify_inactive(self.inactive_slot,receipt).map_err(|_|UpdateError::Verification)? {
+        let valid = backend.verify_inactive(self.inactive_slot,receipt).unwrap_or(false);
+        if !valid {
             self.state=UpdateState::Aborted;
+            let _=backend.discard_inactive(self.inactive_slot);
             return Err(UpdateError::Verification);
         }
         self.state=UpdateState::Verified;
@@ -77,12 +79,51 @@ mod tests{
         fn commit_slot_atomically(&mut self,slot:u8,_:u64)->Result<(),UpdateError>{if self.fail_commit{return Err(UpdateError::Storage)} self.active=slot;Ok(())}
         fn discard_inactive(&mut self,slot:u8)->Result<(),UpdateError>{if self.active==slot{return Err(UpdateError::RollbackFailed)} self.staged=None;Ok(())}
     }
-    #[test]
-    fn uncertain_commit_never_reports_success(){
-        let mut tx=UpdateTransaction::new(1);let mut b=Backend{active:0,staged:None,fail_commit:true};
-        tx.stage(&mut b,b"candidate").unwrap();
-        assert_eq!(tx.state(),UpdateState::Staged);
-        assert_eq!(tx.abort(&mut b),Ok(()));
-        assert_eq!(tx.state(),UpdateState::Aborted);
+    struct Hash;
+    impl crate::k5::boot_auth::ImageHasher for Hash {
+        fn digest(&self, bytes:&[u8])->[u8;32]{let mut d=[0;32];for(i,b)in bytes.iter().enumerate(){d[i%32]^=*b;}d}
     }
-}
+    struct Verify;
+    impl crate::k5::boot_auth::SignatureVerifier for Verify {
+        fn verify(&self,_:&[u8],digest:&[u8;32],signature:&[u8])->bool{signature==digest}
+    }
+    struct Root;
+    impl crate::k5::key_policy::EnrollmentAuthorizer for Root {
+        fn authorize_enrollment(&self,_:&crate::k5::key_policy::KeyRecord,s:&[u8])->bool{s==b"root"}
+    }
+    fn receipt()->AuthenticatedImage {
+        let mut keys=crate::k5::key_policy::KeyRing::<1>::new();
+        let key=crate::k5::key_policy::KeyRecord::new(crate::k5::boot_auth::KeyId([1;16]),b"pub",crate::k5::key_policy::KEY_USAGE_BOOT,1).unwrap();
+        keys.enroll(key,b"root",&Root).unwrap();
+        let bytes=b"candidate";
+        let digest=Hash.digest(bytes);
+        crate::k5::boot_auth::authenticate_image(
+            crate::k5::boot_auth::ImageDescriptor{version:2,image_len:bytes.len() as u64,key_id:key.id()},
+            bytes,&digest,&Hash,&Verify,&keys
+        ).unwrap()
+    }
+
+    #[test]
+    fn authenticated_staged_image_commits_only_after_exact_byte_verification(){
+        let mut tx=UpdateTransaction::new(1);
+        let mut backend=Backend{active:0,staged:None,fail_commit:false};
+        let receipt=receipt();
+        tx.stage(&mut backend,b"candidate").unwrap();
+        tx.verify(&mut backend,&receipt).unwrap();
+        tx.commit(&mut backend,&receipt).unwrap();
+        assert_eq!(backend.active,1);
+        assert_eq!(tx.state(),UpdateState::Committed);
+    }
+
+    #[test]
+    fn uncertain_commit_is_never_reported_or_aborted_as_success(){
+        let mut tx=UpdateTransaction::new(1);
+        let mut backend=Backend{active:0,staged:None,fail_commit:true};
+        let receipt=receipt();
+        tx.stage(&mut backend,b"candidate").unwrap();
+        tx.verify(&mut backend,&receipt).unwrap();
+        assert_eq!(tx.commit(&mut backend,&receipt),Err(UpdateError::CommitUncertain));
+        assert_eq!(tx.state(),UpdateState::CommitUncertain);
+        assert_eq!(tx.abort(&mut backend),Err(UpdateError::InvalidState));
+        assert_eq!(backend.active,0);
+    }}
