@@ -12,6 +12,8 @@ use crate::e4::{
 };
 
 /// Architecture adapter. load_root must touch only the executing CPU's CR3.
+/// On `Err`, it must leave that CPU's current root unchanged; callers retain the
+/// previous lifecycle and running-space claims on failure.
 pub trait PerCpuRootLoader {
     fn executing_cpu(&self) -> u8;
     fn is_online(&self, cpu: u8) -> bool;
@@ -28,6 +30,7 @@ pub enum PerCpuActivationError {
     DuplicateRoots { first: SpaceHandle, second: SpaceHandle },
     ActivationCountMismatch { handle: SpaceHandle, expected: u32, actual: u32 },
     RunningRootMismatch { cpu: u8, expected: u64, actual: u64 },
+    CurrentRootMismatch { cpu: u8, expected: u64, actual: u64 },
     Activation(ActivationError),
 }
 
@@ -280,6 +283,19 @@ impl<L: PerCpuRootLoader> PerCpuActivation<L> {
         &self,
         table: &SpaceTable<S, N>,
     ) -> Result<(), PerCpuActivationError> {
+        let executing = self.loader.executing_cpu() as usize;
+        if executing >= MAX_CPUS || self.online & (1 << executing) == 0 {
+            return Err(PerCpuActivationError::CpuOffline);
+        }
+        let current = self.loader.current_root(executing as u8);
+        if current != self.loaded[executing] {
+            return Err(PerCpuActivationError::CurrentRootMismatch {
+                cpu: executing as u8,
+                expected: self.loaded[executing],
+                actual: current,
+            });
+        }
+
         for cpu in 0..MAX_CPUS {
             if let Some(handle) = self.running[cpu] {
                 let space = table.get(handle).map_err(ActivationError::from)?;
