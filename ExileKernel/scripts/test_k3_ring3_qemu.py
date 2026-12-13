@@ -23,7 +23,9 @@ EXPECTED = (
     "EUK: K3 user write syscall accepted: process-B",
     "EUK: K3 live IPC request received; transferred rights verified",
     "EUK: K3 process B private data verified; process A data preserved",
+    "EUK: K3 user fault contained: process B terminated; process A resumed",
     "EUK: K3 D5 ProcessTable exit/reap/reclaim ok",
+    "EUK: K3 user fault isolated; surviving process A resumed",
     "EUK: K3 dual-process CR3 handoff and isolation ok",
 )
 
