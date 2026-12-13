@@ -12,8 +12,11 @@ use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicPtr, AtomicU8, AtomicU64, Ordering};
 
 use crate::address_space::{AddressSpace, FrameAlloc, Perms, PhysMem};
+use crate::d6::capability::Rights;
 use crate::d6::handle::Handle as IpcHandle;
-use crate::d6::ipc_message::MAX_PAYLOAD;
+use crate::d6::ipc_message::{
+    MAX_PAYLOAD, MAX_WIRE_LEN, Message, MsgFlags, MsgKind, TransferRequest,
+};
 use crate::d6::ipc_wait::{Context as IpcContext, Env as IpcEnv, RecvStatus};
 use crate::frame::TrapFrame;
 use crate::g4::loader;
@@ -80,6 +83,7 @@ struct K3ProcessEnv<'a> {
     ipc: &'a mut K3IpcRuntime,
     ipc_handle_a: IpcHandle,
     ipc_handle_b: IpcHandle,
+    transfer_handle_a: IpcHandle,
     thread_a: crate::thread::Handle,
     thread_b: crate::thread::Handle,
     frame_a: TrapFrame,
@@ -205,6 +209,84 @@ fn syscall_handler(frame: &mut TrapFrame) {
     }
     match active {
         1 => match frame.rax {
+            n if n == Sysno::Exit as u64 => {
+                require_stage(&STAGE_A, 6, 7, "surviving process A exit out of order");
+                if frame.rdi != 0 {
+                    fail("surviving process A returned a nonzero exit status");
+                }
+                let (processes, env) = unsafe { runtime_state() };
+                let current = match env.scheduler.current() {
+                    Some(thread) => thread,
+                    None => fail("surviving process A has no current scheduler thread"),
+                };
+                let handle_a = match processes.owner_of(current) {
+                    Some(handle) => handle,
+                    None => fail("surviving process A ownership missing at exit"),
+                };
+                if processes
+                    .live_owner_identity(current)
+                    .map(|identity| identity.0)
+                    != Some(PID_A.load(Ordering::Acquire))
+                    || processes.live() != 1
+                {
+                    fail("surviving process A identity or process count invalid");
+                }
+                let pid_a = Pid(PID_A.load(Ordering::Acquire));
+                let cleanup = {
+                    let K3ProcessEnv {
+                        scheduler,
+                        sync,
+                        ipc,
+                        ..
+                    } = env;
+                    let mut ipc_env = IpcEnv {
+                        sched: &mut **scheduler,
+                        sync: &mut **sync,
+                    };
+                    (
+                        ipc.destroy_process(&mut ipc_env, pid_a),
+                        ipc.check_invariants(),
+                        sync.live_objects() == 0 && sync.waiting_threads() == 0,
+                    )
+                };
+                if cleanup.0.is_err() || cleanup.1.is_err() || !cleanup.2 {
+                    fail("D6 surviving process A IPC cleanup/invariants failed");
+                }
+                if processes.exit(env, handle_a, ExitStatus::Code(0)).is_err()
+                    || env.scheduler.terminate_current(0).is_err()
+                {
+                    fail("surviving process A exit transition failed");
+                }
+                let outgoing = match env.scheduler.schedule() {
+                    Ok(switch) => switch,
+                    Err(_) => fail("scheduler failed to return to idle after process A exit"),
+                };
+                if outgoing.prev != Some(current) {
+                    fail("surviving process A teardown selected an unexpected outgoing thread");
+                }
+                let kernel_root = KERNEL_CR3.load(Ordering::Acquire);
+                if kernel_root == 0
+                    || unsafe { cr3_switch::activate_cr3_value(kernel_root) }.is_err()
+                {
+                    fail("kernel CR3 restore before final process reclamation failed");
+                }
+                env.active_cr3 = kernel_root;
+                if env.scheduler.switch_complete(current).is_err()
+                    || processes.thread_exited(env, handle_a, current, 0).is_err()
+                    || processes.live() != 0
+                    || env.scheduler.check_invariants().is_err()
+                {
+                    fail("final D5 process/thread/address-space reclamation invariant failed");
+                }
+                ACTIVE_SPACE.store(core::ptr::null_mut(), Ordering::Release);
+                ACTIVE_PROCESS.store(0, Ordering::Release);
+                PROCESS_TABLE_PTR.store(core::ptr::null_mut(), Ordering::Release);
+                PROCESS_ENV_PTR.store(core::ptr::null_mut(), Ordering::Release);
+                crate::serial("EUK: K3 D5 ProcessTable exit/reap/reclaim ok\n");
+                crate::serial("EUK: K3 user fault isolated; surviving process A resumed\n");
+                crate::serial("EUK: K3 dual-process CR3 handoff and isolation ok\n");
+                crate::finish(true);
+            }
             n if n == Sysno::GetPid as u64 => {
                 require_stage(&STAGE_A, 0, 1, "process A getpid out of order");
                 if PENDING_SWITCH.swap(0, Ordering::AcqRel) != 2 {
@@ -282,6 +364,32 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 {
                     fail("K3 IPC sender does not own the current D5 thread");
                 }
+                let owner = match K3IpcRuntime::owner_for(sender) {
+                    Ok(owner) => owner,
+                    Err(_) => fail("K3 IPC sender PID cannot become D6 owner"),
+                };
+                let transfer = [TransferRequest {
+                    handle: env.transfer_handle_a.raw(),
+                    rights: Rights::SEND.union(Rights::RECV),
+                }];
+                let message = match Message::new(
+                    owner,
+                    MsgKind::Request,
+                    MsgFlags::NONE,
+                    frame.rdx,
+                    &payload[..len],
+                )
+                .and_then(|message| message.with_transfers(&transfer))
+                .and_then(Message::with_move)
+                {
+                    Ok(message) => message,
+                    Err(_) => fail("D6 IPC message or capability transfer construction failed"),
+                };
+                let mut wire = [0u8; MAX_WIRE_LEN];
+                let wire_len = match message.encode(&mut wire) {
+                    Ok(len) => len,
+                    Err(_) => fail("D6 IPC wire encoding failed"),
+                };
                 let sent = {
                     let K3ProcessEnv {
                         scheduler,
@@ -294,19 +402,13 @@ fn syscall_handler(frame: &mut TrapFrame) {
                         sched: &mut **scheduler,
                         sync: &mut **sync,
                     };
-                    ipc.send_message(
-                        &mut ipc_env,
-                        sender,
-                        *ipc_handle_a,
-                        frame.rdx,
-                        &payload[..len],
-                    )
+                    ipc.send_wire(&mut ipc_env, sender, *ipc_handle_a, &wire[..wire_len])
                 };
                 if sent.is_err() {
-                    fail("process A D6 IPC send failed");
+                    fail("process A D6 IPC send/capability staging failed");
                 }
                 frame.rax = len as u64;
-                crate::serial("EUK: K3 D6 IPC send accepted: process-A\n");
+                crate::serial("EUK: K3 live IPC request sent with moved capability\n");
             }
             n if n == Sysno::Yield as u64 => {
                 require_stage(&STAGE_A, 5, 6, "process A completion out of order");
@@ -327,6 +429,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 {
                     fail("scheduler current thread is not process A");
                 }
+                env.frame_a = *frame;
                 if env
                     .scheduler
                     .block_current(BlockReason::Event(K3_HANDOFF_EVENT))
@@ -380,6 +483,40 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 {
                     fail("D6 IPC sender identity, tag or payload validation failed");
                 }
+                if message.transfer_count() != 1 {
+                    fail("K3 IPC capability transfer count mismatch");
+                }
+                let receiver = Pid(PID_B.load(Ordering::Acquire));
+                let received_handle = IpcHandle::from_raw(message.transfers()[0].handle);
+                let transfer_rights = {
+                    let K3ProcessEnv {
+                        scheduler,
+                        sync,
+                        ipc,
+                        ..
+                    } = env;
+                    let mut ipc_env = IpcEnv {
+                        sched: &mut **scheduler,
+                        sync: &mut **sync,
+                    };
+                    let rights = match ipc.rights_of(receiver, received_handle) {
+                        Ok(rights) => rights,
+                        Err(_) => fail("K3 IPC transferred capability was not installed for B"),
+                    };
+                    if ipc
+                        .close_handle(&mut ipc_env, receiver, received_handle)
+                        .is_err()
+                    {
+                        fail("K3 IPC receiver could not close transferred capability");
+                    }
+                    rights
+                };
+                if !transfer_rights.contains(Rights::SEND)
+                    || !transfer_rights.contains(Rights::RECV)
+                {
+                    fail("K3 IPC transferred capability rights were not preserved");
+                }
+                crate::serial("EUK: K3 live IPC request received; transferred rights verified\n");
                 let mut saved = match env.saved_b_frame.take() {
                     Some(saved) => saved,
                     None => fail("blocked process B syscall frame was not retained"),
@@ -418,10 +555,16 @@ fn syscall_handler(frame: &mut TrapFrame) {
         },
         2 => match frame.rax {
             n if n == Sysno::IpcReceive as u64 => {
-                require_stage(&STAGE_B, 0, 1, "process B IPC receive out of order");
-                if frame.rdi != USER_IPC_VA || frame.rsi == 0 || frame.rsi > MAX_PAYLOAD as u64 {
-                    fail("process B IPC receive output range rejected");
+                if frame.rdi != USER_IPC_VA {
+                    frame.rax = SyscallError::Fault as i64 as u64;
+                    crate::serial("EUK: K3 IPC invalid copy-out pointer rejected\n");
+                    return;
                 }
+                if frame.rsi == 0 || frame.rsi > MAX_PAYLOAD as u64 {
+                    frame.rax = SyscallError::Inval as i64 as u64;
+                    return;
+                }
+                require_stage(&STAGE_B, 0, 1, "process B IPC receive out of order");
                 let (processes, env) = unsafe { runtime_state() };
                 let current = match env.scheduler.current() {
                     Some(thread) => thread,
@@ -633,6 +776,126 @@ fn syscall_handler(frame: &mut TrapFrame) {
     }
 }
 
+/// Handles a classified ring-3 fault by terminating only process B, restoring process A's
+/// saved user continuation, and reclaiming B only after the active CR3 has moved to A.
+pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
+    if ACTIVE_PROCESS.load(Ordering::Acquire) != 2 || !frame.came_from_user() {
+        return false;
+    }
+    let (reason, address) = match crate::k3::user_fault::classify_user_fault(frame, cr2) {
+        crate::k3::user_fault::FaultAction::TerminateProcess { reason, address } => {
+            (reason, address)
+        }
+        crate::k3::user_fault::FaultAction::Resume | crate::k3::user_fault::FaultAction::Fatal => {
+            return false;
+        }
+    };
+    let _ = reason;
+    let (processes, env) = unsafe { runtime_state() };
+    let current = match env.scheduler.current() {
+        Some(thread) => thread,
+        None => fail("user-fault containment has no current scheduler thread"),
+    };
+    let handle_b = match processes.owner_of(current) {
+        Some(handle) => handle,
+        None => fail("user-fault containment cannot identify process B"),
+    };
+    let handle_a = match processes.root() {
+        Some(handle) => handle,
+        None => fail("user-fault containment lost surviving process A"),
+    };
+    if processes.owner_of(env.thread_a) != Some(handle_a)
+        || processes
+            .live_owner_identity(env.thread_a)
+            .map(|identity| identity.0)
+            != Some(PID_A.load(Ordering::Acquire))
+    {
+        fail("user-fault containment cannot prove surviving process A ownership");
+    }
+    if processes
+        .live_owner_identity(current)
+        .map(|identity| identity.0)
+        != Some(PID_B.load(Ordering::Acquire))
+        || processes.live() != 2
+    {
+        fail("user-fault containment process identity/count mismatch");
+    }
+    let pid_b = Pid(PID_B.load(Ordering::Acquire));
+    let cleanup = {
+        let K3ProcessEnv {
+            scheduler,
+            sync,
+            ipc,
+            ..
+        } = env;
+        let mut ipc_env = IpcEnv {
+            sched: &mut **scheduler,
+            sync: &mut **sync,
+        };
+        (
+            ipc.destroy_process(&mut ipc_env, pid_b),
+            ipc.check_invariants(),
+        )
+    };
+    if cleanup.0.is_err() || cleanup.1.is_err() {
+        fail("D6 faulted process capability/IPC cleanup failed");
+    }
+    if processes.exit(env, handle_b, ExitStatus::Code(-1)).is_err()
+        || env.scheduler.terminate_current(-1).is_err()
+        || env.scheduler.wake(env.thread_a).is_err()
+    {
+        fail("D5 faulted process termination or surviving-thread wake failed");
+    }
+    let selected = match env.scheduler.schedule() {
+        Ok(switch) => switch,
+        Err(_) => fail("scheduler failed to resume surviving process A"),
+    };
+    if selected.prev != Some(current) || selected.next != env.thread_a {
+        fail("scheduler selected the wrong survivor after user fault");
+    }
+    let cr3_a = PROCESS_A_CR3.load(Ordering::Acquire);
+    if cr3_a == 0 || unsafe { cr3_switch::activate_cr3_value(cr3_a) }.is_err() {
+        fail("surviving process A CR3 activation failed after user fault");
+    }
+    env.active_cr3 = cr3_a;
+    if env.scheduler.switch_complete(current).is_err() {
+        fail("faulted process B switch completion failed");
+    }
+    let physical = DirectPhys;
+    let pa = DATA_PA_A.load(Ordering::Acquire);
+    let pb = DATA_PA_B.load(Ordering::Acquire);
+    if pa == pb
+        || read_word(&physical, pa) != PROCESS_A_ARG
+        || read_word(&physical, pb) != PROCESS_B_ARG
+    {
+        fail("user-fault containment lost process-private data isolation");
+    }
+    if processes.thread_exited(env, handle_b, current, -1).is_err()
+        || processes.live() != 1
+        || env.scheduler.check_invariants().is_err()
+    {
+        fail("faulted process B resource reclamation failed");
+    }
+    let space_a = PROCESS_A_SPACE.load(Ordering::Acquire);
+    if space_a.is_null() {
+        fail("surviving process A address-space pointer missing");
+    }
+    ACTIVE_SPACE.store(space_a, Ordering::Release);
+    ACTIVE_PROCESS.store(1, Ordering::Release);
+    PENDING_SWITCH.store(0, Ordering::Release);
+    *frame = env.frame_a;
+    frame.rax = 0;
+    if !(USER_START..USER_END).contains(&frame.rip) || !(USER_START..USER_END).contains(&frame.rsp)
+    {
+        fail("saved surviving process A return frame is invalid");
+    }
+    crate::serial("EUK: K3 process B private data verified; process A data preserved\n");
+    crate::serial("EUK: K3 user fault contained: process B terminated; process A resumed\n");
+    crate::hh::dec(address);
+    crate::serial("\n");
+    true
+}
+
 fn syscall_failure(_error: UserError) -> ! {
     fail("invalid syscall return frame")
 }
@@ -769,15 +1032,26 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     if ipc.register_process(pid_a).is_err() || ipc.register_process(pid_b).is_err() {
         fail("K3 D6 IPC process registration");
     }
-    let (ipc_handle_a, ipc_handle_b) = {
+    let (ipc_handle_a, ipc_handle_b, transfer_handle_a, _transfer_handle_b) = {
         let mut ipc_env = IpcEnv {
             sched: &mut scheduler,
             sync: &mut *sync,
         };
-        match ipc.create_pair(&mut ipc_env, pid_a, pid_b) {
+        let (ipc_handle_a, ipc_handle_b) = match ipc.create_pair(&mut ipc_env, pid_a, pid_b) {
             Ok(pair) => pair,
             Err(_) => fail("K3 D6 IPC endpoint-pair creation"),
-        }
+        };
+        let (transfer_handle_a, transfer_handle_b) =
+            match ipc.create_pair(&mut ipc_env, pid_a, pid_b) {
+                Ok(pair) => pair,
+                Err(_) => fail("K3 D6 capability-transfer endpoint-pair creation"),
+            };
+        (
+            ipc_handle_a,
+            ipc_handle_b,
+            transfer_handle_a,
+            transfer_handle_b,
+        )
     };
     if ipc.check_invariants().is_err() {
         fail("K3 D6 IPC invariants after endpoint-pair creation");
@@ -878,6 +1152,7 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         ipc,
         ipc_handle_a,
         ipc_handle_b,
+        transfer_handle_a,
         thread_a,
         thread_b,
         frame_a,

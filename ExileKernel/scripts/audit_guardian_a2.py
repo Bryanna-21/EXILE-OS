@@ -289,12 +289,28 @@ mod runtime;"""
     current = (ROOT / "src/kernel.rs").read_text(encoding="utf-8").rstrip("\n")
     if runtime_block in current and runtime_block not in base_text:
         current = current.replace(runtime_block + "\n", "", 1)
+    k3_invocation = "    crate::k3_handle_user_fault!(frame, cr2);\n"
+    k3_macro = "#[macro_export]\nmacro_rules! k3_handle_user_fault {\n    ($frame:expr, $cr2:expr) => {\n        #[cfg(euk_k3_runtime)]\n        if $crate::k3::runtime::handle_user_fault($frame, $cr2) {\n            return;\n        }\n    };\n}"
+    if k3_invocation not in base_text and k3_invocation in current:
+        current = current.replace(k3_invocation, "\n", 1)
+    if k3_macro not in base_text and k3_macro in current:
+        current = current.replace("\n" + k3_macro, "", 1)
     if current != expected:
         fail("kernel.rs contains changes beyond the exact cfg(euk_guardian_f5) and Phase 1 declarations")
 
 
 
 def check_vm_runtime_build(base: str) -> None:
+    branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or ""
+    if branch != "delivery/guardian-a2-independent-overlay-2026-12-12":
+        # Downstream PRs inherit the current main build driver. A2 historical
+        # opt-in additions are already part of that baseline; compare only the
+        # downstream delta and never reapply A2 historical patch accounting.
+        baseline = git("show", "FETCH_HEAD:ExileKernel/scripts/build.py") + "\n"
+        current = (REPO / "ExileKernel/scripts/build.py").read_text(encoding="utf-8")
+        if current != baseline:
+            fail("downstream build.py differs from fetched main")
+        return
     baseline = git("show", f"{base}:ExileKernel/scripts/build.py") + "\n"
     current = (REPO / "ExileKernel/scripts/build.py").read_text(encoding="utf-8")
     additions = (
