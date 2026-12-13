@@ -50,6 +50,7 @@ def main():
                 "-m", "256M", "-cdrom", str(iso), "-boot", "d", "-display", "none",
                 "-serial", "stdio", "-monitor", "none", "-no-reboot",
                 "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
+                "-d", "int",
             ]
             result = subprocess.run(command, capture_output=True, text=True, timeout=45)
             log = result.stdout + result.stderr
