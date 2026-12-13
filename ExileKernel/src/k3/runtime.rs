@@ -5,8 +5,9 @@
 //! from process A to process B. The kernel verifies that each address space retained its own
 //! physical data page and that both user-origin syscall sequences completed.
 //!
-//! This is live single-CPU CR3-isolation evidence, not full D5 ProcessTable scheduling, IPC,
-//! process termination/reaping, remote TLB shootdown, or SMP acceptance.
+//! This is live single-BSP D5 process ownership, scheduler selection, syscall-boundary CR3
+//! handoff and process reclamation evidence. It is not an architecture kernel-stack switch,
+//! live IPC, remote TLB shootdown, or SMP acceptance.
 use core::sync::atomic::{AtomicPtr, AtomicU8, AtomicU64, Ordering};
 
 use crate::address_space::{AddressSpace, FrameAlloc, Perms, PhysMem};
@@ -320,6 +321,60 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     fail("same-VA writes were not isolated by distinct address spaces");
                 }
                 crate::serial("EUK: K3 process B private data verified; process A data preserved\n");
+
+                let (processes, env) = unsafe { runtime_state() };
+                let current = match env.scheduler.current() {
+                    Some(thread) => thread,
+                    None => fail("scheduler has no current process B thread"),
+                };
+                let identity = match processes.live_owner_identity(current) {
+                    Some(identity) => identity,
+                    None => fail("D5 process B scheduler ownership missing"),
+                };
+                if identity.0 != PID_B.load(Ordering::Acquire) {
+                    fail("scheduler current thread is not process B");
+                }
+                let handle_a = match processes.root() {
+                    Some(handle) => handle,
+                    None => fail("D5 root process A missing during teardown"),
+                };
+                let handle_b = match processes.owner_of(current) {
+                    Some(handle) => handle,
+                    None => fail("D5 process B owner missing during teardown"),
+                };
+                if processes.exit(env, handle_a, ExitStatus::Code(0)).is_err()
+                    || processes.exit(env, handle_b, ExitStatus::Code(0)).is_err()
+                {
+                    fail("D5 process exit-group transition failed");
+                }
+                if env.scheduler.terminate_current(0).is_err() {
+                    fail("D5 process B thread termination failed");
+                }
+                let outgoing = match env.scheduler.schedule() {
+                    Ok(switch) => switch,
+                    Err(_) => fail("scheduler failed to return to idle after process B exit"),
+                };
+                if outgoing.prev != Some(current) {
+                    fail("scheduler teardown selected an unexpected outgoing thread");
+                }
+                if unsafe { cr3_switch::activate_cr3_value(kernel_root) }.is_err() {
+                    fail("kernel CR3 restore before process reclamation failed");
+                }
+                env.active_cr3 = kernel_root;
+                if env.scheduler.switch_complete(current).is_err() {
+                    fail("process B scheduler switch completion failed");
+                }
+                if processes.thread_exited(env, handle_b, current, 0).is_err()
+                    || processes.live() != 0
+                    || env.scheduler.check_invariants().is_err()
+                {
+                    fail("D5 process/thread/address-space reclamation invariant failed");
+                }
+                ACTIVE_SPACE.store(core::ptr::null_mut(), Ordering::Release);
+                ACTIVE_PROCESS.store(0, Ordering::Release);
+                PROCESS_TABLE_PTR.store(core::ptr::null_mut(), Ordering::Release);
+                PROCESS_ENV_PTR.store(core::ptr::null_mut(), Ordering::Release);
+                crate::serial("EUK: K3 D5 ProcessTable exit/reap/reclaim ok\n");
                 crate::serial("EUK: K3 dual-process CR3 handoff and isolation ok\n");
                 crate::finish(true);
             }
@@ -509,15 +564,39 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     crate::serial(",");
     crate::hh::dec(PID_B.load(Ordering::Acquire));
     crate::serial("\nEUK: K3 static ELF loaded; mapped pages=");
-    crate::hh::dec((space_a_ref.mapped_pages() + space_b_ref.mapped_pages()) as u64);
+    crate::hh::dec(mapped_pages as u64);
     crate::serial("\nEUK: K3 process A and B loaded into independent address spaces\n");
     crate::serial("EUK: K3 activating process A CR3\n");
+
+    let mut process_env = core::pin::pin!(K3ProcessEnv {
+        physical: &mut physical,
+        frames,
+        scheduler: &mut scheduler,
+        active_cr3: kernel_root,
+    });
+    let process_table_ptr = processes.as_mut().get_mut() as *mut ProcessTable<4>;
+    PROCESS_TABLE_PTR.store(process_table_ptr, Ordering::Release);
+    let process_env_ptr = process_env.as_mut().get_mut() as *mut K3ProcessEnv<'_>;
+    // SAFETY: run() is non-returning; the pinned stack object and all borrowed owners outlive
+    // every syscall and teardown operation. The pointer is only used on the single BSP.
+    let process_env_ptr: *mut K3ProcessEnv<'static> =
+        unsafe { core::mem::transmute(process_env_ptr) };
+    PROCESS_ENV_PTR.store(process_env_ptr, Ordering::Release);
+    drop(processes);
+    drop(process_env);
+
     ACTIVE_PROCESS.store(1, Ordering::Release);
     ACTIVE_SPACE.store(space_ptr_a, Ordering::Release);
     // SAFETY: ProcessTable returned a live D5 root created from the verified U2 kernel template.
     if unsafe { cr3_switch::activate_cr3_value(launch_a.cr3) }.is_err() {
         fail("process A CR3 rejected");
     }
+    let env = PROCESS_ENV_PTR.load(Ordering::Acquire);
+    if env.is_null() {
+        fail("K3 process environment pointer missing after activation");
+    }
+    // SAFETY: env points to the pinned, non-returning K3 process environment.
+    unsafe { (*env).active_cr3 = launch_a.cr3; }
 
     // SAFETY: U4 is armed; process A's address space is active; SYSCALL_CPU and TSS.RSP0
     // share the verified kernel stack; SYSCALL MSRs and GS swap convention are established.
