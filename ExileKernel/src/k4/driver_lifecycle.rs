@@ -18,10 +18,14 @@ impl DriverLifecycle {
         if self.state != DriverState::Discovered { return Err(LifecycleError::InvalidTransition); }
         self.state = DriverState::Admitted; Ok(())
     }
-    pub fn start<S: UserServiceEvidence>(&mut self, service: &S) -> Result<(), LifecycleError> {
+    pub fn begin_start(&mut self) -> Result<(), LifecycleError> {
         if self.state != DriverState::Admitted { return Err(LifecycleError::InvalidTransition); }
+        self.state = DriverState::Starting; Ok(())
+    }
+    pub fn confirm_running<S: UserServiceEvidence>(&mut self, service: &S) -> Result<(), LifecycleError> {
+        if self.state != DriverState::Starting { return Err(LifecycleError::InvalidTransition); }
         if !service.is_isolated_user_service(self.device) { return Err(LifecycleError::UserServiceRuntimeRequired); }
-        self.state = DriverState::Starting; self.state = DriverState::Running; Ok(())
+        self.state = DriverState::Running; Ok(())
     }
     pub fn quiesce(&mut self) -> Result<(), LifecycleError> {
         if self.state != DriverState::Running { return Err(LifecycleError::InvalidTransition); }
