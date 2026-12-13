@@ -1,8 +1,8 @@
 //! Explicit CR3 activation boundary for a D5 address space.
 //!
 //! # Safety
-//! The caller must prove that the supplied address space contains the complete kernel
-//! The kernel upper-half mapping is complete; its page-table frames remain owned and pinned, and all
+//! The caller must prove that the kernel upper-half mapping is complete; its page-table frames
+//! remain owned and pinned, and all
 //! required kernel stacks/entry mappings are present, and that no remote CPU can still
 //! use the previous address space. D5 itself documents that the current bootstrap
 //! lower-half mapping is not a valid kernel template. This function is not called by
