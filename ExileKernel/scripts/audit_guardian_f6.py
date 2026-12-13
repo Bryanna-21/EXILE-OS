@@ -58,11 +58,14 @@ F5_PATHS = {
     "ExileKernel/scripts/test_guardian_a5.py",
     ".github/workflows/guardian-a5.yml",
 }
-F6_PATHS = {
-    ".github/workflows/guardian-f6.yml",
+F7_PATHS = {
     "ExileKernel/scripts/audit_guardian_f7.py",
     "ExileKernel/scripts/test_guardian_f7.py",
     ".github/workflows/guardian-f7.yml",
+}
+
+F6_PATHS = {
+    ".github/workflows/guardian-f6.yml",
     "ExileKernel/docs/GUARDIAN_F6_ARCHITECTURE.md",
     "ExileKernel/docs/GUARDIAN_F6_RELEASE_NOTES.md",
     "ExileKernel/docs/GUARDIAN_F6_VERIFICATION.md",
@@ -75,7 +78,7 @@ def main() -> None:
         ["git", "diff", "--name-only", "origin/main...HEAD"],
         cwd=REPO, text=True,
     ).splitlines()
-    unexpected = sorted(set(changed) - F5_PATHS - F6_PATHS)
+    unexpected = sorted(set(changed) - F5_PATHS - F6_PATHS - F7_PATHS)
     if unexpected:
         raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))
     # F6's complete inventory is mandatory on an F6 delivery, not on every
