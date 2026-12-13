@@ -45,6 +45,10 @@ need('image(work, "combined", ["--k2-runtime"])' in (ROOT / "scripts" / "test_k2
 need("dispatch::tick(&KERNEL)" in sched, "timer IRQ does not account scheduler ticks")
 need("preempt_point_irqsafe" in sched, "no safe thread-context preemption point")
 need("fxsave64" in sched and "fxrstor64" in sched, "FPU state is not switched")
+need("set_x87_control_word" in sched and "require_x87_control_word" in sched,
+     "x87 control-word isolation is not exercised across scheduler preemption")
+need("FPU_A_OK" in sched and "FPU_B_OK" in sched and "x87+MXCSR isolation OK" in sched,
+     "K2 FPU isolation success marker is not gated on both worker checks")
 need("K2 SCHEDULER_OK" in sched, "QEMU success marker missing")
 need("test_k2_runtime_qemu.py" in workflow, "runtime QEMU matrix not wired into CI")
 

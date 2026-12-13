@@ -138,5 +138,316 @@
     "boot_auth_policy_tests": "focused host tests; cryptographic provider and trust-root provisioning remain unimplemented",
     "rollback_policy_tests": "focused host tests; durable monotonic storage backend remains unimplemented",
     "update_transaction_tests": "focused host tests; durable interrupted-update backend remains unimplemented"
+  },
+  "remaining_implementation_register": {
+    "inspected_main": "cc2ac7018b8820cebe3dd55803b16dbf3fed4fb5",
+    "audit_baseline": "cc2ac7018b8820cebe3dd55803b16dbf3fed4fb5",
+    "inspected_at": "2026-12-14",
+    "policy": "Source presence is not runtime acceptance. Hardware claims require hardware evidence. No default boot-path change and no merge without authorization.",
+    "packages": [
+      {
+        "id": "K2-MEM",
+        "classification": "IMPLEMENTED BUT NOT RUNTIME-ACCEPTED",
+        "existing_sources": [
+          "src/e3/vm/",
+          "src/h2/",
+          "src/h3/",
+          "src/u2/",
+          "src/u3/",
+          "src/vm_selftest.rs",
+          "src/e3/vm/x86_64.rs"
+        ],
+        "modify": [
+          "src/e3/vm/space.rs",
+          "src/e3/vm/mission_f/hw_selftest.rs",
+          "src/e3/vm/mission_f/root_policy.rs",
+          "src/vm_selftest.rs",
+          "scripts/test_k2_memory_qemu.py",
+          "scripts/audit_k2_memory.py",
+          "K2_MEMORY_MANIFEST.json"
+        ],
+        "missing": [
+          "E3 live-root activation path that imports/validates the kernel upper half",
+          "QEMU active-root map/protect/unmap and teardown acceptance"
+        ],
+        "dependencies": [
+          "Complete shared kernel mapping template",
+          "Local TLB invalidation and active-root lifetime contract"
+        ],
+        "integration": "E3 PageTableVm + H1/H2/H3 ownership + U2 kernel mapping template; keep opt-in",
+        "tests": [
+          "Active CR3 activation/deactivation",
+          "Live mapping and W^X",
+          "Rollback and partial teardown",
+          "TLB invalidation before reclamation",
+          "QEMU pc and q35"
+        ],
+        "evidence": "Merged K2 memory work: E3 QEMU exercised real physical frames in an inactive root, map/protect/unmap, rollback, teardown and fault sweep; CR3 unchanged. Mainline K2 memory workflow passed run 49179365258. Active-root activation remains outstanding."
+      },
+      {
+        "id": "K2-TRAP-SCHED",
+        "classification": "IMPLEMENTED BUT NOT RUNTIME-ACCEPTED",
+        "existing_sources": [
+          "src/d3_demo.rs",
+          "src/k2_sched_demo.rs",
+          "src/dispatch.rs",
+          "src/switch.rs",
+          "src/smp/fpu.rs",
+          "scripts/test_k2_runtime_qemu.py"
+        ],
+        "modify": [
+          "src/k2_sched_demo.rs",
+          "scripts/audit_k2_runtime.py",
+          "scripts/test_k2_runtime_qemu.py",
+          "K2_RUNTIME_MANIFEST.json"
+        ],
+        "missing": [
+          "Physical-hardware IRQ/controller acceptance; QEMU pc/q35 is not physical hardware"
+        ],
+        "dependencies": [
+          "Existing C3 IRQ/trap and D3 scheduler"
+        ],
+        "integration": "Opt-in --k2-runtime; BSP-only timer-requested thread-context preemption",
+        "tests": [
+          "Timer preemption",
+          "Thread stack reclamation",
+          "MXCSR and x87 control-state isolation",
+          "pc and q35"
+        ],
+        "evidence": "Candidate x87 control-word plus MXCSR isolation passed the pc/q35 QEMU matrix in run 49179365220; timer preemption, trap/IRQ and combined runtime checks passed. Physical hardware acceptance remains outstanding."
+      },
+      {
+        "id": "K3-PROC",
+        "classification": "PARTIALLY IMPLEMENTED",
+        "existing_sources": [
+          "src/k3/runtime.rs",
+          "src/k3/cr3_switch.rs",
+          "src/k3/process_manager.rs",
+          "src/k3/process_reaper.rs",
+          "src/d5/",
+          "src/b3/",
+          "src/thread.rs",
+          "src/switch.rs"
+        ],
+        "modify": [
+          "src/k3/runtime.rs",
+          "src/k3/",
+          "src/arch/x86_64/"
+        ],
+        "missing": [
+          "Architecture-level process context switch with per-thread kernel stack ownership",
+          "Scheduler integration for independent process threads",
+          "SMP-safe address-space lifecycle"
+        ],
+        "dependencies": [
+          "Accepted K2 memory activation and scheduler",
+          "Kernel upper-half mapping contract"
+        ],
+        "integration": "Extend D5/B3/K3; do not add a second process table or scheduler",
+        "tests": [
+          "Two independently executing ring-3 processes",
+          "Kernel context switch",
+          "Per-thread stack ownership",
+          "Blocking/wake/exit and safe reclamation",
+          "Isolation and fault cleanup"
+        ],
+        "evidence": "Current mainline K3 candidate has two independently mapped ring-3 processes, syscall-boundary CR3 handoff, D5 lifecycle and deferred process/address-space reclamation, and user-fault containment. Dedicated pc/q35 QEMU validation passed before merge; architecture-level per-thread kernel-stack context switching remains missing."
+      },
+      {
+        "id": "K3-ABI-IPC",
+        "classification": "IMPLEMENTED BUT NOT RUNTIME-ACCEPTED",
+        "existing_sources": [
+          "src/k3/syscall_boundary.rs",
+          "src/k3/usercopy.rs",
+          "src/k3/return_validation.rs",
+          "src/k3/ipc_runtime.rs",
+          "src/d6/capability.rs",
+          "src/d6/ipc*.rs",
+          "scripts/test_k3_ring3_qemu.py"
+        ],
+        "modify": [
+          "src/k3/runtime.rs",
+          "src/k3/user_fault.rs",
+          "scripts/test_k3_ring3_qemu.py",
+          "scripts/audit_k3.py",
+          "K3_MANIFEST.json"
+        ],
+        "missing": [
+          "Full ring-3 negative authorization and lifecycle acceptance",
+          "Cancellation/timeout and revocation evidence from live callers"
+        ],
+        "dependencies": [
+          "K3-PROC architecture context switching",
+          "K2 active memory lifecycle"
+        ],
+        "integration": "Existing D5 syscall boundary and D6 IPC/capability owners",
+        "tests": [
+          "Valid/invalid syscall",
+          "User pointer rejection",
+          "Capability rights denial",
+          "Live IPC block/wake",
+          "Transfer/revocation",
+          "Timeout/cancel",
+          "Fault containment"
+        ],
+        "evidence": "Current K3 candidate QEMU pc/q35 validated live D6 IPC blocking/wake, payload and capability transfer, usercopy checks, invalid syscall/pointer handling and user-fault containment. Full K3 acceptance remains blocked on architecture-level kernel stacks, additional negative authorization/lifecycle cases, and cancellation/timeout/revocation live callers."
+      },
+      {
+        "id": "K4-SMP",
+        "classification": "PARTIALLY IMPLEMENTED",
+        "existing_sources": [
+          "src/smp/startup.rs",
+          "src/smp/cpu_local.rs",
+          "src/smp/ipi.rs",
+          "src/smp/shootdown.rs",
+          "src/smp/fpu.rs",
+          "src/k4/cpu_lifecycle.rs",
+          "src/k4/tlb_shootdown_runtime.rs",
+          "scripts/boot_test.py"
+        ],
+        "modify": [
+          "src/k4/per_cpu_scheduler.rs",
+          "src/k4/",
+          "src/smp/",
+          "src/kernel.rs",
+          "scripts/boot_test.py",
+          "K4_MANIFEST.json"
+        ],
+        "missing": [
+          "Cross-CPU process/address-space teardown integrated with acknowledged TLB shootdowns",
+          "AP offline/recovery lifecycle and hardware-platform acceptance"
+        ],
+        "dependencies": [
+          "Accepted K2 scheduler",
+          "K3 process/thread context switching"
+        ],
+        "integration": "Use the existing SMP/APIC/IPI/shootdown owners; no duplicate implementation",
+        "tests": [
+          "pc 1/2/4 vCPU",
+          "q35 2/4 vCPU",
+          "AP online/offline",
+          "IPI and shootdown acknowledgements",
+          "migration and reclamation stress"
+        ],
+        "evidence": "Current-main SMP QEMU regression run 49177236053 passed pc 1/2/4-vCPU and q35 2/4-vCPU; AP startup/online, BSP↔AP IPI, call-function, per-CPU LAPIC timers, contended ticket locks, acknowledged real-page-table TLB shootdown, per-CPU runqueues, migration/rebalancing, remote wake, timer preemption and FPU isolation all passed. This does not yet prove cross-CPU process teardown or physical hardware."
+      },
+      {
+        "id": "K4-DEVICE",
+        "classification": "PARTIALLY IMPLEMENTED",
+        "existing_sources": [
+          "src/k4/device_admission.rs",
+          "src/k4/device_capabilities.rs",
+          "src/k4/mmio_ownership.rs",
+          "src/k4/dma_policy.rs",
+          "src/k4/driver_lifecycle.rs",
+          "src/k4/driver_fault.rs",
+          "src/i1/",
+          "src/j1/",
+          "src/j2/",
+          "src/j3/",
+          "src/j4/"
+        ],
+        "modify": [
+          "src/k4/",
+          "src/j4/",
+          "src/e2/",
+          "K4_MANIFEST.json",
+          "scripts/test_k4_device_boundaries.py"
+        ],
+        "missing": [
+          "Real MMIO mapping and access enforcement",
+          "Interrupt routing assignment/revocation",
+          "Bus-master control and IOMMU backend or trusted-device policy",
+          "Driver process isolation and cleanup"
+        ],
+        "dependencies": [
+          "K3-ABI and K-SERVICE process isolation"
+        ],
+        "integration": "Extend I1/J-series device ownership and existing K4 policy boundary",
+        "tests": [
+          "MMIO positive/negative",
+          "IRQ assignment/revocation",
+          "DMA ownership and teardown",
+          "IOMMU or explicit trusted-DMA exclusion",
+          "Driver fault containment"
+        ],
+        "evidence": "K4 device boundaries remain policy/ownership foundations only; no real MMIO/IRQ revocation, DMA/IOMMU enforcement or isolated driver process has been demonstrated."
+      },
+      {
+        "id": "K-SERVICE",
+        "classification": "PARTIALLY IMPLEMENTED",
+        "existing_sources": [
+          "src/d6/service.rs",
+          "src/d6/driver.rs",
+          "src/d6/ipc.rs",
+          "src/d6/capability.rs",
+          "Userland/Services/"
+        ],
+        "modify": [
+          "src/d6/service.rs",
+          "src/k3/runtime.rs",
+          "Userland/Services/",
+          "service ABI docs"
+        ],
+        "missing": [
+          "Real service process spawn and identity",
+          "Capability startup/revocation",
+          "Ring-3 EchoService",
+          "Supervision/restart implementation and process teardown"
+        ],
+        "dependencies": [
+          "K3-PROC and K3-ABI acceptance"
+        ],
+        "integration": "D6 service registry over D5 process manager and D6 IPC; services remain user-space",
+        "tests": [
+          "Independent ring-3 service process",
+          "Authorized/denied resource calls",
+          "IPC request/response",
+          "Crash/termination and cleanup",
+          "Restart supervision"
+        ],
+        "evidence": "D6 service registry/driver contracts exist, but no independently spawned ring-3 service with live capabilities, IPC request/response, denial, failure cleanup and restart has been accepted."
+      },
+      {
+        "id": "K5-SECURITY-RELEASE",
+        "classification": "PARTIALLY IMPLEMENTED",
+        "existing_sources": [
+          "src/k5/",
+          "K5_MANIFEST.json",
+          "scripts/test_k5*.py",
+          "scripts/test_reproducible_build.py"
+        ],
+        "modify": [
+          "src/k5/",
+          "scripts/audit_k5.py",
+          "scripts/test_k5_auth.py",
+          "scripts/test_k5_rollback.py",
+          "scripts/test_reproducible_build.py",
+          "K5_MANIFEST.json",
+          "boot image loader"
+        ],
+        "missing": [
+          "Reviewed cryptographic hash/signature implementation and provisioned root of trust",
+          "Durable TPM/UEFI monotonic anti-rollback backend",
+          "Durable update slots and boot-attempt state",
+          "Durable crash storage and boot-path recovery integration",
+          "Independent reproducible build provenance"
+        ],
+        "dependencies": [
+          "K2-K4 and K-SERVICE acceptance",
+          "Platform secure storage and key provisioning"
+        ],
+        "integration": "Extend K5 policy interfaces and actual boot/update paths; fail closed",
+        "tests": [
+          "Valid/invalid signature",
+          "Key enrollment/revocation",
+          "Anti-rollback/replay",
+          "Power-loss update recovery",
+          "Crash recovery",
+          "Independent rebuild comparison"
+        ],
+        "evidence": "K5 policy state machines and host tests exist; cryptographic signature verification/root provisioning, durable monotonic anti-rollback, persistent update/crash storage, boot-path integration and independent reproducible provenance remain unimplemented. release_authorized remains false."
+      }
+    ]
   }
 }

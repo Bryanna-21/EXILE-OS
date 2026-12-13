@@ -21,9 +21,9 @@
     "traps-only QEMU",
     "PIC/PIT IRQ QEMU",
     "timer-driven scheduler preemption QEMU",
-    "FXSAVE64/FXRSTOR64 MXCSR isolation",
     "NX/uncached APIC/IOAPIC/HPET MMIO mapping and HPET timer QEMU",
-    "combined APIC/MMIO mapping plus timer-driven scheduler preemption QEMU on pc and q35"
+    "combined APIC/MMIO mapping plus timer-driven scheduler preemption QEMU on pc and q35",
+    "FXSAVE64/FXRSTOR64 x87 control-word and MXCSR isolation across timer-driven thread preemption"
   ],
   "regression_workflows": [
     ".github/workflows/euk-j1.yml",
@@ -43,9 +43,15 @@
   ],
   "combined_runtime": {
     "flag": "--k2-runtime",
-    "composed_flags": ["--k2-trap", "--k2-sched"],
+    "composed_flags": [
+      "--k2-trap",
+      "--k2-sched"
+    ],
     "default_boot_path_changed": false,
     "hardware_activation_claimed": false,
     "qemu_acceptance": "pending GitHub Actions"
+  },
+  "validation": {
+    "fpu_context_acceptance": "passed pc/q35 QEMU x87 control-word and MXCSR isolation; workflow run 49179365220"
   }
 }
