@@ -118,7 +118,6 @@ try:
     restore_manifest = os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
     restored_docs = set(Path(restore_manifest).read_text(encoding="utf-8").splitlines()) if restore_manifest and Path(restore_manifest).is_file() else set()
     untracked = [name for name in untracked if name not in restored_docs]
-    allowed = allowed + ("ExileKernel/scripts/test_vm_runtime_backend.py", "ExileKernel/scripts/audit_k2_memory.py")
     for name in changed + untracked:
         require(name.startswith(allowed), f"unauthorized changed path: {name}")
         require(not name.startswith("Kernel/"), f"protected Kernel path modified: {name}")
