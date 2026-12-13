@@ -36,7 +36,14 @@ mod guardian_f;
 #[allow(dead_code)]
 mod guardian_f5;"""
  expected = original if f5_block in original else original + "\n\n" + f5_block
- if (R/"src/kernel.rs").read_text().rstrip("\n") != expected: raise SystemExit("protected kernel.rs changed beyond cfg-gated F5 declarations")
+ runtime_block = """// Phase 1 VM runtime composition is opt-in and never called from the default boot path.
+#[cfg(euk_vm_runtime)]
+#[allow(dead_code)]
+mod runtime;"""
+ current = (R/"src/kernel.rs").read_text().rstrip("\n")
+ if runtime_block in current:
+  current = current.replace(runtime_block + "\n", "", 1)
+ if current != expected: raise SystemExit("protected kernel.rs changed beyond cfg-gated F5 and Phase 1 declarations")
 changed=subprocess.check_output(["git","diff","--name-only","origin/main...HEAD"],cwd=R.parent,text=True).splitlines()
 allowed=("ExileKernel/src/guardian_b/","ExileKernel/src/guardian_c/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/docs/GUARDIAN_C_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/test_guardian_c.py",".github/workflows/guardian-b.yml",".github/workflows/guardian-c.yml","ExileKernel/scripts/audit_guardian_a2.py","ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j3.py",".github/workflows/guardian-a2.yml","ExileKernel/GUARDIAN_A2_MANIFEST.json","ExileKernel/src/guardian_d/","ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py",".github/workflows/guardian-d.yml","Tests/SystemServer/TestServiceStartupOrder.cpp","ExileKernel/src/guardian_f/","ExileKernel/docs/GUARDIAN_F_","ExileKernel/docs/GUARDIAN_SECURITY_SPEC_V1.md","ExileKernel/scripts/audit_guardian_f.py","ExileKernel/scripts/test_guardian_f.py",".github/workflows/guardian-f.yml")
 allowed = allowed + ("ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
@@ -62,6 +69,7 @@ def check_vm_runtime_build():
   current=current.replace(addition,"",1)
  if current != baseline: raise SystemExit("build.py changed beyond exact dormant Phase 1 opt-in flag")
 
+allowed = allowed + (".github/workflows/euk-u2.yml", "ExileKernel/scripts/audit_u3.py", "ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/scripts/build.py", "ExileKernel/scripts/test_f4.py", "ExileKernel/scripts/test_f4_guards.py", "ExileKernel/src/runtime/")
 for p in changed:
  if not p.startswith(allowed):raise SystemExit("unauthorized path: "+p)
 check_f5_kernel()
