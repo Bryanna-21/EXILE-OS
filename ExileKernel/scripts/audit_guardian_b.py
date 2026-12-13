@@ -53,8 +53,8 @@ def check_vm_runtime_build():
  baseline=subprocess.check_output(["git","show","origin/main:ExileKernel/scripts/build.py"],cwd=R.parent,text=True)
  current=(R/"scripts/build.py").read_text()
  additions=(
-  "p.add_argument('--vm-runtime', action='store_true', help='Phase 1: compile the dormant H2-backed process VM runtime; requires --high-half')\\n",
-  "if a.vm_runtime and not a.high_half:\\n    p.error('--vm-runtime requires --high-half')\\n",
+  "p.add_argument('--vm-runtime', action='store_true', help='Phase 1: compile the dormant H2-backed process VM runtime; requires --high-half')\n",
+  "if a.vm_runtime and not a.high_half:\n    p.error('--vm-runtime requires --high-half')\n",
   " + (['--cfg','euk_vm_runtime'] if a.vm_runtime else [])",
  )
  for addition in additions:
