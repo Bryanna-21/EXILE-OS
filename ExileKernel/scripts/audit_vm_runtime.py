@@ -78,7 +78,7 @@ require("kernel_template_root" in e3_space and "with_kernel_template_root" in e3
         "E3 VM configuration must carry an optional verified kernel template")
 require("kernel_root: new_root" in u2_adapter and "pub const fn kernel_root" in u2_adapter,
         "U2 proof must bind the shared template to the activated root")
-require("does not load CR3 or activate the new root" in factory,
+require("does not load CR3 or activate the new address space" in factory,
         "production factory must remain construction-only")
 tlb = (ROOT / "src" / "e4" / "tlb.rs").read_text(encoding="utf-8")
 address_space = (ROOT / "src" / "e4" / "address_space.rs").read_text(encoding="utf-8")
@@ -108,9 +108,9 @@ require("H2FrameSource" in d5_frames and "FrameOwner::Process(process_id)" in d5
         "D5 frame allocations must be owned by the process through H2")
 require("[Option<FrameLease>; SLOTS]" in d5_frames and "self.source.release(lease)" in d5_frames,
         "D5 address-only frees must resolve to retained generation-checked leases")
-require("self.source.memory().audit()" in d5_frames,
+require("self.source.audit()" in d5_frames,
         "D5 adapter must expose the H2 ownership audit")
-require("FrameAllocator::new" not in d5_frames,
+require("FrameAllocator::new" not in d5_frames.split("#[cfg(test)]", 1)[0],
         "D5 adapter must not create a second physical allocator")
 require("PerCpuRootLoader" in smp_activation and "executing_cpu" in smp_activation,
         "SMP activation must use an executing-CPU-aware root-loader contract")
