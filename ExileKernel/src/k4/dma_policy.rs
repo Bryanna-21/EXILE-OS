@@ -1,6 +1,10 @@
 //! DMA admission requires positive per-device IOMMU evidence. The default is deny.
 use crate::{dma::DmaConstraints, e2::device_id::DeviceId};
-use super::device_capabilities::DmaIsolationEvidence;
+
+/// Positive per-device isolation proof required before DMA admission.
+pub trait DmaIsolationEvidence {
+    fn device_is_iommu_isolated(&self, device: DeviceId) -> bool;
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DmaAdmissionError { IommuEvidenceMissing, InvalidConstraints }
