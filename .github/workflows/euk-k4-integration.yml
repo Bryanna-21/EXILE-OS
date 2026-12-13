@@ -6,6 +6,7 @@ on:
     paths:
       - "ExileKernel/K4_MANIFEST.json"
       - "ExileKernel/scripts/*k4*"
+      - "ExileKernel/scripts/test_f4_guards.py"
       - "ExileKernel/src/k4/**"
       - "ExileKernel/src/kernel.rs"
       - "ExileKernel/scripts/build.py"
@@ -17,6 +18,7 @@ on:
       - "ExileKernel/K4_MANIFEST.json"
       - "ExileKernel/docs/K4_*"
       - "ExileKernel/scripts/*k4*"
+      - "ExileKernel/scripts/test_f4_guards.py"
       - "ExileKernel/src/k4/**"
       - "ExileKernel/src/kernel.rs"
       - "ExileKernel/scripts/build.py"
@@ -44,3 +46,5 @@ jobs:
         run: python3 ExileKernel/scripts/test_k4.py
       - name: Test K4 I1-backed device admission, capabilities and MMIO boundaries
         run: python3 ExileKernel/scripts/test_k4_device_boundaries.py
+      - name: Test F4 identity-only dependency and K4 SMP cfg gate
+        run: python3 ExileKernel/scripts/test_f4_guards.py
