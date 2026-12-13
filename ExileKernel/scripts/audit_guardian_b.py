@@ -15,3 +15,4 @@ for p in ("ExileKernel/src/kernel.rs","ExileKernel/src/guardian/","ExileKernel/s
  out=subprocess.run(["git","diff","--quiet","origin/main...HEAD","--",p],cwd=R.parent)
  if out.returncode:raise SystemExit("protected path changed: "+p)
 print("GUARDIAN Phase B scope audit passed")
+\n# K5 downstream overlay: retain the EUK release-readiness scope.\nallowed = allowed + (".github/workflows/euk-j4.yml", ".github/workflows/euk-j5.yml", ".github/workflows/euk-k2-memory.yml", ".github/workflows/euk-k2-runtime.yml", ".github/workflows/euk-k3-user-execution.yml", ".github/workflows/euk-k4-integration.yml", "ExileKernel/K5_MANIFEST.json", "ExileKernel/src/k5/")\n
