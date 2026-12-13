@@ -14,14 +14,15 @@
   },
   "unaccepted_predecessors": {
     "K3-PROC": {
-      "current_status": "integration-validation-foundation",
+      "current_status": "ring3-smoke-runtime-candidate",
       "required_status": "runtime-accepted",
       "missing_evidence": [
         "QEMU boot of a real static x86-64 ELF process in ring 3",
         "Live CR3 isolation and TLB-safe activation/deactivation",
         "User-fault containment without kernel loss",
         "Complete process/thread/address-space reclamation"
-      ]
+      ],
+      "runtime_activation": "opt-in ring-3 smoke only; full acceptance remains blocked"
     },
     "K3-ABI": {
       "current_status": "integration-validation-foundation",
