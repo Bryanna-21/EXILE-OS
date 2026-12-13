@@ -85,7 +85,9 @@ K2_PATHS = {
     ".github/workflows/euk-k2-runtime.yml",
     "ExileKernel/K2_MEMORY_MANIFEST.json",
     "ExileKernel/scripts/audit_k2_memory.py",
+    "ExileKernel/scripts/test_k2_memory_qemu.py",
     "ExileKernel/scripts/test_vm_runtime_backend.py",
+    "ExileKernel/src/arch/x86_64/entry.S",
 }
 F7_PATHS = {
     "ExileKernel/scripts/audit_guardian_f7.py",
