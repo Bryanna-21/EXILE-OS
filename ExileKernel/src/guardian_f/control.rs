@@ -33,7 +33,10 @@ impl ControlPlane {
         expected: u64,
         rules: &[ControlRule],
     ) -> Result<u64> {
-        if matches!(self.status.state, SecurityState::Lockdown | SecurityState::Recovery) {
+        if matches!(
+            self.status.state,
+            SecurityState::Lockdown | SecurityState::Recovery
+        ) {
             return Err(Error::Locked);
         }
         a.authorize(AdminRights::POLICY, auth)?;
