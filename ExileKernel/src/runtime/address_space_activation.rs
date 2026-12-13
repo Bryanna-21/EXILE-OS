@@ -3,6 +3,39 @@
 //! F4's ActivationManager tracks multiple CPU slots but owns one RootLoader. Until a
 //! per-CPU loader is implemented, this wrapper deliberately permits activation only
 //! on the CPU that owns that loader. It does not activate itself during boot.
+#[cfg(all(target_arch = "x86_64", target_os = "none"))]
+pub struct X86_64RootLoader {
+    port: crate::u2::cr3::HwCr3,
+    physical_limit: u64,
+}
+
+#[cfg(all(target_arch = "x86_64", target_os = "none"))]
+impl X86_64RootLoader {
+    pub const fn new(physical_limit: u64) -> Self {
+        Self { port: crate::u2::cr3::HwCr3, physical_limit }
+    }
+}
+
+#[cfg(all(target_arch = "x86_64", target_os = "none"))]
+impl crate::e4::activation::RootLoader for X86_64RootLoader {
+    fn current_root(&self) -> u64 {
+        crate::u2::cr3::root_of(crate::u2::cr3::Cr3Port::read(&self.port))
+    }
+
+    fn load_root(&mut self, root: u64) -> Result<(), crate::e4::activation::LoadError> {
+        crate::u2::cr3::validate_root(root, self.physical_limit)
+            .map_err(|_| crate::e4::activation::LoadError::Rejected)?;
+        // SAFETY: the activation manager only supplies a validated address-space root.
+        // The caller must install the verified U2 kernel template before activation.
+        unsafe { crate::u2::cr3::Cr3Port::write(&mut self.port, root) };
+        if self.current_root() == root {
+            Ok(())
+        } else {
+            Err(crate::e4::activation::LoadError::Rejected)
+        }
+    }
+}
+
 use crate::e4::{
     MAX_CPUS,
     activation::{
