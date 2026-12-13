@@ -84,7 +84,7 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
 )
 
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_d/","ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py",".github/workflows/guardian-d.yml")
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/k4/device_admission.rs", "ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py", "ExileKernel/scripts/test_k4_device_boundaries.py")
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_b/","ExileKernel/src/guardian_c/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/docs/GUARDIAN_C_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/test_guardian_c.py",".github/workflows/guardian-b.yml",".github/workflows/guardian-c.yml")
 
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Tests/SystemServer/TestServiceStartupOrder.cpp", "ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
