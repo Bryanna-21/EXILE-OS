@@ -122,6 +122,11 @@ require("C5 TicketLock" in smp_activation and "never hold that lock across" in s
         "SMP activation must document serialization and IPI lock-order constraints")
 require("pub mod smp_activation;" in runtime_mod and "PerCpuActivation" in runtime_mod,
         "runtime module must export the per-CPU activation policy")
+
+require("pub fn destroy_space<" in smp_activation and "self.is_running_anywhere(handle)" in smp_activation,
+        "SMP process teardown must reject any address space still running on a CPU")
+require("table.get_mut(handle)?.destroy()?" in smp_activation and "table.remove(handle)?" in smp_activation,
+        "SMP teardown must retain the handle until E4 cleanup succeeds")
 production_ownership = ownership.split("#[cfg(test)]", 1)[0]
 require("FrameAllocator::new" not in factory and "FrameAllocator::new" not in production_ownership,
         "runtime production code must not create a second physical allocator")
