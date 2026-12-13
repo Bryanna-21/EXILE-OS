@@ -15,3 +15,33 @@ pub unsafe fn activate_after_kernel_mapping_verified(space: &AddressSpace) {
     // SAFETY: forwarded to the caller, whose obligations are documented above.
     unsafe { space.activate() };
 }
+
+
+/// Switch to another D5 address-space root at a controlled kernel boundary.
+///
+/// # Safety
+/// The caller must prove that cr3 is a live, page-aligned PML4 whose upper half is the
+/// complete, pinned kernel mapping used by the currently executing kernel. All code, data,
+/// syscall-entry state and the active kernel stack must be mapped identically in both roots.
+/// This helper is single-CPU only: it performs a local CR3 reload and does not send remote TLB
+/// shootdowns, coordinate other CPUs, or provide PCID/global-page lifetime management.
+pub unsafe fn activate_cr3_value(cr3: u64) -> Result<(), Cr3SwitchError> {
+    if cr3 == 0 || cr3 & 0xFFF != 0 || cr3 >= (1u64 << 52) {
+        return Err(Cr3SwitchError::InvalidRoot);
+    }
+    // SAFETY: forwarded from the caller; the root's complete kernel half and lifetime are
+    // required by this function's contract. MOV CR3 flushes this CPU's non-global translations.
+    unsafe {
+        core::arch::asm!(
+            "mov cr3, {root}",
+            root = in(reg) cr3,
+            options(nostack, preserves_flags)
+        );
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cr3SwitchError {
+    InvalidRoot,
+}
