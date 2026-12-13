@@ -11,6 +11,7 @@ pub struct AuditReport {
     pub tables: usize,
     pub leaves_4k: usize,
     pub leaves_2m: usize,
+    pub shared_root_entries: usize,
 }
 fn visit<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, const M: usize>(
     vm: &PageTableVm<F, B, T, N, M>,
@@ -35,6 +36,18 @@ fn visit<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, 
             .backend
             .read_entry(phys, i)
             .map_err(|_| VmError::Backend)?;
+        if level == 4 && vm.kernel_template_source.is_some() && (i == 0 || i >= 256) {
+            if raw != 0 {
+                let entry = Entry::parse(raw, 4).map_err(|_| VmError::Malformed)?;
+                if entry.user()
+                    || entry.physical().map_err(|_| VmError::Malformed)? >= vm.config.physical_limit()
+                {
+                    return Err(VmError::Malformed);
+                }
+                report.shared_root_entries += 1;
+            }
+            continue;
+        }
         if raw & 1 == 0 {
             if raw != 0 {
                 return Err(VmError::Malformed);
@@ -119,6 +132,7 @@ pub fn audit<
         tables: 0,
         leaves_4k: 0,
         leaves_2m: 0,
+        shared_root_entries: 0,
     };
     visit(
         vm,
