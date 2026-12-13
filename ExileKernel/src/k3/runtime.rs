@@ -10,14 +10,14 @@
 use core::sync::atomic::{AtomicPtr, AtomicU8, AtomicU64, Ordering};
 
 use crate::address_space::{AddressSpace, Perms, PhysMem};
-use crate::process::{Limits, ProcessTable, ProcState};
-use crate::sched::Scheduler;
-use crate::thread::Priority;
-use crate::tls::TlsContext;
 use crate::frame::TrapFrame;
 use crate::g4::loader;
 use crate::gdt::{USER_CODE, USER_DATA};
 use crate::k3::cr3_switch;
+use crate::process::{Limits, ProcessTable, ProcState};
+use crate::sched::Scheduler;
+use crate::thread::Priority;
+use crate::tls::TlsContext;
 use crate::u2::boot_adapter::KernelFrames;
 use crate::u3::hw::DirectPhys;
 use crate::usermode::{
