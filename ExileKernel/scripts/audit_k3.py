@@ -101,6 +101,15 @@ need("PROCESS_A_ARG" in runtime and "PROCESS_B_ARG" in runtime and "DATA_PA_A" i
 need("Sysno::Write" in runtime and "copy_from_user" in runtime and "SyscallError::Fault" in runtime
      and "ACTIVE_SPACE" in runtime,
      "user-origin write must use the active D5 address space and validate/copy user memory")
+need("K3_SYS_IPC_SEND" in runtime and "K3_SYS_IPC_RECV" in runtime
+     and "ipc.send_wire" in runtime and "ipc.receive" in runtime
+     and "TransferRequest" in runtime and "with_move" in runtime
+     and "ipc.rights_of" in runtime and "ipc.close_handle" in runtime
+     and "copy_to_user" in runtime,
+     "live ring-3 IPC request/receive and capability transfer boundary missing")
+need("SyncDomain<4, 96>" in runtime and "ipc.destroy_process" in runtime
+     and "ipc.check_invariants()" in runtime,
+     "live D6 IPC lifecycle and process teardown integration missing")
 need("EUK: K3 dual-process CR3 handoff and isolation ok" in runtime,
      "dual-process runtime acceptance marker missing")
 need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "SyscallError::NoSys" in runtime
@@ -115,12 +124,15 @@ need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 3
      and "D5 ProcessTable owns two processes and two user threads" in qemu
      and "D5 ProcessTable exit/reap/reclaim ok" in qemu
      and "user write syscall accepted: process-A" in qemu
-     and "user write syscall accepted: process-B" in qemu,
+     and "user write syscall accepted: process-B" in qemu
+     and "live IPC request sent with moved capability" in qemu
+     and "live IPC request received; transferred rights verified" in qemu,
      "dual-process ring-3 QEMU acceptance runner missing")
 fixture = (ROOT / "src/k3/fixtures/ring3_smoke.S").read_text(encoding="utf-8")
 need("0x00600000" in fixture and "0x00601000" in fixture
      and "0x0000800000000000" in fixture and "0x4B335F50524F4341" in fixture
-     and "0x4B335F50524F4342" in fixture,
+     and "0x4B335F50524F4342" in fixture
+     and "mov rax, 5" in fixture and "mov rax, 6" in fixture,
      "two process fixture must write the same VA and signal distinct completion tokens")
 
 for rel in ("scripts/audit_k3.py", "scripts/test_k3.py", "scripts/test_k3_ipc_runtime.py", "scripts/test_k3_ring3_qemu.py"):
