@@ -20,10 +20,13 @@ def main():
     with tempfile.TemporaryDirectory(prefix="euk-k5-") as temporary:
         binary = Path(temporary) / "k5-policy-tests"
         metadata = Path(temporary) / "k5-policy.rmeta"
-        subprocess.run(["rustc", "--edition=2024", "--test", str(ROOT / "src/k5/mod.rs"), "-o", str(binary)], cwd=ROOT, check=True)
+        wrapper = Path(temporary) / "k5-root.rs"
+        wrapper.write_text('#![allow(dead_code)]\\n#[path = "' + str(ROOT / "src/k5/mod.rs").replace("\\", "\\\\") + '"]\\nmod k5;\\n', encoding="utf-8")
+        subprocess.run(["rustc", "--edition=2024", "--test", str(wrapper), "-o", str(binary)], cwd=ROOT, check=True)
         subprocess.run([str(binary)], cwd=ROOT, check=True)
         print("\\n=== K5 no_std metadata compilation ===", flush=True)
-        subprocess.run(["rustc", "--edition=2024", "--crate-type=lib", "--emit=metadata", "-D", "warnings", str(ROOT / "src/k5/mod.rs"), "-o", str(metadata)], cwd=ROOT, check=True)
+        wrapper.write_text('#![no_std]\\n#![allow(dead_code)]\\n#[path = "' + str(ROOT / "src/k5/mod.rs").replace("\\", "\\\\") + '"]\\nmod k5;\\n', encoding="utf-8")
+        subprocess.run(["rustc", "--edition=2024", "--crate-type=lib", "--emit=metadata", "-D", "warnings", str(wrapper), "-o", str(metadata)], cwd=ROOT, check=True)
     print("\nK5 recovery policy and predecessor audits passed. Release authorization remains BLOCKED.", flush=True)
 
 
