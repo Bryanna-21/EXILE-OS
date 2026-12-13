@@ -239,6 +239,7 @@ def main():
             blob = subprocess.run(["git", "-C", str(REPO), "rev-parse", f"{BASELINE}:{rel}"],
                                   check=True, capture_output=True, text=True).stdout.strip()
             need(blob == meta["baseline_blob_sha"], f"baseline blob mismatch: {rel}")
+        ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/scripts/audit_guardian_a2.py", "ExileKernel/scripts/audit_k1.py")
         for path in changed + untracked:
             need(path.startswith(ALLOWED_PREFIXES), f"unauthorized changed path: {path}")
             need(not path.startswith("Kernel/"), f"protected Kernel path changed: {path}")

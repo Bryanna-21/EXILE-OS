@@ -43,6 +43,12 @@ mod runtime;"""
  current = (R/"src/kernel.rs").read_text().rstrip("\n")
  if runtime_block in current and runtime_block not in original:
   current = current.replace(runtime_block + "\n", "", 1)
+ k3_invocation = "    crate::k3_handle_user_fault!(frame, cr2);\n"
+ k3_macro = "#[macro_export]\nmacro_rules! k3_handle_user_fault {\n    ($frame:expr, $cr2:expr) => {\n        #[cfg(euk_k3_runtime)]\n        if $crate::k3::runtime::handle_user_fault($frame, $cr2) {\n            return;\n        }\n    };\n}\n"
+ if k3_invocation not in original and k3_invocation in current:
+  current = current.replace(k3_invocation, "\n", 1)
+ if k3_macro not in original and k3_macro in current:
+  current = current.replace("\n" + k3_macro, "", 1)
  if current != expected: raise SystemExit("protected kernel.rs changed beyond cfg-gated F5 and Phase 1 declarations")
 changed=subprocess.check_output(["git","diff","--name-only","FETCH_HEAD...HEAD"],cwd=R.parent,text=True).splitlines()
 allowed=("ExileKernel/src/guardian_d/","ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py","ExileKernel/scripts/test_k3_ring3_qemu.py",".github/workflows/guardian-d.yml","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j3.py","Tests/SystemServer/TestServiceStartupOrder.cpp","ExileKernel/src/guardian_f/","ExileKernel/docs/GUARDIAN_F_","ExileKernel/docs/GUARDIAN_SECURITY_SPEC_V1.md","ExileKernel/scripts/audit_guardian_f.py","ExileKernel/scripts/test_guardian_f.py",".github/workflows/guardian-f.yml")

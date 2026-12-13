@@ -41,13 +41,25 @@ _start:
     cmp rax, 9
     jne .failed
 
+    ; A blocks in the handoff; after B's contained fault it exits cleanly.
     mov rax, 1
     mov rdi, 0x4B335F50524F4341
+    syscall
+    mov rax, 0
+    xor rdi, rdi
     syscall
     jmp .failed
 
 .process_b:
     cmp rdi, 0xB
+    jne .failed
+
+    ; Invalid copy-out must fail before the receive can consume the queued message.
+    mov rax, 6
+    mov rdi, 0x0000800000000000
+    mov rsi, 64
+    syscall
+    cmp rax, -14
     jne .failed
 
     ; B blocks in receive before A sends; the kernel resumes this syscall after D6 wakeup.
@@ -89,9 +101,8 @@ _start:
     cmp rax, -14
     jne .failed
 
-    mov rax, 1
-    mov rdi, 0x4B335F50524F4342
-    syscall
+    ; A deliberate ring-3 #UD tests process-local fault containment.
+    ud2
 
 .failed:
     ud2
