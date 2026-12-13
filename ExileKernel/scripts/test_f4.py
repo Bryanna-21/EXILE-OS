@@ -93,6 +93,13 @@ subprocess.run(
     env={**os.environ, "RUST_MIN_STACK": str(64 * 1024 * 1024)},
 )
 
+print("== Run Phase 1 runtime integration tests", flush=True)
+subprocess.run(
+    [str(exe), "runtime::", "--test-threads=1"],
+    check=True,
+    env={**os.environ, "RUST_MIN_STACK": str(64 * 1024 * 1024)},
+)
+
 print("== F4 no_std compile check (-D warnings)", flush=True)
 nostd_root = build / "f4_nostd_root.rs"
 nostd_decls = "".join(
