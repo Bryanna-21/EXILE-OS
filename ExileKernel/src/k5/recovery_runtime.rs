@@ -15,7 +15,6 @@ pub struct AcceptedBoot {
 impl AcceptedBoot {
     pub const fn version(&self)->u64{self.version}
     pub const fn key_id(&self)->super::boot_auth::KeyId{self.key}
-    pub const fn key_id(&self)->super::boot_auth::KeyId{self.key}
 }
 
 /// Authenticates the provenance of the image receipt against the durable rollback floor.
@@ -42,7 +41,6 @@ pub fn record_and_decide<C:DurableCrashStorage>(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::crash_storage::DURABLE_BACKEND_IMPLEMENTED;
     #[test]
     fn durable_backend_remains_an_explicit_platform_prerequisite(){assert!(!DURABLE_BACKEND_IMPLEMENTED);}
