@@ -3,7 +3,7 @@
   "milestone": "K2-MEM",
   "title": "Memory ownership and protection integration",
   "baseline_commit": "afeea347922c2a22aa9c05c3755f6047378b1781",
-  "development_branch": "repair/pr-192-k2-memory-acceptance-mainline-2026-12-13",
+  "development_branch": "delivery/euk-k2-e3-active-root-2026-12-14",
   "status": "integration-validation",
   "new_file_count": 8,
   "new_paths": [
@@ -40,12 +40,13 @@
     "transaction_recovery": "E3 write-ahead obligations and recover()",
     "permission_policy": "E3 effective permission checks and W^X validation",
     "host_evidence": "test_vm_runtime_backend.py; real E3 VM components and failure-injection tests",
-    "no_std_evidence": "test_vm_runtime_backend.py compiles E3/E4/Phase 1 runtime with warnings denied"
+    "no_std_evidence": "test_vm_runtime_backend.py compiles E3/E4/Phase 1 runtime with warnings denied",
+    "active_root_activation": "Verified U2 root template shared by E3; live CR3 load/restore; explicit root_loaded state blocks teardown and handoff until U2 is restored; user mapping access through the active E3 root; local invalidation before frame release; BSP-only QEMU pc/q35."
   },
   "default_boot_path_changed": false,
   "kernel_directory_changed": false,
   "kernel_module_graph_changed": false,
-  "runtime_scope": "Existing opt-in x86-64 Multiboot high-half U2/U3 path; E3 general VM operations are tested on real QEMU physical frames in an inactive root with recording-only TLB invalidations",
+  "runtime_scope": "Opt-in --high-half --vm-selftest path: E3 installs shared supervisor-only U2 identity/kernel entries, maps a user leaf in PML4 slot 1, loads its root into CR3, verifies virtual/identity aliases, unmaps with local INVLPG, restores the U2 root, and tears down before returning. BSP-only QEMU pc/q35.",
   "hardware_operations_claimed": false,
   "validation": {
     "source_audit": "passed; GitHub Actions run 49157906064",
@@ -55,27 +56,37 @@
     "default_qemu_boot": "passed; GitHub Actions run 49157906064",
     "u2_u3_qemu_protection_fault_matrix": "passed; GitHub Actions run 49157906064",
     "u2_u3_combined_host_tests": "passed; GitHub Actions run 49157906064",
-    "e3_inactive_vm_qemu": "passed; QEMU exit 33; real physical frames; inactive root; CR3 unchanged; GitHub Actions run 49157906064"
+    "e3_inactive_vm_qemu": "passed; QEMU exit 33; real physical frames; inactive root; CR3 unchanged; GitHub Actions run 49157906064",
+    "e3_active_root_qemu": "pending GitHub Actions QEMU pc/q35"
   },
   "limitations": [
     "No process-owned address-space or ring-3 admission.",
     "No remote TLB shootdown or SMP safety.",
     "No UEFI high-half, AArch64, or real-hardware claim.",
     "E3 provides transactional per-page 4 KiB map/protect/unmap and 2 MiB map/unmap; no bulk range-operation API is claimed.",
-    "E3 QEMU acceptance uses a hardware-backed inactive root and recording-only TLB; it does not claim CR3 activation or SMP shootdown.",
     "The opt-in VM self-test image uses a 256 KiB boot stack; ordinary builds retain the existing 64 KiB stack.",
-    "E3 arbitrary mapping/protect/unmap is exercised with host/model backend; it is not live CR3 activation."
+    "Active E3 QEMU acceptance is BSP-only and uses local INVLPG; no SMP shootdown is claimed.",
+    "The active E3 path is QEMU-only; no physical-hardware acceptance is claimed."
   ],
   "modified_paths": [
     ".github/workflows/euk-j2.yml",
     ".github/workflows/euk-k2-runtime.yml",
     "ExileKernel/scripts/audit_j2.py",
+    "ExileKernel/scripts/audit_k2_memory.py",
     "ExileKernel/scripts/build.py",
+    "ExileKernel/scripts/test_k2_memory_qemu.py",
     "ExileKernel/src/address_space.rs",
     "ExileKernel/src/arch/x86_64/entry.S",
+    "ExileKernel/src/e3/vm/audit.rs",
+    "ExileKernel/src/e3/vm/huge_page.rs",
+    "ExileKernel/src/e3/vm/map.rs",
+    "ExileKernel/src/e3/vm/mission_f/mod.rs",
+    "ExileKernel/src/e3/vm/space.rs",
+    "ExileKernel/src/kernel.rs",
     "ExileKernel/src/u2/boot_adapter.rs",
     "ExileKernel/src/u3/stack_vm.rs",
-    "ExileKernel/src/u3/tests.rs"
+    "ExileKernel/src/u3/tests.rs",
+    "ExileKernel/src/vm_selftest.rs"
   ],
   "predecessor_audit_compatibility_paths": [
     ".github/workflows/euk-h5.yml",
@@ -102,7 +113,7 @@
     "ExileKernel/scripts/audit_j4.py",
     "ExileKernel/scripts/audit_j5.py"
   ],
-  "e3_qemu_limit": "hardware-backed inactive page-table root; recording-only TLB; CR3 unchanged; no live activation or SMP shootdown",
+  "e3_qemu_limit": "QEMU pc/q35; E3 root shares verified U2 supervisor identity/kernel mappings; real CR3 load/restore; local INVLPG; BSP-only; no SMP shootdown or physical-hardware claim",
   "candidate_commit": "996e6564be77c026fe234c472d557d11c0d3d455",
   "validation_run": "49157906064"
 }

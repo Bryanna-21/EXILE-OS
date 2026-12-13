@@ -46,6 +46,10 @@ def main():
     e3space = read(SRC / "e3" / "vm" / "space.rs")
     e3h2 = read(SRC / "e3" / "vm" / "h2_frame_source.rs")
     e3tlb = read(SRC / "e3" / "vm" / "tlb.rs")
+    e3audit = read(SRC / "e3" / "vm" / "audit.rs")
+    e3runtime = read(SRC / "vm_selftest.rs")
+    u2cr3 = read(SRC / "u2" / "cr3.rs")
+    u2adapter = read(SRC / "u2" / "boot_adapter.rs")
 
     need("pub struct FrameAllocator" in h1, "H1 allocator definition absent")
     need("FrameAllocator" in h2own and "allocator:" in h2own,
@@ -68,8 +72,8 @@ def main():
     need("Slot::Quarantined { .. } => return Err(Error::Verify)" in u3vm,
          "quarantined stack slots must fail closed during audit")
 
-    # E3 owns general 4 KiB mapping/protection/unmapping. These operations are
-    # failure-safe but remain inactive-root operations, not live CR3 evidence.
+    # E3 owns general 4 KiB mapping/protection/unmapping. The original fault sweep
+    # remains inactive-root; the separate high-half probe proves one live CR3 mapping.
     need("pub mod map;" in e3mod and "pub mod protect;" in e3mod and "pub mod unmap;" in e3mod,
          "E3 VM mapping/protection modules must remain the single implementation owner")
     need("pub fn map_4k(" in e3map, "E3 map_4k implementation absent")
@@ -77,6 +81,22 @@ def main():
     need("pub fn unmap_4k(" in e3unmap, "E3 unmap_4k implementation absent")
     need("pub fn recover(" in e3space and "pub fn teardown(" in e3space,
          "E3 recovery/teardown lifecycle absent")
+    need("KernelRootTemplate" in e3space and "install_kernel_template" in e3space,
+         "E3 cannot install a verified shared kernel root template")
+    need("root_loaded" in e3space and "RootActive" in e3space
+         and "mark_root_unloaded" in e3space,
+         "E3 teardown must refuse to reclaim a root until CR3 is restored")
+    need("kernel_template_source" in e3audit and "shared_root_entries" in e3audit,
+         "E3 audit does not account for borrowed shared kernel/identity tables")
+    need("pub fn run_active" in e3runtime and "port.write(vm.root_physical())" in e3runtime
+         and "port.write(kernel_root)" in e3runtime
+         and "active E3 CR3 map/unmap" in e3runtime,
+         "E3 live CR3 mapping/restore self-test is missing")
+    need("run_active(&mut adapter, outcome.root" in vmhook,
+         "active E3 test is not ordered after U2 high-half activation")
+    need("h2_memory_mut" in u2adapter and "pub trait Cr3Port" in u2cr3
+         and "unsafe fn write" in u2cr3 and "validate_root" in u2cr3,
+         "hardware activation must reuse the existing H2 owner and validated U2 CR3 port")
     need("Stage::Map4k" in e3selftest and "Stage::Protect" in e3selftest
          and "Stage::Unmap" in e3selftest and "Stage::Teardown" in e3selftest,
          "hardware-backed E3 selftest must exercise map/protect/unmap/teardown")
@@ -84,7 +104,11 @@ def main():
          "E3 selftest must be wired behind its explicit build cfg")
     need('"--vm-selftest"' in qemu and '"EUK VM STAGE protect ok"' in qemu
          and '"EUK VM STAGE unmap ok"' in qemu and '"EUK VM: CR3 unchanged"' in qemu,
-         "K2 QEMU matrix must execute and verify E3 hardware-backed inactive-root operations")
+         "K2 QEMU matrix must retain E3 inactive-root rollback and protection coverage")
+    need('"--high-half", "--vm-selftest"' in qemu
+         and '"EUK VM: active E3 CR3 map/unmap OK"' in qemu
+         and 'for machine in ("pc", "q35")' in qemu,
+         "K2 QEMU matrix must activate and tear down E3 roots on pc and q35")
     need("H2Memory" in e3h2 and "FrameLease" in e3h2,
          "E3 H2 lease-backed frame source absent")
     need("Local-CPU invalidation only" in e3tlb,
@@ -94,23 +118,19 @@ def main():
          "E3 host test harness is not selected for execution")
     need("e3_inactive_vm_qemu" in manifest["validation"],
          "E3 inactive-root QEMU validation status missing")
-    inactive_limits = [str(item).strip() for item in manifest.get("limitations", [])]
+    limits = [str(item).strip() for item in manifest.get("limitations", [])]
     need(
         manifest.get("e3_qemu_limit")
-        == "hardware-backed inactive page-table root; recording-only TLB; CR3 unchanged; no live activation or SMP shootdown",
-        "E3 inactive-root QEMU limit field missing",
+        == "QEMU pc/q35; E3 root shares verified U2 supervisor identity/kernel mappings; real CR3 load/restore; local INVLPG; BSP-only; no SMP shootdown or physical-hardware claim",
+        "E3 active-root QEMU evidence boundary missing",
     )
     need(any(
-        "E3 QEMU acceptance uses a hardware-backed inactive root" in item
-        and "recording-only TLB" in item
-        and "does not claim CR3 activation or SMP shootdown" in item
-        for item in inactive_limits
-    ), "E3 inactive-root QEMU limitation missing: " + repr(inactive_limits))
+        "Active E3 QEMU acceptance is BSP-only" in item
+        and "no SMP shootdown" in item
+        for item in limits
+    ), "E3 BSP-only QEMU limitation missing: " + repr(limits))
     need(manifest["hardware_operations_claimed"] is False,
          "hardware evidence boundary must remain explicit")
-    need("E3 arbitrary mapping/protect/unmap is exercised with host/model backend; it is not live CR3 activation."
-         in manifest["limitations"],
-         "inactive-root limitation missing")
     need("No process-owned address-space or ring-3 admission." in manifest["limitations"],
          "scope boundary missing")
     print("K2-MEM source-contract audit passed.")

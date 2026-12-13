@@ -2113,6 +2113,8 @@ mod hh {
         }
 
         serial("EUK: U2 probes ok (data, stack, direct-map, serial)\n");
+        #[cfg(euk_vm_selftest)]
+        crate::vm_selftest::run_active(&mut adapter, outcome.root, MAP_LIMIT as u64);
     #[cfg(euk_u4)]
     super::u4_run(outcome.root);
 

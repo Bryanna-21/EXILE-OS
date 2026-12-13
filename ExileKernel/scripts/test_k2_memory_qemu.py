@@ -34,8 +34,8 @@ def image(work, name, flags):
     return iso, out / "serial.log"
 
 
-def boot(iso, log, expected, required):
-    cmd = [QEMU, "-machine", "q35", "-accel", "tcg", "-cpu", "qemu64", "-m", "256M",
+def boot(iso, log, expected, required, machine="q35"):
+    cmd = [QEMU, "-machine", machine, "-accel", "tcg", "-cpu", "qemu64", "-m", "256M",
            "-cdrom", str(iso), "-boot", "d", "-display", "none", "-serial", "file:" + str(log),
            "-monitor", "none", "-no-reboot", "-device",
            "isa-debug-exit,iobase=0xf4,iosize=0x04"]
@@ -67,19 +67,7 @@ def verify_selftest_stack_profile():
         raise SystemExit("default boot stack profile must remain 64 KiB")
 
 
-def verify_selftest_stack_profile():
-    build_source = BUILD.read_text(encoding="utf-8")
-    entry_source = (ROOT / "src" / "arch" / "x86_64" / "entry.S").read_text(encoding="utf-8")
-    if "(['-DEUK_VM_SELFTEST'] if a.vm_selftest else [])" not in build_source:
-        raise SystemExit("VM self-test must select its stack profile only when --vm-selftest is enabled")
-    if "#ifdef EUK_VM_SELFTEST" not in entry_source or "stack: .skip 262144" not in entry_source:
-        raise SystemExit("VM self-test stack profile is missing")
-    if "stack: .skip 65536" not in entry_source:
-        raise SystemExit("default boot stack profile must remain 64 KiB")
-
-
 def main():
-    verify_selftest_stack_profile()
     verify_selftest_stack_profile()
     if not QEMU or not GRUB:
         raise SystemExit("QEMU and grub-mkrescue are required; this workflow must not silently skip")
@@ -106,6 +94,17 @@ def main():
             "EUK VM: CR3 unchanged",
             "EUK VM OK checks=",
         ])
+
+        # Activate an E3 root that shares the verified U2 kernel/identity mappings.
+        # The test maps, accesses, unmaps and tears down while proving CR3 returns to U2.
+        iso, _ = image(work, "e3-active-cr3", ["--high-half", "--vm-selftest"])
+        for machine in ("pc", "q35"):
+            log = work / f"e3-active-cr3-{machine}.log"
+            boot(iso, log, 33, [
+                "EUK: U2 active state verified",
+                "EUK VM: active E3 CR3 map/unmap OK",
+                "EUK BOOT_OK",
+            ], machine=machine)
 
         iso, log = image(work, "u3-live", ["--high-half", "--u3"])
         boot(iso, log, 33, ["EUK: U2 active state verified", "EUK: U3 selftest ok"])

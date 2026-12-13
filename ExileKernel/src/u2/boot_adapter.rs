@@ -35,6 +35,13 @@ impl<'a, 'h, const R: usize, const A: usize, const N: usize> KernelFrames<'a, 'h
         self.chunks.iter().flatten().count()
     }
 
+    /// Temporarily lends the existing H2 owner to another frame-source adapter.
+    /// The borrow prevents KernelFrames from allocating or releasing chunks while
+    /// the adapter is alive; existing U2 chunk handles remain owned by H2.
+    pub fn h2_memory_mut(&mut self) -> &mut H2Memory<'h, R, A, N> {
+        self.memory
+    }
+
     /// Allocates an H2-owned lease without exposing the underlying H2Memory.
     pub fn allocate_owned(
         &mut self,

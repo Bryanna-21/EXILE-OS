@@ -5,6 +5,8 @@ use super::{
     guard::GuardSet,
     table_store::{StoreError, TableStore, TableToken},
     tlb::TlbInvalidator,
+    entry::Entry,
+    geometry::PHYS_ADDR_MASK,
 };
 use crate::page_perms::Perms;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +34,8 @@ pub enum VmError {
     UnsupportedFeature,
     /// A failed transaction left cleanup owed; call `recover` (or `teardown`).
     CleanupPending,
+    KernelTemplate,
+    RootActive,
 }
 /// CPU paging capabilities supplied by the boot-time feature detector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +63,75 @@ impl VmConfig {
         1u64 << self.physical_address_bits
     }
 }
+/// Immutable proof material copied from the active U2 kernel root.
+///
+/// # Safety
+/// The caller must copy these entries from the currently active, fully verified U2
+/// root. That root must map the current kernel code, stack, direct map and transitional
+/// identity window, and its shared page-table frames must remain alive for the entire
+/// lifetime of every VM that installs this template.
+#[derive(Clone)]
+pub struct KernelRootTemplate {
+    source_root: u64,
+    identity_entry: u64,
+    kernel_half: [u64; 256],
+}
+
+impl KernelRootTemplate {
+    /// # Safety
+    /// identity_entry and kernel_half must be exact entries read from source_root
+    /// while it is the active, verified kernel CR3. The caller guarantees the mappings
+    /// remain live and supervisor-only for the new address space's lifetime.
+    pub unsafe fn from_active_root(
+        source_root: u64,
+        identity_entry: u64,
+        kernel_half: [u64; 256],
+        physical_limit: u64,
+    ) -> Result<Self, VmError> {
+        if source_root == 0 || source_root & 4095 != 0
+            || source_root.checked_add(4096).is_none_or(|end| end > physical_limit)
+        {
+            return Err(VmError::KernelTemplate);
+        }
+        const ROOT_FLAGS: u64 = 1 | (1 << 1) | (1 << 5) | (1 << 6);
+        let identity = Entry::parse(identity_entry, 4).map_err(|_| VmError::KernelTemplate)?;
+        if identity.user()
+            || identity_entry & !(PHYS_ADDR_MASK | ROOT_FLAGS) != 0
+            || identity.physical().map_err(|_| VmError::KernelTemplate)? >= physical_limit
+        {
+            return Err(VmError::KernelTemplate);
+        }
+        let mut required = [false; 3];
+        for (index, raw) in kernel_half.iter().copied().enumerate() {
+            if raw == 0 {
+                continue;
+            }
+            let entry = Entry::parse(raw, 4).map_err(|_| VmError::KernelTemplate)?;
+            if entry.user()
+                || raw & !(PHYS_ADDR_MASK | ROOT_FLAGS) != 0
+                || entry.physical().map_err(|_| VmError::KernelTemplate)? >= physical_limit
+            {
+                return Err(VmError::KernelTemplate);
+            }
+            let Some(required_index) = [272usize, 286, 511]
+                .iter()
+                .position(|slot| index == *slot - 256)
+            else {
+                return Err(VmError::KernelTemplate);
+            };
+            required[required_index] = true;
+        }
+        if required.iter().any(|present| !present) {
+            return Err(VmError::KernelTemplate);
+        }
+        Ok(Self { source_root, identity_entry, kernel_half })
+    }
+
+    pub const fn source_root(&self) -> u64 { self.source_root }
+    pub const fn identity_entry(&self) -> u64 { self.identity_entry }
+    pub fn kernel_half(&self) -> &[u64; 256] { &self.kernel_half }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MapOwnership {
     Borrowed,
@@ -130,6 +203,8 @@ pub struct PageTableVm<
     pub(super) tlb: T,
     pub(super) root: TableToken,
     pub(super) config: VmConfig,
+    pub(super) kernel_template_source: Option<u64>,
+    pub(super) root_loaded: bool,
     pub(super) mappings: [Option<MappingRecord>; MAPS],
     pub(super) mapping_len: usize,
     pub(super) data_frames: [Option<FrameLease>; MAPS],
@@ -267,6 +342,8 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize,
             tlb,
             root,
             config,
+            kernel_template_source: None,
+            root_loaded: false,
             mappings: [None; MAPS],
             mapping_len: 0,
             data_frames: [None; MAPS],
@@ -443,6 +520,84 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize,
     pub const fn root_physical(&self) -> u64 {
         self.root.physical()
     }
+    pub const fn kernel_template_source(&self) -> Option<u64> {
+        self.kernel_template_source
+    }
+
+    /// Records that this root has been loaded into CR3.
+    ///
+    /// # Safety
+    /// The caller must have loaded this VM's root into the local CPU's CR3 and
+    /// must keep the VM alive until mark_root_unloaded is called after switching away.
+    pub fn mark_root_loaded(&mut self) -> Result<(), VmError> {
+        self.ensure_active()?;
+        if self.root_loaded {
+            return Err(VmError::RootActive);
+        }
+        self.root_loaded = true;
+        Ok(())
+    }
+
+    /// Records that execution has switched away from this root.
+    ///
+    /// # Safety
+    /// The caller must have restored a different, valid CR3 and completed the
+    /// local invalidation/flush required before this root can be reclaimed.
+    pub unsafe fn mark_root_unloaded(&mut self) -> Result<(), VmError> {
+        if !self.root_loaded {
+            return Err(VmError::Inactive);
+        }
+        self.root_loaded = false;
+        Ok(())
+    }
+
+    /// Installs shared, supervisor-only U2 mappings before any user mappings exist.
+    /// The shared identity and kernel page-table subtrees are borrowed and are never
+    /// registered with or released by this VM's TableStore.
+    pub fn install_kernel_template(&mut self, template: &KernelRootTemplate) -> Result<(), VmError> {
+        self.ensure_active()?;
+        if self.root_loaded
+            || self.kernel_template_source.is_some()
+            || self.mapping_len != 0
+            || self.data_frame_len != 0
+            || self.store.live() != 1
+        {
+            return Err(VmError::KernelTemplate);
+        }
+        let root = self.root.physical();
+        if template.source_root == root {
+            return Err(VmError::KernelTemplate);
+        }
+        for index in 0..512 {
+            if self.backend.read_entry(root, index).map_err(|_| VmError::Backend)? != 0 {
+                return Err(VmError::KernelTemplate);
+            }
+        }
+        let mut writes = [(0usize, 0u64); 4];
+        let mut count = 0usize;
+        writes[count] = (0, template.identity_entry);
+        count += 1;
+        for (offset, raw) in template.kernel_half.iter().copied().enumerate() {
+            if raw != 0 {
+                writes[count] = (256 + offset, raw);
+                count += 1;
+            }
+        }
+        for (index, raw) in writes[..count].iter().copied() {
+            self.owe(Obligation::Write { table: root, index, from: 0, to: raw, flush: false });
+            let written = self.backend.write_entry(root, index, raw).is_ok();
+            let verified = matches!(self.backend.read_entry(root, index), Ok(actual) if actual == raw);
+            if !written || !verified {
+                return match self.recover() {
+                    Ok(_) => Err(VmError::Backend),
+                    Err(_) => Err(VmError::Poisoned),
+                };
+            }
+        }
+        self.kernel_template_source = Some(template.source_root);
+        self.commit_transaction();
+        Ok(())
+    }
     pub const fn mapping_count(&self) -> usize {
         self.mapping_len
     }
@@ -559,6 +714,9 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize,
         self.mappings.iter().filter_map(Option::as_ref)
     }
     pub fn teardown(&mut self) -> Result<(), VmError> {
+        if self.root_loaded {
+            return Err(VmError::RootActive);
+        }
         if self.outstanding_obligations() != 0 || self.recovery_overflow {
             // Finish (and verify) owed cleanup first. A poisoned VM that cannot be
             // recovered is never torn down.
@@ -679,6 +837,18 @@ impl<
                 vm: self,
             });
         }
+        if self.root_loaded {
+            return Err(VmHandoffFailure {
+                error: VmError::RootActive,
+                vm: self,
+            });
+        }
+        if self.kernel_template_source.is_some() {
+            return Err(VmHandoffFailure {
+                error: VmError::KernelTemplate,
+                vm: self,
+            });
+        }
         if self.mapping_len != 0 {
             return Err(VmHandoffFailure {
                 error: VmError::MappingsRemain,
@@ -709,6 +879,8 @@ impl<
             tlb,
             root,
             config,
+            kernel_template_source,
+            root_loaded,
             mappings,
             mapping_len,
             data_frames,
@@ -729,6 +901,8 @@ impl<
                     tlb,
                     root,
                     config,
+                     kernel_template_source,
+                    root_loaded,
                     mappings,
                     mapping_len,
                     data_frames,
@@ -1172,4 +1346,57 @@ mod tests {
         );
         assert_eq!(vm.mapping_count(), 0);
     }
+    fn synthetic_kernel_template() -> KernelRootTemplate {
+        let mut kernel_half = [0u64; 256];
+        for slot in [272usize, 286, 511] {
+            kernel_half[slot - 256] = (0x20_0000 + (slot as u64) * 4096) | 0b11;
+        }
+        KernelRootTemplate {
+            source_root: 0x80_0000,
+            identity_entry: 0x11_0000 | 0b11,
+            kernel_half,
+        }
+    }
+
+    #[test]
+    fn shared_kernel_template_is_audited_but_never_owned_or_released() {
+        let mut vm = new_vm();
+        let template = synthetic_kernel_template();
+        vm.install_kernel_template(&template).unwrap();
+        assert_eq!(vm.kernel_template_source(), Some(template.source_root()));
+        let report = vm.audit().unwrap();
+        assert_eq!(report.shared_root_entries, 4);
+        assert_eq!(vm.store.live(), 1);
+
+        let user = Perms { read: true, write: true, execute: false, user: true };
+        let va = 0x0000_0080_0000_1000;
+        vm.map_4k(va, 0x90_0000, user, MapOwnership::Borrowed).unwrap();
+        assert_eq!(vm.map_4k(0x4000, 0x91_0000, user, MapOwnership::Borrowed),
+                   Err(VmError::KernelTemplate));
+        assert_eq!(vm.audit().unwrap().shared_root_entries, 4);
+        vm.unmap_4k(va).unwrap();
+        vm.teardown().unwrap();
+    }
+
+    #[test]
+    fn kernel_template_is_single_install_and_requires_an_empty_vm() {
+        let mut vm = new_vm();
+        let template = synthetic_kernel_template();
+        vm.install_kernel_template(&template).unwrap();
+        assert_eq!(vm.install_kernel_template(&template), Err(VmError::KernelTemplate));
+
+        let mut other = new_vm();
+        other.map_4k(0x4000, 0x90_0000, rw(), MapOwnership::Borrowed).unwrap();
+        assert_eq!(other.install_kernel_template(&template), Err(VmError::KernelTemplate));
+        other.unmap_4k(0x4000).unwrap();
+        other.teardown().unwrap();
+    }
+
+    #[test]
+    fn teardown_refuses_a_root_marked_loaded() {
+        let mut vm = new_vm();
+        vm.mark_root_loaded().unwrap();
+        assert_eq!(vm.teardown(), Err(VmError::RootActive));
+    }
+
 }
