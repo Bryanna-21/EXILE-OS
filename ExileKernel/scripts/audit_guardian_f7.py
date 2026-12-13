@@ -47,7 +47,6 @@ def main() -> None:
     # source and release-boundary checks below, but are not misclassified as
     # attempts to deliver the F7 overlay.
     f7_owned = {
-        "ExileKernel/scripts/audit_guardian_f7.py",
         "ExileKernel/scripts/test_guardian_f7.py",
         ".github/workflows/guardian-f7.yml",
     }
