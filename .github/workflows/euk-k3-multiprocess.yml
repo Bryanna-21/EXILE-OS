@@ -1,0 +1,38 @@
+name: EUK K3 Multi-Process Isolation and Lifecycle Host Validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "ExileKernel/src/d5/address_space.rs"
+      - "ExileKernel/src/d5/process.rs"
+      - "ExileKernel/src/d6/**"
+      - "ExileKernel/src/k3/ipc_runtime.rs"
+      - "ExileKernel/scripts/test_k3_ipc_runtime.py"
+      - ".github/workflows/euk-k3-multiprocess.yml"
+  push:
+    branches:
+      - feat/euk-k3-multiprocess-host-acceptance-2026-12-13
+    paths:
+      - "ExileKernel/src/d5/address_space.rs"
+      - "ExileKernel/src/d5/process.rs"
+      - "ExileKernel/src/d6/**"
+      - "ExileKernel/src/k3/ipc_runtime.rs"
+      - "ExileKernel/scripts/test_k3_ipc_runtime.py"
+      - ".github/workflows/euk-k3-multiprocess.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  k3-multiprocess-host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@1.91.1
+      - name: Run two-address-space isolation, process lifecycle, D6 IPC and K3 facade tests
+        run: python3 ExileKernel/scripts/test_k3_ipc_runtime.py
