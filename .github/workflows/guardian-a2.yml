@@ -53,13 +53,24 @@ jobs:
           )
           after = pathlib.Path("ExileKernel/scripts/build.py").read_text(encoding="utf-8")
           addition = " + (['-DEUK_VM_SELFTEST'] if a.vm_selftest else [])"
-          if after != before and (after.count(addition) != before.count(addition) + 1 or after.replace(addition, "", 1) != before):
+          if after.count(addition) != before.count(addition) + 1 or after.replace(addition, "", 1) != before:
               raise SystemExit("build.py may only add the strictly opt-in VM self-test assembler define")
           entry = pathlib.Path("ExileKernel/src/arch/x86_64/entry.S").read_text(encoding="utf-8")
           if "#ifdef EUK_VM_SELFTEST" not in entry or "stack: .skip 262144" not in entry or "stack: .skip 65536" not in entry:
               raise SystemExit("VM self-test stack must be opt-in and default stack must remain 64 KiB")
           PY
-          if grep -rIl "guardian_a2" ExileKernel/src --include='*.rs' | grep -vE '^ExileKernel/src/(guardian_a2|guardian_a4|guardian_b)/' | grep -v '^ExileKernel/src/kernel.rs$'; then
+          if grep -rIl "guardian_a2" ExileKernel/src --include='*.rs' | grep -vE '^ExileKernel/src/(guardian_a2|guardian_a4|guardian_b)/' | grep -v '^ExileKernel/src/kernel.rs            echo "A2 is referenced outside its own module" >&2
+            exit 1
+          fi
+
+      - name: Existing dependency gate and script syntax
+        run: |
+          python3 ExileKernel/scripts/audit.py
+          python3 -m compileall -q ExileKernel/scripts
+
+      - name: Whitespace and patch integrity
+        run: git diff --check "$(git merge-base origin/main HEAD)"
+; then
             echo "A2 is referenced outside its own module" >&2
             exit 1
           fi
