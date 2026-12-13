@@ -10,6 +10,10 @@
 use core::sync::atomic::{AtomicPtr, AtomicU8, AtomicU64, Ordering};
 
 use crate::address_space::{AddressSpace, Perms, PhysMem};
+use crate::process::{Limits, ProcessTable, ProcState};
+use crate::sched::Scheduler;
+use crate::thread::Priority;
+use crate::tls::TlsContext;
 use crate::frame::TrapFrame;
 use crate::g4::loader;
 use crate::gdt::{USER_CODE, USER_DATA};
@@ -33,6 +37,8 @@ const PROCESS_A_MAGIC: u64 = 0x4B33_5F50_524F_4341;
 const PROCESS_B_MAGIC: u64 = 0x4B33_5F50_524F_4342;
 
 static ACTIVE_PROCESS: AtomicU8 = AtomicU8::new(0);
+static PID_A: AtomicU64 = AtomicU64::new(0);
+static PID_B: AtomicU64 = AtomicU64::new(0);
 static STAGE_A: AtomicU8 = AtomicU8::new(0);
 static STAGE_B: AtomicU8 = AtomicU8::new(0);
 static NEXT_CR3: AtomicU64 = AtomicU64::new(0);
@@ -110,7 +116,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
         1 => match frame.rax {
             n if n == Sysno::GetPid as u64 => {
                 require_stage(&STAGE_A, 0, 1, "process A duplicate getpid");
-                frame.rax = 42;
+                frame.rax = PID_A.load(Ordering::Acquire);
             }
             UNKNOWN_SYSCALL => {
                 require_stage(&STAGE_A, 1, 2, "process A invalid syscall out of order");
@@ -159,7 +165,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
         2 => match frame.rax {
             n if n == Sysno::GetPid as u64 => {
                 require_stage(&STAGE_B, 0, 1, "process B duplicate getpid");
-                frame.rax = 84;
+                frame.rax = PID_B.load(Ordering::Acquire);
             }
             UNKNOWN_SYSCALL => {
                 require_stage(&STAGE_B, 1, 2, "process B invalid syscall out of order");
@@ -215,68 +221,124 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     }
 
     let mut physical = DirectPhys;
-    let mut space = core::pin::pin!(match AddressSpace::new(&mut physical, frames, kernel_root) {
+    let mut space_a = match AddressSpace::new(&mut physical, frames, kernel_root) {
         Ok(space) => space,
         Err(_) => fail("D5 process A address-space creation"),
-    });
-    let image_a = match loader::load(USER_ELF, &mut space, &mut physical, frames) {
+    };
+    let image_a = match loader::load(USER_ELF, &mut space_a, &mut physical, frames) {
         Ok(image) => image,
         Err(_) => fail("G4 process A ELF load"),
     };
-    if space.map_anon(&mut physical, frames, USER_DATA_VA, 4096, Perms::rw()).is_err() {
-        fail("process A private data mapping");
-    }
-    let (data_a, _) = match space.translate(&physical, USER_DATA_VA) {
-        Ok(Some(mapping)) => mapping,
-        _ => fail("process A private data translation"),
-    };
-    if space.map_anon(&mut physical, frames, USER_MSG_VA, 4096, Perms::ro()).is_err()
-        || space.load_bytes(&mut physical, USER_MSG_VA, MSG_A).is_err()
+    if space_a.map_anon(&mut physical, frames, USER_DATA_VA, 4096, Perms::rw()).is_err()
+        || space_a.map_anon(&mut physical, frames, USER_MSG_VA, 4096, Perms::ro()).is_err()
+        || space_a.load_bytes(&mut physical, USER_MSG_VA, MSG_A).is_err()
     {
-        fail("process A read-only user message mapping");
+        fail("process A private user mappings");
     }
-    let space_ptr_a = space.as_ref().get_ref() as *const AddressSpace as *mut AddressSpace;
 
-    let mut space_b = core::pin::pin!(match AddressSpace::new(&mut physical, frames, kernel_root) {
+    let mut space_b = match AddressSpace::new(&mut physical, frames, kernel_root) {
         Ok(space) => space,
         Err(_) => fail("D5 process B address-space creation"),
-    });
+    };
     let image_b = match loader::load(USER_ELF, &mut space_b, &mut physical, frames) {
         Ok(image) => image,
         Err(_) => fail("G4 process B ELF load"),
     };
-    if space_b.map_anon(&mut physical, frames, USER_DATA_VA, 4096, Perms::rw()).is_err() {
-        fail("process B private data mapping");
+    if space_b.map_anon(&mut physical, frames, USER_DATA_VA, 4096, Perms::rw()).is_err()
+        || space_b.map_anon(&mut physical, frames, USER_MSG_VA, 4096, Perms::ro()).is_err()
+        || space_b.load_bytes(&mut physical, USER_MSG_VA, MSG_B).is_err()
+    {
+        fail("process B private user mappings");
     }
-    let (data_b, _) = match space_b.translate(&physical, USER_DATA_VA) {
+
+    // D5 is the sole process identity/ownership authority. The scheduler supplies distinct
+    // thread handles; ProcessTable owns both address spaces and records their launch frames.
+    let mut scheduler = Scheduler::<4>::new();
+    if scheduler.init_idle(0, 0).is_err() {
+        fail("D5 scheduler idle initialization");
+    }
+    let thread_a = match scheduler.spawn(Priority::new(4).unwrap(), 0, 0) {
+        Ok(thread) => thread,
+        Err(_) => fail("D5 process A thread allocation"),
+    };
+    let thread_b = match scheduler.spawn(Priority::new(4).unwrap(), 0, 0) {
+        Ok(thread) => thread,
+        Err(_) => fail("D5 process B thread allocation"),
+    };
+
+    let mut processes = core::pin::pin!(ProcessTable::<4>::new());
+    let handle_a = match processes.create(None, Limits::DEFAULT, space_a) {
+        Ok(handle) => handle,
+        Err(_) => fail("D5 process A registration"),
+    };
+    let handle_b = match processes.create(Some(handle_a), Limits::DEFAULT, space_b) {
+        Ok(handle) => handle,
+        Err(_) => fail("D5 process B registration"),
+    };
+    if processes.add_thread(handle_a, thread_a, None, TlsContext::default()).is_err()
+        || processes.add_thread(handle_b, thread_b, None, TlsContext::default()).is_err()
+        || processes.prepare_launch(handle_a, thread_a, &image_a.loaded, PROCESS_A_ARG).is_err()
+        || processes.prepare_launch(handle_b, thread_b, &image_b.loaded, PROCESS_B_ARG).is_err()
+    {
+        fail("D5 process thread ownership or launch preparation");
+    }
+    if processes.live() != 2
+        || processes.state(handle_a) != Ok(ProcState::Running)
+        || processes.state(handle_b) != Ok(ProcState::Running)
+        || processes.owner_of(thread_a) != Some(handle_a)
+        || processes.owner_of(thread_b) != Some(handle_b)
+    {
+        fail("D5 ProcessTable ownership invariant");
+    }
+
+    let launch_a = match processes.launch_info(thread_a) {
+        Some(launch) => launch,
+        None => fail("D5 process A launch record"),
+    };
+    let launch_b = match processes.launch_info(thread_b) {
+        Some(launch) => launch,
+        None => fail("D5 process B launch record"),
+    };
+    let context_b = match processes.switch_context_for(thread_b) {
+        Some(context) => context,
+        None => fail("D5 process B switch context"),
+    };
+    if launch_a.pid == launch_b.pid || launch_a.cr3 == launch_b.cr3 {
+        fail("D5 ProcessTable returned aliased process identity or CR3");
+    }
+
+    let space_a_ref = match processes.space(handle_a) {
+        Ok(Some(space)) => space,
+        _ => fail("D5 process A owned address space"),
+    };
+    let space_b_ref = match processes.space(handle_b) {
+        Ok(Some(space)) => space,
+        _ => fail("D5 process B owned address space"),
+    };
+    let (data_a, _) = match space_a_ref.translate(&physical, USER_DATA_VA) {
+        Ok(Some(mapping)) => mapping,
+        _ => fail("process A private data translation"),
+    };
+    let (data_b, _) = match space_b_ref.translate(&physical, USER_DATA_VA) {
         Ok(Some(mapping)) => mapping,
         _ => fail("process B private data translation"),
     };
-    if space_b.map_anon(&mut physical, frames, USER_MSG_VA, 4096, Perms::ro()).is_err()
-        || space_b.load_bytes(&mut physical, USER_MSG_VA, MSG_B).is_err()
-    {
-        fail("process B read-only user message mapping");
-    }
-    let space_ptr_b = space_b.as_ref().get_ref() as *const AddressSpace as *mut AddressSpace;
-    if data_a == data_b || space.cr3_value() == space_b.cr3_value() {
-        fail("D5 returned aliased process resources");
+    if data_a == data_b {
+        fail("D5 process data pages alias");
     }
 
-    let frame_a = match build_user_frame(image_a.loaded.entry, image_a.loaded.stack_top, PROCESS_A_ARG) {
-        Ok(frame) => frame,
-        Err(_) => fail("process A initial ring-3 frame"),
-    };
-    let frame_b = match build_user_frame(image_b.loaded.entry, image_b.loaded.stack_top, PROCESS_B_ARG) {
-        Ok(frame) => frame,
-        Err(_) => fail("process B initial ring-3 frame"),
-    };
-
+    let space_ptr_a = space_a_ref as *const AddressSpace as *mut AddressSpace;
+    let space_ptr_b = space_b_ref as *const AddressSpace as *mut AddressSpace;
+    let frame_a = launch_a.frame;
+    let frame_b = launch_b.frame;
+    PID_A.store(launch_a.pid.0, Ordering::Release);
+    PID_B.store(launch_b.pid.0, Ordering::Release);
     DATA_PA_A.store(data_a & !0xFFF, Ordering::Release);
     DATA_PA_B.store(data_b & !0xFFF, Ordering::Release);
-    NEXT_CR3.store(space_b.cr3_value(), Ordering::Release);
-    NEXT_SPACE.store(space_ptr_b, Ordering::Release);
+    NEXT_CR3.store(context_b.cr3, Ordering::Release);
     NEXT_ENTRY.store(frame_b.rip, Ordering::Release);
     NEXT_RSP.store(frame_b.rsp, Ordering::Release);
+    NEXT_SPACE.store(space_ptr_b, Ordering::Release);
 
     let bsp = crate::stacks::bsp_layout();
     let (_, kernel_stack_base, kernel_stack_len) = bsp.stacks[0];
@@ -302,14 +364,20 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     }
     install_syscall_hooks(syscall_handler, syscall_failure);
 
-    crate::serial("EUK: K3 static ELF loaded; mapped pages=");
-    crate::hh::dec((space.mapped_pages() + space_b.mapped_pages()) as u64);
+    crate::serial("EUK: K3 D5 ProcessTable owns two processes and two user threads; pids=");
+    crate::hh::dec(PID_A.load(Ordering::Acquire));
+    crate::serial(",");
+    crate::hh::dec(PID_B.load(Ordering::Acquire));
+    crate::serial("\nEUK: K3 static ELF loaded; mapped pages=");
+    crate::hh::dec((space_a_ref.mapped_pages() + space_b_ref.mapped_pages()) as u64);
     crate::serial("\nEUK: K3 process A and B loaded into independent address spaces\n");
     crate::serial("EUK: K3 activating process A CR3\n");
     ACTIVE_PROCESS.store(1, Ordering::Release);
     ACTIVE_SPACE.store(space_ptr_a, Ordering::Release);
-    // SAFETY: D5 copied the complete, verified kernel upper half from the live U2 root.
-    unsafe { space.activate() };
+    // SAFETY: ProcessTable returned a live D5 root created from the verified U2 kernel template.
+    if unsafe { cr3_switch::activate_cr3_value(launch_a.cr3) }.is_err() {
+        fail("process A CR3 rejected");
+    }
 
     // SAFETY: U4 is armed; process A's address space is active; SYSCALL_CPU and TSS.RSP0
     // share the verified kernel stack; SYSCALL MSRs and GS swap convention are established.
