@@ -20,7 +20,13 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import i1_common as c  # noqa: E402
 
 ROOT, REPO = c.ROOT, c.REPO
-BASE = os.environ.get("EUK_I1_DEFAULT_BASE", "origin/main")
+BASE = os.environ.get("EUK_I1_DEFAULT_BASE")
+if not BASE:
+    base_result = subprocess.run(
+        ["git", "-C", str(REPO), "merge-base", "HEAD", "origin/main"],
+        capture_output=True, text=True, check=False,
+    )
+    BASE = base_result.stdout.strip() if base_result.returncode == 0 else "origin/main"
 results = []
 
 
