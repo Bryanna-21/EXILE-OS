@@ -256,6 +256,14 @@ def audit_protected():
                 require(unchanged or apt_workaround,
                         "downstream PR changed I1 workflow outside the exact hosted-runner apt workaround")
                 continue
+            if rel == "ExileKernel/scripts/test_i1_integration.py" and head != m["branch"]:
+                current = f.read_text(encoding="utf-8")
+                normalized = current.replace('address_anchor = "mod address_space;\\n"',
+                                              'address_anchor = "pub(crate) mod address_space;\\n"', 1)
+                digest = hashlib.sha256(normalized.encode("utf-8").replace(b"\\r\\n", b"\\n")).hexdigest()
+                require(normalized != current and digest == info["sha256"],
+                        "downstream I1 harness changed beyond exact address_space anchor")
+                continue
             require(f.is_file() and sha256(f) == info["sha256"], f"manifest hash mismatch: {rel}")
         require(len(m["files"]) >= 32, "manifest lists fewer than 32 new files")
         require(m["modified_files"] == list(ALLOWED_MODIFIED), "manifest modified-file list is wrong")

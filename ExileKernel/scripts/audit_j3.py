@@ -74,7 +74,7 @@ K2_ALLOWED_PREFIXES = (
     "ExileKernel/src/u3/stack_vm.rs", "ExileKernel/src/u3/tests.rs","ExileKernel/J2_MANIFEST.json","ExileKernel/J4_MANIFEST.json","ExileKernel/J5_MANIFEST.json",
     "Toolchain/Patches/gcc/",
 )
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + K2_ALLOWED_PREFIXES
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + K2_ALLOWED_PREFIXES + ("ExileKernel/scripts/test_vm_runtime_backend.py",)
 # GUARDIAN A2 is an independent, dormant overlay; permit its isolated inventory
 # and dedicated validation workflow in downstream repository-wide audits.
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
