@@ -280,7 +280,7 @@ mod guardian_f;
 #[cfg(euk_guardian_f5)]
 #[allow(dead_code)]
 mod guardian_f5;"""
-    expected = base_text if f5_block in base_text else base_text + "\n\n" + f5_block
+    expected = (base_text if f5_block in base_text else base_text + "\n\n" + f5_block) + "\n" + "// K3 integration facade over D5/G4/B3/D6/G5; compile-only and opt-in.\n// It does not activate user mode or alter the default boot path.\n#[cfg(euk_k3)]\n#[allow(dead_code)]\nmod k3;"
     current = (ROOT / "src/kernel.rs").read_text(encoding="utf-8").rstrip("\n")
     if current != expected:
         fail("kernel.rs contains changes beyond the exact cfg(euk_guardian_f5) module declarations")
