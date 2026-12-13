@@ -74,6 +74,6 @@
     "D6 capability transfer and process-local #UD containment are implemented in the opt-in candidate; process-B reaping is deferred until the surviving process returns to the kernel on a later syscall; QEMU validation pending.",
     "D6 IPC and SyncDomain fixed tables live in static storage rather than the 16 KiB bootstrap stack. This is a BSP-only serialized runtime, not an SMP-safe global or per-CPU IPC design."
   ],
-  "candidate_commit": "pending-rebase",
+  "candidate_commit": "8f7a6445cff4574a37e90e55b67c167a080e1b1e",
   "validation_run": "pending-after-parent-side-zombie-reap-fix"
 }

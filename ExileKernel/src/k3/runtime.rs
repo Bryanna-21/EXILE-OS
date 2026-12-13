@@ -821,8 +821,8 @@ fn syscall_handler(frame: &mut TrapFrame) {
 }
 
 /// Handles a classified ring-3 fault by terminating process B and restoring process A's
-/// saved continuation. B's resources are reaped later, from A's next syscall after the fault
-/// trap has returned and B is no longer the active execution context.
+/// saved continuation. A's next syscall collects B's terminated thread and address space,
+/// then reaps B's Zombie process slot through the parent wait path.
 pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
     if ACTIVE_PROCESS.load(Ordering::Acquire) != 2 || !frame.came_from_user() {
         return false;
