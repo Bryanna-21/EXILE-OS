@@ -11,7 +11,7 @@ use crate::d6::{
     capability::Rights,
     handle::Handle,
     ipc::{Ipc, IpcStats},
-    ipc_message::{Message, MsgId},
+    ipc_message::{MAX_WIRE_LEN, Message, MsgFlags, MsgId, MsgKind},
     ipc_wait::{Context, Env, RecvStatus, SendStatus},
     object::{Error, Owner},
 };
@@ -73,6 +73,23 @@ impl K3IpcRuntime {
     ) -> Result<MsgId, Error> {
         self.ipc
             .send_wire(env, Self::owner_for(sender)?, endpoint, bytes)
+    }
+
+    /// Sends a kernel-constructed message through the sender's process-owned endpoint.
+    /// The sender identity is derived from the D5 PID, never from user-provided wire bytes.
+    pub fn send_message<const N: usize, const S: usize>(
+        &mut self,
+        env: &mut Env<'_, N, S>,
+        sender: Pid,
+        endpoint: Handle,
+        tag: u64,
+        payload: &[u8],
+    ) -> Result<MsgId, Error> {
+        let owner = Self::owner_for(sender)?;
+        let message = Message::new(owner, MsgKind::Data, MsgFlags::NONE, tag, payload)?;
+        let mut wire = [0u8; MAX_WIRE_LEN];
+        let len = message.encode(&mut wire)?;
+        self.ipc.send_wire(env, owner, endpoint, &wire[..len])
     }
 
     pub fn receive<const N: usize, const S: usize>(
@@ -185,7 +202,6 @@ impl K3IpcRuntime {
 mod tests {
     use super::*;
     use crate::d6::ipc::testutil::Rig;
-    use crate::d6::ipc_message::{MAX_WIRE_LEN, MsgFlags, MsgKind};
     use crate::thread::State;
 
     #[test]
@@ -222,13 +238,8 @@ mod tests {
         assert_eq!(rig.sched.thread(waiter).unwrap().state(), State::Blocked);
         rig.run_once();
 
-        let owner = K3IpcRuntime::owner_for(sender).unwrap();
-        let message =
-            Message::new(owner, MsgKind::Data, MsgFlags::NONE, 0xCAFE, b"hello-k3").unwrap();
-        let mut wire = [0u8; MAX_WIRE_LEN];
-        let wire_len = message.encode(&mut wire).unwrap();
         runtime
-            .send_wire(&mut rig.env(), sender, send_handle, &wire[..wire_len])
+            .send_message(&mut rig.env(), sender, send_handle, 0xCAFE, b"hello-k3")
             .unwrap();
         assert_eq!(rig.sched.thread(waiter).unwrap().state(), State::Ready);
         rig.run_until(waiter);

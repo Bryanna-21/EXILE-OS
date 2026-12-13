@@ -16,8 +16,12 @@ EXPECTED = (
     "EUK: K3 D5 ProcessTable owns two processes and two user threads; pids=",
     "EUK: K3 static ELF loaded; mapped pages=",
     "EUK: K3 process A and B loaded into independent address spaces",
-    "EUK: K3 activating process A CR3",
+    "EUK: K3 D6 IPC endpoint pair registered for both processes",
+    "EUK: K3 activating process B CR3",
+    "EUK: K3 D6 IPC receiver blocked; scheduler selected process A",
     "EUK: K3 user write syscall accepted: process-A",
+    "EUK: K3 D6 IPC send accepted: process-A",
+    "EUK: K3 D6 IPC send/block/wake/resume accepted",
     "EUK: K3 process A complete; switched to process B CR3",
     "EUK: K3 user write syscall accepted: process-B",
     "EUK: K3 process B private data verified; process A data preserved",
@@ -73,7 +77,7 @@ def main():
                     raise SystemExit(f"K3 ring-3 QEMU missing {token!r} on {machine}\n{log}")
             if "EUK FAIL" in result.stdout:
                 raise SystemExit(f"K3 ring-3 QEMU reported failure on {machine}\n{log}")
-            print(f"PASS K3 dual ring-3 ProcessTable: {machine}; exit=33; two D5 processes, user-copy, invalid-pointer rejection, scheduler handoff and process reclamation", flush=True)
+            print(f"PASS K3 dual ring-3 ProcessTable: {machine}; exit=33; two D5 processes, live D6 IPC block/wake/resume, user-copy, invalid-pointer rejection and process reclamation", flush=True)
 
 
 if __name__ == "__main__":
