@@ -55,7 +55,8 @@ check("U2 repair commit changes exactly the four reviewed files",
 branch = (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")
           or git("branch", "--show-current").stdout.strip())
 k2_branch = "delivery/euk-k2-final-validation-2026-12-12"
-successor_branch = branch in ("main", k2_branch)
+phase1_branch = branch in ("delivery/euk-phase1-vm-runtime-2026-12-13", "feat/euk-phase1-production-backend-2026-12-13")
+successor_branch = branch in ("main", k2_branch) or phase1_branch
 protected_boot = ("Kernel", "ExileKernel/src/uefi_boot.rs")
 if branch == "main" or successor_branch:
     print("SKIP legacy Kernel baseline comparison on cumulative successor branch " + branch)
@@ -84,7 +85,10 @@ u3_changed = set(git("diff", "--name-only", BASE, "--",
 
 check("U2 changes are limited to boot_adapter.rs",
       u2_changed == {adapter_path}, str(u2_changed))
-if successor_branch:
+if phase1_branch:
+    check("Phase 1 overlay leaves U3 implementation unchanged",
+          not u3_changed, str(u3_changed))
+elif successor_branch:
     successor_u3_paths = {
         "ExileKernel/src/u3/geometry.rs",
         "ExileKernel/src/u3/hw.rs",
