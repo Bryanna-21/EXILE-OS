@@ -61,8 +61,9 @@ require("SMP_RUNTIME_HARDWARE_READY: bool = false" in smp,
         "SMP foundation must not claim hardware activation")
 require("REQUIRES_REMOTE_TLB_SHOOTDOWN: bool = true" in smp,
         "remote TLB shootdown prerequisite must remain explicit")
-require("test_vm_runtime_backend.py" in (ROOT / "scripts" / "test_vm_runtime_backend.py").name,
-        "runtime backend test entry point missing")
+backend_test = (ROOT / "scripts" / "test_vm_runtime_backend.py").read_text(encoding="utf-8")
+require("runtime::smp_activation::tests::" in backend_test,
+        "runtime backend test entry point must execute SMP activation tests")
 kernel_code = "\n".join(line.split("//", 1)[0] for line in kernel.splitlines())
 require(re.search(r"(?<![\w:])runtime::", kernel_code) is None,
         "the default kernel boot path must not call the Phase 1 runtime")
