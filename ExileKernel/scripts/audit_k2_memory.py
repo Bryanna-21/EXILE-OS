@@ -83,6 +83,9 @@ def main():
          "E3 recovery/teardown lifecycle absent")
     need("KernelRootTemplate" in e3space and "install_kernel_template" in e3space,
          "E3 cannot install a verified shared kernel root template")
+    need("root_loaded" in e3space and "RootActive" in e3space
+         and "mark_root_unloaded" in e3space,
+         "E3 teardown must refuse to reclaim a root until CR3 is restored")
     need("kernel_template_source" in e3audit and "shared_root_entries" in e3audit,
          "E3 audit does not account for borrowed shared kernel/identity tables")
     need("pub fn run_active" in e3runtime and "port.write(vm.root_physical())" in e3runtime
