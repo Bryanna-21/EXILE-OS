@@ -2,7 +2,7 @@
   "schema_version": 1,
   "milestone": "K2-MEM",
   "title": "Memory ownership and protection integration",
-  "baseline_commit": "685c161b6e6794846ac59bd6106eb723679a0235",
+  "baseline_commit": "752d8f53ec035eff73ed1d314deb8c3a8c08e4f9",
   "development_branch": "repair/pr-192-k2-memory-acceptance-mainline-2026-12-13",
   "status": "integration-validation",
   "new_file_count": 7,
