@@ -72,7 +72,7 @@ try:
      "ExileKernel/K2_",
      "ExileKernel/docs/K2_",
      "ExileKernel/scripts/audit_k2_",
-     "ExileKernel/scripts/test_k2_",
+     "ExileKernel/scripts/test_k2_", "ExileKernel/scripts/test_vm_runtime_backend.py",
       "ExileKernel/src/arch/x86_64/entry.S",
      "ExileKernel/src/address_space.rs",
      "ExileKernel/src/apic.rs",
