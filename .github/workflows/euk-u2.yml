@@ -8,6 +8,7 @@ on:
       - delivery/euk-f4-overlay-2026-12-06
       - delivery/euk-f4-clean-2026-12-06
       - delivery/euk-h3-memory-reclamation-2026-12-07
+      - delivery/euk-phase1-vm-runtime-2026-12-13
       - repair/euk-u3-h3-integration-2026-12-07
       - delivery/euk-k2-final-validation-2026-12-12
       - main
@@ -74,6 +75,15 @@ jobs:
       - name: Build U2 high-half kernel
         run: |
           python3 ExileKernel/scripts/build.py --output ExileKernel/build/high-half --high-half --test-exit
+
+      - name: Audit Phase 1 VM runtime boundary
+        run: python3 ExileKernel/scripts/audit_vm_runtime.py
+      - name: Build Phase 1 VM runtime (compile-only; no activation)
+        run: python3 ExileKernel/scripts/build.py --output ExileKernel/build/vm-runtime --high-half --vm-runtime --test-exit
+      - name: Verify Phase 1 VM runtime image
+        run: |
+          test -f ExileKernel/build/vm-runtime/euk.elf
+          grub-file --is-x86-multiboot ExileKernel/build/vm-runtime/euk.elf
 
       - name: Build U3 high-half kernel
         run: |

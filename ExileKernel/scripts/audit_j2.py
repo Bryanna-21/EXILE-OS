@@ -99,6 +99,8 @@ except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseli
 # The default cfg expression must not include J2 unless explicitly requested.
 need("(['--cfg','euk_j2'] if a.j2 else [])" in b,"J2 cfg must be opt-in")
 manifest=ROOT/"J2_MANIFEST.json"
+allowed += ("ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/src/runtime/")
+
 try:
  data=json.loads(manifest.read_text(encoding="utf-8"))
  need(data.get("production_rust_module_count")==len(modules)-2,"manifest production module count mismatch")

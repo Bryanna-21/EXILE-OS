@@ -100,6 +100,8 @@ allowed += ("Tests/SystemServer/TestServiceStartupOrder.cpp", "ExileKernel/src/g
 allowed += ("ExileKernel/src/guardian_a3/","ExileKernel/scripts/audit_guardian_a3.py","ExileKernel/scripts/test_guardian_a3.py",".github/workflows/guardian-a3.yml")
 # GUARDIAN A4 early-boot coordinator remains a separately audited dormant overlay.
 allowed += (".github/workflows/guardian-a4.yml","ExileKernel/docs/GUARDIAN_A4_","ExileKernel/scripts/audit_guardian_a4.py","ExileKernel/scripts/test_guardian_a4.py","ExileKernel/src/guardian_a4/")
+allowed += ("ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/src/runtime/")
+
 try:
     # Compare this PR with its current target branch, not the historical J1
     # implementation baseline. The latter predates many legitimate repository

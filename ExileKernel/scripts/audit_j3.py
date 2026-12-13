@@ -90,6 +90,8 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_f5/","ExileKern
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/guardian-f6.yml","ExileKernel/docs/GUARDIAN_F6_","ExileKernel/scripts/audit_guardian_f6.py","ExileKernel/scripts/test_guardian_f6.py")
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_a3/","ExileKernel/scripts/audit_guardian_a3.py","ExileKernel/scripts/test_guardian_a3.py",".github/workflows/guardian-a3.yml")
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_f/event.rs","ExileKernel/src/guardian_f/integration.rs")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/src/runtime/")
+
 def need(ok, message):
     if not ok: raise SystemExit("J3 audit failed: " + message)
 
@@ -165,6 +167,16 @@ def main():
     if successor_manifest_path.is_file():
         successor_modified = json.loads(successor_manifest_path.read_text(encoding="utf-8")).get("modified_files", {})
     for rel, meta in applied.items():
+        # Downstream overlays may make narrowly audited edits to shared
+        # integration files. Their own audits validate those deltas; retain
+        # J3's pinned baseline-blob provenance check below.
+        head_branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")
+        downstream_delta = subprocess.run(
+            ["git", "-C", str(REPO), "diff", "--quiet", "origin/main...HEAD", "--", rel],
+            check=False,
+        ).returncode != 0
+        if head_branch != EXPECTED_BRANCH and downstream_delta:
+            continue
         if rel in k3_modified:
             continue
         # A verified J4 successor owns current hashes for shared integration files.

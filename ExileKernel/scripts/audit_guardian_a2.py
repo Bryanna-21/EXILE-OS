@@ -281,9 +281,15 @@ mod guardian_f;
 #[allow(dead_code)]
 mod guardian_f5;"""
     expected = base_text if f5_block in base_text else base_text + "\n\n" + f5_block
+    runtime_block = """// Phase 1 VM runtime composition is opt-in and never called from the default boot path.
+#[cfg(euk_vm_runtime)]
+#[allow(dead_code)]
+mod runtime;"""
     current = (ROOT / "src/kernel.rs").read_text(encoding="utf-8").rstrip("\n")
+    if runtime_block in current:
+        current = current.replace(runtime_block + "\n", "", 1)
     if current != expected:
-        fail("kernel.rs contains changes beyond the exact cfg(euk_guardian_f5) module declarations")
+        fail("kernel.rs contains changes beyond the exact cfg(euk_guardian_f5) and Phase 1 declarations")
 
 
 def check_protected(base: str, diff_mode: bool) -> None:
