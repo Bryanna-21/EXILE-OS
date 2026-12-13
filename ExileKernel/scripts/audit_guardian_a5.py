@@ -8,13 +8,17 @@ import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
-EXPECTED = {
+ADDED = {
     "ExileKernel/src/guardian_a5/mod.rs": "A",
     "ExileKernel/scripts/test_guardian_a5.py": "A",
     "ExileKernel/scripts/audit_guardian_a5.py": "A",
     "ExileKernel/docs/GUARDIAN_A5_BOOT_ATTACK_PROTECTION.md": "A",
     ".github/workflows/guardian-a5.yml": "A",
 }
+MODIFIED = {
+    "ExileKernel/scripts/audit_guardian_d.py": "M",
+}
+EXPECTED = {**ADDED, **MODIFIED}
 FORBIDDEN = re.compile(
     r"\b(?:unsafe|todo!|unimplemented!|panic!|expect\s*\(|unwrap\s*\(|"
     r"std::|alloc::|Vec\s*<|Box\s*<)"
@@ -35,8 +39,8 @@ def main() -> None:
     output = git("diff", "--name-status", "--no-renames", "origin/main...HEAD")
     for line in output.splitlines():
         fields = line.split("\t")
-        if len(fields) != 2 or fields[0] != "A":
-            fail(f"only additive A5 files are permitted: {line}")
+        if len(fields) != 2 or fields[0] not in {"A", "M"}:
+            fail(f"only additive A5 files and exact audit updates are permitted: {line}")
         changed[fields[1]] = fields[0]
     if changed != EXPECTED:
         fail(
