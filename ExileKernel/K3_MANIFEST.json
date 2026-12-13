@@ -40,24 +40,24 @@
     "source_ownership_audit": "pending GitHub Actions",
     "existing_D5_G4_B3_D6_G5_host_suites": "pending GitHub Actions",
     "no_std_x86_64_unknown_none_build": "--k3-runtime high-half/U4/D5/G4 compile and QEMU test; pending GitHub Actions",
-    "QEMU_ring3_process": "two independent D5 address spaces, same-VA private writes, validated user-origin Write syscall, invalid-pointer rejection and cooperative syscall-boundary CR3 handoff on pc/q35; pending GitHub Actions",
+    "QEMU_ring3_process": "two D5 ProcessTable-owned processes with separate address spaces and scheduler thread handles; process-owned launch frames; same-VA private writes; D5-validated user-origin Write and invalid-pointer rejection; cooperative syscall-boundary CR3 handoff on pc/q35; pending CI",
     "physical_hardware": "not claimed",
     "QEMU_invalid_syscall": "unknown syscall returns -ENOSYS and user execution resumes; pending GitHub Actions",
     "process_owned_ipc_host_tests": "K3 facade wire send, scheduler-blocked receive, wake/resume, owner stamping, teardown and invariant checks; pending GitHub Actions"
   },
   "exit_evidence_not_yet_met": [
-    "Full D5 ProcessTable scheduling/launch integration for the two live user processes",
-    "IPC transfer/block/wake cycle between the live processes using process-owned capabilities",
+    "Scheduler-driven selection and architecture context switching between the two D5 process threads",
+    "Live B3 IPC ABI dispatch and capability transfer/block/wake between the two ring-3 processes",
     "User-fault containment and return to a surviving process",
-    "Complete process/thread/address-space/capability reclamation under live execution",
+    "Complete ProcessTable exit, thread reaping and address-space/capability reclamation under live execution",
     "K4 remote TLB shootdown and SMP-safe address-space lifecycle"
   ],
   "limitations": [
-    "This QEMU runtime loads two separate D5 address spaces and performs a cooperative CR3 handoff at a validated syscall boundary; it is not yet wired through D5 ProcessTable scheduling or process reaping.",
+    "The runtime now creates two D5 ProcessTable-owned processes, registers one scheduler thread and a validated launch frame for each, and performs a cooperative syscall-boundary CR3 handoff. The handoff is not yet driven by the scheduler's architecture context-switch path, and live ProcessTable exit/reaping is not yet exercised.",
     "Both address spaces copy the same supervisor-only kernel upper half; the kernel stack and syscall entry remain mapped during the handoff.",
     "CR3 switching is single-BSP and uses a local CR3 reload. No remote TLB shootdown, PCID management, SMP scheduling or AP startup is claimed.",
     "The same user virtual data address is backed by distinct physical frames; the QEMU test checks both values after the second process runs.",
     "No default boot activation, UEFI user-mode or real-hardware support is claimed.",
-    "User-origin Write now copies from the active D5 address space with page-permission validation. K3 process-owned IPC has host/model wire-transfer and blocking/wakeup tests, but live ring-3 IPC syscall dispatch, user-fault recovery and complete live process reclamation remain incomplete."
+    "User-origin Write copies from the active D5 address space with page-permission validation. K3 process-owned IPC has host/model wire-transfer and blocking/wakeup tests, but live B3 IPC ABI dispatch and capability transfer between the two ring-3 processes, user-fault recovery and complete live process reclamation remain incomplete."
   ]
 }
