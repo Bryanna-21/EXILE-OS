@@ -48,6 +48,8 @@ def main():
         "ExileKernel/src/k5/crash_storage.rs",
     }, "K5 extension module inventory mismatch")
     need(set(manifest.get("validation_scripts", [])) == {
+        "ExileKernel/scripts/test_k5_auth.py",
+        "ExileKernel/scripts/test_k5_rollback.py",
         "ExileKernel/scripts/test_reproducible_build.py",
     }, "K5 validation script inventory mismatch")
     need(set(manifest.get("modified_paths", [])) == {
@@ -149,6 +151,8 @@ def main():
     need("#[cfg(euk_k5)]" in kernel and "mod k5;" in kernel, "K5 must be opt-in in kernel graph")
     need("--k5" in build and "euk_k5" in build, "K5 compile flag is not wired")
     need("test_reproducible_build.py" in workflow, "K5 reproducible build test is not wired into CI")
+    need("test_k5_auth.py" in workflow and "test_k5_rollback.py" in workflow,
+         "K5 focused auth/rollback policy tests are not wired into CI")
     for name in ("boot_auth.rs", "key_policy.rs", "rollback_guard.rs", "update_transaction.rs", "recovery_runtime.rs", "crash_storage.rs"):
         source = (ROOT / "src" / "k5" / name).read_text(encoding="utf-8")
         need("std::" not in source and "alloc::" not in source, "K5 module must remain no_std: " + name)
