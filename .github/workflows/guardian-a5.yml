@@ -29,6 +29,9 @@ jobs:
       - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@1.91.1
       - name: Audit exact overlay scope
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BASE_SHA: ${{ github.event.before }}
         run: python3 ExileKernel/scripts/audit_guardian_a5.py
       - name: Compile no_std and run host tests
         run: python3 ExileKernel/scripts/test_guardian_a5.py
