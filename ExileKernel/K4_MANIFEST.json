@@ -113,5 +113,14 @@
     "ExileKernel/src/k4/ipi_coordinator.rs",
     "ExileKernel/src/k4/tlb_shootdown_runtime.rs",
     "ExileKernel/src/k4/cross_cpu_teardown.rs"
-  ]
+  ],
+  "validation_scripts": [
+    "ExileKernel/scripts/test_k4_device_boundaries.py"
+  ],
+  "validation": {
+    "device_admission_tests": "host tests prove I1 reservation identity binding and mismatched-owner rejection",
+    "device_capability_tests": "host tests prove interrupt-route and IOMMU bits require separate positive evidence",
+    "mmio_ownership_tests": "host tests prove MMIO reservations do not authorize mappings and reject I/O-port ranges",
+    "acceptance": "focused host and no_std checks; CI acceptance pending"
+  }
 }
