@@ -95,12 +95,12 @@ jobs:
           test -f ExileKernel/build/vm-runtime/euk.elf
           grub-file --is-x86-multiboot ExileKernel/build/vm-runtime/euk.elf
 
-      - name: Build Phase 1 VM runtime with C5 SMP shootdowns (compile-only)
-        run: python3 ExileKernel/scripts/build.py --output ExileKernel/build/vm-runtime-smp --high-half --vm-runtime --smp --test-exit
-      - name: Verify Phase 1 SMP VM runtime image
+      - name: Build C5 SMP kernel path (compile-only; separate from U2 high-half)
+        run: python3 ExileKernel/scripts/build.py --output ExileKernel/build/c5-smp --smp --test-exit
+      - name: Verify C5 SMP kernel image
         run: |
-          test -f ExileKernel/build/vm-runtime-smp/euk.elf
-          grub-file --is-x86-multiboot ExileKernel/build/vm-runtime-smp/euk.elf
+          test -f ExileKernel/build/c5-smp/euk.elf
+          grub-file --is-x86-multiboot ExileKernel/build/c5-smp/euk.elf
 
       - name: Build U3 high-half kernel
         run: |
