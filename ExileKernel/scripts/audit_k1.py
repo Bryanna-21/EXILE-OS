@@ -52,6 +52,12 @@ def main() -> None:
     need("#[cfg(euk_irq)]" in kernel and "irq_selftest()" in kernel, "IRQ path must remain explicit opt-in")
     need("#[cfg(euk_d3_demo)]" in kernel and "d3_demo::run()" in kernel, "D3 demo must remain explicit opt-in")
     need("#[cfg(euk_high_half)]" in kernel and "hh::activate" in kernel, "high-half activation gate missing")
+    active_e3_call = "crate::vm_selftest::run_active(&mut adapter, outcome.root, MAP_LIMIT as u64);"
+    active_e3_cfg = "#[cfg(euk_vm_selftest)]"
+    need(active_e3_call in kernel and kernel.count(active_e3_call) == 1
+         and kernel.rfind(active_e3_cfg, 0, kernel.index(active_e3_call)) >= 0
+         and kernel.index("EUK: U2 probes ok") < kernel.index(active_e3_call),
+         "active E3 self-test must remain explicitly gated and run only after U2 activation")
     result = subprocess.run(
         ["git", "-C", str(REPO), "diff", "--name-only", "origin/main...HEAD"],
         capture_output=True, text=True, check=False,
@@ -104,6 +110,9 @@ mod runtime;"""
                 current_kernel = current_kernel.replace(k3_invocation, "\n", 1)
             if k3_macro not in base_kernel and k3_macro in current_kernel:
                 current_kernel = current_kernel.replace("\n" + k3_macro, "", 1)
+            active_e3_block = "#[cfg(euk_vm_selftest)]\\n        crate::vm_selftest::run_active(&mut adapter, outcome.root, MAP_LIMIT as u64);"
+            if active_e3_block not in base_kernel and active_e3_block in current_kernel:
+                current_kernel = current_kernel.replace(active_e3_block + "\\n", "", 1)
             need(current_kernel.rstrip("\n") == expected_kernel,
                  "kernel.rs changed beyond the exact cfg-gated F5 and Phase 1 declarations")
     print(f"K1 audit PASS: {len(rows)} subsystem records, {len(milestones)} dependency milestones; all evidence paths resolve.")
