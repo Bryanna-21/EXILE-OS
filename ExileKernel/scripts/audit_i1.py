@@ -172,7 +172,7 @@ def audit_protected():
     entries, agg = protected_digest()
     if MANIFEST.is_file():
         m = json.loads(MANIFEST.read_text(encoding="utf-8"))
-        base = git("merge-base", "origin/main", "HEAD") or m.get("base_commit", BASE_COMMIT)
+        base = git("merge-base", "FETCH_HEAD", "HEAD") or m.get("base_commit", BASE_COMMIT)
         changed = git("diff", "--name-status", base, "--", ".")
         have_git = changed is not None and git("cat-file", "-e", base + "^{commit}") is not None
         if have_git:
@@ -202,7 +202,7 @@ def audit_protected():
             if rel == ".github/workflows/euk-i1.yml" and head != m["branch"]:
                 # The I1 manifest pins its workflow on the I1 delivery branch.
                 # Downstream branches inherit main's workflow and must leave it unchanged.
-                require(git("diff", "--quiet", "origin/main...HEAD", "--", rel) is not None,
+                require(git("diff", "--quiet", "FETCH_HEAD...HEAD", "--", rel) is not None,
                         "downstream PR changed inherited I1 workflow")
                 continue
             f = REPO / rel
