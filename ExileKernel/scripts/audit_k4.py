@@ -30,6 +30,15 @@ def main():
     need(manifest["new_file_count"] == 5, "K4 legacy manifest inventory changed")
     expected_k4 = {"ExileKernel/src/k4/mod.rs", "ExileKernel/src/k4/device_admission.rs", "ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/mmio_ownership.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/src/k4/driver_lifecycle.rs", "ExileKernel/src/k4/driver_fault.rs"}
     need(set(manifest.get("extension_paths", [])) == expected_k4, "K4 device extension inventory mismatch")
+    need(set(manifest.get("smp_adapter_paths", [])) == {
+        "ExileKernel/src/k4/cpu_lifecycle.rs",
+        "ExileKernel/src/k4/per_cpu_scheduler.rs",
+        "ExileKernel/src/k4/irq_synchronization.rs",
+        "ExileKernel/src/k4/ipi_coordinator.rs",
+        "ExileKernel/src/k4/tlb_shootdown_runtime.rs",
+        "ExileKernel/src/k4/cross_cpu_teardown.rs",
+    }, "K4 SMP adapter inventory mismatch")
+
     need(manifest["production_source_modified"] is True, "K4 source integration must be recorded")
     need(manifest["kernel_module_graph_changed"] is True, "K4 opt-in module graph must be recorded")
     need(manifest["default_boot_path_changed"] is False, "default boot path must remain unchanged")
@@ -48,6 +57,8 @@ def main():
     need("#[cfg(euk_k4)]" in kernel and "mod k4;" in kernel, "K4 device module must remain opt-in")
     build = read(ROOT / "scripts" / "build.py")
     need("--k4" in build and "euk_k4" in build, "K4 build flag/cfg missing")
+    need("a.k4_smp = True" in build and "euk_k4_smp" in build, "K4 must compile SMP adapters without enabling euk_smp")
+    need("pub mod cpu_lifecycle" in read(SRC / "k4/mod.rs") and "#[cfg(euk_k4_smp)]" in read(SRC / "k4/mod.rs"), "K4 SMP adapters must remain separately gated")
     k4 = SRC / "k4"
     for name in ("mod.rs", "device_admission.rs", "device_capabilities.rs", "mmio_ownership.rs", "dma_policy.rs", "driver_lifecycle.rs", "driver_fault.rs"):
         source = read(k4 / name)
@@ -69,6 +80,16 @@ def main():
     for name in ("cpu_local.rs", "startup.rs", "ipi.rs", "shootdown.rs",
                  "ticket_lock.rs", "fpu.rs", "timer.rs"):
         read(smp / name)
+    for name in ("cpu_lifecycle.rs", "per_cpu_scheduler.rs", "irq_synchronization.rs",
+                 "ipi_coordinator.rs", "tlb_shootdown_runtime.rs", "cross_cpu_teardown.rs"):
+        source = read(SRC / "k4" / name)
+        need("std::" not in source and "alloc::" not in source, "K4 SMP adapter must remain no_std: " + name)
+    need("start_all" in read(SRC / "k4/cpu_lifecycle.rs"), "K4 AP lifecycle adapter missing")
+    need("preempt" in read(SRC / "k4/per_cpu_scheduler.rs"), "K4 per-CPU preemption bridge missing")
+    need("TicketLock" in read(SRC / "k4/irq_synchronization.rs"), "K4 IRQ-safe synchronization bridge missing")
+    need("crate::smp::ipi" in read(SRC / "k4/ipi_coordinator.rs"), "K4 IPI coordinator must reuse SMP owner")
+    need("crate::smp::shootdown" in read(SRC / "k4/tlb_shootdown_runtime.rs"), "K4 TLB runtime must reuse SMP shootdown")
+    need("remote_tlb_acknowledged" in read(SRC / "k4/cross_cpu_teardown.rs"), "cross-CPU teardown must require remote TLB acknowledgement")
 
     for name in ("i1", "j1", "j2", "j3", "j4"):
         need((SRC / name / "mod.rs").is_file(), "existing device/IRQ owner missing: " + name)
