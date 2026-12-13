@@ -1,14 +1,13 @@
 //! Mission F3 opt-in kernel self-test (cfg `euk_vm_selftest`).
 //!
-//! Builds, operates, audits, fault-injects and tears down a hardware-backed but
-//! INACTIVE address space using the real physical frame allocator and the real
-//! identity window of the bootstrap page tables, through the shared engine in
-//! `e3::vm::mission_f::hw_selftest`.
+//! The initial run() builds, audits, fault-injects and tears down a hardware-backed
+//! inactive root through the shared engine in e3::vm::mission_f::hw_selftest. It
+//! records CR3 before and after and uses a recording-only TLB.
 //!
-//! It never writes CR3. CR3 is only READ, before and after, to prove the active
-//! bootstrap root was not replaced. No invalidation instruction is executed (the
-//! TLB dependency is the recording-only `InactiveRootTlb`). Interrupts stay
-//! disabled; this runs on the BSP during boot, before any other CPU is started.
+//! The separate run_active() path is enabled only with --high-half --vm-selftest.
+//! After U2 activation it installs the verified U2 supervisor kernel/identity entries
+//! in an E3 root, loads that root into CR3, exercises a user mapping with local INVLPG,
+//! restores U2 CR3, then tears down. Both paths are BSP-only; no SMP shootdown is claimed.
 //!
 //! Serial contract (a QEMU run is the only thing that can validate it):
 //!   `EUK VM: selftest start`, `EUK VM STAGE <name> ok` per stage,
