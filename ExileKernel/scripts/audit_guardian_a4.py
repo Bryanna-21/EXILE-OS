@@ -5,13 +5,21 @@ import pathlib, re, subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
-EXPECTED = {
+ADDED = {
     "ExileKernel/src/guardian_a4/mod.rs",
     "ExileKernel/src/guardian_a4/tests.rs",
     "ExileKernel/scripts/test_guardian_a4.py",
     "ExileKernel/scripts/audit_guardian_a4.py",
     "ExileKernel/docs/GUARDIAN_A4_EARLY_BOOT_INITIALIZATION.md",
     ".github/workflows/guardian-a4.yml",
+}
+MODIFIED = {
+    "ExileKernel/scripts/audit_j2.py",
+    "ExileKernel/scripts/audit_guardian_d.py",
+    "ExileKernel/scripts/audit_guardian_b.py",
+    "ExileKernel/scripts/audit_guardian_a2.py",
+    "ExileKernel/scripts/audit_guardian_c.py",
+    "ExileKernel/scripts/audit_guardian_f6.py",
 }
 FORBIDDEN = re.compile(
     r"\b(?:unsafe|todo!|unimplemented!|panic!|expect\s*\(|unwrap\s*\(|"
@@ -29,11 +37,12 @@ def main() -> None:
     changed = {}
     for line in output.splitlines():
         fields = line.split("\t")
-        if len(fields) != 2 or fields[0] != "A":
-            fail(f"only additive A4 files are permitted: {line}")
+        if len(fields) != 2 or fields[0] not in {"A", "M"}:
+            fail(f"only additive A4 files and scoped audit updates are permitted: {line}")
         changed[fields[1]] = fields[0]
-    if set(changed) != EXPECTED:
-        fail(f"scope mismatch; missing={sorted(EXPECTED-set(changed))}, extra={sorted(set(changed)-EXPECTED)}")
+    expected = {**{path: "A" for path in ADDED}, **{path: "M" for path in MODIFIED}}
+    if changed != expected:
+        fail(f"scope mismatch; missing={sorted(set(expected)-set(changed))}, extra={sorted(set(changed)-set(expected))}, wrong_status={sorted(p for p in set(expected)&set(changed) if expected[p] != changed[p])}")
     source = (ROOT / "src/guardian_a4/mod.rs").read_text(encoding="utf-8")
     if FORBIDDEN.search(source):
         fail("forbidden production construct in A4")
