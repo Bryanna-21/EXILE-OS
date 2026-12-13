@@ -92,7 +92,7 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_a3/","ExileKern
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_f/event.rs","ExileKernel/src/guardian_f/integration.rs")
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/scripts/test_vm_runtime_backend.py", "ExileKernel/src/runtime/")
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/e3/vm/backend.rs", "ExileKernel/src/e3/vm/space.rs", "ExileKernel/src/e3/vm/h2_frame_source.rs")
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/e4/address_space.rs", "ExileKernel/src/e4/mod.rs", "ExileKernel/src/e4/tlb.rs")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/e4/address_space.rs", "ExileKernel/src/e4/mod.rs", "ExileKernel/src/e4/tests.rs", "ExileKernel/src/e4/tlb.rs")
 
 def need(ok, message):
     if not ok: raise SystemExit("J3 audit failed: " + message)
