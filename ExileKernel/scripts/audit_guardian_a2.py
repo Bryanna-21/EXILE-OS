@@ -280,7 +280,7 @@ mod guardian_f;
 #[cfg(euk_guardian_f5)]
 #[allow(dead_code)]
 mod guardian_f5;"""
-    expected = base_text + "\n\n" + f5_block
+    expected = base_text if f5_block in base_text else base_text + "\n\n" + f5_block
     current = (ROOT / "src/kernel.rs").read_text(encoding="utf-8").rstrip("\n")
     if current != expected:
         fail("kernel.rs contains changes beyond the exact cfg(euk_guardian_f5) module declarations")
