@@ -23,6 +23,7 @@ with tempfile.TemporaryDirectory(prefix="euk-k4-") as temporary:
         + "pub mod e2 { pub use crate::e2_device_id as device_id; }\n"
         + f'#[path="{rust_path(ROOT / "src/dma.rs")}"] pub mod dma;\n'
         + "pub mod k4 {\n"
+        + "pub mod device_admission { use crate::e2::device_id::DeviceId; pub struct DeviceAdmission { device: DeviceId } impl DeviceAdmission { pub const fn device(&self) -> DeviceId { self.device } } }\n"
         + f'#[path="{rust_path(ROOT / "src/k4/dma_policy.rs")}"] pub mod dma_policy;\n'
         + f'#[path="{rust_path(ROOT / "src/k4/driver_lifecycle.rs")}"] pub mod driver_lifecycle;\n'
         + f'#[path="{rust_path(ROOT / "src/k4/driver_fault.rs")}"] pub mod driver_fault;\n'
