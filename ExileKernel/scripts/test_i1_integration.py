@@ -119,7 +119,9 @@ if shutil.which("git") and sh(["git", "-C", str(REPO), "cat-file", "-e", BASE + 
         assert text.count(u3_anchor) == 1
         address_anchor = "mod address_space;\n"
         assert text.count(address_anchor) == 1
-        text = text.replace(address_anchor, address_anchor + "\n" * 3)
+        # Mainline inserted fourteen kernel.rs lines before this declaration.
+        # Match those source-line offsets without changing compiled instructions.
+        text = text.replace(address_anchor, address_anchor + "\n" * 14)
         k.write_text(text.replace(u3_anchor, u3_anchor + "\n" * 3), encoding="utf-8", newline="\n")
         sec_shift = sections(base_root)
         # The last ROOT build was --i1, so rebuild the default image for a fresh comparison.
