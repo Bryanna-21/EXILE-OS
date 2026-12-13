@@ -5,8 +5,8 @@ F4 must stay a pure policy/bookkeeping layer over the F3 VM:
   * no instruction that can switch or flush the live address space,
   * no inline assembly at all,
   * `unsafe` only in the frame scrubber (volatile zeroing through a checked window),
-  * the default boot path cannot reach it; only the cfg(euk_vm_runtime) composition
-    layer may call into E4, and that layer remains dormant unless explicitly built,
+  * the default boot path cannot reach it; only the opt-in VM runtime and the
+    separately gated K4 cross-CPU reclamation adapter may consume E4 types,
   * F3 and G1 configuration wiring is untouched.
 """
 import re
@@ -49,14 +49,28 @@ outside = [
     str(p.relative_to(ROOT)).replace("\\", "/") for p in (ROOT / "src").rglob("*.rs")
     if E4 not in p.parents and re.search(r"\be4::", p.read_text())
 ]
-unexpected = [path for path in outside if not path.startswith("src/runtime/")]
+allowed_k4_consumer = "src/k4/cross_cpu_teardown.rs"
+unexpected = [
+    path for path in outside
+    if not path.startswith("src/runtime/") and path != allowed_k4_consumer
+]
 assert not unexpected, f"e4 is called from an unauthorized module: {unexpected}"
-if outside:
+
+runtime_consumers = [path for path in outside if path.startswith("src/runtime/")]
+if runtime_consumers:
     assert re.search(
         r"^#\[cfg\(euk_vm_runtime\)\]\s*#\[allow\(dead_code\)\]\s*mod runtime;$",
         kernel,
         re.M,
     ), "runtime E4 consumers must remain behind cfg(euk_vm_runtime)"
+
+if allowed_k4_consumer in outside:
+    k4_mod = (ROOT / "src" / "k4" / "mod.rs").read_text()
+    assert re.search(
+        r"#\[cfg\(euk_k4_smp\)\]\s*pub mod cross_cpu_teardown;",
+        k4_mod,
+    ), "K4 E4 reclamation consumer must remain behind cfg(euk_k4_smp)"
+
 assert "e4::" not in kernel, "boot path must not call e4"
 
 # F3/G1 wiring preserved.
