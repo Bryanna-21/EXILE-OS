@@ -10,6 +10,7 @@ EXPECTED = {
     "ExileKernel/src/guardian_a4/tests.rs",
     "ExileKernel/scripts/test_guardian_a4.py",
     "ExileKernel/scripts/audit_guardian_a4.py",
+    "ExileKernel/docs/GUARDIAN_A4_EARLY_BOOT_INITIALIZATION.md",
     ".github/workflows/guardian-a4.yml",
 }
 FORBIDDEN = re.compile(
