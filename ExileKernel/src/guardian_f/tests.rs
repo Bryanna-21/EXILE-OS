@@ -150,9 +150,19 @@ fn read_only_recovery_does_not_change_security_state() {
     let mut c = control::ControlPlane::new();
     c.activate(1).unwrap();
     c.emergency_lockdown(admin(), true, 2).unwrap();
-    c.recover(admin(), true, lockdown::RecoveryOperation::ReadStatus, 3).unwrap();
+    c.recover(admin(), true, lockdown::RecoveryOperation::ReadStatus, 3)
+        .unwrap();
     assert_eq!(c.lockdown.state(), status::SecurityState::Lockdown);
-    c.recover(admin(), true, lockdown::RecoveryOperation::LoadRecoveryPolicy, 4).unwrap();
+    c.recover(
+        admin(),
+        true,
+        lockdown::RecoveryOperation::LoadRecoveryPolicy,
+        4,
+    )
+    .unwrap();
     assert_eq!(c.lockdown.state(), status::SecurityState::Recovery);
-    assert!(c.recover(admin(), true, lockdown::RecoveryOperation::RepairStorage, 5).is_ok());
+    assert!(
+        c.recover(admin(), true, lockdown::RecoveryOperation::RepairStorage, 5)
+            .is_ok()
+    );
 }

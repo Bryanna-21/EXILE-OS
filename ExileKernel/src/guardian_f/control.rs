@@ -57,7 +57,9 @@ impl ControlPlane {
             return Err(Error::RecoveryDenied);
         }
         match op {
-            RecoveryOperation::ReadStatus | RecoveryOperation::ExportEvidence | RecoveryOperation::Reboot => Ok(()),
+            RecoveryOperation::ReadStatus
+            | RecoveryOperation::ExportEvidence
+            | RecoveryOperation::Reboot => Ok(()),
             RecoveryOperation::LoadRecoveryPolicy => {
                 if self.lockdown.state() != SecurityState::Recovery {
                     self.lockdown.begin_recovery(true)?;
