@@ -32,8 +32,17 @@ _start:
     cmp rax, -14
     jne .failed
 
-    mov rax, 1
-    mov rdi, 0x4B335F50524F4341
+    ; Send a real D6 request and move one process-owned capability to B.
+    mov rax, 5
+    mov rdi, 0x00601000
+    mov rsi, 9
+    syscall
+    test rax, rax
+    jne .failed
+
+    ; Process B may fault; the K3 handler resumes this saved continuation.
+    mov rax, 0
+    xor rdi, rdi
     syscall
     jmp .failed
 
@@ -62,9 +71,29 @@ _start:
     cmp rax, -14
     jne .failed
 
-    mov rax, 1
-    mov rdi, 0x4B335F50524F4342
+    ; Invalid copy-out pointers must be rejected before the queued message is consumed.
+    mov rax, 6
+    mov rdi, 0x0000800000000000
+    mov rsi, 128
     syscall
+    cmp rax, -14
+    jne .failed
+
+    ; Receive the request and verify the kernel copied it into this process.
+    mov rax, 6
+    mov rdi, 0x00600080
+    mov rsi, 128
+    syscall
+    cmp rax, 9
+    jne .failed
+    mov rbx, [rdi]
+    cmp rbx, 0x2D737365636F7270
+    jne .failed
+    cmp byte [rdi + 8], 0x41
+    jne .failed
+
+    ; A user #UD must terminate only this process and resume process A.
+    ud2
 
 .failed:
     ud2
