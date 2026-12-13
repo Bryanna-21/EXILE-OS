@@ -55,7 +55,7 @@ allowed = allowed + (".github/workflows/guardian-f6.yml","ExileKernel/docs/GUARD
 allowed = allowed + ("ExileKernel/src/guardian_a3/","ExileKernel/scripts/audit_guardian_a3.py","ExileKernel/scripts/test_guardian_a3.py",".github/workflows/guardian-a3.yml")
 allowed = allowed + ("ExileKernel/scripts/audit_k1.py",".github/workflows/euk-k1-audit.yml")
 allowed = allowed + ("ExileKernel/scripts/audit_k2_runtime.py",)
-allowed = allowed + ("ExileKernel/K2_MEMORY_MANIFEST.json", "ExileKernel/scripts/audit_k2_memory.py", "ExileKernel/scripts/test_k2_memory_qemu.py", "ExileKernel/scripts/test_vm_runtime_backend.py", "ExileKernel/src/arch/x86_64/entry.S")
+allowed = allowed + ("ExileKernel/K2_MEMORY_MANIFEST.json", "ExileKernel/scripts/test_k2_memory_qemu.py", "ExileKernel/src/arch/x86_64/entry.S")
 allowed = allowed + ("ExileKernel/src/guardian_a4/", "ExileKernel/docs/GUARDIAN_A4_", "ExileKernel/scripts/audit_guardian_a4.py", "ExileKernel/scripts/test_guardian_a4.py", ".github/workflows/guardian-a4.yml")
 allowed = allowed + ("ExileKernel/src/runtime/", "ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/scripts/audit_u3.py", "ExileKernel/scripts/test_f4.py", "ExileKernel/scripts/test_f4_guards.py", ".github/workflows/euk-u2.yml")
 
