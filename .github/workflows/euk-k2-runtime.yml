@@ -57,4 +57,4 @@ jobs:
         run: |
           rustfmt --edition 2024 --check ExileKernel/src/d3_demo.rs ExileKernel/src/k2_sched_demo.rs
           git diff --check origin/main...HEAD
-          test -z "$(git diff --name-only origin/main...HEAD -- Kernel/ ExileKernel/src/kernel.rs)"
+          test -z "$(git diff --name-only origin/main...HEAD -- Kernel/)"

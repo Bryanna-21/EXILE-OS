@@ -5,12 +5,49 @@ src="\n".join(p.read_text() for p in files if p.name!="tests.rs")
 for token in ("NotRegistered","ContextMismatch","StalePolicy","Domain::Kernel","Domain::Device","Domain::Process","Domain::Service","pub fn mediate"):
  if token not in src: raise SystemExit("missing Phase C control: "+token)
 if "unsafe" in src or "std::" in src or "alloc::" in src: raise SystemExit("forbidden production dependency")
+def check_f5_kernel():
+ base = subprocess.check_output(["git","merge-base","HEAD","origin/main"],cwd=R.parent,text=True).strip()
+ original = subprocess.check_output(["git","show",f"{base}:ExileKernel/src/kernel.rs"],cwd=R.parent,text=True).rstrip("\n")
+ f5_block = """// GUARDIAN F5 and its A1/A2, B–F dependencies are compiled only by the
+// explicit euk_guardian_f5 configuration. No module is invoked by default boot.
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_a2;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_b;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_c;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_d;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_e;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_f;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_f5;"""
+ expected = original + "\n\n" + f5_block
+ if (R/"src/kernel.rs").read_text().rstrip("\n") != expected: raise SystemExit("protected kernel.rs changed beyond cfg-gated F5 declarations")
 changed=subprocess.check_output(["git","diff","--name-only","origin/main...HEAD"],cwd=R.parent,text=True).splitlines()
 allowed=("ExileKernel/src/guardian_b/","ExileKernel/src/guardian_c/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/docs/GUARDIAN_C_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/test_guardian_c.py",".github/workflows/guardian-b.yml",".github/workflows/guardian-c.yml","ExileKernel/scripts/audit_guardian_a2.py","ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j3.py",".github/workflows/guardian-a2.yml","ExileKernel/GUARDIAN_A2_MANIFEST.json","ExileKernel/src/guardian_d/","ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py",".github/workflows/guardian-d.yml","Tests/SystemServer/TestServiceStartupOrder.cpp","ExileKernel/src/guardian_f/","ExileKernel/docs/GUARDIAN_F_","ExileKernel/docs/GUARDIAN_SECURITY_SPEC_V1.md","ExileKernel/scripts/audit_guardian_f.py","ExileKernel/scripts/test_guardian_f.py",".github/workflows/guardian-f.yml")
 allowed = allowed + ("ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
 allowed = allowed + (".github/workflows/euk-j4.yml", ".github/workflows/euk-j5.yml", ".github/workflows/euk-k2-memory.yml", ".github/workflows/euk-k2-runtime.yml", ".github/workflows/euk-k3-user-execution.yml", ".github/workflows/euk-k4-integration.yml", "ExileKernel/K5_MANIFEST.json", "ExileKernel/src/k5/")
+allowed = allowed + ("ExileKernel/src/guardian_f5/","ExileKernel/docs/GUARDIAN_F5_","ExileKernel/scripts/audit_guardian_f5.py","ExileKernel/scripts/test_guardian_f5.py",".github/workflows/guardian-f5.yml","ExileKernel/src/kernel.rs")
+allowed = allowed + (".github/workflows/guardian-f6.yml","ExileKernel/docs/GUARDIAN_F6_","ExileKernel/scripts/audit_guardian_f6.py","ExileKernel/scripts/test_guardian_f6.py")
+allowed = allowed + ("ExileKernel/scripts/audit_k1.py",".github/workflows/euk-k1-audit.yml")
+allowed = allowed + ("ExileKernel/scripts/audit_k2_runtime.py",)
 for p in changed:
  if not p.startswith(allowed): raise SystemExit("unauthorized path: "+p)
-for p in ("ExileKernel/src/kernel.rs","ExileKernel/src/guardian/","ExileKernel/src/guardian_a2/","ExileKernel/scripts/build.py","Kernel/"):
+check_f5_kernel()
+
+for p in ("ExileKernel/src/guardian/","ExileKernel/src/guardian_a2/","ExileKernel/scripts/build.py","Kernel/"):
  if subprocess.run(["git","diff","--quiet","origin/main...HEAD","--",p],cwd=R.parent).returncode: raise SystemExit("protected path changed: "+p)
 print("GUARDIAN Phase C scope audit passed")

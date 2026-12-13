@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Scope and security-boundary audit for GUARDIAN F6 validation."""
+from __future__ import annotations
+
+import re
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+REPO = ROOT.parent
+SRC = ROOT / "src"
+
+F5_PATHS = {
+    ".github/workflows/guardian-a2.yml",
+    ".github/workflows/euk-k1-audit.yml",
+    ".github/workflows/euk-k2-runtime.yml",
+    "ExileKernel/scripts/audit_k1.py",
+    "ExileKernel/scripts/audit_k2_runtime.py",
+    ".github/workflows/guardian-f5.yml",
+    "ExileKernel/GUARDIAN_A2_MANIFEST.json",
+    "ExileKernel/docs/GUARDIAN_F5_ARCHITECTURE.md",
+    "ExileKernel/docs/GUARDIAN_F5_RELEASE_NOTES.md",
+    "ExileKernel/docs/GUARDIAN_F5_VERIFICATION.md",
+    "ExileKernel/scripts/audit_guardian_a2.py",
+    "ExileKernel/scripts/audit_guardian_b.py",
+    "ExileKernel/scripts/audit_guardian_c.py",
+    "ExileKernel/scripts/audit_guardian_d.py",
+    "ExileKernel/scripts/audit_guardian_f5.py",
+    "ExileKernel/scripts/audit_j1.py",
+    "ExileKernel/scripts/audit_j2.py",
+    "ExileKernel/scripts/audit_j3.py",
+    "ExileKernel/scripts/test_guardian_f5.py",
+    "ExileKernel/src/guardian_f/event.rs",
+    "ExileKernel/src/guardian_f/integration.rs",
+    "ExileKernel/src/guardian_f5/error.rs",
+    "ExileKernel/src/guardian_f5/gate.rs",
+    "ExileKernel/src/guardian_f5/mod.rs",
+    "ExileKernel/src/guardian_f5/tests.rs",
+    "ExileKernel/src/kernel.rs",
+}
+F6_PATHS = {
+    ".github/workflows/guardian-f6.yml",
+    "ExileKernel/docs/GUARDIAN_F6_ARCHITECTURE.md",
+    "ExileKernel/docs/GUARDIAN_F6_RELEASE_NOTES.md",
+    "ExileKernel/docs/GUARDIAN_F6_VERIFICATION.md",
+    "ExileKernel/scripts/audit_guardian_f6.py",
+    "ExileKernel/scripts/test_guardian_f6.py",
+}
+
+def main() -> None:
+    changed = subprocess.check_output(
+        ["git", "diff", "--name-only", "origin/main...HEAD"],
+        cwd=REPO, text=True,
+    ).splitlines()
+    unexpected = sorted(set(changed) - F5_PATHS - F6_PATHS)
+    if unexpected:
+        raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))
+    missing = sorted(F6_PATHS - set(changed))
+    if missing:
+        raise SystemExit("missing F6 deliverable(s): " + ", ".join(missing))
+
+    expected = {"error.rs", "gate.rs", "mod.rs", "tests.rs"}
+    actual = {p.name for p in (SRC / "guardian_f5").glob("*.rs")}
+    if actual != expected:
+        raise SystemExit(f"unexpected F5 source inventory: {sorted(actual)}")
+
+    a2_module = (SRC / "guardian_a2" / "mod.rs").read_text(encoding="utf-8")
+    if not re.search(r"#\[cfg\(test\)\]\s+mod host_adapter;", a2_module):
+        raise SystemExit("A2 host adapter must remain cfg(test)-only")
+
+    for module in ("guardian", "guardian_a2", "guardian_b", "guardian_c",
+                   "guardian_d", "guardian_e", "guardian_f", "guardian_f5"):
+        directory = SRC / module
+        if not directory.is_dir():
+            raise SystemExit(f"missing security module: {module}")
+        for source in directory.rglob("*.rs"):
+            if source.name == "tests.rs":
+                continue
+            if module == "guardian_a2" and source.name == "host_adapter.rs":
+                continue  # This adapter is declared under cfg(test) only.
+            text = source.read_text(encoding="utf-8")
+            code = re.sub(r"//[^\n]*|/\*[\s\S]*?\*/", "", text)
+            if re.search(r"\bunsafe\b|\b(?:std|alloc)::", code):
+                raise SystemExit(f"forbidden unsafe/std/alloc token in {source.relative_to(ROOT)}")
+
+    kernel = (SRC / "kernel.rs").read_text(encoding="utf-8")
+    if "guardian_f5::" in kernel:
+        raise SystemExit("F5 must not be invoked by the default kernel boot path")
+    if not re.search(r"#\[cfg\(euk_guardian_f5\)\][\s\S]{0,120}mod guardian_f5;", kernel):
+        raise SystemExit("F5 declaration is not explicitly cfg-gated")
+    if "guardian_f6" in kernel:
+        raise SystemExit("F6 validation must not add a production boot module")
+
+    workflow = (REPO / ".github/workflows/guardian-f6.yml").read_text(encoding="utf-8")
+    if "permissions:" not in workflow or "contents: read" not in workflow:
+        raise SystemExit("F6 workflow must use read-only repository permissions")
+    if "continue-on-error" in workflow or "|| true" in workflow:
+        raise SystemExit("F6 workflow must not mask validation failures")
+
+    print("GUARDIAN F6 scope, dependency, no_std, and boot-boundary audit passed")
+
+if __name__ == "__main__":
+    main()

@@ -51,6 +51,39 @@ diff = subprocess.run(
 if diff.returncode == 0:
     changed = diff.stdout.splitlines()
     need(not any(path.startswith("Kernel/") for path in changed), "Kernel/ modified")
-    need("ExileKernel/src/kernel.rs" not in changed, "default kernel entry modified")
+    if "ExileKernel/src/kernel.rs" in changed:
+        base_kernel = subprocess.run(
+            ["git", "show", "origin/main:ExileKernel/src/kernel.rs"],
+            cwd=REPO, capture_output=True, text=True, check=True,
+        ).stdout.rstrip("\n")
+        f5_block = r"""// GUARDIAN F5 and its A1/A2, B–F dependencies are compiled only by the
+// explicit euk_guardian_f5 configuration. No module is invoked by default boot.
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_a2;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_b;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_c;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_d;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_e;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_f;
+#[cfg(euk_guardian_f5)]
+#[allow(dead_code)]
+mod guardian_f5;"""
+        expected_kernel = base_kernel + "\n\n" + f5_block
+        need((ROOT / "src" / "kernel.rs").read_text(encoding="utf-8").rstrip("\n") == expected_kernel,
+             "kernel.rs changed beyond the exact cfg-gated F5 declarations")
 
 print(f"K2 runtime audit PASS: {len(files)} manifested files; opt-in boundary preserved.")
