@@ -40,8 +40,17 @@ jobs:
 
       - name: Install build tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc binutils
+          if ! command -v gcc >/dev/null 2>&1 || ! command -v ld >/dev/null 2>&1; then
+            for source in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+              if [ -f "$source" ] && grep -q "packages.microsoft.com" "$source"; then
+                sudo mv "$source" "${source}.disabled"
+              fi
+            done
+            sudo apt-get update
+            sudo apt-get install -y gcc binutils
+          fi
+          gcc --version
+          ld --version
 
       - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@1.91.1
