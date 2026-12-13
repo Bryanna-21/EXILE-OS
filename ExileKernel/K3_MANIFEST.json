@@ -2,26 +2,29 @@
   "schema_version": 1,
   "milestone": "K3-USER-EXECUTION",
   "title": "Process lifecycle, ring-3 execution, syscalls, capabilities and IPC",
-  "baseline_commit": "6d0a4f1ffb818e1c30f3499bdb2a68692565479c",
-  "development_branch": "repair/euk-k3-ring3-audit-followup-2026-12-13",
-  "status": "ring3-smoke-runtime-candidate",
-  "runtime_activation": "opt-in ring-3 smoke only; full acceptance remains blocked",
+  "baseline_commit": "d250c15b94f159578acf539f5b91e089d423a6fd",
+  "development_branch": "feat/euk-k3-live-ipc-current-main-2026-12-13",
+  "status": "live-ipc-runtime-candidate",
+  "runtime_activation": "opt-in two-process ring-3 D5/D6 IPC smoke only; full K3 acceptance remains blocked",
   "runtime_prerequisites": [
     "K2-MEM",
     "K2-TRAP",
     "K2-SCHED"
   ],
-  "new_file_count": 1,
-  "new_paths": [
-    "ExileKernel/scripts/test_k3_ipc_runtime.py"
-  ],
+  "new_file_count": 0,
+  "new_paths": [],
   "production_source_modified": true,
   "modified_paths": [
     "ExileKernel/K3_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
-    "ExileKernel/scripts/build.py",
-    "ExileKernel/scripts/test_k3.py",
-    "ExileKernel/src/k3/ipc_runtime.rs"
+    "ExileKernel/scripts/test_k3_ring3_qemu.py",
+    "ExileKernel/scripts/test_k3_ipc_runtime.py",
+    "ExileKernel/src/k3/runtime.rs",
+    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
+    "ExileKernel/src/k3/cr3_switch.rs",
+    "ExileKernel/src/k3/ipc_runtime.rs",
+    "ExileKernel/src/d5/usermode.rs",
+    ".github/workflows/euk-k3-user-execution.yml"
   ],
   "default_boot_path_changed": false,
   "kernel_module_graph_changed": true,
@@ -36,26 +39,35 @@
     "src/g5/"
   ],
   "validation": {
-    "source_ownership_audit": "pending GitHub Actions",
-    "existing_D5_G4_B3_D6_G5_host_suites": "pending GitHub Actions",
-    "no_std_x86_64_unknown_none_build": "--k3-runtime high-half/U4/D5/G4 compile and QEMU test; pending GitHub Actions",
-    "QEMU_ring3_process": "new pc/q35 static-ELF syscall round-trip runner; pending GitHub Actions",
+    "source_ownership_audit": "pending GitHub Actions for live IPC candidate",
+    "existing_D5_G4_B3_D6_G5_host_suites": "pending GitHub Actions for live IPC candidate",
+    "no_std_x86_64_unknown_none_build": "pending GitHub Actions for live IPC candidate",
+    "QEMU_ring3_process": "two D5 ProcessTable-owned processes with distinct PIDs; receiver B blocks in D6 process-owned IPC; sender A performs user-origin send; scheduler wakes B; receive_resume copies the validated message to B; same-VA private writes; invalid pointer rejection; live ProcessTable exit, thread reaping and address-space reclamation on pc/q35; pending CI",
     "physical_hardware": "not claimed",
-    "QEMU_invalid_syscall": "unknown syscall returns -ENOSYS and user execution resumes; pending GitHub Actions",
-    "process_owned_ipc_host_tests": "pending GitHub Actions"
+    "QEMU_invalid_syscall": "unknown syscall returns -ENOSYS and user execution resumes in both processes; pending GitHub Actions",
+    "process_owned_ipc_host_tests": "K3 facade kernel-constructed send, scheduler-blocked receive, wake/resume, owner stamping, teardown and invariant checks; pending GitHub Actions",
+    "host_process_ipc_tests": "pending GitHub Actions for live IPC candidate",
+    "no_std_compile": "pending GitHub Actions for live IPC candidate",
+    "qemu_pc": "pending live D6 IPC pc QEMU run",
+    "qemu_q35": "pending live D6 IPC q35 QEMU run",
+    "process_exit_reap_reclaim": "previous dual-process candidate passed; rerun with live IPC teardown pending",
+    "live_ipc_syscalls": "implemented in opt-in candidate: IpcSend and IpcReceive route through D6 process-owned endpoints; receiver blocks, sender wakes it, receive_resume restores the user frame and copies payload; QEMU validation pending"
   },
   "exit_evidence_not_yet_met": [
-    "QEMU pc and q35 ring-3 ELF smoke must pass in CI",
-    "Two-process live CR3 isolation and TLB-safe activation/deactivation",
-    "User-origin write syscall and IPC transfer/block/wake cycle",
-    "User-fault containment without kernel loss",
-    "Complete process/thread/address-space/capability reclamation"
+    "Capability transfer, rights attenuation/revocation and negative authorization tests between the two live ring-3 processes",
+    "User-fault containment and return to a surviving process",
+    "Architecture-level kernel context switching and per-thread kernel stack ownership for the two process threads",
+    "K4 remote TLB shootdown and SMP-safe address-space lifecycle"
   ],
   "limitations": [
-    "This batch adds a compile-time integration facade over existing implementations; it does not duplicate their state machines.",
-    "D5 address-space activation explicitly requires a complete kernel upper-half mapping.",
-    "K2-MEM, K2-TRAP and K2-SCHED must pass before K3 runtime activation.",
-    "No default boot activation, SMP, dynamic linker, UEFI user-mode or real-hardware support is claimed.",
-    "The QEMU path remains a single static ELF smoke process; it does not yet prove multi-process isolation, user-facing IPC syscalls, IPC block/wake in ring 3, or fault recovery."
-  ]
+    "The runtime registers both address spaces as D5 ProcessTable-owned processes with scheduler thread handles and launch frames. The scheduler selects the cooperative handoff, but the architecture-level kernel context-switch path and per-thread kernel stacks are not yet integrated.",
+    "Both address spaces copy the same supervisor-only kernel upper half; the kernel stack and syscall entry remain mapped during the handoff.",
+    "CR3 switching is single-BSP and uses a local CR3 reload. No remote TLB shootdown, PCID management, SMP scheduling or AP startup is claimed.",
+    "The same user virtual data address is backed by distinct physical frames; the QEMU test checks both values after the second process runs.",
+    "No default boot activation, UEFI user-mode or real-hardware support is claimed.",
+    "User-origin Write and IPC Send/Receive copy through the active D5 address space with page-permission validation. The opt-in runtime exercises D6 process-owned IPC send/block/wake/resume and D5 process/thread/address-space reclamation; capability transfer, user-fault recovery and architecture-level kernel-stack switching remain incomplete.",
+    "D6 IPC and SyncDomain fixed tables live in static storage rather than the 16 KiB bootstrap stack. This is a BSP-only serialized runtime, not an SMP-safe global or per-CPU IPC design."
+  ],
+  "candidate_commit": "pending",
+  "validation_run": "pending"
 }
