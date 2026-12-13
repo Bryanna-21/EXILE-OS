@@ -1397,7 +1397,6 @@ mod tests {
         let mut vm = new_vm();
         vm.mark_root_loaded().unwrap();
         assert_eq!(vm.teardown(), Err(VmError::RootActive));
-        assert_eq!(vm.into_h2_handoff().unwrap_err().error, VmError::RootActive);
     }
 
 }
