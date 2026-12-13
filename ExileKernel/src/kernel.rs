@@ -179,6 +179,10 @@ mod dma;
 #[cfg(euk_g4)]
 #[allow(dead_code)]
 mod g4;
+// G5 syscall security boundary; compiled only by --g5 and never activated by default boot.
+#[cfg(euk_g5)]
+#[allow(dead_code)]
+mod g5;
 // G3 PCI capability and metadata binding foundations; compiled only by --g3.
 #[cfg(euk_g3)]
 #[allow(dead_code)]
