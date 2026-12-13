@@ -3,8 +3,8 @@
 //! This creates a bounded plan only. It does not register controllers, authorize routes,
 //! infer IOAPIC redirection capacity, assert verified capabilities, or touch hardware.
 use super::j5::{
-    Catalogue, Error as J5Error, HardwareAdmission, J4ControllerCandidate, J4SourceCandidate,
-    ISA_IRQ_COUNT, MAX_IOAPICS,
+    Catalogue, Error as J5Error, HardwareAdmission, ISA_IRQ_COUNT, J4ControllerCandidate,
+    J4SourceCandidate, MAX_IOAPICS,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
