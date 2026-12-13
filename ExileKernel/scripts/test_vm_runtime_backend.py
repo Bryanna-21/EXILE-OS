@@ -97,6 +97,13 @@ require("failed_load_rolls_back_lifecycle_and_cpu_claim" in SMP_ACTIVATION,
         "failed hardware root loads must roll back activation bookkeeping")
 require("deactivation_only_releases_the_executing_cpu" in SMP_ACTIVATION,
         "deactivation must preserve other CPUs running spaces")
+
+require("pub fn audit<S: ActivatableSpace" in SMP_ACTIVATION and "ActivationCountMismatch" in SMP_ACTIVATION,
+        "per-CPU audit must reconcile lifecycle activation references with running CPUs")
+require("DuplicateRoots" in SMP_ACTIVATION and "RunningRootMismatch" in SMP_ACTIVATION,
+        "per-CPU audit must reject duplicate roots and recorded running-root mismatches")
+require("audit_tracks_running_references_and_distinct_roots" in SMP_ACTIVATION,
+        "per-CPU audit must have host-model regression coverage")
 require("pub mod smp_activation;" in RUNTIME_MOD and "PerCpuActivation" in RUNTIME_MOD,
         "per-CPU activation must be exported by the opt-in runtime")
 
