@@ -21,7 +21,7 @@ A5 defines a bounded, fail-closed decision contract for boot-chain integrity. It
 
 Normal boot is permitted only when every A1–A4, firmware, configuration, rollback, and component condition is satisfied. Any missing or inconsistent evidence denies normal boot.
 
-Recovery is never an automatic fallback. It is permitted only when explicitly requested through an authenticated control path, the recovery image is authorized, firmware baseline/configuration/rollback evidence is valid, and the bounded component inventory validates. The result is `PermitRestrictedRecovery`, not normal boot.
+Recovery is never an automatic fallback. It is permitted only when explicitly requested through an authenticated control path, the recovery image is authorized and present as a measured/authorized component, firmware baseline/configuration/rollback evidence is valid, and the bounded component inventory validates. The result is `PermitRestrictedRecovery`, not normal boot.
 
 ## Trust boundary and limitations
 
