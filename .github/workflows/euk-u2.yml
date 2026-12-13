@@ -10,6 +10,7 @@ on:
       - delivery/euk-h3-memory-reclamation-2026-12-07
       - delivery/euk-phase1-vm-runtime-2026-12-13
       - feat/euk-phase1-production-backend-2026-12-13
+      - feat/euk-phase1-production-backend-2026-12-13
       - repair/euk-u3-h3-integration-2026-12-07
       - delivery/euk-k2-final-validation-2026-12-12
       - main
