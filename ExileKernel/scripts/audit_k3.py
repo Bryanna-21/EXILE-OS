@@ -16,13 +16,14 @@ def need(ok, message):
 
 
 manifest = json.loads((ROOT / "K3_MANIFEST.json").read_text(encoding="utf-8"))
-expected_new = {"ExileKernel/scripts/test_k3_ipc_runtime.py"}
+expected_new = set()
 expected_modified = {
     "ExileKernel/K3_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
-    "ExileKernel/scripts/test_k3.py",
-    "ExileKernel/src/k3/ipc_runtime.rs",
-    "ExileKernel/scripts/build.py",
+    "ExileKernel/scripts/test_k3_ring3_qemu.py",
+    "ExileKernel/src/k3/runtime.rs",
+    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
+    "ExileKernel/src/k3/cr3_switch.rs",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "ring3-smoke-runtime-candidate", "status must describe QEMU smoke candidate, not full K3 acceptance")
@@ -68,13 +69,27 @@ need("K3 process-owned IPC facade tests" in ipc_test and "no_std metadata compil
 
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
-need("loader::load" in runtime and "space.activate()" in runtime and "enter_user(&frame)" in runtime, "ring-3 runtime must load ELF, activate CR3 and enter user mode")
+need("loader::load" in runtime and "space.activate()" in runtime and "enter_user(&frame_a)" in runtime, "ring-3 runtime must load ELF, activate CR3 and enter user mode")
+need("AddressSpace::new" in runtime and "let mut space_b" in runtime and "space_b.cr3_value()" in runtime,
+     "two independent D5 address spaces must be retained by the runtime")
+need("USER_DATA_VA" in runtime and "data_a == data_b" in runtime and "activate_cr3_value" in runtime,
+     "same-VA private mapping and syscall-boundary CR3 handoff missing")
+need("PROCESS_A_ARG" in runtime and "PROCESS_B_ARG" in runtime and "DATA_PA_A" in runtime and "DATA_PA_B" in runtime,
+     "per-process private memory isolation verification missing")
+need("EUK: K3 dual-process CR3 handoff and isolation ok" in runtime,
+     "dual-process runtime acceptance marker missing")
 need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "SyscallError::NoSys" in runtime and "UNKNOWN_SYSCALL" in runtime and "RETURN_MAGIC" in runtime, "valid/invalid user-origin syscall/SYSRET round-trip check missing")
 need("crate::pic::Pic::with_default_base" in runtime and "pic.init()" in runtime and
      "pic.disable_all()" in runtime,
      "legacy PIC must be remapped and every IRQ masked before user RFLAGS enables interrupts")
 qemu = (ROOT / "scripts/test_k3_ring3_qemu.py").read_text(encoding="utf-8")
-need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 33" in qemu and "invalid syscall rejected" in qemu, "ring-3 QEMU valid/invalid syscall acceptance runner missing")
+need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 33" in qemu
+     and "dual-process CR3 handoff and isolation ok" in qemu,
+     "dual-process ring-3 QEMU acceptance runner missing")
+fixture = (ROOT / "src/k3/fixtures/ring3_smoke.S").read_text(encoding="utf-8")
+need("0x00600000" in fixture and "0x4B335F50524F4341" in fixture
+     and "0x4B335F50524F4342" in fixture,
+     "two process fixture must write the same VA and signal distinct completion tokens")
 
 for rel in ("scripts/audit_k3.py", "scripts/test_k3.py", "scripts/test_k3_ipc_runtime.py", "scripts/test_k3_ring3_qemu.py"):
     ast.parse((ROOT / rel).read_text(encoding="utf-8"), filename=rel)
@@ -104,5 +119,5 @@ need(not any(path.startswith("Kernel/") for path in changed), "protected Kernel/
 need(not any(path.startswith("ExileKernel/docs/") for path in changed),
      "documentation must remain in EXILE-OS-DOCUMENTATION")
 
-print("K3 ring-3 smoke audit PASS: static ELF, opt-in high-half U4 handoff, valid/invalid syscall round-trips and exact source scope.")
+print("K3 dual ring-3 audit PASS: two D5 roots, same-VA private mappings, syscall-boundary CR3 handoff and exact source scope.")
 print("Full multi-process, IPC, fault-containment, reclamation and hardware acceptance remain blocked.")
