@@ -78,7 +78,8 @@
     "Reproducible release artifact requirements",
     "Cross-series regression and evidence matrix",
     "Machine-checked release blocker inventory",
-    "Opt-in no_std crash journal and fail-closed recovery decision engine"
+    "Opt-in no_std crash journal and fail-closed recovery decision engine",
+    "Monotonic rollback-floor API contract with atomic durable compare-and-advance requirements (no platform backend claimed)."
   ],
   "new_file_count": 5,
   "new_paths": [
@@ -99,7 +100,8 @@
     "BootInfo bounds validation is not cryptographic image authentication.",
     "No secure-boot signature or anti-rollback mechanism is claimed.",
     "No physical-hardware result is claimed.",
-    "The normal boot path and Kernel/ remain untouched."
+    "The normal boot path and Kernel/ remain untouched.",
+    "Monotonic floor API is a storage contract only; no durable TPM/UEFI backend is implemented or wired into boot."
   ],
   "modified_paths": [
     "ExileKernel/scripts/audit_j1.py",
