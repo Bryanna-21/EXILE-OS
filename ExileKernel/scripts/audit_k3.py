@@ -26,6 +26,7 @@ expected_modified = {
     "ExileKernel/scripts/test_k3_ring3_qemu.py",
     "ExileKernel/src/k3/fixtures/ring3_smoke.S",
     "ExileKernel/src/k3/ipc_runtime.rs",
+    "ExileKernel/src/k3/process_manager.rs",
     "ExileKernel/src/k3/runtime.rs",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
@@ -63,6 +64,10 @@ need("unsafe { space.activate() }" in (ROOT / "src/k3/cr3_switch.rs").read_text(
 need("kernel upper-half" in (ROOT / "src/k3/cr3_switch.rs").read_text(encoding="utf-8"),
      "CR3 activation safety precondition missing")
 
+process_manager = (ROOT / "src/k3/process_manager.rs").read_text(encoding="utf-8")
+for token in ("pub struct K3ProcessManager", "spawn_elf", "prepare_launch",
+              "live_owner_identity", "fault_exit", "collect", "register_ipc_owner"):
+    need(token in process_manager, "K3 D5 process lifecycle integration missing: " + token)
 ipc_runtime = (ROOT / "src/k3/ipc_runtime.rs").read_text(encoding="utf-8")
 for token in ("pub struct K3IpcRuntime", "register_process", "create_pair", "send_wire",
               "receive_blocking", "send_blocking", "send_resume", "receive_resume",
@@ -72,8 +77,9 @@ ipc_test = (ROOT / "scripts/test_k3_ipc_runtime.py").read_text(encoding="utf-8")
 workflow = (REPO / ".github/workflows/euk-k3-user-execution.yml").read_text(encoding="utf-8")
 need("python3 ExileKernel/scripts/test_k3_ipc_runtime.py" in workflow,
      "K3 process-owned IPC host tests are not wired into the workflow")
-need("d6::" in ipc_test and "k3_ipc_runtime::" in ipc_test,
-     "K3 IPC host runner must exercise both D6 and the K3 process facade")
+need("d6::" in ipc_test and "k3_ipc_runtime::" in ipc_test
+     and "process::tests" in ipc_test and "k3_process_manager::tests" in ipc_test,
+     "K3 host runner must exercise D5 process lifecycle, D6 IPC and K3 facades")
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
 need("loader::load" in runtime and "space.activate()" in runtime and "enter_user(&frame)" in runtime, "ring-3 runtime must load ELF, activate CR3 and enter user mode")
