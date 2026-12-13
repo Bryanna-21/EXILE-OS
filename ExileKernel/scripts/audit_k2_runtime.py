@@ -38,6 +38,10 @@ need("--k2-sched" in build and "a.irq = True" in build and "a.demo = True" in bu
      "K2 scheduler must be explicitly opt-in and imply IRQ/D3 prerequisites")
 need("euk_k2_sched" in build and "k2_sched_demo::run()" in demo,
      "K2 scheduler build selection is not connected")
+need("--k2-runtime" in build and "a.k2_trap = True" in build and "a.k2_sched = True" in build,
+     "combined K2 runtime must compose trap/MMIO and scheduler prerequisites")
+need('image(work, "combined", ["--k2-runtime"])' in (ROOT / "scripts" / "test_k2_runtime_qemu.py").read_text(encoding="utf-8"),
+     "combined K2 QEMU lifecycle test missing")
 need("dispatch::tick(&KERNEL)" in sched, "timer IRQ does not account scheduler ticks")
 need("preempt_point_irqsafe" in sched, "no safe thread-context preemption point")
 need("fxsave64" in sched and "fxrstor64" in sched, "FPU state is not switched")

@@ -16,13 +16,14 @@
     "Kernel/",
     "ExileKernel/src/kernel.rs"
   ],
-  "activation": "opt-in via build.py --k2-trap and build.py --k2-sched",
+  "activation": "opt-in via build.py --k2-runtime (combined APIC/MMIO trap and scheduler) or the individual --k2-trap/--k2-sched flags",
   "evidence": [
     "traps-only QEMU",
     "PIC/PIT IRQ QEMU",
     "timer-driven scheduler preemption QEMU",
     "FXSAVE64/FXRSTOR64 MXCSR isolation",
-    "NX/uncached APIC/IOAPIC/HPET MMIO mapping and HPET timer QEMU"
+    "NX/uncached APIC/IOAPIC/HPET MMIO mapping and HPET timer QEMU",
+    "combined APIC/MMIO mapping plus timer-driven scheduler preemption QEMU on pc and q35"
   ],
   "regression_workflows": [
     ".github/workflows/euk-j1.yml",
@@ -39,5 +40,12 @@
     ".github/workflows/exile-validation.yml",
     ".github/workflows/euk-k2-memory.yml",
     ".github/workflows/euk-k2-runtime.yml"
-  ]
+  ],
+  "combined_runtime": {
+    "flag": "--k2-runtime",
+    "composed_flags": ["--k2-trap", "--k2-sched"],
+    "default_boot_path_changed": false,
+    "hardware_activation_claimed": false,
+    "qemu_acceptance": "pending GitHub Actions"
+  }
 }

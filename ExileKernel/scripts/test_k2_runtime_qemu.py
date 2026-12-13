@@ -90,6 +90,15 @@ def main() -> None:
                 "K2-SCHED",
             )
 
+        combined = image(work, "combined", ["--k2-runtime"])
+        for machine in ("pc", "q35"):
+            boot(
+                combined, machine,
+                ("EUK: local APIC window mapped", "EUK: irq selftest ok",
+                 "EUK K2 SCHEDULER_OK"),
+                "K2-COMBINED",
+            )
+
     print("K2 trap, IRQ and timer-driven scheduler QEMU matrix PASS")
 
 

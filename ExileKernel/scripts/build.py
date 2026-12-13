@@ -8,6 +8,7 @@ p.add_argument('--fault', choices=['magic','cpu','map_missing','map_truncated','
 p.add_argument('--test-exit', action='store_true')
 p.add_argument('--demo', action='store_true', help='build the D3 cooperative scheduler demo (cfg euk_d3_demo)')
 p.add_argument('--k2-sched', action='store_true', help='K2: opt-in PIT-driven scheduler preemption integration; implies --irq and --demo')
+p.add_argument('--k2-runtime', action='store_true', help='K2: combined APIC/MMIO trap and PIT timer-driven scheduler lifecycle; opt-in')
 p.add_argument('--traps', action='store_true', help='install and self-test the C2 exception subsystem')
 p.add_argument('--irq', action='store_true', help='enable the C3 interrupt-controller/timer self-test (implies --traps)')
 p.add_argument('--k2-trap', action='store_true', help='K2: opt-in NX/uncached mapping for standard APIC/IOAPIC/HPET MMIO windows; implies --irq')
@@ -42,6 +43,9 @@ p.add_argument('--u4-probe', choices=['text_write','rodata_write','data_exec','n
 p.add_argument('--hh-fault', choices=['text_write','rodata_write','data_exec','stack_guard','u3_overflow'], help='with --high-half: inject a high-half protection fault')
 a = p.parse_args()
 a.k4_smp = getattr(a, 'k4_smp', False)
+if a.k2_runtime:
+    a.k2_trap = True
+    a.k2_sched = True
 if a.k3_runtime:
     a.k3 = True
     a.high_half = True
