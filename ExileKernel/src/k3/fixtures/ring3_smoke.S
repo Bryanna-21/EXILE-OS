@@ -32,6 +32,15 @@ _start:
     cmp rax, -14
     jne .failed
 
+    ; Send the read-only message page to B through the process-owned D6 endpoint.
+    mov rax, 5
+    mov rdi, 0x00601000
+    mov rsi, 9
+    mov rdx, 0xCAFE
+    syscall
+    cmp rax, 9
+    jne .failed
+
     mov rax, 1
     mov rdi, 0x4B335F50524F4341
     syscall
@@ -40,6 +49,24 @@ _start:
 .process_b:
     cmp rdi, 0xB
     jne .failed
+
+    ; B blocks in receive before A sends; the kernel resumes this syscall after D6 wakeup.
+    mov rax, 6
+    mov rdi, 0x00602000
+    mov rsi, 64
+    syscall
+    cmp rax, 9
+    jne .failed
+    cmp rdx, 0xCAFE
+    jne .failed
+    mov rbx, 0x00602000
+    cmp dword [rbx], 0x636F7270
+    jne .failed
+    cmp dword [rbx + 4], 0x2D737365
+    jne .failed
+    cmp byte [rbx + 8], 0x41
+    jne .failed
+
     mov rax, 3
     syscall
     cmp rax, 2
