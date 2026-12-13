@@ -48,8 +48,7 @@ def main():
     e3tlb = read(SRC / "e3" / "vm" / "tlb.rs")
     e3audit = read(SRC / "e3" / "vm" / "audit.rs")
     e3runtime = read(SRC / "vm_selftest.rs")
-    e3activation = read(SRC / "runtime" / "address_space_activation.rs")
-    e4space = read(SRC / "e4" / "address_space.rs")
+    u2cr3 = read(SRC / "u2" / "cr3.rs")
     u2adapter = read(SRC / "u2" / "boot_adapter.rs")
 
     need("pub struct FrameAllocator" in h1, "H1 allocator definition absent")
@@ -91,10 +90,9 @@ def main():
          "E3 live CR3 mapping/restore self-test is missing")
     need("run_active(&mut adapter, outcome.root" in vmhook,
          "active E3 test is not ordered after U2 high-half activation")
-    need("h2_memory_mut" in u2adapter and "X86_64RootLoader" in e3activation,
-         "hardware activation must reuse the existing H2 owner and CR3 loader")
-    need("install_kernel_template" in e4space,
-         "F4 address-space owner cannot install the shared kernel template")
+    need("h2_memory_mut" in u2adapter and "pub trait Cr3Port" in u2cr3
+         and "unsafe fn write" in u2cr3 and "validate_root" in u2cr3,
+         "hardware activation must reuse the existing H2 owner and validated U2 CR3 port")
     need("Stage::Map4k" in e3selftest and "Stage::Protect" in e3selftest
          and "Stage::Unmap" in e3selftest and "Stage::Teardown" in e3selftest,
          "hardware-backed E3 selftest must exercise map/protect/unmap/teardown")
