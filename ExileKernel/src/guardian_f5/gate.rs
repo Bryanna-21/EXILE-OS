@@ -1,9 +1,5 @@
-use crate::guardian_b::{
-    context::AccessContext,
-    decision::Decision,
-    engine::GuardianEngine,
-    lifecycle::Phase,
-};
+use super::error::{Error, Result};
+use crate::guardian_b::{context::AccessContext, decision::Decision, engine::GuardianEngine, lifecycle::Phase};
 use crate::guardian_f::{
     admin::AdminPrincipal,
     control::ControlPlane,
@@ -14,7 +10,6 @@ use crate::guardian_f::{
     monitor::ThreatMonitor,
     status::{SecurityState, Status},
 };
-use super::error::{Error, Result};
 
 /// Policy backend used by every GUARDIAN protected-operation adapter.
 pub trait AuthorizationBackend {
@@ -117,12 +112,20 @@ impl IntegrationCoordinator {
         let allowed = matches!(decision, Decision::Allow(_));
         let receipt = IntegrationReceipt {
             request,
-            decision: if allowed { GateDecision::Allow } else { GateDecision::Deny },
+            decision: if allowed {
+                GateDecision::Allow
+            } else {
+                GateDecision::Deny
+            },
             policy_version: backend.policy_version(),
         };
         let event = SecurityEvent {
             subsystem: request.subsystem,
-            kind: if allowed { EventKind::Authorized } else { EventKind::Denied },
+            kind: if allowed {
+                EventKind::Authorized
+            } else {
+                EventKind::Denied
+            },
             severity: if allowed { 0 } else { 2 },
             subject: request.subject,
             object: request.object,
@@ -186,13 +189,28 @@ impl IntegrationCoordinator {
         }
         matches!(
             (request.point, request.subsystem),
-            (EnforcementPoint::KernelOperation, crate::guardian_f::event::Subsystem::Kernel)
-                | (EnforcementPoint::DeviceAccess, crate::guardian_f::event::Subsystem::Device)
-                | (EnforcementPoint::ProcessOperation, crate::guardian_f::event::Subsystem::Process)
-                | (EnforcementPoint::ServiceOperation, crate::guardian_f::event::Subsystem::Service)
-                | (EnforcementPoint::IpcTransfer, crate::guardian_f::event::Subsystem::Ipc)
-                | (EnforcementPoint::NetworkIngress, crate::guardian_f::event::Subsystem::Network)
-                | (EnforcementPoint::NetworkEgress, crate::guardian_f::event::Subsystem::Network)
+            (
+                EnforcementPoint::KernelOperation,
+                crate::guardian_f::event::Subsystem::Kernel
+            ) | (
+                EnforcementPoint::DeviceAccess,
+                crate::guardian_f::event::Subsystem::Device
+            ) | (
+                EnforcementPoint::ProcessOperation,
+                crate::guardian_f::event::Subsystem::Process
+            ) | (
+                EnforcementPoint::ServiceOperation,
+                crate::guardian_f::event::Subsystem::Service
+            ) | (
+                EnforcementPoint::IpcTransfer,
+                crate::guardian_f::event::Subsystem::Ipc
+            ) | (
+                EnforcementPoint::NetworkIngress,
+                crate::guardian_f::event::Subsystem::Network
+            ) | (
+                EnforcementPoint::NetworkEgress,
+                crate::guardian_f::event::Subsystem::Network
+            )
         )
     }
 }

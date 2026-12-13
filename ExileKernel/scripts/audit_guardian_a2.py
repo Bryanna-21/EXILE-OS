@@ -253,7 +253,7 @@ def check_a1_manifest(base: str) -> None:
 
 
 def check_f5_kernel_optin(base: str) -> None:
-    base_text = git("show", f"{base}:ExileKernel/src/kernel.rs")
+    base_text = git("show", f"{base}:ExileKernel/src/kernel.rs").rstrip("\n")
     anchor = "\nuse core::arch::asm;"
     if base_text.count(anchor) != 1:
         fail("cannot locate the stable kernel module declaration anchor")
@@ -284,7 +284,7 @@ mod guardian_f;
 #[allow(dead_code)]
 mod guardian_f5;"""
     expected = base_text.replace(anchor, "\n\n" + f5_block + "\n\nuse core::arch::asm;")
-    current = (ROOT / "src/kernel.rs").read_text(encoding="utf-8")
+    current = (ROOT / "src/kernel.rs").read_text(encoding="utf-8").rstrip("\\n")
     if current != expected:
         fail("kernel.rs contains changes beyond the exact cfg(euk_guardian_f5) module declarations")
 
