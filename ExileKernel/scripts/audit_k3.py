@@ -69,6 +69,9 @@ runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
 need("loader::load" in runtime and "space.activate()" in runtime and "enter_user(&frame)" in runtime, "ring-3 runtime must load ELF, activate CR3 and enter user mode")
 need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "SyscallError::NoSys" in runtime and "UNKNOWN_SYSCALL" in runtime and "RETURN_MAGIC" in runtime, "valid/invalid user-origin syscall/SYSRET round-trip check missing")
+need("crate::pic::Pic::with_default_base" in runtime and "pic.init()" in runtime and
+     "pic.disable_all()" in runtime,
+     "legacy PIC must be remapped and every IRQ masked before user RFLAGS enables interrupts")
 qemu = (ROOT / "scripts/test_k3_ring3_qemu.py").read_text(encoding="utf-8")
 need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 33" in qemu and "invalid syscall rejected" in qemu, "ring-3 QEMU valid/invalid syscall acceptance runner missing")
 
