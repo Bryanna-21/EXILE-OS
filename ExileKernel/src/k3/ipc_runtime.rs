@@ -254,14 +254,14 @@ mod tests {
         let closed = runtime.destroy_process(&mut rig.env(), receiver).unwrap();
         assert!(closed >= 1);
         assert!(!runtime.has_process(receiver));
-        assert_eq!(
+        assert!(matches!(
             runtime.receive(&mut rig.env(), receiver, recv_handle),
             Err(Error::NoSuchProcess)
-        );
-        assert_eq!(
+        ));
+        assert!(matches!(
             runtime.receive(&mut rig.env(), sender, send_handle),
             Err(Error::PeerClosed)
-        );
+        ));
         runtime.check_invariants().unwrap();
     }
 
