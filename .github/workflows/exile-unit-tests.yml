@@ -86,3 +86,6 @@ jobs:
           python3 ExileKernel/scripts/audit.py
           python3 ExileKernel/scripts/test_h2.py
           python3 ExileKernel/scripts/test_f5.py
+
+      - name: Run K3 independent address-space, process lifecycle and IPC host tests
+        run: python3 ExileKernel/scripts/test_k3_ipc_runtime.py
