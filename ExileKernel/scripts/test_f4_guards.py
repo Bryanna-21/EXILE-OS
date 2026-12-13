@@ -53,7 +53,7 @@ unexpected = [path for path in outside if not path.startswith("src/runtime/")]
 assert not unexpected, f"e4 is called from an unauthorized module: {unexpected}"
 if outside:
     assert re.search(
-        r"^#[cfg\(euk_vm_runtime\)]\s*#[allow\(dead_code\)\]\s*mod runtime;$",
+        r"^#\[cfg\(euk_vm_runtime\)\]\s*#\[allow\(dead_code\)\]\s*mod runtime;$",
         kernel,
         re.M,
     ), "runtime E4 consumers must remain behind cfg(euk_vm_runtime)"
