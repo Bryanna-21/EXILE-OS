@@ -23,21 +23,14 @@ expected_modified = {
     "ExileKernel/scripts/test_k3_ring3_qemu.py",
     "ExileKernel/scripts/test_k3_ipc_runtime.py",
     "ExileKernel/src/k3/ipc_runtime.rs",
-    "ExileKernel/scripts/audit_guardian_b.py",
-    "ExileKernel/scripts/audit_guardian_c.py",
-    "ExileKernel/scripts/audit_guardian_d.py",
-    "ExileKernel/scripts/audit_guardian_f6.py",
-    "ExileKernel/scripts/audit_j1.py",
-    "ExileKernel/scripts/audit_j2.py",
-    "ExileKernel/scripts/audit_j3.py",
-    "ExileKernel/src/k4/device_admission.rs",
     "ExileKernel/src/k3/runtime.rs",
     "ExileKernel/src/k3/fixtures/ring3_smoke.S",
     "ExileKernel/src/k3/cr3_switch.rs",
+    "ExileKernel/src/kernel.rs",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "ring3-smoke-runtime-candidate", "status must describe QEMU smoke candidate, not full K3 acceptance")
-need(manifest["runtime_activation"] == "opt-in two-address-space ring-3 smoke only; full acceptance remains blocked", "runtime must remain opt-in and incomplete")
+need(manifest["runtime_activation"] == "opt-in two-address-space ring-3 process/IPC/fault-containment QEMU path only; full K3 acceptance remains blocked", "runtime must remain opt-in and incomplete")
 need(set(manifest["runtime_prerequisites"]) == {"K2-MEM", "K2-TRAP", "K2-SCHED"},
      "K2 prerequisite set changed")
 need(manifest["new_file_count"] == len(manifest["new_paths"]) == len(expected_new),
@@ -83,18 +76,17 @@ need("process_owned_wire_send_blocks_wakes_resumes_and_teardown_revokes_handles"
      "K3 process-owned IPC must test transfer, block/wake/resume and teardown")
 
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
-runtime_compact = "".join(runtime.split())
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
 need("D5 ProcessTable owns two processes and two user threads" in runtime
-     and "processes.prepare_launch(" in runtime_compact_compact and "processes.switch_context_for(" in runtime_compact_compact,
+     and "processes.prepare_launch(" in runtime and "processes.switch_context_for(" in runtime,
      "QEMU runtime must report D5 ProcessTable-backed process identities")
 need("impl ProcessEnv for K3ProcessEnv" in runtime and "PROCESS_ENV_PTR" in runtime
      and "runtime_state()" in runtime and "env.active_cr3 = kernel_root" in runtime,
      "live D5 process teardown must use the real H2-backed physical/frame environment and active-CR3 guard")
 need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
      and "processes.create(" in runtime and "processes.add_thread(" in runtime
-     and "processes.prepare_launch(" in runtime_compact and "processes.launch_info(" in runtime
-     and "processes.switch_context_for(" in runtime_compact and "processes.exit(" in runtime
+     and "processes.prepare_launch(" in runtime and "processes.launch_info(" in runtime
+     and "processes.switch_context_for(" in runtime and "processes.exit(" in runtime
      and "processes.thread_exited(" in runtime and "processes.live() != 0" in runtime
      and "scheduler.block_current(" in runtime and "scheduler.switch_complete(" in runtime
      and "enter_user(&frame_a)" in runtime,
@@ -110,6 +102,19 @@ need("PROCESS_A_ARG" in runtime and "PROCESS_B_ARG" in runtime and "DATA_PA_A" i
 need("Sysno::Write" in runtime and "copy_from_user" in runtime and "SyscallError::Fault" in runtime
      and "ACTIVE_SPACE" in runtime,
      "user-origin write must use the active D5 address space and validate/copy user memory")
+need("handle_user_fault(frame, cr2)" in kernel and "classify_user_fault" in runtime
+     and "FaultAction::TerminateProcess" in runtime and "scheduler.wake(thread_a)" in runtime
+     and "PROCESS_A_RETURN_RIP" in runtime and "thread_exited(env, handle_b" in runtime,
+     "ring-3 user-fault containment must terminate/reap B and resume the saved A continuation")
+need("K3_SYS_IPC_SEND" in runtime and "K3_SYS_IPC_RECV" in runtime
+     and "ipc.send_wire" in runtime and "ipc.receive" in runtime
+     and "TransferRequest" in runtime and "with_move" in runtime
+     and "ipc.rights_of" in runtime and "ipc.close_handle" in runtime
+     and "copy_to_user" in runtime,
+     "live ring-3 IPC request/receive and capability transfer boundary missing")
+need("SyncDomain<4, 96>" in runtime and "ipc.destroy_process" in runtime
+     and "ipc.check_invariants()" in runtime,
+     "live D6 IPC lifecycle and process teardown integration missing")
 need("EUK: K3 dual-process CR3 handoff and isolation ok" in runtime,
      "dual-process runtime acceptance marker missing")
 need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "SyscallError::NoSys" in runtime
@@ -124,13 +129,20 @@ need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 3
      and "D5 ProcessTable owns two processes and two user threads" in qemu
      and "D5 ProcessTable exit/reap/reclaim ok" in qemu
      and "user write syscall accepted: process-A" in qemu
-     and "user write syscall accepted: process-B" in qemu,
+     and "user write syscall accepted: process-B" in qemu
+     and "live IPC request sent with moved capability" in qemu
+     and "live IPC request received; transferred rights verified" in qemu
+     and "IPC invalid copy-out pointer rejected" in qemu
+     and "user fault contained: process B terminated; process A resumed" in qemu
+     and "user fault isolated; surviving process A resumed" in qemu,
      "dual-process ring-3 QEMU acceptance runner missing")
 fixture = (ROOT / "src/k3/fixtures/ring3_smoke.S").read_text(encoding="utf-8")
 need("0x00600000" in fixture and "0x00601000" in fixture
-     and "0x0000800000000000" in fixture and "0x4B335F50524F4341" in fixture
-     and "0x4B335F50524F4342" in fixture,
-     "two process fixture must write the same VA and signal distinct completion tokens")
+     and "0x0000800000000000" in fixture
+     and "cmp rdi, 0xA" in fixture and "cmp rdi, 0xB" in fixture
+     and "mov rax, 5" in fixture and "mov rax, 6" in fixture
+     and "mov rax, 0x00601000" in fixture and "ud2" in fixture,
+     "two-process fixture must use distinct process arguments, the shared private VA, IPC syscalls and controlled user fault")
 
 for rel in ("scripts/audit_k3.py", "scripts/test_k3.py", "scripts/test_k3_ipc_runtime.py", "scripts/test_k3_ring3_qemu.py"):
     ast.parse((ROOT / rel).read_text(encoding="utf-8"), filename=rel)
@@ -161,4 +173,4 @@ need(not any(path.startswith("ExileKernel/docs/") for path in changed),
      "documentation must remain in EXILE-OS-DOCUMENTATION")
 
 print("K3 dual ring-3 audit PASS: two D5 roots, same-VA private mappings, syscall-boundary CR3 handoff and exact source scope.")
-print("Full multi-process, IPC, fault-containment, reclamation and hardware acceptance remain blocked.")
+print("Live IPC transfer and process-B #UD containment are opt-in QEMU candidates; blocking/wake, kernel-stack switching, exhaustive fault recovery and SMP acceptance remain blocked.")
