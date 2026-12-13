@@ -12,12 +12,17 @@ QEMU = os.environ.get("EUK_QEMU", "qemu-system-x86_64")
 GRUB = os.environ.get("EUK_GRUB", "grub-mkrescue")
 EXPECTED = (
     "EUK: U4 IDT/GDT/TSS loaded in the high half",
-    "EUK: K3 static ELF loaded; mapped pages=",
     "EUK: K3 legacy PIC remapped and all IRQ lines masked",
-    "EUK: K3 activating isolated user CR3",
-    "EUK: K3 ring3 first syscall accepted",
-    "EUK: K3 ring3 invalid syscall rejected",
-    "EUK: K3 ring3 syscall roundtrip ok",
+    "EUK: K3 D5 ProcessTable owns two processes and two user threads; pids=",
+    "EUK: K3 static ELF loaded; mapped pages=",
+    "EUK: K3 process A and B loaded into independent address spaces",
+    "EUK: K3 activating process A CR3",
+    "EUK: K3 user write syscall accepted: process-A",
+    "EUK: K3 process A complete; switched to process B CR3",
+    "EUK: K3 user write syscall accepted: process-B",
+    "EUK: K3 process B private data verified; process A data preserved",
+    "EUK: K3 D5 ProcessTable exit/reap/reclaim ok",
+    "EUK: K3 dual-process CR3 handoff and isolation ok",
 )
 
 
@@ -38,7 +43,7 @@ def main():
         shutil.copyfile(out / "build" / "euk.elf", iso_root / "boot" / "euk.elf")
         grub_cfg = (
             "set timeout=0\nset default=0\n"
-            'menuentry "EUK K3 ring-3 smoke" {\n'
+            'menuentry "EUK K3 dual-process ring-3 isolation" {\n'
             "  multiboot /boot/euk.elf\n  boot\n}\n"
         )
         (iso_root / "boot" / "grub" / "grub.cfg").write_text(grub_cfg, encoding="utf-8")
@@ -68,7 +73,7 @@ def main():
                     raise SystemExit(f"K3 ring-3 QEMU missing {token!r} on {machine}\n{log}")
             if "EUK FAIL" in result.stdout:
                 raise SystemExit(f"K3 ring-3 QEMU reported failure on {machine}\n{log}")
-            print(f"PASS K3 ring-3 smoke: {machine}; exit=33; valid/invalid user syscalls and SYSRET round-trips", flush=True)
+            print(f"PASS K3 dual ring-3 ProcessTable: {machine}; exit=33; two D5 processes, user-copy, invalid-pointer rejection, scheduler handoff and process reclamation", flush=True)
 
 
 if __name__ == "__main__":
