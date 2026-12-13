@@ -143,7 +143,7 @@ mod tests {
         }));
         assert!(!capabilities.has_interrupt_route());
         assert!(!capabilities.bind_dma_isolation(&DmaEvidence(
-            DeviceId::new(BusKind::Pci, 0, 0x101, 1).unwrap(),
+            DeviceId::new(BusKind::Pci, 0, 0x101, 1).unwrap()
         )));
         assert!(!capabilities.has_dma_isolation());
     }
