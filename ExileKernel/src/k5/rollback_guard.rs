@@ -12,7 +12,7 @@ pub fn admit_authenticated_image<S: MonotonicFloorStore>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::k5::{FloorStoreError, MonotonicFloorStore};
+    use super::super::{FloorStoreError, MonotonicFloorStore};
     struct Store(u64);
     impl MonotonicFloorStore for Store {
         fn read_floor(&self)->Result<u64,FloorStoreError>{Ok(self.0)}
