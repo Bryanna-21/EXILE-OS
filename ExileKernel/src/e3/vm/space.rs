@@ -115,7 +115,7 @@ impl KernelRootTemplate {
             }
             let Some(required_index) = [272usize, 286, 511]
                 .iter()
-                .position(|slot| index == slot - 256)
+                .position(|slot| index == *slot - 256)
             else {
                 return Err(VmError::KernelTemplate);
             };
