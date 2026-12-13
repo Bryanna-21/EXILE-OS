@@ -625,6 +625,7 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     };
     if space_b.map_anon(&mut physical, frames, USER_DATA_VA, 4096, Perms::rw()).is_err()
         || space_b.map_anon(&mut physical, frames, USER_MSG_VA, 4096, Perms::ro()).is_err()
+        || space_b.map_anon(&mut physical, frames, USER_IPC_VA, 4096, Perms::rw()).is_err()
         || space_b.load_bytes(&mut physical, USER_MSG_VA, MSG_B).is_err()
     {
         fail("process B private user mappings");
@@ -636,13 +637,16 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     if scheduler.init_idle(0, 0).is_err() {
         fail("D5 scheduler idle initialization");
     }
-    let thread_a = match scheduler.spawn(Priority::new(4).unwrap(), 0, 0) {
-        Ok(thread) => thread,
-        Err(_) => fail("D5 process A thread allocation"),
-    };
+    let mut sync = SyncDomain::<4, 96>::new();
+    let mut ipc = K3IpcRuntime::new();
+    // Start B first so its user-origin receive blocks before A sends the message.
     let thread_b = match scheduler.spawn(Priority::new(4).unwrap(), 0, 0) {
         Ok(thread) => thread,
         Err(_) => fail("D5 process B thread allocation"),
+    };
+    let thread_a = match scheduler.spawn(Priority::new(4).unwrap(), 0, 0) {
+        Ok(thread) => thread,
+        Err(_) => fail("D5 process A thread allocation"),
     };
 
     let mut processes = core::pin::pin!(ProcessTable::<4>::new());
@@ -669,18 +673,6 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     {
         fail("D5 ProcessTable ownership invariant");
     }
-    let first = match scheduler.schedule() {
-        Ok(switch) => switch,
-        Err(_) => fail("D5 scheduler failed to select process A"),
-    };
-    if first.next != thread_a {
-        fail("D5 scheduler did not select process A first");
-    }
-    if let Some(previous) = first.prev
-        && scheduler.switch_complete(previous).is_err()
-    {
-        fail("D5 idle-to-process-A switch completion failed");
-    }
 
     let launch_a = match processes.launch_info(thread_a) {
         Some(launch) => launch,
@@ -696,6 +688,38 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     };
     if launch_a.pid == launch_b.pid || launch_a.cr3 == launch_b.cr3 {
         fail("D5 ProcessTable returned aliased process identity or CR3");
+    }
+
+    let pid_a = Pid(launch_a.pid.0);
+    let pid_b = Pid(launch_b.pid.0);
+    if ipc.register_process(pid_a).is_err() || ipc.register_process(pid_b).is_err() {
+        fail("K3 D6 IPC process registration");
+    }
+    let (ipc_handle_a, ipc_handle_b) = {
+        let mut ipc_env = IpcEnv {
+            sched: &mut scheduler,
+            sync: &mut sync,
+        };
+        match ipc.create_pair(&mut ipc_env, pid_a, pid_b) {
+            Ok(pair) => pair,
+            Err(_) => fail("K3 D6 IPC endpoint-pair creation"),
+        }
+    };
+    if ipc.check_invariants().is_err() {
+        fail("K3 D6 IPC invariants after endpoint-pair creation");
+    }
+
+    let first = match scheduler.schedule() {
+        Ok(switch) => switch,
+        Err(_) => fail("D5 scheduler failed to select process B"),
+    };
+    if first.next != thread_b {
+        fail("D5 scheduler did not select process B first");
+    }
+    if let Some(previous) = first.prev
+        && scheduler.switch_complete(previous).is_err()
+    {
+        fail("D5 idle-to-process-B switch completion failed");
     }
 
     let (space_ptr_a, space_ptr_b, data_a, data_b, mapped_pages) = {
