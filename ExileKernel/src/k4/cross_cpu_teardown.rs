@@ -6,6 +6,8 @@ pub trait CrossCpuReclaimEvidence {
     fn remote_tlb_acknowledged(&self, handle: SpaceHandle) -> bool;
 }
 
+/// Reclamation is permitted only after every CPU has stopped using the address space
+/// and every required remote TLB invalidation has been acknowledged.
 pub fn may_reclaim<E: CrossCpuReclaimEvidence>(evidence: &E, handle: SpaceHandle) -> bool {
     evidence.inactive_on_every_cpu(handle) && evidence.remote_tlb_acknowledged(handle)
 }
@@ -15,17 +17,47 @@ pub const REQUIRES_REMOTE_TLB_ACK: bool = true;
 #[cfg(test)]
 mod tests {
     use super::*;
-    struct Evidence { inactive: bool, ack: bool }
-    impl CrossCpuReclaimEvidence for Evidence {
-        fn inactive_on_every_cpu(&self, _: SpaceHandle) -> bool { self.inactive }
-        fn remote_tlb_acknowledged(&self, _: SpaceHandle) -> bool { self.ack }
+    use crate::e4::identity::SpaceTable;
+
+    struct Evidence {
+        inactive: bool,
+        acknowledged: bool,
     }
+
+    impl CrossCpuReclaimEvidence for Evidence {
+        fn inactive_on_every_cpu(&self, _: SpaceHandle) -> bool {
+            self.inactive
+        }
+
+        fn remote_tlb_acknowledged(&self, _: SpaceHandle) -> bool {
+            self.acknowledged
+        }
+    }
+
+    fn test_handle() -> SpaceHandle {
+        let mut table = SpaceTable::<(), 1>::new();
+        table.insert_with::<()>(|_| Ok(())).expect("test space insertion")
+    }
+
     #[test]
-    fn reclamation_requires_both_inactive_and_remote_ack() {
-        let _ = REQUIRES_REMOTE_TLB_ACK;
-        // SpaceHandle construction is intentionally owned by the E4 identity registry;
-        // this test validates the trait contract through compile-time type checking.
-        fn require_evidence<E: CrossCpuReclaimEvidence>(_: &E) {}
-        require_evidence(&Evidence { inactive: false, ack: false });
+    fn reclamation_requires_both_inactivity_and_remote_acknowledgement() {
+        let handle = test_handle();
+        assert!(!may_reclaim(
+            &Evidence { inactive: false, acknowledged: false },
+            handle
+        ));
+        assert!(!may_reclaim(
+            &Evidence { inactive: true, acknowledged: false },
+            handle
+        ));
+        assert!(!may_reclaim(
+            &Evidence { inactive: false, acknowledged: true },
+            handle
+        ));
+        assert!(may_reclaim(
+            &Evidence { inactive: true, acknowledged: true },
+            handle
+        ));
+        assert!(REQUIRES_REMOTE_TLB_ACK);
     }
 }
