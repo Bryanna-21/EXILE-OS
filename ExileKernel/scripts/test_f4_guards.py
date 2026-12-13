@@ -46,8 +46,8 @@ for f in files:
 kernel = (ROOT / "src" / "kernel.rs").read_text()
 assert re.search(r"^mod e4;$", kernel, re.M), "kernel must declare the e4 module"
 outside = [
-    str(p.relative_to(ROOT)).replace("\\\\", "/") for p in (ROOT / "src").rglob("*.rs")
-    if E4 not in p.parents and re.search(r"\\be4::", p.read_text())
+    str(p.relative_to(ROOT)).replace("\\", "/") for p in (ROOT / "src").rglob("*.rs")
+    if E4 not in p.parents and re.search(r"\be4::", p.read_text())
 ]
 # Runtime operations are confined to the opt-in composition layer. K4's teardown
 # gate may name the opaque F4 SpaceHandle identity, but must not call F4 operations.
@@ -61,12 +61,12 @@ if identity_consumer in outside:
     teardown = (ROOT / identity_consumer).read_text()
     identity_refs = re.findall(r"crate::e4::identity::(?:SpaceHandle|SpaceTable)", teardown)
     other_refs = re.sub(r"crate::e4::identity::(?:SpaceHandle|SpaceTable)", "", teardown)
-    assert len(identity_refs) == 2 and not re.search(r"\\be4::", other_refs), (
+    assert len(identity_refs) == 2 and not re.search(r"\be4::", other_refs), (
         "K4 teardown may depend only on F4 identity tokens, never F4 operations"
     )
 if any(path.startswith("src/runtime/") for path in outside):
     assert re.search(
-        r"^#\\[cfg\\(euk_vm_runtime\\)\\]\\s*#\\[allow\\(dead_code\\)\\]\\s*mod runtime;$",
+        r"^#\[cfg\(euk_vm_runtime\)\]\s*#\[allow\(dead_code\)\]\s*mod runtime;$",
         kernel,
         re.M,
     ), "runtime E4 consumers must remain behind cfg(euk_vm_runtime)"
