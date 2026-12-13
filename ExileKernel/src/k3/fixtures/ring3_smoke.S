@@ -40,8 +40,9 @@ _start:
     test rax, rax
     jne .failed
 
-    mov rax, 1
-    mov rdi, 0x4B335F50524F4341
+    ; Process B may fault; the K3 handler resumes this saved continuation.
+    mov rax, 0
+    xor rdi, rdi
     syscall
     jmp .failed
 
@@ -83,9 +84,8 @@ _start:
     cmp byte [rdi + 8], 0x41
     jne .failed
 
-    mov rax, 1
-    mov rdi, 0x4B335F50524F4342
-    syscall
+    ; A user #UD must terminate only this process and resume process A.
+    ud2
 
 .failed:
     ud2
