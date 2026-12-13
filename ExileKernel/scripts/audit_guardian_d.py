@@ -6,7 +6,7 @@ for token in ("ProcessIdentity","CapabilitySet","ProcessRegistry","ResourceLimit
  if token not in src: raise SystemExit("missing Phase D security control: "+token)
 if re.search(r"\bunsafe\b|\bstd::|\balloc::|\bVec\s*<|\bBox\s*<",src): raise SystemExit("forbidden production dependency")
 def check_f5_kernel():
- base = subprocess.check_output(["git","merge-base","HEAD","origin/main"],cwd=R.parent,text=True).strip()
+ base = subprocess.check_output(["git","merge-base","HEAD","FETCH_HEAD"],cwd=R.parent,text=True).strip()
  original = subprocess.check_output(["git","show",f"{base}:ExileKernel/src/kernel.rs"],cwd=R.parent,text=True).rstrip("\n")
  f5_block = """// GUARDIAN F5 and its A1/A2, B–F dependencies are compiled only by the
 // explicit euk_guardian_f5 configuration. No module is invoked by default boot.
@@ -41,7 +41,7 @@ mod guardian_f5;"""
 #[allow(dead_code)]
 mod runtime;"""
  current = (R/"src/kernel.rs").read_text().rstrip("\n")
- if runtime_block in current:
+ if runtime_block in current and runtime_block not in original:
   current = current.replace(runtime_block + "\n", "", 1)
  if current != expected: raise SystemExit("protected kernel.rs changed beyond cfg-gated F5 and Phase 1 declarations")
 changed=subprocess.check_output(["git","diff","--name-only","origin/main...HEAD"],cwd=R.parent,text=True).splitlines()
