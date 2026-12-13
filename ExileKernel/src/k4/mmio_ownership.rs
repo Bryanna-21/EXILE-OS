@@ -8,10 +8,10 @@ pub enum MmioOwnershipError { Admission(AdmissionError), NotMmio }
 
 pub struct MmioReservation { admission: DeviceAdmission }
 impl MmioReservation {
-    pub fn from_admission(admission: DeviceAdmission) -> Result<Self, MmioOwnershipError> {
+    pub fn from_admission(admission: DeviceAdmission) -> Result<Self, (MmioOwnershipError, DeviceAdmission)> {
         let descriptor: &ResourceDescriptor = admission.descriptor();
         if !descriptor.kind().is_memory() || descriptor.range().space() != AddressSpace::Mmio {
-            return Err(MmioOwnershipError::NotMmio);
+            return Err((MmioOwnershipError::NotMmio, admission));
         }
         Ok(Self { admission })
     }
