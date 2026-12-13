@@ -76,13 +76,19 @@ need("process_owned_wire_send_blocks_wakes_resumes_and_teardown_revokes_handles"
 
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
-need("loader::load" in runtime and "space.activate()" in runtime and "enter_user(&frame_a)" in runtime, "ring-3 runtime must load ELF, activate CR3 and enter user mode")
-need("AddressSpace::new" in runtime and "let mut space_b" in runtime and "space_b.cr3_value()" in runtime,
-     "two independent D5 address spaces must be retained by the runtime")
+need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
+     and "processes.create(" in runtime and "processes.add_thread(" in runtime
+     and "processes.prepare_launch(" in runtime and "processes.launch_info(" in runtime
+     and "processes.switch_context_for(" in runtime and "enter_user(&frame_a)" in runtime,
+     "ring-3 runtime must use D5 ProcessTable ownership, thread records, launch frames and CR3 contexts")
+need("AddressSpace::new" in runtime and "ProcessTable" in runtime and "ProcState::Running" in runtime
+     and "processes.owner_of(thread_a)" in runtime and "processes.owner_of(thread_b)" in runtime,
+     "two live D5 ProcessTable processes and their owned threads must be retained by the runtime")
 need("USER_DATA_VA" in runtime and "data_a == data_b" in runtime and "activate_cr3_value" in runtime,
      "same-VA private mapping and syscall-boundary CR3 handoff missing")
-need("PROCESS_A_ARG" in runtime and "PROCESS_B_ARG" in runtime and "DATA_PA_A" in runtime and "DATA_PA_B" in runtime,
-     "per-process private memory isolation verification missing")
+need("PROCESS_A_ARG" in runtime and "PROCESS_B_ARG" in runtime and "DATA_PA_A" in runtime and "DATA_PA_B" in runtime
+     and "PID_A" in runtime and "PID_B" in runtime,
+     "per-process PID and private memory isolation verification missing")
 need("Sysno::Write" in runtime and "copy_from_user" in runtime and "SyscallError::Fault" in runtime
      and "ACTIVE_SPACE" in runtime,
      "user-origin write must use the active D5 address space and validate/copy user memory")
