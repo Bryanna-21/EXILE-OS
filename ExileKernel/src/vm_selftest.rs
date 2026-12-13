@@ -136,15 +136,16 @@ pub fn run_active<const N: usize>(
         },
         h2::FrameOwner,
         page_perms::Perms,
-        u2::cr3::{Cr3Port, HwCr3},
     };
+    use crate::e4::activation::{RootLoader, X86_64RootLoader};
 
     const TABLES: usize = 16;
     const MAPS: usize = 4;
     const USER_PROBE: u64 = 0x0000_0080_0000_1000;
     const VALUE: u64 = 0x4555_4b2d_4143_5449;
 
-    if crate::u2::cr3::root_of(HwCr3.read()) != kernel_root {
+    let mut loader = X86_64RootLoader::new(map_limit);
+    if loader.current_root() != kernel_root {
         crate::fail("E3 active selftest kernel root mismatch");
     }
 
@@ -205,15 +206,15 @@ pub fn run_active<const N: usize>(
     vm.audit()
         .unwrap_or_else(|_| crate::fail("E3 active selftest mapped audit"));
 
-    let mut port = HwCr3;
-    crate::u2::cr3::validate_root(vm.root_physical(), map_limit)
-        .unwrap_or_else(|_| crate::fail("E3 active selftest CR3 validation"));
     // SAFETY: the E3 root contains the verified shared U2 identity and kernel
     // mappings, and the test mapping is installed before loading it.
-    unsafe { port.write(vm.root_physical()) };
-    if crate::u2::cr3::root_of(port.read()) != vm.root_physical() {
-        unsafe { port.write(kernel_root) };
+    if loader.load_root(vm.root_physical()).is_err() {
+        let _ = loader.load_root(kernel_root);
         crate::fail("E3 active selftest CR3 load");
+    }
+    if loader.current_root() != vm.root_physical() {
+        let _ = loader.load_root(kernel_root);
+        crate::fail("E3 active selftest CR3 readback");
     }
 
     let result = unsafe {
@@ -230,8 +231,7 @@ pub fn run_active<const N: usize>(
         && vm.audit().is_ok();
 
     // Always return to the verified kernel root before releasing any E3 tables.
-    unsafe { port.write(kernel_root) };
-    if crate::u2::cr3::root_of(port.read()) != kernel_root {
+    if loader.load_root(kernel_root).is_err() || loader.current_root() != kernel_root {
         crate::fail("E3 active selftest kernel-root restore");
     }
     if !result || !unmapped {
