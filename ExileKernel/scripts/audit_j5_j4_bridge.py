@@ -16,6 +16,9 @@ EXPECTED = {
     "ExileKernel/scripts/test_j5_j4_bridge.py",
     "ExileKernel/src/j4/firmware_bridge.rs",
     "ExileKernel/src/j4/mod.rs",
+    "ExileKernel/scripts/audit_guardian_b.py",
+    "ExileKernel/scripts/audit_guardian_c.py",
+    "ExileKernel/scripts/audit_guardian_d.py",
 }
 
 
