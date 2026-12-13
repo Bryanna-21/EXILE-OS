@@ -61,7 +61,7 @@ impl Lockdown {
         self.state = SecurityState::Recovery;
         Ok(())
     }
-    pub const fn recovery_allowed(&self, op: RecoveryOperation) -> bool {
+    pub fn recovery_allowed(&self, op: RecoveryOperation) -> bool {
         if self.state != SecurityState::Lockdown && self.state != SecurityState::Recovery {
             return true;
         }
