@@ -49,7 +49,14 @@ mod runtime;"""
   current = current.replace(k3_invocation, "\n", 1)
  if k3_macro not in original and k3_macro in current:
   current = current.replace("\n" + k3_macro, "", 1)
- if current != expected: raise SystemExit("protected kernel.rs changed beyond cfg-gated F5 and Phase 1 declarations")
+ active_e3_block = """        #[cfg(euk_vm_selftest)]
+        crate::vm_selftest::run_active(&mut adapter, outcome.root, MAP_LIMIT as u64);"""
+ active_e3_present = active_e3_block in current
+ if active_e3_present and active_e3_block not in original:
+  current = current.replace(active_e3_block + "\n", "", 1)
+ if current != expected: raise SystemExit("protected kernel.rs changed beyond cfg-gated F5, K3 and E3 declarations")
+ if not active_e3_present:
+  raise SystemExit("K2 active-root runtime hook missing from kernel.rs")
 changed=subprocess.check_output(["git","diff","--name-only","FETCH_HEAD...HEAD"],cwd=R.parent,text=True).splitlines()
 allowed=("ExileKernel/src/guardian_d/","ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py","ExileKernel/scripts/test_k3_ring3_qemu.py",".github/workflows/guardian-d.yml","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j3.py","Tests/SystemServer/TestServiceStartupOrder.cpp","ExileKernel/src/guardian_f/","ExileKernel/docs/GUARDIAN_F_","ExileKernel/docs/GUARDIAN_SECURITY_SPEC_V1.md","ExileKernel/scripts/audit_guardian_f.py","ExileKernel/scripts/test_guardian_f.py",".github/workflows/guardian-f.yml")
 allowed = allowed + ("ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
@@ -63,6 +70,7 @@ allowed = allowed + ("ExileKernel/scripts/audit_guardian_a2.py",)
 allowed = allowed + ("ExileKernel/scripts/audit_k1.py",".github/workflows/euk-k1-audit.yml")
 allowed = allowed + ("ExileKernel/scripts/audit_k2_runtime.py",)
 allowed = allowed + ("ExileKernel/K2_MEMORY_MANIFEST.json", "ExileKernel/scripts/audit_k2_memory.py", "ExileKernel/scripts/test_k2_memory_qemu.py", "ExileKernel/scripts/test_vm_runtime_backend.py", "ExileKernel/src/arch/x86_64/entry.S")
+allowed = allowed + ("ExileKernel/src/e3/vm/", "ExileKernel/src/u2/boot_adapter.rs", "ExileKernel/src/vm_selftest.rs")
 allowed = allowed + ("ExileKernel/src/guardian_a4/", "ExileKernel/docs/GUARDIAN_A4_", "ExileKernel/scripts/audit_guardian_a4.py", "ExileKernel/scripts/test_guardian_a4.py", ".github/workflows/guardian-a4.yml")
 allowed = allowed + (".github/workflows/euk-u2.yml", "ExileKernel/scripts/audit_u3.py", "ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/scripts/build.py", "ExileKernel/scripts/test_f4.py", "ExileKernel/scripts/test_f4_guards.py", "ExileKernel/src/runtime/")
 allowed = allowed + ("ExileKernel/src/guardian_a5/", "ExileKernel/scripts/audit_guardian_a5.py", "ExileKernel/scripts/test_guardian_a5.py", ".github/workflows/guardian-a5.yml")
