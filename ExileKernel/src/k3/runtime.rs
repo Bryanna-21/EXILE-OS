@@ -2,7 +2,7 @@
 //!
 //! This is a first hardware execution proof, not the complete K3 process service environment.
 //! It loads a static ELF through G4 into a fresh D5 address space, activates that address space,
-//! enters ring 3, and requires a user-origin SYSCALL/SYSRET round trip before QEMU success.
+//! enters ring 3, and requires valid and invalid user-origin syscall/SYSRET round trips before QEMU success.
 use core::sync::atomic::{AtomicU8, Ordering};
 
 use crate::address_space::AddressSpace;
@@ -12,12 +12,13 @@ use crate::u2::boot_adapter::KernelFrames;
 use crate::u3::hw::DirectPhys;
 use crate::usermode::{
     build_user_frame, enter_user, install_syscall_hooks, program_syscall, syscall_entry_address,
-    HwUserMsr, Sysno, UserError, USER_END, USER_START, SYSCALL_CPU,
+    HwUserMsr, SyscallError, Sysno, UserError, USER_END, USER_START, SYSCALL_CPU,
 };
 use crate::frame::TrapFrame;
 
 const USER_ELF: &[u8] = include_bytes!("../../build/k3-ring3-user.elf");
 const RETURN_MAGIC: u64 = 0x4B33_5F52_4554_5552;
+const UNKNOWN_SYSCALL: u64 = 0xFFFF_FFFF;
 static SYSCALL_STAGE: AtomicU8 = AtomicU8::new(0);
 
 fn fail(reason: &str) -> ! {
@@ -47,9 +48,16 @@ fn syscall_handler(frame: &mut TrapFrame) {
             frame.rax = 42;
             crate::serial("EUK: K3 ring3 first syscall accepted\n");
         }
+        UNKNOWN_SYSCALL => {
+            if SYSCALL_STAGE.compare_exchange(1, 2, Ordering::AcqRel, Ordering::Acquire).is_err() {
+                fail("unknown syscall arrived out of sequence");
+            }
+            frame.rax = SyscallError::NoSys as i64 as u64;
+            crate::serial("EUK: K3 ring3 invalid syscall rejected\n");
+        }
         n if n == Sysno::Yield as u64 => {
-            if SYSCALL_STAGE.load(Ordering::Acquire) != 1 || frame.rdi != RETURN_MAGIC {
-                fail("user did not validate first syscall return");
+            if SYSCALL_STAGE.load(Ordering::Acquire) != 2 || frame.rdi != RETURN_MAGIC {
+                fail("user did not validate syscall return values");
             }
             crate::serial("EUK: K3 ring3 syscall roundtrip ok\n");
             crate::finish(true);
