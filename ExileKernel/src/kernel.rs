@@ -128,12 +128,12 @@ mod thread;
 
 // D6 and its D5 dependencies are compiled only for the explicit --d6 build.
 // They are not activated by the normal boot path.
-#[cfg(any(euk_d6, euk_g4, euk_g5, euk_high_half))] #[cfg_attr(any(euk_d6, euk_g4, euk_g5), path = "d5/address_space.rs")]
-mod address_space;
-#[cfg(euk_high_half)]
+#[cfg(any(euk_d6, euk_g4, euk_g5, euk_high_half))]
 #[allow(dead_code)]
 #[path = "d5/address_space.rs"]
-mod d5_address_space;
+pub(crate) mod address_space;
+#[cfg(euk_high_half)]
+pub(crate) use address_space as d5_address_space;
 #[cfg(any(euk_d6, euk_g4, euk_g5))]
 #[allow(dead_code)]
 #[path = "d5/elf.rs"]
@@ -2118,6 +2118,9 @@ mod hh {
 
     #[cfg(euk_u3)]
     super::u3_run(&mut adapter, outcome.root);
+
+    #[cfg(euk_k3_runtime)]
+    super::k3::runtime::run(&mut adapter, outcome.root);
 
         fault_probe();
 
