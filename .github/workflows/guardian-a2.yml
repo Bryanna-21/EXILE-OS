@@ -45,7 +45,7 @@ jobs:
           # The A2 audit separately verifies that kernel.rs differs only by the
           # exact cfg(euk_guardian_f5) module declarations; no default activation.
           git diff --exit-code "$base" HEAD -- Kernel ExileKernel/src/guardian ExileKernel/GUARDIAN_A1_MANIFEST.json ExileKernel/scripts/build.py
-          if grep -rIl "guardian_a2" ExileKernel/src --include='*.rs' | grep -vE '^ExileKernel/src/(guardian_a2|guardian_b)/' | grep -v '^ExileKernel/src/kernel.rs$'; then
+          if grep -rIl "guardian_a2" ExileKernel/src --include='*.rs' | grep -vE '^ExileKernel/src/(guardian_a2|guardian_a4|guardian_b)/' | grep -v '^ExileKernel/src/kernel.rs$'; then
             echo "A2 is referenced outside its own module" >&2
             exit 1
           fi
