@@ -6,5 +6,5 @@ assert actual==EXPECTED,(sorted(EXPECTED-actual),sorted(actual-EXPECTED))
 for p in D.glob("*.rs"):
  s=p.read_text()
  assert "unsafe" not in s, f"unsafe code in {p.name}"
-assert "deny" in (D/"firewall.rs").read_text()
+assert "Action::Deny" in (D/"firewall.rs").read_text()
 print("GUARDIAN Phase E source-scope audit passed")
