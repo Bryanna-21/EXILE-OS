@@ -146,7 +146,7 @@ fn accounting_release_rejects_underflow() {
     let mut u = accounting::ResourceUsage::default();
     assert_eq!(
         u.release(accounting::ResourceUsage {
-            cpu_ticks: 1,
+            memory_pages: 1,
             ..Default::default()
         }),
         Err(Error::AccountingUnderflow)
