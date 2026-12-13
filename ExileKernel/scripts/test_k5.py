@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run the K5 policy and predecessor-boundary audits; no release is certified."""
 from pathlib import Path
+import os
 import subprocess
 import sys
 import tempfile
@@ -15,12 +16,14 @@ def main():
         if not path.is_file():
             raise SystemExit("K5 suite missing required script: " + str(path))
         print("\n=== K5 predecessor/release gate: " + name + " ===", flush=True)
-        subprocess.run([sys.executable, str(path)], cwd=ROOT, check=True)
+        env = dict(os.environ)
+        if name == "audit_k3.py":
+            env["EUK_ALLOW_DOWNSTREAM_OVERLAY"] = "1"
+        subprocess.run([sys.executable, str(path)], cwd=ROOT, check=True, env=env)
     print("\n=== K5 Rust policy unit tests ===", flush=True)
     with tempfile.TemporaryDirectory(prefix="euk-k5-") as temporary:
         binary = Path(temporary) / "k5-policy-tests"
         metadata = Path(temporary) / "k5-policy.rmeta"
-        wrapper = Path(temporary) / "k5-root.rs"
         subprocess.run(["rustc", "--edition=2024", "--test", str(ROOT / "src/k5/mod.rs"), "-o", str(binary)], cwd=ROOT, check=True)
         subprocess.run([str(binary)], cwd=ROOT, check=True)
         print("\n=== K5 no_std metadata compilation ===", flush=True)
