@@ -6,6 +6,7 @@ use super::{
     table_store::{StoreError, TableStore, TableToken},
     tlb::TlbInvalidator,
     entry::Entry,
+    geometry::PHYS_ADDR_MASK,
 };
 use crate::page_perms::Perms;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,8 +92,12 @@ impl KernelRootTemplate {
         {
             return Err(VmError::KernelTemplate);
         }
+        const ROOT_FLAGS: u64 = 1 | (1 << 1) | (1 << 5) | (1 << 6);
         let identity = Entry::parse(identity_entry, 4).map_err(|_| VmError::KernelTemplate)?;
-        if identity.user() || identity.physical().map_err(|_| VmError::KernelTemplate)? >= physical_limit {
+        if identity.user()
+            || identity_entry & !(PHYS_ADDR_MASK | ROOT_FLAGS) != 0
+            || identity.physical().map_err(|_| VmError::KernelTemplate)? >= physical_limit
+        {
             return Err(VmError::KernelTemplate);
         }
         let mut required = [false; 3];
@@ -101,7 +106,10 @@ impl KernelRootTemplate {
                 continue;
             }
             let entry = Entry::parse(raw, 4).map_err(|_| VmError::KernelTemplate)?;
-            if entry.user() || entry.physical().map_err(|_| VmError::KernelTemplate)? >= physical_limit {
+            if entry.user()
+                || raw & !(PHYS_ADDR_MASK | ROOT_FLAGS) != 0
+                || entry.physical().map_err(|_| VmError::KernelTemplate)? >= physical_limit
+            {
                 return Err(VmError::KernelTemplate);
             }
             let Some(required_index) = [272usize, 286, 511]
