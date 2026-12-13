@@ -23,10 +23,10 @@
     "ExileKernel/src/k3/fixtures/ring3_smoke.S",
     "ExileKernel/src/k3/ipc_runtime.rs",
     "ExileKernel/src/k3/runtime.rs",
-    "ExileKernel/src/kernel.rs"
+    "ExileKernel/src/traps.rs"
   ],
   "default_boot_path_changed": false,
-  "kernel_module_graph_changed": true,
+  "kernel_module_graph_changed": false,
   "existing_subsystems_reused": [
     "src/d5/address_space.rs",
     "src/d5/process.rs",
