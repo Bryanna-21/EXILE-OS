@@ -13,8 +13,13 @@ pub const fn verify_chain(records: &[LogRecord]) -> bool {
         if !checksum_valid(records[i]) {
             return false;
         }
-        if i > 0 && records[i].sequence != records[i - 1].sequence + 1 {
-            return false;
+        if i > 0 {
+            let Some(expected) = records[i - 1].sequence.checked_add(1) else {
+                return false;
+            };
+            if records[i].sequence != expected {
+                return false;
+            }
         }
         i += 1
     }
