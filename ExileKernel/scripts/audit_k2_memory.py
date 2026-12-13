@@ -72,8 +72,8 @@ def main():
     need("Slot::Quarantined { .. } => return Err(Error::Verify)" in u3vm,
          "quarantined stack slots must fail closed during audit")
 
-    # E3 owns general 4 KiB mapping/protection/unmapping. These operations are
-    # failure-safe but remain inactive-root operations, not live CR3 evidence.
+    # E3 owns general 4 KiB mapping/protection/unmapping. The original fault sweep
+    # remains inactive-root; the separate high-half probe proves one live CR3 mapping.
     need("pub mod map;" in e3mod and "pub mod protect;" in e3mod and "pub mod unmap;" in e3mod,
          "E3 VM mapping/protection modules must remain the single implementation owner")
     need("pub fn map_4k(" in e3map, "E3 map_4k implementation absent")
