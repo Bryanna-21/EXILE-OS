@@ -14,8 +14,9 @@ EXPECTED = (
     "EUK: U4 IDT/GDT/TSS loaded in the high half",
     "EUK: K3 static ELF loaded; mapped pages=",
     "EUK: K3 activating isolated user CR3",
-    "EUK: K3 ring3 first syscall accepted",
-    "EUK: K3 ring3 syscall roundtrip ok",
+    "EUK: K3 syscall dispatcher/usercopy ok",
+    "K3 usercopy syscall ok",
+    "EUK: K3 ring3 syscall dispatcher roundtrip ok",
 )
 
 
