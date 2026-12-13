@@ -172,7 +172,9 @@ def audit_protected():
     entries, agg = protected_digest()
     if MANIFEST.is_file():
         m = json.loads(MANIFEST.read_text(encoding="utf-8"))
-        base = git("merge-base", "FETCH_HEAD", "HEAD") or m.get("base_commit", BASE_COMMIT)
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            git("fetch", "origin", "main")
+        base = git("merge-base", "FETCH_HEAD", "HEAD") or git("merge-base", "origin/main", "HEAD") or m.get("base_commit", BASE_COMMIT)
         changed = git("diff", "--name-status", base, "--", ".")
         have_git = changed is not None and git("cat-file", "-e", base + "^{commit}") is not None
         if have_git:
