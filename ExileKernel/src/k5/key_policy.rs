@@ -1,6 +1,7 @@
 //! Fixed-capacity boot-key policy. Cryptographic enrollment authorization is supplied by a
 //! reviewed platform verifier; this module stores policy and never implements cryptography.
-use super::boot_auth::KeyId;
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub struct KeyId(pub [u8; 16]);
 
 pub const MAX_PUBLIC_KEY_BYTES: usize = 64;
 pub const KEY_USAGE_BOOT: u8 = 1 << 0;
