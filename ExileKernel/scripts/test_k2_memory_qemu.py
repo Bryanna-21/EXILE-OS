@@ -56,7 +56,19 @@ def boot(iso, log, expected, required):
     print(f"PASS {iso.parent.name}: exit={code}; " + ", ".join(required), flush=True)
 
 
+def verify_selftest_stack_profile():
+    build_source = BUILD.read_text(encoding="utf-8")
+    entry_source = (ROOT / "src" / "arch" / "x86_64" / "entry.S").read_text(encoding="utf-8")
+    if "(['-DEUK_VM_SELFTEST'] if a.vm_selftest else [])" not in build_source:
+        raise SystemExit("VM self-test must select its stack profile only when --vm-selftest is enabled")
+    if "#ifdef EUK_VM_SELFTEST" not in entry_source or "stack: .skip 262144" not in entry_source:
+        raise SystemExit("VM self-test stack profile is missing")
+    if "stack: .skip 65536" not in entry_source:
+        raise SystemExit("default boot stack profile must remain 64 KiB")
+
+
 def main():
+    verify_selftest_stack_profile()
     if not QEMU or not GRUB:
         raise SystemExit("QEMU and grub-mkrescue are required; this workflow must not silently skip")
     with tempfile.TemporaryDirectory(prefix="euk-k2-mem-") as td:
