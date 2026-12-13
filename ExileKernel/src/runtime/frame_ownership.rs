@@ -8,8 +8,12 @@ use crate::{
 };
 
 pub struct ProcessFrameSource<
-    'm, 'a,
-    const R: usize, const A: usize, const N: usize, const SLOTS: usize,
+    'm,
+    'a,
+    const R: usize,
+    const A: usize,
+    const N: usize,
+    const SLOTS: usize,
 > {
     process_id: u64,
     inner: crate::e3::vm::h2_frame_source::H2FrameSource<'m, 'a, R, A, N, SLOTS>,
@@ -28,9 +32,13 @@ impl<'m, 'a, const R: usize, const A: usize, const N: usize, const SLOTS: usize>
         }
     }
 
-    pub const fn process_id(&self) -> u64 { self.process_id }
+    pub const fn process_id(&self) -> u64 {
+        self.process_id
+    }
 
-    pub fn live(&self) -> usize { self.inner.live() }
+    pub fn live(&self) -> usize {
+        self.inner.live()
+    }
 
     /// Confirms that this source still represents the expected process and that
     /// the underlying H2 manager passes its complete ownership audit.
@@ -73,7 +81,9 @@ mod tests {
 
     fn allocator() -> FrameAllocator<8, 32> {
         let mut allocator = FrameAllocator::new();
-        allocator.add_range(FrameRange::new(0x20_0000, 16).unwrap()).unwrap();
+        allocator
+            .add_range(FrameRange::new(0x20_0000, 16).unwrap())
+            .unwrap();
         allocator
     }
 
