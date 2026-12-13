@@ -26,7 +26,7 @@ expected_modified = {
     "ExileKernel/src/k3/runtime.rs",
     "ExileKernel/src/k3/fixtures/ring3_smoke.S",
     "ExileKernel/src/k3/cr3_switch.rs",
-    "ExileKernel/src/kernel.rs",
+    "ExileKernel/src/traps.rs",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "ring3-smoke-runtime-candidate", "status must describe QEMU smoke candidate, not full K3 acceptance")
@@ -38,7 +38,7 @@ need(manifest["new_file_count"] == len(manifest["new_paths"]) == len(expected_ne
 need(set(manifest["new_paths"]) == expected_new, "new-file inventory mismatch")
 need(set(manifest["modified_paths"]) == expected_modified, "modified-file inventory mismatch")
 need(manifest["default_boot_path_changed"] is False, "default boot path must remain unchanged")
-need(manifest["kernel_module_graph_changed"] is True, "K3 cfg module graph not recorded")
+need(manifest["kernel_module_graph_changed"] is False, "K3 must not change the existing kernel module graph")
 
 for rel in sorted(expected_new):
     path = REPO / rel
@@ -46,7 +46,7 @@ for rel in sorted(expected_new):
     source = path.read_text(encoding="utf-8")
     need("std::" not in source and "alloc::" not in source, "std/alloc leaked into " + rel)
 
-kernel = (ROOT / "src/kernel.rs").read_text(encoding="utf-8")
+kernel = (ROOT / "src/kernel.rs").read_text(encoding="utf-8")\ntraps = (ROOT / "src/traps.rs").read_text(encoding="utf-8")
 build = (ROOT / "scripts/build.py").read_text(encoding="utf-8")
 need("#[cfg(euk_k3)]" in kernel and "mod k3;" in kernel, "K3 compile gate missing")
 need("#[cfg(euk_k3_runtime)]" in kernel and "super::k3::runtime::run" in kernel, "K3 runtime handoff must be behind its explicit cfg")
@@ -102,7 +102,7 @@ need("PROCESS_A_ARG" in runtime and "PROCESS_B_ARG" in runtime and "DATA_PA_A" i
 need("Sysno::Write" in runtime and "copy_from_user" in runtime and "SyscallError::Fault" in runtime
      and "ACTIVE_SPACE" in runtime,
      "user-origin write must use the active D5 address space and validate/copy user memory")
-need("handle_user_fault(frame, cr2)" in kernel and "classify_user_fault" in runtime
+need("handle_user_fault(frame, cr2)" in traps and "classify_user_fault" in runtime
      and "FaultAction::TerminateProcess" in runtime and "scheduler.wake(thread_a)" in runtime
      and "PROCESS_A_RETURN_RIP" in runtime and "thread_exited(env, handle_b" in runtime,
      "ring-3 user-fault containment must terminate/reap B and resume the saved A continuation")
