@@ -262,6 +262,21 @@ struct K3ProcessEnv<'a> {
     active_cr3: u64,
 }
 
+impl K3ProcessEnv<'_> {
+    fn with_ipc<R>(
+        &mut self,
+        f: impl FnOnce(&mut K3IpcRuntime, &mut IpcEnv<'_, 4, 96>) -> R,
+    ) -> R {
+        let scheduler = self.scheduler;
+        let sync = &mut *self.sync;
+        let ipc = &mut *self.ipc;
+        scheduler.with(|sched| {
+            let mut ipc_env = IpcEnv { sched, sync };
+            f(ipc, &mut ipc_env)
+        })
+    }
+}
+
 impl ProcessEnv for K3ProcessEnv<'_> {
     fn phys(&mut self) -> (&mut dyn PhysMem, &mut dyn FrameAlloc) {
         (&mut *self.physical, &mut *self.frames)
@@ -315,6 +330,125 @@ unsafe fn runtime_state() -> (
     }
     // SAFETY: see the function contract; the runtime is single-CPU and non-returning.
     unsafe { (&mut *processes, &mut *env) }
+}
+
+fn k3_switch_thread(thread: crate::thread::Handle, stack_top: u64) {
+    let table = PROCESS_TABLE_PTR.load(Ordering::Acquire);
+    let env = PROCESS_ENV_PTR.load(Ordering::Acquire);
+    if table.is_null() || env.is_null() {
+        fail("K3 switch hook ran before process state publication");
+    }
+    let kernel_root = KERNEL_CR3.load(Ordering::Acquire);
+    if kernel_root == 0 {
+        fail("K3 switch hook has no kernel root");
+    }
+    // SAFETY: process table and environment are pinned for the non-returning runtime; the
+    // dispatcher calls this on the single BSP with interrupts disabled and no scheduler lock.
+    let (cr3, pid, space) = unsafe {
+        let table = &*table;
+        match table.owner_of(thread) {
+            Some(owner) => {
+                let launch = match table.launch_info(thread) {
+                    Some(launch) => launch,
+                    None => fail("K3 incoming process thread has no launch record"),
+                };
+                let space = match table.space(owner) {
+                    Ok(Some(space)) => space as *const AddressSpace as *mut AddressSpace,
+                    _ => fail("K3 incoming process has no owned address space"),
+                };
+                (launch.cr3, launch.pid.0, space)
+            }
+            None => (kernel_root, 0, core::ptr::null_mut()),
+        }
+    };
+    if cr3 == 0 || unsafe { cr3_switch::activate_cr3_value(cr3) }.is_err() {
+        fail("K3 dispatcher could not activate incoming address space");
+    }
+    if SYSCALL_CPU.set_kernel_stack(stack_top).is_err()
+        || crate::stacks::set_bsp_kernel_stack(stack_top).is_err()
+    {
+        fail("K3 dispatcher could not install incoming per-thread kernel stack");
+    }
+    // SAFETY: env is the pinned K3 environment and this callback is serialized on the BSP.
+    unsafe { (*env).active_cr3 = cr3; }
+    ACTIVE_SPACE.store(space, Ordering::Release);
+    let active = if pid != 0 && pid == PID_A.load(Ordering::Acquire) {
+        1
+    } else if pid != 0 && pid == PID_B.load(Ordering::Acquire) {
+        2
+    } else {
+        0
+    };
+    ACTIVE_PROCESS.store(active, Ordering::Release);
+}
+
+fn k3_switch_complete(previous: Option<crate::thread::Handle>) {
+    let Some(previous) = previous else { return };
+    // Only a thread explicitly marked as exiting may be collected here. The callback runs on
+    // the incoming thread's stack, after Scheduler::switch_complete cleared on_cpu for previous.
+    let pending = unsafe { &mut *K3_EXIT_PENDING.0.get() };
+    let Some((thread, process, status)) = *pending else { return };
+    if thread != previous {
+        return;
+    }
+    let (processes, env) = unsafe { runtime_state() };
+    if processes.thread_exited(env, process, thread, status).is_err() {
+        fail("K3 D5 thread-exit collection failed after architecture context switch");
+    }
+    *pending = None;
+}
+
+extern "sysv64" fn k3_first_run() {
+    let previous = match K3_KERNEL.with(|kernel| kernel.complete_switch_prev()) {
+        Ok(previous) => previous,
+        Err(_) => fail("K3 first-run switch completion failed"),
+    };
+    k3_switch_complete(previous);
+    // A new thread begins with IF=0; the syscall/TSS state and scheduler transition are complete.
+    unsafe { core::arch::asm!("sti", options(nomem, nostack)) };
+}
+
+extern "sysv64" fn k3_thread_exit(status: i32) -> ! {
+    unsafe { dispatch::exit_current(&K3_KERNEL, status) }
+}
+
+extern "sysv64" fn k3_process_entry(which: u64) -> i32 {
+    let (processes, env) = unsafe { runtime_state() };
+    let thread = match which {
+        1 => env.thread_a,
+        2 => env.thread_b,
+        _ => fail("K3 process trampoline received an invalid process selector"),
+    };
+    let launch = match processes.launch_info(thread) {
+        Some(launch) => launch,
+        None => fail("K3 process trampoline has no D5 launch frame"),
+    };
+    match unsafe { enter_user(&launch.frame) } {
+        Ok(never) => match never {},
+        Err(_) => fail("K3 process ring-3 entry rejected"),
+    }
+}
+
+extern "sysv64" fn k3_idle(_: u64) -> i32 {
+    loop {
+        let (processes, env) = unsafe { runtime_state() };
+        if processes.live() == 0 {
+            if env.scheduler.check_invariants().is_err()
+                || K3_KERNEL.with(|kernel| kernel.check_accounting().is_err())
+            {
+                fail("K3 final scheduler/stack accounting invariant failed");
+            }
+            ACTIVE_SPACE.store(core::ptr::null_mut(), Ordering::Release);
+            ACTIVE_PROCESS.store(0, Ordering::Release);
+            PROCESS_TABLE_PTR.store(core::ptr::null_mut(), Ordering::Release);
+            PROCESS_ENV_PTR.store(core::ptr::null_mut(), Ordering::Release);
+            crate::serial("EUK: K3 per-process kernel stacks switched and reclaimed\n");
+            crate::serial("EUK: K3 D5 ProcessTable exit/reap/reclaim ok\n");
+            crate::serial("EUK: K3 dual-process CR3 handoff and isolation ok\n");
+            crate::finish(true);
+        }
+        core::hint::spin_loop();
+    }
 }
 
 fn fail(reason: &str) -> ! {
