@@ -90,6 +90,12 @@ def main():
     need("crate::smp::ipi" in read(SRC / "k4/ipi_coordinator.rs"), "K4 IPI coordinator must reuse SMP owner")
     need("crate::smp::shootdown" in read(SRC / "k4/tlb_shootdown_runtime.rs"), "K4 TLB runtime must reuse SMP shootdown")
     need("remote_tlb_acknowledged" in read(SRC / "k4/cross_cpu_teardown.rs"), "cross-CPU teardown must require remote TLB acknowledgement")
+    teardown_test = read(SRC / "k4/cross_cpu_teardown.rs")
+    need("may_reclaim" in teardown_test and "acknowledged: false" in teardown_test and "assert!(may_reclaim" in teardown_test,
+         "cross-CPU reclamation must exercise both deny and allow outcomes")
+    k4_runner = read(ROOT / "scripts/test_k4.py")
+    need("e4/generation.rs" in k4_runner and "cross_cpu_teardown.rs" in k4_runner,
+         "K4 host runner must compile and execute the reclamation gate tests")
 
     for name in ("i1", "j1", "j2", "j3", "j4"):
         need((SRC / name / "mod.rs").is_file(), "existing device/IRQ owner missing: " + name)
