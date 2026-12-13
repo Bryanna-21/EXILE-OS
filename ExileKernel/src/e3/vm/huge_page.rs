@@ -19,6 +19,9 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
             return Err(VmError::Unaligned);
         }
         let ix = geometry::indices(PageMode::FourLevel, v).map_err(|_| VmError::NonCanonical)?;
+        if self.kernel_template_source.is_some() && ix.pml4 == 0 {
+            return Err(VmError::KernelTemplate);
+        }
         layout::validate_range(
             v,
             HUGE_2M,
