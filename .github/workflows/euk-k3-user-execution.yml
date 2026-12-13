@@ -15,6 +15,7 @@ on:
       - "ExileKernel/scripts/test_g5.py"
       - "ExileKernel/scripts/audit_g5.py"
       - "ExileKernel/K3_MANIFEST.json"
+      - ".github/workflows/euk-k3-user-execution.yml"
   push:
     branches:
       - delivery/euk-k3-user-execution-integration-2026-12-12
