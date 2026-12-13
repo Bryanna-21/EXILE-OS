@@ -104,6 +104,11 @@ require("DuplicateRoots" in SMP_ACTIVATION and "RunningRootMismatch" in SMP_ACTI
         "per-CPU audit must reject duplicate roots and recorded running-root mismatches")
 require("audit_tracks_running_references_and_distinct_roots" in SMP_ACTIVATION,
         "per-CPU audit must have host-model regression coverage")
+
+require("On `Err`, it must leave that CPU's current root unchanged" in SMP_ACTIVATION,
+        "root-loader failure semantics must preserve the previous CR3")
+require("CurrentRootMismatch" in SMP_ACTIVATION and "self.loader.current_root(executing as u8)" in SMP_ACTIVATION,
+        "audit must verify the executing CPU's actual root against recorded state")
 require("pub mod smp_activation;" in RUNTIME_MOD and "PerCpuActivation" in RUNTIME_MOD,
         "per-CPU activation must be exported by the opt-in runtime")
 
