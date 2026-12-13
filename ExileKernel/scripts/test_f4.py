@@ -28,6 +28,7 @@ modules = (
     ("page_perms", ROOT / "src" / "page_perms.rs"),
     ("e3", ROOT / "src" / "e3" / "mod.rs"),
     ("e4", ROOT / "src" / "e4" / "mod.rs"),
+    ("runtime", ROOT / "src" / "runtime" / "mod.rs"),
 )
 decls = "".join(
     f'#[path = "{rust_path(path)}"]\npub mod {name};\n'
