@@ -102,7 +102,7 @@ allowed += ("ExileKernel/src/guardian_a3/","ExileKernel/scripts/audit_guardian_a
 allowed += (".github/workflows/guardian-a4.yml","ExileKernel/docs/GUARDIAN_A4_","ExileKernel/scripts/audit_guardian_a4.py","ExileKernel/scripts/test_guardian_a4.py","ExileKernel/src/guardian_a4/")
 allowed += ("ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/scripts/test_vm_runtime_backend.py", "ExileKernel/src/runtime/")
  allowed += ("ExileKernel/src/e3/vm/backend.rs", "ExileKernel/src/e3/vm/space.rs", "ExileKernel/src/e3/vm/h2_frame_source.rs")
- allowed += ("ExileKernel/src/e4/address_space.rs", "ExileKernel/src/e4/mod.rs", "ExileKernel/src/e4/tlb.rs")
+ allowed += ("ExileKernel/src/e4/address_space.rs", "ExileKernel/src/e4/mod.rs", "ExileKernel/src/e4/tests.rs", "ExileKernel/src/e4/tlb.rs")
 
 try:
     # Compare this PR with its current target branch, not the historical J1
