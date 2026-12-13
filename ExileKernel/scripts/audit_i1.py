@@ -193,6 +193,7 @@ def audit_protected():
                     "ExileKernel/scripts/audit_k3.py",
                     "ExileKernel/scripts/audit_j1.py",
                     "ExileKernel/scripts/audit_j3.py",
+                    "ExileKernel/src/k5/recovery_runtime.rs",
                     "ExileKernel/scripts/audit_u3.py",
                     "ExileKernel/scripts/audit_j5_j4_bridge.py",
                     "ExileKernel/scripts/audit_guardian_f6.py",
