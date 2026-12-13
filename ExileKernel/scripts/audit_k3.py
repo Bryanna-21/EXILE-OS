@@ -26,6 +26,7 @@ expected_modified = {
     "ExileKernel/src/k3/runtime.rs",
     "ExileKernel/src/k3/fixtures/ring3_smoke.S",
     "ExileKernel/src/k3/cr3_switch.rs",
+    "ExileKernel/src/kernel.rs",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "ring3-smoke-runtime-candidate", "status must describe QEMU smoke candidate, not full K3 acceptance")
@@ -101,6 +102,10 @@ need("PROCESS_A_ARG" in runtime and "PROCESS_B_ARG" in runtime and "DATA_PA_A" i
 need("Sysno::Write" in runtime and "copy_from_user" in runtime and "SyscallError::Fault" in runtime
      and "ACTIVE_SPACE" in runtime,
      "user-origin write must use the active D5 address space and validate/copy user memory")
+need("handle_user_fault(frame, cr2)" in kernel and "classify_user_fault" in runtime
+     and "FaultAction::TerminateProcess" in runtime and "scheduler.wake(thread_a)" in runtime
+     and "PROCESS_A_RETURN_RIP" in runtime and "thread_exited(env, handle_b" in runtime,
+     "ring-3 user-fault containment must terminate/reap B and resume the saved A continuation")
 need("K3_SYS_IPC_SEND" in runtime and "K3_SYS_IPC_RECV" in runtime
      and "ipc.send_wire" in runtime and "ipc.receive" in runtime
      and "TransferRequest" in runtime and "with_move" in runtime
@@ -126,13 +131,16 @@ need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 3
      and "user write syscall accepted: process-A" in qemu
      and "user write syscall accepted: process-B" in qemu
      and "live IPC request sent with moved capability" in qemu
-     and "live IPC request received; transferred rights verified" in qemu,
+     and "live IPC request received; transferred rights verified" in qemu
+     and "user fault contained: process B terminated; process A resumed" in qemu
+     and "user fault isolated; surviving process A resumed" in qemu,
      "dual-process ring-3 QEMU acceptance runner missing")
 fixture = (ROOT / "src/k3/fixtures/ring3_smoke.S").read_text(encoding="utf-8")
 need("0x00600000" in fixture and "0x00601000" in fixture
      and "0x0000800000000000" in fixture and "0x4B335F50524F4341" in fixture
      and "0x4B335F50524F4342" in fixture
-     and "mov rax, 5" in fixture and "mov rax, 6" in fixture,
+     and "mov rax, 5" in fixture and "mov rax, 6" in fixture
+     and "ud2" in fixture,
      "two process fixture must write the same VA and signal distinct completion tokens")
 
 for rel in ("scripts/audit_k3.py", "scripts/test_k3.py", "scripts/test_k3_ipc_runtime.py", "scripts/test_k3_ring3_qemu.py"):
@@ -164,4 +172,4 @@ need(not any(path.startswith("ExileKernel/docs/") for path in changed),
      "documentation must remain in EXILE-OS-DOCUMENTATION")
 
 print("K3 dual ring-3 audit PASS: two D5 roots, same-VA private mappings, syscall-boundary CR3 handoff and exact source scope.")
-print("Live IPC transfer is opt-in QEMU-covered; blocking/wake, kernel-stack switching, user-fault recovery and SMP acceptance remain blocked.")
+print("Live IPC transfer and process-B #UD containment are opt-in QEMU candidates; blocking/wake, kernel-stack switching, exhaustive fault recovery and SMP acceptance remain blocked.")
