@@ -1,0 +1,37 @@
+name: GUARDIAN A3 Boot Authorization Bridge
+
+on:
+  pull_request:
+    paths:
+      - "ExileKernel/src/guardian_a3/**"
+      - "ExileKernel/scripts/audit_guardian_a3.py"
+      - "ExileKernel/scripts/test_guardian_a3.py"
+      - ".github/workflows/guardian-a3.yml"
+  push:
+    branches:
+      - main
+      - "feat/guardian-a3-boot-authorization-bridge-2026-12-13"
+    paths:
+      - "ExileKernel/src/guardian_a3/**"
+      - "ExileKernel/scripts/audit_guardian_a3.py"
+      - "ExileKernel/scripts/test_guardian_a3.py"
+      - ".github/workflows/guardian-a3.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  guardian-a3:
+    name: A3 scope audit, no_std compile, and host tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.91.1
+      - name: Audit exact overlay scope
+        run: python3 ExileKernel/scripts/audit_guardian_a3.py
+      - name: Compile no_std and run host tests
+        run: python3 ExileKernel/scripts/test_guardian_a3.py
