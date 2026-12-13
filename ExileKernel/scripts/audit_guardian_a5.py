@@ -13,12 +13,16 @@ ADDED = {
     "ExileKernel/scripts/test_guardian_a5.py": "A",
     "ExileKernel/scripts/audit_guardian_a5.py": "A",
     ".github/workflows/guardian-a5.yml": "A",
+    "ExileKernel/scripts/audit_guardian_f7.py": "A",
+    "ExileKernel/scripts/test_guardian_f7.py": "A",
+    ".github/workflows/guardian-f7.yml": "A",
 }
 MODIFIED = {
     "ExileKernel/scripts/audit_guardian_d.py": "M",
     "ExileKernel/scripts/audit_guardian_b.py": "M",
     "ExileKernel/scripts/audit_guardian_c.py": "M",
     "ExileKernel/scripts/audit_guardian_f6.py": "M",
+    "ExileKernel/scripts/test_guardian_f6.py": "M",
 }
 EXPECTED = {**ADDED, **MODIFIED}
 FORBIDDEN = re.compile(
