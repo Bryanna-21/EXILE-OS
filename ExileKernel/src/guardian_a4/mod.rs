@@ -6,11 +6,11 @@
 //! It does not install itself in the boot path or claim hardware enforcement.
 #![allow(dead_code)]
 
+use crate::guardian::boot::boot_measurement::{MeasuredResult, MeasurementEvent};
 use crate::guardian::boot::{BootTrustSession, TrustState};
-use crate::guardian::boot::boot_measurement::{MeasurementEvent, MeasuredResult};
 use crate::guardian_a2::error::A2Error;
 use crate::guardian_a2::handoff::Grant;
-use crate::guardian_a2::{validate_evidence, A1Evidence, Monitor};
+use crate::guardian_a2::{A1Evidence, Monitor, validate_evidence};
 use crate::guardian_a3::authorization::BootAuthorization;
 
 pub const EVENT_CAPACITY: usize = 8;
