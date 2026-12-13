@@ -43,6 +43,7 @@ allowed = allowed + (".github/workflows/euk-j4.yml", ".github/workflows/euk-j5.y
 allowed = allowed + ("ExileKernel/src/guardian_f5/","ExileKernel/docs/GUARDIAN_F5_","ExileKernel/scripts/audit_guardian_f5.py","ExileKernel/scripts/test_guardian_f5.py",".github/workflows/guardian-f5.yml","ExileKernel/src/kernel.rs")
 allowed = allowed + (".github/workflows/guardian-f6.yml","ExileKernel/docs/GUARDIAN_F6_","ExileKernel/scripts/audit_guardian_f6.py","ExileKernel/scripts/test_guardian_f6.py")
 allowed = allowed + ("ExileKernel/scripts/audit_k1.py",".github/workflows/euk-k1-audit.yml")
+allowed = allowed + ("ExileKernel/scripts/audit_k2_runtime.py",)
 for p in changed:
  if not p.startswith(allowed): raise SystemExit("unauthorized path: "+p)
 check_f5_kernel()
