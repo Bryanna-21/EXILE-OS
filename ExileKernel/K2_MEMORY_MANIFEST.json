@@ -41,7 +41,7 @@
     "permission_policy": "E3 effective permission checks and W^X validation",
     "host_evidence": "test_vm_runtime_backend.py; real E3 VM components and failure-injection tests",
     "no_std_evidence": "test_vm_runtime_backend.py compiles E3/E4/Phase 1 runtime with warnings denied",
-    "active_root_activation": "Verified U2 root template shared by E3; live CR3 load/restore; user mapping access through the active E3 root; local invalidation before frame release; U2 root restored before page-table teardown."
+    "active_root_activation": "Verified U2 root template shared by E3; live CR3 load/restore; explicit root_loaded state blocks teardown and handoff until U2 is restored; user mapping access through the active E3 root; local invalidation before frame release; BSP-only QEMU pc/q35."
   },
   "default_boot_path_changed": false,
   "kernel_directory_changed": false,
