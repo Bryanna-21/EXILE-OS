@@ -79,6 +79,9 @@ need("USER_DATA_VA" in runtime and "data_a == data_b" in runtime and "activate_c
      "same-VA private mapping and syscall-boundary CR3 handoff missing")
 need("PROCESS_A_ARG" in runtime and "PROCESS_B_ARG" in runtime and "DATA_PA_A" in runtime and "DATA_PA_B" in runtime,
      "per-process private memory isolation verification missing")
+need("Sysno::Write" in runtime and "copy_from_user" in runtime and "SyscallError::Fault" in runtime
+     and "ACTIVE_SPACE" in runtime,
+     "user-origin write must use the active D5 address space and validate/copy user memory")
 need("EUK: K3 dual-process CR3 handoff and isolation ok" in runtime,
      "dual-process runtime acceptance marker missing")
 need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "SyscallError::NoSys" in runtime
@@ -89,10 +92,13 @@ need("crate::pic::Pic::with_default_base" in runtime and "pic.init()" in runtime
      "legacy PIC must be remapped and every IRQ masked before user RFLAGS enables interrupts")
 qemu = (ROOT / "scripts/test_k3_ring3_qemu.py").read_text(encoding="utf-8")
 need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 33" in qemu
-     and "dual-process CR3 handoff and isolation ok" in qemu,
+     and "dual-process CR3 handoff and isolation ok" in qemu
+     and "user write syscall accepted: process-A" in qemu
+     and "user write syscall accepted: process-B" in qemu,
      "dual-process ring-3 QEMU acceptance runner missing")
 fixture = (ROOT / "src/k3/fixtures/ring3_smoke.S").read_text(encoding="utf-8")
-need("0x00600000" in fixture and "0x4B335F50524F4341" in fixture
+need("0x00600000" in fixture and "0x00601000" in fixture
+     and "0x0000800000000000" in fixture and "0x4B335F50524F4341" in fixture
      and "0x4B335F50524F4342" in fixture,
      "two process fixture must write the same VA and signal distinct completion tokens")
 
