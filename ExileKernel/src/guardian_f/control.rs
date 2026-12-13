@@ -56,10 +56,24 @@ impl ControlPlane {
         if !self.lockdown.recovery_allowed(op) {
             return Err(Error::RecoveryDenied);
         }
-        self.lockdown.begin_recovery(true)?;
-        self.status.state = SecurityState::Recovery;
-        self.status.last_transition = tick;
-        Ok(())
+        match op {
+            RecoveryOperation::ReadStatus | RecoveryOperation::ExportEvidence | RecoveryOperation::Reboot => Ok(()),
+            RecoveryOperation::LoadRecoveryPolicy => {
+                if self.lockdown.state() != SecurityState::Recovery {
+                    self.lockdown.begin_recovery(true)?;
+                    self.status.state = SecurityState::Recovery;
+                    self.status.last_transition = tick;
+                }
+                Ok(())
+            }
+            RecoveryOperation::RepairStorage => {
+                if self.lockdown.state() == SecurityState::Recovery {
+                    Ok(())
+                } else {
+                    Err(Error::RecoveryDenied)
+                }
+            }
+        }
     }
 }
 impl Default for ControlPlane {
