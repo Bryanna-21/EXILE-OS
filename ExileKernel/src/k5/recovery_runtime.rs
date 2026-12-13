@@ -43,7 +43,7 @@ pub fn record_and_decide<C:DurableCrashStorage>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::k5::crash_storage::DURABLE_BACKEND_IMPLEMENTED;
+    use super::super::crash_storage::DURABLE_BACKEND_IMPLEMENTED;
     #[test]
     fn durable_backend_remains_an_explicit_platform_prerequisite(){assert!(!DURABLE_BACKEND_IMPLEMENTED);}
 }
