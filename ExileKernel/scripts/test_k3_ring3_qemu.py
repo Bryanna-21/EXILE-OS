@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Build and boot the opt-in static-ELF ring-3/SYSCALL smoke path in QEMU."""
+from pathlib import Path
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+QEMU = os.environ.get("EUK_QEMU", "qemu-system-x86_64")
+GRUB = os.environ.get("EUK_GRUB", "grub-mkrescue")
+EXPECTED = (
+    "EUK: U4 IDT/GDT/TSS loaded in the high half",
+    "EUK: K3 static ELF loaded; mapped pages=",
+    "EUK: K3 activating isolated user CR3",
+    "EUK: K3 ring3 first syscall accepted",
+    "EUK: K3 ring3 syscall roundtrip ok",
+)
+
+
+def main():
+    for tool in (QEMU, GRUB, "nasm", "ld"):
+        if shutil.which(tool) is None:
+            raise SystemExit("missing K3 ring-3 QEMU prerequisite: " + tool)
+
+    with tempfile.TemporaryDirectory(prefix="euk-k3-ring3-") as temporary:
+        out = Path(temporary)
+        subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "build.py"),
+             "--k3-runtime", "--test-exit", "--output", str(out / "build")],
+            cwd=ROOT, check=True,
+        )
+        iso_root = out / "iso-root"
+        (iso_root / "boot" / "grub").mkdir(parents=True)
+        shutil.copyfile(out / "build" / "euk.elf", iso_root / "boot" / "euk.elf")
+        grub_cfg = (
+            "set timeout=0\nset default=0\n"
+            'menuentry "EUK K3 ring-3 smoke" {\n'
+            "  multiboot /boot/euk.elf\n  boot\n}\n"
+        )
+        (iso_root / "boot" / "grub" / "grub.cfg").write_text(grub_cfg, encoding="utf-8")
+        iso = out / "euk-k3-ring3.iso"
+        subprocess.run([GRUB, "-o", str(iso), str(iso_root)], check=True, stdout=subprocess.DEVNULL)
+
+        for machine in ("pc", "q35"):
+            command = [
+                QEMU, "-machine", machine, "-accel", "tcg", "-cpu", "qemu64",
+                "-m", "256M", "-cdrom", str(iso), "-boot", "d", "-display", "none",
+                "-serial", "stdio", "-monitor", "none", "-no-reboot",
+                "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
+            ]
+            result = subprocess.run(command, capture_output=True, text=True, timeout=45)
+            log = result.stdout + result.stderr
+            (out / (machine + ".log")).write_text(log, encoding="utf-8")
+            if result.returncode != 33:
+                raise SystemExit(
+                    f"K3 ring-3 QEMU failed on {machine}: exit={result.returncode}\n{log}"
+                )
+            for token in EXPECTED:
+                if token not in result.stdout:
+                    raise SystemExit(f"K3 ring-3 QEMU missing {token!r} on {machine}\n{log}")
+            if "EUK FAIL" in result.stdout:
+                raise SystemExit(f"K3 ring-3 QEMU reported failure on {machine}\n{log}")
+            print(f"PASS K3 ring-3 smoke: {machine}; exit=33; user SYSCALL/SYSRET round-trip", flush=True)
+
+
+if __name__ == "__main__":
+    main()
