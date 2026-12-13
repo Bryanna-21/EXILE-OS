@@ -413,7 +413,7 @@ fn trap_dispatch_body(frame: &mut frame::TrapFrame) {
     } else {
         0
     };
-
+    crate::k3_handle_user_fault!(frame, cr2);
     let report = unsafe { traps::trap_report() };
     let action = traps::handle(frame, cr2, report);
     serial(report.as_str());
@@ -2391,3 +2391,13 @@ mod guardian_f5;
 #[cfg(euk_k3)]
 #[allow(dead_code)]
 mod k3;
+
+#[macro_export]
+macro_rules! k3_handle_user_fault {
+    ($frame:expr, $cr2:expr) => {
+        #[cfg(euk_k3_runtime)]
+        if $crate::k3::runtime::handle_user_fault($frame, $cr2) {
+            return;
+        }
+    };
+}
