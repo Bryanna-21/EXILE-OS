@@ -61,9 +61,13 @@ def main() -> None:
     unexpected = sorted(set(changed) - F5_PATHS - F6_PATHS)
     if unexpected:
         raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))
-    missing = sorted(F6_PATHS - set(changed))
-    if missing:
-        raise SystemExit("missing F6 deliverable(s): " + ", ".join(missing))
+    # F6's complete inventory is mandatory on an F6 delivery, not on every
+    # unrelated PR that updates this shared audit for a downstream phase.
+    f6_deliverables = F6_PATHS - {"ExileKernel/scripts/audit_guardian_f6.py"}
+    if set(changed) & f6_deliverables:
+        missing = sorted(f6_deliverables - set(changed))
+        if missing:
+            raise SystemExit("missing F6 deliverable(s): " + ", ".join(missing))
 
     expected = {"error.rs", "gate.rs", "mod.rs", "tests.rs"}
     actual = {p.name for p in (SRC / "guardian_f5").glob("*.rs")}
