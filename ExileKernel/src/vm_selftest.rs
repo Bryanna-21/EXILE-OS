@@ -119,3 +119,129 @@ pub fn run<const R: usize, const A: usize>(frames: &mut FrameAllocator<R, A>, ma
         }
     }
 }
+
+/// Exercises the E3 root through a real CR3 load after U2 has installed the
+/// verified high-half kernel root. This is opt-in with --high-half --vm-selftest.
+pub fn run_active<const N: usize>(
+    frames: &mut crate::u2::boot_adapter::KernelFrames<'_, '_, 64, 64, N>,
+    kernel_root: u64,
+    map_limit: u64,
+) {
+    use crate::{
+        e3::vm::{
+            h2_frame_source::H2FrameSource,
+            mission_f::{hardware::MappedWindowBackend, mapped_window::MappedPhysicalWindow},
+            space::{KernelRootTemplate, MapOwnership, PageTableVm},
+            x86_64::LocalTlb,
+        },
+        h2::FrameOwner,
+        page_perms::Perms,
+        u2::cr3::{Cr3Port, HwCr3},
+    };
+
+    const TABLES: usize = 16;
+    const MAPS: usize = 4;
+    const USER_PROBE: u64 = 0x0000_0080_0000_1000;
+    const VALUE: u64 = 0x4555_4b2d_4143_5449;
+
+    if crate::u2::cr3::root_of(HwCr3.read()) != kernel_root {
+        crate::fail("E3 active selftest kernel root mismatch");
+    }
+
+    // U2 leaves a supervisor-only identity window and a complete shared kernel
+    // half. The allocator only returns usable pages in this mapped window.
+    let root_words = kernel_root as *const u64;
+    let identity_entry = unsafe { core::ptr::read_volatile(root_words) };
+    let kernel_half = core::array::from_fn(|i| unsafe {
+        core::ptr::read_volatile(root_words.add(256 + i))
+    });
+    let template = match unsafe {
+        KernelRootTemplate::from_active_root(kernel_root, identity_entry, kernel_half, map_limit)
+    } {
+        Ok(template) => template,
+        Err(_) => crate::fail("E3 active selftest kernel template invalid"),
+    };
+
+    let window = unsafe {
+        MappedPhysicalWindow::new(
+            WINDOW_START,
+            map_limit - WINDOW_START,
+            WINDOW_START as usize as *mut u8,
+        )
+    }
+    .unwrap_or_else(|_| crate::fail("E3 active selftest physical window"));
+    // SAFETY: every H2-owned frame allocated by this source is inside the U2
+    // identity window; no other CPU is online and interrupts remain disabled.
+    let backend = unsafe { MappedWindowBackend::<TABLES>::new(window) };
+    let source = H2FrameSource::<64, 64, N, TABLES>::new(
+        frames.h2_memory_mut(),
+        FrameOwner::PageTable,
+    );
+    let config = VmConfig::new(true, PHYS_BITS);
+    let mut vm = PageTableVm::<_, _, _, TABLES, MAPS>::new(
+        source,
+        backend,
+        LocalTlb::new(),
+        config,
+    )
+    .unwrap_or_else(|_| crate::fail("E3 active selftest VM create"));
+
+    vm.install_kernel_template(&template)
+        .unwrap_or_else(|_| crate::fail("E3 active selftest kernel template install"));
+    vm.audit()
+        .unwrap_or_else(|_| crate::fail("E3 active selftest initial audit"));
+
+    let lease = vm
+        .allocate_frame()
+        .unwrap_or_else(|_| crate::fail("E3 active selftest data frame"));
+    let perms = Perms {
+        read: true,
+        write: true,
+        execute: false,
+        user: true,
+    };
+    vm.map_4k(USER_PROBE, lease.physical(), perms, MapOwnership::Owned(lease))
+        .unwrap_or_else(|_| crate::fail("E3 active selftest user mapping"));
+    vm.audit()
+        .unwrap_or_else(|_| crate::fail("E3 active selftest mapped audit"));
+
+    let mut port = HwCr3;
+    crate::u2::cr3::validate_root(vm.root_physical(), map_limit)
+        .unwrap_or_else(|_| crate::fail("E3 active selftest CR3 validation"));
+    // SAFETY: the E3 root contains the verified shared U2 identity and kernel
+    // mappings, and the test mapping is installed before loading it.
+    unsafe { port.write(vm.root_physical()) };
+    if crate::u2::cr3::root_of(port.read()) != vm.root_physical() {
+        unsafe { port.write(kernel_root) };
+        crate::fail("E3 active selftest CR3 load");
+    }
+
+    let result = unsafe {
+        let target = USER_PROBE as *mut u64;
+        target.write_volatile(VALUE);
+        let actual = target.read_volatile();
+        let identity = lease.physical() as *const u64;
+        let physical_alias = identity.read_volatile();
+        actual == VALUE && physical_alias == VALUE
+    };
+    let unmapped = vm.unmap_4k(USER_PROBE).is_ok()
+        && vm.translate(USER_PROBE).is_err()
+        && vm.release_frame(lease).is_ok()
+        && vm.audit().is_ok();
+
+    // Always return to the verified kernel root before releasing any E3 tables.
+    unsafe { port.write(kernel_root) };
+    if crate::u2::cr3::root_of(port.read()) != kernel_root {
+        crate::fail("E3 active selftest kernel-root restore");
+    }
+    if !result || !unmapped {
+        crate::fail("E3 active selftest live mapping or unmap");
+    }
+    vm.teardown()
+        .unwrap_or_else(|_| crate::fail("E3 active selftest teardown"));
+    drop(vm);
+    frames
+        .audit_ownership()
+        .unwrap_or_else(|_| crate::fail("E3 active selftest H2 ownership audit"));
+    crate::serial("EUK VM: active E3 CR3 map/unmap OK\\n");
+}
