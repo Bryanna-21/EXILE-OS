@@ -822,7 +822,12 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
     }
     let pid_b = Pid(PID_B.load(Ordering::Acquire));
     let cleanup = {
-        let K3ProcessEnv { scheduler, sync, ipc, .. } = env;
+        let K3ProcessEnv {
+            scheduler,
+            sync,
+            ipc,
+            ..
+        } = env;
         let mut ipc_env = IpcEnv {
             sched: &mut **scheduler,
             sync: &mut **sync,
