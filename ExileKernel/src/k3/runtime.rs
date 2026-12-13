@@ -107,7 +107,8 @@ pub fn run<const N: usize>(
     };
 
     crate::serial("EUK: K3 static ELF loaded; mapped pages=");
-    crate::serial("ready\nEUK: K3 activating isolated user CR3\n");
+    crate::hh::dec(space.mapped_pages() as u64);
+    crate::serial("\nEUK: K3 activating isolated user CR3\n");
 
     // SAFETY: D5 copied the complete, verified kernel upper half from the live U2 root.
     // Kernel code, stack, syscall entry and U4 objects remain mapped in that upper half.
