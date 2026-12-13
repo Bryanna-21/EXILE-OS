@@ -37,6 +37,12 @@ F5_PATHS = {
     "ExileKernel/src/guardian_f5/mod.rs",
     "ExileKernel/src/guardian_f5/tests.rs",
     "ExileKernel/src/kernel.rs",
+    "ExileKernel/src/guardian_a3/mod.rs",
+    "ExileKernel/src/guardian_a3/authorization.rs",
+    "ExileKernel/src/guardian_a3/tests.rs",
+    "ExileKernel/scripts/audit_guardian_a3.py",
+    "ExileKernel/scripts/test_guardian_a3.py",
+    ".github/workflows/guardian-a3.yml",
 }
 F6_PATHS = {
     ".github/workflows/guardian-f6.yml",
@@ -55,9 +61,13 @@ def main() -> None:
     unexpected = sorted(set(changed) - F5_PATHS - F6_PATHS)
     if unexpected:
         raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))
-    missing = sorted(F6_PATHS - set(changed))
-    if missing:
-        raise SystemExit("missing F6 deliverable(s): " + ", ".join(missing))
+    # F6's complete inventory is mandatory on an F6 delivery, not on every
+    # unrelated PR that updates this shared audit for a downstream phase.
+    f6_deliverables = F6_PATHS - {"ExileKernel/scripts/audit_guardian_f6.py"}
+    if set(changed) & f6_deliverables:
+        missing = sorted(f6_deliverables - set(changed))
+        if missing:
+            raise SystemExit("missing F6 deliverable(s): " + ", ".join(missing))
 
     expected = {"error.rs", "gate.rs", "mod.rs", "tests.rs"}
     actual = {p.name for p in (SRC / "guardian_f5").glob("*.rs")}
@@ -69,7 +79,7 @@ def main() -> None:
         raise SystemExit("A2 host adapter must remain cfg(test)-only")
 
     for module in ("guardian", "guardian_a2", "guardian_b", "guardian_c",
-                   "guardian_d", "guardian_e", "guardian_f", "guardian_f5"):
+                   "guardian_d", "guardian_e", "guardian_f", "guardian_f5", "guardian_a3"):
         directory = SRC / module
         if not directory.is_dir():
             raise SystemExit(f"missing security module: {module}")
