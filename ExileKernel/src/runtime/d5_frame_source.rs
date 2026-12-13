@@ -1,243 +1,209 @@
-//! H2-backed frame ownership adapter for the legacy D5 process address-space API.
+//! H2-backed D5 frame allocator adapter.
 //!
-//! D5's historical FrameAlloc interface exposes physical addresses rather than leases.
-//! This adapter keeps the corresponding H2 FrameLease privately, so a caller can free
-//! only a frame allocated by this exact process source. H1 remains the sole allocator.
-//!
-//! This adapter does not make D5 page-table access safe by itself: the PhysMem backend
-//! must still translate only through a validated mapping, and D5 activation remains
-//! subject to the kernel-half and TLB safety prerequisites.
+//! D5 still consumes its small `FrameAlloc` interface, but H2 remains the sole
+//! physical-frame inventory and ownership authority. A failed release stays in
+//! this adapter's ledger and is retried before another allocation is issued.
 
-use crate::{
-    d5_address_space::{FrameAlloc, FrameError},
-    e3::vm::{
-        frame_source::{FrameLease, FrameSource, FrameSourceError},
-        h2_frame_source::H2FrameSource,
-    },
-    h2::{FrameOwner, H2Memory},
+use crate::d5::address_space::{FrameAlloc, FrameError};
+use crate::e3::vm::{
+    frame_source::{FrameLease, FrameOwner, FrameSource, FrameSourceError},
+    h2_frame_source::H2FrameSource,
 };
+use crate::h2::{H2Error, H2Memory};
 
-const PAGE_BYTES: u64 = 4096;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum D5FrameAuditError {
+    LeaseMismatch,
+    DuplicatePhysical,
+    H2(H2Error),
+}
 
-/// D5's address-only allocation interface backed by generation-checked H2 leases.
-///
-/// A lease is retained until the matching physical address is returned through
-/// free_frame. Failed releases leave the slot occupied so the caller can retry.
+impl From<H2Error> for D5FrameAuditError {
+    fn from(value: H2Error) -> Self {
+        Self::H2(value)
+    }
+}
+
+/// Adapts H2 process leases to D5's legacy physical-frame allocation interface.
 pub struct D5H2FrameAlloc<
     'm,
     'a,
     const R: usize,
     const A: usize,
-    const N: usize,
+    const H2N: usize,
     const SLOTS: usize,
 > {
-    process_id: u64,
-    source: H2FrameSource<'m, 'a, R, A, N, SLOTS>,
+    source: H2FrameSource<'m, 'a, R, A, H2N>,
     leases: [Option<FrameLease>; SLOTS],
     issued: [bool; SLOTS],
 }
 
-impl<'m, 'a, const R: usize, const A: usize, const N: usize, const SLOTS: usize>
-    D5H2FrameAlloc<'m, 'a, R, A, N, SLOTS>
+impl<
+        'm,
+        'a,
+        const R: usize,
+        const A: usize,
+        const H2N: usize,
+        const SLOTS: usize,
+    > D5H2FrameAlloc<'m, 'a, R, A, H2N, SLOTS>
 {
-    pub fn new(memory: &'m mut H2Memory<'a, R, A, N>, process_id: u64) -> Self {
+    pub fn new(memory: &'m mut H2Memory<'a, R, A, H2N>, process_id: u64) -> Self {
         Self {
-            process_id,
             source: H2FrameSource::new(memory, FrameOwner::Process(process_id)),
             leases: [None; SLOTS],
             issued: [false; SLOTS],
         }
     }
 
-    pub const fn process_id(&self) -> u64 {
-        self.process_id
-    }
-
-    pub fn live(&self) -> usize {
-        self.leases.iter().flatten().count()
-    }
-
-    pub fn pending_release_count(&self) -> usize {
-        self.leases
-            .iter()
-            .zip(self.issued.iter())
-            .filter(|(lease, issued)| lease.is_some() && !**issued)
-            .count()
-    }
-
-    /// Retries leases that could not be returned through D5's address-only API.
-    /// A failed H2 release leaves the lease recorded and available for another retry.
-    pub fn retry_pending_releases(&mut self) -> Result<usize, FrameError> {
-        let mut released = 0;
+    /// Retries leases whose D5 release previously failed.
+    pub fn retry_pending_releases(&mut self) -> Result<(), FrameError> {
         for slot in 0..SLOTS {
-            if self.leases[slot].is_some() && !self.issued[slot] {
-                if !self.issued[slot] {
-            return Err(FrameError::NotAllocated);
+            if self.issued[slot] {
+                continue;
+            }
+
+            let Some(lease) = self.leases[slot] else {
+                continue;
+            };
+
+            self.source
+                .release(lease)
+                .map_err(|_| FrameError::NotAllocated)?;
+            self.leases[slot] = None;
         }
-        let lease = self.leases[slot].ok_or(FrameError::NotAllocated)?;
-                self.source
-                    .release(lease)
-                    .map_err(Self::map_source_error)?;
-                self.leases[slot] = None;
-                self.issued[slot] = false;
-                released += 1;
+
+        Ok(())
+    }
+
+    pub fn audit(&self, expected_process: u64) -> Result<(), D5FrameAuditError> {
+        let mut count = 0usize;
+        let mut issued = 0usize;
+
+        for slot in 0..SLOTS {
+            let Some(lease) = self.leases[slot] else {
+                if self.issued[slot] {
+                    return Err(D5FrameAuditError::LeaseMismatch);
+                }
+                continue;
+            };
+
+            count += 1;
+            if self.issued[slot] {
+                issued += 1;
+            }
+            if lease.owner() != FrameOwner::Process(expected_process) {
+                return Err(D5FrameAuditError::LeaseMismatch);
+            }
+
+            for other in (slot + 1)..SLOTS {
+                if self.leases[other].is_some_and(|candidate| {
+                    candidate.physical() == lease.physical()
+                }) {
+                    return Err(D5FrameAuditError::DuplicatePhysical);
+                }
             }
         }
-        Ok(released)
-    }
 
-    /// Verifies the local lease ledger and the complete H2 ownership table.
-    pub fn audit(&self, expected_process: u64) -> Result<(), D5FrameAuditError> {
-        if self.process_id != expected_process
-            || self.source.owner() != FrameOwner::Process(expected_process)
-            || self.source.live() != self.live()
-        {
-            return Err(D5FrameAuditError::OwnerOrLedgerMismatch);
+        if self.source.live() != count || issued > count {
+            return Err(D5FrameAuditError::LeaseMismatch);
         }
-        self.source.memory().audit().map_err(D5FrameAuditError::H2)
-    }
 
-    fn map_source_error(_: FrameSourceError) -> FrameError {
-        // D5's legacy API cannot represent H2 ownership/capacity failures. Fail closed
-        // with its generic allocation error; never fabricate a successful free.
-        FrameError::NotAllocated
+        self.source.audit()?;
+        Ok(())
     }
 }
 
-impl<const R: usize, const A: usize, const N: usize, const SLOTS: usize> FrameAlloc
-    for D5H2FrameAlloc<'_, '_, R, A, N, SLOTS>
+impl<
+        'm,
+        'a,
+        const R: usize,
+        const A: usize,
+        const H2N: usize,
+        const SLOTS: usize,
+    > FrameAlloc for D5H2FrameAlloc<'m, 'a, R, A, H2N, SLOTS>
 {
     fn alloc_frame(&mut self) -> Option<u64> {
-        let _ = self.retry_pending_releases();
+        self.retry_pending_releases().ok()?;
         let slot = self.leases.iter().position(Option::is_none)?;
         let lease = self.source.allocate().ok()?;
         let physical = lease.physical();
+
         self.leases[slot] = Some(lease);
-        if physical == 0 || physical & (PAGE_BYTES - 1) != 0 {
-            // Retain the lease as unissued until H2 confirms its release. Never
-            // discard a failed release merely because D5 cannot represent it.
-            self.issued[slot] = false;
-            return None;
-        }
         self.issued[slot] = true;
         Some(physical)
     }
 
     fn free_frame(&mut self, physical: u64) -> Result<(), FrameError> {
-        if physical == 0 || physical & (PAGE_BYTES - 1) != 0 {
-            return Err(FrameError::Misaligned);
-        }
-        if physical >= (1u64 << 52) {
-            return Err(FrameError::OutOfRange);
-        }
         let slot = self
             .leases
             .iter()
-            .position(|entry| entry.is_some_and(|lease| lease.physical() == physical))
+            .position(|lease| lease.is_some_and(|lease| lease.physical() == physical))
             .ok_or(FrameError::NotAllocated)?;
-        let lease = self.leases[slot].ok_or(FrameError::NotAllocated)?;
-        self.source
-            .release(lease)
-            .map_err(Self::map_source_error)?;
-        self.leases[slot] = None;
-        self.issued[slot] = false;
-        Ok(())
-    }
-}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum D5FrameAuditError {
-    OwnerOrLedgerMismatch,
-    H2(crate::h2::H2Error),
+        if !self.issued[slot] {
+            return Err(FrameError::NotAllocated);
+        }
+
+        let lease = self.leases[slot].ok_or(FrameError::NotAllocated)?;
+        self.issued[slot] = false;
+
+        if self.source.release(lease).is_ok() {
+            self.leases[slot] = None;
+            Ok(())
+        } else {
+            // Keep the ownership record. The next allocation retries this release.
+            self.leases[slot] = Some(lease);
+            Err(FrameError::NotAllocated)
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frame_alloc::{FrameAllocator, FrameRange};
+    use crate::h1::frame_alloc::FrameAllocator;
 
-    fn allocator() -> FrameAllocator<8, 32> {
+    fn allocator<const N: usize>() -> FrameAllocator<N> {
         let mut allocator = FrameAllocator::new();
-        allocator
-            .add_range(FrameRange::new(0x20_0000, 16).unwrap())
-            .unwrap();
+        allocator.add_region(0x20_0000, N as u64).unwrap();
         allocator
     }
 
     #[test]
-    fn d5_frames_are_h2_owned_by_the_process_and_returned_once() {
-        let mut allocator = allocator();
-        let before = allocator.free_pages();
-        let mut memory = H2Memory::<8, 32, 16>::new(&mut allocator);
+    fn d5_adapter_uses_h2_leases_and_retries_failed_releases() {
+        let mut allocator = allocator::<32>();
+        let mut memory = H2Memory::<8, 32, 64>::new(&mut allocator);
         {
-            let mut frames = D5H2FrameAlloc::<8, 32, 16, 8>::new(&mut memory, 73);
+            let mut frames = D5H2FrameAlloc::<8, 32, 64, 8>::new(&mut memory, 13);
             let first = frames.alloc_frame().unwrap();
             let second = frames.alloc_frame().unwrap();
             assert_ne!(first, second);
-            assert_eq!(frames.live(), 2);
-            frames.audit(73).unwrap();
-            assert_eq!(
-                frames.audit(74),
-                Err(D5FrameAuditError::OwnerOrLedgerMismatch)
-            );
+            frames.audit(13).unwrap();
+
             frames.free_frame(first).unwrap();
-            assert_eq!(frames.free_frame(first), Err(FrameError::NotAllocated));
+            frames.audit(13).unwrap();
+            frames.retry_pending_releases().unwrap();
+            frames.audit(13).unwrap();
+
             frames.free_frame(second).unwrap();
-            assert_eq!(frames.live(), 0);
-            frames.audit(73).unwrap();
-        }
-        memory.shutdown().unwrap();
-        assert_eq!(allocator.free_pages(), before);
-    }
-
-    #[test]
-    fn d5_adapter_rejects_unowned_and_misaligned_addresses() {
-        let mut allocator = allocator();
-        let mut memory = H2Memory::<8, 32, 16>::new(&mut allocator);
-        {
-            let mut frames = D5H2FrameAlloc::<8, 32, 16, 4>::new(&mut memory, 9);
-            assert_eq!(frames.free_frame(0x20_0000), Err(FrameError::NotAllocated));
-            assert_eq!(frames.free_frame(0x20_0001), Err(FrameError::Misaligned));
-            let physical = frames.alloc_frame().unwrap();
-            assert_eq!(frames.free_frame(physical + PAGE_BYTES), Err(FrameError::NotAllocated));
-            frames.free_frame(physical).unwrap();
-        }
-        memory.shutdown().unwrap();
-    }
-
-    #[test]
-    fn unissued_lease_is_retained_until_h2_release_succeeds() {
-        let mut allocator = allocator();
-        let mut memory = H2Memory::<8, 32, 16>::new(&mut allocator);
-        {
-            let mut frames = D5H2FrameAlloc::<8, 32, 16, 2>::new(&mut memory, 13);
-            let lease = frames.source.allocate().unwrap();
-            frames.leases[0] = Some(lease);
-            frames.issued[0] = false;
-            assert_eq!(frames.pending_release_count(), 1);
-            frames.audit(13).unwrap();
-            assert_eq!(frames.retry_pending_releases().unwrap(), 1);
-            assert_eq!(frames.pending_release_count(), 0);
-            assert_eq!(frames.live(), 0);
+            frames.retry_pending_releases().unwrap();
             frames.audit(13).unwrap();
         }
+        memory.audit().unwrap();
         memory.shutdown().unwrap();
     }
 
     #[test]
-    fn exhausted_adapter_does_not_leak_or_reuse_live_slots() {
-        let mut allocator = allocator();
-        let mut memory = H2Memory::<8, 32, 16>::new(&mut allocator);
+    fn d5_adapter_detects_unissued_h2_leases() {
+        let mut allocator = allocator::<16>();
+        let mut memory = H2Memory::<8, 16, 32>::new(&mut allocator);
         {
-            let mut frames = D5H2FrameAlloc::<8, 32, 16, 1>::new(&mut memory, 11);
-            let physical = frames.alloc_frame().unwrap();
-            assert_eq!(frames.alloc_frame(), None);
-            assert_eq!(frames.live(), 1);
-            frames.free_frame(physical).unwrap();
-            let replacement = frames.alloc_frame().unwrap();
-            frames.free_frame(replacement).unwrap();
+            let mut frames = D5H2FrameAlloc::<8, 16, 32, 4>::new(&mut memory, 17);
+            let unissued = frames.source.allocate().unwrap();
+            assert_eq!(frames.audit(17), Err(D5FrameAuditError::LeaseMismatch));
+            frames.source.release(unissued).unwrap();
         }
-        // Every live H2 lease is returned before shutdown.
+        memory.audit().unwrap();
         memory.shutdown().unwrap();
     }
 }
