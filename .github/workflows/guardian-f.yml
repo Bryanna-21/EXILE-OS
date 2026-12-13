@@ -6,29 +6,12 @@ on:
     branches: ["feat/guardian-f-control-plane-integration-2026-12-13"]
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   guardian-f:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
-      - uses: dtolnay/rust-toolchain@1.91.1
-        with:
-          components: rustfmt
-      - name: Format Phase F Rust modules
-        run: |
-          rustfmt --edition 2024 ExileKernel/src/guardian_f/*.rs
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ExileKernel/src/guardian_f/*.rs
-          if ! git diff --cached --quiet; then
-            git commit -m "Format GUARDIAN Phase F Rust modules"
-            git fetch origin "${{ github.event.pull_request.head.ref || github.ref_name }}"
-            git rebase "origin/${{ github.event.pull_request.head.ref || github.ref_name }}"
-            git push origin "HEAD:${{ github.event.pull_request.head.ref || github.ref_name }}"
-          fi
       - run: python3 ExileKernel/scripts/audit_guardian_f.py
       - run: python3 ExileKernel/scripts/test_guardian_f.py
       - run: python3 -m compileall -q ExileKernel/scripts
