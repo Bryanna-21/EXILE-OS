@@ -5,11 +5,11 @@
 //! change is delegated to `e3::vm` (map, unmap, protect, huge pages, audit, recovery),
 //! so F3's transactional rollback and ownership rules stay the single source of truth.
 //!
-//! Nothing in this module is called from the boot path, loads CR3, or executes a
-//! TLB-invalidation instruction. [`activation`] defines the interface and validation
-//! for address-space switches; the only implementation shipped is a host model.
-//! Hardware behaviour is therefore unverified until a bare-metal `RootLoader` exists
-//! and has been run under QEMU or on real hardware.
+//! Nothing in this module is called from the default boot path or loads CR3.
+//! [`activation`] defines the interface and validation for address-space switches;
+//! its shipped implementation remains a host model. Under the explicit `euk_smp`
+//! configuration, E4 can delegate remote TLB invalidations to the existing C5 IPI
+//! subsystem, but process-root activation remains gated on separate hardware validation.
 #![allow(dead_code)]
 
 pub mod activation;

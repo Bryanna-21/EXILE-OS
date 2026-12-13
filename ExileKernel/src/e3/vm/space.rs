@@ -38,22 +38,38 @@ pub enum VmError {
 pub struct VmConfig {
     pub nx_supported: bool,
     pub physical_address_bits: u8,
+    pub kernel_template_root: Option<u64>,
 }
 impl VmConfig {
     pub const fn new(nx_supported: bool, physical_address_bits: u8) -> Self {
         Self {
             nx_supported,
             physical_address_bits,
+            kernel_template_root: None,
         }
     }
+
+    /// Requests a supervisor-only upper-half copy from a verified kernel PML4.
+    pub const fn with_kernel_template_root(mut self, root: u64) -> Self {
+        self.kernel_template_root = Some(root);
+        self
+    }
+
     fn validate(self) -> Result<(), VmError> {
         if self.physical_address_bits < 32
             || self.physical_address_bits > super::geometry::PHYS_ADDR_BITS
         {
-            Err(VmError::UnsupportedFeature)
-        } else {
-            Ok(())
+            return Err(VmError::UnsupportedFeature);
         }
+        if let Some(root) = self.kernel_template_root {
+            if root == 0
+                || root & (super::geometry::PAGE_SIZE - 1) != 0
+                || root >= self.physical_limit()
+            {
+                return Err(VmError::PhysicalAddress);
+            }
+        }
+        Ok(())
     }
     pub const fn physical_limit(self) -> u64 {
         1u64 << self.physical_address_bits
@@ -259,6 +275,22 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize,
                 backend,
                 tlb,
             ));
+        }
+
+        if let Some(template_root) = cfg.kernel_template_root {
+            if backend.copy_kernel_half(root.physical(), template_root).is_err() {
+                // The new root is still private; release it before returning the backend
+                // and ownership ledgers so failed template installation cannot publish
+                // a partially populated address space.
+                let _ = store.release(&mut backend, root);
+                return Err(VmCreateError::new(
+                    VmError::Backend,
+                    None,
+                    store,
+                    backend,
+                    tlb,
+                ));
+            }
         }
 
         Ok(Self {

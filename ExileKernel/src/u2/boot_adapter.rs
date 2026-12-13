@@ -201,12 +201,48 @@ pub mod live {
         pub dec: fn(u64),
     }
 
+    #[derive(Clone, Copy)]
+    pub struct VerifiedDirectMap {
+        map: &'static DirectMap<COVER_CAP>,
+        kernel_root: u64,
+    }
+
+    impl VerifiedDirectMap {
+        /// Translates only a span already proven by U2's activated direct-map plan.
+        pub fn phys_to_virt(&self, physical: u64, length: u64) -> Result<u64, Error> {
+            self.map.phys_to_virt(physical, length)
+        }
+
+        pub fn covers(&self, physical: u64, length: u64) -> bool {
+            self.map.covers(physical, length)
+        }
+
+        pub fn range_count(&self) -> usize {
+            self.map.len()
+        }
+
+        pub const fn kernel_root(&self) -> u64 {
+            self.kernel_root
+        }
+    }
+
+    impl core::fmt::Debug for VerifiedDirectMap {
+        fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+            f.debug_struct("VerifiedDirectMap")
+                .field("range_count", &self.map.len())
+                .finish()
+        }
+    }
+
     #[derive(Debug, Clone, Copy)]
     pub struct Outcome {
         pub root: u64,
         pub segments: KernelSegments,
         pub table_frames: usize,
         pub direct_pages: u64,
+        /// Proof-carrying view of the direct map, returned only after U2 activation
+        /// and post-switch verification succeed.
+        pub direct_map: VerifiedDirectMap,
     }
 
     fn cpu_snapshot(cr3: u64) -> CpuSnapshot {
@@ -353,11 +389,19 @@ pub mod live {
             let _ = tables.allocator_mut().release_all();
             return Err(e);
         }
+        // SAFETY: DIRECT was built from normalized usable ranges, checked by
+        // verify_kernel_space, and the new root was activated and verified above.
+        // U2 is a one-shot boot transition; no later code mutates this static plan.
+        let verified_direct_map = VerifiedDirectMap {
+            map: unsafe { &*core::ptr::addr_of!(DIRECT) },
+            kernel_root: new_root,
+        };
         Ok(Outcome {
             root: new_root,
             segments: seg,
             table_frames: tables.len(),
             direct_pages,
+            direct_map: verified_direct_map,
         })
     }
 }
