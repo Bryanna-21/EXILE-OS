@@ -77,8 +77,8 @@ ipc_test = (ROOT / "scripts/test_k3_ipc_runtime.py").read_text(encoding="utf-8")
 workflow = (REPO / ".github/workflows/euk-k3-user-execution.yml").read_text(encoding="utf-8")
 need("python3 ExileKernel/scripts/test_k3_ipc_runtime.py" in workflow,
      "K3 process-owned IPC host tests are not wired into the workflow")
-need("d6::" in ipc_test and "k3_ipc_runtime::" in ipc_test
-     and "process::tests" in ipc_test and "k3_process_manager::tests" in ipc_test,
+need("d6::" in ipc_test and "k3::ipc_runtime::" in ipc_test
+     and "process::tests" in ipc_test and "k3::process_manager::tests" in ipc_test,
      "K3 host runner must exercise D5 process lifecycle, D6 IPC and K3 facades")
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
