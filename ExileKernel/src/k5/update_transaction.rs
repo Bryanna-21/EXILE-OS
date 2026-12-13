@@ -71,13 +71,13 @@ pub const ATOMIC_PLATFORM_BACKEND_IMPLEMENTED:bool=false;
 #[cfg(test)]
 mod tests{
     use super::*;
-    struct Backend{active:u8,staged:Option<u8>,fail_commit:bool}
+    struct Backend{active:u8,staged:Option<u8>,staged_digest:[u8;32],staged_len:u64,fail_commit:bool}
     impl UpdateBackend for Backend{
-        fn write_inactive(&mut self,slot:u8,_:&[u8])->Result<(),UpdateError>{self.staged=Some(slot);Ok(())}
+        fn write_inactive(&mut self,slot:u8,image:&[u8])->Result<(),UpdateError>{self.staged=Some(slot);self.staged_digest=Hash.digest(image);self.staged_len=image.len() as u64;Ok(())}
         fn flush_inactive(&mut self,slot:u8)->Result<(),UpdateError>{if self.staged==Some(slot){Ok(())}else{Err(UpdateError::Storage)}}
-        fn verify_inactive(&self,slot:u8,receipt:&AuthenticatedImage)->Result<bool,UpdateError>{Ok(self.staged==Some(slot) && receipt.image_len()==9)}
+        fn verify_inactive(&self,slot:u8,receipt:&AuthenticatedImage)->Result<bool,UpdateError>{Ok(self.staged==Some(slot) && self.staged_len==receipt.image_len() && self.staged_digest==*receipt.digest())}
         fn commit_slot_atomically(&mut self,slot:u8,_:u64)->Result<(),UpdateError>{if self.fail_commit{return Err(UpdateError::Storage)} self.active=slot;Ok(())}
-        fn discard_inactive(&mut self,slot:u8)->Result<(),UpdateError>{if self.active==slot{return Err(UpdateError::RollbackFailed)} self.staged=None;Ok(())}
+        fn discard_inactive(&mut self,slot:u8)->Result<(),UpdateError>{if self.active==slot{return Err(UpdateError::RollbackFailed)} self.staged=None;self.staged_digest=[0;32];self.staged_len=0;Ok(())}
     }
     struct Hash;
     impl super::super::boot_auth::ImageHasher for Hash {
@@ -106,7 +106,7 @@ mod tests{
     #[test]
     fn authenticated_staged_image_commits_only_after_exact_byte_verification(){
         let mut tx=UpdateTransaction::new(1);
-        let mut backend=Backend{active:0,staged:None,fail_commit:false};
+        let mut backend=Backend{active:0,staged:None,staged_digest:[0;32],staged_len:0,fail_commit:false};
         let receipt=receipt();
         tx.stage(&mut backend,b"candidate").unwrap();
         tx.verify(&mut backend,&receipt).unwrap();
@@ -118,7 +118,7 @@ mod tests{
     #[test]
     fn uncertain_commit_is_never_reported_or_aborted_as_success(){
         let mut tx=UpdateTransaction::new(1);
-        let mut backend=Backend{active:0,staged:None,fail_commit:true};
+        let mut backend=Backend{active:0,staged:None,staged_digest:[0;32],staged_len:0,fail_commit:true};
         let receipt=receipt();
         tx.stage(&mut backend,b"candidate").unwrap();
         tx.verify(&mut backend,&receipt).unwrap();
