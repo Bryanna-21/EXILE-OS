@@ -2,10 +2,10 @@
   "schema_version": 1,
   "milestone": "K3-USER-EXECUTION",
   "title": "Process lifecycle, ring-3 execution, syscalls, capabilities and IPC",
-  "baseline_commit": "6d0a4f1ffb818e1c30f3499bdb2a68692565479c",
-  "development_branch": "feat/euk-k3-dual-ring3-isolation-2026-12-13",
-  "status": "ring3-smoke-runtime-candidate",
-  "runtime_activation": "opt-in two-address-space ring-3 smoke only; full acceptance remains blocked",
+  "baseline_commit": "b46518fac1f07ebf5a9ef47a8e810847f7353b41",
+  "development_branch": "delivery/euk-k3-live-ipc-fault-containment-mainline-2026-12-13",
+  "status": "two-process ring-3 candidate with live IPC capability transfer and user-fault containment; validation pending",
+  "runtime_activation": "opt-in two-address-space ring-3 process/IPC/fault-containment QEMU path only; full K3 acceptance remains blocked",
   "runtime_prerequisites": [
     "K2-MEM",
     "K2-TRAP",
@@ -16,13 +16,6 @@
   "production_source_modified": true,
   "modified_paths": [
     "ExileKernel/K3_MANIFEST.json",
-    "ExileKernel/scripts/audit_guardian_b.py",
-    "ExileKernel/scripts/audit_guardian_c.py",
-    "ExileKernel/scripts/audit_guardian_d.py",
-    "ExileKernel/scripts/audit_guardian_f6.py",
-    "ExileKernel/scripts/audit_j1.py",
-    "ExileKernel/scripts/audit_j2.py",
-    "ExileKernel/scripts/audit_j3.py",
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/scripts/test_k3_ipc_runtime.py",
     "ExileKernel/scripts/test_k3_ring3_qemu.py",
@@ -30,7 +23,7 @@
     "ExileKernel/src/k3/fixtures/ring3_smoke.S",
     "ExileKernel/src/k3/ipc_runtime.rs",
     "ExileKernel/src/k3/runtime.rs",
-    "ExileKernel/src/k4/device_admission.rs"
+    "ExileKernel/src/kernel.rs"
   ],
   "default_boot_path_changed": false,
   "kernel_module_graph_changed": true,
@@ -45,24 +38,26 @@
     "src/g5/"
   ],
   "validation": {
-    "source_ownership_audit": "pending GitHub Actions",
-    "existing_D5_G4_B3_D6_G5_host_suites": "pending GitHub Actions",
-    "no_std_x86_64_unknown_none_build": "--k3-runtime high-half/U4/D5/G4 compile and QEMU test; pending GitHub Actions",
-    "QEMU_ring3_process": "two D5 ProcessTable-owned processes with distinct PIDs, scheduler thread handles and launch frames; scheduler-selected cooperative syscall-boundary CR3 handoff; same-VA private writes; D5-validated user-origin Write and invalid-pointer rejection; live ProcessTable exit, thread reaping and address-space reclamation on pc/q35; pending CI",
+    "source_ownership_audit": "pending fresh current-main CI",
+    "existing_D5_G4_B3_D6_G5_host_suites": "pending fresh current-main CI",
+    "no_std_x86_64_unknown_none_build": "pending fresh current-main CI",
+    "QEMU_ring3_process": "pending fresh current-main pc/q35 run with live IPC capability transfer and process-B #UD containment",
     "physical_hardware": "not claimed",
-    "QEMU_invalid_syscall": "unknown syscall returns -ENOSYS and user execution resumes; pending GitHub Actions",
-    "process_owned_ipc_host_tests": "K3 facade wire send, scheduler-blocked receive, wake/resume, owner stamping, teardown and invariant checks; pending GitHub Actions",
+    "QEMU_invalid_syscall": "previous dual-process candidate passed; rerun on live-IPC/fault-containment candidate pending",
+    "process_owned_ipc_host_tests": "previous dual-process candidate passed; rerun on current-main candidate pending",
     "host_process_ipc_tests": "passed; D5 address-space isolation, process lifecycle, fault termination and reclamation suites plus D6/K3 process-owned IPC model tests",
     "no_std_compile": "passed; K3 user-execution workflow run 49159132839",
     "qemu_pc": "passed; QEMU exit 33; two D5 ProcessTable processes; scheduler-selected handoff; user-copy and invalid-pointer rejection; process/thread/address-space reclamation",
     "qemu_q35": "passed; QEMU exit 33; two D5 ProcessTable processes; scheduler-selected handoff; user-copy and invalid-pointer rejection; process/thread/address-space reclamation",
-    "process_exit_reap_reclaim": "passed in pc and q35 QEMU; ProcessTable live count zero and scheduler invariants clean",
-    "live_ipc_syscalls": "not implemented; K3 process-owned IPC send/block/wake/resume remains host/model-only"
+    "process_exit_reap_reclaim": "previous dual-process candidate passed; expanded faulted-process and final-process reclamation rerun pending",
+    "live_ipc_syscalls": "implemented in opt-in ring-3 candidate: D5-derived sender identity, D6 message transfer, moved process-owned capability, receiver rights verification, validated copy-out; QEMU pending",
+    "live_ipc_qemu": "pending current-main QEMU pc/q35",
+    "user_fault_containment_qemu": "pending current-main QEMU: process B controlled #UD must be terminated/reaped, B address space reclaimed only after CR3 switches to A, and A resumes"
   },
   "exit_evidence_not_yet_met": [
-    "Architecture-level kernel context switching and per-thread kernel stack ownership for the two process threads",
-    "Live B3 IPC ABI dispatch and capability transfer/block/wake between the two ring-3 processes",
-    "User-fault containment and return to a surviving process",
+    "Architecture-level kernel context switching and per-thread kernel stack ownership for two process threads",
+    "Live IPC blocking/wake, cancellation and timeout from ring-3 callers; currently host/model evidence only",
+    "Exhaustive user-fault recovery across exception classes, repeated faults and fault storms",
     "K4 remote TLB shootdown and SMP-safe address-space lifecycle"
   ],
   "limitations": [
@@ -73,6 +68,6 @@
     "No default boot activation, UEFI user-mode or real-hardware support is claimed.",
     "User-origin Write copies from the active D5 address space with page-permission validation. The QEMU smoke now exercises D5 process exit, thread reaping and address-space reclamation; K3 process-owned IPC has host/model wire-transfer and blocking/wakeup tests, but live B3 IPC ABI dispatch and capability transfer between the two ring-3 processes and user-fault recovery remain incomplete."
   ],
-  "candidate_commit": "44ec98d0d2aadbde359c36e4c5970bb2df4ddcc1",
-  "validation_run": "49159132839"
+  "candidate_commit": "ab6fb870706d9cddc73a7c0a221a8f3a8fcb34af",
+  "validation_run": null
 }
