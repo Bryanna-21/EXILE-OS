@@ -55,6 +55,10 @@ static STAGE_A: AtomicU8 = AtomicU8::new(0);
 static STAGE_B: AtomicU8 = AtomicU8::new(0);
 static NEXT_CR3: AtomicU64 = AtomicU64::new(0);
 static KERNEL_CR3: AtomicU64 = AtomicU64::new(0);
+static PROCESS_A_CR3: AtomicU64 = AtomicU64::new(0);
+static PROCESS_A_SPACE: AtomicUsize = AtomicUsize::new(0);
+static PROCESS_A_RETURN_RIP: AtomicU64 = AtomicU64::new(0);
+static PROCESS_A_RETURN_RSP: AtomicU64 = AtomicU64::new(0);
 static ACTIVE_SPACE: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mut());
 static NEXT_SPACE: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mut());
 static PROCESS_TABLE_PTR: AtomicPtr<ProcessTable<4>> = AtomicPtr::new(core::ptr::null_mut());
@@ -320,6 +324,70 @@ fn syscall_handler(frame: &mut TrapFrame) {
 
     match ACTIVE_PROCESS.load(Ordering::Acquire) {
         1 => match frame.rax {
+            n if n == Sysno::Exit as u64 => {
+                require_stage(&STAGE_A, 6, 7, "process A fault-recovery exit out of order");
+                if frame.rdi != 0 {
+                    fail("surviving process A returned a nonzero exit status");
+                }
+                let (processes, env) = unsafe { runtime_state() };
+                let current = match env.scheduler.current() {
+                    Some(thread) => thread,
+                    None => fail("surviving process A has no current scheduler thread"),
+                };
+                let handle_a = match processes.owner_of(current) {
+                    Some(handle) => handle,
+                    None => fail("surviving process A ownership missing at exit"),
+                };
+                if processes.live_owner_identity(current).map(|identity| identity.0)
+                    != Some(PID_A.load(Ordering::Acquire))
+                    || processes.live() != 1
+                {
+                    fail("surviving process A identity or process count invalid");
+                }
+                let pid_a = Pid(PID_A.load(Ordering::Acquire));
+                {
+                    let K3ProcessEnv { scheduler, sync, ipc, .. } = env;
+                    let mut ipc_env = IpcEnv { sched: scheduler, sync };
+                    if ipc.destroy_process(&mut ipc_env, pid_a).is_err()
+                        || ipc.check_invariants().is_err()
+                    {
+                        fail("D6 surviving process A IPC cleanup failed");
+                    }
+                }
+                if processes.exit(env, handle_a, ExitStatus::Code(0)).is_err()
+                    || env.scheduler.terminate_current(0).is_err()
+                {
+                    fail("surviving process A exit transition failed");
+                }
+                let outgoing = match env.scheduler.schedule() {
+                    Ok(switch) => switch,
+                    Err(_) => fail("scheduler failed to return to idle after process A exit"),
+                };
+                if outgoing.prev != Some(current) {
+                    fail("surviving process A teardown selected an unexpected outgoing thread");
+                }
+                let kernel_root = KERNEL_CR3.load(Ordering::Acquire);
+                if kernel_root == 0
+                    || unsafe { cr3_switch::activate_cr3_value(kernel_root) }.is_err()
+                {
+                    fail("kernel CR3 restore before final process reclamation failed");
+                }
+                env.active_cr3 = kernel_root;
+                if env.scheduler.switch_complete(current).is_err()
+                    || processes.thread_exited(env, handle_a, current, 0).is_err()
+                    || processes.live() != 0
+                    || env.scheduler.check_invariants().is_err()
+                {
+                    fail("final D5 process/thread/address-space reclamation invariant failed");
+                }
+                ACTIVE_SPACE.store(core::ptr::null_mut(), Ordering::Release);
+                ACTIVE_PROCESS.store(0, Ordering::Release);
+                PROCESS_TABLE_PTR.store(core::ptr::null_mut(), Ordering::Release);
+                PROCESS_ENV_PTR.store(core::ptr::null_mut(), Ordering::Release);
+                crate::serial("EUK: K3 D5 ProcessTable exit/reap/reclaim ok\n");
+                crate::serial("EUK: K3 user fault isolated; surviving process A resumed\n");
+                crate::finish(true);
+            }
             n if n == Sysno::GetPid as u64 => {
                 require_stage(&STAGE_A, 0, 1, "process A duplicate getpid");
                 frame.rax = PID_A.load(Ordering::Acquire);
@@ -359,6 +427,8 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     Some(thread) => thread,
                     None => fail("scheduler has no current process A thread"),
                 };
+                PROCESS_A_RETURN_RIP.store(frame.rip, Ordering::Release);
+                PROCESS_A_RETURN_RSP.store(frame.rsp, Ordering::Release);
                 if processes.live_owner_identity(current).map(|identity| identity.0)
                     != Some(PID_A.load(Ordering::Acquire))
                 {
@@ -541,6 +611,112 @@ fn syscall_handler(frame: &mut TrapFrame) {
     }
 }
 
+/// Handles a classified ring-3 fault by terminating only process B, restoring process A's
+/// saved user continuation, and reclaiming B only after the active CR3 has moved to A.
+pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
+    if ACTIVE_PROCESS.load(Ordering::Acquire) != 2 || !frame.came_from_user() {
+        return false;
+    }
+    let (reason, address) = match crate::k3::user_fault::classify_user_fault(frame, cr2) {
+        crate::k3::user_fault::FaultAction::TerminateProcess { reason, address } => (reason, address),
+        crate::k3::user_fault::FaultAction::Resume | crate::k3::user_fault::FaultAction::Fatal => {
+            return false;
+        }
+    };
+    let _ = reason;
+    let (processes, env) = unsafe { runtime_state() };
+    let current = match env.scheduler.current() {
+        Some(thread) => thread,
+        None => fail("user-fault containment has no current scheduler thread"),
+    };
+    let handle_b = match processes.owner_of(current) {
+        Some(handle) => handle,
+        None => fail("user-fault containment cannot identify process B"),
+    };
+    let handle_a = match processes.root() {
+        Some(handle) => handle,
+        None => fail("user-fault containment lost surviving process A"),
+    };
+    let thread_a = match processes.threads(handle_a) {
+        Ok(mut threads) => match threads.next() {
+            Some(thread) => thread,
+            None => fail("surviving process A thread record missing"),
+        },
+        Err(_) => fail("surviving process A thread lookup failed"),
+    };
+    if processes.live_owner_identity(current).map(|identity| identity.0)
+        != Some(PID_B.load(Ordering::Acquire))
+        || processes.live() != 2
+    {
+        fail("user-fault containment process identity/count mismatch");
+    }
+    let pid_b = Pid(PID_B.load(Ordering::Acquire));
+    {
+        let K3ProcessEnv { scheduler, sync, ipc, .. } = env;
+        let mut ipc_env = IpcEnv { sched: scheduler, sync };
+        if ipc.destroy_process(&mut ipc_env, pid_b).is_err() || ipc.check_invariants().is_err() {
+            fail("D6 faulted process capability/IPC cleanup failed");
+        }
+    }
+    if processes.exit(env, handle_b, ExitStatus::Code(-1)).is_err()
+        || env.scheduler.terminate_current(-1).is_err()
+        || env.scheduler.wake(thread_a).is_err()
+    {
+        fail("D5 faulted process termination or surviving-thread wake failed");
+    }
+    let selected = match env.scheduler.schedule() {
+        Ok(switch) => switch,
+        Err(_) => fail("scheduler failed to resume surviving process A"),
+    };
+    if selected.prev != Some(current) || selected.next != thread_a {
+        fail("scheduler selected the wrong survivor after user fault");
+    }
+    let cr3_a = PROCESS_A_CR3.load(Ordering::Acquire);
+    if cr3_a == 0 || unsafe { cr3_switch::activate_cr3_value(cr3_a) }.is_err() {
+        fail("surviving process A CR3 activation failed after user fault");
+    }
+    env.active_cr3 = cr3_a;
+    if env.scheduler.switch_complete(current).is_err()
+        || processes.thread_exited(env, handle_b, current, -1).is_err()
+        || processes.live() != 1
+        || env.scheduler.check_invariants().is_err()
+    {
+        fail("faulted process B resource reclamation failed");
+    }
+    let physical = DirectPhys;
+    let pa = DATA_PA_A.load(Ordering::Acquire);
+    let pb = DATA_PA_B.load(Ordering::Acquire);
+    if pa == pb
+        || read_word(&physical, pa) != PROCESS_A_ARG
+        || read_word(&physical, pb) != PROCESS_B_ARG
+    {
+        fail("user-fault containment lost process-private data isolation");
+    }
+    let space_a = PROCESS_A_SPACE.load(Ordering::Acquire) as *mut AddressSpace;
+    if space_a.is_null() {
+        fail("surviving process A address-space pointer missing");
+    }
+    ACTIVE_SPACE.store(space_a, Ordering::Release);
+    ACTIVE_PROCESS.store(1, Ordering::Release);
+    *frame = TrapFrame::default();
+    frame.rip = PROCESS_A_RETURN_RIP.load(Ordering::Acquire);
+    frame.cs = USER_CODE as u64;
+    frame.rflags = USER_RFLAGS;
+    frame.rsp = PROCESS_A_RETURN_RSP.load(Ordering::Acquire);
+    frame.ss = USER_DATA as u64;
+    frame.rax = 0;
+    if !(USER_START..USER_END).contains(&frame.rip)
+        || !(USER_START..USER_END).contains(&frame.rsp)
+    {
+        fail("saved surviving process A return frame is invalid");
+    }
+    crate::serial("EUK: K3 process B private data verified; process A data preserved\n");
+    crate::serial("EUK: K3 user fault contained: process B terminated; process A resumed\n");
+    crate::hh::dec(address);
+    crate::serial("\n");
+    true
+}
+
 fn syscall_failure(_error: UserError) -> ! {
     fail("invalid syscall return frame")
 }
@@ -689,6 +865,8 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     DATA_PA_B.store(data_b & !0xFFF, Ordering::Release);
     NEXT_CR3.store(context_b.cr3, Ordering::Release);
     KERNEL_CR3.store(kernel_root, Ordering::Release);
+    PROCESS_A_CR3.store(launch_a.cr3, Ordering::Release);
+    PROCESS_A_SPACE.store(space_ptr_a as usize, Ordering::Release);
     NEXT_ENTRY.store(frame_b.rip, Ordering::Release);
     NEXT_RSP.store(frame_b.rsp, Ordering::Release);
     NEXT_SPACE.store(space_ptr_b, Ordering::Release);
