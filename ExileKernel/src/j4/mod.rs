@@ -41,5 +41,7 @@ pub mod trigger;
 #[cfg(euk_j5)]
 #[path = "../j5/mod.rs"]
 pub mod j5;
+#[cfg(euk_j5)]
+pub mod firmware_bridge;
 pub const HARDWARE_OPERATIONS_SUPPORTED: bool = false;
 pub const MAX_REGISTRY_CAPACITY: usize = 256;
