@@ -219,7 +219,9 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     }
     install_syscall_hooks(syscall_handler, syscall_failure);
 
-    crate::serial("EUK: K3 process A and B loaded into independent address spaces\n");
+    crate::serial("EUK: K3 static ELF loaded; mapped pages=");
+    crate::hh::dec((space.mapped_pages() + space_b.mapped_pages()) as u64);
+    crate::serial("\nEUK: K3 process A and B loaded into independent address spaces\n");
     crate::serial("EUK: K3 activating process A CR3\n");
     ACTIVE_PROCESS.store(1, Ordering::Release);
     // SAFETY: D5 copied the complete, verified kernel upper half from the live U2 root.
