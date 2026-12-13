@@ -4,17 +4,13 @@
 //! page-table implementation, or CR3 path. The caller supplies the validated physical
 //! page-table backend, TLB invalidator, and scrubber appropriate to its boot mapping.
 use crate::{
-    e3::vm::{
-        backend::PageTableMemory,
-        tlb::TlbInvalidator,
-    },
+    e3::vm::space::VmConfig,
+    e3::vm::{backend::PageTableMemory, tlb::TlbInvalidator},
     e4::{
-        AddressSpace, CreateFailure, FrameScrubber, RegionPolicy,
-        identity::SpaceHandle,
+        AddressSpace, CreateFailure, FrameScrubber, RegionPolicy, identity::SpaceHandle,
         table_allocator::TableQuota,
     },
     h2::H2Memory,
-    e3::vm::space::VmConfig,
 };
 
 use super::frame_ownership::ProcessFrameSource;
