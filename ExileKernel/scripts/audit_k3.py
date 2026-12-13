@@ -23,7 +23,10 @@ expected_modified = {
     ".github/workflows/euk-k3-user-execution.yml",
     "ExileKernel/K3_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
+    "ExileKernel/scripts/test_k3_ring3_qemu.py",
+    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
     "ExileKernel/src/k3/ipc_runtime.rs",
+    "ExileKernel/src/k3/runtime.rs",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "ring3-smoke-runtime-candidate", "status must describe QEMU smoke candidate, not full K3 acceptance")
@@ -74,9 +77,20 @@ need("d6::" in ipc_test and "k3_ipc_runtime::" in ipc_test,
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
 need("loader::load" in runtime and "space.activate()" in runtime and "enter_user(&frame)" in runtime, "ring-3 runtime must load ELF, activate CR3 and enter user mode")
-need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "RETURN_MAGIC" in runtime, "user-origin syscall/SYSRET round-trip check missing")
+need("handle_syscall" in runtime and "D5UserMemory" in runtime and "SyscallHost" in runtime,
+     "ring-3 path must use the D5 syscall dispatcher and a concrete user-memory adapter")
+need("validate_user_range" in runtime and "copy_from_user" in runtime and "SyscallError::Fault" in runtime,
+     "user-origin Write must use checked D5 usercopy and fail closed")
+need("K3 syscall dispatcher/usercopy ok" in runtime and "K3 ring3 syscall dispatcher roundtrip ok" in runtime,
+     "K3 syscall dispatch/usercopy completion markers missing")
+fixture = (ROOT / "src/k3/fixtures/ring3_smoke.S").read_text(encoding="utf-8")
+need("mov rax, 4" in fixture and "user_message" in fixture and "mov rax, 3" in fixture and "mov rax, 1" in fixture,
+     "static user ELF must exercise GetPid, Write and Yield")
 qemu = (ROOT / "scripts/test_k3_ring3_qemu.py").read_text(encoding="utf-8")
-need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 33" in qemu, "ring-3 QEMU acceptance runner missing")
+need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 33" in qemu,
+     "ring-3 QEMU acceptance runner missing")
+need("EUK: K3 syscall dispatcher/usercopy ok" in qemu and "K3 usercopy syscall ok" in qemu,
+     "QEMU runner must require user-origin checked Write syscall output")
 
 for rel in ("scripts/audit_k3.py", "scripts/test_k3.py", "scripts/test_k3_ring3_qemu.py", "scripts/test_k3_ipc_runtime.py"):
     ast.parse((ROOT / rel).read_text(encoding="utf-8"), filename=rel)
