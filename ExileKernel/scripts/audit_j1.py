@@ -81,7 +81,7 @@ allowed = (
 "ExileKernel/scripts/audit_guardian_a1.py","ExileKernel/scripts/test_guardian_a1.py","ExileKernel/src/guardian/",
 ".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_","ExileKernel/scripts/audit_k1.py",
 "ExileKernel/src/arch/x86_64/entry.S","ExileKernel/scripts/audit_j3.py","ExileKernel/scripts/audit_j4.py",".github/workflows/exile-validation.yml",
-"ExileKernel/K3_MANIFEST.json","ExileKernel/docs/K3_","ExileKernel/scripts/audit_k3.py","ExileKernel/scripts/test_k3.py","ExileKernel/scripts/test_k3_ring3_qemu.py","ExileKernel/src/k3/fixtures/ring3_smoke.S","ExileKernel/src/traps.rs","ExileKernel/scripts/test_b4.py",".github/workflows/euk-k3-user-execution.yml",
+"ExileKernel/K3_MANIFEST.json","ExileKernel/docs/K3_","ExileKernel/scripts/audit_k3.py","ExileKernel/scripts/test_k3.py","ExileKernel/scripts/test_k3_ring3_qemu.py","ExileKernel/src/k3/fixtures/ring3_smoke.S","ExileKernel/src/traps.rs", "ExileKernel/src/k3/cr3_switch.rs","ExileKernel/scripts/test_b4.py",".github/workflows/euk-k3-user-execution.yml",
 ".github/workflows/euk-k5-release-readiness.yml",".github/actions/restore-archived-docs/action.yml","ExileKernel/K5_MANIFEST.json","ExileKernel/docs/K5_","ExileKernel/scripts/audit_k5.py","ExileKernel/scripts/test_k5.py",
 "ExileKernel/scripts/test_k5_auth.py","ExileKernel/scripts/test_k5_rollback.py","ExileKernel/scripts/test_reproducible_build.py",
 "ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j3.py","ExileKernel/scripts/audit_j4.py","ExileKernel/scripts/audit_j5.py","ExileKernel/scripts/audit_j5_j4_bridge.py","ExileKernel/scripts/test_f4_guards.py")
