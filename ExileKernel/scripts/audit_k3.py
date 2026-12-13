@@ -69,6 +69,9 @@ need("pub struct K3IpcRuntime" in ipc and "register_process" in ipc and
 ipc_test = (ROOT / "scripts/test_k3_ipc_runtime.py").read_text(encoding="utf-8")
 need("K3 process-owned IPC facade tests" in ipc_test and "no_std metadata compile" in ipc_test,
      "K3 IPC host/no_std test coverage missing")
+need("process_owned_wire_send_blocks_wakes_resumes_and_teardown_revokes_handles" in ipc
+     and "check_invariants" in ipc and "receive_blocking" in ipc and "destroy_process" in ipc,
+     "K3 process-owned IPC must test transfer, block/wake/resume and teardown")
 
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
