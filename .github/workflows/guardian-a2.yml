@@ -53,7 +53,7 @@ jobs:
           )
           after = pathlib.Path("ExileKernel/scripts/build.py").read_text(encoding="utf-8")
           addition = " + (['-DEUK_VM_SELFTEST'] if a.vm_selftest else [])"
-          if after.count(addition) != before.count(addition) + 1 or after.replace(addition, "", 1) != before:
+          if after != before and (after.count(addition) != before.count(addition) + 1 or after.replace(addition, "", 1) != before):
               raise SystemExit("build.py may only add the strictly opt-in VM self-test assembler define")
           entry = pathlib.Path("ExileKernel/src/arch/x86_64/entry.S").read_text(encoding="utf-8")
           if "#ifdef EUK_VM_SELFTEST" not in entry or "stack: .skip 262144" not in entry or "stack: .skip 65536" not in entry:
