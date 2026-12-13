@@ -21,6 +21,7 @@ expected_modified = {
     "ExileKernel/K3_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/scripts/test_k3_ring3_qemu.py",
+    "ExileKernel/scripts/test_k3_ipc_runtime.py",
     "ExileKernel/src/k3/runtime.rs",
     "ExileKernel/src/k3/fixtures/ring3_smoke.S",
     "ExileKernel/src/k3/cr3_switch.rs",
@@ -78,7 +79,9 @@ need("PROCESS_A_ARG" in runtime and "PROCESS_B_ARG" in runtime and "DATA_PA_A" i
      "per-process private memory isolation verification missing")
 need("EUK: K3 dual-process CR3 handoff and isolation ok" in runtime,
      "dual-process runtime acceptance marker missing")
-need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "SyscallError::NoSys" in runtime and "UNKNOWN_SYSCALL" in runtime and "RETURN_MAGIC" in runtime, "valid/invalid user-origin syscall/SYSRET round-trip check missing")
+need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "SyscallError::NoSys" in runtime
+     and "UNKNOWN_SYSCALL" in runtime and "PROCESS_A_MAGIC" in runtime and "PROCESS_B_MAGIC" in runtime,
+     "valid/invalid user-origin syscall/SYSRET checks for both processes are missing")
 need("crate::pic::Pic::with_default_base" in runtime and "pic.init()" in runtime and
      "pic.disable_all()" in runtime,
      "legacy PIC must be remapped and every IRQ masked before user RFLAGS enables interrupts")
