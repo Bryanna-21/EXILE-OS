@@ -23,6 +23,7 @@
     "ExileKernel/scripts/test_k3_ring3_qemu.py",
     "ExileKernel/src/k3/fixtures/ring3_smoke.S",
     "ExileKernel/src/k3/ipc_runtime.rs",
+    "ExileKernel/src/k3/process_manager.rs",
     "ExileKernel/src/k3/runtime.rs"
   ],
   "default_boot_path_changed": false,
@@ -47,7 +48,9 @@
     "ipc_host_model_tests": "D6 IPC state-machine and K3 facade host tests; CI acceptance pending",
     "ipc_qemu_acceptance": "not implemented; requires real two-process ring-3 scheduler handoff",
     "usercopy_syscall": "D5 validate_user_range and copy_from_user wired into the real user-origin Write syscall",
-    "user_origin_syscalls": "GetPid, Write and Yield dispatched through D5 handle_syscall"
+    "user_origin_syscalls": "GetPid, Write and Yield dispatched through D5 handle_syscall",
+    "process_manager_api": "K3 wrapper delegates D5 spawn_elf, launch validation, thread ownership, fault exit and inactive-space collection; host lifecycle coverage pending CI",
+    "process_lifecycle_host_tests": "D5 ProcessTable tests and K3 manager facade tests included in K3 IPC host runner"
   },
   "exit_evidence_not_yet_met": [
     "QEMU pc and q35 ring-3 ELF smoke must pass in CI",
@@ -63,6 +66,7 @@
     "No default boot activation, SMP, dynamic linker, UEFI user-mode or real-hardware support is claimed.",
     "The K3 IPC facade binds D5 PIDs to D6 owners and exposes D6 send/receive/block/wake/teardown operations; it is not yet wired into the user syscall dispatcher or proven by a two-process ring-3 QEMU test.",
     "The single ELF QEMU smoke now exercises GetPid, checked Write/copy_from_user and Yield through D5 handle_syscall; it remains single-process and does not validate copy_to_user, scheduler handoff, syscall-integrated IPC, user-fault recovery or complete reclamation.",
-    "The K3 IPC facade binds D5 PIDs to D6 owners and exposes D6 send/receive/block/wake/teardown operations, but is not yet wired into the user syscall dispatcher or proven by a two-process ring-3 QEMU test."
+    "The K3 IPC facade binds D5 PIDs to D6 owners and exposes D6 send/receive/block/wake/teardown operations, but is not yet wired into the user syscall dispatcher or proven by a two-process ring-3 QEMU test.",
+    "K3ProcessManager delegates to D5 ProcessTable, but the current QEMU smoke still enters one ELF directly and does not yet drive scheduler-managed process creation, thread launch, exit-group and reaping through this wrapper."
   ]
 }
