@@ -107,11 +107,9 @@ fn measure_only_never_yields_boot_authorization() {
         kernel_end: LOAD + bytes.len() as u64,
         entry: LOAD + 0x20,
     };
-    let config = BootSecurityConfig::measure_only(
-        &[ImageFormat::Elf64],
-        &[DigestAlgorithm::Sha256],
-    )
-    .unwrap();
+    let config =
+        BootSecurityConfig::measure_only(&[ImageFormat::Elf64], &[DigestAlgorithm::Sha256])
+            .unwrap();
     let mut session = BootTrustSession::new(config).unwrap();
     assert_eq!(
         authorize_multiboot(
