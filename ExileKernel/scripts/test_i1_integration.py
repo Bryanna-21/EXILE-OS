@@ -20,7 +20,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import i1_common as c  # noqa: E402
 
 ROOT, REPO = c.ROOT, c.REPO
-BASE = "f5e96df6eb381ad7cf3bdc9fbe02bc83122b287f"
+BASE = os.environ.get("EUK_I1_DEFAULT_BASE", "origin/main")
 results = []
 
 
@@ -77,9 +77,9 @@ report("explicit --i1 build", "PASS" if h_i1 else "FAIL", "euk_i1 cfg present" i
 warn = [l for l in (ri.stdout + ri.stderr).splitlines() if re.search(r"-->\s+EUK/src/i1/", l)]
 report("--i1 build emits no warnings from I1 code", "FAIL" if warn else "PASS", f"{len(warn)} warning sites")
 
-# 4. Default image identity against the exact pre-PR189 main baseline.
-# The pinned base's kernel.rs is byte-identical to the current tree, so no
-# synthetic source-line padding is needed; this isolates the PR189 default-image delta.
+# 4. Default image identity against the current PR base branch.
+# Compare with origin/main so legitimate mainline evolution is not mistaken for
+# a regression; the check still rejects any default-image change introduced by this PR.
 if shutil.which("git") and sh(["git", "-C", str(REPO), "cat-file", "-e", BASE + "^{commit}"]).returncode == 0:
     with tempfile.TemporaryDirectory(prefix="euk-i1-base-") as t:
         tmp = pathlib.Path(t)
@@ -107,13 +107,13 @@ if shutil.which("git") and sh(["git", "-C", str(REPO), "cat-file", "-e", BASE + 
             if shutil.which("objcopy") and sh(["objcopy", "-O", "binary", "-j", sec, str(ROOT / "build" / "euk.elf"), str(dst)]).returncode == 0:
                 sec_now[sec] = hashlib.sha256(dst.read_bytes()).hexdigest()
         if len(sec_base) == 3 and len(sec_now) == 3:
-            report("default .text and .data identical to pre-PR189 base",
+            report("default .text and .data identical to current main",
                    "PASS" if sec_now[".text"] == sec_base[".text"] and sec_now[".data"] == sec_base[".data"] else "FAIL",
                    ".text " + sec_now[".text"][:12])
-            report("default .rodata identical to pre-PR189 base",
+            report("default .rodata identical to current main",
                    "PASS" if sec_now[".rodata"] == sec_base[".rodata"] else "FAIL")
         else:
-            report("default image sections compared with base", "SKIPPED", "objcopy unavailable or base build failed")
+            report("default image sections compared with current main", "SKIPPED", "objcopy unavailable or base build failed")
 else:
     report("default image sections compared with base", "SKIPPED", "git or base commit unavailable")
 
