@@ -47,11 +47,27 @@ allowed = allowed + ("ExileKernel/src/guardian_a3/","ExileKernel/scripts/audit_g
 allowed = allowed + ("ExileKernel/scripts/audit_k1.py",".github/workflows/euk-k1-audit.yml")
 allowed = allowed + ("ExileKernel/scripts/audit_k2_runtime.py",)
 allowed = allowed + ("ExileKernel/src/guardian_a4/", "ExileKernel/docs/GUARDIAN_A4_", "ExileKernel/scripts/audit_guardian_a4.py", "ExileKernel/scripts/test_guardian_a4.py", ".github/workflows/guardian-a4.yml")
+allowed = allowed + ("ExileKernel/src/runtime/", "ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/scripts/audit_u3.py", "ExileKernel/scripts/test_f4.py", "ExileKernel/scripts/test_f4_guards.py", ".github/workflows/euk-u2.yml")
+
+def check_vm_runtime_build():
+ baseline=subprocess.check_output(["git","show","origin/main:ExileKernel/scripts/build.py"],cwd=R.parent,text=True)
+ current=(R/"scripts/build.py").read_text()
+ additions=(
+  "p.add_argument('--vm-runtime', action='store_true', help='Phase 1: compile the dormant H2-backed process VM runtime; requires --high-half')\\n",
+  "if a.vm_runtime and not a.high_half:\\n    p.error('--vm-runtime requires --high-half')\\n",
+  " + (['--cfg','euk_vm_runtime'] if a.vm_runtime else [])",
+ )
+ for addition in additions:
+  if addition not in current: raise SystemExit("build.py missing exact Phase 1 opt-in guard")
+  current=current.replace(addition,"",1)
+ if current != baseline: raise SystemExit("build.py changed beyond exact dormant Phase 1 opt-in flag")
+
 for p in changed:
  if not p.startswith(allowed):raise SystemExit("unauthorized path: "+p)
 check_f5_kernel()
+check_vm_runtime_build()
 
-for p in ("ExileKernel/src/guardian/","ExileKernel/src/guardian_a2/","ExileKernel/scripts/build.py","Kernel/"):
+for p in ("ExileKernel/src/guardian/","ExileKernel/src/guardian_a2/","Kernel/"):
  out=subprocess.run(["git","diff","--quiet","origin/main...HEAD","--",p],cwd=R.parent)
  if out.returncode:raise SystemExit("protected path changed: "+p)
 print("GUARDIAN Phase B scope audit passed")
