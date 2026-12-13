@@ -4,8 +4,8 @@
   "title": "Process lifecycle, ring-3 execution, syscalls, capabilities and IPC",
   "baseline_commit": "6d0a4f1ffb818e1c30f3499bdb2a68692565479c",
   "development_branch": "feat/euk-k3-dual-ring3-isolation-2026-12-13",
-  "status": "ring3-smoke-runtime-candidate",
-  "runtime_activation": "opt-in two-address-space ring-3 smoke only; full acceptance remains blocked",
+  "status": "two-process-ring3-qemu-candidate-passed; full K3 acceptance incomplete",
+  "runtime_activation": "opt-in single-BSP two-process ring-3 test; not default boot; live IPC syscall and architecture kernel-stack switching remain incomplete",
   "runtime_prerequisites": [
     "K2-MEM",
     "K2-TRAP",
@@ -45,19 +45,19 @@
     "src/g5/"
   ],
   "validation": {
-    "source_ownership_audit": "pending GitHub Actions",
-    "existing_D5_G4_B3_D6_G5_host_suites": "pending GitHub Actions",
-    "no_std_x86_64_unknown_none_build": "--k3-runtime high-half/U4/D5/G4 compile and QEMU test; pending GitHub Actions",
-    "QEMU_ring3_process": "two D5 ProcessTable-owned processes with distinct PIDs, scheduler thread handles and launch frames; scheduler-selected cooperative syscall-boundary CR3 handoff; same-VA private writes; D5-validated user-origin Write and invalid-pointer rejection; live ProcessTable exit, thread reaping and address-space reclamation on pc/q35; pending CI",
+    "source_ownership_audit": "passed; K3 workflow run 49159132839",
+    "existing_D5_G4_B3_D6_G5_host_suites": "passed; K3 workflow run 49159132839",
+    "no_std_x86_64_unknown_none_build": "passed; K3 workflow run 49159132839",
+    "QEMU_ring3_process": "passed; two D5 ProcessTable-owned processes; scheduler-selected syscall-boundary CR3 handoff; same-VA private writes; D5 user-copy and invalid-pointer rejection; process exit, thread reaping and address-space reclamation; pc and q35; workflow 49159132839",
     "physical_hardware": "not claimed",
-    "QEMU_invalid_syscall": "unknown syscall returns -ENOSYS and user execution resumes; pending GitHub Actions",
-    "process_owned_ipc_host_tests": "K3 facade wire send, scheduler-blocked receive, wake/resume, owner stamping, teardown and invariant checks; pending GitHub Actions",
-    "host_process_ipc_tests": "passed; D5 address-space isolation, process lifecycle, fault termination and reclamation suites plus D6/K3 process-owned IPC model tests",
-    "no_std_compile": "passed; K3 user-execution workflow run 49159132839",
-    "qemu_pc": "passed; QEMU exit 33; two D5 ProcessTable processes; scheduler-selected handoff; user-copy and invalid-pointer rejection; process/thread/address-space reclamation",
-    "qemu_q35": "passed; QEMU exit 33; two D5 ProcessTable processes; scheduler-selected handoff; user-copy and invalid-pointer rejection; process/thread/address-space reclamation",
-    "process_exit_reap_reclaim": "passed in pc and q35 QEMU; ProcessTable live count zero and scheduler invariants clean",
-    "live_ipc_syscalls": "not implemented; K3 process-owned IPC send/block/wake/resume remains host/model-only"
+    "QEMU_invalid_syscall": "passed by the K3 runtime's invalid-syscall negative path; workflow 49159132839",
+    "process_owned_ipc_host_tests": "passed; K3 facade D6 wire send, scheduler-blocked receive, wake/resume, owner stamping, teardown and invariant checks; workflow 49159132839",
+    "host_process_ipc_tests": "passed; D5 address-space isolation, process lifecycle, fault termination/reclamation and D6/K3 process-owned IPC model suites; workflow 49159132839",
+    "no_std_compile": "passed; workflow 49159132839",
+    "qemu_pc": "passed; exit 33; two processes; isolation, user-copy validation and reclamation; workflow 49159132839",
+    "qemu_q35": "passed; exit 33; two processes; isolation, user-copy validation and reclamation; workflow 49159132839",
+    "process_exit_reap_reclaim": "passed on pc and q35; ProcessTable live count zero and scheduler invariants clean; workflow 49159132839",
+    "live_ipc_syscalls": "not implemented; live B3 IPC ABI dispatch and capability transfer/block/wake remain incomplete"
   },
   "exit_evidence_not_yet_met": [
     "Architecture-level kernel context switching and per-thread kernel stack ownership for the two process threads",
