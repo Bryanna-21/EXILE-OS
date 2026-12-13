@@ -301,8 +301,8 @@ impl ProcessEnv for K3ProcessEnv<'_> {
     fn reap_thread(&mut self, thread: crate::thread::Handle) -> Result<(), EnvError> {
         match self.scheduler.reap(thread) {
             Ok(_) => Ok(()),
-            Err(ThreadError::Stale) => Err(EnvError::Gone),
-            Err(ThreadError::StillOnCpu) => Err(EnvError::StillOnCpu),
+            Err(KThreadError::Thread(ThreadError::Stale)) => Err(EnvError::Gone),
+            Err(KThreadError::Thread(ThreadError::StillOnCpu)) => Err(EnvError::StillOnCpu),
             Err(_) => Err(EnvError::Failed),
         }
     }
