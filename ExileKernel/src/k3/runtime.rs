@@ -6,8 +6,8 @@
 //! both processes and reclaims their threads and address spaces.
 //!
 //! This is live single-BSP process ownership, D6 capability transfer, IPC block/wake/resume,
-//! process-local user-fault containment, and syscall-boundary CR3 handoff evidence. It is not an
-//! architecture kernel-stack switch, remote TLB shootdown, or SMP acceptance.
+//! process-local user-fault containment, per-thread kernel-stack context switching, and CR3/TSS
+//! handoff evidence. It does not claim remote TLB shootdown or SMP process lifecycle acceptance.
 use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicPtr, AtomicU8, AtomicU64, Ordering};
 
@@ -134,6 +134,9 @@ static K3_RESCHED: core::sync::atomic::AtomicBool =
     core::sync::atomic::AtomicBool::new(false);
 static K3_EXIT_PENDING: StaticCell<Option<(crate::thread::Handle, ProcHandle, i32)>> =
     StaticCell(UnsafeCell::new(None));
+static K3_STACK_TOP_A: AtomicU64 = AtomicU64::new(0);
+static K3_STACK_TOP_B: AtomicU64 = AtomicU64::new(0);
+static K3_STACK_SWITCHES: AtomicU64 = AtomicU64::new(0);
 
 impl K3Scheduler {
     fn with<R>(&self, f: impl FnOnce(&mut Scheduler<4>) -> R) -> R {
@@ -373,6 +376,16 @@ fn k3_switch_thread(thread: crate::thread::Handle, stack_top: u64) {
     } else {
         0
     };
+    if active == 1 {
+        K3_STACK_TOP_A.store(stack_top, Ordering::Release);
+        K3_STACK_SWITCHES.fetch_add(1, Ordering::AcqRel);
+    } else if active == 2 {
+        K3_STACK_TOP_B.store(stack_top, Ordering::Release);
+        K3_STACK_SWITCHES.fetch_add(1, Ordering::AcqRel);
+    }
+    if SYSCALL_CPU.kernel_stack() != stack_top {
+        fail("K3 syscall entry stack does not match incoming dispatcher stack");
+    }
     ACTIVE_PROCESS.store(active, Ordering::Release);
 }
 
@@ -427,6 +440,13 @@ extern "sysv64" fn k3_idle(_: u64) -> i32 {
     loop {
         let (processes, env) = unsafe { runtime_state() };
         if processes.live() == 0 {
+            let stack_a = K3_STACK_TOP_A.load(Ordering::Acquire);
+            let stack_b = K3_STACK_TOP_B.load(Ordering::Acquire);
+            if stack_a == 0 || stack_b == 0 || stack_a == stack_b
+                || K3_STACK_SWITCHES.load(Ordering::Acquire) < 4
+            {
+                fail("K3 did not switch between distinct per-process kernel stacks");
+            }
             if env.scheduler.check_invariants().is_err()
                 || K3_KERNEL.with(|kernel| kernel.check_accounting().is_err())
             {
@@ -436,6 +456,7 @@ extern "sysv64" fn k3_idle(_: u64) -> i32 {
             ACTIVE_PROCESS.store(0, Ordering::Release);
             PROCESS_TABLE_PTR.store(core::ptr::null_mut(), Ordering::Release);
             PROCESS_ENV_PTR.store(core::ptr::null_mut(), Ordering::Release);
+            crate::serial("EUK: K3 per-process kernel stacks distinct and switched ok\n");
             crate::serial("EUK: K3 per-process kernel stacks switched and reclaimed\n");
             crate::serial("EUK: K3 D5 ProcessTable exit/reap/reclaim ok\n");
             crate::serial("EUK: K3 dual-process CR3 handoff and isolation ok\n");
@@ -893,6 +914,7 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
     }
     env.faulted_handle_b = Some(handle_b);
     unsafe { *K3_EXIT_PENDING.0.get() = Some((current, handle_b, -1)); }
+    crate::serial("EUK: K3 process B private data verified; process A data preserved\n");
     crate::serial("EUK: K3 process B marked exiting; its stack and address space await switch completion\n");
     crate::serial("EUK: K3 user fault contained; dispatcher will resume process A on its own kernel stack\n");
     crate::hh::dec(address);
