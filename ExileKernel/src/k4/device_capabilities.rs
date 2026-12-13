@@ -45,13 +45,17 @@ mod tests {
         },
     };
 
-    struct RouteEvidence(bool);
+    struct RouteEvidence { device: DeviceId, holder: u32 }
     impl InterruptRouteEvidence for RouteEvidence {
-        fn route_is_owned_by(&self, _: DeviceId, _: u32) -> bool { self.0 }
+        fn route_is_owned_by(&self, device: DeviceId, holder: u32) -> bool {
+            self.device == device && self.holder == holder
+        }
     }
-    struct DmaEvidence(bool);
+    struct DmaEvidence(DeviceId);
     impl DmaIsolationEvidence for DmaEvidence {
-        fn device_is_iommu_isolated(&self, _: DeviceId) -> bool { self.0 }
+        fn device_is_iommu_isolated(&self, device: DeviceId) -> bool {
+            self.0 == device
+        }
     }
 
     fn admission() -> DeviceAdmission {
@@ -77,18 +81,24 @@ mod tests {
         assert!(!capabilities.has_interrupt_route());
         assert!(!capabilities.has_dma_isolation());
 
-        assert!(!capabilities.bind_interrupt_route(&RouteEvidence(false)));
+        let proof = admission();
+        let device = proof.device();
+        let holder = proof.holder().get();
+        assert!(!capabilities.bind_interrupt_route(&RouteEvidence { device, holder: holder + 1 }));
         assert!(!capabilities.has_interrupt_route());
-        assert!(!capabilities.bind_dma_isolation(&DmaEvidence(false)));
+        assert!(!capabilities.bind_dma_isolation(&DmaEvidence(DeviceId::new(BusKind::Pci, 0, 0x101, 1).unwrap())));
         assert!(!capabilities.has_dma_isolation());
     }
 
     #[test]
     fn interrupt_and_dma_bits_require_separate_positive_evidence() {
-        let mut capabilities = DeviceCapabilities::from_i1(&admission());
-        assert!(capabilities.bind_interrupt_route(&RouteEvidence(true)));
+        let proof = admission();
+        let device = proof.device();
+        let holder = proof.holder().get();
+        let mut capabilities = DeviceCapabilities::from_i1(&proof);
+        assert!(capabilities.bind_interrupt_route(&RouteEvidence { device, holder }));
         assert!(capabilities.has_interrupt_route());
-        assert!(capabilities.bind_dma_isolation(&DmaEvidence(true)));
+        assert!(capabilities.bind_dma_isolation(&DmaEvidence(device)));
         assert!(capabilities.has_dma_isolation());
     }
 }
