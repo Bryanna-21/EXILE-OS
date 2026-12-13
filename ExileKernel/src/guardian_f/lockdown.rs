@@ -65,12 +65,16 @@ impl Lockdown {
         if self.state != SecurityState::Lockdown && self.state != SecurityState::Recovery {
             return true;
         }
-        matches!(
-            op,
-            RecoveryOperation::ReadStatus
-                | RecoveryOperation::ExportEvidence
-                | RecoveryOperation::LoadRecoveryPolicy
-                | RecoveryOperation::Reboot
-        )
+        match self.state {
+            SecurityState::Lockdown => matches!(
+                op,
+                RecoveryOperation::ReadStatus
+                    | RecoveryOperation::ExportEvidence
+                    | RecoveryOperation::LoadRecoveryPolicy
+                    | RecoveryOperation::Reboot
+            ),
+            SecurityState::Recovery => true,
+            _ => true,
+        }
     }
 }
