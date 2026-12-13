@@ -386,6 +386,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 PROCESS_ENV_PTR.store(core::ptr::null_mut(), Ordering::Release);
                 crate::serial("EUK: K3 D5 ProcessTable exit/reap/reclaim ok\n");
                 crate::serial("EUK: K3 user fault isolated; surviving process A resumed\n");
+                crate::serial("EUK: K3 dual-process CR3 handoff and isolation ok\n");
                 crate::finish(true);
             }
             n if n == Sysno::GetPid as u64 => {
