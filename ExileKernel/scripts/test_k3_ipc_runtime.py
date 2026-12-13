@@ -59,10 +59,10 @@ def main() -> None:
         for name, path in MODULES.items()
     )
     declarations += (
-        "pub mod k3 {\\n"
-        f'  #[path = "{rust_path(ROOT / "src/k3/ipc_runtime.rs")}"] pub mod ipc_runtime;\\n'
-        f'  #[path = "{rust_path(ROOT / "src/k3/process_manager.rs")}"] pub mod process_manager;\\n'
-        "}\\n"
+        "pub mod k3 {\n"
+        f'  #[path = "{rust_path(ROOT / "src/k3/ipc_runtime.rs")}"] pub mod ipc_runtime;\n'
+        f'  #[path = "{rust_path(ROOT / "src/k3/process_manager.rs")}"] pub mod process_manager;\n'
+        "}\n"
     )
     with tempfile.TemporaryDirectory(prefix="euk-k3-ipc-") as temporary:
         out = Path(temporary)
