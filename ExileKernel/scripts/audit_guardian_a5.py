@@ -18,6 +18,7 @@ ADDED = {
 MODIFIED = {
     "ExileKernel/scripts/audit_guardian_d.py": "M",
     "ExileKernel/scripts/audit_guardian_b.py": "M",
+    "ExileKernel/scripts/audit_guardian_c.py": "M",
 }
 EXPECTED = {**ADDED, **MODIFIED}
 FORBIDDEN = re.compile(
