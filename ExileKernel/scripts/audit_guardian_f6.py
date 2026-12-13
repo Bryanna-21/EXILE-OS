@@ -14,6 +14,7 @@ F5_PATHS = {
     ".github/workflows/guardian-a2.yml",
     ".github/workflows/euk-k1-audit.yml",
     ".github/workflows/euk-k2-runtime.yml",
+    ".github/workflows/euk-smp-stress.yml",
     "ExileKernel/scripts/audit_k1.py",
     "ExileKernel/scripts/audit_k2_runtime.py",
     ".github/workflows/guardian-f5.yml",
