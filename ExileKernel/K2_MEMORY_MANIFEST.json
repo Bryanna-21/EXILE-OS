@@ -24,7 +24,8 @@
     "src/h2/",
     "src/h3/",
     "src/u2/",
-    "src/u3/"
+    "src/u3/",
+    "src/e3/vm/"
   ],
   "default_boot_path_changed": false,
   "kernel_directory_changed": false,
@@ -36,13 +37,15 @@
     "h2_host_tests": "pending GitHub Actions",
     "default_qemu_boot": "pending GitHub Actions",
     "u2_u3_qemu_protection_fault_matrix": "pending GitHub Actions",
-    "u2_u3_combined_host_tests": "pending GitHub Actions"
+    "u2_u3_combined_host_tests": "pending GitHub Actions",
+    "e3_inactive_vm_qemu": "pending GitHub Actions"
   },
   "limitations": [
-    "No general arbitrary-region protect/unmap API is claimed; live unmap/reclaim is the U3 guarded-stack lifecycle.",
     "No process-owned address-space or ring-3 admission.",
     "No remote TLB shootdown or SMP safety.",
-    "No UEFI high-half, AArch64, or real-hardware claim."
+    "No UEFI high-half, AArch64, or real-hardware claim.",
+    "E3 provides transactional per-page 4 KiB map/protect/unmap and 2 MiB map/unmap; no bulk range-operation API is claimed.",
+    "E3 QEMU acceptance uses a hardware-backed inactive root and recording-only TLB; it does not claim CR3 activation or SMP shootdown."
   ],
   "modified_paths": [
     ".github/workflows/euk-j2.yml",
