@@ -80,14 +80,18 @@ for rel in ("scripts/audit_k3.py", "scripts/test_k3.py", "scripts/test_k3_ipc_ru
 need((ROOT / "docs/K3_USER_EXECUTION.md").is_file(), "archived K3 documentation was not restored")
 
 diff = subprocess.run(
-    ["git", "diff", "--name-only", "origin/main...HEAD"],
+    ["git", "diff", "--name-only", "FETCH_HEAD...HEAD"],
     cwd=REPO, capture_output=True, text=True, check=True,
 )
 changed = set(diff.stdout.splitlines())
 downstream_overlay = os.environ.get("EUK_ALLOW_DOWNSTREAM_OVERLAY") == "1"
-if not downstream_overlay:
+if not downstream_overlay and "ExileKernel/K3_MANIFEST.json" in changed:
     need(changed == expected_new | expected_modified,
          "changed-path scope mismatch: " + repr(sorted(changed ^ (expected_new | expected_modified))))
+elif not downstream_overlay:
+    # K3 is already merged on main. On unrelated downstream PRs, keep every
+    # K3 static/runtime contract check but do not demand replay of its delivery diff.
+    print("K3 post-merge audit mode: implementation inventory already belongs to the base.")
 need(not any(path.startswith("Kernel/") for path in changed), "protected Kernel/ changed")
 need(not any(path.startswith("ExileKernel/docs/") for path in changed),
      "documentation must remain in EXILE-OS-DOCUMENTATION")
