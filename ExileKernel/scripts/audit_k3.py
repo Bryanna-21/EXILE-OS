@@ -76,6 +76,9 @@ need("process_owned_wire_send_blocks_wakes_resumes_and_teardown_revokes_handles"
 
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
+need("D5 ProcessTable owns two processes and two user threads" in runtime
+     and "processes.prepare_launch(" in runtime and "processes.switch_context_for(" in runtime,
+     "QEMU runtime must report D5 ProcessTable-backed process identities")
 need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
      and "processes.create(" in runtime and "processes.add_thread(" in runtime
      and "processes.prepare_launch(" in runtime and "processes.launch_info(" in runtime
@@ -103,6 +106,7 @@ need("crate::pic::Pic::with_default_base" in runtime and "pic.init()" in runtime
 qemu = (ROOT / "scripts/test_k3_ring3_qemu.py").read_text(encoding="utf-8")
 need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 33" in qemu
      and "dual-process CR3 handoff and isolation ok" in qemu
+     and "D5 ProcessTable owns two processes and two user threads" in qemu
      and "user write syscall accepted: process-A" in qemu
      and "user write syscall accepted: process-B" in qemu,
      "dual-process ring-3 QEMU acceptance runner missing")
