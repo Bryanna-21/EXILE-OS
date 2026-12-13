@@ -18,6 +18,7 @@ def need(ok, message):
 manifest = json.loads((ROOT / "K3_MANIFEST.json").read_text(encoding="utf-8"))
 expected_new = set()
 expected_modified = {
+    ".github/workflows/euk-k3-user-execution.yml",
     "ExileKernel/K3_MANIFEST.json",
     "ExileKernel/scripts/audit_guardian_b.py",
     "ExileKernel/scripts/audit_guardian_c.py",
