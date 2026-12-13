@@ -3,6 +3,7 @@
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 subprocess.run(
@@ -10,4 +11,29 @@ subprocess.run(
     cwd=ROOT,
     check=True,
 )
-print("K4 architecture-validation foundation passed; QEMU/hardware acceptance remains pending.")
+with tempfile.TemporaryDirectory(prefix="euk-k4-") as temporary:
+    work = Path(temporary)
+    harness = work / "k4-policy-tests.rs"
+    binary = work / "k4-policy-tests"
+    def rust_path(path):
+        return path.resolve().as_posix()
+    harness.write_text(
+        "#![allow(dead_code)]\n"
+        + f'#[path="{rust_path(ROOT / "src/e2/device_id.rs")}"] pub mod e2_device_id;\n'
+        + "pub mod e2 { pub use crate::e2_device_id as device_id; }\n"
+        + f'#[path="{rust_path(ROOT / "src/dma.rs")}"] pub mod dma;\n'
+        + "pub mod k4 {\n"
+        + f'#[path="{rust_path(ROOT / "src/k4/dma_policy.rs")}"] pub mod dma_policy;\n'
+        + f'#[path="{rust_path(ROOT / "src/k4/driver_lifecycle.rs")}"] pub mod driver_lifecycle;\n'
+        + f'#[path="{rust_path(ROOT / "src/k4/driver_fault.rs")}"] pub mod driver_fault;\n'
+        + "}\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["rustc", "--edition=2024", "--test", "-D", "warnings", str(harness), "-o", str(binary)], cwd=ROOT, check=True)
+    subprocess.run([str(binary), "--test-threads=1"], cwd=ROOT, check=True)
+    subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "build.py"), "--k4", "--output", str(work / "kernel")],
+        cwd=ROOT,
+        check=True,
+    )
+print("K4 policy host tests and opt-in no_std compile passed; QEMU/hardware acceptance remains pending.")
