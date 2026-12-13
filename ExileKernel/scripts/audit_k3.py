@@ -36,6 +36,16 @@ expected_modified = {
     "ExileKernel/scripts/test_k3.py",
     "ExileKernel/scripts/build.py",
     "ExileKernel/src/kernel.rs",
+    "ExileKernel/scripts/audit_guardian_a2.py",
+    "ExileKernel/scripts/audit_guardian_b.py",
+    "ExileKernel/scripts/audit_guardian_c.py",
+    "ExileKernel/scripts/audit_guardian_d.py",
+    "ExileKernel/scripts/audit_j1.py",
+    "ExileKernel/scripts/audit_j2.py",
+    "ExileKernel/scripts/audit_j3.py",
+    "ExileKernel/scripts/audit_guardian_f6.py",
+    "ExileKernel/scripts/audit_k1.py",
+    "ExileKernel/scripts/audit_k2_runtime.py",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "compile-integration-facade", "status must describe compile-only integration")
