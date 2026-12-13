@@ -166,3 +166,12 @@ fn read_only_recovery_does_not_change_security_state() {
             .is_ok()
     );
 }
+
+#[test]
+fn policy_mutation_is_frozen_during_lockdown() {
+    let mut c = control::ControlPlane::new();
+    c.activate(1).unwrap();
+    c.emergency_lockdown(admin(), true, 2).unwrap();
+    let rule = policy::ControlRule { subsystem: 1, operation: 1, allow: true, subject: 0 };
+    assert_eq!(c.update_policy(admin(), true, 1, &[rule]), Err(Error::Locked));
+}
