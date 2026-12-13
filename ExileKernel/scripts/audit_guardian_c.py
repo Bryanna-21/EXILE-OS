@@ -7,9 +7,7 @@ for token in ("NotRegistered","ContextMismatch","StalePolicy","Domain::Kernel","
 if "unsafe" in src or "std::" in src or "alloc::" in src: raise SystemExit("forbidden production dependency")
 def check_f5_kernel():
  base = subprocess.check_output(["git","merge-base","HEAD","origin/main"],cwd=R.parent,text=True).strip()
- original = subprocess.check_output(["git","show",f"{base}:ExileKernel/src/kernel.rs"],cwd=R.parent,text=True)
- anchor = "\nuse core::arch::asm;"
- if original.count(anchor) != 1: raise SystemExit("cannot locate kernel F5 anchor")
+ original = subprocess.check_output(["git","show",f"{base}:ExileKernel/src/kernel.rs"],cwd=R.parent,text=True).rstrip("\n")
  f5_block = """// GUARDIAN F5 and its A1/A2, B–F dependencies are compiled only by the
 // explicit euk_guardian_f5 configuration. No module is invoked by default boot.
 #[cfg(euk_guardian_f5)]
@@ -36,8 +34,8 @@ mod guardian_f;
 #[cfg(euk_guardian_f5)]
 #[allow(dead_code)]
 mod guardian_f5;"""
- expected = original.replace(anchor, "\n\n" + f5_block + "\n\nuse core::arch::asm;")
- if (R/"src/kernel.rs").read_text() != expected: raise SystemExit("protected kernel.rs changed beyond cfg-gated F5 declarations")
+ expected = original + "\n\n" + f5_block
+ if (R/"src/kernel.rs").read_text().rstrip("\n") != expected: raise SystemExit("protected kernel.rs changed beyond cfg-gated F5 declarations")
 changed=subprocess.check_output(["git","diff","--name-only","origin/main...HEAD"],cwd=R.parent,text=True).splitlines()
 allowed=("ExileKernel/src/guardian_b/","ExileKernel/src/guardian_c/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/docs/GUARDIAN_C_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/test_guardian_c.py",".github/workflows/guardian-b.yml",".github/workflows/guardian-c.yml","ExileKernel/scripts/audit_guardian_a2.py","ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j3.py",".github/workflows/guardian-a2.yml","ExileKernel/GUARDIAN_A2_MANIFEST.json","ExileKernel/src/guardian_d/","ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py",".github/workflows/guardian-d.yml","Tests/SystemServer/TestServiceStartupOrder.cpp","ExileKernel/src/guardian_f/","ExileKernel/docs/GUARDIAN_F_","ExileKernel/docs/GUARDIAN_SECURITY_SPEC_V1.md","ExileKernel/scripts/audit_guardian_f.py","ExileKernel/scripts/test_guardian_f.py",".github/workflows/guardian-f.yml")
 allowed = allowed + ("ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
