@@ -77,7 +77,7 @@ def main():
                     raise SystemExit(f"K3 ring-3 QEMU missing {token!r} on {machine}\n{log}")
             if "EUK FAIL" in result.stdout:
                 raise SystemExit(f"K3 ring-3 QEMU reported failure on {machine}\n{log}")
-            print(f"PASS K3 dual ring-3 ProcessTable: {machine}; exit=33; two D5 processes, user-copy, invalid-pointer rejection, scheduler handoff and process reclamation", flush=True)
+            print(f"PASS K3 dual ring-3 ProcessTable: {machine}; exit=33; two D5 processes, live D6 IPC block/wake/resume, user-copy, invalid-pointer rejection and process reclamation", flush=True)
 
 
 if __name__ == "__main__":
