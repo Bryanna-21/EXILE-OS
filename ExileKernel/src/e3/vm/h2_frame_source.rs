@@ -16,6 +16,16 @@
 use super::frame_source::{FrameLease, FrameSource, FrameSourceError};
 use crate::h2::{AllocationConstraints, FrameOwner, H2Error, H2FrameHandle, H2Memory};
 
+// Exercise the same H2-backed adapters in the host harness; production runtime
+// compilation remains separately gated by euk_vm_runtime.
+#[cfg(test)]
+#[path = "../../runtime/frame_ownership.rs"]
+mod runtime_frame_ownership_tests;
+#[cfg(test)]
+#[path = "../../runtime/d5_frame_source.rs"]
+mod runtime_d5_frame_source_tests;
+
+
 struct Slot {
     handle: Option<H2FrameHandle>,
     generation: u32,
