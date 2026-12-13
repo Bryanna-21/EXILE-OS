@@ -1,0 +1,34 @@
+name: GUARDIAN Phase F6 Security Validation
+
+on:
+  pull_request:
+    paths:
+      - "ExileKernel/**"
+      - ".github/workflows/guardian-f5.yml"
+      - ".github/workflows/guardian-f6.yml"
+  push:
+    branches:
+      - "feat/guardian-f6-security-validation-2026-12-13"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guardian-f6:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out full history for scope comparison
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify Rust compiler
+        run: rustc --version
+      - name: Audit F5 dependency and F6 scope
+        run: python3 ExileKernel/scripts/audit_guardian_f6.py
+      - name: Run A1-F5 no_std and host regression matrix
+        run: python3 ExileKernel/scripts/test_guardian_f6.py
+      - name: Validate Python scripts
+        run: python3 -m compileall -q ExileKernel/scripts
+      - name: Check patch whitespace
+        run: git diff --check
