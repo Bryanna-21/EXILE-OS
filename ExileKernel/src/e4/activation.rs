@@ -2,8 +2,10 @@
 //!
 //! This module decides *whether* a switch is legal and keeps the bookkeeping
 //! (lifecycle activation counts, per-CPU TLB generations, which space each CPU runs).
-//! The act of loading a root is behind RootLoader. This module currently provides
-//! a host model only; the kernel's U2 CR3 port remains the only bare-metal loader.
+//! The act of loading a root is behind [`RootLoader`]. The only implementation here is
+//! a host model; a bare-metal loader that writes CR3 does not exist yet, so nothing in
+//! this crate can change the live address space, and the CR3-flush assumption below is
+//! unverified on hardware.
 //!
 //! Assumptions (documented, not hidden): roots are loaded without PCID (CR3 low bits
 //! zero), so a CR3 load flushes every non-global translation of the CPU; F4 maps no
