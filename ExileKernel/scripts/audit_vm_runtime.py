@@ -46,8 +46,9 @@ require("self.inner.memory().audit()" in ownership,
         "process frame source must expose H2 audit validation")
 require("H2Memory" in factory and "AddressSpace::create(" in factory,
         "factory must compose H2 ownership with the existing E4 constructor")
-require("FrameAllocator::new" not in factory and "FrameAllocator::new" not in ownership,
-        "runtime must not create a second physical allocator")
+production_ownership = ownership.split("#[cfg(test)]", 1)[0]
+require("FrameAllocator::new" not in factory and "FrameAllocator::new" not in production_ownership,
+        "runtime production code must not create a second physical allocator")
 require("unsafe" not in activation and "write_cr3" not in activation,
         "generic activation policy must not hide hardware CR3 access")
 require("runtime::" not in kernel,
