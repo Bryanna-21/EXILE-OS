@@ -66,6 +66,9 @@ for token in ("pub struct K3IpcRuntime", "register_process", "create_pair", "sen
               "destroy_process", "Owner::from_pid"):
     need(token in ipc_runtime, "K3 process-owned IPC bridge missing: " + token)
 ipc_test = (ROOT / "scripts/test_k3_ipc_runtime.py").read_text(encoding="utf-8")
+workflow = (REPO / ".github/workflows/euk-k3-user-execution.yml").read_text(encoding="utf-8")
+need("python3 ExileKernel/scripts/test_k3_ipc_runtime.py" in workflow,
+     "K3 process-owned IPC host tests are not wired into the workflow")
 need("d6::" in ipc_test and "k3_ipc_runtime::" in ipc_test,
      "K3 IPC host runner must exercise both D6 and the K3 process facade")
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
