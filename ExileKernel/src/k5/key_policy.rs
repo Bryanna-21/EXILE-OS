@@ -1,7 +1,5 @@
 //! Fixed-capacity boot-key policy. Cryptographic enrollment authorization is supplied by a
 //! reviewed platform verifier; this module stores policy and never implements cryptography.
-use core::cmp::min;
-
 use super::boot_auth::KeyId;
 
 pub const MAX_PUBLIC_KEY_BYTES: usize = 64;
@@ -45,7 +43,7 @@ impl KeyRecord {
     pub const fn generation(&self) -> u64 { self.generation }
     pub const fn state(&self) -> KeyState { self.state }
     pub const fn permits(&self, usage: u8) -> bool {
-        self.state as u8 == KeyState::Active as u8 && self.usage & usage == usage
+        matches!(self.state, KeyState::Active) && self.usage & usage == usage
     }
 }
 
