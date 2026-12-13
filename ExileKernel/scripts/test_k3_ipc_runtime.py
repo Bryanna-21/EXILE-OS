@@ -59,6 +59,7 @@ def main() -> None:
         for name, path in MODULES.items()
     )
     declarations += (
+        "pub mod g4 { pub mod image { pub struct ExecutableImage { pub loaded: crate::elf::LoadedImage } } }\\n"
         "pub mod k3 {\n"
         f'  #[path = "{rust_path(ROOT / "src/k3/ipc_runtime.rs")}"] pub mod ipc_runtime;\n'
         f'  #[path = "{rust_path(ROOT / "src/k3/process_manager.rs")}"] pub mod process_manager;\n'
