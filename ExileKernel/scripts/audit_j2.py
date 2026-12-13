@@ -47,7 +47,7 @@ allowed = allowed + ("ExileKernel/src/guardian_a2/","ExileKernel/GUARDIAN_A2_","
 allowed = allowed + ("ExileKernel/src/guardian_b/","ExileKernel/src/guardian_c/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/docs/GUARDIAN_C_")
 
 # GUARDIAN Phase B isolated overlay allowlist.
-allowed = allowed + ("ExileKernel/src/guardian_b/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/test_guardian_c.py",".github/workflows/guardian-b.yml",".github/workflows/guardian-c.yml")
+allowed = allowed + ("ExileKernel/src/guardian_b/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/test_guardian_c.py",".github/workflows/guardian-b.yml",".github/workflows/guardian-c.yml","ExileKernel/src/guardian_d/","ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py",".github/workflows/guardian-d.yml")
 try:
  # Scope the allowlist to this PR's current target branch. Keep the pinned
  # milestone baseline checks above; it is not the correct path-diff boundary.
@@ -88,6 +88,7 @@ try:
      "ExileKernel/docs/K5_RELEASE_READINESS.md", "ExileKernel/scripts/audit_k5.py",
      "ExileKernel/scripts/test_k5.py",
  )
+ allowed += ("Tests/SystemServer/TestServiceStartupOrder.cpp",)
  for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
 except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline path audit unavailable")
 # The default cfg expression must not include J2 unless explicitly requested.

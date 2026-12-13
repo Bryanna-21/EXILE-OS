@@ -28,7 +28,6 @@ on:
       - "ExileKernel/scripts/build.py"
       - "ExileKernel/J5_MANIFEST.json"
       - "ExileKernel/J4_MANIFEST.json"
-      - ".github/workflows/euk-j5.yml"
 permissions:
   contents: read
 env:

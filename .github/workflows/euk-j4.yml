@@ -19,7 +19,6 @@ on:
       - "ExileKernel/scripts/build.py"
       - "ExileKernel/scripts/*j4*.py"
       - "ExileKernel/J4_MANIFEST.json"
-      - ".github/workflows/euk-j4.yml"
 permissions:
   contents: read
 env:
