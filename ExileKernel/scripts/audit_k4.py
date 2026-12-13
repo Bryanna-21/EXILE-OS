@@ -28,6 +28,11 @@ def main():
         "K2-MEM", "K2-TRAP", "K2-SCHED", "K3-PROC", "K3-ABI"
     }, "K4 prerequisite set changed")
     need(manifest["new_file_count"] == 5, "K4 legacy manifest inventory changed")
+    need(set(manifest.get("validation_scripts", [])) == {
+        "ExileKernel/scripts/test_k4_device_boundaries.py",
+    }, "K4 device validation script inventory mismatch")
+    need((ROOT / "scripts/test_k4_device_boundaries.py").is_file(),
+         "K4 device boundary test runner missing")
     expected_k4 = {"ExileKernel/src/k4/mod.rs", "ExileKernel/src/k4/device_admission.rs", "ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/mmio_ownership.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/src/k4/driver_lifecycle.rs", "ExileKernel/src/k4/driver_fault.rs"}
     need(set(manifest.get("extension_paths", [])) == expected_k4, "K4 device extension inventory mismatch")
     need(set(manifest.get("smp_adapter_paths", [])) == {
@@ -101,6 +106,8 @@ def main():
         need((SRC / name / "mod.rs").is_file(), "existing device/IRQ owner missing: " + name)
 
     qemu_workflow = read(ROOT.parent / ".github" / "workflows" / "euk-smp-stress.yml")
+    k4_workflow = read(ROOT.parent / ".github" / "workflows" / "euk-k4-integration.yml")
+    need("test_k4_device_boundaries.py" in k4_workflow, "K4 device boundary tests are not wired into CI")
     need("1/2/4-vCPU" in qemu_workflow and "scripts/test.py" in qemu_workflow,
          "existing multi-vCPU QEMU regression workflow missing")
     doc = read(DOCS / "K4_HARDWARE_MULTICORE.md")
@@ -110,6 +117,7 @@ def main():
 
     ast.parse(read(ROOT / "scripts/audit_k4.py"), filename="audit_k4.py")
     ast.parse(read(ROOT / "scripts/test_k4.py"), filename="test_k4.py")
+    ast.parse(read(ROOT / "scripts/test_k4_device_boundaries.py"), filename="test_k4_device_boundaries.py")
     print("K4 dependency and ownership audit passed.")
     print("K4 runtime remains blocked; no multi-vCPU or physical-hardware pass is claimed.")
 
