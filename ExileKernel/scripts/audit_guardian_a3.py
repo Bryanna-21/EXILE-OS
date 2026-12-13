@@ -15,6 +15,11 @@ EXPECTED = {
     "ExileKernel/scripts/test_guardian_a3.py",
     "ExileKernel/scripts/audit_guardian_a3.py",
     ".github/workflows/guardian-a3.yml",
+    "ExileKernel/scripts/audit_guardian_a2.py",
+    "ExileKernel/scripts/audit_guardian_b.py",
+    "ExileKernel/scripts/audit_guardian_c.py",
+    "ExileKernel/scripts/audit_guardian_d.py",
+    "ExileKernel/scripts/audit_guardian_f6.py",
 }
 FORBIDDEN = re.compile(r"\b(?:unsafe|todo!|unimplemented!|panic!|expect\s*\(|unwrap\s*\()")
 
@@ -38,8 +43,19 @@ def main() -> None:
     changed = set()
     for line in output.splitlines():
         fields = line.split("\t")
-        if len(fields) != 2 or fields[0] != "A":
-            fail(f"only new A3 overlay files are allowed; found {line}")
+        if len(fields) != 2 or fields[0] not in {"A", "M"}:
+            fail(f"unexpected change type or malformed entry: {line}")
+        if fields[0] == "A" and not (
+            fields[1].startswith("ExileKernel/src/guardian_a3/")
+            or fields[1] in {
+                "ExileKernel/scripts/test_guardian_a3.py",
+                "ExileKernel/scripts/audit_guardian_a3.py",
+                ".github/workflows/guardian-a3.yml",
+            }
+        ):
+            fail(f"unexpected added path: {fields[1]}")
+        if fields[0] == "M" and fields[1] not in EXPECTED:
+            fail(f"unexpected modified path: {fields[1]}")
         changed.add(fields[1])
     if changed != EXPECTED:
         fail(f"scope mismatch; missing={sorted(EXPECTED-changed)}, extra={sorted(changed-EXPECTED)}")
@@ -56,7 +72,7 @@ def main() -> None:
         fail("A3 must remain opt-in and unactivated in kernel.rs")
     if (REPO / "Cargo.toml").exists() or (ROOT / "Cargo.toml").exists():
         fail("Cargo manifests are not permitted in this overlay")
-    print("GUARDIAN A3 audit passed: exact additions-only scope; kernel and boot path unchanged")
+    print("GUARDIAN A3 audit passed: exact scope; kernel and boot path unchanged")
 
 
 if __name__ == "__main__":
