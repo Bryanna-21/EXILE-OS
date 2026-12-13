@@ -80,25 +80,25 @@ mod tests{
         fn discard_inactive(&mut self,slot:u8)->Result<(),UpdateError>{if self.active==slot{return Err(UpdateError::RollbackFailed)} self.staged=None;Ok(())}
     }
     struct Hash;
-    impl crate::k5::boot_auth::ImageHasher for Hash {
+    impl super::super::boot_auth::ImageHasher for Hash {
         fn digest(&self, bytes:&[u8])->[u8;32]{let mut d=[0;32];for(i,b)in bytes.iter().enumerate(){d[i%32]^=*b;}d}
     }
     struct Verify;
-    impl crate::k5::boot_auth::SignatureVerifier for Verify {
+    impl super::super::boot_auth::SignatureVerifier for Verify {
         fn verify(&self,_:&[u8],digest:&[u8;32],signature:&[u8])->bool{signature==digest}
     }
     struct Root;
-    impl crate::k5::key_policy::EnrollmentAuthorizer for Root {
-        fn authorize_enrollment(&self,_:&crate::k5::key_policy::KeyRecord,s:&[u8])->bool{s==b"root"}
+    impl super::super::key_policy::EnrollmentAuthorizer for Root {
+        fn authorize_enrollment(&self,_:&super::super::key_policy::KeyRecord,s:&[u8])->bool{s==b"root"}
     }
     fn receipt()->AuthenticatedImage {
-        let mut keys=crate::k5::key_policy::KeyRing::<1>::new();
-        let key=crate::k5::key_policy::KeyRecord::new(crate::k5::boot_auth::KeyId([1;16]),b"pub",crate::k5::key_policy::KEY_USAGE_BOOT,1).unwrap();
+        let mut keys=super::super::key_policy::KeyRing::<1>::new();
+        let key=super::super::key_policy::KeyRecord::new(super::super::boot_auth::KeyId([1;16]),b"pub",super::super::key_policy::KEY_USAGE_BOOT,1).unwrap();
         keys.enroll(key,b"root",&Root).unwrap();
         let bytes=b"candidate";
         let digest=Hash.digest(bytes);
-        crate::k5::boot_auth::authenticate_image(
-            crate::k5::boot_auth::ImageDescriptor{version:2,image_len:bytes.len() as u64,key_id:key.id()},
+        super::super::boot_auth::authenticate_image(
+            super::super::boot_auth::ImageDescriptor{version:2,image_len:bytes.len() as u64,key_id:key.id()},
             bytes,&digest,&Hash,&Verify,&keys
         ).unwrap()
     }
