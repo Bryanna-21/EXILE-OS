@@ -40,7 +40,7 @@
     "source_ownership_audit": "pending GitHub Actions",
     "existing_D5_G4_B3_D6_G5_host_suites": "pending GitHub Actions",
     "no_std_x86_64_unknown_none_build": "--k3-runtime high-half/U4/D5/G4 compile and QEMU test; pending GitHub Actions",
-    "QEMU_ring3_process": "two D5 ProcessTable-owned processes with separate address spaces and scheduler thread handles; process-owned launch frames; same-VA private writes; D5-validated user-origin Write and invalid-pointer rejection; cooperative syscall-boundary CR3 handoff on pc/q35; pending CI",
+    "QEMU_ring3_process": "two D5 ProcessTable-owned processes with separate address spaces, registered scheduler thread handles and validated launch frames; same-VA private writes; D5-validated user-origin Write and invalid-pointer rejection; cooperative syscall-boundary CR3 handoff on pc/q35; pending CI",
     "physical_hardware": "not claimed",
     "QEMU_invalid_syscall": "unknown syscall returns -ENOSYS and user execution resumes; pending GitHub Actions",
     "process_owned_ipc_host_tests": "K3 facade wire send, scheduler-blocked receive, wake/resume, owner stamping, teardown and invariant checks; pending GitHub Actions"
