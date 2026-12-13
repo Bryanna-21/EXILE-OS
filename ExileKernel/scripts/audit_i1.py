@@ -191,6 +191,8 @@ def audit_protected():
                     "ExileKernel/scripts/audit_guardian_d.py",
                     "ExileKernel/scripts/audit_j2.py",
                     "ExileKernel/scripts/audit_k3.py",
+                    "ExileKernel/scripts/audit_j1.py",
+                    "ExileKernel/scripts/audit_u3.py",
                     "ExileKernel/scripts/audit_j5_j4_bridge.py",
                     "ExileKernel/scripts/audit_guardian_f6.py",
                     "ExileKernel/scripts/test_f4_guards.py",
