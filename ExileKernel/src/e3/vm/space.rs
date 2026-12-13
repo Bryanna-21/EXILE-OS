@@ -35,6 +35,7 @@ pub enum VmError {
     /// A failed transaction left cleanup owed; call `recover` (or `teardown`).
     CleanupPending,
     KernelTemplate,
+    RootActive,
 }
 /// CPU paging capabilities supplied by the boot-time feature detector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -203,6 +204,7 @@ pub struct PageTableVm<
     pub(super) root: TableToken,
     pub(super) config: VmConfig,
     pub(super) kernel_template_source: Option<u64>,
+    pub(super) root_loaded: bool,
     pub(super) mappings: [Option<MappingRecord>; MAPS],
     pub(super) mapping_len: usize,
     pub(super) data_frames: [Option<FrameLease>; MAPS],
@@ -341,6 +343,7 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize,
             root,
             config,
             kernel_template_source: None,
+            root_loaded: false,
             mappings: [None; MAPS],
             mapping_len: 0,
             data_frames: [None; MAPS],
@@ -521,12 +524,40 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize,
         self.kernel_template_source
     }
 
+    /// Records that this root has been loaded into CR3.
+    ///
+    /// # Safety
+    /// The caller must have loaded this VM's root into the local CPU's CR3 and
+    /// must keep the VM alive until mark_root_unloaded is called after switching away.
+    pub unsafe fn mark_root_loaded(&mut self) -> Result<(), VmError> {
+        self.ensure_active()?;
+        if self.root_loaded {
+            return Err(VmError::RootActive);
+        }
+        self.root_loaded = true;
+        Ok(())
+    }
+
+    /// Records that execution has switched away from this root.
+    ///
+    /// # Safety
+    /// The caller must have restored a different, valid CR3 and completed the
+    /// local invalidation/flush required before this root can be reclaimed.
+    pub unsafe fn mark_root_unloaded(&mut self) -> Result<(), VmError> {
+        if !self.root_loaded {
+            return Err(VmError::Inactive);
+        }
+        self.root_loaded = false;
+        Ok(())
+    }
+
     /// Installs shared, supervisor-only U2 mappings before any user mappings exist.
     /// The shared identity and kernel page-table subtrees are borrowed and are never
     /// registered with or released by this VM's TableStore.
     pub fn install_kernel_template(&mut self, template: &KernelRootTemplate) -> Result<(), VmError> {
         self.ensure_active()?;
-        if self.kernel_template_source.is_some()
+        if self.root_loaded
+            || self.kernel_template_source.is_some()
             || self.mapping_len != 0
             || self.data_frame_len != 0
             || self.store.live() != 1
@@ -683,6 +714,9 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize,
         self.mappings.iter().filter_map(Option::as_ref)
     }
     pub fn teardown(&mut self) -> Result<(), VmError> {
+        if self.root_loaded {
+            return Err(VmError::RootActive);
+        }
         if self.outstanding_obligations() != 0 || self.recovery_overflow {
             // Finish (and verify) owed cleanup first. A poisoned VM that cannot be
             // recovered is never torn down.
@@ -803,6 +837,12 @@ impl<
                 vm: self,
             });
         }
+        if self.root_loaded {
+            return Err(VmHandoffFailure {
+                error: VmError::RootActive,
+                vm: self,
+            });
+        }
         if self.kernel_template_source.is_some() {
             return Err(VmHandoffFailure {
                 error: VmError::KernelTemplate,
@@ -840,6 +880,7 @@ impl<
             root,
             config,
             kernel_template_source,
+            root_loaded,
             mappings,
             mapping_len,
             data_frames,
