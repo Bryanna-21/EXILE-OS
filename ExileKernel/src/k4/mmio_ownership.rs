@@ -53,9 +53,12 @@ mod tests {
 
     #[test]
     fn mmio_reservation_never_maps_or_accesses_registers() {
-        let reservation = MmioReservation::from_admission(
+        let reservation = match MmioReservation::from_admission(
             admission(ResourceKind::Mmio64, 0xfee0_0000, 0x1000, 0x1000)
-        ).unwrap();
+        ) {
+            Ok(reservation) => reservation,
+            Err(_) => panic!("valid MMIO admission must produce a reservation"),
+        };
         assert_eq!(reservation.start(), 0xfee0_0000);
         assert_eq!(reservation.end(), 0xfee0_1000);
         assert!(!reservation.mapping_permitted());
