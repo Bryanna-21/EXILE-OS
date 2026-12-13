@@ -1,6 +1,7 @@
 //! Boot-image authentication pipeline contracts.
 //! Hashing and signature verification are intentionally delegated to reviewed implementations.
-use super::key_policy::{KeyId, TrustStore, KEY_USAGE_BOOT};
+pub use super::key_policy::KeyId;
+use super::key_policy::{TrustStore, KEY_USAGE_BOOT};
 
 pub const SHA256_BYTES: usize = 32;
 pub const MAX_SIGNATURE_BYTES: usize = 512;
@@ -56,7 +57,7 @@ pub fn authenticate_image<H: ImageHasher, V: SignatureVerifier, K: TrustStore>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::k5::key_policy::{EnrollmentAuthorizer, KeyRecord, KeyRing};
+    use super::super::key_policy::{EnrollmentAuthorizer, KeyRecord, KeyRing};
     struct Hash;
     impl ImageHasher for Hash { fn digest(&self, bytes: &[u8]) -> [u8;32] { let mut d=[0;32]; for (i,b) in bytes.iter().enumerate(){d[i%32]^=*b;} d } }
     struct Verify;
