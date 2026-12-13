@@ -148,3 +148,24 @@ fn detection_flags_malformed_flood() {
         ))
     );
 }
+
+#[test]
+fn ipv4_icmp_header_is_validated() {
+    let mut b = [0u8; 24];
+    b[0] = 0x45;
+    b[3] = 24;
+    b[8] = 64;
+    b[9] = 1;
+    b[20] = 8;
+    assert_eq!(parse_packet(&b).unwrap().protocol, protocol::Protocol::Icmp);
+}
+#[test]
+fn ipv6_icmp_header_is_validated() {
+    let mut b = [0u8; 44];
+    b[0] = 0x60;
+    b[5] = 4;
+    b[6] = 58;
+    b[7] = 64;
+    b[40] = 128;
+    assert_eq!(parse_packet(&b).unwrap().protocol, protocol::Protocol::IcmpV6);
+}
