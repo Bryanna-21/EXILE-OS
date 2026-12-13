@@ -50,6 +50,8 @@ jobs:
           if len(written) != 38:
               raise SystemExit(f"Expected 38 source/workflow deliverables, extracted {len(written)}")
           print(f"Extracted {len(written)} source/workflow deliverables; documentation intentionally excluded.")
+          archive.unlink()
+          Path(".github/workflows/import-euk-i2.yml").unlink()
 
           def replace_once(path, old, new):
               text = path.read_text(encoding="utf-8")
