@@ -21,7 +21,7 @@ def main():
     manifest = json.loads(read(ROOT / "K2_MEMORY_MANIFEST.json"))
     need(manifest["milestone"] == "K2-MEM", "wrong milestone")
     need(manifest["status"] == "integration-validation", "unexpected manifest status")
-    need(manifest["baseline_commit"] == "685c161b6e6794846ac59bd6106eb723679a0235",
+    need(manifest["baseline_commit"] == "752d8f53ec035eff73ed1d314deb8c3a8c08e4f9",
          "baseline mismatch")
     for rel in manifest["required_files"]:
         read(ROOT / rel)
