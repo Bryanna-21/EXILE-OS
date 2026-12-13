@@ -39,8 +39,10 @@ def rust_path(path: Path) -> str:
     return resolved.as_posix()
 
 
-def declarations() -> str:
+def declarations(dma_override: Path | None = None) -> str:
     paths = {name: rust_path(ROOT / rel) for name, rel in MODULES.items()}
+    if dma_override is not None:
+        paths["dma"] = rust_path(dma_override)
     out = (
         f'#[path="{paths["e2_device_id"]}"] pub mod e2_device_id;\n'
         "pub mod e2 { pub use crate::e2_device_id as device_id; }\n"
@@ -84,7 +86,6 @@ def main() -> None:
     rustc = os.environ.get("EUK_HOST_RUSTC") or shutil.which("rustc")
     if not rustc:
         raise SystemExit("rustc not found; activate the pinned Rust 1.91.1 toolchain")
-    source = declarations()
     filters = (
         "k4::device_admission::tests",
         "k4::device_capabilities::tests",
@@ -95,6 +96,13 @@ def main() -> None:
     )
     with tempfile.TemporaryDirectory(prefix="euk-k4-device-boundaries-") as temporary:
         out = Path(temporary)
+        dma_source = (ROOT / MODULES["dma"]).read_text(encoding="utf-8")
+        dma_source = dma_source.replace("#![no_std]\\n", "", 1)
+        if "#![no_std]" in dma_source:
+            raise SystemExit("failed to remove the crate-level no_std attribute from the included DMA module")
+        dma_copy = out / "dma.rs"
+        dma_copy.write_text(dma_source, encoding="utf-8")
+        source = declarations(dma_copy)
         host_root = out / "k4_device_tests.rs"
         host_root.write_text("#![allow(dead_code, unused_imports, unused_variables)]\n" + source, encoding="utf-8")
         binary = out / ("k4-device-tests.exe" if os.name == "nt" else "k4-device-tests")
