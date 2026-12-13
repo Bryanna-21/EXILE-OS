@@ -1,9 +1,10 @@
 use super::{
     address::IpAddress,
     error::{Error, Result},
+    icmp,
     packet::PacketView,
     protocol::Protocol,
-    icmp, tcp, udp,
+    tcp, udp,
 };
 pub fn parse(b: &[u8]) -> Result<PacketView> {
     if b.len() < 40 {

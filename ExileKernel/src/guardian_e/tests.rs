@@ -167,5 +167,8 @@ fn ipv6_icmp_header_is_validated() {
     b[6] = 58;
     b[7] = 64;
     b[40] = 128;
-    assert_eq!(parse_packet(&b).unwrap().protocol, protocol::Protocol::IcmpV6);
+    assert_eq!(
+        parse_packet(&b).unwrap().protocol,
+        protocol::Protocol::IcmpV6
+    );
 }
