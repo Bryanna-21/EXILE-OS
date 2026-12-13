@@ -34,7 +34,7 @@ mod guardian_f;
 #[cfg(euk_guardian_f5)]
 #[allow(dead_code)]
 mod guardian_f5;"""
- expected = original if f5_block in original else original + "\n\n" + f5_block
+ expected = (original if f5_block in original else original + "\n\n" + f5_block) + "\n\n" + "// K3 integration facade over D5/G4/B3/D6/G5; compile-only and opt-in.\n// It does not activate user mode or alter the default boot path.\n#[cfg(euk_k3)]\n#[allow(dead_code)]\nmod k3;"
  runtime_block = """// Phase 1 VM runtime composition is opt-in and never called from the default boot path.
 #[cfg(euk_vm_runtime)]
 #[allow(dead_code)]
@@ -57,6 +57,7 @@ allowed = allowed + (".github/workflows/euk-u2.yml", "ExileKernel/scripts/audit_
 allowed = allowed + ("ExileKernel/src/guardian_a5/", "ExileKernel/scripts/audit_guardian_a5.py", "ExileKernel/scripts/test_guardian_a5.py", ".github/workflows/guardian-a5.yml")
 allowed = allowed + ("ExileKernel/scripts/audit_guardian_f7.py", "ExileKernel/scripts/test_guardian_f7.py", ".github/workflows/guardian-f7.yml")
 
+allowed = allowed + ("ExileKernel/src/k3/", "ExileKernel/K3_MANIFEST.json", "ExileKernel/scripts/audit_k3.py", "ExileKernel/scripts/test_k3.py", ".github/workflows/euk-k3-user-execution.yml")
 for p in changed:
  if not p.startswith(allowed): raise SystemExit("unauthorized path: "+p)
 check_f5_kernel()

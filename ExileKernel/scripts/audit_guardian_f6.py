@@ -75,6 +75,8 @@ PHASE1_PATHS = {
     "ExileKernel/src/runtime/mod.rs",
     "ExileKernel/src/runtime/vm_runtime.rs",
 }
+K3_PATHS = {".github/workflows/euk-k3-user-execution.yml", "ExileKernel/K3_MANIFEST.json", "ExileKernel/scripts/audit_k3.py", "ExileKernel/scripts/test_k3.py", "ExileKernel/scripts/build.py", "ExileKernel/src/kernel.rs"}
+K3_PREFIXES = {"ExileKernel/src/k3/"}
 F7_PATHS = {
     "ExileKernel/scripts/audit_guardian_f7.py",
     "ExileKernel/scripts/test_guardian_f7.py",
@@ -87,7 +89,7 @@ def main() -> None:
         ["git", "diff", "--name-only", "origin/main...HEAD"],
         cwd=REPO, text=True,
     ).splitlines()
-    unexpected = sorted(set(changed) - F5_PATHS - F6_PATHS - PHASE1_PATHS)
+    unexpected = sorted(p for p in set(changed) - F5_PATHS - F6_PATHS - PHASE1_PATHS - K3_PATHS if not any(p.startswith(x) for x in K3_PREFIXES))
     if unexpected:
         raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))
     # F6's complete inventory is mandatory on an F6 delivery, not on every
