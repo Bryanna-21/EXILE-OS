@@ -164,4 +164,4 @@ need(not any(path.startswith("ExileKernel/docs/") for path in changed),
      "documentation must remain in EXILE-OS-DOCUMENTATION")
 
 print("K3 dual ring-3 audit PASS: two D5 roots, same-VA private mappings, syscall-boundary CR3 handoff and exact source scope.")
-print("Full multi-process, IPC, fault-containment, reclamation and hardware acceptance remain blocked.")
+print("Live IPC transfer is opt-in QEMU-covered; blocking/wake, kernel-stack switching, user-fault recovery and SMP acceptance remain blocked.")
