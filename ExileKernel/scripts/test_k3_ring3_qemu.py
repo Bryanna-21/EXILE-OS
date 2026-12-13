@@ -16,7 +16,9 @@ EXPECTED = (
     "EUK: K3 legacy PIC remapped and all IRQ lines masked",
     "EUK: K3 process A and B loaded into independent address spaces",
     "EUK: K3 activating process A CR3",
+    "EUK: K3 user write syscall accepted: process-A",
     "EUK: K3 process A complete; switched to process B CR3",
+    "EUK: K3 user write syscall accepted: process-B",
     "EUK: K3 process B private data verified; process A data preserved",
     "EUK: K3 dual-process CR3 handoff and isolation ok",
 )
