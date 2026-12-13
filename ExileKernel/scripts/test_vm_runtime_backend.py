@@ -61,7 +61,7 @@ require("page_table_vm_inherits_only_the_supervisor_kernel_half" in E3_H2_SOURCE
         "E3 must test upper-half inheritance and exclusion of the transitional identity slot")
 require("256..512" in BACKEND and "source_root != self.direct_map.kernel_root()" in BACKEND,
         "U2 backend must copy upper-half entries from its verified kernel root only")
-require("create_u2_process_address_space" in (RUNTIME / "vm_runtime.rs").read_text(encoding="utf-8"),
+require("create_u2_process_address_space_with_shootdown" in (RUNTIME / "vm_runtime.rs").read_text(encoding="utf-8"),
         "production factory must connect the backend and scrubber to E4")
 d5_source = (RUNTIME / "d5_frame_source.rs").read_text(encoding="utf-8")
 require("D5H2FrameAlloc" in d5_source and "retry_pending_releases" in d5_source,
