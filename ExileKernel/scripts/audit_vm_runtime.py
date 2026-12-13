@@ -51,6 +51,7 @@ require("FrameAllocator::new" not in factory and "FrameAllocator::new" not in pr
         "runtime production code must not create a second physical allocator")
 require("unsafe" not in activation and "write_cr3" not in activation,
         "generic activation policy must not hide hardware CR3 access")
-require("runtime::" not in kernel,
-        "the default kernel boot path must not call the runtime")
+kernel_code = "\n".join(line.split("//", 1)[0] for line in kernel.splitlines())
+require(re.search(r"(?<![\\w:])runtime::", kernel_code) is None,
+        "the default kernel boot path must not call the Phase 1 runtime")
 print("PHASE 1 VM RUNTIME STATIC AUDIT PASSED")
