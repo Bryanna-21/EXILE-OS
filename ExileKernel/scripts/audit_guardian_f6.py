@@ -65,6 +65,7 @@ F6_PATHS = {
 
 PHASE1_PATHS = {
     ".github/workflows/euk-u2.yml",
+    ".github/workflows/euk-smp-stress.yml",
     "ExileKernel/scripts/audit_u3.py",
     "ExileKernel/scripts/audit_vm_runtime.py",
     "ExileKernel/scripts/build.py",
