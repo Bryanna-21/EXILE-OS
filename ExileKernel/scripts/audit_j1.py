@@ -40,6 +40,8 @@ require("HARDWARE_ACTIVATION_PERMITTED: bool = false" in (SRC / "mod.rs").read_t
 # repository-wide x86-64 build exposed a StringView construction error.
 # Permit only the two constructor replacements; reject any other SystemLog edit.
 systemlog_path = "Userland/Services/SystemLog/main.cpp"
+allowed += ("ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
+
 try:
     diff = subprocess.run(["git", "-C", str(REPO), "diff", "--unified=0", BASE, "--", systemlog_path],
                           check=True, capture_output=True, text=True).stdout
