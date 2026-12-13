@@ -217,9 +217,243 @@ impl ReleaseEvidence {
     }
 }
 
+/// Durable monotonic version storage contract.
+///
+/// A platform implementation must make `compare_and_advance` atomic across reset/power loss:
+/// it may return success only after the new floor is durable, and it must reject a stale
+/// `expected` value without changing the floor. A TPM NV counter or authenticated,
+/// rollback-resistant firmware variable may implement this contract; ordinary RAM or an
+/// unprotected filesystem does not.
+///
+/// The caller MUST first complete image signature and digest verification. This function only
+/// enforces version monotonicity; it is not an image authenticator and must never be called on
+/// untrusted metadata.
+pub trait MonotonicFloorStore {
+    fn read_floor(&self) -> Result<u64, FloorStoreError>;
+    fn compare_and_advance(&mut self, expected: u64, next: u64) -> Result<(), FloorStoreError>;
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FloorStoreError {
+    Unavailable,
+    Conflict,
+    Corrupt,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AntiRollbackError {
+    InvalidVersion,
+    RollbackDetected { floor: u64, image: u64 },
+    StoreUnavailable,
+    ConcurrentUpdate,
+    UnconfirmedCommit,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FloorReceipt {
+    pub previous_floor: u64,
+    pub accepted_floor: u64,
+    pub advanced: bool,
+}
+
+/// Accept an already-authenticated image version and durably advance the rollback floor.
+///
+/// Equality is allowed so the currently installed image can reboot. Older versions are
+/// rejected. A newer version is accepted only after an atomic durable compare-and-advance and
+/// read-back. Any storage ambiguity is an error; callers must halt/recover rather than boot on
+/// an unconfirmed floor. This routine deliberately does not provide a RAM-backed production
+/// implementation.
+pub fn enforce_monotonic_version<S: MonotonicFloorStore>(
+    store: &mut S,
+    image_version: u64,
+) -> Result<FloorReceipt, AntiRollbackError> {
+    if image_version == 0 {
+        return Err(AntiRollbackError::InvalidVersion);
+    }
+    let floor = store
+        .read_floor()
+        .map_err(|_| AntiRollbackError::StoreUnavailable)?;
+    if image_version < floor {
+        return Err(AntiRollbackError::RollbackDetected {
+            floor,
+            image: image_version,
+        });
+    }
+    if image_version == floor {
+        return Ok(FloorReceipt {
+            previous_floor: floor,
+            accepted_floor: floor,
+            advanced: false,
+        });
+    }
+
+    store
+        .compare_and_advance(floor, image_version)
+        .map_err(|error| match error {
+            FloorStoreError::Conflict => AntiRollbackError::ConcurrentUpdate,
+            FloorStoreError::Unavailable | FloorStoreError::Corrupt => {
+                AntiRollbackError::StoreUnavailable
+            }
+        })?;
+
+    let committed = store
+        .read_floor()
+        .map_err(|_| AntiRollbackError::StoreUnavailable)?;
+    if committed < image_version {
+        return Err(AntiRollbackError::UnconfirmedCommit);
+    }
+    if committed > image_version {
+        return Err(AntiRollbackError::RollbackDetected {
+            floor: committed,
+            image: image_version,
+        });
+    }
+    Ok(FloorReceipt {
+        previous_floor: floor,
+        accepted_floor: committed,
+        advanced: true,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct MemoryFloor {
+        floor: u64,
+        fail_read: bool,
+        fail_after_write: bool,
+        reads: core::cell::Cell<u8>,
+        conflict: bool,
+    }
+
+    impl MonotonicFloorStore for MemoryFloor {
+        fn read_floor(&self) -> Result<u64, FloorStoreError> {
+            let read_number = self.reads.get();
+            self.reads.set(read_number.saturating_add(1));
+            if self.fail_read || (self.fail_after_write && read_number >= 1) {
+                Err(FloorStoreError::Unavailable)
+            } else {
+                Ok(self.floor)
+            }
+        }
+
+        fn compare_and_advance(&mut self, expected: u64, next: u64) -> Result<(), FloorStoreError> {
+            if self.conflict || self.floor != expected || next <= expected {
+                return Err(FloorStoreError::Conflict);
+            }
+            self.floor = next;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn anti_rollback_rejects_zero_and_older_versions_without_mutation() {
+        let mut store = MemoryFloor {
+            floor: 7,
+            fail_read: false,
+            fail_after_write: false,
+            reads: core::cell::Cell::new(0),
+            conflict: false,
+        };
+        assert_eq!(
+            enforce_monotonic_version(&mut store, 0),
+            Err(AntiRollbackError::InvalidVersion)
+        );
+        assert_eq!(
+            enforce_monotonic_version(&mut store, 6),
+            Err(AntiRollbackError::RollbackDetected { floor: 7, image: 6 })
+        );
+        assert_eq!(store.floor, 7);
+    }
+
+    #[test]
+    fn anti_rollback_allows_current_version_without_writing() {
+        let mut store = MemoryFloor {
+            floor: 7,
+            fail_read: false,
+            fail_after_write: false,
+            reads: core::cell::Cell::new(0),
+            conflict: false,
+        };
+        let receipt = enforce_monotonic_version(&mut store, 7).unwrap();
+        assert_eq!(
+            receipt,
+            FloorReceipt {
+                previous_floor: 7,
+                accepted_floor: 7,
+                advanced: false,
+            }
+        );
+        assert_eq!(store.floor, 7);
+    }
+
+    #[test]
+    fn anti_rollback_advances_only_after_durable_compare_and_advance() {
+        let mut store = MemoryFloor {
+            floor: 7,
+            fail_read: false,
+            fail_after_write: false,
+            reads: core::cell::Cell::new(0),
+            conflict: false,
+        };
+        let receipt = enforce_monotonic_version(&mut store, 9).unwrap();
+        assert_eq!(
+            receipt,
+            FloorReceipt {
+                previous_floor: 7,
+                accepted_floor: 9,
+                advanced: true,
+            }
+        );
+        assert_eq!(store.floor, 9);
+    }
+
+    #[test]
+    fn anti_rollback_fails_closed_on_store_error_or_race() {
+        let mut unavailable = MemoryFloor {
+            floor: 7,
+            fail_read: true,
+            fail_after_write: false,
+            reads: core::cell::Cell::new(0),
+            conflict: false,
+        };
+        assert_eq!(
+            enforce_monotonic_version(&mut unavailable, 8),
+            Err(AntiRollbackError::StoreUnavailable)
+        );
+
+        let mut raced = MemoryFloor {
+            floor: 7,
+            fail_read: false,
+            fail_after_write: false,
+            reads: core::cell::Cell::new(0),
+            conflict: true,
+        };
+        assert_eq!(
+            enforce_monotonic_version(&mut raced, 8),
+            Err(AntiRollbackError::ConcurrentUpdate)
+        );
+        assert_eq!(raced.floor, 7);
+    }
+
+    #[test]
+    fn anti_rollback_rejects_unconfirmed_readback() {
+        let mut store = MemoryFloor {
+            floor: 7,
+            fail_read: false,
+            fail_after_write: true,
+            reads: core::cell::Cell::new(0),
+            conflict: false,
+        };
+        assert_eq!(
+            enforce_monotonic_version(&mut store, 8),
+            Err(AntiRollbackError::StoreUnavailable)
+        );
+        // The write may have become durable even though read-back failed. The caller must
+        // halt/recover; retrying the same version is safe once storage is available again.
+        assert_eq!(store.floor, 8);
+    }
 
     #[test]
     fn journal_is_bounded_and_newest_first() {

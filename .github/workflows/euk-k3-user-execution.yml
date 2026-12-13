@@ -18,6 +18,7 @@ on:
   push:
     branches:
       - delivery/euk-k3-user-execution-integration-2026-12-12
+      - delivery/euk-remaining-roadmap-implementation-2026-12-13
     paths:
       - "ExileKernel/src/d5/**"
       - "ExileKernel/src/g4/**"
