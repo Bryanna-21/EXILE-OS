@@ -79,8 +79,12 @@ for rel in ("scripts/audit_k3.py", "scripts/test_k3.py", "scripts/test_k3_ipc_ru
 # it is deliberately not committed to this code repository.
 need((ROOT / "docs/K3_USER_EXECUTION.md").is_file(), "archived K3 documentation was not restored")
 
+if os.environ.get("GITHUB_ACTIONS") == "true":
+    subprocess.run(["git", "fetch", "origin", "main"], cwd=REPO, check=True,
+                   capture_output=True, text=True)
+main_ref = "FETCH_HEAD" if os.environ.get("GITHUB_ACTIONS") == "true" else "origin/main"
 diff = subprocess.run(
-    ["git", "diff", "--name-only", "FETCH_HEAD...HEAD"],
+    ["git", "diff", "--name-only", f"{main_ref}...HEAD"],
     cwd=REPO, capture_output=True, text=True, check=True,
 )
 changed = set(diff.stdout.splitlines())
