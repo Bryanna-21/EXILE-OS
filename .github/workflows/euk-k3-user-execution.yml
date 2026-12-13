@@ -23,6 +23,7 @@ on:
       - feat/euk-k3-runtime-integration-2026-12-13
       - delivery/euk-k3-user-execution-integration-2026-12-12
       - delivery/euk-remaining-roadmap-implementation-2026-12-13
+      - delivery/euk-k3-live-ipc-fault-containment-mainline-2026-12-13
     paths:
       - "ExileKernel/src/k3/**"
       - "ExileKernel/src/d5/**"
