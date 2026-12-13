@@ -3,11 +3,13 @@
 
 use crate::bootinfo::{BootInfo, MemRegion};
 use crate::guardian::boot::{
-    BootDecision, BootTrustError, BootTrustSession, DigestProvider, ImageDescriptor,
-    ImageIdentity, KeyStore, SignatureVerifier,
+    BootDecision, BootTrustError, BootTrustSession, DigestProvider, ImageDescriptor, ImageIdentity,
+    KeyStore, SignatureVerifier,
+};
+use crate::guardian::boot::{
+    MultibootHandoff, validate_bootinfo_handoff, validate_multiboot_handoff,
 };
 use crate::memmap_norm::Interval;
-use crate::guardian::boot::{validate_bootinfo_handoff, validate_multiboot_handoff, MultibootHandoff};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AuthorizationError {
@@ -27,10 +29,21 @@ pub struct BootAuthorization {
 }
 
 impl BootAuthorization {
-    pub const fn identity(&self) -> ImageIdentity { self.identity }
-    pub const fn load_start(&self) -> u64 { self.load_start }
-    pub const fn load_end(&self) -> u64 { self.load_end }
-    pub const fn entry(&self) -> u64 { self.entry }
+    pub const fn identity(&self) -> ImageIdentity {
+        self.identity
+    }
+
+    pub const fn load_start(&self) -> u64 {
+        self.load_start
+    }
+
+    pub const fn load_end(&self) -> u64 {
+        self.load_end
+    }
+
+    pub const fn entry(&self) -> u64 {
+        self.entry
+    }
 }
 
 fn evaluate_strict(
@@ -75,7 +88,7 @@ pub fn authorize_multiboot(
     Ok(token(image))
 }
 
-/// UEFI equivalent: validates BootInfo, region bounds and image/handoff binding
+/// UEFI equivalent: validates BootInfo, region bounds and image handoff binding
 /// before allowing strict A1 verification to produce an authorization token.
 pub fn authorize_bootinfo(
     session: &mut BootTrustSession,
