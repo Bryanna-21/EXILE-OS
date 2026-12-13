@@ -202,7 +202,6 @@ impl K3IpcRuntime {
 mod tests {
     use super::*;
     use crate::d6::ipc::testutil::Rig;
-    use crate::d6::ipc_message::{MAX_WIRE_LEN, MsgFlags, MsgKind};
     use crate::thread::State;
 
     #[test]
@@ -245,13 +244,8 @@ mod tests {
         assert_eq!(rig.sched.thread(waiter).unwrap().state(), State::Blocked);
         rig.run_once();
 
-        let owner = K3IpcRuntime::owner_for(sender).unwrap();
-        let message = Message::new(owner, MsgKind::Data, MsgFlags::NONE, 0xCAFE, b"hello-k3")
-            .unwrap();
-        let mut wire = [0u8; MAX_WIRE_LEN];
-        let wire_len = message.encode(&mut wire).unwrap();
         runtime
-            .send_wire(&mut rig.env(), sender, send_handle, &wire[..wire_len])
+            .send_message(&mut rig.env(), sender, send_handle, 0xCAFE, b"hello-k3")
             .unwrap();
         assert_eq!(rig.sched.thread(waiter).unwrap().state(), State::Ready);
         rig.run_until(waiter);
