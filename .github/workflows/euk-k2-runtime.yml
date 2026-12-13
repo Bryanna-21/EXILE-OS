@@ -1,7 +1,7 @@
 name: EUK K2 Trap and Scheduler Runtime
 on:
   pull_request:
-    branches: [main, "delivery/euk-k2-final-validation-2026-12-12"]
+    branches: [main, "delivery/euk-k2-final-validation-2026-12-12", "main"]
     paths:
       - "ExileKernel/src/k2_sched_demo.rs"
       - "ExileKernel/src/apic.rs"
@@ -12,7 +12,7 @@ on:
       - "ExileKernel/K2_RUNTIME_MANIFEST.json"
       - ".github/workflows/euk-k2-runtime.yml"
   push:
-    branches: ["delivery/euk-k2-memory-ownership-protection-2026-12-12", "delivery/euk-k2-final-validation-2026-12-12", "cleanup/remove-remaining-project-docs-2026-12-12", "delivery/euk-remaining-roadmap-implementation-2026-12-13"]
+    branches: ["delivery/euk-k2-memory-ownership-protection-2026-12-12", "delivery/euk-k2-final-validation-2026-12-12", "cleanup/remove-remaining-project-docs-2026-12-12", "delivery/euk-remaining-roadmap-implementation-2026-12-13", "repair/pr-192-k2-memory-acceptance-mainline-2026-12-13"]
     paths:
       - "ExileKernel/src/k2_sched_demo.rs"
       - "ExileKernel/src/apic.rs"
