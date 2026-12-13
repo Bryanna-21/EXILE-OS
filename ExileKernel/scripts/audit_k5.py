@@ -47,6 +47,9 @@ def main():
         "ExileKernel/src/k5/recovery_runtime.rs",
         "ExileKernel/src/k5/crash_storage.rs",
     }, "K5 extension module inventory mismatch")
+    need(set(manifest.get("validation_scripts", [])) == {
+        "ExileKernel/scripts/test_reproducible_build.py",
+    }, "K5 validation script inventory mismatch")
     need(set(manifest.get("modified_paths", [])) == {
         "ExileKernel/scripts/audit_j1.py",
         "ExileKernel/scripts/audit_j2.py",
@@ -110,7 +113,7 @@ def main():
     need(manifest.get("documentation_path") == "ExileKernel/docs/K5_RELEASE_READINESS.md",
          "K5 documentation reference mismatch")
 
-    for rel in manifest["new_paths"] + manifest.get("shared_paths", []) + manifest.get("extension_paths", []):
+    for rel in manifest["new_paths"] + manifest.get("shared_paths", []) + manifest.get("extension_paths", []) + manifest.get("validation_scripts", []):
         need((REPO / rel).is_file(), "missing inventoried K5 path: " + rel)
 
     result = subprocess.run(
