@@ -15,6 +15,12 @@ on:
     paths:
       - "ExileKernel/**"
       - ".github/workflows/euk-u2.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "ExileKernel/**"
+      - ".github/workflows/euk-u2.yml"
 
 permissions:
   contents: read
