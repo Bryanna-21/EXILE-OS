@@ -98,7 +98,7 @@ def main() -> None:
         host_root = out / "k4_device_tests.rs"
         host_root.write_text("#![allow(dead_code, unused_imports, unused_variables)]\n" + source, encoding="utf-8")
         binary = out / ("k4-device-tests.exe" if os.name == "nt" else "k4-device-tests")
-        flags = ["-A", "dead_code", "-A", "unused_imports", "-A", "unused_variables"]
+        flags = ["-D", "warnings", "-A", "dead_code", "-A", "unused_imports", "-A", "unused_variables"]
         subprocess.run(
             [rustc, "--edition=2024", "--test", *flags, str(host_root), "-o", str(binary)],
             check=True,
