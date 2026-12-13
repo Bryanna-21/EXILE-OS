@@ -72,6 +72,33 @@ def main() -> None:
             [rustc, "--target", host, "--edition=2024", "--test", str(host_root), "-o", str(binary)],
             check=True,
         )
+        listed = subprocess.run(
+            [str(binary), "--list", "--format=terse"],
+            check=True, capture_output=True, text=True,
+        ).stdout.splitlines()
+        required_process_tests = (
+            "address_space::tests::two_spaces_are_isolated_and_switchable:",
+            "process::tests::parent_child_lifecycle_zombie_wait_and_stale_handles:",
+            "process::tests::user_fault_terminates_the_process:",
+            "process::tests::stress_repeated_creation_and_termination_does_not_leak:",
+        )
+        for name in required_process_tests:
+            if not any(line.startswith(name) for line in listed):
+                raise SystemExit("missing K3 multi-process regression: " + name)
+
+        print("== D5 independent address-space isolation tests", flush=True)
+        subprocess.run(
+            [str(binary), "address_space::", "--test-threads=1"],
+            check=True,
+            env={**os.environ, "RUST_MIN_STACK": str(64 * 1024 * 1024)},
+        )
+        print("== D5 process lifecycle and reclamation tests", flush=True)
+        subprocess.run(
+            [str(binary), "process::", "--test-threads=1"],
+            check=True,
+            env={**os.environ, "RUST_MIN_STACK": str(64 * 1024 * 1024)},
+        )
+
         print("== D6 IPC host model tests", flush=True)
         subprocess.run(
             [str(binary), "d6::", "--test-threads=1"],

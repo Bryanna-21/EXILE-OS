@@ -174,11 +174,19 @@ impl K3IpcRuntime {
     pub fn stats(&self) -> IpcStats {
         self.ipc.stats()
     }
+
+    /// Checks D6 object, capability, endpoint, channel and wait-table invariants.
+    pub fn check_invariants(&self) -> Result<(), &'static str> {
+        self.ipc.check_invariants()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::d6::ipc::testutil::Rig;
+    use crate::d6::ipc_message::{MAX_WIRE_LEN, MsgFlags, MsgKind};
+    use crate::thread::State;
 
     #[test]
     fn d5_process_ids_bind_to_distinct_d6_owners() {
@@ -191,6 +199,70 @@ mod tests {
         assert_ne!(first, second);
         assert!(ipc.has_process(Pid(101)));
         assert!(ipc.has_process(Pid(202)));
+    }
+
+
+    #[test]
+    fn process_owned_wire_send_blocks_wakes_resumes_and_teardown_revokes_handles() {
+        let mut runtime = K3IpcRuntime::new();
+        let mut rig = Rig::new();
+        let sender = Pid(101);
+        let receiver = Pid(202);
+        runtime.register_process(sender).unwrap();
+        runtime.register_process(receiver).unwrap();
+
+        let (send_handle, recv_handle) =
+            runtime.create_pair(&mut rig.env(), sender, receiver).unwrap();
+        let waiter = rig.spawn(4);
+        rig.run_until(waiter);
+        assert_eq!(
+            runtime.receive_blocking(
+                &mut rig.env(),
+                Context::THREAD,
+                receiver,
+                recv_handle,
+                None,
+            ),
+            Ok(RecvStatus::Blocked)
+        );
+        assert_eq!(rig.sched.thread(waiter).unwrap().state(), State::Blocked);
+        rig.run_once();
+
+        let owner = K3IpcRuntime::owner_for(sender).unwrap();
+        let message = Message::new(owner, MsgKind::Data, MsgFlags::NONE, 0xCAFE, b"hello-k3")
+            .unwrap();
+        let mut wire = [0u8; MAX_WIRE_LEN];
+        let wire_len = message.encode(&mut wire).unwrap();
+        runtime
+            .send_wire(&mut rig.env(), sender, send_handle, &wire[..wire_len])
+            .unwrap();
+        assert_eq!(rig.sched.thread(waiter).unwrap().state(), State::Ready);
+        rig.run_until(waiter);
+
+        let RecvStatus::Message(received) = runtime
+            .receive_resume(&mut rig.env(), Context::THREAD, receiver, recv_handle)
+            .unwrap()
+        else {
+            panic!("woken receiver did not complete");
+        };
+        assert_eq!(received.sender, K3IpcRuntime::owner_for(sender).unwrap());
+        assert_eq!(received.tag, 0xCAFE);
+        assert_eq!(received.payload(), b"hello-k3");
+        runtime.check_invariants().unwrap();
+        rig.check();
+
+        let closed = runtime.destroy_process(&mut rig.env(), receiver).unwrap();
+        assert!(closed >= 1);
+        assert!(!runtime.has_process(receiver));
+        assert!(matches!(
+            runtime.receive(&mut rig.env(), receiver, recv_handle),
+            Err(Error::NoSuchProcess)
+        ));
+        assert!(matches!(
+            runtime.receive(&mut rig.env(), sender, send_handle),
+            Err(Error::PeerClosed)
+        ));
+        runtime.check_invariants().unwrap();
     }
 
     #[test]
