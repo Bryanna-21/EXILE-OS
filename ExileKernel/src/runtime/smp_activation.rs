@@ -25,6 +25,9 @@ pub enum PerCpuActivationError {
     CpuOffline,
     WrongExecutingCpu { requested: u8, executing: u8 },
     InvalidBootRoot { cpu: u8, root: u64 },
+    DuplicateRoots { first: SpaceHandle, second: SpaceHandle },
+    ActivationCountMismatch { handle: SpaceHandle, expected: u32, actual: u32 },
+    RunningRootMismatch { cpu: u8, expected: u64, actual: u64 },
     Activation(ActivationError),
 }
 
@@ -268,6 +271,73 @@ impl<L: PerCpuRootLoader> PerCpuActivation<L> {
         Ok(running)
     }
 
+    /// Checks the manager's recorded per-CPU ownership against the address-space table.
+    ///
+    /// This is a software bookkeeping audit, not a hardware query of remote CR3 values.
+    /// It detects stale handles, duplicate roots, activation-reference leaks, and
+    /// mismatches between each running handle and the root recorded for that CPU.
+    pub fn audit<S: ActivatableSpace, const N: usize>(
+        &self,
+        table: &SpaceTable<S, N>,
+    ) -> Result<(), PerCpuActivationError> {
+        for cpu in 0..MAX_CPUS {
+            if let Some(handle) = self.running[cpu] {
+                let space = table.get(handle).map_err(ActivationError::from)?;
+                let expected_root = space.root();
+                if self.loaded[cpu] != expected_root {
+                    return Err(PerCpuActivationError::RunningRootMismatch {
+                        cpu: cpu as u8,
+                        expected: expected_root,
+                        actual: self.loaded[cpu],
+                    });
+                }
+                if self.online & (1 << cpu) == 0 {
+                    return Err(PerCpuActivationError::CpuOffline);
+                }
+            }
+        }
+
+        for handle in table.handles() {
+            let mut expected = 0u32;
+            for running in self.running.iter() {
+                if *running == Some(handle) {
+                    expected = expected.saturating_add(1);
+                }
+            }
+            let actual = table
+                .get(handle)
+                .map_err(ActivationError::from)?
+                .lifecycle()
+                .activations();
+            if actual != expected {
+                return Err(PerCpuActivationError::ActivationCountMismatch {
+                    handle,
+                    expected,
+                    actual,
+                });
+            }
+
+            for other in table.handles() {
+                if handle.slot() < other.slot()
+                    && table
+                        .get(handle)
+                        .map_err(ActivationError::from)?
+                        .root()
+                        == table
+                            .get(other)
+                            .map_err(ActivationError::from)?
+                            .root()
+                {
+                    return Err(PerCpuActivationError::DuplicateRoots {
+                        first: handle,
+                        second: other,
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Tears down a process address space only after every CPU has stopped running it.
     ///
     /// E4 additionally refuses destruction while lifecycle activation references or
@@ -485,6 +555,37 @@ mod tests {
         assert_eq!(activation.running_on(1), None);
         assert_eq!(activation.loader.roots[0], 0x3000);
         assert_eq!(activation.loader.roots[1], 0x1000);
+    }
+
+    #[test]
+    fn audit_tracks_running_references_and_distinct_roots() {
+        let mut activation = PerCpuActivation::new(loader(0), 0b11).unwrap();
+        let (mut table, [first, second]) = table();
+        activation.activate(&mut table, 0, first).unwrap();
+        activation.loader.cpu = 1;
+        activation.activate(&mut table, 1, second).unwrap();
+        assert_eq!(activation.audit(&table), Ok(()));
+
+        table.get_mut(first).unwrap().life.mark_active().unwrap();
+        assert_eq!(
+            activation.audit(&table),
+            Err(PerCpuActivationError::ActivationCountMismatch {
+                handle: first,
+                expected: 1,
+                actual: 2,
+            })
+        );
+        table.get_mut(first).unwrap().life.mark_inactive().unwrap();
+
+        table.get_mut(second).unwrap().root = 0x3000;
+        assert_eq!(
+            activation.audit(&table),
+            Err(PerCpuActivationError::RunningRootMismatch {
+                cpu: 1,
+                expected: 0x3000,
+                actual: 0x4000,
+            })
+        );
     }
 
     #[test]
