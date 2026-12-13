@@ -59,11 +59,8 @@ impl K3IpcRuntime {
         first: Pid,
         second: Pid,
     ) -> Result<(Handle, Handle), Error> {
-        self.ipc.create_pair_handles(
-            env,
-            Self::owner_for(first)?,
-            Self::owner_for(second)?,
-        )
+        self.ipc
+            .create_pair_handles(env, Self::owner_for(first)?, Self::owner_for(second)?)
     }
 
     pub fn send_wire<const N: usize, const S: usize>(
@@ -96,9 +93,8 @@ impl K3IpcRuntime {
         message: Message,
         timeout: Option<u64>,
     ) -> Result<SendStatus, Error> {
-        self.ipc.send_blocking(
-            env, context, Self::owner_for(sender)?, endpoint, message, timeout,
-        )
+        self.ipc
+            .send_blocking(env, context, Self::owner_for(sender)?, endpoint, message, timeout)
     }
 
     pub fn send_resume<const N: usize, const S: usize>(
@@ -120,9 +116,8 @@ impl K3IpcRuntime {
         endpoint: Handle,
         timeout: Option<u64>,
     ) -> Result<RecvStatus, Error> {
-        self.ipc.recv_blocking(
-            env, context, Self::owner_for(receiver)?, endpoint, timeout,
-        )
+        self.ipc
+            .recv_blocking(env, context, Self::owner_for(receiver)?, endpoint, timeout)
     }
 
     pub fn receive_resume<const N: usize, const S: usize>(
@@ -193,9 +188,6 @@ mod tests {
     fn duplicate_process_registration_is_rejected() {
         let mut ipc = K3IpcRuntime::new();
         ipc.register_process(Pid(303)).unwrap();
-        assert_eq!(
-            ipc.register_process(Pid(303)),
-            Err(Error::ProcessExists)
-        );
+        assert_eq!(ipc.register_process(Pid(303)), Err(Error::ProcessExists));
     }
 }
