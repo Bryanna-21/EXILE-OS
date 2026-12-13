@@ -2,6 +2,7 @@
 """Audit the read-only J5 firmware candidate bridge into J4."""
 from pathlib import Path
 import json
+import os
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,7 +79,7 @@ def main():
     need(j5_bridge.get("verified_capabilities") is False,
          "J5 manifest must not promote firmware candidates to verified capabilities")
 
-    if __import__("os").environ.get("GITHUB_ACTIONS") == "true":
+    if os.environ.get("GITHUB_ACTIONS") == "true":
         subprocess.run(["git", "fetch", "origin", "main"], cwd=REPO, check=True,
                        capture_output=True, text=True)
         main_ref = "FETCH_HEAD"
