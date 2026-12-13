@@ -1,13 +1,13 @@
-//! Opt-in two-address-space ring-3 handoff smoke runtime.
+//! Opt-in two-process ring-3 D5/D6 integration runtime.
 //!
-//! Loads the same static ELF into two independently owned D5 address spaces. Both processes
-//! write to the same user virtual address; the syscall boundary cooperatively switches CR3
-//! from process A to process B. The kernel verifies that each address space retained its own
-//! physical data page and that both user-origin syscall sequences completed.
+//! Loads one static ELF into two independently owned D5 address spaces. B blocks in a
+//! process-owned D6 IPC receive, A sends a validated user payload, and the scheduler wakes B.
+//! The runtime resumes B's saved syscall frame, verifies same-VA data isolation, then exits
+//! both processes and reclaims their threads and address spaces.
 //!
-//! This is live single-BSP D5 process ownership, scheduler selection, syscall-boundary CR3
-//! handoff and process reclamation evidence. It is not an architecture kernel-stack switch,
-//! live IPC, remote TLB shootdown, or SMP acceptance.
+//! This is live single-BSP process ownership, IPC send/block/wake/resume, and syscall-boundary
+//! CR3 handoff evidence. It is not an architecture kernel-stack switch, capability transfer,
+//! user-fault recovery, remote TLB shootdown, or SMP acceptance.
 use core::sync::atomic::{AtomicPtr, AtomicU8, AtomicU64, Ordering};
 
 use crate::address_space::{AddressSpace, FrameAlloc, Perms, PhysMem};
@@ -59,7 +59,6 @@ static PROCESS_TABLE_PTR: AtomicPtr<ProcessTable<4>> = AtomicPtr::new(core::ptr:
 static PROCESS_ENV_PTR: AtomicPtr<K3ProcessEnv<'static>> = AtomicPtr::new(core::ptr::null_mut());
 static PENDING_SWITCH: AtomicU8 = AtomicU8::new(0);
 const K3_HANDOFF_EVENT: u32 = 0x4B33_0001;
-const K3_RECEIVE_EVENT: u32 = 0x4B33_0002;
 static DATA_PA_A: AtomicU64 = AtomicU64::new(0);
 static DATA_PA_B: AtomicU64 = AtomicU64::new(0);
 
