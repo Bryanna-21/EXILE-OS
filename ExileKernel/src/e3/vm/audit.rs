@@ -39,7 +39,9 @@ fn visit<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, 
         if level == 4 && vm.kernel_template_source.is_some() && (i == 0 || i >= 256) {
             if raw != 0 {
                 let entry = Entry::parse(raw, 4).map_err(|_| VmError::Malformed)?;
+                const ROOT_FLAGS: u64 = 1 | (1 << 1) | (1 << 5) | (1 << 6);
                 if entry.user()
+                    || raw & !(super::geometry::PHYS_ADDR_MASK | ROOT_FLAGS) != 0
                     || entry.physical().map_err(|_| VmError::Malformed)? >= vm.config.physical_limit()
                 {
                     return Err(VmError::Malformed);
