@@ -13,10 +13,10 @@ use core::sync::atomic::{AtomicPtr, AtomicU8, AtomicU64, Ordering};
 
 use crate::address_space::{AddressSpace, FrameAlloc, Perms, PhysMem};
 use crate::d6::capability::Rights;
+use crate::d6::handle::Handle as IpcHandle;
 use crate::d6::ipc_message::{
     MAX_PAYLOAD, MAX_WIRE_LEN, Message, MsgFlags, MsgKind, TransferRequest,
 };
-use crate::d6::handle::Handle as IpcHandle;
 use crate::d6::ipc_wait::{Context as IpcContext, Env as IpcEnv, RecvStatus};
 use crate::frame::TrapFrame;
 use crate::g4::loader;
@@ -785,7 +785,7 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
     let (reason, address) = match crate::k3::user_fault::classify_user_fault(frame, cr2) {
         crate::k3::user_fault::FaultAction::TerminateProcess { reason, address } => {
             (reason, address)
-        },
+        }
         crate::k3::user_fault::FaultAction::Resume | crate::k3::user_fault::FaultAction::Fatal => {
             return false;
         }
