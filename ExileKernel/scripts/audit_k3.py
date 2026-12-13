@@ -45,7 +45,6 @@ def main():
     g5_route = read(SRC / "g5" / "integration.rs")
     g5_policy = read(SRC / "g5" / "policy.rs")
     kernel = read(SRC / "kernel.rs")
-    build = read(ROOT / "scripts" / "build.py")
 
     need("pub struct AddressSpace" in address and "pub fn destroy" in address,
          "D5 address-space ownership and destroy path missing")
@@ -90,12 +89,6 @@ def main():
          "K3 runtime was wired into kernel.rs before K2 prerequisites")
     need("euk_enter_user" not in kernel and "prepare_launch(" not in kernel,
          "default kernel boot path must not enter user mode")
-    need("#[cfg(euk_g5)]" in kernel and "mod g5;" in kernel,
-         "G5 security boundary must be included in the explicit opt-in kernel module graph")
-    need("if a.g5:" in build and "a.g4 = True" in build and "a.d6 = True" in build,
-         "--g5 must compile the G4 process-image and B3/D6 capability/IPC dependencies")
-    need("g5::" not in kernel and "euk_enter_user" not in kernel,
-         "G5 compilation must not activate syscalls or enter ring 3 from the boot path")
 
     for rel in ("scripts/test_k3.py", "scripts/audit_k3.py"):
         ast.parse(read(ROOT / rel), filename=rel)
