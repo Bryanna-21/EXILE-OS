@@ -47,7 +47,7 @@
     "source_ownership_audit": "pending current-main GitHub Actions",
     "existing_D5_G4_B3_D6_G5_host_suites": "pending current-main GitHub Actions",
     "no_std_x86_64_unknown_none_build": "pending current-main GitHub Actions",
-    "QEMU_ring3_process": "B blocks in D6 receive; A sends a user-origin request with a moved process-owned capability; B verifies transferred rights and payload; B's controlled ring-3 #UD is contained, B is reaped, A resumes and exits; pc/q35 validation pending",
+    "QEMU_ring3_process": "B blocks in D6 receive; A sends a user-origin request with a moved process-owned capability; B verifies transferred rights and payload; B's controlled ring-3 #UD marks B Exiting and resumes A; A's next syscall collects B's thread/address space and wait_child reaps its Zombie slot; A then exits; pc/q35 validation pending",
     "physical_hardware": "not claimed",
     "QEMU_invalid_syscall": "unknown syscall returns -ENOSYS and user execution resumes; pending GitHub Actions",
     "process_owned_ipc_host_tests": "wire encoding, capability move, scheduler-blocked receive, wake/resume, owner stamping, teardown and invariant checks; pending GitHub Actions",
@@ -55,7 +55,7 @@
     "no_std_compile": "pending GitHub Actions",
     "qemu_pc": "pending live IPC/capability/fault-containment pc QEMU run",
     "qemu_q35": "pending live IPC/capability/fault-containment q35 QEMU run",
-    "process_exit_reap_reclaim": "pending current-main QEMU run with B fault and A survivor",
+    "process_exit_reap_reclaim": "B is marked Exiting in the fault trap; after A resumes, its next Exit syscall collects B's terminated thread/address space, then wait_child reaps B's Zombie process slot before A exits; pending current-main QEMU run",
     "live_ipc_syscalls": "implemented in opt-in candidate: D6 send_wire moves a process-owned capability; receiver blocks, sender wakes it, receive_resume validates rights and copies payload; QEMU validation pending",
     "user_fault_containment": "implemented in opt-in candidate: a controlled ring-3 #UD terminates/reaps B, switches CR3 to A and resumes A to exit; QEMU validation pending"
   },
@@ -71,9 +71,9 @@
     "CR3 switching is single-BSP and uses a local CR3 reload. No remote TLB shootdown, PCID management, SMP scheduling or AP startup is claimed.",
     "The same user virtual data address is backed by distinct physical frames; the QEMU test checks both values after process B runs.",
     "No default boot activation, UEFI user-mode or real-hardware support is claimed.",
-    "D6 capability transfer and process-local #UD containment are implemented in the opt-in candidate; they remain unverified until the current-main pc/q35 QEMU suite passes.",
+    "D6 capability transfer and process-local #UD containment are implemented in the opt-in candidate; process-B reaping is deferred until the surviving process returns to the kernel on a later syscall; QEMU validation pending.",
     "D6 IPC and SyncDomain fixed tables live in static storage rather than the 16 KiB bootstrap stack. This is a BSP-only serialized runtime, not an SMP-safe global or per-CPU IPC design."
   ],
-  "candidate_commit": "d1fd68936b8ea7dcdd7abc272ac71a80b527790d",
-  "validation_run": "pending"
+  "candidate_commit": "8f7a6445cff4574a37e90e55b67c167a080e1b1e",
+  "validation_run": "pending-after-parent-side-zombie-reap-fix"
 }

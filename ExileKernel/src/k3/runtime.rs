@@ -5,9 +5,9 @@
 //! The runtime resumes B's saved syscall frame, verifies same-VA data isolation, then exits
 //! both processes and reclaims their threads and address spaces.
 //!
-//! This is live single-BSP process ownership, IPC send/block/wake/resume, and syscall-boundary
-//! CR3 handoff evidence. It is not an architecture kernel-stack switch, capability transfer,
-//! user-fault recovery, remote TLB shootdown, or SMP acceptance.
+//! This is live single-BSP process ownership, D6 capability transfer, IPC block/wake/resume,
+//! process-local user-fault containment, and syscall-boundary CR3 handoff evidence. It is not an
+//! architecture kernel-stack switch, remote TLB shootdown, or SMP acceptance.
 use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicPtr, AtomicU8, AtomicU64, Ordering};
 
@@ -23,7 +23,9 @@ use crate::g4::loader;
 use crate::gdt::{USER_CODE, USER_DATA};
 use crate::k3::cr3_switch;
 use crate::k3::ipc_runtime::K3IpcRuntime;
-use crate::process::{EnvError, ExitStatus, Limits, Pid, ProcState, ProcessEnv, ProcessTable};
+use crate::process::{
+    EnvError, ExitStatus, Limits, Pid, ProcHandle, ProcState, ProcessEnv, ProcessTable,
+};
 use crate::sched::{BlockOutcome, Scheduler};
 use crate::sync::SyncDomain;
 use crate::thread::{BlockReason, Error as ThreadError, Priority};
@@ -88,6 +90,7 @@ struct K3ProcessEnv<'a> {
     thread_b: crate::thread::Handle,
     frame_a: TrapFrame,
     saved_b_frame: Option<TrapFrame>,
+    faulted_handle_b: Option<ProcHandle>,
     active_cr3: u64,
 }
 
@@ -223,13 +226,56 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     Some(handle) => handle,
                     None => fail("surviving process A ownership missing at exit"),
                 };
+                let faulted_handle_b = match env.faulted_handle_b.take() {
+                    Some(handle) => handle,
+                    None => fail("surviving process A has no deferred process-B reap record"),
+                };
+                let thread_b = env.thread_b;
+                let reap_result = processes.thread_exited(env, faulted_handle_b, thread_b, -1);
+                match reap_result {
+                    Ok(()) => {
+                        crate::serial("EUK: K3 deferred B thread-exit collection succeeded\n")
+                    }
+                    Err(crate::process::Error::Env(EnvError::StillOnCpu)) => {
+                        fail("deferred B reap still sees process B on CPU");
+                    }
+                    Err(crate::process::Error::Env(EnvError::Gone)) => {
+                        fail("deferred B reap found its scheduler thread already gone");
+                    }
+                    Err(crate::process::Error::Env(EnvError::Failed)) => {
+                        fail("deferred B reap scheduler operation failed");
+                    }
+                    Err(crate::process::Error::SpaceActive) => {
+                        fail("deferred B reap still sees process B address space active");
+                    }
+                    Err(crate::process::Error::Space(_)) => {
+                        fail("deferred B address-space destruction failed");
+                    }
+                    Err(_) => fail("deferred B process-table thread-exit failed"),
+                }
+                let (reaped_pid, reaped_status) =
+                    match processes.wait_child(handle_a, faulted_handle_b) {
+                        Ok(result) => result,
+                        Err(_) => fail("surviving process A could not reap zombie process B"),
+                    };
+                if reaped_pid.0 != PID_B.load(Ordering::Acquire)
+                    || reaped_status != ExitStatus::Code(-1)
+                {
+                    fail("surviving process A reaped the wrong child or exit status");
+                }
+                if processes.live() != 1 {
+                    fail("deferred B reap did not leave exactly process A live");
+                }
+                if env.scheduler.check_invariants().is_err() {
+                    fail("scheduler invariants failed after deferred B reap");
+                }
+                crate::serial("EUK: K3 process B deferred reap/reclaim completed\n");
                 if processes
                     .live_owner_identity(current)
                     .map(|identity| identity.0)
                     != Some(PID_A.load(Ordering::Acquire))
-                    || processes.live() != 1
                 {
-                    fail("surviving process A identity or process count invalid");
+                    fail("surviving process A identity invalid after process-B reap");
                 }
                 let pid_a = Pid(PID_A.load(Ordering::Acquire));
                 let cleanup = {
@@ -776,8 +822,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
     }
 }
 
-/// Handles a classified ring-3 fault by terminating only process B, restoring process A's
-/// saved user continuation, and reclaiming B only after the active CR3 has moved to A.
+/// Handles a classified ring-3 fault by terminating process B and restoring process A's
+/// saved continuation. A's next syscall collects B's terminated thread and address space,
+/// then reaps B's Zombie process slot through the parent wait path.
 pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
     if ACTIVE_PROCESS.load(Ordering::Acquire) != 2 || !frame.came_from_user() {
         return false;
@@ -861,6 +908,7 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
     if env.scheduler.switch_complete(current).is_err() {
         fail("faulted process B switch completion failed");
     }
+    env.faulted_handle_b = Some(handle_b);
     let physical = DirectPhys;
     let pa = DATA_PA_A.load(Ordering::Acquire);
     let pb = DATA_PA_B.load(Ordering::Acquire);
@@ -870,12 +918,9 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
     {
         fail("user-fault containment lost process-private data isolation");
     }
-    if processes.thread_exited(env, handle_b, current, -1).is_err()
-        || processes.live() != 1
-        || env.scheduler.check_invariants().is_err()
-    {
-        fail("faulted process B resource reclamation failed");
-    }
+    crate::serial(
+        "EUK: K3 process B marked exiting; resource reap deferred until survivor syscall\n",
+    );
     let space_a = PROCESS_A_SPACE.load(Ordering::Acquire);
     if space_a.is_null() {
         fail("surviving process A address-space pointer missing");
@@ -1157,6 +1202,7 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         thread_b,
         frame_a,
         saved_b_frame: None,
+        faulted_handle_b: None,
         active_cr3: kernel_root,
     });
     let process_table_ptr = processes.as_mut().get_mut() as *mut ProcessTable<4>;
