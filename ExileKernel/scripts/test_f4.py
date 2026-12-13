@@ -79,6 +79,8 @@ groups = (
     ("fault_context", "e4::fault_context::tests::"),
     ("fault", "e4::fault::tests::"),
     ("activation", "e4::activation::tests::"),
+    ("runtime_activation", "runtime::address_space_activation::tests::"),
+    ("runtime_ownership", "runtime::frame_ownership::tests::"),
 )
 for label, prefix in groups:
     count = sum(line.startswith(prefix) for line in listed)
