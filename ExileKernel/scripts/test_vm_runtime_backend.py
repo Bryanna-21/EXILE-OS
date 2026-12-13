@@ -100,4 +100,9 @@ require("deactivation_only_releases_the_executing_cpu" in SMP_ACTIVATION,
 require("pub mod smp_activation;" in RUNTIME_MOD and "PerCpuActivation" in RUNTIME_MOD,
         "per-CPU activation must be exported by the opt-in runtime")
 
+require("pub fn destroy_space<" in SMP_ACTIVATION and "self.is_running_anywhere(handle)" in SMP_ACTIVATION,
+        "SMP teardown must refuse a space still running on any CPU")
+require("table.get_mut(handle)?.destroy()?" in SMP_ACTIVATION and "table.remove(handle)?" in SMP_ACTIVATION,
+        "SMP teardown must complete E4 destruction before invalidating the handle")
+
 print("PHASE 1 PRODUCTION VM BACKEND TESTS PASSED")
