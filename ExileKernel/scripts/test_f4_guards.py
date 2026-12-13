@@ -5,8 +5,8 @@ F4 must stay a pure policy/bookkeeping layer over the F3 VM:
   * no instruction that can switch or flush the live address space,
   * no inline assembly at all,
   * `unsafe` only in the frame scrubber (volatile zeroing through a checked window),
-  * the kernel only declares the module; nothing outside e4 calls into it, so the
-    default boot path cannot reach it,
+  * the default boot path cannot reach it; only the cfg(euk_vm_runtime) composition
+    layer may call into E4, and that layer remains dormant unless explicitly built,
   * F3 and G1 configuration wiring is untouched.
 """
 import re
