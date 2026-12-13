@@ -6,15 +6,15 @@
 use core::sync::atomic::{AtomicU8, Ordering};
 
 use crate::address_space::AddressSpace;
+use crate::frame::TrapFrame;
 use crate::g4::loader;
 use crate::gdt::{USER_CODE, USER_DATA};
 use crate::u2::boot_adapter::KernelFrames;
 use crate::u3::hw::DirectPhys;
 use crate::usermode::{
-    build_user_frame, enter_user, install_syscall_hooks, program_syscall, syscall_entry_address,
-    HwUserMsr, SyscallError, Sysno, UserError, USER_END, USER_START, SYSCALL_CPU,
+    HwUserMsr, SYSCALL_CPU, SyscallError, Sysno, USER_END, USER_START, UserError, build_user_frame,
+    enter_user, install_syscall_hooks, program_syscall, syscall_entry_address,
 };
-use crate::frame::TrapFrame;
 
 const USER_ELF: &[u8] = include_bytes!("../../build/k3-ring3-user.elf");
 const RETURN_MAGIC: u64 = 0x4B33_5F52_4554_5552;
@@ -33,7 +33,8 @@ fn syscall_failure(_error: UserError) -> ! {
 }
 
 fn syscall_handler(frame: &mut TrapFrame) {
-    if frame.cs != USER_CODE as u64 || frame.ss != USER_DATA as u64
+    if frame.cs != USER_CODE as u64
+        || frame.ss != USER_DATA as u64
         || !(USER_START..USER_END).contains(&frame.rip)
         || !(USER_START..USER_END).contains(&frame.rsp)
     {
@@ -42,14 +43,20 @@ fn syscall_handler(frame: &mut TrapFrame) {
 
     match frame.rax {
         n if n == Sysno::GetPid as u64 => {
-            if SYSCALL_STAGE.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire).is_err() {
+            if SYSCALL_STAGE
+                .compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
+                .is_err()
+            {
                 fail("duplicate first syscall");
             }
             frame.rax = 42;
             crate::serial("EUK: K3 ring3 first syscall accepted\n");
         }
         UNKNOWN_SYSCALL => {
-            if SYSCALL_STAGE.compare_exchange(1, 2, Ordering::AcqRel, Ordering::Acquire).is_err() {
+            if SYSCALL_STAGE
+                .compare_exchange(1, 2, Ordering::AcqRel, Ordering::Acquire)
+                .is_err()
+            {
                 fail("unknown syscall arrived out of sequence");
             }
             frame.rax = SyscallError::NoSys as i64 as u64;
@@ -69,11 +76,10 @@ fn syscall_handler(frame: &mut TrapFrame) {
 /// # Safety
 /// Called only after U2 has activated a kernel root with a valid upper-half template and U4 has
 /// loaded a verified GDT/TSS/IDT. The H2 owner and frame adapter remain live in the caller scope.
-pub fn run<const N: usize>(
-    frames: &mut KernelFrames<'_, '_, 64, 64, N>,
-    kernel_root: u64,
-) -> ! {
-    if USER_ELF.len() < 64 { fail("static user ELF missing or truncated"); }
+pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_root: u64) -> ! {
+    if USER_ELF.len() < 64 {
+        fail("static user ELF missing or truncated");
+    }
 
     let mut physical = DirectPhys;
     let mut space = match AddressSpace::new(&mut physical, frames, kernel_root) {
@@ -84,8 +90,10 @@ pub fn run<const N: usize>(
         Ok(image) => image,
         Err(_) => fail("G4 static ELF load"),
     };
-    if image.loaded.entry < USER_START || image.loaded.entry >= USER_END
-        || image.loaded.stack_top <= USER_START || image.loaded.stack_top > USER_END
+    if image.loaded.entry < USER_START
+        || image.loaded.entry >= USER_END
+        || image.loaded.stack_top <= USER_START
+        || image.loaded.stack_top > USER_END
         || space.mapped_pages() == 0
     {
         fail("loaded ELF entry/stack validation");
