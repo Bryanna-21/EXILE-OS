@@ -29,7 +29,6 @@ expected_modified = {
     "ExileKernel/scripts/audit_j3.py",
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/scripts/audit_k5.py",
-    "ExileKernel/scripts/test_k3_ipc_runtime.py",
     "ExileKernel/scripts/test_k3_ring3_qemu.py",
     "ExileKernel/src/d5/usermode.rs",
     "ExileKernel/src/k3/cr3_switch.rs",
