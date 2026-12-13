@@ -16,14 +16,14 @@ def need(ok, message):
 
 
 manifest = json.loads((ROOT / "K3_MANIFEST.json").read_text(encoding="utf-8"))
-expected_new = set()
+expected_new = {
+    "ExileKernel/scripts/test_k3_ipc_runtime.py",
+}
 expected_modified = {
     ".github/workflows/euk-k3-user-execution.yml",
     "ExileKernel/K3_MANIFEST.json",
-    "ExileKernel/K5_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
-    "ExileKernel/scripts/audit_k5.py",
-    "ExileKernel/src/k3/runtime.rs",
+    "ExileKernel/src/k3/ipc_runtime.rs",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "ring3-smoke-runtime-candidate", "status must describe QEMU smoke candidate, not full K3 acceptance")
@@ -60,6 +60,14 @@ need("unsafe { space.activate() }" in (ROOT / "src/k3/cr3_switch.rs").read_text(
 need("kernel upper-half" in (ROOT / "src/k3/cr3_switch.rs").read_text(encoding="utf-8"),
      "CR3 activation safety precondition missing")
 
+ipc_runtime = (ROOT / "src/k3/ipc_runtime.rs").read_text(encoding="utf-8")
+for token in ("pub struct K3IpcRuntime", "register_process", "create_pair", "send_wire",
+              "receive_blocking", "send_blocking", "send_resume", "receive_resume",
+              "destroy_process", "Owner::from_pid"):
+    need(token in ipc_runtime, "K3 process-owned IPC bridge missing: " + token)
+ipc_test = (ROOT / "scripts/test_k3_ipc_runtime.py").read_text(encoding="utf-8")
+need("d6::" in ipc_test and "k3_ipc_runtime::" in ipc_test,
+     "K3 IPC host runner must exercise both D6 and the K3 process facade")
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
 need("loader::load" in runtime and "space.activate()" in runtime and "enter_user(&frame)" in runtime, "ring-3 runtime must load ELF, activate CR3 and enter user mode")
@@ -67,7 +75,7 @@ need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "RETURN_MAGIC"
 qemu = (ROOT / "scripts/test_k3_ring3_qemu.py").read_text(encoding="utf-8")
 need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 33" in qemu, "ring-3 QEMU acceptance runner missing")
 
-for rel in ("scripts/audit_k3.py", "scripts/test_k3.py", "scripts/test_k3_ring3_qemu.py"):
+for rel in ("scripts/audit_k3.py", "scripts/test_k3.py", "scripts/test_k3_ring3_qemu.py", "scripts/test_k3_ipc_runtime.py"):
     ast.parse((ROOT / rel).read_text(encoding="utf-8"), filename=rel)
 
 # Documentation is restored from EXILE-OS-DOCUMENTATION by the workflow action;
