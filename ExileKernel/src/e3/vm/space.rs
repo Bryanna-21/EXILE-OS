@@ -800,6 +800,12 @@ impl<
                 vm: self,
             });
         }
+        if self.kernel_template_source.is_some() {
+            return Err(VmHandoffFailure {
+                error: VmError::KernelTemplate,
+                vm: self,
+            });
+        }
         if self.mapping_len != 0 {
             return Err(VmHandoffFailure {
                 error: VmError::MappingsRemain,
@@ -830,6 +836,7 @@ impl<
             tlb,
             root,
             config,
+            kernel_template_source,
             mappings,
             mapping_len,
             data_frames,
