@@ -16,3 +16,19 @@ pub fn admit_dma<E: DmaIsolationEvidence>(device: DeviceId, constraints: DmaCons
     Ok(DmaGrant { device, constraints })
 }
 pub const DMA_DEFAULT_DENY: bool = true;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::e2::device_id::{BusKind, DeviceId};
+    struct Iommu(bool);
+    impl DmaIsolationEvidence for Iommu { fn device_is_iommu_isolated(&self, _: DeviceId) -> bool { self.0 } }
+    #[test]
+    fn dma_defaults_to_deny_and_requires_per_device_iommu_evidence() {
+        let device=DeviceId::new(BusKind::Pci,0,0x100,1).unwrap();
+        let c=DmaConstraints{alignment:4096,max_address:0xffff_ffff,boundary:0};
+        assert_eq!(admit_dma(device,c,&Iommu(false)),Err(DmaAdmissionError::IommuEvidenceMissing));
+        assert!(admit_dma(device,c,&Iommu(true)).is_ok());
+        assert!(DMA_DEFAULT_DENY);
+    }
+}
