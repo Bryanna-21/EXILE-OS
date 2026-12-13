@@ -18,7 +18,7 @@ use crate::usermode::{
 };
 
 const USER_ELF: &[u8] = include_bytes!("../../build/k3-ring3-user.elf");
-const EXPECTED_USER_MESSAGE: &[u8] = b"K3 usercopy syscall ok\\n";
+const EXPECTED_USER_MESSAGE: &[u8] = b"K3 usercopy syscall ok\n";
 
 struct D5UserMemory<'a> {
     space: &'a AddressSpace,
@@ -74,7 +74,7 @@ impl SyscallHost for K3SmokeHost {
     fn yield_now(&mut self) -> Result<(), SyscallError> {
         self.yield_calls = self.yield_calls.saturating_add(1);
         if self.write_calls == 1 && self.pid_calls >= 2 && self.yield_calls >= 2 {
-            crate::serial("EUK: K3 ring3 syscall dispatcher roundtrip ok\\n");
+            crate::serial("EUK: K3 ring3 syscall dispatcher roundtrip ok\n");
             crate::finish(true);
         }
         Ok(())
@@ -95,7 +95,7 @@ impl SyscallHost for K3SmokeHost {
         }
         let message = core::str::from_utf8(data).map_err(|_| SyscallError::Fault)?;
         self.write_calls = self.write_calls.saturating_add(1);
-        crate::serial("EUK: K3 syscall dispatcher/usercopy ok\\n");
+        crate::serial("EUK: K3 syscall dispatcher/usercopy ok\n");
         crate::serial(message);
         Ok(data.len())
     }
@@ -117,7 +117,7 @@ static K3_CONTEXT_PTR: AtomicPtr<K3Context> = AtomicPtr::new(ptr::null_mut());
 fn fail(reason: &str) -> ! {
     crate::serial("EUK: K3 ring3 FAIL: ");
     crate::serial(reason);
-    crate::serial("\\n");
+    crate::serial("\n");
     crate::finish(false)
 }
 
@@ -228,7 +228,7 @@ pub fn run<const N: usize>(
 
     crate::serial("EUK: K3 static ELF loaded; mapped pages=");
     crate::hh::dec(mapped_pages as u64);
-    crate::serial("\\nEUK: K3 activating isolated user CR3\\n");
+    crate::serial("\nEUK: K3 activating isolated user CR3\n");
 
     let context_ptr = K3_CONTEXT_PTR.load(Ordering::Acquire);
     if context_ptr.is_null() {
