@@ -73,6 +73,7 @@ allowed = allowed + ("ExileKernel/scripts/audit_j5_j4_bridge.py",)
 allowed = allowed + (".github/workflows/euk-i1.yml", "ExileKernel/scripts/test_i1_integration.py",)
 allowed = allowed + ("ExileKernel/scripts/test_k3_ipc_runtime.py",)
 allowed = allowed + ("ExileKernel/scripts/audit_guardian_b.py", "ExileKernel/scripts/audit_guardian_c.py", "ExileKernel/scripts/audit_guardian_d.py", "ExileKernel/scripts/audit_guardian_f6.py", "ExileKernel/scripts/audit_j1.py", "ExileKernel/scripts/audit_j2.py", "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/audit_k5.py", "ExileKernel/src/d5/usermode.rs")
+allowed = allowed + ("ExileKernel/K4_MANIFEST.json", "ExileKernel/scripts/audit_k4.py")
 for p in changed:
  if not p.startswith(allowed): raise SystemExit("unauthorized path: "+p)
 check_f5_kernel()

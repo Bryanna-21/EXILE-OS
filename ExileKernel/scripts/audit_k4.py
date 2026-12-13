@@ -48,6 +48,31 @@ def main():
     need(manifest["kernel_module_graph_changed"] is True, "K4 opt-in module graph must be recorded")
     need(manifest["default_boot_path_changed"] is False, "default boot path must remain unchanged")
 
+    # The K4 SMP runtime is owned by the existing C5 implementation. Verify that the
+    # opt-in build flag reaches the real AP startup and multi-CPU scheduler path, and
+    # that the existing QEMU runner asserts hardware-backed multicore evidence.
+    kernel = read(ROOT / "src/kernel.rs")
+    build = read(ROOT / "scripts/build.py")
+    boot_test = read(ROOT / "scripts/boot_test.py")
+    startup = read(SRC / "smp/startup.rs")
+    ipi = read(SRC / "smp/ipi.rs")
+    shootdown = read(SRC / "smp/shootdown.rs")
+    need("a.smp" in build and "euk_smp" in build, "opt-in SMP build flag missing")
+    need("#[cfg(euk_smp)]" in kernel and "smp_boot::run(regions, info, address, length)" in kernel,
+         "opt-in kernel boot path does not invoke the existing SMP runtime")
+    need("startup::start_all(&mut plat" in kernel and "startup::install_trampoline()" in kernel,
+         "SMP boot path must install the AP trampoline and start APs")
+    need("pub fn start_all" in startup and "send_init" in startup and "send_sipi" in startup,
+         "existing AP startup state machine missing")
+    need("pub fn dispatch(vector: u8)" in ipi and "IPI_TLB_SHOOTDOWN" in ipi,
+         "existing IPI routing/dispatch owner missing")
+    need("pub fn shootdown(req: Request, targets: u64)" in shootdown and "pending" in shootdown,
+         "existing cross-CPU TLB acknowledgement owner missing")
+    for marker in ("('pc',1)", "('pc',2)", "('pc',4)", "('q35',2)", "('q35',4)",
+                   "EUK: SMP startup ok", "EUK: SMP tlb shootdown ok",
+                   "EUK: SMP fpu isr-transparent ok", "EUK: SMP sched ok cpus="):
+        need(marker in boot_test, "SMP QEMU matrix evidence missing: " + marker)
+
     register = json.loads(read(DOCS / "K1_DEPENDENCY_REGISTER.json"))
     milestones = {item["id"]: item for item in register["milestones"]}
     need({"K4-SMP", "K4-DEV"} <= set(milestones), "K1 K4 milestones missing")
