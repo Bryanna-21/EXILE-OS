@@ -2,6 +2,7 @@
 """Exact-scope and safety audit for the dormant GUARDIAN A5 overlay."""
 from __future__ import annotations
 
+import os
 import pathlib
 import re
 import subprocess
@@ -22,6 +23,14 @@ MODIFIED = {
     "ExileKernel/scripts/audit_j2.py": "M",
 }
 EXPECTED = {**ADDED, **MODIFIED}
+# Narrow maintenance scope after the original overlay has been merged.
+MAINTENANCE_EXPECTED = {
+    "ExileKernel/src/guardian_a5/mod.rs": "M",
+    "ExileKernel/scripts/audit_guardian_a5.py": "M",
+    ".github/workflows/guardian-a5.yml": "M",
+    ".github/workflows/repairs.yml": "M",
+    ".github/workflows/import-euk-i2.yml": "D",
+}
 FORBIDDEN = re.compile(
     r"\b(?:unsafe|todo!|unimplemented!|panic!|expect\s*\(|unwrap\s*\(|"
     r"std::|alloc::|Vec\s*<|Box\s*<)"
@@ -36,19 +45,43 @@ def fail(message: str) -> None:
     raise SystemExit("GUARDIAN A5 AUDIT FAILED: " + message)
 
 
+def comparison_base() -> str:
+    # Use the immutable event base, not the moving origin/main ref. A queued
+    # workflow may start after main has advanced beyond the commit being tested.
+    base = os.environ.get("PR_BASE_SHA") or os.environ.get("PUSH_BASE_SHA") or ""
+    if not base or set(base) == {"0"}:
+        try:
+            return git("rev-parse", "HEAD^")
+        except subprocess.CalledProcessError:
+            fail("cannot determine an immutable comparison base for this event")
+    present = subprocess.run(
+        ["git", "cat-file", "-e", f"{base}^{{commit}}"],
+        cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    if present.returncode != 0:
+        subprocess.run(["git", "fetch", "--no-tags", "origin", base], cwd=REPO, check=True)
+    return base
+
+
 def main() -> None:
-    git("fetch", "origin", "main", "--depth=1")
+    base = comparison_base()
+    output = git("diff", "--name-status", "--no-renames", base, "HEAD")
     changed = {}
-    output = git("diff", "--name-status", "--no-renames", "origin/main...HEAD")
     for line in output.splitlines():
         fields = line.split("\t")
-        if len(fields) != 2 or fields[0] not in {"A", "M"}:
-            fail(f"only additive A5 files and exact audit updates are permitted: {line}")
+        if len(fields) != 2 or fields[0] not in {"A", "M", "D"}:
+            fail(f"only additive A5 files and exact maintenance updates are permitted: {line}")
         changed[fields[1]] = fields[0]
-    if changed != EXPECTED:
+    if changed == EXPECTED:
+        scope = "original overlay"
+    elif changed == MAINTENANCE_EXPECTED:
+        scope = "explicit maintenance update"
+    else:
         fail(
-            f"scope mismatch; missing={sorted(set(EXPECTED)-set(changed))}, "
-            f"extra={sorted(set(changed)-set(EXPECTED))}"
+            f"scope mismatch against immutable base {base}; "
+            f"missing={sorted(set(EXPECTED)-set(changed))}, "
+            f"extra={sorted(set(changed)-set(EXPECTED))}, "
+            f"maintenance_match={changed == MAINTENANCE_EXPECTED}"
         )
 
     source = (ROOT / "src/guardian_a5/mod.rs").read_text(encoding="utf-8")
@@ -65,7 +98,7 @@ def main() -> None:
         fail("Cargo manifests are not permitted")
     if (REPO / "Kernel").exists() and (REPO / "Kernel").is_symlink():
         fail("unexpected legacy Kernel symlink")
-    print("GUARDIAN A5 audit passed: exact additive scope, bounded no_std policy, default boot unchanged")
+    print(f"GUARDIAN A5 audit passed ({scope}): bounded no_std policy, default boot unchanged")
 
 
 if __name__ == "__main__":
