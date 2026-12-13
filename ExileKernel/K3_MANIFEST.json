@@ -43,7 +43,13 @@
     "QEMU_ring3_process": "two D5 ProcessTable-owned processes with distinct PIDs, scheduler thread handles and launch frames; scheduler-selected cooperative syscall-boundary CR3 handoff; same-VA private writes; D5-validated user-origin Write and invalid-pointer rejection; live ProcessTable exit, thread reaping and address-space reclamation on pc/q35; pending CI",
     "physical_hardware": "not claimed",
     "QEMU_invalid_syscall": "unknown syscall returns -ENOSYS and user execution resumes; pending GitHub Actions",
-    "process_owned_ipc_host_tests": "K3 facade wire send, scheduler-blocked receive, wake/resume, owner stamping, teardown and invariant checks; pending GitHub Actions"
+    "process_owned_ipc_host_tests": "K3 facade wire send, scheduler-blocked receive, wake/resume, owner stamping, teardown and invariant checks; pending GitHub Actions",
+    "host_process_ipc_tests": "passed; D5 address-space isolation, process lifecycle, fault termination and reclamation suites plus D6/K3 process-owned IPC model tests",
+    "no_std_compile": "passed; K3 user-execution workflow run 49159132839",
+    "qemu_pc": "passed; QEMU exit 33; two D5 ProcessTable processes; scheduler-selected handoff; user-copy and invalid-pointer rejection; process/thread/address-space reclamation",
+    "qemu_q35": "passed; QEMU exit 33; two D5 ProcessTable processes; scheduler-selected handoff; user-copy and invalid-pointer rejection; process/thread/address-space reclamation",
+    "process_exit_reap_reclaim": "passed in pc and q35 QEMU; ProcessTable live count zero and scheduler invariants clean",
+    "live_ipc_syscalls": "not implemented; K3 process-owned IPC send/block/wake/resume remains host/model-only"
   },
   "exit_evidence_not_yet_met": [
     "Architecture-level kernel context switching and per-thread kernel stack ownership for the two process threads",
@@ -58,5 +64,7 @@
     "The same user virtual data address is backed by distinct physical frames; the QEMU test checks both values after the second process runs.",
     "No default boot activation, UEFI user-mode or real-hardware support is claimed.",
     "User-origin Write copies from the active D5 address space with page-permission validation. The QEMU smoke now exercises D5 process exit, thread reaping and address-space reclamation; K3 process-owned IPC has host/model wire-transfer and blocking/wakeup tests, but live B3 IPC ABI dispatch and capability transfer between the two ring-3 processes and user-fault recovery remain incomplete."
-  ]
+  ],
+  "candidate_commit": "44ec98d0d2aadbde359c36e4c5970bb2df4ddcc1",
+  "validation_run": "49159132839"
 }
