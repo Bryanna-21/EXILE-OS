@@ -169,6 +169,7 @@ mod tests {
             tables: 4,
             leaves_4k: 1,
             leaves_2m: 0,
+            shared_root_entries: 0,
         };
         assert_eq!(r.tables, 4);
     }
