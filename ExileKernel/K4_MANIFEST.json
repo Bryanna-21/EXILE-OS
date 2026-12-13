@@ -15,7 +15,7 @@
   ],
   "tracks": {
     "K4-SMP": {
-      "status": "existing-foundation-requires-integration",
+      "status": "existing SMP primitives exposed through opt-in K4 adapters; AP startup, per-CPU runqueues and hardware activation remain unaccepted",
       "reuses": [
         "src/smp/cpu_local.rs",
         "src/smp/startup.rs",
@@ -31,6 +31,22 @@
         "IPI ordering and cross-CPU TLB shootdown",
         "process/thread teardown across CPUs",
         "race/deadlock/timeout stress"
+      ],
+      "adapter_paths": [
+        "ExileKernel/src/k4/cpu_lifecycle.rs",
+        "ExileKernel/src/k4/per_cpu_scheduler.rs",
+        "ExileKernel/src/k4/irq_synchronization.rs",
+        "ExileKernel/src/k4/ipi_coordinator.rs",
+        "ExileKernel/src/k4/tlb_shootdown_runtime.rs",
+        "ExileKernel/src/k4/cross_cpu_teardown.rs"
+      ],
+      "implemented_boundaries": [
+        "AP startup, CPU-local state and topology APIs re-exported from existing SMP owners; APs are not started",
+        "Per-CPU preemption and timer accounting exposed; per-CPU runqueues and scheduler migration remain pending",
+        "IRQ-safe ticket lock and preemption controls exposed through one K4 boundary",
+        "IPI and LAPIC APIs re-exported from existing SMP owners; no IPI is sent by this adapter",
+        "Cross-CPU TLB shootdown implementation re-exported; remote hardware acknowledgement remains unproven",
+        "Reclamation contract requires all-CPU inactivity and remote TLB acknowledgement before freeing"
       ]
     },
     "K4-DEV": {
@@ -89,5 +105,22 @@
     "ExileKernel/src/k4/dma_policy.rs",
     "ExileKernel/src/k4/driver_lifecycle.rs",
     "ExileKernel/src/k4/driver_fault.rs"
-  ]
+  ],
+  "smp_adapter_paths": [
+    "ExileKernel/src/k4/cpu_lifecycle.rs",
+    "ExileKernel/src/k4/per_cpu_scheduler.rs",
+    "ExileKernel/src/k4/irq_synchronization.rs",
+    "ExileKernel/src/k4/ipi_coordinator.rs",
+    "ExileKernel/src/k4/tlb_shootdown_runtime.rs",
+    "ExileKernel/src/k4/cross_cpu_teardown.rs"
+  ],
+  "validation_scripts": [
+    "ExileKernel/scripts/test_k4_device_boundaries.py"
+  ],
+  "validation": {
+    "device_admission_tests": "host tests prove I1 reservation identity binding and mismatched-owner rejection",
+    "device_capability_tests": "host tests prove interrupt-route and IOMMU bits require separate positive evidence",
+    "mmio_ownership_tests": "host tests prove MMIO reservations do not authorize mappings and reject I/O-port ranges",
+    "acceptance": "focused host and no_std checks; CI acceptance pending"
+  }
 }

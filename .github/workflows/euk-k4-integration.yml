@@ -42,3 +42,5 @@ jobs:
           python-version: "3.12"
       - name: Audit K4 dependency, ownership and runtime gates
         run: python3 ExileKernel/scripts/test_k4.py
+      - name: Test K4 I1-backed device admission, capabilities and MMIO boundaries
+        run: python3 ExileKernel/scripts/test_k4_device_boundaries.py

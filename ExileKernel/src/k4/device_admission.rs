@@ -22,11 +22,51 @@ impl DeviceAdmission {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{
+        e2::device_id::{BusKind, DeviceId},
+        i1::{
+            generation::Generation,
+            reservation::ReservationHandle,
+            resource::ResourceDescriptor,
+            resource_kind::ResourceKind,
+            types::{HolderId, ResourceId},
+        },
+    };
+
+    fn device(function: u8) -> DeviceId {
+        DeviceId::new(BusKind::Pci, 0, 0x100, function).unwrap()
+    }
+
+    fn admission(handle_device: DeviceId, descriptor_device: DeviceId) -> Result<DeviceAdmission, AdmissionError> {
+        let holder = HolderId::new(7).unwrap();
+        let descriptor = ResourceDescriptor::new(
+            descriptor_device, ResourceKind::Mmio64, 0xfee0_0000, 0x1000,
+            false, Some(0), 0x1000,
+        ).unwrap();
+        let handle = ReservationHandle {
+            tag: 1,
+            id: ResourceId { slot: 0, generation: Generation::FIRST },
+            device: handle_device,
+            holder,
+        };
+        DeviceAdmission::from_i1(handle, descriptor)
+    }
+
     #[test]
-    fn admission_is_derived_from_i1_handle_not_a_boolean_flag() {
-        fn require_i1_proof(handle: ReservationHandle, descriptor: ResourceDescriptor) -> Result<DeviceAdmission, AdmissionError> {
-            DeviceAdmission::from_i1(handle, descriptor)
-        }
-        let _ = require_i1_proof;
+    fn admission_requires_matching_i1_handle_identity() {
+        let id = device(1);
+        let proof = admission(id, id).unwrap();
+        assert_eq!(proof.device(), id);
+        assert_eq!(proof.holder().get(), 7);
+        assert_eq!(proof.descriptor().range().start(), 0xfee0_0000);
+        assert_eq!(proof.reservation_id().slot(), 0);
+    }
+
+    #[test]
+    fn mismatched_i1_handle_and_descriptor_are_rejected() {
+        assert!(matches!(
+            admission(device(1), device(2)),
+            Err(AdmissionError::DeviceMismatch)
+        ));
     }
 }
