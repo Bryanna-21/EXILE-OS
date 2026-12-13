@@ -267,8 +267,14 @@ gdt_ptr64:
     .word 23
     .quad gdt_high
 #else
+#ifdef EUK_VM_SELFTEST
+/* The exhaustive inactive-VM fault sweep needs a larger test-only boot stack. */
+.align 16
+stack: .skip 262144
+#else
 .align 16
 stack: .skip 65536
+#endif
 stack_top:
 #endif
 
