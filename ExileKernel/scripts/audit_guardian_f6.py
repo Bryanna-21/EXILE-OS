@@ -81,6 +81,7 @@ PHASE1_PATHS = {
     "ExileKernel/src/e3/vm/h2_frame_source.rs",
     "ExileKernel/src/e4/address_space.rs",
     "ExileKernel/src/e4/mod.rs",
+    "ExileKernel/src/e4/tests.rs",
     "ExileKernel/src/e4/tlb.rs",
 }
 
