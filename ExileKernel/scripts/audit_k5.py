@@ -71,7 +71,7 @@ def main():
          "shared CI restore action inventory mismatch")
 
     need(k3.get("status") in {"compile-integration-facade", "ring3-smoke-runtime-candidate"}
-         and k3.get("runtime_activation") in {"blocked", "opt-in ring-3 smoke only; full acceptance remains blocked"},
+         and k3.get("runtime_activation") in {"blocked", "opt-in ring-3 smoke only; full acceptance remains blocked", "opt-in two-address-space ring-3 smoke only; full acceptance remains blocked"},
          "K3 is not yet fully runtime-accepted; do not silently promote its status")
     need(k4.get("status") == "architecture-validation-foundation"
          and k4.get("runtime_activation") == "blocked",

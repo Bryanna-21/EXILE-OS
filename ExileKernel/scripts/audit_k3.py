@@ -83,9 +83,10 @@ need("process_owned_wire_send_blocks_wakes_resumes_and_teardown_revokes_handles"
      "K3 process-owned IPC must test transfer, block/wake/resume and teardown")
 
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
+runtime_compact = "".join(runtime.split())
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
 need("D5 ProcessTable owns two processes and two user threads" in runtime
-     and "processes.prepare_launch(" in runtime and "processes.switch_context_for(" in runtime,
+     and "processes.prepare_launch(" in runtime_compact and "processes.switch_context_for(" in runtime_compact,
      "QEMU runtime must report D5 ProcessTable-backed process identities")
 need("impl ProcessEnv for K3ProcessEnv" in runtime and "PROCESS_ENV_PTR" in runtime
      and "runtime_state()" in runtime and "env.active_cr3 = kernel_root" in runtime,

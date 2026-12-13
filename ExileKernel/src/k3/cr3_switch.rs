@@ -16,7 +16,6 @@ pub unsafe fn activate_after_kernel_mapping_verified(space: &AddressSpace) {
     unsafe { space.activate() };
 }
 
-
 /// Switch to another D5 address-space root at a controlled kernel boundary.
 ///
 /// # Safety
