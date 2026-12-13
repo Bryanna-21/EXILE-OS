@@ -86,15 +86,15 @@ runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 runtime_compact = "".join(runtime.split())
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
 need("D5 ProcessTable owns two processes and two user threads" in runtime
-     and "processes.prepare_launch(" in runtime_compact and "processes.switch_context_for(" in runtime_compact,
+     and "processes.prepare_launch(" in runtime_compact_compact and "processes.switch_context_for(" in runtime_compact_compact,
      "QEMU runtime must report D5 ProcessTable-backed process identities")
 need("impl ProcessEnv for K3ProcessEnv" in runtime and "PROCESS_ENV_PTR" in runtime
      and "runtime_state()" in runtime and "env.active_cr3 = kernel_root" in runtime,
      "live D5 process teardown must use the real H2-backed physical/frame environment and active-CR3 guard")
 need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
      and "processes.create(" in runtime and "processes.add_thread(" in runtime
-     and "processes.prepare_launch(" in runtime and "processes.launch_info(" in runtime
-     and "processes.switch_context_for(" in runtime and "processes.exit(" in runtime
+     and "processes.prepare_launch(" in runtime_compact and "processes.launch_info(" in runtime
+     and "processes.switch_context_for(" in runtime_compact and "processes.exit(" in runtime
      and "processes.thread_exited(" in runtime and "processes.live() != 0" in runtime
      and "scheduler.block_current(" in runtime and "scheduler.switch_complete(" in runtime
      and "enter_user(&frame_a)" in runtime,
