@@ -73,7 +73,7 @@ need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "RETURN_MAGIC"
 qemu = (ROOT / "scripts/test_k3_ring3_qemu.py").read_text(encoding="utf-8")
 need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 33" in qemu, "ring-3 QEMU acceptance runner missing")
 
-for rel in ("scripts/audit_k3.py", "scripts/test_k3.py"):
+for rel in ("scripts/audit_k3.py", "scripts/test_k3.py", "scripts/test_k3_ring3_qemu.py"):
     ast.parse((ROOT / rel).read_text(encoding="utf-8"), filename=rel)
 
 # Documentation is restored from EXILE-OS-DOCUMENTATION by the workflow action;
