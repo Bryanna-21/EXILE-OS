@@ -732,7 +732,7 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     let (ipc_handle_a, ipc_handle_b) = {
         let mut ipc_env = IpcEnv {
             sched: &mut scheduler,
-            sync,
+            sync: &mut *sync,
         };
         match ipc.create_pair(&mut ipc_env, pid_a, pid_b) {
             Ok(pair) => pair,
@@ -834,7 +834,7 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         physical: &mut physical,
         frames,
         scheduler: &mut scheduler,
-        sync,
+        sync: &mut *sync,
         ipc,
         ipc_handle_a,
         ipc_handle_b,
