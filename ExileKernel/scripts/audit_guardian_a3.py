@@ -16,6 +16,7 @@ EXPECTED = {
     "ExileKernel/scripts/audit_guardian_a3.py",
     ".github/workflows/guardian-a3.yml",
     "ExileKernel/scripts/audit_guardian_a2.py",
+    "ExileKernel/scripts/audit_j1.py",
     "ExileKernel/scripts/audit_j2.py",
     "ExileKernel/scripts/audit_guardian_b.py",
     "ExileKernel/scripts/audit_guardian_c.py",
