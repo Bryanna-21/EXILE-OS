@@ -22,8 +22,8 @@ pub const AUTOMATIC_DRIVER_RESTART_ENABLED: bool = false;
 #[cfg(test)]
 mod tests {
     use super::*;
-    struct None;
-    impl FaultContainmentEvidence for None {
+    struct NoEvidence;
+    impl FaultContainmentEvidence for NoEvidence {
         fn service_isolated(&self,_:DeviceId)->bool{false}
         fn resources_revoked(&self,_:DeviceId)->bool{false}
     }
@@ -32,6 +32,10 @@ mod tests {
         assert!(!AUTOMATIC_DRIVER_RESTART_ENABLED);
         // The lifecycle requires a real device identity, which is supplied by PCI discovery.
         let _ = core::mem::size_of::<DriverLifecycle>();
-        let _ = None;
+        let device=DeviceId::new(crate::e2::device_id::BusKind::Virtual,0,1,1).unwrap();
+        let mut lifecycle=DriverLifecycle::discovered(device);
+        let action=contain_fault(&mut lifecycle,DriverFault::ProtocolViolation,&NoEvidence);
+        assert_eq!(action,DriverFaultAction::QuarantineAndRevoke);
+        assert_eq!(lifecycle.state(),DriverState::Quarantined);
     }
 }
