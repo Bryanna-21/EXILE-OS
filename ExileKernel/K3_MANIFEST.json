@@ -2,8 +2,8 @@
   "schema_version": 1,
   "milestone": "K3-USER-EXECUTION",
   "title": "Process lifecycle, ring-3 execution, syscalls, capabilities and IPC",
-  "baseline_commit": "6d0a4f1ffb818e1c30f3499bdb2a68692565479c",
-  "development_branch": "repair/euk-k3-ring3-audit-followup-2026-12-13",
+  "baseline_commit": "b9aa869b0a6afbbd73ffb1c8e5286f3b90901739",
+  "development_branch": "feat/euk-k3-ipc-runtime-2026-12-13",
   "status": "ring3-smoke-runtime-candidate",
   "runtime_activation": "opt-in ring-3 smoke only; full acceptance remains blocked",
   "runtime_prerequisites": [
@@ -11,16 +11,16 @@
     "K2-TRAP",
     "K2-SCHED"
   ],
-  "new_file_count": 0,
-  "new_paths": [],
+  "new_file_count": 1,
+  "new_paths": [
+    "ExileKernel/scripts/test_k3_ipc_runtime.py"
+  ],
   "production_source_modified": true,
   "modified_paths": [
     ".github/workflows/euk-k3-user-execution.yml",
     "ExileKernel/K3_MANIFEST.json",
-    "ExileKernel/K5_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
-    "ExileKernel/scripts/audit_k5.py",
-    "ExileKernel/src/k3/runtime.rs"
+    "ExileKernel/src/k3/ipc_runtime.rs"
   ],
   "default_boot_path_changed": false,
   "kernel_module_graph_changed": true,
@@ -39,20 +39,25 @@
     "existing_D5_G4_B3_D6_G5_host_suites": "pending GitHub Actions",
     "no_std_x86_64_unknown_none_build": "--k3-runtime high-half/U4/D5/G4 compile and QEMU test; pending GitHub Actions",
     "QEMU_ring3_process": "new pc/q35 static-ELF syscall round-trip runner; pending GitHub Actions",
-    "physical_hardware": "not claimed"
+    "physical_hardware": "not claimed",
+    "process_owned_ipc_api": "K3 D5-PID to D6 Owner binding, channel handles, transfer, blocking/wake and teardown wrappers implemented",
+    "ipc_host_model_tests": "D6 IPC state-machine and K3 facade host tests; CI acceptance pending",
+    "ipc_qemu_acceptance": "not implemented; requires real two-process ring-3 scheduler handoff"
   },
   "exit_evidence_not_yet_met": [
     "QEMU pc and q35 ring-3 ELF smoke must pass in CI",
     "Two-process live CR3 isolation and TLB-safe activation/deactivation",
     "User-origin write syscall and IPC transfer/block/wake cycle",
     "User-fault containment without kernel loss",
-    "Complete process/thread/address-space/capability reclamation"
+    "Complete process/thread/address-space/capability reclamation",
+    "User-origin IPC send/receive and block/wake between two real ring-3 processes under the K2 scheduler"
   ],
   "limitations": [
     "This batch adds a compile-time integration facade over existing implementations; it does not duplicate their state machines.",
     "D5 address-space activation explicitly requires a complete kernel upper-half mapping.",
     "K2-MEM, K2-TRAP and K2-SCHED must pass before K3 runtime activation.",
     "No default boot activation, SMP, dynamic linker, UEFI user-mode or real-hardware support is claimed.",
-    "The new QEMU path is a single static ELF smoke process that validates one GetPid return and a second user-origin syscall after SYSRET; it is not a process scheduler, multi-process isolation proof, IPC implementation, or fault-recovery runtime."
+    "The new QEMU path is a single static ELF smoke process that validates one GetPid return and a second user-origin syscall after SYSRET; it is not a process scheduler, multi-process isolation proof, IPC implementation, or fault-recovery runtime.",
+    "The K3 IPC facade binds D5 PIDs to D6 owners and exposes D6 send/receive/block/wake/teardown operations; it is not yet wired into the user syscall dispatcher or proven by a two-process ring-3 QEMU test."
   ]
 }
