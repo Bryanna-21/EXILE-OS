@@ -217,6 +217,109 @@ impl ReleaseEvidence {
     }
 }
 
+
+/// Durable monotonic version storage contract.
+///
+/// A platform implementation must make `compare_and_advance` atomic across reset/power loss:
+/// it may return success only after the new floor is durable, and it must reject a stale
+/// `expected` value without changing the floor. A TPM NV counter or authenticated,
+/// rollback-resistant firmware variable may implement this contract; ordinary RAM or an
+/// unprotected filesystem does not.
+///
+/// The caller MUST first complete image signature and digest verification. This function only
+/// enforces version monotonicity; it is not an image authenticator and must never be called on
+/// untrusted metadata.
+pub trait MonotonicFloorStore {
+    fn read_floor(&self) -> Result<u64, FloorStoreError>;
+    fn compare_and_advance(
+        &mut self,
+        expected: u64,
+        next: u64,
+    ) -> Result<(), FloorStoreError>;
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FloorStoreError {
+    Unavailable,
+    Conflict,
+    Corrupt,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AntiRollbackError {
+    InvalidVersion,
+    RollbackDetected { floor: u64, image: u64 },
+    StoreUnavailable,
+    ConcurrentUpdate,
+    UnconfirmedCommit,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FloorReceipt {
+    pub previous_floor: u64,
+    pub accepted_floor: u64,
+    pub advanced: bool,
+}
+
+/// Accept an already-authenticated image version and durably advance the rollback floor.
+///
+/// Equality is allowed so the currently installed image can reboot. Older versions are
+/// rejected. A newer version is accepted only after an atomic durable compare-and-advance and
+/// read-back. Any storage ambiguity is an error; callers must halt/recover rather than boot on
+/// an unconfirmed floor. This routine deliberately does not provide a RAM-backed production
+/// implementation.
+pub fn enforce_monotonic_version<S: MonotonicFloorStore>(
+    store: &mut S,
+    image_version: u64,
+) -> Result<FloorReceipt, AntiRollbackError> {
+    if image_version == 0 {
+        return Err(AntiRollbackError::InvalidVersion);
+    }
+    let floor = store
+        .read_floor()
+        .map_err(|_| AntiRollbackError::StoreUnavailable)?;
+    if image_version < floor {
+        return Err(AntiRollbackError::RollbackDetected {
+            floor,
+            image: image_version,
+        });
+    }
+    if image_version == floor {
+        return Ok(FloorReceipt {
+            previous_floor: floor,
+            accepted_floor: floor,
+            advanced: false,
+        });
+    }
+
+    store
+        .compare_and_advance(floor, image_version)
+        .map_err(|error| match error {
+            FloorStoreError::Conflict => AntiRollbackError::ConcurrentUpdate,
+            FloorStoreError::Unavailable | FloorStoreError::Corrupt => {
+                AntiRollbackError::StoreUnavailable
+            }
+        })?;
+
+    let committed = store
+        .read_floor()
+        .map_err(|_| AntiRollbackError::StoreUnavailable)?;
+    if committed < image_version {
+        return Err(AntiRollbackError::UnconfirmedCommit);
+    }
+    if committed > image_version {
+        return Err(AntiRollbackError::RollbackDetected {
+            floor: committed,
+            image: image_version,
+        });
+    }
+    Ok(FloorReceipt {
+        previous_floor: floor,
+        accepted_floor: committed,
+        advanced: true,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
