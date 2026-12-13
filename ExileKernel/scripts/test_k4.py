@@ -18,15 +18,15 @@ with tempfile.TemporaryDirectory(prefix="euk-k4-") as temporary:
     def rust_path(path):
         return path.resolve().as_posix()
     harness.write_text(
-        "#![allow(dead_code)]\\n"
-        + f'#[path="{rust_path(ROOT / "src/e2/device_id.rs")}"] pub mod e2_device_id;\\n'
-        + "pub mod e2 { pub use crate::e2_device_id as device_id; }\\n"
-        + f'#[path="{rust_path(ROOT / "src/dma.rs")}"] pub mod dma;\\n'
-        + "pub mod k4 {\\n"
-        + f'#[path="{rust_path(ROOT / "src/k4/dma_policy.rs")}"] pub mod dma_policy;\\n'
-        + f'#[path="{rust_path(ROOT / "src/k4/driver_lifecycle.rs")}"] pub mod driver_lifecycle;\\n'
-        + f'#[path="{rust_path(ROOT / "src/k4/driver_fault.rs")}"] pub mod driver_fault;\\n'
-        + "}\\n",
+        "#![allow(dead_code)]\n"
+        + f'#[path="{rust_path(ROOT / "src/e2/device_id.rs")}"] pub mod e2_device_id;\n'
+        + "pub mod e2 { pub use crate::e2_device_id as device_id; }\n"
+        + f'#[path="{rust_path(ROOT / "src/dma.rs")}"] pub mod dma;\n'
+        + "pub mod k4 {\n"
+        + f'#[path="{rust_path(ROOT / "src/k4/dma_policy.rs")}"] pub mod dma_policy;\n'
+        + f'#[path="{rust_path(ROOT / "src/k4/driver_lifecycle.rs")}"] pub mod driver_lifecycle;\n'
+        + f'#[path="{rust_path(ROOT / "src/k4/driver_fault.rs")}"] pub mod driver_fault;\n'
+        + "}\n",
         encoding="utf-8",
     )
     subprocess.run(["rustc", "--edition=2024", "--test", "-D", "warnings", str(harness), "-o", str(binary)], cwd=ROOT, check=True)
