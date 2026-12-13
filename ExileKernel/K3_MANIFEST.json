@@ -5,7 +5,7 @@
   "baseline_commit": "d250c15b94f159578acf539f5b91e089d423a6fd",
   "development_branch": "delivery/euk-k3-dual-process-current-main-2026-12-13",
   "status": "ring3-smoke-runtime-candidate",
-  "runtime_activation": "opt-in two-address-space ring-3 smoke only; full acceptance remains blocked",
+  "runtime_activation": "opt-in two-address-space ring-3 process/IPC/fault-containment QEMU path only; full K3 acceptance remains blocked",
   "runtime_prerequisites": [
     "K2-MEM",
     "K2-TRAP",
@@ -17,12 +17,13 @@
   "modified_paths": [
     "ExileKernel/K3_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
-    "ExileKernel/scripts/test_k3_ring3_qemu.py",
     "ExileKernel/scripts/test_k3_ipc_runtime.py",
-    "ExileKernel/src/k3/runtime.rs",
-    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
+    "ExileKernel/scripts/test_k3_ring3_qemu.py",
     "ExileKernel/src/k3/cr3_switch.rs",
-    "ExileKernel/src/k3/ipc_runtime.rs"
+    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
+    "ExileKernel/src/k3/ipc_runtime.rs",
+    "ExileKernel/src/k3/runtime.rs",
+    "ExileKernel/src/kernel.rs"
   ],
   "default_boot_path_changed": false,
   "kernel_module_graph_changed": true,
@@ -50,12 +51,13 @@
     "qemu_q35": "passed on prior source candidate run 49159132839; current-main port pending rerun",
     "process_exit_reap_reclaim": "passed in pc and q35 QEMU; ProcessTable live count zero and scheduler invariants clean",
     "live_ipc_syscalls": "implemented in opt-in K3 runtime: user-origin D6 send/receive, sender identity from D5 PID, moved capability transfer with receiver rights verification and user copy-out; QEMU rerun pending",
-    "live_ipc_qemu": "current-main run pending: process A sends a D6 Request from a user buffer with a moved SEND|RECV capability; process B receives it through its process-owned endpoint, validates sender/tag/payload and transferred rights, copies payload back to its own user address space, then closes the transferred handle"
+    "live_ipc_qemu": "current-main run pending: process A sends a D6 Request from a user buffer with a moved SEND|RECV capability; process B receives it through its process-owned endpoint, validates sender/tag/payload and transferred rights, copies payload back to its own user address space, then closes the transferred handle",
+    "user_fault_containment_qemu": "pending current-main QEMU: deliberate process B #UD must terminate/reap only B, reclaim its address space after CR3 switches to A, and resume A to exit cleanly"
   },
   "exit_evidence_not_yet_met": [
     "Architecture-level kernel context switching and per-thread kernel stack ownership for the two process threads",
     "Live IPC blocking/wake, cancellation and timeout from ring-3 callers; these remain host/model evidence",
-    "User-fault containment and return to a surviving process",
+    "Exhaustive user-fault recovery across exception classes, repeated faults and fault storms",
     "K4 remote TLB shootdown and SMP-safe address-space lifecycle"
   ],
   "limitations": [
@@ -64,7 +66,7 @@
     "CR3 switching is single-BSP and uses a local CR3 reload. No remote TLB shootdown, PCID management, SMP scheduling or AP startup is claimed.",
     "The same user virtual data address is backed by distinct physical frames; the QEMU test checks both values after the second process runs.",
     "No default boot activation, UEFI user-mode or real-hardware support is claimed.",
-    "Live D6 IPC request transfer and process-owned capability movement are exercised from both ring-3 processes in the opt-in QEMU path; blocking/wake/cancellation/timeout remains host/model-only. The shared kernel stack, user-fault recovery, remote TLB and SMP-safe process lifecycle remain incomplete."
+    "Live D6 IPC request transfer and process-owned capability movement plus a deliberate ring-3 #UD containment/recovery are now included in the opt-in QEMU candidate. Blocking/wake/cancellation/timeout remains host/model-only. The shared kernel stack, exhaustive fault-storm handling, remote TLB and SMP-safe process lifecycle remain incomplete."
   ],
   "candidate_commit": "44ec98d0d2aadbde359c36e4c5970bb2df4ddcc1",
   "validation_run": "49159132839"
