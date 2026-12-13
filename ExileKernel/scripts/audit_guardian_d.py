@@ -44,6 +44,7 @@ allowed = allowed + ("ExileKernel/src/guardian_f5/","ExileKernel/docs/GUARDIAN_F
 allowed = allowed + (".github/workflows/guardian-f6.yml","ExileKernel/docs/GUARDIAN_F6_","ExileKernel/scripts/audit_guardian_f6.py","ExileKernel/scripts/test_guardian_f6.py")
 allowed = allowed + (".github/workflows/guardian-a2.yml",)
 allowed = allowed + ("ExileKernel/GUARDIAN_A2_MANIFEST.json",)
+allowed = allowed + ("ExileKernel/scripts/audit_guardian_a2.py",)
 allowed = allowed + ("ExileKernel/scripts/audit_k1.py",".github/workflows/euk-k1-audit.yml")
 allowed = allowed + ("ExileKernel/scripts/audit_k2_runtime.py",)
 for p in changed:
