@@ -26,10 +26,14 @@ expected_modified = {
     "ExileKernel/src/k3/runtime.rs",
     "ExileKernel/src/k3/fixtures/ring3_smoke.S",
     "ExileKernel/src/k3/cr3_switch.rs",
+    "ExileKernel/src/d5/usermode.rs",
+    ".github/workflows/euk-k3-user-execution.yml",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
-need(manifest["status"] == "ring3-smoke-runtime-candidate", "status must describe QEMU smoke candidate, not full K3 acceptance")
-need(manifest["runtime_activation"] == "opt-in two-address-space ring-3 smoke only; full acceptance remains blocked", "runtime must remain opt-in and incomplete")
+need(manifest["status"] == "live-ipc-runtime-candidate", "status must describe the live IPC candidate, not full K3 acceptance")
+need(manifest["runtime_activation"] == "opt-in two-process ring-3 D5/D6 IPC smoke only; full K3 acceptance remains blocked", "runtime must remain opt-in and incomplete")
+need(manifest["baseline_commit"] == "752d8f53ec035eff73ed1d314deb8c3a8c08e4f9",
+     "K3 manifest baseline must match current main")
 need(set(manifest["runtime_prerequisites"]) == {"K2-MEM", "K2-TRAP", "K2-SCHED"},
      "K2 prerequisite set changed")
 need(manifest["new_file_count"] == len(manifest["new_paths"]) == len(expected_new),
@@ -88,7 +92,7 @@ need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
      and "processes.switch_context_for(" in runtime and "processes.exit(" in runtime
      and "processes.thread_exited(" in runtime and "processes.live() != 0" in runtime
      and "scheduler.block_current(" in runtime and "scheduler.switch_complete(" in runtime
-     and "enter_user(&frame_a)" in runtime,
+     and "enter_user(&frame_b)" in runtime,
      "ring-3 runtime must use D5 ProcessTable ownership, thread records, launch frames and CR3 contexts")
 need("AddressSpace::new" in runtime and "ProcessTable" in runtime and "ProcState::Running" in runtime
      and "processes.owner_of(thread_a)" in runtime and "processes.owner_of(thread_b)" in runtime,
@@ -106,6 +110,15 @@ need("EUK: K3 dual-process CR3 handoff and isolation ok" in runtime,
 need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "SyscallError::NoSys" in runtime
      and "UNKNOWN_SYSCALL" in runtime and "PROCESS_A_MAGIC" in runtime and "PROCESS_B_MAGIC" in runtime,
      "valid/invalid user-origin syscall/SYSRET checks for both processes are missing")
+need("Sysno::IpcSend" in runtime and "Sysno::IpcReceive" in runtime
+     and "ipc.send_message(" in runtime and "ipc.receive_blocking(" in runtime
+     and "ipc.receive_resume(" in runtime and "ipc.destroy_process(" in runtime
+     and "copy_to_user(" in runtime and "K3 D6 IPC send/block/wake/resume accepted" in runtime,
+     "live process-owned D6 IPC syscall send/block/wake/resume path is incomplete")
+usermode = (ROOT / "src/d5/usermode.rs").read_text(encoding="utf-8")
+need("IpcSend = 5" in usermode and "IpcReceive = 6" in usermode
+     and "Sysno::IpcSend | Sysno::IpcReceive => Err(SyscallError::NoSys)" in usermode,
+     "D5 syscall numbers must reserve K3 IPC calls and fail closed outside K3 runtime")
 need("crate::pic::Pic::with_default_base" in runtime and "pic.init()" in runtime and
      "pic.disable_all()" in runtime,
      "legacy PIC must be remapped and every IRQ masked before user RFLAGS enables interrupts")
@@ -114,11 +127,14 @@ need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 3
      and "dual-process CR3 handoff and isolation ok" in qemu
      and "D5 ProcessTable owns two processes and two user threads" in qemu
      and "D5 ProcessTable exit/reap/reclaim ok" in qemu
+     and "K3 D6 IPC send/block/wake/resume accepted" in qemu
+     and "K3 D6 IPC receiver blocked; scheduler selected process A" in qemu
      and "user write syscall accepted: process-A" in qemu
      and "user write syscall accepted: process-B" in qemu,
      "dual-process ring-3 QEMU acceptance runner missing")
 fixture = (ROOT / "src/k3/fixtures/ring3_smoke.S").read_text(encoding="utf-8")
-need("0x00600000" in fixture and "0x00601000" in fixture
+need("0x00600000" in fixture and "0x00601000" in fixture and "0x00602000" in fixture
+     and "mov rax, 5" in fixture and "mov rax, 6" in fixture and "0xCAFE" in fixture
      and "0x0000800000000000" in fixture and "0x4B335F50524F4341" in fixture
      and "0x4B335F50524F4342" in fixture,
      "two process fixture must write the same VA and signal distinct completion tokens")
