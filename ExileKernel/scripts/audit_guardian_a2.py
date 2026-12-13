@@ -314,6 +314,7 @@ def check_protected(base: str, diff_mode: bool) -> None:
         "ExileKernel/src/guardian_b/a1_adapter.rs",
         "ExileKernel/src/guardian_b/a2_adapter.rs",
         "ExileKernel/src/guardian_b/engine.rs",
+        "ExileKernel/src/guardian_a4/mod.rs",
     }
     for path in (ROOT / "src").rglob("*.rs"):
         rel = path.relative_to(REPO).as_posix()
