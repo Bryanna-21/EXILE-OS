@@ -5,15 +5,16 @@
   "baseline_commit": "752d8f53ec035eff73ed1d314deb8c3a8c08e4f9",
   "development_branch": "repair/pr-192-k2-memory-acceptance-mainline-2026-12-13",
   "status": "integration-validation",
-  "new_file_count": 7,
+  "new_file_count": 8,
   "new_paths": [
     ".github/workflows/euk-k2-memory.yml",
     "ExileKernel/K2_MEMORY_MANIFEST.json",
-    "ExileKernel/docs/K2_MEMORY_ARCHITECTURE.md",
     "ExileKernel/docs/K2_MEMORY_ACCEPTANCE.md",
+    "ExileKernel/docs/K2_MEMORY_ARCHITECTURE.md",
     "ExileKernel/docs/K2_MEMORY_FILE_INVENTORY.md",
     "ExileKernel/scripts/audit_k2_memory.py",
-    "ExileKernel/scripts/test_k2_memory_qemu.py"
+    "ExileKernel/scripts/test_k2_memory_qemu.py",
+    "ExileKernel/scripts/test_vm_runtime_backend.py"
   ],
   "required_files": [
     "scripts/audit_k2_memory.py",
@@ -62,15 +63,18 @@
     "No UEFI high-half, AArch64, or real-hardware claim.",
     "E3 provides transactional per-page 4 KiB map/protect/unmap and 2 MiB map/unmap; no bulk range-operation API is claimed.",
     "E3 QEMU acceptance uses a hardware-backed inactive root and recording-only TLB; it does not claim CR3 activation or SMP shootdown.",
-    "The opt-in VM self-test image uses a 256 KiB boot stack; ordinary builds retain the existing 64 KiB stack."
+    "The opt-in VM self-test image uses a 256 KiB boot stack; ordinary builds retain the existing 64 KiB stack.",
+    "E3 arbitrary mapping/protect/unmap is exercised with host/model backend; it is not live CR3 activation."
   ],
   "modified_paths": [
     ".github/workflows/euk-j2.yml",
-    "ExileKernel/src/u3/stack_vm.rs",
-    "ExileKernel/src/u3/tests.rs",
-    "ExileKernel/src/u2/boot_adapter.rs",
+    "ExileKernel/scripts/audit_j2.py",
+    "ExileKernel/scripts/build.py",
     "ExileKernel/src/address_space.rs",
-    "ExileKernel/scripts/audit_j2.py"
+    "ExileKernel/src/arch/x86_64/entry.S",
+    "ExileKernel/src/u2/boot_adapter.rs",
+    "ExileKernel/src/u3/stack_vm.rs",
+    "ExileKernel/src/u3/tests.rs"
   ],
   "predecessor_audit_compatibility_paths": [
     ".github/workflows/euk-h5.yml",
