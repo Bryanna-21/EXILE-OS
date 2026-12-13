@@ -294,7 +294,7 @@ mod runtime;"""
 
 
 def check_vm_runtime_build(base: str) -> None:
-    baseline = git("show", f"{base}:ExileKernel/scripts/build.py")
+    baseline = git("show", f"{base}:ExileKernel/scripts/build.py") + "\n"
     current = (REPO / "ExileKernel/scripts/build.py").read_text(encoding="utf-8")
     additions = (
         "p.add_argument('--vm-runtime', action='store_true', help='Phase 1: compile the dormant H2-backed process VM runtime; requires --high-half')\n",
