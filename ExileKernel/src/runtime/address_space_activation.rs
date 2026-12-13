@@ -183,14 +183,14 @@ mod tests {
         let mut table = SpaceTable::<FakeSpace, 2>::new();
         let handle = table
             .insert_with(|handle| {
-            let mut lifecycle = Lifecycle::new();
-            lifecycle.transition(LifecycleState::Live).unwrap();
-            Ok::<_, ()>(FakeSpace {
-                handle,
-                lifecycle,
-                generation: TlbGeneration::new(),
-                root: 0x2000,
-            })
+                let mut lifecycle = Lifecycle::new();
+                lifecycle.transition(LifecycleState::Live).unwrap();
+                Ok::<_, ()>(FakeSpace {
+                    handle,
+                    lifecycle,
+                    generation: TlbGeneration::new(),
+                    root: 0x2000,
+                })
             })
             .unwrap();
         (table, handle)
