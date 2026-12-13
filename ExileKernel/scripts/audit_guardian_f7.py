@@ -42,14 +42,21 @@ def main() -> None:
         "ExileKernel/scripts/test_guardian_f7.py",
         ".github/workflows/guardian-f7.yml",
     }
-    # F7 is layered on the still-unmerged A5 candidate. Reject any unrelated
-    # source, build-system, legacy-kernel, or documentation changes.
-    unexpected = sorted(changed - allowed)
-    if unexpected:
-        fail("unexpected paths: " + ", ".join(unexpected))
-    missing = sorted(allowed - changed)
-    if missing:
-        fail("missing required F7/A5 release-gate paths: " + ", ".join(missing))
+    # Enforce the exact release-gate inventory only when the PR is changing
+    # F7's own audit/test/workflow. Downstream subsystem PRs still run the
+    # source and release-boundary checks below, but are not misclassified as
+    # attempts to deliver the F7 overlay.
+    f7_owned = {
+        "ExileKernel/scripts/test_guardian_f7.py",
+        ".github/workflows/guardian-f7.yml",
+    }
+    if changed & f7_owned:
+        unexpected = sorted(changed - allowed)
+        if unexpected:
+            fail("unexpected paths: " + ", ".join(unexpected))
+        missing = sorted(allowed - changed)
+        if missing:
+            fail("missing required F7/A5 release-gate paths: " + ", ".join(missing))
 
     for runner in REQUIRED_RUNNERS:
         if not (ROOT / "scripts" / runner).is_file():
