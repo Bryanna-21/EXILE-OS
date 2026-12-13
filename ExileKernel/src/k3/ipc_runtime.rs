@@ -1,10 +1,10 @@
 //! K3 IPC facade over the existing B3 lifecycle and D6 transfer/wait machinery.
+pub use crate::b3::process_lifecycle;
 pub use crate::d6::ipc as capability_ipc;
 pub use crate::d6::ipc_endpoint as endpoints;
 pub use crate::d6::ipc_message as messages;
 pub use crate::d6::ipc_transfer as transfers;
 pub use crate::d6::ipc_wait as waits;
-
 
 use crate::d6::{
     capability::Rights,
@@ -108,7 +108,8 @@ impl K3IpcRuntime {
         sender: Pid,
         endpoint: Handle,
     ) -> Result<SendStatus, Error> {
-        self.ipc.send_resume(env, context, Self::owner_for(sender)?, endpoint)
+        self.ipc
+            .send_resume(env, context, Self::owner_for(sender)?, endpoint)
     }
 
     pub fn receive_blocking<const N: usize, const S: usize>(
@@ -131,7 +132,8 @@ impl K3IpcRuntime {
         receiver: Pid,
         endpoint: Handle,
     ) -> Result<RecvStatus, Error> {
-        self.ipc.recv_resume(env, context, Self::owner_for(receiver)?, endpoint)
+        self.ipc
+            .recv_resume(env, context, Self::owner_for(receiver)?, endpoint)
     }
 
     pub fn rights_of(&mut self, pid: Pid, handle: Handle) -> Result<Rights, Error> {
