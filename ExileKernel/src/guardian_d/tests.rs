@@ -252,7 +252,7 @@ fn ipc_rejects_stale_endpoint_generation() {
     let mut m = message();
     m.endpoint_generation = 4;
     assert_eq!(
-        ipc::authorize_send(endpoint(), m, state::ProcessState::Runnable),
+        ipc::authorize_send(endpoint(), m, running_record(11)),
         Err(Error::InvalidMessage)
     );
 }
@@ -270,7 +270,7 @@ fn ipc_rejects_zero_sequence() {
     let mut m = message();
     m.sequence = 0;
     assert_eq!(
-        ipc::authorize_send(endpoint(), m, state::ProcessState::Runnable),
+        ipc::authorize_send(endpoint(), m, running_record(11)),
         Err(Error::InvalidMessage)
     );
 }
