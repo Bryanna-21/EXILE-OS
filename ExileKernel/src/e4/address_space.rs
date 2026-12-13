@@ -176,6 +176,18 @@ where
     pub fn root_physical(&self) -> u64 {
         self.vm.root_physical()
     }
+
+    /// Installs the shared supervisor-only kernel template before any user region
+    /// is populated. The shared identity and kernel tables remain owned by the
+    /// active kernel root and are never released by this address space.
+    pub fn install_kernel_template(
+        &mut self,
+        template: &crate::e3::vm::space::KernelRootTemplate,
+    ) -> Result<(), E4Error> {
+        self.ensure_live()?;
+        self.vm.install_kernel_template(template)?;
+        Ok(())
+    }
     /// Highest physical address the VM can address (its own configuration).
     pub(super) fn vm_physical_limit(&self) -> u64 {
         self.policy.physical_limit
