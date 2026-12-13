@@ -14,6 +14,8 @@ static A_PROGRESS: AtomicU64 = AtomicU64::new(0);
 static B_PROGRESS: AtomicU64 = AtomicU64::new(0);
 static A_RESUMED: AtomicBool = AtomicBool::new(false);
 static PREEMPTIONS: AtomicU64 = AtomicU64::new(0);
+static FPU_A_OK: AtomicBool = AtomicBool::new(false);
+static FPU_B_OK: AtomicBool = AtomicBool::new(false);
 
 fn cpu_id() -> usize {
     0
@@ -138,6 +140,30 @@ fn require_mxcsr(expected: u32, label: &str) {
     }
 }
 
+fn set_x87_control_word(value: u16) {
+    unsafe {
+        core::arch::asm!(
+            "fldcw [{value_ptr}]",
+            value_ptr = in(reg) &value,
+            options(nostack, preserves_flags)
+        );
+    }
+}
+
+fn require_x87_control_word(expected: u16, label: &str) {
+    let mut actual = 0u16;
+    unsafe {
+        core::arch::asm!(
+            "fnstcw [{value_ptr}]",
+            value_ptr = in(reg) &mut actual,
+            options(nostack, preserves_flags)
+        );
+    }
+    if actual != expected {
+        fail(label);
+    }
+}
+
 fn tick_handler(_vector: u8, _cookie: usize) -> crate::irq::HandlerResult {
     crate::timer::CLOCK.tick();
     // Bookkeeping only. No context switch is permitted inside interrupt dispatch.
@@ -147,7 +173,9 @@ fn tick_handler(_vector: u8, _cookie: usize) -> crate::irq::HandlerResult {
 
 extern "sysv64" fn worker_a(_: u64) -> i32 {
     const MXCSR_A: u32 = 0x3F80;
+    const X87_FCW_A: u16 = 0x027F;
     set_mxcsr(MXCSR_A);
+    set_x87_control_word(X87_FCW_A);
 
     for iteration in 0..MAX_SPINS {
         if B_PROGRESS.load(Ordering::Acquire) != 0 {
@@ -167,14 +195,18 @@ extern "sysv64" fn worker_a(_: u64) -> i32 {
     if B_PROGRESS.load(Ordering::Acquire) == 0 {
         fail("K2 timer did not preempt worker A");
     }
-    require_mxcsr(MXCSR_A, "K2 worker A FPU state corrupted");
+    require_mxcsr(MXCSR_A, "K2 worker A MXCSR state corrupted");
+    require_x87_control_word(X87_FCW_A, "K2 worker A x87 control state corrupted");
+    FPU_A_OK.store(true, Ordering::Release);
     A_RESUMED.store(true, Ordering::Release);
     0
 }
 
 extern "sysv64" fn worker_b(_: u64) -> i32 {
     const MXCSR_B: u32 = 0x5F80;
+    const X87_FCW_B: u16 = 0x0F7F;
     set_mxcsr(MXCSR_B);
+    set_x87_control_word(X87_FCW_B);
     B_PROGRESS.store(1, Ordering::Release);
 
     for iteration in 0..MAX_SPINS {
@@ -192,7 +224,12 @@ extern "sysv64" fn worker_b(_: u64) -> i32 {
     if !A_RESUMED.load(Ordering::Acquire) {
         fail("K2 timer did not resume worker A");
     }
-    require_mxcsr(MXCSR_B, "K2 worker B FPU state corrupted");
+    require_mxcsr(MXCSR_B, "K2 worker B MXCSR state corrupted");
+    require_x87_control_word(X87_FCW_B, "K2 worker B x87 control state corrupted");
+    FPU_B_OK.store(true, Ordering::Release);
+    if FPU_A_OK.load(Ordering::Acquire) && FPU_B_OK.load(Ordering::Acquire) {
+        serial("EUK K2 FPU x87+MXCSR isolation OK\n");
+    }
     0
 }
 
@@ -316,6 +353,8 @@ pub fn run() -> ! {
     B_PROGRESS.store(0, Ordering::Release);
     A_RESUMED.store(false, Ordering::Release);
     PREEMPTIONS.store(0, Ordering::Release);
+    FPU_A_OK.store(false, Ordering::Release);
+    FPU_B_OK.store(false, Ordering::Release);
 
     crate::irq::IRQS
         .register(
