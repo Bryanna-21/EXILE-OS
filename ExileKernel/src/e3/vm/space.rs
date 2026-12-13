@@ -551,9 +551,9 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize,
         }
         for (index, raw) in writes[..count].iter().copied() {
             self.owe(Obligation::Write { table: root, index, from: 0, to: raw, flush: false });
-            if self.backend.write_entry(root, index, raw).is_err()
-                || self.backend.read_entry(root, index) != Ok(raw)
-            {
+            let written = self.backend.write_entry(root, index, raw).is_ok();
+            let verified = matches!(self.backend.read_entry(root, index), Ok(actual) if actual == raw);
+            if !written || !verified {
                 return match self.recover() {
                     Ok(_) => Err(VmError::Backend),
                     Err(_) => Err(VmError::Poisoned),
