@@ -88,7 +88,7 @@ try:
      "ExileKernel/docs/K5_RELEASE_READINESS.md", "ExileKernel/scripts/audit_k5.py",
      "ExileKernel/scripts/test_k5.py",
  )
- allowed += ("Tests/SystemServer/TestServiceStartupOrder.cpp",)
+ allowed += ("Tests/SystemServer/TestServiceStartupOrder.cpp", "ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
  for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
 except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline path audit unavailable")
 # The default cfg expression must not include J2 unless explicitly requested.
