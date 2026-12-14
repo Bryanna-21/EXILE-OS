@@ -2,7 +2,7 @@
   "schema_version": 1,
   "milestone": "K2-MEM",
   "title": "Memory ownership and protection integration",
-  "baseline_commit": "d753f7d2a7c54b4d55e50c5fbe8e5a8e5a0bd7f1",
+  "baseline_commit": "17a166785856f827381de4d2bc7ffacefe0cc7d6",
   "development_branch": "delivery/euk-k2-lifecycle-acceptance",
   "status": "active-root-QEMU-passed-pc-q35; full-K2-lifecycle-pending",
   "new_file_count": 8,

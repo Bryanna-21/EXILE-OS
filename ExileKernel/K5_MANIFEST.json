@@ -141,8 +141,8 @@
     "update_transaction_tests": "focused host tests; durable interrupted-update backend remains unimplemented"
   },
   "remaining_implementation_register": {
-    "inspected_main": "d753f7d2a7c54b4d55e50c5fbe8e5a8e5a0bd7f1",
-    "audit_baseline": "d753f7d2a7c54b4d55e50c5fbe8e5a8e5a0bd7f1",
+    "inspected_main": "17a166785856f827381de4d2bc7ffacefe0cc7d6",
+    "audit_baseline": "17a166785856f827381de4d2bc7ffacefe0cc7d6",
     "inspected_at": "2026-12-14",
     "policy": "Source presence is not runtime acceptance. Hardware claims require hardware evidence. No default boot-path change and no merge without authorization.",
     "packages": [

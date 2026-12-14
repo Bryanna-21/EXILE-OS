@@ -15,6 +15,22 @@ def need(ok, message):
         raise SystemExit("K3 audit FAILED: " + message)
 
 
+def pr_base_sha():
+    """Use the immutable PR event base even if main advances before a queued job starts."""
+    event_path = os.environ.get("GITHUB_EVENT_PATH")
+    if event_path:
+        try:
+            event = json.loads(Path(event_path).read_text(encoding="utf-8"))
+            base = event.get("pull_request", {}).get("base", {}).get("sha")
+            if isinstance(base, str) and base:
+                return base
+        except (OSError, json.JSONDecodeError):
+            pass
+    return subprocess.check_output(
+        ["git", "merge-base", "HEAD", "origin/main"], cwd=REPO, text=True
+    ).strip()
+
+
 manifest = json.loads((ROOT / "K3_MANIFEST.json").read_text(encoding="utf-8"))
 expected_new = set()
 expected_modified = {
@@ -52,9 +68,9 @@ expected_modified = {
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "architecture-context-switch-runtime-candidate", "status must describe the dispatcher-backed architecture context-switch candidate, not full K3 acceptance")
 need(manifest["runtime_activation"] == "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked", "runtime must remain opt-in and incomplete")
-main_baseline = subprocess.check_output(["git", "merge-base", "HEAD", "origin/main"], cwd=REPO, text=True).strip()
+main_baseline = pr_base_sha()
 need(manifest["baseline_commit"] == main_baseline,
-     "K3 manifest baseline must match the current PR base")
+     "K3 manifest baseline must match the immutable PR event base (or local merge-base fallback)")
 need(set(manifest["runtime_prerequisites"]) == {"K2-MEM", "K2-TRAP", "K2-SCHED"},
      "K2 prerequisite set changed")
 need(manifest["new_file_count"] == len(manifest["new_paths"]) == len(expected_new),
