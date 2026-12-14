@@ -5,7 +5,7 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::acpi::madt::Madt;
-use crate::apic::{self, LocalApic, VolatileMmio, XApicRegs};
+use crate::apic::{self, ApicRegs, LocalApic, VolatileMmio, XApicRegs, REG_LINT0, REG_LINT1, REG_SVR, REG_TPR};
 use crate::cpu::{CpuInfo, Feature};
 use crate::ioapic::ApicController;
 use crate::irq::{self, InterruptController, LEGACY_BASE, SPURIOUS_VECTOR};
@@ -17,6 +17,35 @@ type HardwareController = ApicController<XApicRegs<VolatileMmio>, VolatileMmio>;
 
 static READY: AtomicBool = AtomicBool::new(false);
 static mut CONTROLLER: Option<HardwareController> = None;
+
+#[derive(Clone, Copy)]
+struct SavedLocalApic {
+    svr: u32,
+    tpr: u32,
+    lint0: u32,
+    lint1: u32,
+}
+
+fn save_local_apic<R: ApicRegs>(lapic: &mut LocalApic<R>) -> SavedLocalApic {
+    let regs = lapic.regs_mut();
+    SavedLocalApic {
+        svr: regs.read(REG_SVR),
+        tpr: regs.read(REG_TPR),
+        lint0: regs.read(REG_LINT0),
+        lint1: regs.read(REG_LINT1),
+    }
+}
+
+/// Restore the firmware's local-APIC virtual-wire state after the IOAPIC self-test.
+/// In particular, LocalApic::init masks LINT0; leaving it masked strands later PIC IRQs.
+fn restore_local_apic<R: ApicRegs>(lapic: &mut LocalApic<R>, saved: SavedLocalApic) {
+    lapic.disable();
+    let regs = lapic.regs_mut();
+    regs.write(REG_LINT0, saved.lint0);
+    regs.write(REG_LINT1, saved.lint1);
+    regs.write(REG_TPR, saved.tpr);
+    regs.write(REG_SVR, saved.svr);
+}
 
 /// Called by the common interrupt entry before the legacy PIC dispatcher.
 /// Returns true only after the APIC controller has been fully published.
@@ -70,12 +99,19 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
     // memory in the opt-in K2 image. This is a single-BSP test with interrupts disabled.
     let lapic_mmio = unsafe { VolatileMmio::new(madt.lapic_address as usize, 0x400) };
     let mut lapic = LocalApic::new(XApicRegs(lapic_mmio));
-    lapic
-        .init(SPURIOUS_VECTOR)
-        .map_err(|_| "local APIC initialization failed")?;
+    let saved_lapic = save_local_apic(&mut lapic);
+    if lapic.init(SPURIOUS_VECTOR).is_err() {
+        restore_local_apic(&mut lapic, saved_lapic);
+        return Err("local APIC initialization failed");
+    }
     let destination = lapic.id();
-    let destination =
-        u8::try_from(destination).map_err(|_| "xAPIC destination ID exceeds 8 bits")?;
+    let destination = match u8::try_from(destination) {
+        Ok(id) => id,
+        Err(_) => {
+            restore_local_apic(&mut lapic, saved_lapic);
+            return Err("xAPIC destination ID exceeds 8 bits");
+        }
+    };
 
     let mut controller = ApicController::new(lapic);
     if controller
@@ -87,7 +123,7 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
         })
         .is_err()
     {
-        controller.lapic_mut().disable();
+        restore_local_apic(controller.lapic_mut(), saved_lapic);
         return Err("IOAPIC discovery or initialization failed");
     }
 
@@ -95,7 +131,7 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
     let route = madt.isa_route(0);
     let vector = LEGACY_BASE;
     if timer::install(&irq::IRQS, vector).is_err() {
-        controller.lapic_mut().disable();
+        restore_local_apic(controller.lapic_mut(), saved_lapic);
         return Err("timer IRQ registration failed");
     }
     if controller
@@ -108,7 +144,7 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
         )
         .is_err()
     {
-        controller.lapic_mut().disable();
+        restore_local_apic(controller.lapic_mut(), saved_lapic);
         let _ = timer::uninstall(&irq::IRQS, vector);
         return Err("IOAPIC timer route programming failed");
     }
@@ -122,7 +158,7 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
     let rate = match pit.start_periodic(100) {
         Ok(rate) => rate,
         Err(_) => {
-            cleanup(vector, route.gsi, &mut pit);
+            cleanup(vector, route.gsi, &mut pit, saved_lapic);
             return Err("PIT failed to start for IOAPIC delivery");
         }
     };
@@ -171,12 +207,12 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
     Ok(ticks)
 }
 
-fn cleanup(vector: u8, gsi: u32, pit: &mut Pit<pic::HwPorts>) {
+fn cleanup(vector: u8, gsi: u32, pit: &mut Pit<pic::HwPorts>, saved_lapic: SavedLocalApic) {
     // SAFETY: called with IF=0; dispatch is quiescent before the controller is unpublished.
     if let Some(controller) = unsafe { &mut *(&raw mut CONTROLLER) }.as_mut() {
         let _ = controller.mask(vector);
         let _ = controller.unroute_gsi(gsi);
-        controller.lapic_mut().disable();
+        restore_local_apic(controller.lapic_mut(), saved_lapic);
     }
     READY.store(false, Ordering::Release);
     pit.stop();
