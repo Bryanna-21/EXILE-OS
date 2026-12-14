@@ -38,17 +38,14 @@ expected_modified = {
     "ExileKernel/K2_RUNTIME_MANIFEST.json",
     "ExileKernel/K3_MANIFEST.json",
     "ExileKernel/K4_MANIFEST.json",
-    "ExileKernel/K5_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
-    "ExileKernel/scripts/audit_guardian_a2.py",
-    "ExileKernel/src/kernel.rs",
-    "ExileKernel/scripts/audit_k1.py",
-    "ExileKernel/scripts/audit_k2_runtime.py",
-    "ExileKernel/scripts/audit_guardian_b.py",
-    "ExileKernel/scripts/audit_guardian_c.py",
-    "ExileKernel/scripts/audit_guardian_d.py",
-    "ExileKernel/scripts/test_i1_integration.py",
+    "ExileKernel/scripts/build.py",
+    "ExileKernel/scripts/test_k3.py",
+    "ExileKernel/src/d5/process.rs",
+    "ExileKernel/src/k3/cr3_switch.rs",
     "ExileKernel/src/k3/runtime.rs",
+    "ExileKernel/src/k4/cross_cpu_teardown.rs",
+    "ExileKernel/src/smp/cpu_local.rs",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "architecture-context-switch-runtime-candidate", "status must describe the dispatcher-backed architecture context-switch candidate, not full K3 acceptance")
@@ -79,7 +76,7 @@ need("--k3" in build and "if a.k3:" in build, "K3 build option or dependency exp
 need("--k3-runtime" in build and "if a.k3_runtime:" in build and "euk_k3_runtime" in build, "K3 runtime build flag/cfg missing")
 need("a.high_half = True" in build and "a.u4 = True" in build and "a.u3 = True" in build, "K3 runtime must compose U2/U3/U4 high-half prerequisites")
 need("a.irq = True" in build and "euk_irq" in build, "K3 runtime must enable the existing C3 PIC/IRQ path")
-need("if a.high_half and (a.uefi or a.smp or a.smp_x2apic or a.vm_selftest_fault or a.fault or a.demo or a.traps or (a.irq and not a.k3_runtime)):" in build, "K3 runtime must be the only high-half IRQ exception")
+need("if a.high_half and (a.uefi or (a.smp and not (a.k3_runtime and a.k4_smp)) or a.smp_x2apic or a.vm_selftest_fault or a.fault or a.demo or a.traps or (a.irq and not a.k3_runtime)):" in build, "K3 SMP must require the K4 reclamation integration")
 need("ring3_smoke.S" in build and "ring3_smoke.ld" in build, "static user ELF fixture build missing")
 need("pub(crate) use address_space as d5_address_space" in kernel, "D5/G4/U2 address-space types must share one module identity")
 need("a.d6 = True" in build and "a.g4 = True" in build and "a.g5 = True" in build,
@@ -87,6 +84,34 @@ need("a.d6 = True" in build and "a.g4 = True" in build and "a.g5 = True" in buil
 need("euk_k3" in build, "K3 cfg not passed to rustc")
 need("unsafe { space.activate() }" in (ROOT / "src/k3/cr3_switch.rs").read_text(encoding="utf-8"),
      "CR3 activation adapter missing")
+cpu_local = (ROOT / "src/smp/cpu_local.rs").read_text(encoding="utf-8")
+need("pub active_cr3: AtomicU64" in cpu_local and "pub fn active_cr3(&self)" in cpu_local
+     and "pub fn set_active_cr3(&self, cr3: u64)" in cpu_local,
+     "per-CPU active address-space residency tracking missing")
+cr3_switch = (ROOT / "src/k3/cr3_switch.rs").read_text(encoding="utf-8")
+need("#[cfg(euk_k4_smp)]" in cr3_switch and "current().set_active_cr3(cr3)" in cr3_switch,
+     "K3 CR3 activation must publish the incoming root to the K4 per-CPU ledger")
+cross_cpu = (ROOT / "src/k4/cross_cpu_teardown.rs").read_text(encoding="utf-8")
+need("active_cpu_mask" in cross_cpu and "invalidate_before_reclaim" in cross_cpu
+     and "crate::smp::shootdown::shootdown" in cross_cpu
+     and "ShootdownFailure::Timeout" in cross_cpu
+     and "ReclaimGateError::HardwareUnavailable" in cross_cpu,
+     "K3 SMP reclamation must require per-CPU inactivity and acknowledged remote shootdown")
+process = (ROOT / "src/d5/process.rs").read_text(encoding="utf-8")
+need("fn address_space_active(&self, cr3: u64) -> bool" in process
+     and "fn invalidate_address_space(&mut self, _cr3: u64)" in process
+     and "env.address_space_active(cr3)" in process
+     and "env.invalidate_address_space(cr3).map_err(Error::Env)?" in process
+     and "TlbUncertain" in process,
+     "D5 destruction must fail closed until every CPU is inactive and remote TLB invalidation succeeds")
+k3_runtime_source = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
+need("fn address_space_active(&self, cr3: u64)" in k3_runtime_source
+     and "cross_cpu_teardown::active_on_any_cpu(cr3)" in k3_runtime_source
+     and "cross_cpu_teardown::invalidate_before_reclaim(cr3)" in k3_runtime_source
+     and "Err(EnvError::TlbUncertain)" in k3_runtime_source,
+     "K3 ProcessEnv must connect D5 reclamation to K4 active-CR3 and shootdown owners")
+need('"--k3-runtime", "--k4", "--smp"' in (ROOT / "scripts/test_k3.py").read_text(encoding="utf-8"),
+     "K3/K4 SMP combined no_std build coverage missing")
 switch = (ROOT / "src/k3/cr3_switch.rs").read_text(encoding="utf-8")
 need("kernel upper-half" in switch and "activate_cr3_value" in switch and
      "Cr3SwitchError::InvalidRoot" in switch and "mov cr3" in switch,
