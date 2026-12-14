@@ -186,7 +186,7 @@ fn tick_handler(_vector: u8, _cookie: usize) -> crate::irq::HandlerResult {
 /// Called by the common IRQ path after EOI and before IRET. The interrupted thread's
 /// interrupt frame remains on its own kernel stack, so the normal switch protocol can
 /// suspend this handler and resume it later without losing the return frame.
-pub(super) fn interrupt_return_preempt() {
+pub(crate) fn interrupt_return_preempt() {
     if !SCHEDULER_READY.load(Ordering::Acquire) {
         return;
     }
