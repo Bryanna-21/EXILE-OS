@@ -112,6 +112,59 @@ def main():
                 raise SystemExit(f"K3 ring-3 QEMU reported failure on {machine}\n{log}")
             print(f"PASS K3 dual ring-3 ProcessTable: {machine}; exit=33; per-process kernel stacks, D5 isolation/reclamation, D6 live capability IPC and process-local #UD containment", flush=True)
 
+        # Repeat the live K3 process lifecycle with the existing K4 SMP owners and two
+        # QEMU CPUs. K3 process threads remain BSP-owned; APs must nevertheless service
+        # the remote TLB shootdown before D5 releases each process address space.
+        smp_build = out / "build-k4-smp"
+        subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "build.py"),
+             "--k3-runtime", "--k4", "--smp", "--test-exit", "--output", str(smp_build)],
+            cwd=ROOT, check=True,
+        )
+        smp_iso_root = out / "iso-root-k4-smp"
+        (smp_iso_root / "boot" / "grub").mkdir(parents=True)
+        shutil.copyfile(smp_build / "euk.elf", smp_iso_root / "boot" / "euk.elf")
+        (smp_iso_root / "boot" / "grub" / "grub.cfg").write_text(
+            "set timeout=0\nset default=0\n"
+            'menuentry "EUK K3 ring-3 with K4 SMP reclamation" {\n'
+            "  multiboot /boot/euk.elf\n  boot\n}\n",
+            encoding="utf-8",
+        )
+        smp_iso = out / "euk-k3-ring3-k4-smp.iso"
+        subprocess.run(
+            [GRUB, "-o", str(smp_iso), str(smp_iso_root)],
+            check=True, stdout=subprocess.DEVNULL,
+        )
+        smp_expected = EXPECTED + (
+            "EUK: SMP startup ok",
+            "EUK: SMP tlb shootdown ok",
+            "EUK: K4 remote TLB shootdown acknowledged before address-space reclaim",
+        )
+        for machine in ("pc", "q35"):
+            debug_log = out / (machine + "-k4-smp.qemu-debug.log")
+            command = [
+                QEMU, "-machine", machine, "-accel", "tcg", "-cpu", "qemu64",
+                "-smp", "2", "-m", "256M", "-cdrom", str(smp_iso), "-boot", "d",
+                "-display", "none", "-serial", "stdio", "-monitor", "none", "-no-reboot",
+                "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
+                "-d", "int", "-D", str(debug_log),
+            ]
+            result = subprocess.run(command, capture_output=True, text=True, timeout=90)
+            log = result.stdout + result.stderr
+            if result.returncode != 33 and debug_log.exists():
+                log += "\nQEMU interrupt trace:\n" + debug_log.read_text(encoding="utf-8", errors="replace")
+            (out / (machine + "-k4-smp.log")).write_text(log, encoding="utf-8")
+            if result.returncode != 33:
+                raise SystemExit(
+                    f"K3/K4 SMP QEMU failed on {machine}: exit={result.returncode}\n{log}"
+                )
+            for token in smp_expected:
+                if token not in result.stdout:
+                    raise SystemExit(f"K3/K4 SMP QEMU missing {token!r} on {machine}\n{log}")
+            if "EUK FAIL" in result.stdout:
+                raise SystemExit(f"K3/K4 SMP QEMU reported failure on {machine}\n{log}")
+            print(f"PASS K3/K4 two-vCPU ring-3 teardown: {machine}; remote TLB acknowledgements precede D5 frame reclamation", flush=True)
+
 
 if __name__ == "__main__":
     main()
