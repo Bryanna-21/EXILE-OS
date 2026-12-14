@@ -121,6 +121,7 @@ pub fn run<const R: usize, const A: usize>(frames: &mut FrameAllocator<R, A>, ma
 
 /// Exercises the E3 root through a real CR3 load after U2 has installed the
 /// verified high-half kernel root. This is opt-in with --high-half --vm-selftest.
+#[cfg(euk_high_half)]
 pub fn run_active<const N: usize>(
     frames: &mut crate::u2::boot_adapter::KernelFrames<'_, '_, 64, 64, N>,
     kernel_root: u64,
@@ -152,9 +153,8 @@ pub fn run_active<const N: usize>(
     // half. The allocator only returns usable pages in this mapped window.
     let root_words = kernel_root as *const u64;
     let identity_entry = unsafe { core::ptr::read_volatile(root_words) };
-    let kernel_half = core::array::from_fn(|i| unsafe {
-        core::ptr::read_volatile(root_words.add(256 + i))
-    });
+    let kernel_half =
+        core::array::from_fn(|i| unsafe { core::ptr::read_volatile(root_words.add(256 + i)) });
     let template = match unsafe {
         KernelRootTemplate::from_active_root(kernel_root, identity_entry, kernel_half, map_limit)
     } {
@@ -173,18 +173,11 @@ pub fn run_active<const N: usize>(
     // SAFETY: every H2-owned frame allocated by this source is inside the U2
     // identity window; no other CPU is online and interrupts remain disabled.
     let backend = unsafe { MappedWindowBackend::<TABLES>::new(window) };
-    let source = H2FrameSource::<64, 64, N, TABLES>::new(
-        frames.h2_memory_mut(),
-        FrameOwner::PageTable,
-    );
+    let source =
+        H2FrameSource::<64, 64, N, TABLES>::new(frames.h2_memory_mut(), FrameOwner::PageTable);
     let config = VmConfig::new(true, PHYS_BITS);
-    let mut vm = PageTableVm::<_, _, _, TABLES, MAPS>::new(
-        source,
-        backend,
-        LocalTlb::new(),
-        config,
-    )
-    .unwrap_or_else(|_| crate::fail("E3 active selftest VM create"));
+    let mut vm = PageTableVm::<_, _, _, TABLES, MAPS>::new(source, backend, LocalTlb::new(), config)
+        .unwrap_or_else(|_| crate::fail("E3 active selftest VM create"));
 
     vm.install_kernel_template(&template)
         .unwrap_or_else(|_| crate::fail("E3 active selftest kernel template install"));
@@ -200,8 +193,13 @@ pub fn run_active<const N: usize>(
         execute: false,
         user: true,
     };
-    vm.map_4k(USER_PROBE, lease.physical(), perms, MapOwnership::Owned(lease))
-        .unwrap_or_else(|_| crate::fail("E3 active selftest user mapping"));
+    vm.map_4k(
+        USER_PROBE,
+        lease.physical(),
+        perms,
+        MapOwnership::Owned(lease),
+    )
+    .unwrap_or_else(|_| crate::fail("E3 active selftest user mapping"));
     vm.audit()
         .unwrap_or_else(|_| crate::fail("E3 active selftest mapped audit"));
 

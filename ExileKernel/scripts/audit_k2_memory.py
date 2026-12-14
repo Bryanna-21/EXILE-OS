@@ -20,8 +20,8 @@ def read(path):
 def main():
     manifest = json.loads(read(ROOT / "K2_MEMORY_MANIFEST.json"))
     need(manifest["milestone"] == "K2-MEM", "wrong milestone")
-    need(manifest["status"] == "integration-validation", "unexpected manifest status")
-    need(manifest["baseline_commit"] == "afeea347922c2a22aa9c05c3755f6047378b1781",
+    need(manifest["status"] == "active-root-QEMU-validation-pending", "unexpected manifest status")
+    need(manifest["baseline_commit"] == "3c2013339489f834487636a9f223b202c7335b3b",
          "baseline mismatch")
     for rel in manifest["required_files"]:
         read(ROOT / rel)
@@ -88,7 +88,8 @@ def main():
          "E3 teardown must refuse to reclaim a root until CR3 is restored")
     need("kernel_template_source" in e3audit and "shared_root_entries" in e3audit,
          "E3 audit does not account for borrowed shared kernel/identity tables")
-    need("pub fn run_active" in e3runtime and "port.write(vm.root_physical())" in e3runtime
+    need("#[cfg(euk_high_half)]\npub fn run_active" in e3runtime
+         and "port.write(vm.root_physical())" in e3runtime
          and "port.write(kernel_root)" in e3runtime
          and "active E3 CR3 map/unmap" in e3runtime,
          "E3 live CR3 mapping/restore self-test is missing")
