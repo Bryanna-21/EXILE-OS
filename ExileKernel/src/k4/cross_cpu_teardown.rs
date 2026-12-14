@@ -44,7 +44,7 @@ impl Drop for AddressSpaceTransitionGuard {
 }
 
 #[cfg(all(target_arch = "x86_64", not(test)))]
-use crate::smp::cpu_local::{self, CpuId, MAX_CPUS};
+use crate::smp::{cpu_local, CpuId, MAX_CPUS};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShootdownFailure {
