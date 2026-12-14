@@ -66,21 +66,14 @@ def comparison_base() -> str:
     # A synchronized PR branch carries a two-parent merge from the immutable
     # mainline snapshot. Compare against that merge's first parent, not the
     # older event base, so unrelated mainline commits are not counted as PR
-    # changes. The event base must be an ancestor of the first parent, and the
-    # merge must be the event's push base, its second parent, or PR base.
+    # changes. The event base must be an ancestor of that first parent.
     base = os.environ.get("PR_BASE_SHA") or os.environ.get("PUSH_BASE_SHA") or ""
-    push_base = os.environ.get("PUSH_BASE_SHA") or ""
     merge = git("rev-list", "--merges", "--first-parent", "-n", "1", "HEAD")
     if merge:
         parents = git("rev-list", "--parents", "-n", "1", merge).split()
         if len(parents) == 3:
-            first_parent, second_parent = parents[1], parents[2]
-            synchronized = (
-                base == first_parent
-                or push_base == second_parent
-                or (push_base and is_ancestor(merge, push_base))
-            )
-            if synchronized and base and is_ancestor(base, first_parent):
+            first_parent = parents[1]
+            if base and is_ancestor(base, first_parent):
                 return first_parent
     if not base or set(base) == {"0"}:
         try:
