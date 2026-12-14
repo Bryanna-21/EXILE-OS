@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "milestone": "K2-TRAP+K2-SCHED",
-  "baseline_commit": "70dcbccf3ea1112b687bf8a6931b7759c32db850",
+  "baseline_commit": "ae05c168d88cad787eb7dc54a220a304f10f4083",
   "files": [
     ".github/workflows/euk-k2-runtime.yml",
     "ExileKernel/scripts/audit_k2_runtime.py",
