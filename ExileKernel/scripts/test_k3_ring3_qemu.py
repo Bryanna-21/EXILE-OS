@@ -12,7 +12,11 @@ QEMU = os.environ.get("EUK_QEMU", "qemu-system-x86_64")
 GRUB = os.environ.get("EUK_GRUB", "grub-mkrescue")
 EXPECTED = (
     "EUK: U4 IDT/GDT/TSS loaded in the high half",
-    "EUK: K3 legacy PIC remapped and all IRQ lines masked",
+    "EUK: K3 legacy PIC controller ready; IRQ lines remain masked",
+    "EUK: K3 PIT timer connected to scheduler and D6 IPC timeouts",
+    "EUK: K3 timed D6 IPC receive blocked on B's private kernel stack",
+    "EUK: K3 process B timed IPC receive expired on timer tick",
+    "EUK: K3 process A resumed after timed scheduler sleep",
     "EUK: K3 D5 ProcessTable owns two processes and two user threads; pids=",
     "EUK: K3 static ELF loaded; mapped pages=",
     "EUK: K3 process A and B loaded into independent address spaces",
@@ -48,6 +52,8 @@ def main():
     entry_source = (ROOT / "src" / "arch" / "x86_64" / "entry.S").read_text(encoding="utf-8")
     if "(['-DEUK_K3_RUNTIME'] if a.k3_runtime else [])" not in build_source:
         raise SystemExit("K3 runtime must select its bootstrap stack profile only when --k3-runtime is enabled")
+    if "a.irq = True" not in build_source or "euk_irq" not in build_source:
+        raise SystemExit("K3 runtime must enable the existing C3 PIC/IRQ timer path")
     if "#ifdef EUK_K3_RUNTIME" not in entry_source or "kstack: .skip 262144" not in entry_source:
         raise SystemExit("K3 opt-in bootstrap stack profile is missing")
     if "kstack: .skip 65536" not in entry_source:

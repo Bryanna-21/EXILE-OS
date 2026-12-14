@@ -825,7 +825,9 @@ fn boot_tail(
 
     #[cfg(all(euk_traps, not(euk_high_half)))]
     trap_selftest();
-    #[cfg(euk_irq)]
+    // A high-half runtime loads its final IDT/TSS in U4 below, so defer the C3 PIC/IRQ
+    // self-test until that point. Low-half profiles retain the original ordering.
+    #[cfg(all(euk_irq, not(euk_high_half)))]
     irq_selftest();
     #[cfg(euk_smp)]
     smp_boot::run(regions, info, address, length);
@@ -2128,6 +2130,11 @@ mod hh {
 
     #[cfg(euk_u3)]
     super::u3_run(&mut adapter, outcome.root);
+
+    // U4 has now loaded the high-half GDT/TSS/IDT. Only now may a high-half build
+    // initialize the shared PIC controller and exercise the legacy timer interrupt.
+    #[cfg(all(euk_irq, euk_high_half))]
+    irq_selftest();
 
     #[cfg(euk_k3_runtime)]
     super::k3::runtime::run(&mut adapter, outcome.root);
