@@ -53,6 +53,13 @@ need("set_x87_control_word" in sched and "require_x87_control_word" in sched,
 need("FPU_A_OK" in sched and "FPU_B_OK" in sched and "x87+MXCSR isolation OK" in sched,
      "K2 FPU isolation success marker is not gated on both worker checks")
 need("K2 SCHEDULER_OK" in sched, "QEMU success marker missing")
+worker_a = sched.split('extern "sysv64" fn worker_a', 1)[1].split('extern "sysv64" fn worker_b', 1)[0]
+worker_b = sched.split('extern "sysv64" fn worker_b', 1)[1].split('extern "sysv64" fn idle', 1)[0]
+need("interrupt_return_preempt" in sched and "SCHEDULER_READY" in sched
+     and "IRQ_RETURN_PREEMPTION_OK" in sched,
+     "K2 scheduler lacks its IRQ-return preemption hook or acceptance marker")
+need("preempt_point_irqsafe" not in worker_a and "preempt_point_irqsafe" not in worker_b,
+     "worker loops still rely on explicit thread-context preemption points")
 need("test_k2_runtime_qemu.py" in workflow, "runtime QEMU matrix not wired into CI")
 need("for pin in 0..pins" in ioapic and "io.mask_pin(pin)?" in ioapic,
      "IOAPIC discovery must mask inherited firmware routes before controller publication")
@@ -67,7 +74,8 @@ need("madt.isa_route(0)" in k2_ioapic and "route_gsi(" in k2_ioapic
 need("ticks < 5" in k2_ioapic and "EOI=verified" in k2_ioapic
      and "controller.lapic_mut().disable()" in k2_ioapic,
      "K2 IOAPIC runtime does not require repeated delivery and quiesce the local APIC")
-need("k2_ioapic::dispatch(vector)" in kernel and "k2_ioapic::run(topology, limit)" in kernel,
+need("k2_ioapic::dispatch(vector)" in kernel and "k2_ioapic::run(topology, limit)" in kernel
+     and kernel.count("k2_sched_demo::interrupt_return_preempt()") == 2,
      "K2 IOAPIC controller is not wired into the interrupt dispatch/self-test path")
 need("EUK: IOAPIC timer delivery ok" in (ROOT / "scripts" / "test_k2_runtime_qemu.py").read_text(encoding="utf-8"),
      "QEMU matrix does not require the hardware IOAPIC delivery marker")
@@ -124,12 +132,22 @@ mod guardian_f5;"""
             ),
             (
                 """fn dispatch_irq(vector: u8) {
+    // K2 first gives an active hardware IOAPIC controller the vector. Before that controller
+    // is published, and in all non-K2 profiles, the existing PIC path remains unchanged.
+    #[cfg(euk_k2_trap)]
+    if k2_ioapic::dispatch(vector) {
+        #[cfg(euk_k2_sched)]
+        k2_sched_demo::interrupt_return_preempt();
+        return;
+    }
     // SAFETY: CONTROLLER is written once, before CONTROLLER_READY is set, and afterwards is
     // touched only with interrupts disabled (interrupt context, or `irq_selftest` between its
-    // `cli` windows), so this is the only live reference.
+    `cli` windows), so this is the only live reference.
     let ctrl = unsafe { &mut *(&raw mut CONTROLLER) };
     if let Some(c) = ctrl {
         irq::dispatch(&irq::IRQS, c, vector);
+        #[cfg(euk_k2_sched)]
+        k2_sched_demo::interrupt_return_preempt();
     }
 }""",
                 """fn dispatch_irq(vector: u8) {
