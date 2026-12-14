@@ -99,7 +99,7 @@ def main() -> None:
     if "PermitRestrictedRecovery" not in source or "recovery_image_authorized" not in source:
         fail("explicit restricted recovery contract is missing")
     for flag in ("a1_verified", "a3_authorized", "a4_active"):
-        if re.search(rf"(?m)^\\s*pub\\s+{flag}\\s*:", source):
+        if re.search(rf"(?m)^\s*pub\s+{flag}\s*:", source):
             fail(f"trust flag {flag} must not be a public field")
     for needle in ("fn bind_trust_chain", "BootAuthorization", "BootTrustSession",
                    "EarlyBoot", "verify_chain()", "fn judge_chain"):
