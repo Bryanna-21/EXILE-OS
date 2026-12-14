@@ -2,6 +2,7 @@
 """Build and boot the opt-in static-ELF ring-3/SYSCALL smoke path in QEMU."""
 from pathlib import Path
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -100,6 +101,18 @@ def main():
                 log += "\nQEMU interrupt trace:\n" + debug_log.read_text(encoding="utf-8", errors="replace")
             (out / (machine + ".log")).write_text(log, encoding="utf-8")
             if result.returncode != 33:
+                fault = re.search(r"rip=([0-9a-fA-F]+)", log)
+                if fault and shutil.which("addr2line"):
+                    symbols = subprocess.run(
+                        [
+                            "addr2line", "-f", "-C", "-e",
+                            str(out / "build" / "euk.elf"), fault.group(1),
+                        ],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    log += "\nFaulting RIP symbol:\n" + symbols.stdout + symbols.stderr
                 raise SystemExit(
                     f"K3 ring-3 QEMU failed on {machine}: exit={result.returncode}\n{log}"
                 )

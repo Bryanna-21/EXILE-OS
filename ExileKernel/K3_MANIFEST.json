@@ -20,6 +20,7 @@
     "ExileKernel/scripts/audit_guardian_a2.py",
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/scripts/audit_k5.py",
+    "ExileKernel/scripts/test_k3_ring3_qemu.py",
     "ExileKernel/src/k3/runtime.rs"
   ],
   "default_boot_path_changed": false,

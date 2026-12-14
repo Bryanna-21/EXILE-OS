@@ -39,6 +39,7 @@ expected_modified = {
     "ExileKernel/scripts/audit_guardian_a2.py",
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/scripts/audit_k5.py",
+    "ExileKernel/scripts/test_k3_ring3_qemu.py",
     "ExileKernel/src/k3/runtime.rs",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
