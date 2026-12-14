@@ -26,7 +26,7 @@ K5 lacks a production cryptographic provider/trust-root provisioning path and du
 
 ## Predecessor acceptance
 
-See K6_MANIFEST.json. K-SERVICE has no implementation or manifest on main. No predecessor is marked accepted by K6.
+See K6_MANIFEST.json. K-SERVICE has an implementation-foundation candidate on unmerged PR #252. Its manifest explicitly leaves host/no_std CI and all ring-3 service, capability, IPC, restart and pc/q35 runtime evidence pending. It is not yet present on main and is not marked accepted by K6.
 
 ## Build and tests
 
