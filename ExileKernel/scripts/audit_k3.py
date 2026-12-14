@@ -27,6 +27,7 @@ expected_modified = {
     "ExileKernel/src/kernel.rs",
     "ExileKernel/src/k3/runtime.rs",
     "ExileKernel/src/k3/ipc_runtime.rs",
+    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
     "ExileKernel/scripts/test_k3_ipc_runtime.py",
     "ExileKernel/src/stacks.rs",
 }
@@ -147,6 +148,9 @@ need("crate::k3_handle_user_fault!(frame, cr2);" in kernel
      and "pub fn handle_user_fault" in runtime
      and "FaultAction::TerminateProcess" in runtime
      and "env.scheduler.wake(env.thread_a)" in runtime
+     and "K3 unauthorized IPC SEND denied by capability rights" in runtime
+     and "duplicate_handle(pid_a, ipc_handle_a, Rights::RECV)" in runtime
+     and "USER_DATA_VA + 8" in runtime
      and "faulted_handle_b: Option<ProcHandle>" in runtime
      and "env.faulted_handle_b = Some(handle_b)" in runtime
      and "env.faulted_handle_b.take()" in runtime
@@ -174,6 +178,7 @@ need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 3
      and "K3 process A blocks on IPC handoff using its own kernel stack" in qemu
      and "K3 live IPC request sent with moved capability" in qemu
      and "K3 live IPC request received; transferred rights verified" in qemu
+     and "K3 unauthorized IPC SEND denied by capability rights" in qemu
      and "K3 per-process kernel stacks distinct and switched ok" in qemu
      and "K3 per-process kernel stacks switched and reclaimed" in qemu
      and "K3 user fault isolated; surviving process A resumed" in qemu
@@ -185,6 +190,7 @@ fixture = (ROOT / "src/k3/fixtures/ring3_smoke.S").read_text(encoding="utf-8")
 need("0x00600000" in fixture and "0x00601000" in fixture and "0x00602000" in fixture
      and "mov rax, 5" in fixture and "mov rax, 6" in fixture and "0xCAFE" in fixture
      and "0x0000800000000000" in fixture and "0x4B335F50524F4341" in fixture
+     and "mov r10, [rbx + 8]" in fixture and "cmp rax, -1" in fixture
      and "ud2" in fixture and "xor rdi, rdi" in fixture,
      "two-process fixture must block in D6 receive, transfer a capability, fault B and exit A")
 
