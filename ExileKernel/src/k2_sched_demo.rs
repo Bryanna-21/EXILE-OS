@@ -235,7 +235,9 @@ extern "sysv64" fn worker_b(_: u64) -> i32 {
         if A_RESUMED.load(Ordering::Acquire) {
             break;
         }
-        core::hint::spin_loop();
+        if iteration & PREEMPT_MASK == 0 {
+            B_PROGRESS.fetch_add(1, Ordering::Relaxed);
+        }
     }
 
     if !A_RESUMED.load(Ordering::Acquire) {
@@ -304,11 +306,8 @@ extern "sysv64" fn idle(_: u64) -> i32 {
         }
 
         // Idle is a normal thread-context scheduling point; timer ticks only request reschedule.
-        if unsafe { dispatch::preempt_point_irqsafe(&KERNEL) }
-            .unwrap_or_else(|_| fail("K2 idle preemption point"))
-        {
-            PREEMPTIONS.fetch_add(1, Ordering::Relaxed);
-        }
+        let _ = unsafe { dispatch::preempt_point_irqsafe(&KERNEL) }
+            .unwrap_or_else(|_| fail("K2 idle preemption point"));
         ok(unsafe { dispatch::yield_now(&KERNEL) }, "K2 idle yield");
     }
 }
