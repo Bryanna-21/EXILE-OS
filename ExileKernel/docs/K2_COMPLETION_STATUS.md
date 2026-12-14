@@ -16,7 +16,9 @@
 1. **Real IOAPIC delivery is not demonstrated.** This branch adds the MADT-derived hardware route and runtime assertion; acceptance remains pending until the updated `pc` and `q35` jobs pass. The model-backed IOAPIC tests are not a substitute.
 2. **Current-main rerun is outstanding.** Previous K2 runtime success is from run `49247101767` at candidate commit `4469ee7656c813342c8d6c991b5d90e91a0aa563`; it is not evidence for the present main baseline.
 3. **Physical-hardware acceptance is outstanding.** No physical x86-64 test result is available; QEMU results must not be represented as hardware acceptance.
-4. **K3 boundary remains separate.** K2 must not claim process isolation, ring-3 admission, or per-thread user address-space acceptance on behalf of K3.
+4. **Interrupt-return preemption is not accepted.** The current K2 scheduler demo uses timer IRQs to set reschedule state, then switches at explicit thread-context preemption points after the IRQ has returned. It does not demonstrate a context switch selected directly from the interrupt-return frame.
+5. **Per-CPU runtime acceptance is not demonstrated by K2.** The K2 QEMU matrix is BSP-only. Multi-CPU timer delivery and per-CPU scheduler behavior remain under K4/SMP acceptance.
+6. **K3 boundary remains separate.** K2 must not claim process isolation, ring-3 admission, or per-thread user address-space acceptance on behalf of K3.
 
 ## Implemented in this branch
 
