@@ -1189,7 +1189,6 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         thread_a,
         thread_b,
         faulted_handle_b: None,
-        active_cr3: kernel_root,
     });
     let process_table_ptr = processes.as_mut().get_mut() as *mut ProcessTable<4>;
     PROCESS_TABLE_PTR.store(process_table_ptr, Ordering::Release);
