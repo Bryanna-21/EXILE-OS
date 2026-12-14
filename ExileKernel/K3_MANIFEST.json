@@ -17,12 +17,13 @@
   "modified_paths": [
     "ExileKernel/K3_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
+    "ExileKernel/scripts/audit_k5.py",
     "ExileKernel/scripts/test_k3_ring3_qemu.py",
     "ExileKernel/src/d5/usermode.rs",
     "ExileKernel/src/dispatch.rs",
     "ExileKernel/src/k2_sched_demo.rs",
-    "ExileKernel/src/kernel.rs",
     "ExileKernel/src/k3/runtime.rs",
+    "ExileKernel/src/kernel.rs",
     "ExileKernel/src/stacks.rs"
   ],
   "default_boot_path_changed": false,
