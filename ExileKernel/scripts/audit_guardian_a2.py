@@ -359,10 +359,10 @@ def check_vm_runtime_build(base: str) -> None:
             " + (['--cfg','euk_k3_runtime'] if a.k3_runtime else [])",
         )
         k3_runtime_irq_guard = (
-            "if a.high_half and (a.uefi or a.smp or a.smp_x2apic or a.vm_selftest_fault or a.fault or a.demo or a.traps or (a.irq and not a.k3_runtime)):\\n"
+            "if a.high_half and (a.uefi or a.smp or a.smp_x2apic or a.vm_selftest_fault or a.fault or a.demo or a.traps or (a.irq and not a.k3_runtime)):\n"
         )
         k3_runtime_irq_guard_base = (
-            "if a.high_half and (a.uefi or a.smp or a.smp_x2apic or a.vm_selftest_fault or a.fault or a.demo or a.traps or a.irq):\\n"
+            "if a.high_half and (a.uefi or a.smp or a.smp_x2apic or a.vm_selftest_fault or a.fault or a.demo or a.traps or a.irq):\n"
         )
         if k3_runtime_irq_guard in current and k3_runtime_irq_guard_base in baseline:
             current = current.replace(k3_runtime_irq_guard, k3_runtime_irq_guard_base, 1)
