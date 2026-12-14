@@ -54,12 +54,12 @@ print("PASS default/opt-in/G1/high-half E3 build profiles")
 
 # 4. static: the inactive-root path cannot write CR3 or execute invlpg.
 # The separate active-root function is explicitly high-half-only.
-forbidden = re.compile(r"mov\\s+cr3\\s*,|cr3\\s*,\\s*\\{|\\binvlpg\\b|\\bwrite_cr3\\b|\\bLocalTlb\\b")
+forbidden = re.compile(r"mov\s+cr3\s*,|cr3\s*,\s*\{|\binvlpg\b|\bwrite_cr3\b|\bLocalTlb\b")
 hook = (ROOT / "src/vm_selftest.rs").read_text()
-inactive_hook = hook.split("#[cfg(euk_high_half)]\\npub fn run_active", 1)[0]
+inactive_hook = hook.split("#[cfg(euk_high_half)]\npub fn run_active", 1)[0]
 assert not forbidden.search(inactive_hook), "inactive-root hook must not write CR3 or execute INVLPG"
-assert re.search(r"#\\[cfg\\(euk_high_half\\)\\]\\s*\\npub fn run_active", hook), "active E3 probe must be high-half-only"
-assert re.findall(r"mov\\s+\\{\\}\\s*,\\s*cr3", inactive_hook) == ["mov {}, cr3"], "inactive hook may only READ cr3"
+assert re.search(r"#\[cfg\(euk_high_half\)\]\s*pub fn run_active", hook), "active E3 probe must be high-half-only"
+assert re.findall(r"mov\s+\{\}\s*,\s*cr3", inactive_hook) == ["mov {}, cr3"], "inactive hook may only READ cr3"
 files = [*sorted((ROOT / "src/e3/vm/mission_f").glob("*.rs")), ROOT / "src/e3/vm/protect.rs"]
 for f in files:
     for n, line in enumerate(f.read_text().splitlines(), 1):
