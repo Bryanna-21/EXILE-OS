@@ -40,7 +40,8 @@
     },
     "K-SERVICE": {
       "accepted": false,
-      "status": "No K-SERVICE manifest or implementation tree exists on main; named development branch points to the pre-service baseline."
+      "status": "Implementation foundation exists on unmerged PR #252 (euk/k-service-userspace-services); service lifecycle host/source checks are pending CI, while independent ring-3 service IPC, capability policy, restart runtime and pc/q35 evidence remain pending.",
+      "evidence": "PR https://github.com/Bryanna-21/EXILE-OS/pull/252 and ExileKernel/K_SERVICE_MANIFEST.json on its head"
     },
     "K5": {
       "accepted": false,
