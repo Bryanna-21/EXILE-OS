@@ -41,7 +41,7 @@ need("--k2-sched" in build and "a.irq = True" in build and "a.demo = True" in bu
      "K2 scheduler must be explicitly opt-in and imply IRQ/D3 prerequisites")
 need("euk_k2_sched" in build and "k2_sched_demo::run()" in demo,
      "K2 scheduler build selection is not connected")
-need('#[cfg(euk_k2_sched)]\\n#[path = "k2_sched_demo.rs"]\\npub(super) mod k2_sched_demo;' in demo,
+need('#[cfg(euk_k2_sched)]\n#[path = "k2_sched_demo.rs"]\npub(super) mod k2_sched_demo;' in demo,
      "D3-owned K2 scheduler module is not visible to the crate interrupt dispatcher")
 need("pub(crate) fn interrupt_return_preempt()" in sched,
      "K2 IRQ-return hook is not visible to the kernel dispatcher")
