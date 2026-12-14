@@ -64,6 +64,7 @@ expected_modified = {
     "ExileKernel/scripts/audit_j3.py",
     "ExileKernel/scripts/audit_k2_memory.py",
     "ExileKernel/scripts/audit_k4.py",
+    ".github/workflows/euk-k3-user-execution.yml",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "architecture-context-switch-runtime-candidate", "status must describe the dispatcher-backed architecture context-switch candidate, not full K3 acceptance")
@@ -93,6 +94,7 @@ need("#[cfg(euk_k3_runtime)]" in kernel and "super::k3::runtime::run" in kernel,
 need("--k3" in build and "if a.k3:" in build, "K3 build option or dependency expansion missing")
 need("--k3-runtime" in build and "if a.k3_runtime:" in build and "euk_k3_runtime" in build, "K3 runtime build flag/cfg missing")
 need("a.high_half = True" in build and "a.u4 = True" in build and "a.u3 = True" in build, "K3 runtime must compose U2/U3/U4 high-half prerequisites")
+need("a.irq = True" in build and "euk_irq" in build, "K3 runtime must enable the existing C3 PIC/IRQ path")
 need("ring3_smoke.S" in build and "ring3_smoke.ld" in build, "static user ELF fixture build missing")
 need("pub(crate) use address_space as d5_address_space" in kernel, "D5/G4/U2 address-space types must share one module identity")
 need("a.d6 = True" in build and "a.g4 = True" in build and "a.g5 = True" in build,
@@ -173,6 +175,8 @@ need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "SyscallError:
      and "UNKNOWN_SYSCALL" in runtime and "PROCESS_A_MAGIC" in runtime and "PROCESS_B_MAGIC" in runtime,
      "valid/invalid user-origin syscall/SYSRET checks for both processes are missing")
 need("Sysno::IpcSend" in runtime and "Sysno::IpcReceive" in runtime
+     and "Sysno::IpcReceiveTimed" in runtime and "Sysno::SleepTicks" in runtime
+     and "SyscallError::TimedOut" in runtime
      and "ipc.send_wire(" in runtime and "ipc.receive_blocking(" in runtime
      and "ipc.receive_resume(" in runtime and "ipc.destroy_process(" in runtime
      and "TransferRequest" in runtime and "with_move" in runtime and "rights_of(" in runtime
@@ -209,12 +213,24 @@ need("crate::k3_handle_user_fault!(frame, cr2);" in kernel
 usermode = (ROOT / "src/d5/usermode.rs").read_text(encoding="utf-8")
 need("IpcSend = 5" in usermode and "IpcReceive = 6" in usermode
      and "IpcSendHandle = 7" in usermode and "7 => Self::IpcSendHandle" in usermode
-     and "ipc_send_handle_syscall_number_is_additive" in usermode
-     and "Sysno::IpcSend | Sysno::IpcReceive | Sysno::IpcSendHandle => Err(SyscallError::NoSys)" in usermode,
+     and "IpcReceiveTimed = 8" in usermode and "8 => Self::IpcReceiveTimed" in usermode
+     and "TimedOut = -110" in usermode
+     and "ipc_syscall_numbers_are_additive_and_timeout_error_is_stable" in usermode
+     and "Sysno::IpcSend | Sysno::IpcReceive | Sysno::IpcSendHandle | Sysno::IpcReceiveTimed => Err(SyscallError::NoSys)" in usermode,
      "D5 syscall numbers must reserve K3 IPC calls and fail closed outside K3 runtime")
-need("crate::pic::Pic::with_default_base" in runtime and "pic.init()" in runtime and
-     "pic.disable_all()" in runtime,
-     "legacy PIC must be remapped and every IRQ masked before user RFLAGS enables interrupts")
+need("crate::CONTROLLER_READY.load(Ordering::Acquire)" in runtime
+     and "crate::with_pic(|pic| pic.unmask_irq(0))" in runtime
+     and "crate::irq::IRQS" in runtime and "crate::pit::Pit::new" in runtime
+     and "pit.start_periodic(100)" in runtime and "K3_TIMER_OWNER" in runtime,
+     "K3 must use the shared C3 PIC/IRQ controller and a registered PIT timer")
+need("fn k3_timer_irq" in runtime and "dispatch::tick(&K3_KERNEL)" in runtime
+     and "ipc.expire_timeouts(&mut ipc_env)" in runtime
+     and "fn install_k3_timer" in runtime and "fn stop_k3_timer" in runtime,
+     "K3 timer interrupt must advance scheduler time and expire D6 waits")
+need("sync: *mut SyncDomain<4, 96>" in runtime and "ipc: *mut K3IpcRuntime" in runtime
+     and "dispatch::preempt_point_irqsafe(&K3_KERNEL)" in runtime
+     and "let is_idle" in runtime,
+     "timer-driven IPC must use serialized static state and an idle preemption point")
 qemu = (ROOT / "scripts/test_k3_ring3_qemu.py").read_text(encoding="utf-8")
 need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 33" in qemu
      and "dual-process CR3 handoff and isolation ok" in qemu
@@ -226,6 +242,10 @@ need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 3
      and "K3 live IPC request sent with moved capability" in qemu
      and "K3 live IPC request received; transferred rights verified" in qemu
      and "K3 denied IPC send with receive-only capability" in qemu
+     and "K3 PIT timer connected to scheduler and D6 IPC timeouts" in qemu
+     and "K3 timed D6 IPC receive blocked on B's private kernel stack" in qemu
+     and "K3 process B timed IPC receive expired on timer tick" in qemu
+     and "K3 process A resumed after timed scheduler sleep" in qemu
      and "K3 per-process kernel stacks distinct and switched ok" in qemu
      and "K3 per-process kernel stacks switched and reclaimed" in qemu
      and "K3 user fault isolated; surviving process A resumed" in qemu
@@ -239,6 +259,8 @@ need("0x00600000" in fixture and "0x00601000" in fixture and "0x00602000" in fix
      and "0x0000800000000000" in fixture and "0x4B335F50524F4341" in fixture
      and "mov r10, [rbx + 8]" in fixture and "mov rax, 7" in fixture
      and "cmp rax, -1" in fixture and "mov r10, 0xDEADBEEF" in fixture
+     and "mov rax, 8" in fixture and "mov r10, 5" in fixture and "cmp rax, -110" in fixture
+     and "mov rax, 2" in fixture and "mov rdi, 10" in fixture
      and "ud2" in fixture and "xor rdi, rdi" in fixture,
      "two-process fixture must block in D6 receive, transfer a capability, fault B and exit A")
 
