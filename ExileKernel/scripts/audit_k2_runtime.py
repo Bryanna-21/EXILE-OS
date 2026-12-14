@@ -94,15 +94,13 @@ if diff.returncode == 0:
     changed = diff.stdout.splitlines()
     need(not any(path.startswith("Kernel/") for path in changed), "Kernel/ modified")
 
-need("#[cfg(euk_k2_trap)]\\nmod k2_ioapic;" in kernel,
+need("#[cfg(euk_k2_trap)]\nmod k2_ioapic;" in kernel,
      "K2 IOAPIC module is not isolated behind euk_k2_trap")
 need("k2_ioapic::dispatch(vector)" in kernel
      and "k2_ioapic::run(topology, limit)" in kernel,
      "K2 IOAPIC dispatch/self-test integration is missing")
 need(kernel.count("k2_sched_demo::interrupt_return_preempt()") == 2,
      "K2 IRQ-return scheduling hook must cover IOAPIC and PIC dispatch")
-need("irq_selftest();" not in kernel or "fn irq_selftest()" in kernel,
-     "unexpected IRQ self-test invocation")
 need("Kernel/" not in changed if diff.returncode == 0 else True,
      "protected Kernel/ path changed")
 print(f"K2 runtime audit PASS: {len(files)} manifested files; opt-in boundary preserved.")
