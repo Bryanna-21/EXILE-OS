@@ -87,6 +87,8 @@ mod apic;
 mod hpet;
 #[allow(dead_code)]
 mod ioapic;
+#[cfg(euk_k2_trap)]
+mod k2_ioapic;
 #[allow(dead_code)]
 mod irq;
 #[allow(dead_code)]
@@ -443,6 +445,12 @@ static CONTROLLER_READY: core::sync::atomic::AtomicBool =
 /// Runs in interrupt context (IF = 0, one CPU).
 #[cfg(euk_irq)]
 fn dispatch_irq(vector: u8) {
+    // K2 first gives an active hardware IOAPIC controller the vector. Before that controller
+    // is published, and in all non-K2 profiles, the existing PIC path remains unchanged.
+    #[cfg(euk_k2_trap)]
+    if k2_ioapic::dispatch(vector) {
+        return;
+    }
     // SAFETY: CONTROLLER is written once, before CONTROLLER_READY is set, and afterwards is
     // touched only with interrupts disabled (interrupt context, or `irq_selftest` between its
     // `cli` windows), so this is the only live reference.
@@ -528,8 +536,9 @@ fn irq_selftest() {
     // 2. ACPI discovery (read-only, bounded to the identity-mapped GiB).
     // SAFETY: 0..MAP_LIMIT is identity mapped by the bootstrap.
     let reader = unsafe { acpi::IdentityReader::new(limit) };
-    match acpi::madt::discover_bios(&reader) {
-        Ok(m) => {
+    let madt = acpi::madt::discover_bios(&reader).ok();
+    match madt.as_ref() {
+        Some(m) => {
             serial("EUK: MADT cpus=");
             serial_dec(m.cpu_count as u64);
             serial(" ioapics=");
@@ -538,12 +547,12 @@ fn irq_selftest() {
             serial_hex(m.lapic_address);
             serial("\n");
             if apic::mmio_reachable(m.lapic_address, 0x1000, limit) {
-                serial("EUK: local APIC window mapped (driver not started in boot selftest)\n");
+                serial("EUK: local APIC window mapped\n");
             } else {
                 serial("EUK: APIC MMIO outside bootstrap map; PIC fallback in use\n");
             }
         }
-        Err(_) => serial("EUK: MADT unavailable\n"),
+        None => serial("EUK: MADT unavailable\n"),
     }
     let hpet_table = hpet::discover_bios(&reader).ok();
     let hpet_reachable = hpet_table
@@ -622,6 +631,19 @@ fn irq_selftest() {
 
     // 6. Quiesce: everything masked, interrupts off.
     with_pic(|p| p.disable_all()).unwrap_or_else(|_| fail("pic quiesce"));
+
+    // The opt-in K2 profile now proves an actual MADT-routed IOAPIC interrupt. The ordinary
+    // --irq/--k2-sched paths retain their existing PIC-only behavior.
+    #[cfg(euk_k2_trap)]
+    {
+        let topology = madt.as_ref().unwrap_or_else(|| fail("K2 requires ACPI MADT"));
+        if let Err(error) = k2_ioapic::run(topology, limit) {
+            serial("EUK: IOAPIC selftest refused: ");
+            serial(error);
+            serial("\n");
+            fail("K2 IOAPIC delivery");
+        }
+    }
     serial("EUK: irq selftest ok\n");
 }
 
