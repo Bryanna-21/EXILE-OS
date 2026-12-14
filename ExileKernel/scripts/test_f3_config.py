@@ -41,22 +41,30 @@ print("PASS cfg mapping (euk_vm_selftest, fault_vm_selftest, euk_pci)")
 
 # 3. default build carries no F3 runtime; opt-in build does; G1 composes
 marker = b"EUK VM: selftest start"
+active_marker = b"active E3 CR3 map/unmap"
 assert marker not in build(), "default build must not contain the F3 self-test"
-assert marker in build("--vm-selftest"), "opt-in build must contain it"
+assert marker in build("--vm-selftest"), "opt-in build must contain the inactive-root self-test"
 assert marker in build("--pci", "--vm-selftest"), "G1 + F3 must compose"
 assert marker not in build("--pci"), "G1 alone must not pull in F3"
-print("PASS default/opt-in/G1-composition builds")
+high_half_vm = build("--high-half", "--vm-selftest")
+assert marker in high_half_vm and active_marker in high_half_vm, "high-half self-test must include active E3 CR3 probe"
+msg = build("--high-half", "--vm-selftest-fault", expect_ok=False)
+assert "VM self-test fault injection" in msg, msg
+print("PASS default/opt-in/G1/high-half E3 build profiles")
 
-# 4. static: nothing in the inactive-root path can write CR3 or execute invlpg
-forbidden = re.compile(r"mov\s+cr3\s*,|cr3\s*,\s*\{|\binvlpg\b|\bwrite_cr3\b|\bLocalTlb\b")
-files = [ROOT / "src/vm_selftest.rs", *sorted((ROOT / "src/e3/vm/mission_f").glob("*.rs")),
-         ROOT / "src/e3/vm/protect.rs"]
+# 4. static: the inactive-root path cannot write CR3 or execute invlpg.
+# The separate active-root function is explicitly high-half-only.
+forbidden = re.compile(r"mov\\s+cr3\\s*,|cr3\\s*,\\s*\\{|\\binvlpg\\b|\\bwrite_cr3\\b|\\bLocalTlb\\b")
+hook = (ROOT / "src/vm_selftest.rs").read_text()
+inactive_hook = hook.split("#[cfg(euk_high_half)]\\npub fn run_active", 1)[0]
+assert not forbidden.search(inactive_hook), "inactive-root hook must not write CR3 or execute INVLPG"
+assert re.search(r"#\\[cfg\\(euk_high_half\\)\\]\\s*\\npub fn run_active", hook), "active E3 probe must be high-half-only"
+assert re.findall(r"mov\\s+\\{\\}\\s*,\\s*cr3", inactive_hook) == ["mov {}, cr3"], "inactive hook may only READ cr3"
+files = [*sorted((ROOT / "src/e3/vm/mission_f").glob("*.rs")), ROOT / "src/e3/vm/protect.rs"]
 for f in files:
     for n, line in enumerate(f.read_text().splitlines(), 1):
         code = line.split("//")[0]
         assert not forbidden.search(code), f"{f.relative_to(ROOT)}:{n}: {line.strip()}"
-hook = (ROOT / "src/vm_selftest.rs").read_text()
-assert re.findall(r"mov\s+\{\}\s*,\s*cr3", hook) == ["mov {}, cr3"], "hook may only READ cr3"
 kernel = (ROOT / "src/kernel.rs").read_text()
 assert re.search(r"#\[cfg\(euk_vm_selftest\)\]\s*\n\s*mod vm_selftest;", kernel)
 assert re.search(r"#\[cfg\(euk_vm_selftest\)\]\s*\n\s*vm_selftest::run", kernel)
