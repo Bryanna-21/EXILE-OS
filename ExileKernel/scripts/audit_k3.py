@@ -232,6 +232,15 @@ need("sync: *mut SyncDomain<4, 96>" in runtime and "ipc: *mut K3IpcRuntime" in r
      and "dispatch::preempt_point_irqsafe(&K3_KERNEL)" in runtime
      and "let is_idle" in runtime,
      "timer-driven IPC must use serialized static state and an idle preemption point")
+need("let sync_ptr = self.sync;" in runtime and "let ipc_ptr = self.ipc;" in runtime
+     and "let sync_ptr = K3_SYNC_STORAGE.0.get();" in runtime
+     and "let ipc_ptr = K3_IPC_STORAGE.0.get();" in runtime
+     and "let sync = unsafe { &mut *sync_ptr };" in runtime,
+     "K3 D6/SyncDomain mutable borrows must be formed only under the scheduler lock")
+need("fn release_runtime_state" in runtime and "fn release_process_env" in runtime
+     and runtime.count("release_runtime_state(processes, env);") >= 7
+     and runtime.count("release_process_env(env);") >= 3,
+     "K3 syscall/fault continuations must release mutable process-state borrows before switching stacks")
 qemu = (ROOT / "scripts/test_k3_ring3_qemu.py").read_text(encoding="utf-8")
 need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 33" in qemu
      and "dual-process CR3 handoff and isolation ok" in qemu
