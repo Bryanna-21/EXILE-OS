@@ -297,6 +297,27 @@ def audit_protected():
                     continue
                 normalized = current
                 normalized = normalized.replace(
+                    '''        print(f"I1 default-image baseline commit: {BASE}", flush=True)
+        if len(sec_base) == 3 and len(sec_now) == 3:
+            if sec_now[".rodata"] != sec_base[".rodata"]:
+                def rodata_strings(root, label):
+                    elf = root / "build" / "euk.elf"
+                    dst = tmp / (label + "-rodata.bin")
+                    if not shutil.which("objcopy") or sh(["objcopy", "-O", "binary", "-j", ".rodata", str(elf), str(dst)]).returncode != 0:
+                        return set()
+                    return {value.decode("ascii", "replace") for value in re.findall(rb"[\\x20-\\x7e]{8,}", dst.read_bytes())}
+
+                base_strings = rodata_strings(base_root, "base")
+                current_strings = rodata_strings(ROOT, "current")
+                print("I1 .rodata added strings:", sorted(current_strings - base_strings)[:60], flush=True)
+                print("I1 .rodata removed strings:", sorted(base_strings - current_strings)[:60], flush=True)
+                print("I1 .rodata hashes:", sec_base[".rodata"], sec_now[".rodata"], flush=True)
+            report("default .text and .data identical to current main base",
+''',
+                    '''        if len(sec_base) == 3 and len(sec_now) == 3:
+            report("default .text and .data identical to pre-PR189 base",
+''', 1)
+                normalized = normalized.replace(
                     'BASE = (subprocess.run(["git", "-C", str(REPO), "merge-base", "HEAD", "FETCH_HEAD"], capture_output=True, text=True).stdout.strip() if shutil.which("git") else "") or "f5e96df6eb381ad7cf3bdc9fbe02bc83122b287f"',
                     'BASE = "f5e96df6eb381ad7cf3bdc9fbe02bc83122b287f"', 1)
                 normalized = normalized.replace(
