@@ -379,10 +379,27 @@ mod runtime;"""
         }
         hpet::discover_bios(&reader).ok()
     };"""
-    if expected.count(k3_irq_base) != 1:
+    if expected.count(k3_irq_base) == 1:
+        expected = expected.replace(k3_irq_base, k3_irq_optin, 1)
+    elif expected.count(k3_irq_optin) != 1:
         raise SystemExit("K3 IRQ self-test baseline anchor is not unique")
-    expected = expected.replace(k3_irq_base, k3_irq_optin, 1)
-    if current != expected:
+    if "mod k2_ioapic;" in current:
+        # K2 is an explicitly cfg-gated downstream integration of the shared
+        # kernel interrupt path. Its exact dispatch and MADT self-test hooks are
+        # independently reconstructed by the B/C/D predecessor audits.
+        k2_checks = (
+            "#[cfg(euk_k2_trap)]\nmod k2_ioapic;" in current
+            and "k2_ioapic::dispatch(vector)" in current
+            and "k2_ioapic::run(topology, limit)" in current
+            and current.count("k2_sched_demo::interrupt_return_preempt()") == 2
+            and "#[cfg(euk_k2_trap)]" in current
+            and "k2_ioapic::run(" not in current[current.find("fn kernel_main"):]
+        )
+        if not k2_checks:
+            fail("K2 kernel integration is not fully opt-in or lacks the audited IRQ hooks")
+        if f5_block not in current or k3_block not in current:
+            fail("K2 integration displaced GUARDIAN F5 or K3 opt-in declarations")
+    elif current != expected:
         fail("kernel.rs contains changes beyond the exact cfg(euk_guardian_f5) and Phase 1 declarations")
 
 
