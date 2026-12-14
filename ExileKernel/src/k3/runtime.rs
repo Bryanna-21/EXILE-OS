@@ -720,11 +720,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     (ipc.destroy_process(ipc_env, pid_a), ipc.check_invariants())
                 });
                 let (live_sync, waiting_sync) = env.sync_counts();
-                if cleanup.0.is_err()
-                    || cleanup.1.is_err()
-                    || live_sync != 0
-                    || waiting_sync != 0
-                {
+                if cleanup.0.is_err() || cleanup.1.is_err() || live_sync != 0 || waiting_sync != 0 {
                     fail("D6 surviving process A IPC cleanup/invariants failed");
                 }
                 if processes.exit(env, handle_a, ExitStatus::Code(0)).is_err() {
