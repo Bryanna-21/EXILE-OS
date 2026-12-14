@@ -32,6 +32,17 @@ _start:
     cmp rax, -14
     jne .failed
 
+    ; A RECV-only endpoint handle must not authorize SEND from ring 3.
+    mov r10, [rbx + 8]
+    mov rax, 5
+    mov rdi, 0x00601000
+    mov rsi, 9
+    mov rdx, 0xCAFE
+    syscall
+    cmp rax, -1
+    jne .failed
+    mov r10, 0
+
     ; Send the read-only message page to B through the process-owned D6 endpoint.
     mov rax, 5
     mov rdi, 0x00601000
