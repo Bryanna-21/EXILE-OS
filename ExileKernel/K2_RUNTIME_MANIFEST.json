@@ -49,12 +49,13 @@
     ],
     "default_boot_path_changed": false,
     "hardware_activation_claimed": false,
-    "qemu_acceptance": "passed current-main pc/q35 QEMU workflow run 49243096680: exit 33, traps, PIC/PIT IRQ, local APIC mapping, HPET timer selection, timer-driven scheduler and x87/MXCSR isolation; IOAPIC route/delivery remains unproven"
+    "qemu_acceptance": "passed on the post-#220 main baseline e349100 in run 49243096680 (pc/q35); current main d753f7d rerun is pending in PR #225"
   },
   "validation": {
-    "fpu_context_acceptance": "passed current-main pc/q35 QEMU workflow run 49243096680: x87+MXCSR isolation across timer-driven scheduler preemption",
-    "trap_irq_scheduler_matrix": "passed current-main pc/q35 QEMU workflow run 49243096680: traps-only, PIC/PIT IRQ, APIC/HPET MMIO, timer-driven scheduler, FPU isolation and combined runtime; ELF/static-link, Rust formatting and protected-path checks passed",
-    "controller_runtime": "local APIC window mapped, HPET timer source selected, PIC timer acknowledged and IRQ selftest passed on pc/q35; IOAPIC route programming, interrupt delivery and EOI behavior are not demonstrated by this matrix",
-    "ioapic_runtime": "not accepted: no IOAPIC route/delivery/EOI runtime evidence in current K2 QEMU matrix"
+    "fpu_context_acceptance": "passed on post-#220 baseline e349100 in run 49243096680: x87+MXCSR isolation across timer-driven scheduler preemption; rerun on d753 pending",
+    "trap_irq_scheduler_matrix": "passed on post-#220 baseline e349100 in run 49243096680: traps-only, PIC/PIT IRQ, APIC/HPET MMIO, timer-driven scheduler, FPU isolation and combined runtime; current d753 rerun pending in PR #225",
+    "controller_runtime": "post-#220 pc/q35 run 49243096680 mapped local APIC, selected HPET timer source, acknowledged PIC timer and passed IRQ selftest; IOAPIC route programming, interrupt delivery and EOI remain unproven",
+    "ioapic_runtime": "not accepted: no IOAPIC route/delivery/EOI runtime evidence in current K2 QEMU matrix",
+    "current_main_rerun": "pending PR #225 on baseline d753f7d"
   }
 }
