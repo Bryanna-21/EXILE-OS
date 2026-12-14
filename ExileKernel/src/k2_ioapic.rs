@@ -5,10 +5,10 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::acpi::madt::Madt;
-use crate::apic::{self, InterruptController, LocalApic, VolatileMmio, XApicRegs};
+use crate::apic::{self, LocalApic, VolatileMmio, XApicRegs};
 use crate::cpu::{CpuInfo, Feature};
 use crate::ioapic::ApicController;
-use crate::irq::{self, LEGACY_BASE, SPURIOUS_VECTOR};
+use crate::irq::{self, InterruptController, LEGACY_BASE, SPURIOUS_VECTOR};
 use crate::pic;
 use crate::pit::Pit;
 use crate::timer::{self, TimerSource};
