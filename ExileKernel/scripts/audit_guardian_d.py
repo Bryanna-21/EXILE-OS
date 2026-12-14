@@ -115,9 +115,9 @@ k3_irq_optin = r"""    // K3 reaches this function after U2 has switched CR3. It
         }
         hpet::discover_bios(&reader).ok()
     };"""
-if expected.count(k3_irq_base) != 1:
-    raise SystemExit("K3 IRQ self-test baseline anchor is not unique")
-expected = expected.replace(k3_irq_base, k3_irq_optin, 1)
+ if expected.count(k3_irq_base) != 1:
+  raise SystemExit("K3 IRQ self-test baseline anchor is not unique")
+ expected = expected.replace(k3_irq_base, k3_irq_optin, 1)
   if current != expected: raise SystemExit("protected kernel.rs changed beyond cfg-gated F5, K3 and E3 declarations")
  if not active_e3_present:
   raise SystemExit("K2 active-root runtime hook missing from kernel.rs")
