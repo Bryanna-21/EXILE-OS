@@ -4,8 +4,16 @@
 //! no CPU may still publish the target CR3, and a full remote TLB shootdown must acknowledge
 //! before D5 can release page-table or data frames.
 
+#[cfg(all(target_arch = "x86_64", not(test)))]
 use crate::smp::cpu_local::{self, CpuId, MAX_CPUS};
-use crate::smp::shootdown::{Request, ShootError};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShootdownFailure {
+    Busy,
+    Timeout { missing: u64 },
+    Ipi { unreachable: u64 },
+    Invalid,
+}
 
 pub trait CrossCpuReclaimEvidence {
     fn inactive_on_every_cpu(&self, cr3: u64) -> bool;
@@ -15,11 +23,12 @@ pub trait CrossCpuReclaimEvidence {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReclaimGateError {
     ActiveOnCpu { mask: u64 },
-    Shootdown(ShootError),
+    Shootdown(ShootdownFailure),
     HardwareUnavailable,
 }
 
 /// Bit mask of online CPUs that currently publish the requested CR3 as their active address space.
+#[cfg(all(target_arch = "x86_64", not(test)))]
 pub fn active_cpu_mask(cr3: u64) -> u64 {
     if cr3 == 0 {
         return 0;
@@ -38,8 +47,14 @@ pub fn active_cpu_mask(cr3: u64) -> u64 {
     active
 }
 
+#[cfg(all(target_arch = "x86_64", not(test)))]
 pub fn active_on_any_cpu(cr3: u64) -> bool {
     active_cpu_mask(cr3) != 0
+}
+
+#[cfg(any(test, not(target_arch = "x86_64")))]
+pub fn active_on_any_cpu(_cr3: u64) -> bool {
+    false
 }
 
 /// Testable fail-closed gate. A non-empty active mask prevents the shootdown and reclamation.
@@ -50,7 +65,7 @@ pub fn gate_with<F>(
     shootdown: F,
 ) -> Result<(), ReclaimGateError>
 where
-    F: FnOnce(u64) -> Result<(), ShootError>,
+    F: FnOnce(u64) -> Result<(), ShootdownFailure>,
 {
     if active_mask != 0 {
         return Err(ReclaimGateError::ActiveOnCpu { mask: active_mask });
@@ -71,7 +86,17 @@ pub fn invalidate_before_reclaim(cr3: u64) -> Result<(), ReclaimGateError> {
     let active = active_cpu_mask(cr3);
     let online = cpu_local::online_mask();
     gate_with(active, online, |targets| {
-        crate::smp::shootdown::shootdown(Request::All, targets)
+        crate::smp::shootdown::shootdown(crate::smp::shootdown::Request::All, targets)
+            .map_err(|error| match error {
+                crate::smp::shootdown::ShootError::Busy => ShootdownFailure::Busy,
+                crate::smp::shootdown::ShootError::Timeout { missing } => {
+                    ShootdownFailure::Timeout { missing }
+                }
+                crate::smp::shootdown::ShootError::Ipi { unreachable } => {
+                    ShootdownFailure::Ipi { unreachable }
+                }
+                crate::smp::shootdown::ShootError::Invalid => ShootdownFailure::Invalid,
+            })
     })
 }
 
@@ -144,11 +169,11 @@ mod tests {
     #[test]
     fn missing_remote_ack_is_a_no_reclaim_error() {
         let result = gate_with(0, 0b1011, |_| {
-            Err(ShootError::Timeout { missing: 0b1000 })
+            Err(ShootdownFailure::Timeout { missing: 0b1000 })
         });
         assert_eq!(
             result,
-            Err(ReclaimGateError::Shootdown(ShootError::Timeout { missing: 0b1000 }))
+            Err(ReclaimGateError::Shootdown(ShootdownFailure::Timeout { missing: 0b1000 }))
         );
     }
 
