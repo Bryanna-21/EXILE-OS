@@ -2,6 +2,7 @@
 """Source-contract audit for K2-MEM. This is not a substitute for runtime evidence."""
 from pathlib import Path
 import json
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
@@ -20,9 +21,9 @@ def read(path):
 def main():
     manifest = json.loads(read(ROOT / "K2_MEMORY_MANIFEST.json"))
     need(manifest["milestone"] == "K2-MEM", "wrong milestone")
-    need(manifest["status"] == "active-root-QEMU-validation-pending", "unexpected manifest status")
-    need(manifest["baseline_commit"] == "3c2013339489f834487636a9f223b202c7335b3b",
-         "baseline mismatch")
+    need(manifest["status"] in {"active-root-QEMU-validation-pending", "active-root-QEMU-passed-pc-q35; full-K2-lifecycle-pending"}, "unexpected manifest status")
+    main_baseline = subprocess.check_output(["git", "merge-base", "HEAD", "origin/main"], cwd=ROOT.parent, text=True).strip()
+    need(manifest["baseline_commit"] == main_baseline, "baseline must match the current PR base")
     for rel in manifest["required_files"]:
         read(ROOT / rel)
 
