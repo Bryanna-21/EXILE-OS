@@ -96,7 +96,10 @@ mod guardian_f;
 #[cfg(euk_guardian_f5)]
 #[allow(dead_code)]
 mod guardian_f5;"""
-            expected_kernel = (base_kernel if f5_block in base_kernel else base_kernel + "\n\n" + f5_block) + "\n\n" + "// K3 integration facade over D5/G4/B3/D6/G5; compile-only and opt-in.\n// It does not activate user mode or alter the default boot path.\n#[cfg(euk_k3)]\n#[allow(dead_code)]\nmod k3;"
+            expected_kernel = base_kernel if f5_block in base_kernel else base_kernel + "\n\n" + f5_block
+            k3_block = "// K3 integration facade over D5/G4/B3/D6/G5; compile-only and opt-in.\n// It does not activate user mode or alter the default boot path.\n#[cfg(euk_k3)]\n#[allow(dead_code)]\nmod k3;"
+            if k3_block not in expected_kernel:
+                expected_kernel += "\n\n" + k3_block
             runtime_block = r"""// Phase 1 VM runtime composition is opt-in and never called from the default boot path.
 #[cfg(euk_vm_runtime)]
 #[allow(dead_code)]
