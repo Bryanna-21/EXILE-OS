@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "milestone": "K2-TRAP+K2-SCHED",
-  "baseline_commit": "3c2013339489f834487636a9f223b202c7335b3b",
+  "baseline_commit": "33aa1dc399c21f27d81c1e802c7f61f070d2f30f",
   "files": [
     ".github/workflows/euk-k2-runtime.yml",
     "ExileKernel/scripts/audit_k2_runtime.py",
@@ -49,9 +49,11 @@
     ],
     "default_boot_path_changed": false,
     "hardware_activation_claimed": false,
-    "qemu_acceptance": "pending GitHub Actions"
+    "qemu_acceptance": "pending current-main pc/q35 QEMU rerun on this candidate"
   },
   "validation": {
-    "fpu_context_acceptance": "passed pc/q35 QEMU x87 control-word and MXCSR isolation; workflow run 49179365220"
+    "fpu_context_acceptance": "previous pc/q35 QEMU pass in run 49179365220; rerun required in this candidate's combined scheduler matrix",
+    "trap_irq_scheduler_matrix": "pending current-main GitHub Actions: traps, PIC/PIT IRQ, APIC/IOAPIC/HPET MMIO, timer preemption, combined K2 runtime on pc and q35",
+    "controller_runtime": "pending current-main QEMU: local APIC window mapping, HPET timer source, IRQ acknowledgement and combined runtime checkpoints"
   }
 }
