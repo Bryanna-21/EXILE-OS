@@ -41,7 +41,8 @@ _start:
     syscall
     cmp rax, -1
     jne .failed
-    mov r10, 0
+    ; Legacy IpcSend ignores R10 and keeps its original default-endpoint behavior.
+    mov r10, 0xDEADBEEF
 
     ; Send the read-only message page to B through the process-owned D6 endpoint.
     mov rax, 5
