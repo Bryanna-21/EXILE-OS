@@ -18,6 +18,7 @@ EXPECTED = (
     "EUK: K3 process A and B loaded into independent address spaces",
     "EUK: K3 D6 IPC endpoint pair registered for both processes",
     "EUK: K3 dispatcher owns distinct per-process kernel stacks",
+    "EUK: K3 thread-to-address-space map published",
     "EUK: K3 activating process B CR3",
     "EUK: K3 D6 IPC receive blocked on B's private kernel stack",
     "EUK: K3 user write syscall accepted: process-A",

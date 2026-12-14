@@ -1302,6 +1302,40 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         fail("D5 ProcessTable returned aliased process identity or CR3");
     }
 
+    let space_a_ptr = match processes.space(handle_a) {
+        Ok(Some(space)) => space as *mut AddressSpace,
+        _ => fail("K3 process A address-space pointer publication"),
+    };
+    let space_b_ptr = match processes.space(handle_b) {
+        Ok(Some(space)) => space as *mut AddressSpace,
+        _ => fail("K3 process B address-space pointer publication"),
+    };
+    if space_a_ptr == space_b_ptr {
+        fail("K3 process address-space pointer map aliases");
+    }
+    K3_CR3_A.store(launch_a.cr3, Ordering::Release);
+    K3_CR3_B.store(launch_b.cr3, Ordering::Release);
+    K3_SPACE_A.store(space_a_ptr, Ordering::Release);
+    K3_SPACE_B.store(space_b_ptr, Ordering::Release);
+    // SAFETY: the non-returning single-BSP K3 runtime publishes this immutable mapping once,
+    // before the first dispatcher switch can invoke k3_switch_thread().
+    unsafe {
+        let handles = &mut *K3_THREAD_HANDLES.0.get();
+        if handles.is_some() {
+            fail("K3 thread-to-address-space map was already published");
+        }
+        *handles = Some((thread_a, thread_b));
+    }
+    if K3_CR3_A.load(Ordering::Acquire) != launch_a.cr3
+        || K3_CR3_B.load(Ordering::Acquire) != launch_b.cr3
+        || K3_SPACE_A.load(Ordering::Acquire) != space_a_ptr
+        || K3_SPACE_B.load(Ordering::Acquire) != space_b_ptr
+        || unsafe { *K3_THREAD_HANDLES.0.get() } != Some((thread_a, thread_b))
+    {
+        fail("K3 thread-to-address-space map publication verification");
+    }
+    crate::serial("EUK: K3 thread-to-address-space map published\n");
+
     let pid_a = Pid(launch_a.pid.0);
     let pid_b = Pid(launch_b.pid.0);
     if ipc.register_process(pid_a).is_err() || ipc.register_process(pid_b).is_err() {

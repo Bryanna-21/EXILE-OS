@@ -161,7 +161,13 @@ need("K3 per-process kernel stacks distinct and switched ok" in runtime
      and "switch_complete: k3_switch_complete" in runtime
      and "SYSCALL_CPU.set_kernel_stack(stack_top)" in runtime
      and "stacks::set_bsp_kernel_stack(stack_top)" in runtime
-     and "kernel.destroy(thread)" in runtime,
+     and "kernel.destroy(thread)" in runtime
+     and "K3_CR3_A.store(launch_a.cr3" in runtime
+     and "K3_CR3_B.store(launch_b.cr3" in runtime
+     and "K3_SPACE_A.store(space_a_ptr" in runtime
+     and "K3_SPACE_B.store(space_b_ptr" in runtime
+     and "*handles = Some((thread_a, thread_b))" in runtime
+     and "K3 thread-to-address-space map published" in runtime,
      "K3 architecture switch must own distinct stacks, update TSS/SYSCALL state and reclaim only after switch completion")
 need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "SyscallError::NoSys" in runtime
      and "UNKNOWN_SYSCALL" in runtime and "PROCESS_A_MAGIC" in runtime and "PROCESS_B_MAGIC" in runtime,
