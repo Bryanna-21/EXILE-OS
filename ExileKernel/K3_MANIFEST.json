@@ -58,7 +58,8 @@
     "validation_run": "pending current-main live IPC cancellation candidate CI",
     "thread_to_address_space_map": "K3_THREAD_HANDLES, K3_CR3_A/B and pinned K3_SPACE_A/B pointers are published and verified before first dispatcher switch; current-main pc/q35 QEMU acceptance pending",
     "live_ipc_cancellation": "B transfers a CANCEL-only duplicate of its own endpoint to A; A proves RECV-only cancellation is denied, then cancels B's blocked receive and B resumes with ECANCELED. Host and pc/q35 QEMU candidate validation pending.",
-    "live_capability_revocation": "A closes the transferred CANCEL-only handle; a subsequent cancellation attempt must fail with EBADF. Host and pc/q35 QEMU candidate validation pending."
+    "live_capability_revocation": "A closes the transferred CANCEL-only handle; a subsequent cancellation attempt must fail with EBADF. Host and pc/q35 QEMU candidate validation pending.",
+    "process_teardown_stress": "K3 IPC facade host test repeats 32 create/duplicate/destroy cycles for two processes and verifies every original/duplicated handle is stale and runtime invariants remain intact; candidate CI pending."
   },
   "exit_evidence_not_yet_met": [
     "QEMU pc/q35 evidence for architecture-level kernel-stack context switching, per-thread TSS.RSP0/SYSCALL stack updates, blocked syscall resumption and deferred stack reclamation",
