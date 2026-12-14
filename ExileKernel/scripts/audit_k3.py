@@ -39,13 +39,7 @@ expected_modified = {
     "ExileKernel/K3_MANIFEST.json",
     "ExileKernel/K4_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
-    "ExileKernel/scripts/build.py",
-    "ExileKernel/scripts/test_k3.py",
-    "ExileKernel/src/d5/process.rs",
-    "ExileKernel/src/k3/cr3_switch.rs",
-    "ExileKernel/src/k3/runtime.rs",
-    "ExileKernel/src/k4/cross_cpu_teardown.rs",
-    "ExileKernel/src/smp/cpu_local.rs",
+    ".github/workflows/euk-k3-user-execution.yml",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "architecture-context-switch-runtime-candidate", "status must describe the dispatcher-backed architecture context-switch candidate, not full K3 acceptance")
@@ -89,14 +83,20 @@ need("pub active_cr3: AtomicU64" in cpu_local and "pub fn active_cr3(&self)" in 
      and "pub fn set_active_cr3(&self, cr3: u64)" in cpu_local,
      "per-CPU active address-space residency tracking missing")
 cr3_switch = (ROOT / "src/k3/cr3_switch.rs").read_text(encoding="utf-8")
-need("#[cfg(euk_k4_smp)]" in cr3_switch and "current().set_active_cr3(cr3)" in cr3_switch,
-     "K3 CR3 activation must publish the incoming root to the K4 per-CPU ledger")
+need("#[cfg(euk_k4_smp)]" in cr3_switch and "current().set_active_cr3(cr3)" in cr3_switch
+     and "lock_address_space_transitions()" in cr3_switch
+     and "Cr3SwitchError::TransitionBusy" in cr3_switch,
+     "K3 CR3 activation must serialize and publish the incoming root to the K4 per-CPU ledger")
 cross_cpu = (ROOT / "src/k4/cross_cpu_teardown.rs").read_text(encoding="utf-8")
 need("active_cpu_mask" in cross_cpu and "invalidate_before_reclaim" in cross_cpu
      and "crate::smp::shootdown::shootdown" in cross_cpu
      and "ShootdownFailure::Timeout" in cross_cpu
-     and "ReclaimGateError::HardwareUnavailable" in cross_cpu,
-     "K3 SMP reclamation must require per-CPU inactivity and acknowledged remote shootdown")
+     and "ReclaimGateError::HardwareUnavailable" in cross_cpu
+     and "ADDRESS_SPACE_TRANSITION_LOCK" in cross_cpu
+     and "lock_address_space_transitions" in cross_cpu
+     and "preempt::disable" in cross_cpu
+     and "SHOOTDOWN_SPIN_LIMIT" in cross_cpu,
+     "K3 SMP reclamation must serialize CR3 activation, require per-CPU inactivity and acknowledged remote shootdown")
 process = (ROOT / "src/d5/process.rs").read_text(encoding="utf-8")
 need("fn address_space_active(&self, cr3: u64) -> bool" in process
      and "fn invalidate_address_space(&mut self, _cr3: u64)" in process
@@ -112,6 +112,9 @@ need("fn address_space_active(&self, cr3: u64)" in k3_runtime_source
      "K3 ProcessEnv must connect D5 reclamation to K4 active-CR3 and shootdown owners")
 need('"--k3-runtime", "--k4", "--smp"' in (ROOT / "scripts/test_k3.py").read_text(encoding="utf-8"),
      "K3/K4 SMP combined no_std build coverage missing")
+need("Install NASM for the combined K3/K4/SMP compile" in
+     (ROOT.parent / ".github/workflows/euk-k3-user-execution.yml").read_text(encoding="utf-8"),
+     "K3 workflow must install NASM before the combined runtime compile")
 switch = (ROOT / "src/k3/cr3_switch.rs").read_text(encoding="utf-8")
 need("kernel upper-half" in switch and "activate_cr3_value" in switch and
      "Cr3SwitchError::InvalidRoot" in switch and "mov cr3" in switch,
