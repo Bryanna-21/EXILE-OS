@@ -1679,11 +1679,11 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         fail("D5 ProcessTable returned aliased process identity or CR3");
     }
 
-    let space_a_ptr = match processes.space(handle_a) {
+    let space_a_ptr = match processes.space_mut(handle_a) {
         Ok(Some(space)) => space as *mut AddressSpace,
         _ => fail("K3 process A address-space pointer publication"),
     };
-    let space_b_ptr = match processes.space(handle_b) {
+    let space_b_ptr = match processes.space_mut(handle_b) {
         Ok(Some(space)) => space as *mut AddressSpace,
         _ => fail("K3 process B address-space pointer publication"),
     };
