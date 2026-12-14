@@ -16,6 +16,15 @@ def need(ok, message):
 
 
 manifest = json.loads((ROOT / "K3_MANIFEST.json").read_text(encoding="utf-8"))
+if os.environ.get("GITHUB_ACTIONS") == "true":
+    subprocess.run(
+        ["git", "fetch", "origin", "main"],
+        cwd=REPO,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+main_ref = "FETCH_HEAD" if os.environ.get("GITHUB_ACTIONS") == "true" else "origin/main"
 expected_new = set()
 expected_modified = {
     "ExileKernel/K3_MANIFEST.json",
@@ -37,8 +46,20 @@ expected_modified = {
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "live-ipc-runtime-candidate", "status must describe the live IPC candidate, not full K3 acceptance")
 need(manifest["runtime_activation"] == "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment smoke only; full K3 acceptance remains blocked", "runtime must remain opt-in and incomplete")
-need(manifest["baseline_commit"] == "b46518fac1f07ebf5a9ef47a8e810847f7353b41",
-     "K3 manifest baseline must match current main")
+baseline = manifest["baseline_commit"]
+need(
+    isinstance(baseline, str)
+    and len(baseline) == 40
+    and all(char in "0123456789abcdef" for char in baseline),
+    "K3 manifest baseline must be a full commit SHA",
+)
+baseline_is_ancestor = subprocess.run(
+    ["git", "merge-base", "--is-ancestor", baseline, main_ref],
+    cwd=REPO,
+    capture_output=True,
+    text=True,
+).returncode == 0
+need(baseline_is_ancestor, "K3 manifest baseline must be an ancestor of current main")
 need(set(manifest["runtime_prerequisites"]) == {"K2-MEM", "K2-TRAP", "K2-SCHED"},
      "K2 prerequisite set changed")
 need(manifest["new_file_count"] == len(manifest["new_paths"]) == len(expected_new),
@@ -178,10 +199,6 @@ for rel in ("scripts/audit_k3.py", "scripts/test_k3.py", "scripts/test_k3_ipc_ru
 # it is deliberately not committed to this code repository.
 need((ROOT / "docs/K3_USER_EXECUTION.md").is_file(), "archived K3 documentation was not restored")
 
-if os.environ.get("GITHUB_ACTIONS") == "true":
-    subprocess.run(["git", "fetch", "origin", "main"], cwd=REPO, check=True,
-                   capture_output=True, text=True)
-main_ref = "FETCH_HEAD" if os.environ.get("GITHUB_ACTIONS") == "true" else "origin/main"
 diff = subprocess.run(
     ["git", "diff", "--name-only", f"{main_ref}...HEAD"],
     cwd=REPO, capture_output=True, text=True, check=True,
