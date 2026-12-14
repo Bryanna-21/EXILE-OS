@@ -2,7 +2,7 @@
   "schema_version": 1,
   "milestone": "K3-USER-EXECUTION",
   "title": "Process lifecycle, ring-3 execution, syscalls, capabilities and IPC",
-  "baseline_commit": "17a166785856f827381de4d2bc7ffacefe0cc7d6",
+  "baseline_commit": "7e9d89db11fdad36f15629aab896ad4582f31cc4",
   "development_branch": "delivery/euk-k3-timer-driven-ipc-timeouts-2026-12-14",
   "status": "architecture-context-switch-runtime-candidate",
   "runtime_activation": "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked",
@@ -94,7 +94,7 @@
     "CR3 switching uses local single-BSP activation. No remote TLB shootdown, PCID management, SMP process scheduling or AP startup is claimed.",
     "D6 capability transfer, IPC block/wake/resume and user-fault containment remain opt-in and require QEMU evidence on this candidate.",
     "No default boot activation, UEFI user-mode or physical-hardware support is claimed.",
-    "K3 exposes D6 timeout expiry through its facade and validates it in host tests; the timer interrupt hook is not wired, so no live ring-3 timeout claim is made."
+    "K3 wires PIT IRQ0 to the existing dispatcher tick and D6 timeout expiry path; live ring-3 timeout acceptance remains pending pc/q35 QEMU evidence."
   ],
   "candidate_commit": "tracked by the current branch head SHA",
   "validation_run": "pending"
