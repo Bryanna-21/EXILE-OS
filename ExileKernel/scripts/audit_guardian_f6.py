@@ -54,6 +54,11 @@ F5_PATHS = {
     "ExileKernel/scripts/test_guardian_a5.py",
     ".github/workflows/guardian-a5.yml",
 }
+# Shared F3 profile regression guard: this path may be updated when a
+# downstream PR repairs its source-level active-root assertion.
+PREREQUISITE_GUARD_PATHS = {
+    "ExileKernel/scripts/test_f3_config.py",
+}
 F6_PATHS = {
     ".github/workflows/guardian-f6.yml",
     "ExileKernel/docs/GUARDIAN_F6_ARCHITECTURE.md",
@@ -102,7 +107,7 @@ def main() -> None:
         ["git", "diff", "--name-only", f"{main_ref}...HEAD"],
         cwd=REPO, text=True,
     ).splitlines()
-    unexpected = sorted(p for p in set(changed) - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES)))
+    unexpected = sorted(p for p in set(changed) - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS - PREREQUISITE_GUARD_PATHS if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES)))
     if unexpected:
         raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))
     # F6's complete inventory is mandatory on an F6 delivery, not on every
