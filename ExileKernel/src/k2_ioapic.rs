@@ -5,7 +5,7 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::acpi::madt::Madt;
-use crate::apic::{self, ApicRegs, LocalApic, VolatileMmio, XApicRegs, REG_LINT0, REG_LINT1, REG_SVR, REG_TPR};
+use crate::apic::{self, ApicRegs, LocalApic, VolatileMmio, XApicRegs, REG_LINT0, REG_LINT1, REG_LVT_CMCI, REG_LVT_ERROR, REG_LVT_PERF, REG_LVT_THERMAL, REG_LVT_TIMER, REG_SVR, REG_TPR};
 use crate::cpu::{CpuInfo, Feature};
 use crate::ioapic::ApicController;
 use crate::irq::{self, InterruptController, LEGACY_BASE, SPURIOUS_VECTOR};
@@ -22,27 +22,49 @@ static mut CONTROLLER: Option<HardwareController> = None;
 struct SavedLocalApic {
     svr: u32,
     tpr: u32,
-    lint0: u32,
-    lint1: u32,
+    max_lvt: u8,
+    lvts: [u32; 7],
 }
 
-fn save_local_apic<R: ApicRegs>(lapic: &mut LocalApic<R>) -> SavedLocalApic {
+const LVT_REGS: [(u32, u8); 7] = [
+    (REG_LVT_TIMER, 0),
+    (REG_LINT0, 3),
+    (REG_LINT1, 3),
+    (REG_LVT_ERROR, 3),
+    (REG_LVT_PERF, 4),
+    (REG_LVT_THERMAL, 5),
+    (REG_LVT_CMCI, 6),
+];
+
+fn save_local_apic<R: ApicRegs>(
+    lapic: &mut LocalApic<R>,
+    max_lvt: u8,
+) -> SavedLocalApic {
     let regs = lapic.regs_mut();
+    let mut lvts = [0; 7];
+    for (index, (register, minimum)) in LVT_REGS.iter().copied().enumerate() {
+        if max_lvt >= minimum {
+            lvts[index] = regs.read(register);
+        }
+    }
     SavedLocalApic {
         svr: regs.read(REG_SVR),
         tpr: regs.read(REG_TPR),
-        lint0: regs.read(REG_LINT0),
-        lint1: regs.read(REG_LINT1),
+        max_lvt,
+        lvts,
     }
 }
 
-/// Restore the firmware's local-APIC virtual-wire state after the IOAPIC self-test.
-/// In particular, LocalApic::init masks LINT0; leaving it masked strands later PIC IRQs.
+/// Restore every local-APIC register changed by LocalApic::init. In particular, LINT0's
+/// firmware virtual-wire ExtINT route must not remain masked or later legacy PIC IRQs stall.
 fn restore_local_apic<R: ApicRegs>(lapic: &mut LocalApic<R>, saved: SavedLocalApic) {
     lapic.disable();
     let regs = lapic.regs_mut();
-    regs.write(REG_LINT0, saved.lint0);
-    regs.write(REG_LINT1, saved.lint1);
+    for (index, (register, minimum)) in LVT_REGS.iter().copied().enumerate() {
+        if saved.max_lvt >= minimum {
+            regs.write(register, saved.lvts[index]);
+        }
+    }
     regs.write(REG_TPR, saved.tpr);
     regs.write(REG_SVR, saved.svr);
 }
@@ -99,7 +121,8 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
     // memory in the opt-in K2 image. This is a single-BSP test with interrupts disabled.
     let lapic_mmio = unsafe { VolatileMmio::new(madt.lapic_address as usize, 0x400) };
     let mut lapic = LocalApic::new(XApicRegs(lapic_mmio));
-    let saved_lapic = save_local_apic(&mut lapic);
+    let (_, max_lvt) = lapic.version().map_err(|_| "local APIC version unavailable")?;
+    let saved_lapic = save_local_apic(&mut lapic, max_lvt);
     if lapic.init(SPURIOUS_VECTOR).is_err() {
         restore_local_apic(&mut lapic, saved_lapic);
         return Err("local APIC initialization failed");
