@@ -58,7 +58,12 @@ assert active_marker in active_source, "active E3 CR3 probe serial marker is mis
 assert "crate::vm_selftest::run_active(&mut adapter, outcome.root" in kernel_source, \
     "active E3 CR3 probe must run after U2 activation"
 msg = build("--high-half", "--vm-selftest-fault", expect_ok=False)
-assert "VM self-test fault injection" in msg, msg
+# build.py rejects this combination through its single high-half guard, which now
+# reports its restrictions in one message (K3/K4 re-scoped the wording). Accept that
+# guard's message, or a message naming the fault injection explicitly, so the test
+# keeps asserting the contract (the combination must be refused) and not one phrasing.
+assert ("VM self-test fault injection" in msg
+        or "--high-half permits SMP only" in msg), msg
 print("PASS default/opt-in/G1/high-half E3 build profiles")
 
 # 4. static: the inactive-root path cannot write CR3 or execute invlpg.
