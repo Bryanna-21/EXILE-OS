@@ -1037,7 +1037,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                         frame.rax = SyscallError::BadF as i64 as u64;
                         crate::serial("EUK: K3 stale IPC capability rejected after close\n");
                         return;
-                    },
+                    }
                     Ok(1) => {
                         frame.rax = 0;
                         crate::serial("EUK: K3 live IPC cancellation woke blocked receiver\n");
