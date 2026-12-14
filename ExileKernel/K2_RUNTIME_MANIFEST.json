@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "milestone": "K2-TRAP+K2-SCHED",
-  "baseline_commit": "3c2013339489f834487636a9f223b202c7335b3b",
+  "baseline_commit": "d753f7d2a7c54b4d55e50c5fbe8e5a8e5a0bd7f1",
   "files": [
     ".github/workflows/euk-k2-runtime.yml",
     "ExileKernel/scripts/audit_k2_runtime.py",
@@ -49,9 +49,12 @@
     ],
     "default_boot_path_changed": false,
     "hardware_activation_claimed": false,
-    "qemu_acceptance": "pending GitHub Actions"
+    "qemu_acceptance": "passed current-main pc/q35 QEMU workflow run 49243096680: exit 33, traps, PIC/PIT IRQ, local APIC mapping, HPET timer selection, timer-driven scheduler and x87/MXCSR isolation; IOAPIC route/delivery remains unproven"
   },
   "validation": {
-    "fpu_context_acceptance": "passed pc/q35 QEMU x87 control-word and MXCSR isolation; workflow run 49179365220"
+    "fpu_context_acceptance": "passed current-main pc/q35 QEMU workflow run 49243096680: x87+MXCSR isolation across timer-driven scheduler preemption",
+    "trap_irq_scheduler_matrix": "passed current-main pc/q35 QEMU workflow run 49243096680: traps-only, PIC/PIT IRQ, APIC/HPET MMIO, timer-driven scheduler, FPU isolation and combined runtime; ELF/static-link, Rust formatting and protected-path checks passed",
+    "controller_runtime": "local APIC window mapped, HPET timer source selected, PIC timer acknowledged and IRQ selftest passed on pc/q35; IOAPIC route programming, interrupt delivery and EOI behavior are not demonstrated by this matrix",
+    "ioapic_runtime": "not accepted: no IOAPIC route/delivery/EOI runtime evidence in current K2 QEMU matrix"
   }
 }
