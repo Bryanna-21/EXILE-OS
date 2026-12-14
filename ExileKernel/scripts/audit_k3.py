@@ -179,8 +179,10 @@ need("rights: Rights::RECV" in runtime and "Err(IpcError::RightsDenied)" in runt
      and "K3 unauthorized IPC SEND denied by capability rights" in runtime,
      "live K3 IPC must reject send through a receive-only transferred capability")
 need("static K3_IPC_STORAGE" in runtime and "static K3_SYNC_STORAGE" in runtime
-     and "StaticCell(UnsafeCell::new(K3IpcRuntime::new()))" in runtime,
-     "large D6 IPC/SyncDomain tables must remain off the 16 KiB bootstrap stack")
+     and "StaticCell(UnsafeCell::new(K3IpcRuntime::new()))" in runtime
+     and "fn sync_is_empty(&self)" in runtime
+     and "let sync = unsafe { &*sync_ptr }" in runtime,
+     "large D6 IPC/SyncDomain tables must remain off the 16 KiB bootstrap stack and use serialized pointer access")
 need("crate::k3_handle_user_fault!(frame, cr2);" in kernel
      and "macro_rules! k3_handle_user_fault" in kernel
      and "$crate::k3::runtime::handle_user_fault($frame, $cr2)" in kernel

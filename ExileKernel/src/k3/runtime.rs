@@ -303,6 +303,16 @@ impl K3ProcessEnv<'_> {
             f(ipc, &mut ipc_env)
         })
     }
+
+    fn sync_is_empty(&self) -> bool {
+        let sync_ptr = self.sync;
+        self.scheduler.slot.with(|_| {
+            // SAFETY: KernelSlot serializes this read with syscall-side D6 mutations and
+            // masks local interrupts. The K3 runtime is single-BSP and the cell is pinned.
+            let sync = unsafe { &*sync_ptr };
+            sync.live_objects() == 0 && sync.waiting_threads() == 0
+        })
+    }
 }
 
 impl ProcessEnv for K3ProcessEnv<'_> {
@@ -714,8 +724,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 });
                 if cleanup.0.is_err()
                     || cleanup.1.is_err()
-                    || env.sync.live_objects() != 0
-                    || env.sync.waiting_threads() != 0
+                    || !env.sync_is_empty()
                 {
                     fail("D6 surviving process A IPC cleanup/invariants failed");
                 }
@@ -1394,8 +1403,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 if cleanup.0.is_err()
                     || cleanup.1.is_err()
                     || cleanup.2.is_err()
-                    || env.sync.live_objects() != 0
-                    || env.sync.waiting_threads() != 0
+                    || !env.sync_is_empty()
                 {
                     fail("D6 IPC process endpoint teardown/invariants failed");
                 }
@@ -1671,16 +1679,18 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     }
 
     let space_a_ptr = match processes.space(handle_a) {
-        Ok(Some(space)) => space as *mut AddressSpace,
+        Ok(Some(space)) => space as *const AddressSpace as *mut AddressSpace,
         _ => fail("K3 process A address-space pointer publication"),
     };
     let space_b_ptr = match processes.space(handle_b) {
-        Ok(Some(space)) => space as *mut AddressSpace,
+        Ok(Some(space)) => space as *const AddressSpace as *mut AddressSpace,
         _ => fail("K3 process B address-space pointer publication"),
     };
     if space_a_ptr == space_b_ptr {
         fail("K3 process address-space pointer map aliases");
     }
+    // Address-space pointers are published as stable identity tokens. Switch and syscall
+    // paths only form shared references from them; no mutable dereference is permitted.
     K3_CR3_A.store(launch_a.cr3, Ordering::Release);
     K3_CR3_B.store(launch_b.cr3, Ordering::Release);
     K3_SPACE_A.store(space_a_ptr, Ordering::Release);
