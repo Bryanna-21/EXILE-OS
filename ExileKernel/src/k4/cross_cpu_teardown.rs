@@ -18,15 +18,21 @@ static ADDRESS_SPACE_TRANSITION_LOCK: AtomicBool = AtomicBool::new(false);
 pub struct AddressSpaceTransitionGuard;
 
 #[cfg(all(target_arch = "x86_64", not(test)))]
-pub fn lock_address_space_transitions() -> AddressSpaceTransitionGuard {
-    crate::smp::preempt::disable().expect("address-space transition preemption overflow");
+pub fn lock_address_space_transitions() -> Result<AddressSpaceTransitionGuard, ()> {
+    crate::smp::preempt::disable().map_err(|_| ())?;
+    let mut spins = 0u64;
     while ADDRESS_SPACE_TRANSITION_LOCK
         .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
         .is_err()
     {
+        spins += 1;
+        if spins > crate::smp::shootdown::SHOOTDOWN_SPIN_LIMIT {
+            crate::smp::preempt::enable().map_err(|_| ())?;
+            return Err(());
+        }
         core::hint::spin_loop();
     }
-    AddressSpaceTransitionGuard
+    Ok(AddressSpaceTransitionGuard)
 }
 
 #[cfg(all(target_arch = "x86_64", not(test)))]
@@ -57,6 +63,7 @@ pub trait CrossCpuReclaimEvidence {
 pub enum ReclaimGateError {
     ActiveOnCpu { mask: u64 },
     Shootdown(ShootdownFailure),
+    TransitionBusy,
     HardwareUnavailable,
 }
 
@@ -115,7 +122,7 @@ where
 pub fn invalidate_before_reclaim(cr3: u64) -> Result<(), ReclaimGateError> {
     // Serialize against every CR3 activation. The lock keeps preemption disabled while
     // allowing IPI delivery, so remote shootdown acknowledgements cannot be starved.
-    let _transition = lock_address_space_transitions();
+    let _transition = lock_address_space_transitions().map_err(|_| ReclaimGateError::TransitionBusy)?;
     if cr3 == 0 {
         return Err(ReclaimGateError::HardwareUnavailable);
     }
