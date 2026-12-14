@@ -2,9 +2,9 @@
   "schema_version": 1,
   "milestone": "K4-HARDWARE-AND-MULTICORE",
   "title": "SMP execution integration and device/driver boundaries",
-  "baseline_commit": "ae05c168d88cad787eb7dc54a220a304f10f4083",
-  "development_branch": "delivery/euk-k4-smp-runtime-validation-2026-12-13",
-  "status": "smp-qemu-runtime-matrix-passed-cross-cpu-process-teardown-pending",
+  "baseline_commit": "2b479424c05dbd6feea4eeaf1427abcb64f762de",
+  "development_branch": "euk/k4-cross-cpu-reclaim-runtime-2026-12-14",
+  "status": "cross-cpu-reclamation-runtime-candidate",
   "runtime_activation": "blocked",
   "prerequisites": [
     "K2-MEM",
@@ -15,7 +15,7 @@
   ],
   "tracks": {
     "K4-SMP": {
-      "status": "pc 1/2/4-vCPU and q35 2/4-vCPU QEMU runtime matrix passed; cross-CPU process teardown and AP offline/recovery remain pending",
+      "status": "pc/q35 SMP runtime matrix passed; per-CPU active-CR3 tracking and fail-closed D5 cross-CPU reclamation gate implemented; QEMU acceptance pending",
       "reuses": [
         "src/smp/cpu_local.rs",
         "src/smp/startup.rs",
@@ -26,7 +26,7 @@
         ".github/workflows/euk-smp-stress.yml"
       ],
       "exit_evidence": [
-        "process/thread teardown across CPUs",
+        "pc/q35 runtime test of remote active-CR3 refusal, AP switch-away and acknowledged remote TLB shootdown before actual D5 process-space reclamation",
         "AP offline/recovery lifecycle and race/deadlock/timeout stress",
         "physical hardware acceptance"
       ],
@@ -39,12 +39,12 @@
         "ExileKernel/src/k4/cross_cpu_teardown.rs"
       ],
       "implemented_boundaries": [
-        "AP startup, CPU-local state and topology APIs re-exported from existing SMP owners; APs are not started",
-        "Per-CPU preemption and timer accounting exposed; per-CPU runqueues and scheduler migration remain pending",
-        "IRQ-safe ticket lock and preemption controls exposed through one K4 boundary",
-        "IPI and LAPIC APIs re-exported from existing SMP owners; no IPI is sent by this adapter",
-        "Cross-CPU TLB shootdown implementation re-exported; remote hardware acknowledgement remains unproven",
-        "Reclamation contract requires all-CPU inactivity and remote TLB acknowledgement before freeing"
+        "AP startup, CPU-local state and topology APIs reuse existing SMP owners; no duplicate CPU manager",
+        "Per-CPU active address-space CR3 is published by the existing architecture CR3 switch owner",
+        "D5 remains the sole process/address-space owner; collect checks every online CPU before destroying an address space",
+        "K4 reclaimer sends a full TLB shootdown to every online CPU and requires every acknowledgement before D5 releases frames",
+        "Active remote CR3 or missing/failed TLB acknowledgement keeps the address space and its frames unreclaimed",
+        "Per-CPU runqueues, scheduler migration and timer/FPU runtime remain owned by existing SMP scheduler; AP offline/recovery remains pending"
       ]
     },
     "K4-DEV": {
@@ -89,7 +89,7 @@
   "physical_hardware_passed": false,
   "limitations": [
     "This is a QEMU-validated SMP runtime foundation, not complete K4 acceptance.",
-    "Cross-CPU process/address-space teardown is not integrated with acknowledged TLB shootdowns.",
+    "Cross-CPU D5 reclamation now checks per-CPU active CR3 and requires acknowledged full TLB shootdown; new pc/q35 runtime evidence is pending.",
     "AP offline/recovery and physical-hardware acceptance remain pending.",
     "K4-DEV remains policy/ownership foundation only: no real MMIO mapping, interrupt programming/revocation, DMA/IOMMU enforcement or isolated driver process is implemented.",
     "DMA isolation is not claimed without IOMMU evidence or an explicit trusted-device policy."
@@ -120,12 +120,13 @@
     "mmio_ownership_tests": "host tests prove MMIO reservations do not authorize mappings and reject I/O-port ranges",
     "acceptance": "focused host and no_std checks; CI acceptance pending",
     "smp_no_std_build": "pending GitHub Actions: build.py --k4 --smp",
-    "smp_qemu": "passed; run 49177236053; pc 1/2/4-vCPU and q35 2/4-vCPU; AP online, IPI/call-function, per-CPU LAPIC timers, contended ticket locks, acknowledged real-page-table TLB shootdown, per-CPU runqueues, migration/rebalancing, remote wake, timer preemption and FPU isolation",
+    "smp_qemu": "Existing pc 1/2/4-vCPU and q35 2/4-vCPU matrix passed in run 49177236053. The new D5 cross-CPU reclamation gate has not yet been exercised on pc/q35.",
     "physical_hardware": "not performed; QEMU only",
     "k4_audit": "passed GitHub Actions run 49162856486",
     "k4_policy_host_tests": "passed GitHub Actions run 49162856486",
     "k4_no_std_build": "passed GitHub Actions run 49162856486",
-    "k4_plus_smp_no_std_build": "passed GitHub Actions run 49162856486; cfg euk_k4, euk_k4_smp and euk_smp; ELF64/static-link checks passed"
+    "k4_plus_smp_no_std_build": "passed GitHub Actions run 49162856486; cfg euk_k4, euk_k4_smp and euk_smp; ELF64/static-link checks passed",
+    "cross_cpu_reclamation": "Host gate tests cover remote-active refusal, missing TLB acknowledgement, all-online-CPU targeting and fail-closed behavior. Hardware path is wired to SMP shootdown; pc/q35 D5 process teardown acceptance pending."
   },
   "qemu_matrix": {
     "runner": "ExileKernel/scripts/boot_test.py",
