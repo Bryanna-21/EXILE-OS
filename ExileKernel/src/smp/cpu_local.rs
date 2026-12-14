@@ -59,6 +59,9 @@ pub struct CpuLocal {
     pub ipi_sent: [AtomicU64; 8],
     /// Timer ticks the scheduler has accounted on this CPU.
     pub sched_ticks: AtomicU64,
+    /// User address-space CR3 currently active on this CPU (0 means kernel-only).
+    /// Appended to preserve all existing GS-relative field offsets.
+    pub active_cr3: AtomicU64,
 }
 
 impl Default for CpuLocal {
@@ -83,6 +86,7 @@ impl CpuLocal {
             ipi_handled: [const { AtomicU64::new(0) }; 8],
             ipi_sent: [const { AtomicU64::new(0) }; 8],
             sched_ticks: AtomicU64::new(0),
+            active_cr3: AtomicU64::new(0),
         }
     }
 
@@ -103,6 +107,14 @@ impl CpuLocal {
     }
     pub fn is_online(&self) -> bool {
         self.state() == CpuState::Online
+    }
+    /// Current user address-space root, or zero while running kernel-only code.
+    pub fn active_cr3(&self) -> u64 {
+        self.active_cr3.load(Ordering::Acquire)
+    }
+    /// Publish the address-space root after a successful CR3 transition.
+    pub fn set_active_cr3(&self, cr3: u64) {
+        self.active_cr3.store(cr3, Ordering::Release);
     }
 }
 
@@ -208,6 +220,7 @@ pub fn init_slot(id: CpuId, apic_id: u32, stack_top: u64) -> Result<(), SmpError
     s.cpu_id.store(id, Ordering::Release);
     s.apic_id.store(apic_id, Ordering::Release);
     s.kernel_stack_top.store(stack_top, Ordering::Release);
+    s.set_active_cr3(0);
     Ok(())
 }
 
