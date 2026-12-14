@@ -31,7 +31,7 @@ expected_modified = {
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "architecture-context-switch-runtime-candidate", "status must describe the dispatcher-backed architecture context-switch candidate, not full K3 acceptance")
 need(manifest["runtime_activation"] == "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked", "runtime must remain opt-in and incomplete")
-need(manifest["baseline_commit"] == "cc2ac7018b8820cebe3dd55803b16dbf3fed4fb5",
+need(manifest["baseline_commit"] == "3c2013339489f834487636a9f223b202c7335b3b",
      "K3 manifest baseline must match current main")
 need(set(manifest["runtime_prerequisites"]) == {"K2-MEM", "K2-TRAP", "K2-SCHED"},
      "K2 prerequisite set changed")
