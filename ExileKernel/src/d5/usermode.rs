@@ -21,9 +21,9 @@
 //! GS convention: while in the kernel `IA32_GS_BASE` holds the kernel's per-CPU pointer
 //! (`SYSCALL_CPU`) and `IA32_KERNEL_GS_BASE` holds the user's GS base (see `tls.rs`).
 //!
-//! INTEGRATION REQUIREMENTS (not provided by this file, see docs): `exceptions.S` conditionally
-//! swaps GS on entry from and return to ring 3; the TSS RSP0 must still be set to the same kernel
-//! stack as `set_kernel_stack`. Single CPU only: `SYSCALL_CPU` is one global.
+//! The syscall stack is selected per scheduler thread: the dispatcher updates both TSS.RSP0 and
+//! `SYSCALL_CPU` before changing RSP. This module remains single-BSP until the per-CPU syscall
+//! entry state is integrated with K4 CPU-local state.
 #![allow(dead_code)]
 
 use crate::frame::{RFLAGS_DF, RFLAGS_IF, TrapFrame};
