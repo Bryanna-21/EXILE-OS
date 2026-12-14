@@ -946,6 +946,80 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     Ok(_) => fail("K3 IPC unauthorized SEND unexpectedly succeeded"),
                 }
             }
+            n if n == Sysno::IpcReceiveGrant as u64 => {
+                if STAGE_A.load(Ordering::Acquire) != 4 {
+                    fail("process A CANCEL grant receive out of order");
+                }
+                let receiver = Pid(PID_A.load(Ordering::Acquire));
+                let (processes, env) = unsafe { runtime_state() };
+                let current = env.scheduler.current()
+                    .unwrap_or_else(|| fail("process A CANCEL grant receive has no current thread"));
+                if processes.live_owner_identity(current).map(|identity| identity.0)
+                    != Some(receiver.0)
+                {
+                    fail("CANCEL grant receiver is not process A");
+                }
+                let endpoint = env.ipc_handle_a;
+                let received = env.with_ipc(|ipc, ipc_env| {
+                    ipc.receive_blocking(ipc_env, IpcContext::THREAD, receiver, endpoint, None)
+                });
+                let message = match received {
+                    Ok(RecvStatus::Message(message)) => message,
+                    _ => fail("process A did not receive B's queued CANCEL capability grant"),
+                };
+                let sender = K3IpcRuntime::owner_for(Pid(PID_B.load(Ordering::Acquire)))
+                    .unwrap_or_else(|_| fail("process B PID cannot become D6 owner for CANCEL grant"));
+                if message.sender != sender || message.tag != 0xCA11
+                    || message.payload() != b"cancel-cap" || message.transfer_count() != 1
+                {
+                    fail("process B CANCEL capability grant message metadata invalid");
+                }
+                let cancel_handle = IpcHandle::from_raw(message.transfers()[0].handle);
+                if env.with_ipc(|ipc, _| ipc.rights_of(receiver, cancel_handle))
+                    != Ok(Rights::CANCEL)
+                {
+                    fail("process A did not receive exactly the CANCEL right");
+                }
+                frame.rax = cancel_handle.raw() as u64;
+                crate::serial("EUK: K3 IPC CANCEL capability received by process A\n");
+            }
+            n if n == Sysno::IpcCancel as u64 => {
+                if STAGE_A.load(Ordering::Acquire) != 4 {
+                    fail("process A IPC cancellation out of order");
+                }
+                let raw = match u32::try_from(frame.rdi) {
+                    Ok(raw) if raw != 0 => raw,
+                    _ => {
+                        frame.rax = SyscallError::Inval as i64 as u64;
+                        return;
+                    }
+                };
+                let sender = Pid(PID_A.load(Ordering::Acquire));
+                let (processes, env) = unsafe { runtime_state() };
+                let current = env.scheduler.current()
+                    .unwrap_or_else(|| fail("process A IPC cancellation has no current thread"));
+                if processes.live_owner_identity(current).map(|identity| identity.0)
+                    != Some(sender.0)
+                {
+                    fail("IPC cancellation caller is not process A");
+                }
+                let result = env.with_ipc(|ipc, ipc_env| {
+                    ipc.cancel_endpoint(ipc_env, sender, IpcHandle::from_raw(raw))
+                });
+                match result {
+                    Err(IpcError::RightsDenied) => {
+                        frame.rax = SyscallError::Perm as i64 as u64;
+                        crate::serial("EUK: K3 unauthorized IPC CANCEL denied by capability rights\n");
+                        return;
+                    }
+                    Err(_) => fail("K3 IPC cancellation returned an unexpected D6 error"),
+                    Ok(1) => {
+                        frame.rax = 0;
+                        crate::serial("EUK: K3 live IPC cancellation woke blocked receiver\n");
+                    }
+                    Ok(_) => fail("K3 IPC cancellation did not wake exactly one blocked receiver"),
+                }
+            }
             n if n == Sysno::Yield as u64 => {
                 require_stage(&STAGE_A, 5, 6, "process A completion out of order");
                 if frame.rdi != PROCESS_A_MAGIC
@@ -988,6 +1062,62 @@ fn syscall_handler(frame: &mut TrapFrame) {
             _ => fail("unexpected syscall from process A"),
         },
         2 => match frame.rax {
+            n if n == Sysno::IpcSendGrant as u64 => {
+                if STAGE_B.load(Ordering::Acquire) != 0 {
+                    fail("process B CANCEL grant send out of order");
+                }
+                let sender = Pid(PID_B.load(Ordering::Acquire));
+                let (processes, env) = unsafe { runtime_state() };
+                let current = env.scheduler.current()
+                    .unwrap_or_else(|| fail("process B CANCEL grant send has no current thread"));
+                if processes.live_owner_identity(current).map(|identity| identity.0)
+                    != Some(sender.0)
+                {
+                    fail("CANCEL grant sender is not process B");
+                }
+                let endpoint = env.ipc_handle_b;
+                let transfer_handle = match env.with_ipc(|ipc, _| {
+                    ipc.duplicate_handle(
+                        sender,
+                        endpoint,
+                        Rights::CANCEL.union(Rights::TRANSFER),
+                    )
+                }) {
+                    Ok(handle) => handle,
+                    Err(_) => fail("process B could not derive a transferable CANCEL capability"),
+                };
+                let owner = K3IpcRuntime::owner_for(sender)
+                    .unwrap_or_else(|_| fail("process B PID cannot become D6 owner for CANCEL grant"));
+                let transfer = [TransferRequest {
+                    handle: transfer_handle.raw(),
+                    rights: Rights::CANCEL,
+                }];
+                let message = match Message::new(
+                    owner,
+                    MsgKind::Data,
+                    MsgFlags::NONE,
+                    0xCA11,
+                    b"cancel-cap",
+                )
+                .and_then(|message| message.with_transfers(&transfer))
+                .and_then(Message::with_move)
+                {
+                    Ok(message) => message,
+                    Err(_) => fail("process B CANCEL grant message construction failed"),
+                };
+                let mut wire = [0u8; MAX_WIRE_LEN];
+                let wire_len = match message.encode(&mut wire) {
+                    Ok(len) => len,
+                    Err(_) => fail("process B CANCEL grant wire encoding failed"),
+                };
+                if env.with_ipc(|ipc, ipc_env| {
+                    ipc.send_wire(ipc_env, sender, endpoint, &wire[..wire_len])
+                }).is_err() {
+                    fail("process B could not transfer CANCEL authority to process A");
+                }
+                frame.rax = 1;
+                crate::serial("EUK: K3 process B transferred CANCEL capability to process A\n");
+            }
             n if n == Sysno::IpcReceiveTimed as u64 => {
                 if frame.rdi != USER_IPC_VA {
                     frame.rax = SyscallError::Fault as i64 as u64;
@@ -1095,6 +1225,11 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     ipc.receive_resume(ipc_env, IpcContext::THREAD, receiver, endpoint)
                 });
                 let message = match received {
+                    Err(IpcError::Cancelled) => {
+                        frame.rax = SyscallError::Cancelled as i64 as u64;
+                        crate::serial("EUK: K3 live IPC cancellation woke blocked receiver\n");
+                        return;
+                    }
                     Ok(RecvStatus::Message(message)) => message,
                     _ => fail("D6 IPC receive_resume did not deliver the pending message"),
                 };

@@ -2,10 +2,10 @@
   "schema_version": 1,
   "milestone": "K3-USER-EXECUTION",
   "title": "Process lifecycle, ring-3 execution, syscalls, capabilities and IPC",
-  "baseline_commit": "7cdd35529351648e5d4cd29f3c635d83c3842e05",
-  "development_branch": "repair/k3-timer-runtime-a2-audit-mainline-2026-12-14",
+  "baseline_commit": "cd9bde072ff23ae6d6043acb491f9fa77858198e",
+  "development_branch": "delivery/euk-k3-live-ipc-cancellation-2026-12-14",
   "status": "architecture-context-switch-runtime-candidate",
-  "runtime_activation": "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment with per-thread kernel-stack context switching and PIT-driven timed IPC receive; full K3 acceptance remains blocked",
+  "runtime_activation": "opt-in two-process ring-3 D5/D6 capability-transfer, timed IPC, live CANCEL-right transfer/cancellation and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked",
   "runtime_prerequisites": [
     "K2-MEM",
     "K2-TRAP",
@@ -21,7 +21,12 @@
     "ExileKernel/K4_MANIFEST.json",
     "ExileKernel/K5_MANIFEST.json",
     "ExileKernel/scripts/audit_guardian_a2.py",
-    "ExileKernel/scripts/audit_k3.py"
+    "ExileKernel/scripts/audit_k3.py",
+    "ExileKernel/scripts/test_k3_ring3_qemu.py",
+    "ExileKernel/src/d5/usermode.rs",
+    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
+    "ExileKernel/src/k3/ipc_runtime.rs",
+    "ExileKernel/src/k3/runtime.rs"
   ],
   "default_boot_path_changed": false,
   "kernel_module_graph_changed": true,
@@ -45,8 +50,8 @@
     "process_owned_ipc_host_tests": "host tests cover process-owned transfer, blocked receive/wake/resume, RECV-only cancellation denial, authorized cancellation, timeout expiry exactly once, wake accounting and invariant checks; current-branch GitHub Actions pending.",
     "host_process_ipc_tests": "host tests passed on prior baseline 17a166; current-main rerun pending",
     "no_std_compile": "no_std integration build passed on prior baseline 17a166; current-main rerun pending",
-    "qemu_pc": "per-thread kernel-stack/TSS/CR3, dual-process IPC/fault/reap, RECV-only SEND denial, PIT timed receive expiry, scheduler sleep wake and thread-to-address-space map publication pending current-main pc QEMU",
-    "qemu_q35": "per-thread kernel-stack/TSS/CR3, dual-process IPC/fault/reap, RECV-only SEND denial, PIT timed receive expiry, scheduler sleep wake and thread-to-address-space map publication pending current-main q35 QEMU",
+    "qemu_pc": "dual-process process isolation, timed IPC expiry, scheduler sleep wake, reverse-direction CANCEL-right transfer, RECV-only CANCEL denial, successful cancellation wake, user fault containment and teardown pending candidate pc QEMU.",
+    "qemu_q35": "dual-process process isolation, timed IPC expiry, scheduler sleep wake, reverse-direction CANCEL-right transfer, RECV-only CANCEL denial, successful cancellation wake, user fault containment and teardown pending candidate q35 QEMU.",
     "process_exit_reap_reclaim": "pending current timer-driven K3 branch QEMU",
     "live_ipc_syscalls": "pending current timer-driven K3 branch pc/q35 QEMU",
     "user_fault_containment": "pending current timer-driven K3 branch pc/q35 QEMU",
@@ -56,13 +61,14 @@
     "syscall_abi_compatibility": "IpcSendHandle=7 is additive; IpcSend=5 and IpcReceive=6 remain unchanged. Fixture passes nonzero R10 to legacy IpcSend and expects default-endpoint behavior.",
     "ipc_timeout_timer_hook": "wired opt-in PIT IRQ0 to D3 Scheduler::tick and D6 expire_timeouts with scheduler -> SyncDomain -> IPC lock order; current-main pc/q35 QEMU acceptance pending",
     "validation_run": "pending",
-    "thread_to_address_space_map": "K3_THREAD_HANDLES, K3_CR3_A/B and pinned K3_SPACE_A/B pointers are published and verified before first dispatcher switch; current-main pc/q35 QEMU acceptance pending"
+    "thread_to_address_space_map": "K3_THREAD_HANDLES, K3_CR3_A/B and pinned K3_SPACE_A/B pointers are published and verified before first dispatcher switch; current-main pc/q35 QEMU acceptance pending",
+    "live_ipc_cancellation": "B transfers a CANCEL-only duplicate of its own endpoint to A; A proves RECV-only cancellation is denied, then cancels B's blocked receive and B resumes with ECANCELED. Host and pc/q35 QEMU candidate validation pending."
   },
   "exit_evidence_not_yet_met": [
     "QEMU pc/q35 evidence for architecture-level kernel-stack context switching, per-thread TSS.RSP0/SYSCALL stack updates, blocked syscall resumption and deferred stack reclamation",
     "K4 remote TLB shootdown and SMP-safe address-space lifecycle",
     "Physical-hardware user execution and process-isolation acceptance",
-    "Live ring-3 cancellation/revocation syscall coverage and full K3 multi-process stress matrix",
+    "Live ring-3 capability revocation and full K3 multi-process stress matrix",
     "pc/q35 QEMU evidence for timer-driven IPC timeout expiry and scheduler sleep wake on this candidate"
   ],
   "limitations": [

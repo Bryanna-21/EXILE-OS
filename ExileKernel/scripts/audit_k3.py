@@ -41,10 +41,15 @@ expected_modified = {
     "ExileKernel/K5_MANIFEST.json",
     "ExileKernel/scripts/audit_guardian_a2.py",
     "ExileKernel/scripts/audit_k3.py",
+    "ExileKernel/src/d5/usermode.rs",
+    "ExileKernel/src/k3/runtime.rs",
+    "ExileKernel/src/k3/ipc_runtime.rs",
+    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
+    "ExileKernel/scripts/test_k3_ring3_qemu.py",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "architecture-context-switch-runtime-candidate", "status must describe the dispatcher-backed architecture context-switch candidate, not full K3 acceptance")
-need(manifest["runtime_activation"] == "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment with per-thread kernel-stack context switching and PIT-driven timed IPC receive; full K3 acceptance remains blocked", "runtime must remain opt-in and incomplete")
+need(manifest["runtime_activation"] == "opt-in two-process ring-3 D5/D6 capability-transfer, timed IPC, live CANCEL-right transfer/cancellation and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked", "runtime must remain opt-in and incomplete")
 main_baseline = pr_base_sha()
 need(manifest["baseline_commit"] == main_baseline,
      "K3 manifest baseline must match the immutable PR event base (or local merge-base fallback)")
@@ -89,7 +94,8 @@ need("pub struct K3IpcRuntime" in ipc and "register_process" in ipc and
      "destroy_process" in ipc and "pub fn cancel_endpoint" in ipc and "pub fn expire_timeouts" in ipc,
      "process-owned D6 IPC facade is incomplete")
 ipc_test = (ROOT / "scripts/test_k3_ipc_runtime.py").read_text(encoding="utf-8")
-need("K3 process-owned IPC facade tests" in ipc_test and "no_std metadata compile" in ipc_test,
+need("K3 process-owned IPC facade tests" in ipc_test and "no_std metadata compile" in ipc_test
+     and "process_owned_cancel_capability_can_be_transferred_to_peer" in ipc,
      "K3 IPC host/no_std test coverage missing")
 need("process_owned_wire_send_blocks_wakes_resumes_and_teardown_revokes_handles" in ipc
      and "process_owned_cancel_requires_cancel_right_and_wakes_receiver" in ipc
@@ -112,11 +118,13 @@ need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
      and "processes.create(" in runtime_compact and "processes.add_thread(" in runtime_compact
      and "processes.prepare_launch(" in runtime_compact and "processes.launch_info(" in runtime_compact
      and "processes.exit(" in runtime_compact and "processes.thread_exited(" in runtime_compact
-     and "processes.live() == 0" in runtime
+     and "let live = unsafe { (&*table).live() };" in runtime
+     and "if live == 0" in runtime
      and "dispatch::block_current(&K3_KERNEL" in runtime_compact
      and "dispatch::reschedule(&K3_KERNEL)" in runtime_compact
      and "dispatch::exit_current(&K3_KERNEL" in runtime_compact
-     and "enter_user(&launch.frame)" in runtime_compact,
+     and "enter_user(&frame)" in runtime_compact
+     and "release_runtime_state(processes, env)" in runtime,
      "ring-3 runtime must use D5 ProcessTable ownership, thread records, launch frames and CR3 contexts")
 need("AddressSpace::new" in runtime and "ProcessTable" in runtime and "ProcState::Running" in runtime
      and "processes.owner_of(thread_a)" in runtime_compact and "processes.owner_of(thread_b)" in runtime_compact,
@@ -153,6 +161,9 @@ need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "SyscallError:
      "valid/invalid user-origin syscall/SYSRET checks for both processes are missing")
 need("Sysno::IpcSend" in runtime and "Sysno::IpcReceive" in runtime
      and "Sysno::IpcReceiveTimed" in runtime and "Sysno::SleepTicks" in runtime
+     and "Sysno::IpcSendGrant" in runtime and "Sysno::IpcReceiveGrant" in runtime
+     and "Sysno::IpcCancel" in runtime and "ipc.cancel_endpoint(" in runtime
+     and "IpcError::Cancelled" in runtime and "Rights::CANCEL" in runtime
      and "let (_, env) = unsafe { runtime_state() };" in runtime
      and "SyscallError::TimedOut" in runtime
      and "ipc.send_wire(" in runtime and "ipc.receive_blocking(" in runtime
@@ -164,6 +175,10 @@ need("Sysno::IpcSend" in runtime and "Sysno::IpcReceive" in runtime
 need("rights: Rights::RECV" in runtime and "Err(IpcError::RightsDenied)" in runtime
      and "K3 denied IPC send with receive-only capability" in runtime
      and "Sysno::IpcSendHandle" in runtime
+     and "K3 unauthorized IPC CANCEL denied by capability rights" in runtime
+     and "K3 live IPC cancellation woke blocked receiver" in runtime
+     and "process B transferred CANCEL capability to process A" in runtime
+     and "IPC CANCEL capability received by process A" in runtime
      and "duplicate_handle(pid_a, ipc_handle_a, Rights::RECV)" in runtime
      and "USER_DATA_VA + 8" in runtime
      and "K3 unauthorized IPC SEND denied by capability rights" in runtime,
@@ -192,8 +207,11 @@ usermode = (ROOT / "src/d5/usermode.rs").read_text(encoding="utf-8")
 need("IpcSend = 5" in usermode and "IpcReceive = 6" in usermode
      and "IpcSendHandle = 7" in usermode and "7 => Self::IpcSendHandle" in usermode
      and "IpcReceiveTimed = 8" in usermode and "8 => Self::IpcReceiveTimed" in usermode
-     and "TimedOut = -110" in usermode
-     and "ipc_syscall_numbers_are_additive_and_timeout_error_is_stable" in usermode
+     and "IpcSendGrant = 9" in usermode and "9 => Self::IpcSendGrant" in usermode
+     and "IpcReceiveGrant = 10" in usermode and "10 => Self::IpcReceiveGrant" in usermode
+     and "IpcCancel = 11" in usermode and "11 => Self::IpcCancel" in usermode
+     and "TimedOut = -110" in usermode and "Cancelled = -125" in usermode
+     and "ipc_syscall_numbers_are_additive_and_ipc_errors_are_stable" in usermode
      and "Sysno::IpcSend | Sysno::IpcReceive | Sysno::IpcSendHandle | Sysno::IpcReceiveTimed => Err(SyscallError::NoSys)" in usermode,
      "D5 syscall numbers must reserve K3 IPC calls and fail closed outside K3 runtime")
 need("crate::CONTROLLER_READY.load(Ordering::Acquire)" in runtime
@@ -229,6 +247,10 @@ need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 3
      and "K3 live IPC request sent with moved capability" in qemu
      and "K3 live IPC request received; transferred rights verified" in qemu
      and "K3 denied IPC send with receive-only capability" in qemu
+     and "K3 process B transferred CANCEL capability to process A" in qemu
+     and "K3 IPC CANCEL capability received by process A" in qemu
+     and "K3 unauthorized IPC CANCEL denied by capability rights" in qemu
+     and "K3 live IPC cancellation woke blocked receiver" in qemu
      and "K3 PIT timer connected to scheduler and D6 IPC timeouts" in qemu
      and "K3 timed D6 IPC receive blocked on B's private kernel stack" in qemu
      and "K3 process B timed IPC receive expired on timer tick" in qemu
@@ -247,6 +269,8 @@ need("0x00600000" in fixture and "0x00601000" in fixture and "0x00602000" in fix
      and "mov r10, [rbx + 8]" in fixture and "mov rax, 7" in fixture
      and "cmp rax, -1" in fixture and "mov r10, 0xDEADBEEF" in fixture
      and "mov rax, 8" in fixture and "mov r10, 5" in fixture and "cmp rax, -110" in fixture
+     and "mov rax, 9" in fixture and "mov rax, 10" in fixture and "mov rax, 11" in fixture
+     and "cmp rax, -125" in fixture and "mov rdi, [rbx + 16]" in fixture
      and "mov rax, 2" in fixture and "mov rdi, 10" in fixture
      and "ud2" in fixture and "xor rdi, rdi" in fixture,
      "two-process fixture must block in D6 receive, transfer a capability, fault B and exit A")

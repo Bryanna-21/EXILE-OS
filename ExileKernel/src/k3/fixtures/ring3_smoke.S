@@ -42,9 +42,28 @@ _start:
     cmp rax, -1
     jne .failed
 
+    ; Receive B's CANCEL-only endpoint capability before sleeping.
+    mov rax, 10
+    syscall
+    test rax, rax
+    jz .failed
+    mov [rbx + 16], rax
+
     ; Let B's five-tick receive deadline expire through the real timer interrupt.
     mov rax, 2
     mov rdi, 10
+    syscall
+    test rax, rax
+    jne .failed
+
+    ; A RECV-only handle cannot cancel; the transferred CANCEL-only handle can.
+    mov rdi, [rbx + 8]
+    mov rax, 11
+    syscall
+    cmp rax, -1
+    jne .failed
+    mov rdi, [rbx + 16]
+    mov rax, 11
     syscall
     test rax, rax
     jne .failed
@@ -82,6 +101,12 @@ _start:
     cmp rax, -14
     jne .failed
 
+    ; Send B's CANCEL-only capability to A over the reverse direction of the pair.
+    mov rax, 9
+    syscall
+    cmp rax, 1
+    jne .failed
+
     ; A timed receive blocks first. The kernel timer must expire it before A's later send.
     mov rax, 8
     mov rdi, 0x00602000
@@ -91,7 +116,15 @@ _start:
     cmp rax, -110
     jne .failed
 
-    ; B then blocks in the ordinary receive before A sends.
+    ; A cancels this first ordinary receive after B's five-tick timeout.
+    mov rax, 6
+    mov rdi, 0x00602000
+    mov rsi, 64
+    syscall
+    cmp rax, -125
+    jne .failed
+
+    ; B blocks again; A's following send wakes this second receive.
     mov rax, 6
     mov rdi, 0x00602000
     mov rsi, 64

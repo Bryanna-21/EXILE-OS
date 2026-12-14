@@ -300,6 +300,7 @@ pub enum SyscallError {
     Inval = -22,
     NoSys = -38,
     TimedOut = -110,
+    Cancelled = -125,
 }
 
 #[repr(u64)]
@@ -316,6 +317,12 @@ pub enum Sysno {
     IpcSendHandle = 7,
     /// K3 opt-in IPC receive with a scheduler-tick timeout in R10.
     IpcReceiveTimed = 8,
+    /// K3: transfer a CANCEL-only endpoint capability from B to A.
+    IpcSendGrant = 9,
+    /// K3: receive the transferred CANCEL capability in A.
+    IpcReceiveGrant = 10,
+    /// K3: cancel waits through an explicitly held endpoint capability.
+    IpcCancel = 11,
 }
 
 impl Sysno {
@@ -330,6 +337,9 @@ impl Sysno {
             6 => Self::IpcReceive,
             7 => Self::IpcSendHandle,
             8 => Self::IpcReceiveTimed,
+            9 => Self::IpcSendGrant,
+            10 => Self::IpcReceiveGrant,
+            11 => Self::IpcCancel,
             _ => return None,
         })
     }
@@ -423,7 +433,8 @@ pub fn dispatch<H: SyscallHost, M: UserMemory>(
         Sysno::Write => sys_write(host, mem, args.a[0], args.a[1]),
         // The generic D5 dispatcher has no process-owned D6 IPC environment. K3's
         // opt-in runtime intercepts these numbers and routes them through K3IpcRuntime.
-        Sysno::IpcSend | Sysno::IpcReceive | Sysno::IpcSendHandle | Sysno::IpcReceiveTimed => Err(SyscallError::NoSys),
+        Sysno::IpcSend | Sysno::IpcReceive | Sysno::IpcSendHandle | Sysno::IpcReceiveTimed
+        | Sysno::IpcSendGrant | Sysno::IpcReceiveGrant | Sysno::IpcCancel => Err(SyscallError::NoSys),
     };
     SyscallOutcome::Return(encode_result(r))
 }
@@ -751,13 +762,17 @@ mod tests {
     }
 
     #[test]
-    fn ipc_syscall_numbers_are_additive_and_timeout_error_is_stable() {
+    fn ipc_syscall_numbers_are_additive_and_ipc_errors_are_stable() {
         assert_eq!(Sysno::IpcSend as u64, 5);
         assert_eq!(Sysno::IpcReceive as u64, 6);
         assert_eq!(Sysno::from_u64(7), Some(Sysno::IpcSendHandle));
         assert_eq!(Sysno::from_u64(8), Some(Sysno::IpcReceiveTimed));
+        assert_eq!(Sysno::from_u64(9), Some(Sysno::IpcSendGrant));
+        assert_eq!(Sysno::from_u64(10), Some(Sysno::IpcReceiveGrant));
+        assert_eq!(Sysno::from_u64(11), Some(Sysno::IpcCancel));
         assert_eq!(SyscallError::TimedOut as i64, -110);
-        assert_eq!(Sysno::from_u64(9), None);
+        assert_eq!(SyscallError::Cancelled as i64, -125);
+        assert_eq!(Sysno::from_u64(12), None);
     }
 
     #[test]
