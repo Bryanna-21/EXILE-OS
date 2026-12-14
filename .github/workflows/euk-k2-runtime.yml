@@ -1,7 +1,7 @@
 name: EUK K2 Trap and Scheduler Runtime
 on:
   pull_request:
-    branches: [main, "delivery/euk-k2-final-validation-2026-12-12", "main"]
+    branches: [main, "delivery/euk-k2-final-validation-2026-12-12"]
     paths:
       - "ExileKernel/src/k2_sched_demo.rs"
       - "ExileKernel/src/k2_ioapic.rs"
@@ -14,11 +14,12 @@ on:
       - "ExileKernel/src/d3_demo.rs"
       - "ExileKernel/scripts/build.py"
       - "ExileKernel/scripts/*k2_runtime*"
+      - "ExileKernel/scripts/audit_k2_runtime.py"
       - "ExileKernel/K2_RUNTIME_MANIFEST.json"
       - "ExileKernel/docs/K2_COMPLETION_STATUS.md"
       - ".github/workflows/euk-k2-runtime.yml"
   push:
-    branches: ["delivery/euk-k2-memory-ownership-protection-2026-12-12", "delivery/euk-k2-final-validation-2026-12-12", "cleanup/remove-remaining-project-docs-2026-12-12", "delivery/euk-remaining-roadmap-implementation-2026-12-13", "repair/pr-192-k2-memory-acceptance-mainline-2026-12-13"]
+    branches: ["euk/k2-runtime-acceptance-completion", "delivery/euk-k2-memory-ownership-protection-2026-12-12", "delivery/euk-k2-final-validation-2026-12-12", "cleanup/remove-remaining-project-docs-2026-12-12", "delivery/euk-remaining-roadmap-implementation-2026-12-13", "repair/pr-192-k2-memory-acceptance-mainline-2026-12-13"]
     paths:
       - "ExileKernel/src/k2_sched_demo.rs"
       - "ExileKernel/src/apic.rs"
