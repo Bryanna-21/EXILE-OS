@@ -38,14 +38,12 @@ expected_modified = {
     "ExileKernel/K2_RUNTIME_MANIFEST.json",
     "ExileKernel/K3_MANIFEST.json",
     "ExileKernel/K4_MANIFEST.json",
-    "ExileKernel/K5_MANIFEST.json",
-    "ExileKernel/scripts/audit_guardian_a2.py",
     "ExileKernel/scripts/audit_k3.py",
-    "ExileKernel/src/d5/usermode.rs",
-    "ExileKernel/src/k3/runtime.rs",
-    "ExileKernel/src/k3/ipc_runtime.rs",
-    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
     "ExileKernel/scripts/test_k3_ring3_qemu.py",
+    "ExileKernel/src/d5/usermode.rs",
+    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
+    "ExileKernel/src/k3/ipc_runtime.rs",
+    "ExileKernel/src/k3/runtime.rs",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "architecture-context-switch-runtime-candidate", "status must describe the dispatcher-backed architecture context-switch candidate, not full K3 acceptance")
