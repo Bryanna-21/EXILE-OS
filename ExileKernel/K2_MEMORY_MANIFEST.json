@@ -2,7 +2,7 @@
   "schema_version": 1,
   "milestone": "K2-MEM",
   "title": "Memory ownership and protection integration",
-  "baseline_commit": "7e9d89db11fdad36f15629aab896ad4582f31cc4",
+  "baseline_commit": "70dcbccf3ea1112b687bf8a6931b7759c32db850",
   "development_branch": "delivery/euk-k2-lifecycle-acceptance",
   "status": "active-root-QEMU-passed-pc-q35; full-K2-lifecycle-pending",
   "new_file_count": 8,
@@ -62,7 +62,8 @@
     "f3_high_half_build_guard": "source-level call-chain check replaces brittle staticlib byte-string assumption; compile must succeed with euk_high_half and euk_vm_selftest; pending CI",
     "active_root_boot_completion": "QEMU pc/q35 requires debug-exit success (33), U2 active-root confirmation and E3 live map/unmap marker; the high-half activation routine does not emit the default-path-only EUK BOOT_OK serial line.",
     "active_root_qemu": "PASS: workflow run 49232804819, commit 2ad2b5fe6504769a916b91db80b835afcdb406fc; both pc and q35 exited 33 and emitted U2 active-state plus E3 live map/unmap success markers.",
-    "active_root_qemu_scope": "This proves the opt-in active-root E3 mapping path only. It does not accept full K2 trap/scheduler integration, FPU/TLS, SMP shootdowns, or physical hardware."
+    "active_root_qemu_scope": "This proves the opt-in active-root E3 mapping path only. It does not accept full K2 trap/scheduler integration, FPU/TLS, SMP shootdowns, or physical hardware.",
+    "current_main_rerun": "pending current-main 70dcb QEMU validation"
   },
   "limitations": [
     "No process-owned address-space or ring-3 admission.",
