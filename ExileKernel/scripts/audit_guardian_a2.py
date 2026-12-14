@@ -350,7 +350,11 @@ def check_vm_runtime_build(base: str) -> None:
             "    a.u3 = True\n"
             "    a.u4 = True\n"
         )
-        if k3_runtime_irq_block in current and k3_runtime_base_block in baseline:
+        if (
+            k3_runtime_irq_block in current
+            and k3_runtime_irq_block not in baseline
+            and k3_runtime_base_block in baseline
+        ):
             current = current.replace(k3_runtime_irq_block, k3_runtime_base_block, 1)
         k3_additions = (
             "p.add_argument('--k3-runtime', action='store_true', help='K3: opt-in high-half U4-backed static ELF ring-3/SYSCALL smoke runtime; requires QEMU validation')\n",
