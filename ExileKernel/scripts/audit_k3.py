@@ -41,6 +41,7 @@ expected_modified = {
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/scripts/test_k3_ring3_qemu.py",
     "ExileKernel/src/d5/process.rs",
+    "ExileKernel/src/k4/cross_cpu_teardown.rs",
     ".github/workflows/euk-k3-user-execution.yml",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
@@ -97,7 +98,9 @@ need("active_cpu_mask" in cross_cpu and "invalidate_before_reclaim" in cross_cpu
      and "ADDRESS_SPACE_TRANSITION_LOCK" in cross_cpu
      and "lock_address_space_transitions" in cross_cpu
      and "preempt::disable" in cross_cpu
-     and "SHOOTDOWN_SPIN_LIMIT" in cross_cpu,
+     and "SHOOTDOWN_SPIN_LIMIT" in cross_cpu
+     and "SHOOTDOWN.service(&mut local_flush)" in cross_cpu
+     and "HwFlush" in cross_cpu,
      "K3 SMP reclamation must serialize CR3 activation, require per-CPU inactivity and acknowledged remote shootdown")
 process = (ROOT / "src/d5/process.rs").read_text(encoding="utf-8")
 need("fn address_space_active(&self, cr3: u64) -> bool" in process
