@@ -5,7 +5,7 @@
   "baseline_commit": "ae05c168d88cad787eb7dc54a220a304f10f4083",
   "development_branch": "repair/k3-live-timer-runtime-2026-12-14",
   "status": "architecture-context-switch-runtime-candidate",
-  "runtime_activation": "opt-in two-process ring-3 D5/D6 capability-transfer, timed IPC, live CANCEL-right transfer/cancellation and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked",
+  "runtime_activation": "opt-in two-process ring-3 D5/D6 capability-transfer, PIT-timed IPC, live CANCEL-right transfer/cancellation, capability-handle revocation and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked",
   "runtime_prerequisites": [
     "K2-MEM",
     "K2-TRAP",
@@ -25,7 +25,11 @@
     "ExileKernel/scripts/audit_j1.py",
     "ExileKernel/scripts/audit_j2.py",
     "ExileKernel/scripts/audit_k3.py",
+    "ExileKernel/scripts/test_k3_ring3_qemu.py",
     "ExileKernel/src/d5/process.rs",
+    "ExileKernel/src/d5/usermode.rs",
+    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
+    "ExileKernel/src/k3/ipc_runtime.rs",
     "ExileKernel/src/k3/runtime.rs"
   ],
   "default_boot_path_changed": false,
@@ -50,8 +54,8 @@
     "process_owned_ipc_host_tests": "host tests cover process-owned transfer, blocked receive/wake/resume, RECV-only cancellation denial, authorized cancellation, timeout expiry exactly once, wake accounting and invariant checks; current-branch GitHub Actions pending.",
     "host_process_ipc_tests": "pending current-main rerun; PIT timer and timed IPC integration already present on main",
     "no_std_compile": "pending current-main rerun",
-    "qemu_pc": "PIT-driven D6 timeout expiry, scheduler sleep wake, process isolation, cancellation and teardown pending pc QEMU.",
-    "qemu_q35": "PIT-driven D6 timeout expiry, scheduler sleep wake, process isolation, cancellation and teardown pending q35 QEMU.",
+    "qemu_pc": "PIT-driven D6 timeout expiry, scheduler sleep wake, process isolation, cancellation, capability close/revocation and stale-handle rejection, user-fault containment and teardown pending pc QEMU.",
+    "qemu_q35": "PIT-driven D6 timeout expiry, scheduler sleep wake, process isolation, cancellation, capability close/revocation and stale-handle rejection, user-fault containment and teardown pending q35 QEMU.",
     "process_exit_reap_reclaim": "atomic live-process accounting published after deferred thread-exit collection; current-main pc/q35 QEMU pending",
     "live_ipc_syscalls": "pending current timer-driven K3 branch pc/q35 QEMU",
     "user_fault_containment": "pending current timer-driven K3 branch pc/q35 QEMU",
@@ -62,7 +66,10 @@
     "ipc_timeout_timer_hook": "existing current-main opt-in PIT IRQ0 handler advances D3 Scheduler::tick and D6 expire_timeouts under scheduler -> SyncDomain -> IPC serialization; timer QEMU acceptance pending.",
     "validation_run": "pending",
     "thread_to_address_space_map": "K3_THREAD_HANDLES, K3_CR3_A/B and pinned K3_SPACE_A/B pointers are published and verified before first dispatcher switch; current-main pc/q35 QEMU acceptance pending",
-    "live_ipc_cancellation": "B transfers a CANCEL-only duplicate of its own endpoint to A; A proves RECV-only cancellation is denied, then cancels B's blocked receive and B resumes with ECANCELED. Host and pc/q35 QEMU candidate validation pending."
+    "live_ipc_cancellation": "B transfers a CANCEL-only duplicate of its own endpoint to A; A proves RECV-only cancellation is denied, then cancels B's blocked receive and B resumes with ECANCELED. Host and pc/q35 QEMU candidate validation pending.",
+    "live_capability_revocation": "A closes the transferred CANCEL-only handle; a subsequent cancellation attempt must fail with EBADF (-9) without queue mutation; host and pc/q35 QEMU acceptance pending.",
+    "process_teardown_stress": "K3 IPC facade host test repeats 32 create/duplicate/destroy cycles for two processes and verifies every original/duplicated handle is stale and runtime invariants remain intact; candidate CI pending.",
+    "negative_rights_matrix": "Host tests deny SEND on RECV-only handles, RECEIVE on SEND-only handles, CANCEL without CANCEL rights, and TRANSFER without TRANSFER rights; ring-3 QEMU verifies stale-handle rejection after close."
   },
   "exit_evidence_not_yet_met": [
     "QEMU pc/q35 evidence for architecture-level kernel-stack context switching, per-thread TSS.RSP0/SYSCALL stack updates, blocked syscall resumption and deferred stack reclamation",
