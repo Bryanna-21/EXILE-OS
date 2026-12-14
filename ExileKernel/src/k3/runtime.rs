@@ -1033,12 +1033,52 @@ fn syscall_handler(frame: &mut TrapFrame) {
                         );
                         return;
                     }
-                    Err(_) => fail("K3 IPC cancellation returned an unexpected D6 error"),
+                    Err(_) => {
+                        frame.rax = SyscallError::BadF as i64 as u64;
+                        crate::serial("EUK: K3 stale IPC capability rejected after close\n");
+                        return;
+                    },
                     Ok(1) => {
                         frame.rax = 0;
                         crate::serial("EUK: K3 live IPC cancellation woke blocked receiver\n");
                     }
                     Ok(_) => fail("K3 IPC cancellation did not wake exactly one blocked receiver"),
+                }
+            }
+            n if n == Sysno::IpcClose as u64 => {
+                if STAGE_A.load(Ordering::Acquire) != 4 {
+                    fail("process A IPC capability close out of order");
+                }
+                let raw = match u32::try_from(frame.rdi) {
+                    Ok(raw) if raw != 0 => raw,
+                    _ => {
+                        frame.rax = SyscallError::Inval as i64 as u64;
+                        return;
+                    }
+                };
+                let sender = Pid(PID_A.load(Ordering::Acquire));
+                let (processes, env) = unsafe { runtime_state() };
+                let current = env.scheduler.current().unwrap_or_else(|| {
+                    fail("process A IPC capability close has no current thread")
+                });
+                if processes
+                    .live_owner_identity(current)
+                    .map(|identity| identity.0)
+                    != Some(sender.0)
+                {
+                    fail("IPC capability close caller is not process A");
+                }
+                match env.with_ipc(|ipc, ipc_env| {
+                    ipc.close_handle(ipc_env, sender, IpcHandle::from_raw(raw))
+                }) {
+                    Ok(()) => {
+                        frame.rax = 0;
+                        crate::serial("EUK: K3 live IPC capability handle closed and revoked\n");
+                    }
+                    Err(_) => {
+                        frame.rax = SyscallError::BadF as i64 as u64;
+                        crate::serial("EUK: K3 IPC capability close rejected invalid handle\n");
+                    }
                 }
             }
             n if n == Sysno::Yield as u64 => {
