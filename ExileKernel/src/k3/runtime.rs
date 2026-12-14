@@ -291,10 +291,12 @@ struct K3ProcessEnv<'a> {
 
 impl K3ProcessEnv<'_> {
     fn sync_counts(&self) -> (usize, usize) {
-        // SAFETY: K3 is single-BSP; the static D6 sync domain is accessed only through the
-        // serialized process environment and scheduler lock.
-        let sync = unsafe { &*self.sync };
-        (sync.live_objects(), sync.waiting_threads())
+        self.scheduler.with(|_| {
+            // SAFETY: the scheduler lock masks local interrupts and serializes all D6 sync-domain
+            // access performed by the K3 single-BSP runtime.
+            let sync = unsafe { &*self.sync };
+            (sync.live_objects(), sync.waiting_threads())
+        })
     }
 
     fn with_ipc<R>(&mut self, f: impl FnOnce(&mut K3IpcRuntime, &mut IpcEnv<'_, 4, 96>) -> R) -> R {
