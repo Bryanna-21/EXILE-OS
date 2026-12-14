@@ -77,6 +77,9 @@ need("--k3-runtime" in build and "if a.k3_runtime:" in build and "euk_k3_runtime
 need("a.high_half = True" in build and "a.u4 = True" in build and "a.u3 = True" in build, "K3 runtime must compose U2/U3/U4 high-half prerequisites")
 need("a.irq = True" in build and "euk_irq" in build, "K3 runtime must enable the existing C3 PIC/IRQ path")
 need("if a.high_half and (a.uefi or (a.smp and not (a.k3_runtime and a.k4_smp)) or a.smp_x2apic or a.vm_selftest_fault or a.fault or a.demo or a.traps or (a.irq and not a.k3_runtime)):" in build, "K3 SMP must require the K4 reclamation integration")
+need("if a.k3_runtime and a.k4 and not a.smp:" in build
+     and "requires --smp so the cross-CPU reclamation gate" in build,
+     "K3/K4 runtime must not enable remote reclamation without starting SMP")
 need("ring3_smoke.S" in build and "ring3_smoke.ld" in build, "static user ELF fixture build missing")
 need("pub(crate) use address_space as d5_address_space" in kernel, "D5/G4/U2 address-space types must share one module identity")
 need("a.d6 = True" in build and "a.g4 = True" in build and "a.g5 = True" in build,
@@ -89,14 +92,20 @@ need("pub active_cr3: AtomicU64" in cpu_local and "pub fn active_cr3(&self)" in 
      and "pub fn set_active_cr3(&self, cr3: u64)" in cpu_local,
      "per-CPU active address-space residency tracking missing")
 cr3_switch = (ROOT / "src/k3/cr3_switch.rs").read_text(encoding="utf-8")
-need("#[cfg(euk_k4_smp)]" in cr3_switch and "current().set_active_cr3(cr3)" in cr3_switch,
-     "K3 CR3 activation must publish the incoming root to the K4 per-CPU ledger")
+need("#[cfg(euk_k4_smp)]" in cr3_switch and "current().set_active_cr3(cr3)" in cr3_switch
+     and "lock_address_space_transitions()" in cr3_switch
+     and "Cr3SwitchError::TransitionBusy" in cr3_switch,
+     "K3 CR3 activation must serialize and publish the incoming root to the K4 per-CPU ledger")
 cross_cpu = (ROOT / "src/k4/cross_cpu_teardown.rs").read_text(encoding="utf-8")
 need("active_cpu_mask" in cross_cpu and "invalidate_before_reclaim" in cross_cpu
      and "crate::smp::shootdown::shootdown" in cross_cpu
      and "ShootdownFailure::Timeout" in cross_cpu
-     and "ReclaimGateError::HardwareUnavailable" in cross_cpu,
-     "K3 SMP reclamation must require per-CPU inactivity and acknowledged remote shootdown")
+     and "ReclaimGateError::HardwareUnavailable" in cross_cpu
+     and "ADDRESS_SPACE_TRANSITION_LOCK" in cross_cpu
+     and "lock_address_space_transitions" in cross_cpu
+     and "preempt::disable" in cross_cpu
+     and "SHOOTDOWN_SPIN_LIMIT" in cross_cpu,
+     "K3 SMP reclamation must serialize CR3 activation, require per-CPU inactivity and acknowledged remote shootdown")
 process = (ROOT / "src/d5/process.rs").read_text(encoding="utf-8")
 need("fn address_space_active(&self, cr3: u64) -> bool" in process
      and "fn invalidate_address_space(&mut self, _cr3: u64)" in process
