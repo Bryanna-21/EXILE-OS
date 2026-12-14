@@ -156,6 +156,26 @@ impl K3IpcRuntime {
             .recv_resume(env, context, Self::owner_for(receiver)?, endpoint)
     }
 
+    /// Cancels waits on a process-owned endpoint; D6 enforces the caller's CANCEL right.
+    pub fn cancel_endpoint<const N: usize, const S: usize>(
+        &mut self,
+        env: &mut Env<'_, N, S>,
+        pid: Pid,
+        endpoint: Handle,
+    ) -> Result<usize, Error> {
+        self.ipc
+            .cancel_endpoint(env, Self::owner_for(pid)?, endpoint)
+    }
+
+    /// Exposes D6 timeout expiry for the kernel timer path. This wrapper does not itself
+    /// install a timer hook; callers must use scheduler -> sync -> IPC serialization order.
+    pub fn expire_timeouts<const N: usize, const S: usize>(
+        &mut self,
+        env: &mut Env<'_, N, S>,
+    ) -> Result<usize, Error> {
+        self.ipc.expire_timeouts(env)
+    }
+
     pub fn rights_of(&mut self, pid: Pid, handle: Handle) -> Result<Rights, Error> {
         self.ipc.rights_of(Self::owner_for(pid)?, handle)
     }
@@ -268,6 +288,91 @@ mod tests {
             Err(Error::PeerClosed)
         ));
         runtime.check_invariants().unwrap();
+    }
+
+    #[test]
+    fn process_owned_cancel_requires_cancel_right_and_wakes_receiver() {
+        let mut runtime = K3IpcRuntime::new();
+        let mut rig = Rig::new();
+        let sender = Pid(401);
+        let receiver = Pid(402);
+        runtime.register_process(sender).unwrap();
+        runtime.register_process(receiver).unwrap();
+        let (_send_handle, recv_handle) = runtime
+            .create_pair(&mut rig.env(), sender, receiver)
+            .unwrap();
+
+        let recv_only = runtime
+            .duplicate_handle(receiver, recv_handle, Rights::RECV)
+            .unwrap();
+        let waiter = rig.spawn(4);
+        rig.run_until(waiter);
+        assert_eq!(
+            runtime.receive_blocking(&mut rig.env(), Context::THREAD, receiver, recv_handle, None),
+            Ok(RecvStatus::Blocked)
+        );
+        assert_eq!(rig.sched.thread(waiter).unwrap().state(), State::Blocked);
+        rig.run_once();
+
+        assert_eq!(
+            runtime.cancel_endpoint(&mut rig.env(), receiver, recv_only),
+            Err(Error::RightsDenied),
+            "a RECV-only capability must not cancel endpoint waiters"
+        );
+        assert_eq!(
+            runtime.cancel_endpoint(&mut rig.env(), receiver, recv_handle),
+            Ok(1)
+        );
+        assert_eq!(rig.sched.thread(waiter).unwrap().state(), State::Ready);
+        rig.run_until(waiter);
+        assert_eq!(
+            runtime.receive_resume(&mut rig.env(), Context::THREAD, receiver, recv_handle),
+            Err(Error::Cancelled)
+        );
+        assert_eq!(runtime.stats().wakeups, 1);
+        runtime.check_invariants().unwrap();
+        rig.sync.check_invariants(&rig.sched).unwrap();
+    }
+
+    #[test]
+    fn process_owned_ipc_timeout_expires_once_and_releases_wait() {
+        let mut runtime = K3IpcRuntime::new();
+        let mut rig = Rig::new();
+        let sender = Pid(501);
+        let receiver = Pid(502);
+        runtime.register_process(sender).unwrap();
+        runtime.register_process(receiver).unwrap();
+        let (_send_handle, recv_handle) = runtime
+            .create_pair(&mut rig.env(), sender, receiver)
+            .unwrap();
+
+        let waiter = rig.spawn(4);
+        rig.run_until(waiter);
+        assert_eq!(
+            runtime.receive_blocking(
+                &mut rig.env(),
+                Context::THREAD,
+                receiver,
+                recv_handle,
+                Some(3),
+            ),
+            Ok(RecvStatus::Blocked)
+        );
+        rig.run_once();
+        assert_eq!(runtime.expire_timeouts(&mut rig.env()), Ok(0));
+        for _ in 0..3 {
+            rig.sched.tick();
+        }
+        assert_eq!(runtime.expire_timeouts(&mut rig.env()), Ok(1));
+        assert_eq!(runtime.expire_timeouts(&mut rig.env()), Ok(0));
+        rig.run_until(waiter);
+        assert_eq!(
+            runtime.receive_resume(&mut rig.env(), Context::THREAD, receiver, recv_handle),
+            Err(Error::TimedOut)
+        );
+        assert_eq!(runtime.stats().wakeups, 1);
+        runtime.check_invariants().unwrap();
+        rig.sync.check_invariants(&rig.sched).unwrap();
     }
 
     #[test]

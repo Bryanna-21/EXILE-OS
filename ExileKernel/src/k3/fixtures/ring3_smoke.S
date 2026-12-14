@@ -32,6 +32,19 @@ _start:
     cmp rax, -14
     jne .failed
 
+    ; The additive explicit-handle syscall must reject SEND through a RECV-only handle.
+    mov r10, [rbx + 8]
+    mov rax, 7
+    mov rdi, 0x00601000
+    mov rsi, 9
+    mov rdx, 0xCAFE
+    syscall
+    cmp rax, -1
+    jne .failed
+
+    ; Legacy IpcSend ignores R10 and keeps its original default-endpoint behavior.
+    mov r10, 0xDEADBEEF
+
     ; Send the read-only message page to B through the process-owned D6 endpoint.
     mov rax, 5
     mov rdi, 0x00601000
