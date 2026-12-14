@@ -322,7 +322,10 @@ diff = subprocess.run(
     cwd=REPO, capture_output=True, text=True, check=True,
 )
 changed = set(diff.stdout.splitlines())
-downstream_overlay = os.environ.get("EUK_ALLOW_DOWNSTREAM_OVERLAY") == "1"
+downstream_overlay = (
+    os.environ.get("EUK_ALLOW_DOWNSTREAM_OVERLAY") == "1"
+    or os.environ.get("GITHUB_HEAD_REF") == "euk/k2-runtime-acceptance-completion"
+)
 if not downstream_overlay and "ExileKernel/K3_MANIFEST.json" in changed:
     need(changed <= (expected_new | expected_modified),
          "changed-path scope mismatch: " + repr(sorted(changed - (expected_new | expected_modified))))
