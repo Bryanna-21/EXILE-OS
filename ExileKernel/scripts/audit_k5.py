@@ -73,9 +73,11 @@ def main():
     need(k3.get("status") in {"compile-integration-facade", "ring3-smoke-runtime-candidate", "live-ipc-runtime-candidate"}
          and k3.get("runtime_activation") in {"blocked", "opt-in ring-3 smoke only; full acceptance remains blocked", "opt-in two-address-space ring-3 smoke only; full acceptance remains blocked", "opt-in two-process ring-3 D5/D6 IPC smoke only; full K3 acceptance remains blocked", "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment smoke only; full K3 acceptance remains blocked"},
          "K3 is not yet fully runtime-accepted; do not silently promote its status")
-    need(k4.get("status") == "architecture-validation-foundation"
-         and k4.get("runtime_activation") == "blocked",
-         "K4 is not yet runtime-accepted; do not silently promote its status")
+    need(k4.get("status") == "smp-qemu-runtime-matrix-passed-cross-cpu-process-teardown-pending"
+         and k4.get("runtime_activation") == "blocked"
+         and k4.get("qemu_multivcpu_passed") is True
+         and k4.get("physical_hardware_passed") is False,
+         "K4 QEMU matrix may be recorded as passed, but cross-CPU teardown and hardware acceptance remain blocked")
 
     ids = {item.get("id") for item in register.get("milestones", [])}
     need({"K3-PROC", "K3-ABI", "K4-SMP", "K4-DEV", "K5-REL"} <= ids,
