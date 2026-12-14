@@ -8,7 +8,7 @@
 
 - K2 memory ownership/protection has dedicated host, no_std and QEMU validation.
 - The E3 active-root test has prior QEMU `pc` and `q35` evidence, scoped to BSP-local CR3 and INVLPG behavior.
-- K2 trap/scheduler has prior QEMU `pc` and `q35` evidence for exception entry, PIC/PIT IRQ, timer-driven scheduler preemption, thread switching, and x87/MXCSR isolation.
+- K2 trap/scheduler has prior QEMU `pc` and `q35` evidence for exception entry, PIC/PIT IRQ, timer-driven thread-context preemption points, thread switching, and x87/MXCSR isolation. That candidate does not validate the new IRQ-return switch or IOAPIC delivery paths.
 - The repository host-test harness (`scripts/test.py`) already compiles and executes the C3 IRQ/APIC/IOAPIC/ACPI/timer test crate, including the IOAPIC model-backed tests. The IOAPIC driver contains model-backed tests for MADT discovery, redirection-table programming, masked routing, vector/GSI ownership, unroute, handler registration rollback, ISA overrides, and local-APIC EOI dispatch.
 
 ## Acceptance gaps — do not mark K2 complete
