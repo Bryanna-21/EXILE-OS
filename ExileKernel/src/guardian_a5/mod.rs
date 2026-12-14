@@ -7,6 +7,11 @@
 //! It does not read firmware, flash, NVRAM, TPMs, or hardware itself.
 #![allow(dead_code)]
 
+use crate::guardian::boot::boot_measurement::{MeasuredResult, MeasurementEvent};
+use crate::guardian::boot::{BootTrustSession, TrustState};
+use crate::guardian_a3::authorization::BootAuthorization;
+use crate::guardian_a4::{EarlyBoot, InitState};
+
 pub const MAX_COMPONENTS: usize = 8;
 pub const DIGEST_SIZE: usize = 32;
 
@@ -51,12 +56,10 @@ impl ComponentEvidence {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BootEvidence {
-    /// Set only after the A1 production verifier has accepted the image.
-    pub a1_verified: bool,
-    /// Set only when A3 minted authorization for this exact image/session.
-    pub a3_authorized: bool,
-    /// Set only after the A4 coordinator reached Active for this boot.
-    pub a4_active: bool,
+    // Private: these flags are derived from the real A1/A3/A4 objects.
+    a1_verified: bool,
+    a3_authorized: bool,
+    a4_active: bool,
     /// Authenticated firmware/boot-chain baseline; not a caller's guess.
     pub firmware_baseline_verified: bool,
     /// Boot configuration was authenticated against its expected digest.
@@ -87,6 +90,63 @@ impl BootEvidence {
         }
     }
 
+    pub const fn a1_verified(&self) -> bool {
+        self.a1_verified
+    }
+
+    pub const fn a3_authorized(&self) -> bool {
+        self.a3_authorized
+    }
+
+    pub const fn a4_active(&self) -> bool {
+        self.a4_active
+    }
+
+    /// Bind this snapshot to A1's session, A3's token and A4's state.
+    /// Clear flags first so every refused binding remains fail-closed.
+    pub fn bind_trust_chain(
+        &mut self,
+        authorization: &BootAuthorization,
+        session: &BootTrustSession,
+        early_boot: &EarlyBoot,
+    ) -> Result<(), FailureReason> {
+        self.a1_verified = false;
+        self.a3_authorized = false;
+        self.a4_active = false;
+        let mut facts = ChainFacts {
+            a4_active: early_boot.state() == InitState::Active,
+            session_verified: session.state() == TrustState::Verified,
+            chain_intact: session.log().verify_chain(),
+            verified_for_image: false,
+            measured_for_image: false,
+            contradicted: false,
+        };
+        for record in session.log().iter() {
+            match record.event() {
+                MeasurementEvent::VerificationResult {
+                    identity, result, ..
+                } if *identity == authorization.identity() => {
+                    if *result == MeasuredResult::Verified {
+                        facts.verified_for_image = true;
+                    } else {
+                        facts.contradicted = true;
+                    }
+                }
+                MeasurementEvent::ImageMeasured { identity, .. }
+                    if *identity == authorization.identity() =>
+                {
+                    facts.measured_for_image = true;
+                }
+                _ => {}
+            }
+        }
+        judge_chain(&facts)?;
+        self.a1_verified = true;
+        self.a3_authorized = true;
+        self.a4_active = true;
+        Ok(())
+    }
+
     pub fn push_component(&mut self, component: ComponentEvidence) -> Result<(), FailureReason> {
         if self.component_count >= MAX_COMPONENTS {
             return Err(FailureReason::ComponentCapacityExceeded);
@@ -102,6 +162,29 @@ impl BootEvidence {
             .ok_or(FailureReason::ComponentCapacityExceeded)?;
         Ok(())
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ChainFacts {
+    a4_active: bool,
+    session_verified: bool,
+    chain_intact: bool,
+    verified_for_image: bool,
+    measured_for_image: bool,
+    contradicted: bool,
+}
+
+fn judge_chain(facts: &ChainFacts) -> Result<(), FailureReason> {
+    if !facts.a4_active {
+        return Err(FailureReason::A4NotActive);
+    }
+    if !facts.session_verified || !facts.chain_intact || facts.contradicted {
+        return Err(FailureReason::A1NotVerified);
+    }
+    if !facts.verified_for_image || !facts.measured_for_image {
+        return Err(FailureReason::A3NotAuthorized);
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -465,5 +548,71 @@ mod tests {
             BootProtection::evaluate(&evidence),
             BootDecision::Deny(FailureReason::ComponentDigestMismatch)
         );
+    }
+    fn facts() -> ChainFacts {
+        ChainFacts {
+            a4_active: true,
+            session_verified: true,
+            chain_intact: true,
+            verified_for_image: true,
+            measured_for_image: true,
+            contradicted: false,
+        }
+    }
+
+    #[test]
+    fn complete_chain_facts_are_accepted() {
+        assert_eq!(judge_chain(&facts()), Ok(()));
+    }
+
+    #[test]
+    fn every_missing_chain_fact_is_refused_with_its_own_reason() {
+        let cases: [(fn(&mut ChainFacts), FailureReason); 6] = [
+            (|f| f.a4_active = false, FailureReason::A4NotActive),
+            (|f| f.session_verified = false, FailureReason::A1NotVerified),
+            (|f| f.chain_intact = false, FailureReason::A1NotVerified),
+            (|f| f.contradicted = true, FailureReason::A1NotVerified),
+            (
+                |f| f.verified_for_image = false,
+                FailureReason::A3NotAuthorized,
+            ),
+            (
+                |f| f.measured_for_image = false,
+                FailureReason::A3NotAuthorized,
+            ),
+        ];
+        for (mutate, expected) in cases {
+            let mut current = facts();
+            mutate(&mut current);
+            assert_eq!(judge_chain(&current), Err(expected));
+        }
+    }
+
+    #[test]
+    fn inactive_a4_wins_over_every_other_failure() {
+        let mut current = facts();
+        current.a4_active = false;
+        current.session_verified = false;
+        current.verified_for_image = false;
+        assert_eq!(judge_chain(&current), Err(FailureReason::A4NotActive));
+    }
+
+    #[test]
+    fn a_fresh_evidence_snapshot_carries_no_trust() {
+        let evidence = BootEvidence::empty();
+        assert!(!evidence.a1_verified() && !evidence.a3_authorized() && !evidence.a4_active());
+        assert_eq!(
+            BootProtection::evaluate(&evidence),
+            BootDecision::Deny(FailureReason::A1NotVerified)
+        );
+    }
+
+    #[test]
+    fn a_dormant_a4_coordinator_yields_a_refusing_fact() {
+        let early_boot = EarlyBoot::new();
+        assert_ne!(early_boot.state(), InitState::Active);
+        let mut current = facts();
+        current.a4_active = early_boot.state() == InitState::Active;
+        assert_eq!(judge_chain(&current), Err(FailureReason::A4NotActive));
     }
 }
