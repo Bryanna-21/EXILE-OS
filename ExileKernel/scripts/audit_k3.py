@@ -71,7 +71,9 @@ need("kernel upper-half" in switch and "activate_cr3_value" in switch and
 ipc = (ROOT / "src/k3/ipc_runtime.rs").read_text(encoding="utf-8")
 need("pub struct K3IpcRuntime" in ipc and "register_process" in ipc and
      "create_pair_handles" in ipc and "send_blocking" in ipc and "recv_blocking" in ipc and
-     "destroy_process" in ipc, "process-owned D6 IPC facade is incomplete")
+     "destroy_process" in ipc and "pub fn cancel_endpoint" in ipc
+     and "pub fn expire_timeouts" in ipc,
+     "process-owned D6 IPC facade is incomplete")
 ipc_test = (ROOT / "scripts/test_k3_ipc_runtime.py").read_text(encoding="utf-8")
 need("K3 process-owned IPC facade tests" in ipc_test and "no_std metadata compile" in ipc_test,
      "K3 IPC host/no_std test coverage missing")
