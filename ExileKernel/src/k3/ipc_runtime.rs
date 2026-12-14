@@ -379,13 +379,7 @@ mod tests {
             .unwrap();
 
         let RecvStatus::Message(received) = runtime
-            .receive_blocking(
-                &mut rig.env(),
-                Context::THREAD,
-                sender,
-                send_handle,
-                None,
-            )
+            .receive_blocking(&mut rig.env(), Context::THREAD, sender, send_handle, None)
             .unwrap()
         else {
             panic!("peer did not receive the transferred CANCEL capability");
@@ -398,13 +392,7 @@ mod tests {
         assert_eq!(runtime.rights_of(sender, cancel_handle), Ok(Rights::CANCEL));
 
         assert_eq!(
-            runtime.receive_blocking(
-                &mut rig.env(),
-                Context::THREAD,
-                receiver,
-                recv_handle,
-                None,
-            ),
+            runtime.receive_blocking(&mut rig.env(), Context::THREAD, receiver, recv_handle, None,),
             Ok(RecvStatus::Blocked)
         );
         assert_eq!(rig.sched.thread(waiter).unwrap().state(), State::Blocked);
@@ -418,7 +406,9 @@ mod tests {
             runtime.receive_resume(&mut rig.env(), Context::THREAD, receiver, recv_handle),
             Err(Error::Cancelled)
         );
-        runtime.close_handle(&mut rig.env(), sender, cancel_handle).unwrap();
+        runtime
+            .close_handle(&mut rig.env(), sender, cancel_handle)
+            .unwrap();
         assert!(runtime.rights_of(sender, cancel_handle).is_err());
         runtime.check_invariants().unwrap();
         rig.check();
@@ -448,14 +438,8 @@ mod tests {
             .duplicate_handle(process_a, handle_a, Rights::SEND)
             .unwrap();
         let sender = K3IpcRuntime::owner_for(process_a).unwrap();
-        let message = Message::new(
-            sender,
-            MsgKind::Data,
-            MsgFlags::NONE,
-            0xCA12,
-            b"rights",
-        )
-        .unwrap();
+        let message =
+            Message::new(sender, MsgKind::Data, MsgFlags::NONE, 0xCA12, b"rights").unwrap();
         let mut wire = [0u8; MAX_WIRE_LEN];
         let wire_len = message.encode(&mut wire).unwrap();
 
@@ -467,13 +451,7 @@ mod tests {
         );
         assert_eq!(
             runtime
-                .receive_blocking(
-                    &mut rig.env(),
-                    Context::THREAD,
-                    process_b,
-                    send_only,
-                    None,
-                )
+                .receive_blocking(&mut rig.env(), Context::THREAD, process_b, send_only, None,)
                 .unwrap_err(),
             Error::RightsDenied
         );
@@ -530,11 +508,7 @@ mod tests {
                 .duplicate_handle(process_a, handle_a, Rights::RECV)
                 .unwrap();
             let duplicate_b = runtime
-                .duplicate_handle(
-                    process_b,
-                    handle_b,
-                    Rights::CANCEL.union(Rights::TRANSFER),
-                )
+                .duplicate_handle(process_b, handle_b, Rights::CANCEL.union(Rights::TRANSFER))
                 .unwrap();
 
             runtime.destroy_process(&mut rig.env(), process_a).unwrap();
