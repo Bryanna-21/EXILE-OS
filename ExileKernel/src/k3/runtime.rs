@@ -417,8 +417,6 @@ fn k3_switch_thread(thread: crate::thread::Handle, stack_top: u64) {
     {
         fail("K3 dispatcher could not activate incoming address space");
     }
-    #[cfg(euk_k4_smp)]
-    crate::smp::cpu_local::current().set_active_cr3(if active == 0 { 0 } else { cr3 });
     if SYSCALL_CPU.set_kernel_stack(stack_top).is_err()
         || crate::stacks::set_bsp_kernel_stack(stack_top).is_err()
     {
