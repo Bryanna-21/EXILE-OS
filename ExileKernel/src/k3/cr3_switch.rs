@@ -28,6 +28,10 @@ pub unsafe fn activate_cr3_value(cr3: u64) -> Result<(), Cr3SwitchError> {
     if cr3 == 0 || cr3 & 0xFFF != 0 || cr3 >= (1u64 << 52) {
         return Err(Cr3SwitchError::InvalidRoot);
     }
+    // Serialize the hardware CR3 write and residency publication with D5's all-CPU
+    // reclamation gate. Preemption is disabled; interrupts remain enabled for TLB IPIs.
+    #[cfg(all(euk_k4_smp, target_arch = "x86_64", not(test)))]
+    let _transition = crate::k4::cross_cpu_teardown::lock_address_space_transitions();
     // SAFETY: forwarded from the caller; the root's complete kernel half and lifetime are
     // required by this function's contract. MOV CR3 flushes this CPU's non-global translations.
     unsafe {
