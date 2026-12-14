@@ -290,11 +290,13 @@ struct K3ProcessEnv<'a> {
 impl K3ProcessEnv<'_> {
     fn with_ipc<R>(&mut self, f: impl FnOnce(&mut K3IpcRuntime, &mut IpcEnv<'_, 4, 96>) -> R) -> R {
         let scheduler = self.scheduler;
-        // SAFETY: these pointers name the static K3 cells. All users serialize through the
-        // scheduler slot; KernelSlot masks local interrupts before acquiring the lock.
-        let sync = unsafe { &mut *self.sync };
-        let ipc = unsafe { &mut *self.ipc };
+        let sync_ptr = self.sync;
+        let ipc_ptr = self.ipc;
         scheduler.with(|sched| {
+            // SAFETY: these pointers name static K3 cells. The scheduler lock is held and
+            // local interrupts are masked before creating either mutable reference.
+            let sync = unsafe { &mut *sync_ptr };
+            let ipc = unsafe { &mut *ipc_ptr };
             let mut ipc_env = IpcEnv { sched, sync };
             f(ipc, &mut ipc_env)
         })
@@ -341,8 +343,9 @@ impl ProcessEnv for K3ProcessEnv<'_> {
 /// the two objects are disjoint and no other code accesses them after their pointers are published.
 ///
 /// # Safety
-/// The pointers are published only by run(), whose stack frame never returns. Access is
-/// serialized by the single CPU's syscall path. No mutable references are retained elsewhere.
+/// The pointers are published only by run(), whose stack frame never returns. Callers must end
+/// both mutable borrows before any dispatcher context switch. Timer IRQ code never calls this
+/// function; it borrows the static D6 cells only under the scheduler lock.
 unsafe fn runtime_state() -> (
     &'static mut ProcessTable<4>,
     &'static mut K3ProcessEnv<'static>,
@@ -356,14 +359,26 @@ unsafe fn runtime_state() -> (
     unsafe { (&mut *processes, &mut *env) }
 }
 
+// Consuming these references ends their exclusive borrows before a dispatcher context switch.
+// The pinned objects remain owned by run(); only the temporary references are released.
+#[inline(always)]
+fn release_runtime_state<'a>(
+    _processes: &'a mut ProcessTable<4>,
+    _env: &'a mut K3ProcessEnv<'static>,
+) {
+}
+
+#[inline(always)]
+fn release_process_env(_env: &mut K3ProcessEnv<'static>) {}
+
 fn k3_switch_thread(thread: crate::thread::Handle, stack_top: u64) {
     let kernel_root = KERNEL_CR3.load(Ordering::Acquire);
     if kernel_root == 0 {
         fail("K3 switch hook has no kernel root");
     }
     // The process/thread-to-CR3 map is immutable after publication. The switch hook deliberately
-    // does not borrow ProcessTable or K3ProcessEnv: the outgoing syscall continuation may still
-    // own those mutable references while suspended on its own kernel stack.
+    // does not borrow ProcessTable or K3ProcessEnv; blocking syscall and fault paths release their
+    // temporary mutable references before asking the dispatcher to switch stacks.
     let handles = unsafe { *K3_THREAD_HANDLES.0.get() };
     let Some((thread_a, thread_b)) = handles else {
         fail("K3 thread-to-address-space map was not published");
@@ -468,7 +483,9 @@ extern "sysv64" fn k3_process_entry(which: u64) -> i32 {
         Some(launch) => launch,
         None => fail("K3 process trampoline has no D5 launch frame"),
     };
-    match unsafe { enter_user(&launch.frame) } {
+    let frame = launch.frame;
+    release_runtime_state(processes, env);
+    match unsafe { enter_user(&frame) } {
         Ok(never) => match never {},
         Err(_) => fail("K3 process ring-3 entry rejected"),
     }
@@ -533,9 +550,13 @@ fn k3_timer_irq(_vector: u8, _cookie: usize) -> crate::irq::HandlerResult {
     crate::timer::CLOCK.tick();
     // K3 is single-BSP. The timer is armed only after the dispatcher and D5/D6 state exist.
     let _ = dispatch::tick(&K3_KERNEL);
-    let sync = unsafe { &mut *K3_SYNC_STORAGE.0.get() };
-    let ipc = unsafe { &mut *K3_IPC_STORAGE.0.get() };
+    let sync_ptr = K3_SYNC_STORAGE.0.get();
+    let ipc_ptr = K3_IPC_STORAGE.0.get();
     let expired = K3_SCHEDULER.with(|sched| {
+        // SAFETY: KernelSlot has masked local interrupts and serialized the timer's access
+        // against every syscall-side D6 operation before these mutable references are formed.
+        let sync = unsafe { &mut *sync_ptr };
+        let ipc = unsafe { &mut *ipc_ptr };
         let mut ipc_env = IpcEnv { sched, sync };
         ipc.expire_timeouts(&mut ipc_env)
     });
@@ -706,8 +727,8 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 }
                 crate::serial("EUK: K3 process B deferred reap/reclaim completed\n");
                 crate::serial("EUK: K3 user fault isolated; surviving process A resumed\n");
-                // The dispatcher saves this syscall continuation, switches to the idle stack,
-                // completes the outgoing transition there, and reaps A's stack/address space.
+                // Release process-state borrows before the incoming stack performs D5 collection.
+                release_runtime_state(processes, env);
                 unsafe { dispatch::exit_current(&K3_KERNEL, 0) }
             }
             n if n == Sysno::GetPid as u64 => {
@@ -760,18 +781,25 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     frame.rax = SyscallError::Inval as i64 as u64;
                     return;
                 }
+                let (_, env) = unsafe { runtime_state() };
                 let current = env.scheduler.current()
                     .unwrap_or_else(|| fail("process A timer sleep has no current thread"));
-                if unsafe { dispatch::sleep_current(&K3_KERNEL, ticks) }
-                    != Ok(SleepOutcome::Sleeping)
-                {
+                release_process_env(env);
+                // Do not retain a mutable process environment borrow while the idle timer handler
+                // and process B run on their own stacks.
+                if !matches!(
+                    unsafe { dispatch::sleep_current(&K3_KERNEL, ticks) },
+                    Ok(SleepOutcome::Sleeping)
+                ) {
                     fail("process A did not enter the scheduler timed-sleep state");
                 }
+                let (_, env) = unsafe { runtime_state() };
                 if ACTIVE_PROCESS.load(Ordering::Acquire) != 1
                     || env.scheduler.current() != Some(current)
                 {
                     fail("process A timer sleep resumed on the wrong thread");
                 }
+                release_process_env(env);
                 frame.rax = 0;
                 crate::serial("EUK: K3 process A resumed after timed scheduler sleep\n");
             }
@@ -940,6 +968,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 crate::serial(
                     "EUK: K3 process A blocks on IPC handoff using its own kernel stack\n",
                 );
+                release_runtime_state(processes, env);
                 // SAFETY: the syscall handler runs in thread context with IF masked by entry.
                 if unsafe {
                     dispatch::block_current(&K3_KERNEL, BlockReason::Event(K3_HANDOFF_EVENT))
@@ -947,19 +976,25 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 {
                     fail("dispatcher failed to block process A at IPC handoff");
                 }
+                let (_, env) = unsafe { runtime_state() };
                 if ACTIVE_PROCESS.load(Ordering::Acquire) != 1
                     || env.scheduler.current() != Some(current)
                 {
                     fail("process A did not resume on its own kernel stack after process B fault");
                 }
+                release_process_env(env);
                 frame.rax = 0;
             }
             _ => fail("unexpected syscall from process A"),
         },
         2 => match frame.rax {
             n if n == Sysno::IpcReceiveTimed as u64 => {
-                if frame.rdi != USER_IPC_VA || frame.rsi == 0 || frame.rsi > MAX_PAYLOAD as u64 {
+                if frame.rdi != USER_IPC_VA {
                     frame.rax = SyscallError::Fault as i64 as u64;
+                    return;
+                }
+                if frame.rsi == 0 || frame.rsi > MAX_PAYLOAD as u64 {
+                    frame.rax = SyscallError::Inval as i64 as u64;
                     return;
                 }
                 if STAGE_B.load(Ordering::Acquire) != 0 {
@@ -989,9 +1024,13 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     fail("process B timed D6 IPC receive did not block");
                 }
                 crate::serial("EUK: K3 timed D6 IPC receive blocked on B's private kernel stack\n");
+                release_runtime_state(processes, env);
+                // A blocked syscall continuation must not keep mutable process-state borrows
+                // while the timer IRQ and idle scheduler wake the timed receiver.
                 if unsafe { dispatch::reschedule(&K3_KERNEL) }.is_err() {
                     fail("K3 dispatcher failed to schedule away from timed IPC receiver");
                 }
+                let (_, env) = unsafe { runtime_state() };
                 if ACTIVE_PROCESS.load(Ordering::Acquire) != 2
                     || env.scheduler.current() != Some(current)
                 {
@@ -1040,11 +1079,13 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     fail("process B D6 IPC receive did not block on the empty endpoint");
                 }
                 crate::serial("EUK: K3 D6 IPC receive blocked on B's private kernel stack\n");
-                // SAFETY: D6 marked B blocked in the sole Scheduler; dispatcher performs the real
-                // stack switch and returns here only when A's send wakes B.
+                release_runtime_state(processes, env);
+                // D6 blocked B in the sole Scheduler; the continuation owns no mutable process
+                // state borrows while A runs and later wakes it.
                 if unsafe { dispatch::reschedule(&K3_KERNEL) }.is_err() {
                     fail("K3 dispatcher failed to switch away from blocked process B");
                 }
+                let (_, env) = unsafe { runtime_state() };
                 if ACTIVE_PROCESS.load(Ordering::Acquire) != 2
                     || env.scheduler.current() != Some(current)
                 {
@@ -1209,6 +1250,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 }
                 // Process A's blocked thread is terminated/reaped by ProcessTable::exit; B's
                 // current stack is reclaimed only after the dispatcher switches to idle.
+                release_runtime_state(processes, env);
                 unsafe { dispatch::exit_current(&K3_KERNEL, 0) }
             }
             _ => fail("unexpected syscall from process B"),
@@ -1290,8 +1332,10 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
     );
     crate::hh::dec(address);
     crate::serial("\n");
-    // SAFETY: trap entry from ring 3 has IF clear; the dispatcher switches away from B's fault
-    // stack, and its incoming-stack callback performs D5 thread/address-space reclamation.
+    // Release process-state borrows before switching to A; the incoming-stack callback performs
+    // D5 thread/address-space reclamation after this stack is no longer executing.
+    release_runtime_state(processes, env);
+    // SAFETY: trap entry from ring 3 has IF clear and the dispatcher switches away from B.
     unsafe { dispatch::exit_current(&K3_KERNEL, -1) }
 }
 
