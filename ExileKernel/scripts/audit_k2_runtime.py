@@ -25,6 +25,7 @@ for relative in files:
 build = (ROOT / "scripts" / "build.py").read_text(encoding="utf-8")
 entry = (ROOT / "src" / "arch" / "x86_64" / "entry.S").read_text(encoding="utf-8")
 apic = (ROOT / "src" / "apic.rs").read_text(encoding="utf-8")
+ioapic = (ROOT / "src" / "ioapic.rs").read_text(encoding="utf-8")
 demo = (ROOT / "src" / "d3_demo.rs").read_text(encoding="utf-8")
 sched = (ROOT / "src" / "k2_sched_demo.rs").read_text(encoding="utf-8")
 workflow = (REPO / ".github" / "workflows" / "euk-k2-runtime.yml").read_text(encoding="utf-8")
@@ -51,6 +52,12 @@ need("FPU_A_OK" in sched and "FPU_B_OK" in sched and "x87+MXCSR isolation OK" in
      "K2 FPU isolation success marker is not gated on both worker checks")
 need("K2 SCHEDULER_OK" in sched, "QEMU success marker missing")
 need("test_k2_runtime_qemu.py" in workflow, "runtime QEMU matrix not wired into CI")
+need("for pin in 0..pins" in ioapic and "io.mask_pin(pin)?" in ioapic,
+     "IOAPIC discovery must mask inherited firmware routes before controller publication")
+need("probing_masks_every_firmware_enabled_redirection_entry" in ioapic,
+     "IOAPIC inherited-route masking regression test is missing")
+need("ExileKernel/src/ioapic.rs" in workflow and "ExileKernel/src/acpi/madt.rs" in workflow,
+     "IOAPIC/MADT changes must trigger K2 runtime validation")
 
 diff = subprocess.run(
     ["git", "diff", "--name-only", "origin/main...HEAD"],
