@@ -110,9 +110,10 @@ mod runtime;"""
         }
         hpet::discover_bios(&reader).ok()
     };"""
- if expected.count(k3_irq_base) != 1:
+ if expected.count(k3_irq_base) == 1:
+  expected = expected.replace(k3_irq_base, k3_irq_optin, 1)
+elif expected.count(k3_irq_optin) != 1:
   raise SystemExit("K3 IRQ self-test baseline anchor is not unique")
- expected = expected.replace(k3_irq_base, k3_irq_optin, 1)
  if "mod k2_ioapic;" in current:
   k2_mod_base = "#[allow(dead_code)]\nmod ioapic;\n#[allow(dead_code)]\nmod irq;"
   k2_mod_optin = "#[allow(dead_code)]\nmod ioapic;\n#[cfg(euk_k2_trap)]\nmod k2_ioapic;\n#[allow(dead_code)]\nmod irq;"
@@ -193,7 +194,9 @@ fn dispatch_irq(vector: u8) {
         }
     }
     serial("EUK: irq selftest ok\n");"""
-  for old_text, new_text in ((k2_mod_base, k2_mod_optin), (k2_dispatch_base, k2_dispatch_optin), (k3_irq_optin, k2_k3_merged), (k2_quiesce_base, k2_quiesce_optin)):
+  if expected.count(k3_irq_optin) == 1:
+   expected = expected.replace(k3_irq_optin, k2_k3_merged, 1)
+  for old_text, new_text in ((k2_mod_base, k2_mod_optin), (k2_dispatch_base, k2_dispatch_optin), (k2_quiesce_base, k2_quiesce_optin)):
    if expected.count(old_text) != 1:
     raise SystemExit("K2 predecessor integration anchor is not unique")
    expected = expected.replace(old_text, new_text, 1)
