@@ -541,7 +541,7 @@ fn irq_selftest() {
     // K3 runs after U2 CR3 activation and must not scan legacy low-memory ACPI addresses.
     // K2 uses the identity-mapped branch to retain MADT topology for its opt-in IOAPIC test.
     #[cfg(euk_k3_runtime)]
-    let (_madt, hpet_table) = {
+    let (_madt, hpet_table): (Option<acpi::madt::Madt>, Option<hpet::HpetTable>) = {
         serial("EUK: K3 high-half IRQ path uses PIT; ACPI identity scan skipped after U2 CR3 switch\n");
         (None, None)
     };
