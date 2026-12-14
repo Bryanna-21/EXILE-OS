@@ -42,6 +42,13 @@ _start:
     cmp rax, -1
     jne .failed
 
+    ; Let B's five-tick receive deadline expire through the real timer interrupt.
+    mov rax, 2
+    mov rdi, 10
+    syscall
+    test rax, rax
+    jne .failed
+
     ; Legacy IpcSend ignores R10 and keeps its original default-endpoint behavior.
     mov r10, 0xDEADBEEF
 
@@ -75,7 +82,16 @@ _start:
     cmp rax, -14
     jne .failed
 
-    ; B blocks in receive before A sends; the kernel resumes this syscall after D6 wakeup.
+    ; B first waits with a five-tick deadline; the real PIT interrupt must expire it.
+    mov rax, 8
+    mov rdi, 0x00602000
+    mov rsi, 64
+    mov r10, 5
+    syscall
+    cmp rax, -110
+    jne .failed
+
+    ; B then blocks in the ordinary receive before A sends.
     mov rax, 6
     mov rdi, 0x00602000
     mov rsi, 64
