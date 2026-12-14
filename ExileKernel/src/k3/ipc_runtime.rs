@@ -425,6 +425,43 @@ mod tests {
     }
 
     #[test]
+    fn process_owned_ipc_repeated_teardown_reclaims_all_handles() {
+        let mut runtime = K3IpcRuntime::new();
+        let mut rig = Rig::new();
+
+        for cycle in 0..32u32 {
+            let process_a = Pid(5_000 + cycle * 2);
+            let process_b = Pid(5_001 + cycle * 2);
+            runtime.register_process(process_a).unwrap();
+            runtime.register_process(process_b).unwrap();
+            let (handle_a, handle_b) = runtime
+                .create_pair(&mut rig.env(), process_a, process_b)
+                .unwrap();
+            let duplicate_a = runtime
+                .duplicate_handle(process_a, handle_a, Rights::RECV)
+                .unwrap();
+            let duplicate_b = runtime
+                .duplicate_handle(
+                    process_b,
+                    handle_b,
+                    Rights::CANCEL.union(Rights::TRANSFER),
+                )
+                .unwrap();
+
+            runtime.destroy_process(&mut rig.env(), process_a).unwrap();
+            runtime.destroy_process(&mut rig.env(), process_b).unwrap();
+
+            assert!(runtime.rights_of(process_a, handle_a).is_err());
+            assert!(runtime.rights_of(process_a, duplicate_a).is_err());
+            assert!(runtime.rights_of(process_b, handle_b).is_err());
+            assert!(runtime.rights_of(process_b, duplicate_b).is_err());
+            runtime.check_invariants().unwrap();
+        }
+
+        rig.check();
+    }
+
+    #[test]
     fn process_owned_ipc_timeout_expires_once_and_releases_wait() {
         let mut runtime = K3IpcRuntime::new();
         let mut rig = Rig::new();
