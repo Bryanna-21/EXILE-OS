@@ -117,7 +117,7 @@ mod runtime;"""
     };"""
  if expected.count(k3_irq_base) == 1:
   expected = expected.replace(k3_irq_base, k3_irq_optin, 1)
-elif expected.count(k3_irq_optin) != 1:
+ elif expected.count(k3_irq_optin) != 1:
   raise SystemExit("K3 IRQ self-test baseline anchor is not unique")
  if "mod k2_ioapic;" in current:
   k2_mod_base = "#[allow(dead_code)]\nmod ioapic;\n#[allow(dead_code)]\nmod irq;"
