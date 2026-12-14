@@ -722,10 +722,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 let cleanup = env.with_ipc(|ipc, ipc_env| {
                     (ipc.destroy_process(ipc_env, pid_a), ipc.check_invariants())
                 });
-                if cleanup.0.is_err()
-                    || cleanup.1.is_err()
-                    || !env.sync_is_empty()
-                {
+                if cleanup.0.is_err() || cleanup.1.is_err() || !env.sync_is_empty() {
                     fail("D6 surviving process A IPC cleanup/invariants failed");
                 }
                 if processes.exit(env, handle_a, ExitStatus::Code(0)).is_err() {
