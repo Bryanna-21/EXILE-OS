@@ -248,7 +248,12 @@ pd_high: .skip 4096
 /* The kernel's own stack lives in .kstack; linker_high.ld puts an unmapped guard page below it. */
 .section .kstack,"aw",@nobits
 .align 4096
+#ifdef EUK_K3_RUNTIME
+/* The opt-in K3 process loader builds two address spaces before switching to thread stacks. */
+kstack: .skip 262144
+#else
 kstack: .skip 65536
+#endif
 .section .text,"ax",@progbits
 .code64
 high_entry:
