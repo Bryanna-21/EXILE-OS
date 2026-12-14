@@ -68,6 +68,18 @@ _start:
     test rax, rax
     jne .failed
 
+    ; Closing the transferred handle revokes A's capability; stale use is EBADF.
+    mov rdi, [rbx + 16]
+    mov rax, 12
+    syscall
+    test rax, rax
+    jne .failed
+    mov rdi, [rbx + 16]
+    mov rax, 11
+    syscall
+    cmp rax, -9
+    jne .failed
+
     ; Legacy IpcSend ignores R10 and keeps its original default-endpoint behavior.
     mov r10, 0xDEADBEEF
 
