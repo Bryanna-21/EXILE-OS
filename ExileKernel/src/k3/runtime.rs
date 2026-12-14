@@ -754,15 +754,25 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 }
                 let sender = Pid(PID_A.load(Ordering::Acquire));
                 let (processes, env) = unsafe { runtime_state() };
-                let current = env.scheduler.current()
+                let current = env
+                    .scheduler
+                    .current()
                     .unwrap_or_else(|| fail("K3 IPC probe has no current thread"));
-                if processes.live_owner_identity(current).map(|identity| identity.0) != Some(sender.0) {
+                if processes
+                    .live_owner_identity(current)
+                    .map(|identity| identity.0)
+                    != Some(sender.0)
+                {
                     fail("K3 explicit-handle IPC caller does not own the current D5 thread");
                 }
                 let owner = K3IpcRuntime::owner_for(sender)
                     .unwrap_or_else(|_| fail("K3 IPC probe PID cannot become D6 owner"));
                 let probe = match Message::new(
-                    owner, MsgKind::Data, MsgFlags::NONE, frame.rdx, &payload[..len],
+                    owner,
+                    MsgKind::Data,
+                    MsgFlags::NONE,
+                    frame.rdx,
+                    &payload[..len],
                 ) {
                     Ok(message) => message,
                     Err(_) => fail("K3 IPC authorization probe message construction failed"),
@@ -773,15 +783,24 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     Err(_) => fail("K3 IPC authorization probe encoding failed"),
                 };
                 let denied = env.with_ipc(|ipc, ipc_env| {
-                    ipc.send_wire(ipc_env, sender, IpcHandle::from_raw(raw), &probe_wire[..probe_len])
+                    ipc.send_wire(
+                        ipc_env,
+                        sender,
+                        IpcHandle::from_raw(raw),
+                        &probe_wire[..probe_len],
+                    )
                 });
                 match denied {
                     Err(IpcError::RightsDenied) => {
                         frame.rax = SyscallError::Perm as i64 as u64;
-                        crate::serial("EUK: K3 unauthorized IPC SEND denied by capability rights\\n");
+                        crate::serial(
+                            "EUK: K3 unauthorized IPC SEND denied by capability rights\\n",
+                        );
                         return;
                     }
-                    Err(_) => fail("K3 IPC explicit-handle authorization returned an unexpected error"),
+                    Err(_) => {
+                        fail("K3 IPC explicit-handle authorization returned an unexpected error")
+                    }
                     Ok(_) => fail("K3 IPC unauthorized SEND unexpectedly succeeded"),
                 }
             }
