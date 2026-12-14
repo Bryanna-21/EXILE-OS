@@ -88,7 +88,7 @@ def main():
          "E3 teardown must refuse to reclaim a root until CR3 is restored")
     need("kernel_template_source" in e3audit and "shared_root_entries" in e3audit,
          "E3 audit does not account for borrowed shared kernel/identity tables")
-    need("#[cfg(euk_high_half)]\\npub fn run_active" in e3runtime
+    need("#[cfg(euk_high_half)]\npub fn run_active" in e3runtime
          and "port.write(vm.root_physical())" in e3runtime
          and "port.write(kernel_root)" in e3runtime
          and "active E3 CR3 map/unmap" in e3runtime,
