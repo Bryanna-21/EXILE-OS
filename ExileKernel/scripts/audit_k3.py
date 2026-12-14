@@ -28,6 +28,7 @@ expected_modified = {
     "ExileKernel/src/k3/runtime.rs",
     "ExileKernel/src/stacks.rs",
     "ExileKernel/scripts/audit_k5.py",
+    "ExileKernel/scripts/audit_guardian_a2.py",
     "ExileKernel/scripts/build.py",
     "ExileKernel/src/arch/x86_64/entry.S",
     "ExileKernel/K2_MEMORY_MANIFEST.json",
