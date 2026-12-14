@@ -50,6 +50,7 @@ expected_modified = {
     "ExileKernel/src/d5/usermode.rs",
     "ExileKernel/src/k3/fixtures/ring3_smoke.S",
     "ExileKernel/src/k3/ipc_runtime.rs",
+    "ExileKernel/scripts/audit_j3.py",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "architecture-context-switch-runtime-candidate", "status must describe the dispatcher-backed architecture context-switch candidate, not full K3 acceptance")
