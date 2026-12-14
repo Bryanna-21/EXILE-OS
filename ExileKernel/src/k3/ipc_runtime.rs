@@ -156,6 +156,26 @@ impl K3IpcRuntime {
             .recv_resume(env, context, Self::owner_for(receiver)?, endpoint)
     }
 
+    /// Cancels waits on a process-owned endpoint; D6 enforces the caller's CANCEL right.
+    pub fn cancel_endpoint<const N: usize, const S: usize>(
+        &mut self,
+        env: &mut Env<'_, N, S>,
+        pid: Pid,
+        endpoint: Handle,
+    ) -> Result<usize, Error> {
+        self.ipc
+            .cancel_endpoint(env, Self::owner_for(pid)?, endpoint)
+    }
+
+    /// Timer-side expiry for blocked K3 IPC operations; callers must use the kernel's
+    /// scheduler -> sync -> IPC serialization order.
+    pub fn expire_timeouts<const N: usize, const S: usize>(
+        &mut self,
+        env: &mut Env<'_, N, S>,
+    ) -> Result<usize, Error> {
+        self.ipc.expire_timeouts(env)
+    }
+
     pub fn rights_of(&mut self, pid: Pid, handle: Handle) -> Result<Rights, Error> {
         self.ipc.rights_of(Self::owner_for(pid)?, handle)
     }
