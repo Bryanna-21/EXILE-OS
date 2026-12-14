@@ -40,6 +40,7 @@ expected_modified = {
     "ExileKernel/K4_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/scripts/test_k3_ring3_qemu.py",
+    "ExileKernel/scripts/test_k3_ipc_runtime.py",
     "ExileKernel/src/d5/process.rs",
     "ExileKernel/src/k4/cross_cpu_teardown.rs",
     ".github/workflows/euk-k3-user-execution.yml",
@@ -111,6 +112,10 @@ need("fn address_space_active(&self, cr3: u64) -> bool" in process
      and "remote_cpu_residency_prevents_process_space_reclamation" in process
      and "remote_tlb_timeout_keeps_process_frames_owned_until_retry_acknowledges" in process,
      "D5 destruction must fail closed until every CPU is inactive and remote TLB invalidation succeeds")
+ipc_runner = (ROOT / "scripts/test_k3_ipc_runtime.py").read_text(encoding="utf-8")
+need("process::tests::remote_cpu_residency_prevents_process_space_reclamation:" in ipc_runner
+     and "process::tests::remote_tlb_timeout_keeps_process_frames_owned_until_retry_acknowledges:" in ipc_runner,
+     "K3 host runner must require both remote-reclamation failure tests")
 k3_runtime_source = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 need("fn address_space_active(&self, cr3: u64)" in k3_runtime_source
      and "cross_cpu_teardown::active_on_any_cpu(cr3)" in k3_runtime_source
