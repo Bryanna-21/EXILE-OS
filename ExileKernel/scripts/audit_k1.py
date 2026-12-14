@@ -180,7 +180,7 @@ mod runtime;"""
                     "#[cfg(euk_k2_trap)]\nmod k2_ioapic;" in current_kernel
                     and "k2_ioapic::dispatch(vector)" in current_kernel
                     and "k2_ioapic::run(topology, limit)" in current_kernel
-                    and current_kernel.count("k2_sched_demo::interrupt_return_preempt()") == 2
+                    and current_kernel.count("d3_demo::k2_sched_demo::interrupt_return_preempt()") == 2
                     and "k2_ioapic::run(" not in current_kernel[current_kernel.find("fn kernel_main"):]
                 )
                 need(k2_checks, "K2 kernel integration is not fully opt-in")
