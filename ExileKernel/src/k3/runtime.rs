@@ -40,8 +40,9 @@ use crate::tls::TlsContext;
 use crate::u2::boot_adapter::KernelFrames;
 use crate::u3::hw::DirectPhys;
 use crate::usermode::{
-    HwUserMsr, SYSCALL_CPU, SyscallError, Sysno, USER_END, USER_RFLAGS, USER_START, UserError,
-    enter_user, install_syscall_hooks, program_syscall, syscall_entry_address, MAX_SLEEP_TICKS,
+    HwUserMsr, MAX_SLEEP_TICKS, SYSCALL_CPU, SyscallError, Sysno, USER_END, USER_RFLAGS,
+    USER_START, UserError, enter_user, install_syscall_hooks, program_syscall,
+    syscall_entry_address,
 };
 
 const USER_ELF: &[u8] = include_bytes!("../../build/k3-ring3-user.elf");
@@ -460,8 +461,7 @@ extern "sysv64" fn k3_first_run() {
     // Only the idle thread enables interrupts in kernel mode; its loop holds no mutable process
     // environment borrow while the timer callback services D6 deadlines.
     let is_idle = K3_KERNEL.with(|kernel| {
-        kernel.sched().current().is_some()
-            && kernel.sched().current() == kernel.sched().idle()
+        kernel.sched().current().is_some() && kernel.sched().current() == kernel.sched().idle()
     });
     if is_idle {
         unsafe { core::arch::asm!("sti", options(nomem, nostack)) };
@@ -782,7 +782,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     return;
                 }
                 let (_, env) = unsafe { runtime_state() };
-                let current = env.scheduler.current()
+                let current = env
+                    .scheduler
+                    .current()
                     .unwrap_or_else(|| fail("process A timer sleep has no current thread"));
                 release_process_env(env);
                 // Do not retain a mutable process environment borrow while the idle timer handler
@@ -952,9 +954,12 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 }
                 let receiver = Pid(PID_A.load(Ordering::Acquire));
                 let (processes, env) = unsafe { runtime_state() };
-                let current = env.scheduler.current()
-                    .unwrap_or_else(|| fail("process A CANCEL grant receive has no current thread"));
-                if processes.live_owner_identity(current).map(|identity| identity.0)
+                let current = env.scheduler.current().unwrap_or_else(|| {
+                    fail("process A CANCEL grant receive has no current thread")
+                });
+                if processes
+                    .live_owner_identity(current)
+                    .map(|identity| identity.0)
                     != Some(receiver.0)
                 {
                     fail("CANCEL grant receiver is not process A");
@@ -968,9 +973,13 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     _ => fail("process A did not receive B's queued CANCEL capability grant"),
                 };
                 let sender = K3IpcRuntime::owner_for(Pid(PID_B.load(Ordering::Acquire)))
-                    .unwrap_or_else(|_| fail("process B PID cannot become D6 owner for CANCEL grant"));
-                if message.sender != sender || message.tag != 0xCA11
-                    || message.payload() != b"cancel-cap" || message.transfer_count() != 1
+                    .unwrap_or_else(|_| {
+                        fail("process B PID cannot become D6 owner for CANCEL grant")
+                    });
+                if message.sender != sender
+                    || message.tag != 0xCA11
+                    || message.payload() != b"cancel-cap"
+                    || message.transfer_count() != 1
                 {
                     fail("process B CANCEL capability grant message metadata invalid");
                 }
@@ -996,9 +1005,13 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 };
                 let sender = Pid(PID_A.load(Ordering::Acquire));
                 let (processes, env) = unsafe { runtime_state() };
-                let current = env.scheduler.current()
+                let current = env
+                    .scheduler
+                    .current()
                     .unwrap_or_else(|| fail("process A IPC cancellation has no current thread"));
-                if processes.live_owner_identity(current).map(|identity| identity.0)
+                if processes
+                    .live_owner_identity(current)
+                    .map(|identity| identity.0)
                     != Some(sender.0)
                 {
                     fail("IPC cancellation caller is not process A");
@@ -1009,7 +1022,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 match result {
                     Err(IpcError::RightsDenied) => {
                         frame.rax = SyscallError::Perm as i64 as u64;
-                        crate::serial("EUK: K3 unauthorized IPC CANCEL denied by capability rights\n");
+                        crate::serial(
+                            "EUK: K3 unauthorized IPC CANCEL denied by capability rights\n",
+                        );
                         return;
                     }
                     Err(_) => fail("K3 IPC cancellation returned an unexpected D6 error"),
@@ -1068,51 +1083,50 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 }
                 let sender = Pid(PID_B.load(Ordering::Acquire));
                 let (processes, env) = unsafe { runtime_state() };
-                let current = env.scheduler.current()
+                let current = env
+                    .scheduler
+                    .current()
                     .unwrap_or_else(|| fail("process B CANCEL grant send has no current thread"));
-                if processes.live_owner_identity(current).map(|identity| identity.0)
+                if processes
+                    .live_owner_identity(current)
+                    .map(|identity| identity.0)
                     != Some(sender.0)
                 {
                     fail("CANCEL grant sender is not process B");
                 }
                 let endpoint = env.ipc_handle_b;
                 let transfer_handle = match env.with_ipc(|ipc, _| {
-                    ipc.duplicate_handle(
-                        sender,
-                        endpoint,
-                        Rights::CANCEL.union(Rights::TRANSFER),
-                    )
+                    ipc.duplicate_handle(sender, endpoint, Rights::CANCEL.union(Rights::TRANSFER))
                 }) {
                     Ok(handle) => handle,
                     Err(_) => fail("process B could not derive a transferable CANCEL capability"),
                 };
-                let owner = K3IpcRuntime::owner_for(sender)
-                    .unwrap_or_else(|_| fail("process B PID cannot become D6 owner for CANCEL grant"));
+                let owner = K3IpcRuntime::owner_for(sender).unwrap_or_else(|_| {
+                    fail("process B PID cannot become D6 owner for CANCEL grant")
+                });
                 let transfer = [TransferRequest {
                     handle: transfer_handle.raw(),
                     rights: Rights::CANCEL,
                 }];
-                let message = match Message::new(
-                    owner,
-                    MsgKind::Data,
-                    MsgFlags::NONE,
-                    0xCA11,
-                    b"cancel-cap",
-                )
-                .and_then(|message| message.with_transfers(&transfer))
-                .and_then(Message::with_move)
-                {
-                    Ok(message) => message,
-                    Err(_) => fail("process B CANCEL grant message construction failed"),
-                };
+                let message =
+                    match Message::new(owner, MsgKind::Data, MsgFlags::NONE, 0xCA11, b"cancel-cap")
+                        .and_then(|message| message.with_transfers(&transfer))
+                        .and_then(Message::with_move)
+                    {
+                        Ok(message) => message,
+                        Err(_) => fail("process B CANCEL grant message construction failed"),
+                    };
                 let mut wire = [0u8; MAX_WIRE_LEN];
                 let wire_len = match message.encode(&mut wire) {
                     Ok(len) => len,
                     Err(_) => fail("process B CANCEL grant wire encoding failed"),
                 };
-                if env.with_ipc(|ipc, ipc_env| {
-                    ipc.send_wire(ipc_env, sender, endpoint, &wire[..wire_len])
-                }).is_err() {
+                if env
+                    .with_ipc(|ipc, ipc_env| {
+                        ipc.send_wire(ipc_env, sender, endpoint, &wire[..wire_len])
+                    })
+                    .is_err()
+                {
                     fail("process B could not transfer CANCEL authority to process A");
                 }
                 frame.rax = 1;
@@ -1136,9 +1150,13 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     return;
                 }
                 let (processes, env) = unsafe { runtime_state() };
-                let current = env.scheduler.current()
+                let current = env
+                    .scheduler
+                    .current()
                     .unwrap_or_else(|| fail("process B timed IPC receive has no current thread"));
-                if processes.live_owner_identity(current).map(|identity| identity.0)
+                if processes
+                    .live_owner_identity(current)
+                    .map(|identity| identity.0)
                     != Some(PID_B.load(Ordering::Acquire))
                 {
                     fail("scheduler current thread is not process B during timed IPC receive");
@@ -1147,7 +1165,11 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 let endpoint = env.ipc_handle_b;
                 let blocked = env.with_ipc(|ipc, ipc_env| {
                     ipc.receive_blocking(
-                        ipc_env, IpcContext::THREAD, receiver, endpoint, Some(timeout),
+                        ipc_env,
+                        IpcContext::THREAD,
+                        receiver,
+                        endpoint,
+                        Some(timeout),
                     )
                 });
                 if !matches!(blocked, Ok(RecvStatus::Blocked)) {
@@ -1172,7 +1194,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 match resumed {
                     Err(IpcError::TimedOut) => {
                         frame.rax = SyscallError::TimedOut as i64 as u64;
-                        crate::serial("EUK: K3 process B timed IPC receive expired on timer tick\n");
+                        crate::serial(
+                            "EUK: K3 process B timed IPC receive expired on timer tick\n",
+                        );
                     }
                     _ => fail("K3 D6 timed receive did not resume with TimedOut"),
                 }
