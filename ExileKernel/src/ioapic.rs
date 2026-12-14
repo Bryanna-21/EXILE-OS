@@ -192,14 +192,20 @@ impl<M: Mmio> IoApic<M> {
             return Err(IoApicError::BadPinCount);
         }
         gsi_base.checked_add(pins).ok_or(IoApicError::GsiOverflow)?;
-        Ok(Self {
+        let mut io = Self {
             mmio,
             id,
             gsi_base,
             pins,
             version,
             routed: [0; 4],
-        })
+        };
+        // Firmware may leave redirection entries enabled. Quiesce every input before
+        // publishing this controller so no inherited route can reach an unregistered vector.
+        for pin in 0..pins {
+            io.mask_pin(pin)?;
+        }
+        Ok(io)
     }
 
     pub fn id(&self) -> u8 {
@@ -631,8 +637,9 @@ mod tests {
     fn controller(ios: &[(u32, u32)]) -> ApicController<XApicRegs<FakeMmio>, ModelIo> {
         let mut c = ApicController::new(lapic());
         for (i, (base, pins)) in ios.iter().enumerate() {
-            c.add_ioapic(IoApic::new(ModelIo::new(*pins), i as u8, *base).unwrap())
-                .unwrap();
+            let mut io = IoApic::new(ModelIo::new(*pins), i as u8, *base).unwrap();
+            io.mmio_mut().log.clear();
+            c.add_ioapic(io).unwrap();
         }
         c
     }
@@ -690,6 +697,7 @@ mod tests {
             Err(IoApicError::BadPinCount)
         ));
         let mut max = IoApic::new(ModelIo::new(120), 0, 0).unwrap();
+        max.mmio_mut().log.clear();
         max.write_rte(
             119,
             &Rte::fixed(0x33, 2, Polarity::ActiveHigh, Trigger::Edge, true),
@@ -721,6 +729,28 @@ mod tests {
         ));
         let mut io = IoApic::new(ModelIo::new(24), 0, 0).unwrap();
         assert_eq!(io.hw_id(), 2);
+    }
+
+    #[test]
+    fn probing_masks_every_firmware_enabled_redirection_entry() {
+        let mut model = ModelIo::new(4);
+        for pin in 0..4 {
+            let (lo, hi) = Rte::fixed(
+                0x40 + pin as u8,
+                0,
+                Polarity::ActiveHigh,
+                Trigger::Edge,
+                false,
+            ).encode();
+            model.rt[pin as usize] = lo as u64 | (hi as u64) << 32;
+        }
+        let mut io = IoApic::new(model, 0, 0).unwrap();
+        for pin in 0..4 {
+            let rte = io.read_rte(pin).unwrap();
+            assert!(rte.masked, "firmware route {pin} must be masked before publication");
+            assert_eq!(rte.vector, 0x40 + pin as u8, "masking preserves the vector");
+        }
+        assert_eq!(io.mmio_mut().log.len(), 4, "one mask write per pin");
     }
 
     #[test]
