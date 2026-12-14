@@ -39,6 +39,7 @@ expected_modified = {
     "ExileKernel/K3_MANIFEST.json",
     "ExileKernel/K4_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
+    "ExileKernel/src/d5/process.rs",
     ".github/workflows/euk-k3-user-execution.yml",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
@@ -102,7 +103,9 @@ need("fn address_space_active(&self, cr3: u64) -> bool" in process
      and "fn invalidate_address_space(&mut self, _cr3: u64)" in process
      and "env.address_space_active(cr3)" in process
      and "env.invalidate_address_space(cr3).map_err(Error::Env)?" in process
-     and "TlbUncertain" in process,
+     and "TlbUncertain" in process
+     and "remote_cpu_residency_prevents_process_space_reclamation" in process
+     and "remote_tlb_timeout_keeps_process_frames_owned_until_retry_acknowledges" in process,
      "D5 destruction must fail closed until every CPU is inactive and remote TLB invalidation succeeds")
 k3_runtime_source = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 need("fn address_space_active(&self, cr3: u64)" in k3_runtime_source
