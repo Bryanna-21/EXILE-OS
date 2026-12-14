@@ -111,6 +111,9 @@ need("process_owned_wire_send_blocks_wakes_resumes_and_teardown_revokes_handles"
      and "check_invariants" in ipc and "receive_blocking" in ipc and "destroy_process" in ipc,
      "K3 process-owned IPC must test transfer, block/wake/resume, cancellation, timeout and teardown")
 
+j3_audit = (ROOT / "scripts/audit_j3.py").read_text(encoding="utf-8")
+need('"ExileKernel/src/d5/process.rs"' in j3_audit,
+     "J3 downstream path guard must explicitly permit the D5 owner extension")
 process_owner = (ROOT / "src/d5/process.rs").read_text(encoding="utf-8")
 need("pub fn space_mut(&mut self, h: ProcHandle)" in process_owner,
      "D5 must expose exclusive mutable address-space access for architecture pointer publication")
