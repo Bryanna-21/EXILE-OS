@@ -757,7 +757,7 @@ mod tests {
         assert_eq!(Sysno::from_u64(7), Some(Sysno::IpcSendHandle));
         assert_eq!(Sysno::from_u64(8), Some(Sysno::IpcReceiveTimed));
         assert_eq!(SyscallError::TimedOut as i64, -110);
-        assert_eq!(Sysno::from_u64(8), None);
+        assert_eq!(Sysno::from_u64(9), None);
     }
 
     #[test]
