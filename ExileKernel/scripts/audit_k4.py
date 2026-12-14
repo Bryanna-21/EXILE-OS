@@ -22,7 +22,7 @@ def read(path):
 def main():
     manifest = json.loads(read(ROOT / "K4_MANIFEST.json"))
     need(manifest["milestone"] == "K4-HARDWARE-AND-MULTICORE", "wrong milestone")
-    need(manifest["status"] == "architecture-validation-foundation", "runtime completion overclaimed")
+    need(manifest["status"] == "smp-qemu-runtime-matrix-passed-cross-cpu-process-teardown-pending", "K4 manifest status must accurately retain pending cross-CPU teardown")
     need(manifest["runtime_activation"] == "blocked", "K4 activation must remain gated")
     need(set(manifest["prerequisites"]) == {
         "K2-MEM", "K2-TRAP", "K2-SCHED", "K3-PROC", "K3-ABI"
