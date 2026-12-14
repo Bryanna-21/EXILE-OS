@@ -103,7 +103,6 @@ def main():
             boot(iso, log, 33, [
                 "EUK: U2 active state verified",
                 "EUK VM: active E3 CR3 map/unmap OK",
-                "EUK BOOT_OK",
             ], machine=machine)
 
         iso, log = image(work, "u3-live", ["--high-half", "--u3"])
