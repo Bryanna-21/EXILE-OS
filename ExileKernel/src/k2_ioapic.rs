@@ -163,7 +163,7 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
         }
     };
     if timer::CLOCK.configure(rate).is_err() {
-        cleanup(vector, route.gsi, &mut pit);
+        cleanup(vector, route.gsi, &mut pit, saved_lapic);
         return Err("timer clock rejected PIT rate");
     }
     timer::CLOCK.reset();
@@ -177,7 +177,7 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
             .map(|controller| controller.unmask(vector))
     };
     if !matches!(unmask, Some(Ok(()))) {
-        cleanup(vector, route.gsi, &mut pit);
+        cleanup(vector, route.gsi, &mut pit, saved_lapic);
         return Err("IOAPIC timer route could not be unmasked");
     }
 
@@ -196,7 +196,7 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
     unsafe { irq::disable_interrupts() };
     let ticks = timer::CLOCK.ticks();
 
-    cleanup(vector, route.gsi, &mut pit);
+    cleanup(vector, route.gsi, &mut pit, saved_lapic);
     if !reached || ticks < 5 {
         return Err("no repeated hardware IOAPIC timer delivery (EOI/preemption path failed)");
     }
