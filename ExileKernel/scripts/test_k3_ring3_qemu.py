@@ -17,21 +17,25 @@ EXPECTED = (
     "EUK: K3 static ELF loaded; mapped pages=",
     "EUK: K3 process A and B loaded into independent address spaces",
     "EUK: K3 D6 IPC endpoint pair registered for both processes",
+    "EUK: K3 dispatcher owns distinct per-process kernel stacks",
     "EUK: K3 activating process B CR3",
-    "EUK: K3 D6 IPC receiver blocked; scheduler selected process A",
+    "EUK: K3 D6 IPC receive blocked on B's private kernel stack",
     "EUK: K3 user write syscall accepted: process-A",
     "EUK: K3 live IPC request sent with moved capability",
+    "EUK: K3 process A blocks on IPC handoff using its own kernel stack",
     "EUK: K3 D6 IPC send/block/wake/resume accepted",
-    "EUK: K3 IPC invalid copy-out pointer rejected",
     "EUK: K3 live IPC request received; transferred rights verified",
-    "EUK: K3 process A complete; switched to process B CR3",
+    "EUK: K3 process B resumed through its saved kernel context",
+    "EUK: K3 IPC invalid copy-out pointer rejected",
     "EUK: K3 user write syscall accepted: process-B",
     "EUK: K3 process B private data verified; process A data preserved",
-    "EUK: K3 process B marked exiting; resource reap deferred until survivor syscall",
-    "EUK: K3 process B deferred reap/reclaim completed",
-    "EUK: K3 user fault contained: process B terminated; process A resumed",
-    "EUK: K3 D5 ProcessTable exit/reap/reclaim ok",
+    "EUK: K3 process B marked exiting; its stack and address space await switch completion",
+    "EUK: K3 user fault contained; dispatcher will resume process A on its own kernel stack",
     "EUK: K3 user fault isolated; surviving process A resumed",
+    "EUK: K3 process B deferred reap/reclaim completed",
+    "EUK: K3 per-process kernel stacks distinct and switched ok",
+    "EUK: K3 per-process kernel stacks switched and reclaimed",
+    "EUK: K3 D5 ProcessTable exit/reap/reclaim ok",
     "EUK: K3 dual-process CR3 handoff and isolation ok",
 )
 
@@ -83,7 +87,7 @@ def main():
                     raise SystemExit(f"K3 ring-3 QEMU missing {token!r} on {machine}\n{log}")
             if "EUK FAIL" in result.stdout:
                 raise SystemExit(f"K3 ring-3 QEMU reported failure on {machine}\n{log}")
-            print(f"PASS K3 dual ring-3 ProcessTable: {machine}; exit=33; D5 process isolation, D6 capability transfer, IPC block/wake/resume and process-local #UD containment", flush=True)
+            print(f"PASS K3 dual ring-3 ProcessTable: {machine}; exit=33; per-process kernel stacks, D5 isolation/reclamation, D6 live capability IPC and process-local #UD containment", flush=True)
 
 
 if __name__ == "__main__":
