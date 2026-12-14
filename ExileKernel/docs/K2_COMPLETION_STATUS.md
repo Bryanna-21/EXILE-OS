@@ -13,7 +13,7 @@
 
 ## Acceptance gaps — do not mark K2 complete
 
-1. **Real IOAPIC delivery is not demonstrated.** The current K2 QEMU matrix still does not create a MADT-derived hardware IOAPIC route, unmask a pin, observe the resulting hardware interrupt, and verify the local-APIC EOI for that route. The model-backed IOAPIC tests are not a substitute.
+1. **Real IOAPIC delivery is not demonstrated.** This branch adds the MADT-derived hardware route and runtime assertion; acceptance remains pending until the updated `pc` and `q35` jobs pass. The model-backed IOAPIC tests are not a substitute.
 2. **Current-main rerun is outstanding.** Previous K2 runtime success is from run `49247101767` at candidate commit `4469ee7656c813342c8d6c991b5d90e91a0aa563`; it is not evidence for the present main baseline.
 3. **Physical-hardware acceptance is outstanding.** No physical x86-64 test result is available; QEMU results must not be represented as hardware acceptance.
 4. **K3 boundary remains separate.** K2 must not claim process isolation, ring-3 admission, or per-thread user address-space acceptance on behalf of K3.
@@ -24,12 +24,17 @@
 - Added a regression test that starts with firmware-enabled model routes and verifies every pin is masked while its vector fields remain intact.
 - Added IOAPIC, IRQ and MADT sources to the K2 runtime manifest and CI path filters so future changes run the K2 runtime audit/matrix.
 
-## Required next engineering work
+## Implemented in this branch
 
-- Add a BSP-only opt-in hardware IOAPIC self-test using the ACPI MADT topology and the already-mapped uncached IOAPIC window.
-- Allocate a non-conflicting dynamic IRQ vector, register the handler before unmasking, program a safe fixed-destination route, trigger a real device/timer interrupt through the IOAPIC, and verify handler delivery plus local-APIC EOI.
-- Ensure all error paths leave the route masked and release the handler/vector reservation.
-- Add `pc` and `q35` QEMU coverage, preserving existing debug-exit conventions and the default boot path.
+- Added an opt-in BSP-only hardware IOAPIC self-test. It reads the ACPI MADT, validates mapped MMIO windows, enables the local xAPIC, probes and masks MADT-listed IOAPICs, registers the IRQ0 timer handler, programs the MADT ISA override route, then unmasks it.
+- The self-test drives the PIT through the IOAPIC and requires at least five delivered interrupts. Each dispatch goes through the APIC controller, whose EOI path writes the local-APIC EOI register. The route is masked, unregistered and the controller disabled during teardown.
+- Wired the test only into `--k2-trap`/`--k2-runtime`; ordinary `--irq` and `--k2-sched` profiles retain the existing PIC path.
+- Added `pc` and `q35` QEMU assertions for the IOAPIC delivery success marker.
+
+## Remaining engineering work
+
+- Run the new hardware-delivery test on both QEMU machine types and repair any platform-specific failures without weakening the assertion.
+- Re-run the K2 memory and runtime workflows, repository host tests, no_std checks, lint, ABI, dependency and regression workflows against this PR base.
 - Re-run the K2 memory and runtime workflows against this branch's PR base, plus the repository's existing host, no_std, lint, ABI, dependency and regression workflows.
 - Record physical-hardware testing as outstanding until independently performed.
 
