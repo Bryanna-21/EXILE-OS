@@ -162,6 +162,29 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
         return Err("IOAPIC discovery or initialization failed");
     }
 
+    // Quiesce firmware-inherited redirection entries before publishing the K2 controller.
+    let mut mask_failed = false;
+    for index in 0..controller.ioapic_count() {
+        let Some(io) = controller.ioapic(index) else {
+            mask_failed = true;
+            break;
+        };
+        for pin in 0..io.pins() {
+            if io.mask_pin(pin).is_err() {
+                mask_failed = true;
+                break;
+            }
+        }
+        if mask_failed {
+            break;
+        }
+    }
+    if mask_failed {
+        restore_local_apic(controller.lapic_mut(), saved_lapic);
+        msr.wrmsr(apic::IA32_APIC_BASE, original_apic_base);
+        return Err("firmware IOAPIC redirection masking failed");
+    }
+
     // IRQ0 is routed through the MADT's ISA override (normally GSI 2 on PC-compatible systems).
     let route = madt.isa_route(0);
     let vector = LEGACY_BASE;
