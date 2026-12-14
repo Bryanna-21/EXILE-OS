@@ -20,8 +20,8 @@ def read(path):
 def main():
     manifest = json.loads(read(ROOT / "K2_MEMORY_MANIFEST.json"))
     need(manifest["milestone"] == "K2-MEM", "wrong milestone")
-    need(manifest["status"] == "integration-validation", "unexpected manifest status")
-    need(manifest["baseline_commit"] == "afeea347922c2a22aa9c05c3755f6047378b1781",
+    need(manifest["status"] == "active-root-QEMU-validation-pending", "unexpected manifest status")
+    need(manifest["baseline_commit"] == "3c2013339489f834487636a9f223b202c7335b3b",
          "baseline mismatch")
     for rel in manifest["required_files"]:
         read(ROOT / rel)
