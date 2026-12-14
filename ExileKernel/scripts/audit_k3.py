@@ -194,6 +194,7 @@ need("0x00600000" in fixture and "0x00601000" in fixture and "0x00602000" in fix
      and "mov rax, 5" in fixture and "mov rax, 6" in fixture and "0xCAFE" in fixture
      and "0x0000800000000000" in fixture and "0x4B335F50524F4341" in fixture
      and "mov r10, [rbx + 8]" in fixture and "cmp rax, -1" in fixture
+     and "mov r10, 0xDEADBEEF" in fixture
      and "ud2" in fixture and "xor rdi, rdi" in fixture,
      "two-process fixture must block in D6 receive, transfer a capability, fault B and exit A")
 
