@@ -338,7 +338,7 @@ def check_vm_runtime_build(base: str) -> None:
         # Downstream PRs inherit the current main build driver. A2 historical
         # opt-in additions are already part of that baseline; compare only the
         # downstream delta and never reapply A2 historical patch accounting.
-        baseline = git("show", f"{base}:ExileKernel/scripts/build.py") + "\n"
+        baseline = git("show", "origin/main:ExileKernel/scripts/build.py") + "\n"
         current = (REPO / "ExileKernel/scripts/build.py").read_text(encoding="utf-8")
         # A downstream K3 runtime PR may add its explicit opt-in build profile.
         # Strip only those exact K3 additions before comparing the inherited
