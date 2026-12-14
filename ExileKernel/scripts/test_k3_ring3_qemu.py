@@ -137,6 +137,7 @@ def main():
         )
         smp_expected = EXPECTED + (
             "EUK: SMP startup ok",
+            "EUK: SMP sched ok cpus=2 ",
             "EUK: SMP tlb shootdown ok",
             "EUK: K4 remote TLB shootdown acknowledged before address-space reclaim",
         )
