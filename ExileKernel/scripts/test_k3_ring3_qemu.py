@@ -24,6 +24,7 @@ EXPECTED = (
     "EUK: K3 live IPC request sent with moved capability",
     "EUK: K3 process A blocks on IPC handoff using its own kernel stack",
     "EUK: K3 D6 IPC send/block/wake/resume accepted",
+    "EUK: K3 denied IPC send with receive-only capability",
     "EUK: K3 live IPC request received; transferred rights verified",
     "EUK: K3 process B resumed through its saved kernel context",
     "EUK: K3 IPC invalid copy-out pointer rejected",
