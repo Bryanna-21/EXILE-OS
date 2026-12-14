@@ -67,6 +67,7 @@ def main():
         "ExileKernel/scripts/audit_k5.py",
         "ExileKernel/scripts/test_k5.py",
         "ExileKernel/src/k5/mod.rs",
+        "ExileKernel/scripts/test_k5_security_boundary.py",
     }, "K5 path inventory mismatch")
     need(set(manifest.get("shared_paths", [])) == {".github/actions/restore-archived-docs/action.yml"},
          "shared CI restore action inventory mismatch")
