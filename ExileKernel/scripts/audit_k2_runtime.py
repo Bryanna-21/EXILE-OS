@@ -65,8 +65,9 @@ need("interrupt_return_preempt" in sched and "SCHEDULER_READY" in sched
 need("preempt_point_irqsafe" not in worker_a and "preempt_point_irqsafe" not in worker_b,
      "worker loops still rely on explicit thread-context preemption points")
 need("test_k2_runtime_qemu.py" in workflow, "runtime QEMU matrix not wired into CI")
-need("for pin in 0..pins" in ioapic and "io.mask_pin(pin)?" in ioapic,
-     "IOAPIC discovery must mask inherited firmware routes before controller publication")
+need("for pin in 0..pins" in ioapic and "io.mask_pin(pin)?" in ioapic
+     and "#[cfg(any(euk_k2_trap, test))]" in ioapic,
+     "IOAPIC firmware-route quiescence must run only in K2 runtime or host tests")
 need("probing_masks_every_firmware_enabled_redirection_entry" in ioapic,
      "IOAPIC inherited-route masking regression test is missing")
 need("ExileKernel/src/ioapic.rs" in workflow and "ExileKernel/src/acpi/madt.rs" in workflow
@@ -76,8 +77,11 @@ need("madt.isa_route(0)" in k2_ioapic and "route_gsi(" in k2_ioapic
      and ".unmask(vector)" in k2_ioapic,
      "K2 runtime does not configure and unmask the MADT-derived ISA timer route")
 need("ticks < 5" in k2_ioapic and "EOI=verified" in k2_ioapic
-     and "controller.lapic_mut().disable()" in k2_ioapic,
-     "K2 IOAPIC runtime does not require repeated delivery and quiesce the local APIC")
+     and "restore_local_apic(controller.lapic_mut(), saved_lapic)" in k2_ioapic
+     and "lapic.disable();" in k2_ioapic and "REG_LINT0" in k2_ioapic
+     and "REG_SVR" in k2_ioapic
+     and "msr.wrmsr(apic::IA32_APIC_BASE, original_apic_base)" in k2_ioapic,
+     "K2 IOAPIC runtime must require repeated delivery and restore pre-test local-APIC state")
 need("k2_ioapic::dispatch(vector)" in kernel and "k2_ioapic::run(topology, limit)" in kernel
      and kernel.count("d3_demo::k2_sched_demo::interrupt_return_preempt()") == 2,
      "K2 IOAPIC controller is not wired into the interrupt dispatch/self-test path")
