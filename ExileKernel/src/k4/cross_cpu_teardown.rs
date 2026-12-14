@@ -4,10 +4,9 @@
 //! no CPU may still publish the target CR3, and a full remote TLB shootdown must acknowledge
 //! before D5 can release page-table or data frames.
 //!
-//! Activation and reclamation share one transition gate. It disables scheduling but does not
-//! change the caller's interrupt state. Waiters poll the existing shootdown owner while spinning,
-//! so a CPU already in an interrupt-masked scheduler hook can still acknowledge a remote TLB IPI.
-//! The IPI handler never takes this gate.
+//! Activation and reclamation share one transition gate. It disables scheduling but leaves
+//! interrupts enabled while waiting/holding, so a remote CPU spinning for the gate can still
+//! service the TLB-shootdown IPI. The IPI handler never takes this gate.
 
 #[cfg(all(target_arch = "x86_64", not(test)))]
 use core::sync::atomic::{AtomicBool, Ordering};
@@ -16,6 +15,7 @@ use core::sync::atomic::{AtomicBool, Ordering};
 static ADDRESS_SPACE_TRANSITION_LOCK: AtomicBool = AtomicBool::new(false);
 
 #[cfg(all(target_arch = "x86_64", not(test)))]
+#[must_use = "hold this guard until page-table and physical-frame destruction has completed"]
 pub struct AddressSpaceTransitionGuard;
 
 #[cfg(all(target_arch = "x86_64", not(test)))]
@@ -27,8 +27,8 @@ pub fn lock_address_space_transitions() -> Result<AddressSpaceTransitionGuard, (
         .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
         .is_err()
     {
-        // Kernel scheduler hooks may already have interrupts masked. Polling the same
-        // shootdown state machine used by the IPI handler preserves acknowledgement progress.
+        // Scheduler hooks can enter with interrupts masked. Service the existing shootdown
+        // state machine while waiting so an acknowledgement cannot be starved behind this gate.
         crate::smp::shootdown::SHOOTDOWN.service(&mut local_flush);
         spins += 1;
         if spins > crate::smp::shootdown::SHOOTDOWN_SPIN_LIMIT {
@@ -49,7 +49,7 @@ impl Drop for AddressSpaceTransitionGuard {
 }
 
 #[cfg(all(target_arch = "x86_64", not(test)))]
-use crate::smp::cpu_local::{self, CpuId, MAX_CPUS};
+use crate::smp::{cpu_local, CpuId, MAX_CPUS};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShootdownFailure {
@@ -125,9 +125,19 @@ where
 /// every IPI acknowledgement. A timeout or failed IPI is an explicit no-reclaim result.
 #[cfg(all(target_arch = "x86_64", not(test)))]
 pub fn invalidate_before_reclaim(cr3: u64) -> Result<(), ReclaimGateError> {
-    // Serialize against every CR3 activation. The lock keeps preemption disabled while
-    // allowing IPI delivery, so remote shootdown acknowledgements cannot be starved.
-    let _transition = lock_address_space_transitions().map_err(|_| ReclaimGateError::TransitionBusy)?;
+    // Compatibility entry point for callers that only need the invalidation operation.
+    let transition =
+        lock_address_space_transitions().map_err(|_| ReclaimGateError::TransitionBusy)?;
+    invalidate_before_reclaim_locked(&transition, cr3)
+}
+
+/// Perform the residency check and acknowledged shootdown while the caller holds the
+/// transition guard. The caller must retain that guard until the physical frames are released.
+#[cfg(all(target_arch = "x86_64", not(test)))]
+pub fn invalidate_before_reclaim_locked(
+    _transition: &AddressSpaceTransitionGuard,
+    cr3: u64,
+) -> Result<(), ReclaimGateError> {
     if cr3 == 0 {
         return Err(ReclaimGateError::HardwareUnavailable);
     }
