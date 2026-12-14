@@ -101,7 +101,7 @@ mod runtime;"""
         current_kernel = (ROOT / "src" / "kernel.rs").read_text(encoding="utf-8").rstrip("\n")
         if runtime_block in current_kernel:
             current_kernel = current_kernel.replace(runtime_block + "\n", "", 1)
-k3_irq_base = r"""    // SAFETY: 0..MAP_LIMIT is identity mapped by the bootstrap.
+        k3_irq_base = r"""    // SAFETY: 0..MAP_LIMIT is identity mapped by the bootstrap.
     let reader = unsafe { acpi::IdentityReader::new(limit) };
     match acpi::madt::discover_bios(&reader) {
         Ok(m) => {
