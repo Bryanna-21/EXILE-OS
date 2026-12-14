@@ -2,7 +2,7 @@
   "schema_version": 1,
   "milestone": "K4-HARDWARE-AND-MULTICORE",
   "title": "SMP execution integration and device/driver boundaries",
-  "baseline_commit": "70dcbccf3ea1112b687bf8a6931b7759c32db850",
+  "baseline_commit": "ae05c168d88cad787eb7dc54a220a304f10f4083",
   "development_branch": "delivery/euk-k4-smp-runtime-validation-2026-12-13",
   "status": "smp-qemu-runtime-matrix-passed-cross-cpu-process-teardown-pending",
   "runtime_activation": "blocked",
