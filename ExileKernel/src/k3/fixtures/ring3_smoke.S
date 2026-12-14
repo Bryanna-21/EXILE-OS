@@ -32,9 +32,9 @@ _start:
     cmp rax, -14
     jne .failed
 
-    ; A RECV-only endpoint handle must not authorize SEND from ring 3.
+    ; The additive explicit-handle syscall must reject SEND through a RECV-only handle.
     mov r10, [rbx + 8]
-    mov rax, 5
+    mov rax, 7
     mov rdi, 0x00601000
     mov rsi, 9
     mov rdx, 0xCAFE
