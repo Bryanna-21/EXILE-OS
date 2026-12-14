@@ -127,6 +127,35 @@ def main():
     need("e4/generation.rs" in k4_runner and "cross_cpu_teardown.rs" in k4_runner,
          "K4 host runner must compile and execute the reclamation gate tests")
 
+    # The K4 reclamation bridge is connected to the existing D5/K3 process owner.
+    cpu_local = read(SRC / "smp/cpu_local.rs")
+    need("pub active_cr3: AtomicU64" in cpu_local and "set_active_cr3" in cpu_local,
+         "per-CPU active CR3 publication missing")
+    need("active_address_space_roots_are_cpu_local" in cpu_local,
+         "per-CPU active-root isolation test missing")
+    cr3_switch = read(SRC / "k3/cr3_switch.rs")
+    need("set_active_cr3(cr3)" in cr3_switch and "#[cfg(euk_k4_smp)]" in cr3_switch,
+         "successful CR3 transitions are not published to per-CPU ownership")
+    reclaim = read(SRC / "k4/cross_cpu_teardown.rs")
+    need("active_cpu_mask" in reclaim and "cpu_local::online_mask()" in reclaim,
+         "K4 reclaim gate must inspect every online CPU active root")
+    need("invalidate_before_reclaim" in reclaim and "shootdown::shootdown" in reclaim,
+         "K4 reclaim gate must execute acknowledged remote TLB invalidation")
+    process = read(SRC / "d5/process.rs")
+    need("TlbUncertain" in process and "env.address_space_active(cr3)" in process
+         and "env.invalidate_address_space(cr3)" in process,
+         "D5 must refuse address-space destruction without all-CPU inactivity and TLB acknowledgement")
+    runtime = read(SRC / "k3/runtime.rs")
+    need("cross_cpu_teardown::active_on_any_cpu" in runtime
+         and "cross_cpu_teardown::invalidate_before_reclaim" in runtime,
+         "K3 ProcessEnv must connect D5 reclamation to the K4 hardware gate")
+    need("a.k3_runtime and a.k4_smp" in build,
+         "high-half SMP must remain restricted to the explicit K3/K4 integration profile")
+    k3_qemu = read(ROOT / "scripts/test_k3_ring3_qemu.py")
+    need('"--k3-runtime", "--k4", "--smp"' in k3_qemu
+         and "EUK: K4 remote TLB shootdown acknowledged before address-space reclaim" in k3_qemu,
+         "K4 remote-reclamation QEMU profile/evidence is missing")
+
     for name in ("i1", "j1", "j2", "j3", "j4"):
         need((SRC / name / "mod.rs").is_file(), "existing device/IRQ owner missing: " + name)
 
@@ -143,6 +172,7 @@ def main():
     ast.parse(read(ROOT / "scripts/audit_k4.py"), filename="audit_k4.py")
     ast.parse(read(ROOT / "scripts/test_k4.py"), filename="test_k4.py")
     ast.parse(read(ROOT / "scripts/test_k4_device_boundaries.py"), filename="test_k4_device_boundaries.py")
+    ast.parse(read(ROOT / "scripts/test_k3_ring3_qemu.py"), filename="test_k3_ring3_qemu.py")
     print("K4 dependency and ownership audit passed.")
     print("K4 runtime remains blocked; no multi-vCPU or physical-hardware pass is claimed.")
 

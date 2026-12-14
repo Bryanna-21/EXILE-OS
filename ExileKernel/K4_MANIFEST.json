@@ -3,7 +3,7 @@
   "milestone": "K4-HARDWARE-AND-MULTICORE",
   "title": "SMP execution integration and device/driver boundaries",
   "baseline_commit": "5e6593c70ba8c3b8286353722eafb296f526fbb3",
-  "development_branch": "delivery/euk-k4-smp-runtime-validation-2026-12-13",
+  "development_branch": "delivery/euk-k4-cross-cpu-reclaim-2026-12-15",
   "status": "smp-qemu-runtime-matrix-passed-cross-cpu-process-teardown-pending",
   "runtime_activation": "blocked",
   "prerequisites": [
@@ -15,7 +15,7 @@
   ],
   "tracks": {
     "K4-SMP": {
-      "status": "pc 1/2/4-vCPU and q35 2/4-vCPU QEMU runtime matrix passed; cross-CPU process teardown and AP offline/recovery remain pending",
+      "status": "D5 reclamation is wired to per-CPU active-root checks and acknowledged full TLB shootdown; K3 QEMU runtime validation pending; AP process scheduling, offline/recovery and hardware acceptance remain pending",
       "reuses": [
         "src/smp/cpu_local.rs",
         "src/smp/startup.rs",
@@ -43,7 +43,7 @@
         "Per-CPU preemption and timer accounting exposed; per-CPU runqueues and scheduler migration remain pending",
         "IRQ-safe ticket lock and preemption controls exposed through one K4 boundary",
         "IPI and LAPIC APIs re-exported from existing SMP owners; no IPI is sent by this adapter",
-        "Cross-CPU TLB shootdown implementation re-exported; remote hardware acknowledgement remains unproven",
+        "D5 address-space reclamation calls a K4 gate that checks all online CPU active CR3 values and requires acknowledged full TLB shootdown",
         "Reclamation contract requires all-CPU inactivity and remote TLB acknowledgement before freeing"
       ]
     },
@@ -89,10 +89,11 @@
   "physical_hardware_passed": false,
   "limitations": [
     "This is a QEMU-validated SMP runtime foundation, not complete K4 acceptance.",
-    "Cross-CPU process/address-space teardown is not integrated with acknowledged TLB shootdowns.",
+    "D5 address-space reclamation is wired to the K4 all-online-CPU active-CR3/TLB-ack gate; the K3 test runtime still schedules processes only on the BSP, so migration or teardown of a process executing on an AP is not proven.",
     "AP offline/recovery and physical-hardware acceptance remain pending.",
     "K4-DEV remains policy/ownership foundation only: no real MMIO mapping, interrupt programming/revocation, DMA/IOMMU enforcement or isolated driver process is implemented.",
-    "DMA isolation is not claimed without IOMMU evidence or an explicit trusted-device policy."
+    "DMA isolation is not claimed without IOMMU evidence or an explicit trusted-device policy.",
+    "The K3/K4 QEMU profile validates remote invalidation acknowledgements from online APs while user processes remain BSP-scheduled; it does not establish a production SMP process scheduler or a general address-space activation freeze protocol."
   ],
   "extension_paths": [
     "ExileKernel/src/k4/mod.rs",
@@ -125,7 +126,8 @@
     "k4_audit": "passed GitHub Actions run 49162856486",
     "k4_policy_host_tests": "passed GitHub Actions run 49162856486",
     "k4_no_std_build": "passed GitHub Actions run 49162856486",
-    "k4_plus_smp_no_std_build": "passed GitHub Actions run 49162856486; cfg euk_k4, euk_k4_smp and euk_smp; ELF64/static-link checks passed"
+    "k4_plus_smp_no_std_build": "passed GitHub Actions run 49162856486; cfg euk_k4, euk_k4_smp and euk_smp; ELF64/static-link checks passed",
+    "cross_cpu_reclamation_runtime": "Implemented: per-CPU active CR3 publication, D5 fail-closed reclamation hooks, and K3 ProcessEnv integration. New pc/q35 2-vCPU QEMU evidence pending."
   },
   "qemu_matrix": {
     "runner": "ExileKernel/scripts/boot_test.py",
@@ -144,6 +146,20 @@
       "FPU transparency",
       "per-CPU scheduler migration/wake"
     ],
-    "status": "passed; run 49177236053"
+    "status": "passed; run 49177236053",
+    "cross_cpu_reclamation": {
+      "profile": "build.py --k3-runtime --k4 --smp",
+      "machines": [
+        "pc/2",
+        "q35/2"
+      ],
+      "required": [
+        "two online CPUs",
+        "per-CPU active CR3 publication",
+        "D5 process exit/reap",
+        "full remote TLB shootdown acknowledgement before frame reclamation"
+      ],
+      "status": "pending GitHub Actions"
+    }
   }
 }

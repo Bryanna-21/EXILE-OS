@@ -59,6 +59,9 @@ pub struct CpuLocal {
     pub ipi_sent: [AtomicU64; 8],
     /// Timer ticks the scheduler has accounted on this CPU.
     pub sched_ticks: AtomicU64,
+    /// CR3 root published by the architecture switch owner (0 means not yet published).
+    /// Appended to preserve all existing GS-relative field offsets.
+    pub active_cr3: AtomicU64,
 }
 
 impl Default for CpuLocal {
@@ -83,6 +86,7 @@ impl CpuLocal {
             ipi_handled: [const { AtomicU64::new(0) }; 8],
             ipi_sent: [const { AtomicU64::new(0) }; 8],
             sched_ticks: AtomicU64::new(0),
+            active_cr3: AtomicU64::new(0),
         }
     }
 
@@ -103,6 +107,14 @@ impl CpuLocal {
     }
     pub fn is_online(&self) -> bool {
         self.state() == CpuState::Online
+    }
+    /// CR3 root currently published for this CPU.
+    pub fn active_cr3(&self) -> u64 {
+        self.active_cr3.load(Ordering::Acquire)
+    }
+    /// Publish the root after a successful local CR3 transition.
+    pub fn set_active_cr3(&self, cr3: u64) {
+        self.active_cr3.store(cr3, Ordering::Release);
     }
 }
 
@@ -208,6 +220,7 @@ pub fn init_slot(id: CpuId, apic_id: u32, stack_top: u64) -> Result<(), SmpError
     s.cpu_id.store(id, Ordering::Release);
     s.apic_id.store(apic_id, Ordering::Release);
     s.kernel_stack_top.store(stack_top, Ordering::Release);
+    s.set_active_cr3(0);
     Ok(())
 }
 
@@ -401,6 +414,20 @@ mod tests {
         assert_eq!(core::mem::offset_of!(CpuLocal, self_ptr), OFF_SELF);
         assert_eq!(core::mem::align_of::<CpuLocal>(), 64);
         assert_eq!(core::mem::size_of::<CpuLocal>() % 64, 0);
+    }
+
+    #[test]
+    fn active_address_space_roots_are_cpu_local() {
+        let world = sim_world();
+        init_slot(0, 0, 0x1000).unwrap();
+        init_slot(1, 5, 0x2000).unwrap();
+        world[0].set_active_cr3(0x4000);
+        world[1].set_active_cr3(0x8000);
+        assert_eq!(world[0].active_cr3(), 0x4000);
+        assert_eq!(world[1].active_cr3(), 0x8000);
+        world[1].set_active_cr3(0);
+        assert_eq!(world[1].active_cr3(), 0);
+        assert_eq!(world[0].active_cr3(), 0x4000);
     }
 
     #[test]
