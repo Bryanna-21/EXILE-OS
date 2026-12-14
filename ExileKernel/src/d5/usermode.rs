@@ -437,8 +437,14 @@ pub fn dispatch<H: SyscallHost, M: UserMemory>(
         Sysno::Write => sys_write(host, mem, args.a[0], args.a[1]),
         // The generic D5 dispatcher has no process-owned D6 IPC environment. K3's
         // opt-in runtime intercepts these numbers and routes them through K3IpcRuntime.
-        Sysno::IpcSend | Sysno::IpcReceive | Sysno::IpcSendHandle | Sysno::IpcReceiveTimed
-        | Sysno::IpcSendGrant | Sysno::IpcReceiveGrant | Sysno::IpcCancel | Sysno::IpcClose => Err(SyscallError::NoSys),
+        Sysno::IpcSend
+        | Sysno::IpcReceive
+        | Sysno::IpcSendHandle
+        | Sysno::IpcReceiveTimed
+        | Sysno::IpcSendGrant
+        | Sysno::IpcReceiveGrant
+        | Sysno::IpcCancel
+        | Sysno::IpcClose => Err(SyscallError::NoSys),
     };
     SyscallOutcome::Return(encode_result(r))
 }
