@@ -103,7 +103,14 @@ need("process_owned_wire_send_blocks_wakes_resumes_and_teardown_revokes_handles"
      and "check_invariants" in ipc and "receive_blocking" in ipc and "destroy_process" in ipc,
      "K3 process-owned IPC must test transfer, block/wake/resume, cancellation, timeout and teardown")
 
+process_owner = (ROOT / "src/d5/process.rs").read_text(encoding="utf-8")
+need("pub fn space_mut(&mut self, h: ProcHandle)" in process_owner,
+     "D5 must expose exclusive mutable address-space access for architecture pointer publication")
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
+need("processes.space_mut(handle_a)" in runtime and "processes.space_mut(handle_b)" in runtime,
+     "K3 must publish address-space pointers only from exclusive D5 borrows")
+need("fn sync_counts(&self)" in runtime and "self.scheduler.with(|_|" in runtime,
+     "K3 D6 sync invariants must be read under scheduler serialization")
 runtime_compact = "".join(runtime.split())
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
 need("D5 ProcessTable owns two processes and two user threads" in runtime
