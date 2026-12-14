@@ -370,7 +370,7 @@ mod tests {
             runtime.receive_resume(&mut rig.env(), Context::THREAD, receiver, recv_handle),
             Err(Error::TimedOut)
         );
-        assert_eq!(runtime.stats().waits, 0);
+        assert_eq!(runtime.stats().wakeups, 1);
         runtime.check_invariants().unwrap();
         rig.sync.check_invariants(&rig.sched).unwrap();
     }
