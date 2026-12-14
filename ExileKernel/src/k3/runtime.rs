@@ -329,13 +329,18 @@ impl ProcessEnv for K3ProcessEnv<'_> {
 
     #[cfg(euk_k4_smp)]
     fn address_space_active(&self, cr3: u64) -> bool {
-        crate::k4::cross_cpu_teardown::active_on_any_cpu(cr3)
+        self.active_cr3() == cr3 || crate::k4::cross_cpu_teardown::active_on_any_cpu(cr3)
     }
 
-    #[cfg(euk_k4_smp)]
+    #[cfg(all(euk_k4_smp, target_arch = "x86_64", not(test)))]
     fn invalidate_address_space(&mut self, cr3: u64) -> Result<(), EnvError> {
-        crate::k4::cross_cpu_teardown::invalidate_before_reclaim(cr3)
-            .map_err(|_| EnvError::TlbUncertain)
+        match crate::k4::cross_cpu_teardown::invalidate_before_reclaim(cr3) {
+            Ok(()) => Ok(()),
+            Err(crate::k4::cross_cpu_teardown::ReclaimGateError::ActiveOnCpu { .. }) => {
+                Err(EnvError::StillOnCpu)
+            }
+            Err(_) => Err(EnvError::TlbUncertain),
+        }
     }
 
     fn kill_thread(&mut self, thread: crate::thread::Handle, status: i32) -> Result<(), EnvError> {
