@@ -92,6 +92,7 @@ ipc_test = (ROOT / "scripts/test_k3_ipc_runtime.py").read_text(encoding="utf-8")
 need("K3 process-owned IPC facade tests" in ipc_test and "no_std metadata compile" in ipc_test
      and "process_owned_cancel_capability_can_be_transferred_to_peer" in ipc
      and "process_owned_ipc_repeated_teardown_reclaims_all_handles" in ipc
+     and "process_owned_ipc_negative_rights_matrix_rejects_each_operation" in ipc
      and "runtime.close_handle(&mut rig.env(), sender, cancel_handle)" in ipc,
      "K3 IPC host/no_std test coverage missing")
 need("process_owned_wire_send_blocks_wakes_resumes_and_teardown_revokes_handles" in ipc
