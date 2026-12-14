@@ -162,6 +162,12 @@ def main():
             for token in smp_expected:
                 if token not in result.stdout:
                     raise SystemExit(f"K3/K4 SMP QEMU missing {token!r} on {machine}\n{log}")
+            ack = "EUK: K4 remote TLB shootdown acknowledged before address-space reclaim"
+            process_b_reclaim = "EUK: K3 process B deferred reap/reclaim completed"
+            if result.stdout.count(ack) < 2:
+                raise SystemExit(f"K3/K4 SMP QEMU expected acknowledgements for both process spaces on {machine}\n{log}")
+            if result.stdout.index(ack) > result.stdout.index(process_b_reclaim):
+                raise SystemExit(f"K3/K4 SMP QEMU reclaimed process B before the remote TLB acknowledgement on {machine}\n{log}")
             if "EUK FAIL" in result.stdout:
                 raise SystemExit(f"K3/K4 SMP QEMU reported failure on {machine}\n{log}")
             print(f"PASS K3/K4 two-vCPU ring-3 teardown: {machine}; remote TLB acknowledgements precede D5 frame reclamation", flush=True)
