@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "milestone": "K2-TRAP+K2-SCHED",
-  "baseline_commit": "17a166785856f827381de4d2bc7ffacefe0cc7d6",
+  "baseline_commit": "7e9d89db11fdad36f15629aab896ad4582f31cc4",
   "files": [
     ".github/workflows/euk-k2-runtime.yml",
     "ExileKernel/scripts/audit_k2_runtime.py",
@@ -49,13 +49,13 @@
     ],
     "default_boot_path_changed": false,
     "hardware_activation_claimed": false,
-    "qemu_acceptance": "previous pc/q35 QEMU pass on pre-#222 baseline e349100 in run 49243096680; current-main 17a166 QEMU rerun pending"
+    "qemu_acceptance": "passed on post-#220/#222 baseline 17a166 in run 49247101767 (pc/q35); current-main 7e9d89 QEMU rerun pending"
   },
   "validation": {
-    "fpu_context_acceptance": "previous pc/q35 pass on pre-#222 baseline e349100 in run 49243096680; current-main 17a166 rerun pending",
-    "trap_irq_scheduler_matrix": "previous pc/q35 pass on pre-#222 baseline e349100 in run 49243096680; current-main 17a166 rerun pending",
+    "fpu_context_acceptance": "passed on baseline 17a166 in run 49247101767: x87+MXCSR isolation across timer-driven scheduler preemption; current-main rerun pending",
+    "trap_irq_scheduler_matrix": "passed on baseline 17a166 in run 49247101767: traps-only, PIC/PIT IRQ, APIC/HPET MMIO, timer-driven scheduler, FPU isolation and combined runtime; current-main rerun pending",
     "controller_runtime": "previous run mapped local APIC, selected HPET timer source, acknowledged PIC timer and passed IRQ selftest; IOAPIC route programming, interrupt delivery and EOI remain unproven",
     "ioapic_runtime": "not accepted: no IOAPIC route/delivery/EOI runtime evidence in current K2 QEMU matrix",
-    "current_main_rerun": "pending current-main 17a166 QEMU workflow"
+    "current_main_rerun": "pending current-main 7e9d89 QEMU workflow"
   }
 }
