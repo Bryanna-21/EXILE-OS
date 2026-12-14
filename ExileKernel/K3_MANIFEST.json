@@ -26,7 +26,7 @@
     "ExileKernel/src/stacks.rs"
   ],
   "default_boot_path_changed": false,
-  "kernel_module_graph_changed": false,
+  "kernel_module_graph_changed": true,
   "existing_subsystems_reused": [
     "src/d5/address_space.rs",
     "src/d5/process.rs",
