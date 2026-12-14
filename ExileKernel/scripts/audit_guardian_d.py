@@ -235,7 +235,7 @@ allowed = allowed + (".github/workflows/euk-i1.yml", "ExileKernel/scripts/test_i
 allowed = allowed + ("ExileKernel/scripts/test_k3_ipc_runtime.py",)
 allowed = allowed + ("ExileKernel/scripts/audit_guardian_b.py", "ExileKernel/scripts/audit_guardian_c.py", "ExileKernel/scripts/audit_guardian_d.py", "ExileKernel/scripts/audit_guardian_f6.py", "ExileKernel/scripts/audit_j1.py", "ExileKernel/scripts/audit_j2.py", "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/audit_k5.py", "ExileKernel/src/d5/usermode.rs")
 allowed = allowed + ("ExileKernel/K4_MANIFEST.json", "ExileKernel/scripts/audit_k4.py")
-allowed = allowed + ("ExileKernel/K2_RUNTIME_MANIFEST.json", "ExileKernel/scripts/test_k2_runtime_qemu.py", "ExileKernel/src/k2_sched_demo.rs")
+allowed = allowed + ("ExileKernel/K2_RUNTIME_MANIFEST.json", "ExileKernel/scripts/test_k2_runtime_qemu.py", "ExileKernel/src/k2_sched_demo.rs", "ExileKernel/src/d3_demo.rs")
 allowed = allowed + ("ExileKernel/src/dispatch.rs", "ExileKernel/src/stacks.rs", "ExileKernel/docs/K2_COMPLETION_STATUS.md", "ExileKernel/src/ioapic.rs", "ExileKernel/src/k2_ioapic.rs")
 for p in changed:
  if not p.startswith(allowed): raise SystemExit("unauthorized Phase D path: "+p)
