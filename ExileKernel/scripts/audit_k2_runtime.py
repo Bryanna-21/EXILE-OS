@@ -77,8 +77,11 @@ need("ticks < 5" in k2_ioapic and "EOI=verified" in k2_ioapic
 need("k2_ioapic::dispatch(vector)" in kernel and "k2_ioapic::run(topology, limit)" in kernel
      and kernel.count("k2_sched_demo::interrupt_return_preempt()") == 2,
      "K2 IOAPIC controller is not wired into the interrupt dispatch/self-test path")
-need("EUK: IOAPIC timer delivery ok" in (ROOT / "scripts" / "test_k2_runtime_qemu.py").read_text(encoding="utf-8"),
+qemu_test = (ROOT / "scripts" / "test_k2_runtime_qemu.py").read_text(encoding="utf-8")
+need("EUK: IOAPIC timer delivery ok" in qemu_test,
      "QEMU matrix does not require the hardware IOAPIC delivery marker")
+need("EUK K2 IRQ_RETURN_PREEMPTION_OK" in qemu_test,
+     "QEMU matrix does not require the IRQ-return preemption marker")
 
 diff = subprocess.run(
     ["git", "diff", "--name-only", "origin/main...HEAD"],
