@@ -2,7 +2,7 @@
   "schema_version": 1,
   "milestone": "K3-USER-EXECUTION",
   "title": "Process lifecycle, ring-3 execution, syscalls, capabilities and IPC",
-  "baseline_commit": "b46518fac1f07ebf5a9ef47a8e810847f7353b41",
+  "baseline_commit": "3c2013339489f834487636a9f223b202c7335b3b",
   "development_branch": "delivery/euk-k3-ipc-fault-containment-current-main-2026-12-13",
   "status": "live-ipc-runtime-candidate",
   "runtime_activation": "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment smoke only; full K3 acceptance remains blocked",
@@ -47,23 +47,23 @@
     "source_ownership_audit": "pending current-main GitHub Actions",
     "existing_D5_G4_B3_D6_G5_host_suites": "pending current-main GitHub Actions",
     "no_std_x86_64_unknown_none_build": "pending current-main GitHub Actions",
-    "QEMU_ring3_process": "B blocks in D6 receive; A sends a user-origin request with a moved process-owned capability; B verifies transferred rights and payload; B's controlled ring-3 #UD marks B Exiting and resumes A; A's next syscall collects B's thread/address space and wait_child reaps its Zombie slot; A then exits; pc/q35 validation pending",
+    "QEMU_ring3_process": "passed on pc and q35; run 49174753438; two real ring-3 processes, D5 independent address spaces, D6 capability transfer, IPC block/wake/resume, user-fault containment, deferred thread/address-space collection and parent-side zombie reap",
     "physical_hardware": "not claimed",
     "QEMU_invalid_syscall": "unknown syscall returns -ENOSYS and user execution resumes; pending GitHub Actions",
     "process_owned_ipc_host_tests": "wire encoding, capability move, scheduler-blocked receive, wake/resume, owner stamping, teardown and invariant checks; pending GitHub Actions",
-    "host_process_ipc_tests": "pending GitHub Actions",
-    "no_std_compile": "pending GitHub Actions",
-    "qemu_pc": "pending live IPC/capability/fault-containment pc QEMU run",
-    "qemu_q35": "pending live IPC/capability/fault-containment q35 QEMU run",
-    "process_exit_reap_reclaim": "B is marked Exiting in the fault trap; after A resumes, its next Exit syscall collects B's terminated thread/address space, then wait_child reaps B's Zombie process slot before A exits; pending current-main QEMU run",
-    "live_ipc_syscalls": "implemented in opt-in candidate: D6 send_wire moves a process-owned capability; receiver blocks, sender wakes it, receive_resume validates rights and copies payload; QEMU validation pending",
-    "user_fault_containment": "implemented in opt-in candidate: a controlled ring-3 #UD terminates/reaps B, switches CR3 to A and resumes A to exit; QEMU validation pending"
+    "host_process_ipc_tests": "passed; K3 workflow run 49174753438",
+    "no_std_compile": "passed; K3 workflow run 49174753438",
+    "qemu_pc": "passed; run 49174753438",
+    "qemu_q35": "passed; run 49174753438",
+    "process_exit_reap_reclaim": "passed; B's faulted thread/address space collected only after A resumed, then A wait_child reaped B's Zombie slot; run 49174753438",
+    "live_ipc_syscalls": "passed; live D6 send, blocking receive, wake/resume, moved capability and payload validation from ring-3 callers; run 49174753438",
+    "user_fault_containment": "passed; process-local #UD containment resumed surviving process A; run 49174753438"
   },
   "exit_evidence_not_yet_met": [
-    "QEMU pc/q35 evidence for capability transfer, rights verification and negative authorization between the two live ring-3 processes",
-    "QEMU pc/q35 evidence for process-local user-fault containment and recovery to a surviving process",
     "Architecture-level kernel context switching and per-thread kernel stack ownership for the two process threads",
-    "K4 remote TLB shootdown and SMP-safe address-space lifecycle"
+    "Live negative capability authorization from ring-3 callers, timeout/cancellation and revocation coverage",
+    "K4 remote TLB shootdown and SMP-safe address-space lifecycle",
+    "Physical-hardware user execution and process-isolation acceptance"
   ],
   "limitations": [
     "The runtime registers both address spaces as D5 ProcessTable-owned processes with scheduler thread handles and launch frames. The scheduler selects the cooperative handoff, but architecture-level kernel context switching and per-thread kernel stacks are not integrated.",
@@ -71,8 +71,8 @@
     "CR3 switching is single-BSP and uses a local CR3 reload. No remote TLB shootdown, PCID management, SMP scheduling or AP startup is claimed.",
     "The same user virtual data address is backed by distinct physical frames; the QEMU test checks both values after process B runs.",
     "No default boot activation, UEFI user-mode or real-hardware support is claimed.",
-    "D6 capability transfer and process-local #UD containment are implemented in the opt-in candidate; process-B reaping is deferred until the surviving process returns to the kernel on a later syscall; QEMU validation pending.",
-    "D6 IPC and SyncDomain fixed tables live in static storage rather than the 16 KiB bootstrap stack. This is a BSP-only serialized runtime, not an SMP-safe global or per-CPU IPC design."
+    "D6 IPC and SyncDomain fixed tables live in static storage rather than the 16 KiB bootstrap stack. This is a BSP-only serialized runtime, not an SMP-safe global or per-CPU IPC design.",
+    "The current K3 runtime still uses a shared BSP kernel stack for both processes; architecture-level per-thread kernel-stack switching remains the next K3 implementation target."
   ],
   "candidate_commit": "8f7a6445cff4574a37e90e55b67c167a080e1b1e",
   "validation_run": "pending-after-parent-side-zombie-reap-fix"
