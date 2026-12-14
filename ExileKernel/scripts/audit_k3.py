@@ -53,6 +53,7 @@ expected_modified = {
     "ExileKernel/K5_MANIFEST.json",
     "ExileKernel/src/k3/ipc_runtime.rs",
     "ExileKernel/src/k3/fixtures/ring3_smoke.S",
+    ".github/workflows/euk-k3-user-execution.yml",
     "ExileKernel/scripts/test_f3_config.py",
     "ExileKernel/scripts/test_k2_memory_qemu.py",
     "ExileKernel/scripts/audit_guardian_d.py",
