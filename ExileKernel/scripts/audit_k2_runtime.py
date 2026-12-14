@@ -221,7 +221,8 @@ fn dispatch_irq(vector: u8) {
         }
         (madt, hpet::discover_bios(&reader).ok())
     };"""),
-            (r"""    with_pic(|p| p.disable_all()).unwrap_or_else(|_| fail("pic quiesce"));\n    serial("EUK: irq selftest ok\n");""", r"""    with_pic(|p| p.disable_all()).unwrap_or_else(|_| fail("pic quiesce"));
+            (r"""    with_pic(|p| p.disable_all()).unwrap_or_else(|_| fail("pic quiesce"));
+    serial("EUK: irq selftest ok\n");""", r"""    with_pic(|p| p.disable_all()).unwrap_or_else(|_| fail("pic quiesce"));
 
     // The opt-in K2 profile proves a real MADT-routed IOAPIC interrupt.
     #[cfg(euk_k2_trap)]
