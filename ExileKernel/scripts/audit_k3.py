@@ -383,4 +383,4 @@ need(not any(path.startswith("ExileKernel/docs/") for path in changed),
      "documentation must remain in EXILE-OS-DOCUMENTATION")
 
 print("K3 architecture runtime audit PASS: D5 process isolation, dispatcher-owned per-thread kernel stacks, CR3/TSS/SYSCALL stack switching, D6 capability transfer and process-local fault recovery are wired behind opt-in runtime.")
-print("Full K3 acceptance remains blocked pending pc/q35 runtime proof, exhaustive cancellation/timeout/revocation tests and K4 SMP-safe address-space lifecycle.")
+print("Full K3 acceptance remains blocked pending pc/q35 single-/two-vCPU runtime proof, AP process scheduling/migration, exhaustive cancellation/timeout/revocation stress and physical-hardware evidence.")
