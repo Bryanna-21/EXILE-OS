@@ -184,8 +184,9 @@ pub fn run_active<const N: usize>(
     let source =
         H2FrameSource::<64, 64, N, TABLES>::new(frames.h2_memory_mut(), FrameOwner::PageTable);
     let config = VmConfig::new(true, PHYS_BITS);
-    let mut vm = PageTableVm::<_, _, _, TABLES, MAPS>::new(source, backend, LocalTlb::new(), config)
-        .unwrap_or_else(|_| crate::fail("E3 active selftest VM create"));
+    let mut vm =
+        PageTableVm::<_, _, _, TABLES, MAPS>::new(source, backend, LocalTlb::new(), config)
+            .unwrap_or_else(|_| crate::fail("E3 active selftest VM create"));
 
     vm.install_kernel_template(&template)
         .unwrap_or_else(|_| crate::fail("E3 active selftest kernel template install"));
