@@ -36,6 +36,10 @@ TRUST_BINDING_EXPECTED = {
     "ExileKernel/scripts/test_guardian_a5.py": "M",
     "ExileKernel/scripts/audit_guardian_a5.py": "M",
 }
+TRUST_BINDING_WITH_F3_GUARD_EXPECTED = {
+    **TRUST_BINDING_EXPECTED,
+    "ExileKernel/scripts/test_f3_config.py": "M",
+}
 FORBIDDEN = re.compile(
     r"\b(?:unsafe|todo!|unimplemented!|panic!|expect\s*\(|unwrap\s*\(|"
     r"std::|alloc::|Vec\s*<|Box\s*<)"
@@ -83,6 +87,8 @@ def main() -> None:
         scope = "explicit maintenance update"
     elif changed == TRUST_BINDING_EXPECTED:
         scope = "trust-chain binding update"
+    elif changed == TRUST_BINDING_WITH_F3_GUARD_EXPECTED:
+        scope = "trust-chain binding plus F3 profile guard repair"
     else:
         fail(
             f"scope mismatch against immutable base {base}; "
