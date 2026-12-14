@@ -340,6 +340,12 @@ def check_vm_runtime_build(base: str) -> None:
         # downstream delta and never reapply A2 historical patch accounting.
         baseline = git("show", "origin/main:ExileKernel/scripts/build.py") + "\n"
         current = (REPO / "ExileKernel/scripts/build.py").read_text(encoding="utf-8")
+        # The K3 build profile is already part of current main. In that case
+        # there is no downstream build-driver delta to normalize or reapply.
+        # Keep the check fail-closed: any actual difference still enters the
+        # exact-profile normalization below.
+        if current == baseline:
+            return
         # A downstream K3 runtime PR may add its explicit opt-in build profile.
         # Strip only those exact K3 additions before comparing the inherited
         # build driver; every other downstream build.py change remains rejected.
