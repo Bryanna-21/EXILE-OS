@@ -380,7 +380,7 @@ mod runtime;"""
         hpet::discover_bios(&reader).ok()
     };"""
     if expected.count(k3_irq_base) != 1:
-    raise SystemExit("K3 IRQ self-test baseline anchor is not unique")
+        raise SystemExit("K3 IRQ self-test baseline anchor is not unique")
     expected = expected.replace(k3_irq_base, k3_irq_optin, 1)
     if current != expected:
         fail("kernel.rs contains changes beyond the exact cfg(euk_guardian_f5) and Phase 1 declarations")
