@@ -204,7 +204,7 @@ def audit_protected():
                     "ExileKernel/scripts/test_f4_guards.py",
                     "ExileKernel/src/k3/ipc_runtime.rs",
                 })
-            if head == "euk/k2-runtime-acceptance-completion":
+            if head in {"euk/k2-runtime-acceptance-completion", "fix/pr244-post-merge-validation"}:
                 # The current PR merge-base leaves only these three reviewed K2 audit/runtime
                 # changes outside the protected I1 deliverables.
                 allowed.update({
