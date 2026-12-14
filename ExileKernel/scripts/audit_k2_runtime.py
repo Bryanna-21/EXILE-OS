@@ -212,7 +212,7 @@ fn dispatch_irq(vector: u8) {
                 serial_hex(m.lapic_address);
                 serial("\n");
                 if apic::mmio_reachable(m.lapic_address, 0x1000, limit) {
-                    serial("EUK: local APIC window mapped\n");
+                    serial("EUK: local APIC window mapped (driver not started in boot selftest)\n");
                 } else {
                     serial("EUK: APIC MMIO outside bootstrap map; PIC fallback in use\n");
                 }
