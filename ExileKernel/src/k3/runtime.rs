@@ -628,6 +628,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 }
             }
             n if n == Sysno::IpcSend as u64 => {
+                require_stage(&STAGE_A, 4, 5, "process A IPC send out of order");
                 let len = frame.rsi as usize;
                 if len == 0 || len > MAX_PAYLOAD || frame.rsi > MAX_PAYLOAD as u64 {
                     fail("process A IPC payload length rejected");
@@ -653,41 +654,6 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 let owner = K3IpcRuntime::owner_for(sender)
                     .unwrap_or_else(|_| fail("K3 IPC sender PID cannot become D6 owner"));
 
-                // R10 optionally carries a process-owned endpoint handle. The fixture first
-                // probes a RECV-only duplicate and must receive -EPERM without queue mutation.
-                if frame.r10 != 0 {
-                    let raw = match u32::try_from(frame.r10) {
-                        Ok(raw) if raw != 0 => raw,
-                        _ => {
-                            frame.rax = SyscallError::Inval as i64 as u64;
-                            return;
-                        }
-                    };
-                    let probe = match Message::new(
-                        owner, MsgKind::Data, MsgFlags::NONE, frame.rdx, &payload[..len],
-                    ) {
-                        Ok(message) => message,
-                        Err(_) => fail("K3 IPC authorization probe message construction failed"),
-                    };
-                    let mut probe_wire = [0u8; MAX_WIRE_LEN];
-                    let probe_len = match probe.encode(&mut probe_wire) {
-                        Ok(len) => len,
-                        Err(_) => fail("K3 IPC authorization probe encoding failed"),
-                    };
-                    let denied = env.with_ipc(|ipc, ipc_env| {
-                        ipc.send_wire(ipc_env, sender, IpcHandle::from_raw(raw), &probe_wire[..probe_len])
-                    });
-                    match denied {
-                        Err(crate::d6::object::Error::RightsDenied) => {
-                            frame.rax = SyscallError::Perm as i64 as u64;
-                            crate::serial("EUK: K3 unauthorized IPC SEND denied by capability rights\n");
-                            return;
-                        }
-                        Err(_) => fail("K3 IPC unauthorized endpoint returned an unexpected error"),
-                        Ok(_) => fail("K3 IPC unauthorized SEND unexpectedly succeeded"),
-                    }
-                }
-
                 require_stage(&STAGE_A, 4, 5, "process A IPC send out of order");
                 let transfer = [TransferRequest {
                     handle: env.transfer_handle_a.raw(),
@@ -712,6 +678,64 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 }
                 frame.rax = len as u64;
                 crate::serial("EUK: K3 live IPC request sent with moved capability\n");
+            }
+            n if n == Sysno::IpcSendHandle as u64 => {
+                let len = frame.rsi as usize;
+                if len == 0 || len > MAX_PAYLOAD || frame.rsi > MAX_PAYLOAD as u64 {
+                    frame.rax = SyscallError::Inval as i64 as u64;
+                    return;
+                }
+                let raw = match u32::try_from(frame.r10) {
+                    Ok(raw) if raw != 0 => raw,
+                    _ => {
+                        frame.rax = SyscallError::Inval as i64 as u64;
+                        return;
+                    }
+                };
+                let space_ptr = ACTIVE_SPACE.load(Ordering::Acquire);
+                if space_ptr.is_null() {
+                    fail("process A explicit-handle IPC send has no active address space");
+                }
+                let mut payload = [0u8; MAX_PAYLOAD];
+                // SAFETY: ACTIVE_SPACE is switched with the current D5 thread and remains pinned.
+                if unsafe { &*space_ptr }
+                    .copy_from_user(&DirectPhys, frame.rdi, &mut payload[..len])
+                    .is_err()
+                {
+                    frame.rax = SyscallError::Fault as i64 as u64;
+                    return;
+                }
+                let sender = Pid(PID_A.load(Ordering::Acquire));
+                let (processes, env) = unsafe { runtime_state() };
+                let current = env.scheduler.current().unwrap_or_else(|| fail("K3 IPC probe has no current thread"));
+                if processes.live_owner_identity(current).map(|identity| identity.0) != Some(sender.0) {
+                    fail("K3 explicit-handle IPC caller does not own the current D5 thread");
+                }
+                let owner = K3IpcRuntime::owner_for(sender)
+                    .unwrap_or_else(|_| fail("K3 IPC probe PID cannot become D6 owner"));
+                let probe = match Message::new(
+                    owner, MsgKind::Data, MsgFlags::NONE, frame.rdx, &payload[..len],
+                ) {
+                    Ok(message) => message,
+                    Err(_) => fail("K3 IPC authorization probe message construction failed"),
+                };
+                let mut probe_wire = [0u8; MAX_WIRE_LEN];
+                let probe_len = match probe.encode(&mut probe_wire) {
+                    Ok(len) => len,
+                    Err(_) => fail("K3 IPC authorization probe encoding failed"),
+                };
+                let denied = env.with_ipc(|ipc, ipc_env| {
+                    ipc.send_wire(ipc_env, sender, IpcHandle::from_raw(raw), &probe_wire[..probe_len])
+                });
+                match denied {
+                    Err(crate::d6::object::Error::RightsDenied) => {
+                        frame.rax = SyscallError::Perm as i64 as u64;
+                        crate::serial("EUK: K3 unauthorized IPC SEND denied by capability rights\n");
+                        return;
+                    }
+                    Err(_) => fail("K3 IPC explicit-handle authorization returned an unexpected error"),
+                    Ok(_) => fail("K3 IPC unauthorized SEND unexpectedly succeeded"),
+                }
             }
             n if n == Sysno::Yield as u64 => {
                 require_stage(&STAGE_A, 5, 6, "process A completion out of order");
