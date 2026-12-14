@@ -26,8 +26,8 @@
     "PIC/PIT IRQ QEMU",
     "timer-driven context switch from the saved IRQ-return stack after controller EOI, QEMU pc/q35 pending",
     "NX/uncached APIC/IOAPIC/HPET MMIO mapping and HPET timer QEMU",
-    "combined APIC/MMIO mapping plus timer-driven scheduler preemption QEMU on pc and q35",
-    "FXSAVE64/FXRSTOR64 x87 control-word and MXCSR isolation across timer-driven thread preemption",
+    "combined APIC/MMIO mapping plus timer-driven IRQ-return scheduler preemption QEMU on pc and q35",
+    "FXSAVE64/FXRSTOR64 x87 control-word and MXCSR isolation across timer-driven IRQ-return thread preemption",
     "MADT-derived ISA IRQ0 -> IOAPIC GSI route -> real PIT interrupt delivery and local-APIC EOI, opt-in K2 QEMU on pc and q35"
   ],
   "regression_workflows": [
