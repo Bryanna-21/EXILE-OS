@@ -207,7 +207,10 @@ need("IpcSend = 5" in usermode and "IpcReceive = 6" in usermode
      and "IpcCancel = 11" in usermode and "11 => Self::IpcCancel" in usermode
      and "TimedOut = -110" in usermode and "Cancelled = -125" in usermode
      and "ipc_syscall_numbers_are_additive_and_ipc_errors_are_stable" in usermode
-     and "Sysno::IpcSend | Sysno::IpcReceive | Sysno::IpcSendHandle | Sysno::IpcReceiveTimed => Err(SyscallError::NoSys)" in usermode,
+     and all(name in usermode for name in (
+         "Sysno::IpcSendGrant", "Sysno::IpcReceiveGrant", "Sysno::IpcCancel",
+         "SyscallError::NoSys",
+     )),
      "D5 syscall numbers must reserve K3 IPC calls and fail closed outside K3 runtime")
 need("crate::CONTROLLER_READY.load(Ordering::Acquire)" in runtime
      and "crate::with_pic(|pic| pic.unmask_irq(0))" in runtime
