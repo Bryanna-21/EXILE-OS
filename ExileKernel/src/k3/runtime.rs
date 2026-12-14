@@ -653,6 +653,8 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 }
                 let owner = K3IpcRuntime::owner_for(sender)
                     .unwrap_or_else(|_| fail("K3 IPC sender PID cannot become D6 owner"));
+
+                require_stage(&STAGE_A, 4, 5, "process A IPC send out of order");
                 let transfer = [TransferRequest {
                     handle: env.transfer_handle_a.raw(),
                     rights: Rights::SEND.union(Rights::RECV),
@@ -676,6 +678,64 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 }
                 frame.rax = len as u64;
                 crate::serial("EUK: K3 live IPC request sent with moved capability\n");
+            }
+            n if n == Sysno::IpcSendHandle as u64 => {
+                let len = frame.rsi as usize;
+                if len == 0 || len > MAX_PAYLOAD || frame.rsi > MAX_PAYLOAD as u64 {
+                    frame.rax = SyscallError::Inval as i64 as u64;
+                    return;
+                }
+                let raw = match u32::try_from(frame.r10) {
+                    Ok(raw) if raw != 0 => raw,
+                    _ => {
+                        frame.rax = SyscallError::Inval as i64 as u64;
+                        return;
+                    }
+                };
+                let space_ptr = ACTIVE_SPACE.load(Ordering::Acquire);
+                if space_ptr.is_null() {
+                    fail("process A explicit-handle IPC send has no active address space");
+                }
+                let mut payload = [0u8; MAX_PAYLOAD];
+                // SAFETY: ACTIVE_SPACE is switched with the current D5 thread and remains pinned.
+                if unsafe { &*space_ptr }
+                    .copy_from_user(&DirectPhys, frame.rdi, &mut payload[..len])
+                    .is_err()
+                {
+                    frame.rax = SyscallError::Fault as i64 as u64;
+                    return;
+                }
+                let sender = Pid(PID_A.load(Ordering::Acquire));
+                let (processes, env) = unsafe { runtime_state() };
+                let current = env.scheduler.current().unwrap_or_else(|| fail("K3 IPC probe has no current thread"));
+                if processes.live_owner_identity(current).map(|identity| identity.0) != Some(sender.0) {
+                    fail("K3 explicit-handle IPC caller does not own the current D5 thread");
+                }
+                let owner = K3IpcRuntime::owner_for(sender)
+                    .unwrap_or_else(|_| fail("K3 IPC probe PID cannot become D6 owner"));
+                let probe = match Message::new(
+                    owner, MsgKind::Data, MsgFlags::NONE, frame.rdx, &payload[..len],
+                ) {
+                    Ok(message) => message,
+                    Err(_) => fail("K3 IPC authorization probe message construction failed"),
+                };
+                let mut probe_wire = [0u8; MAX_WIRE_LEN];
+                let probe_len = match probe.encode(&mut probe_wire) {
+                    Ok(len) => len,
+                    Err(_) => fail("K3 IPC authorization probe encoding failed"),
+                };
+                let denied = env.with_ipc(|ipc, ipc_env| {
+                    ipc.send_wire(ipc_env, sender, IpcHandle::from_raw(raw), &probe_wire[..probe_len])
+                });
+                match denied {
+                    Err(crate::d6::object::Error::RightsDenied) => {
+                        frame.rax = SyscallError::Perm as i64 as u64;
+                        crate::serial("EUK: K3 unauthorized IPC SEND denied by capability rights\n");
+                        return;
+                    }
+                    Err(_) => fail("K3 IPC explicit-handle authorization returned an unexpected error"),
+                    Ok(_) => fail("K3 IPC unauthorized SEND unexpectedly succeeded"),
+                }
             }
             n if n == Sysno::Yield as u64 => {
                 require_stage(&STAGE_A, 5, 6, "process A completion out of order");
@@ -1109,6 +1169,10 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
             };
             (first.0, first.1, second.0, second.1)
         });
+    let recv_only_probe_handle_a = match ipc.duplicate_handle(pid_a, ipc_handle_a, Rights::RECV) {
+        Ok(handle) => handle,
+        Err(_) => fail("K3 RECV-only capability creation for negative authorization test"),
+    };
     if ipc.check_invariants().is_err() {
         fail("K3 D6 IPC invariants after endpoint-pair creation");
     }
@@ -1128,6 +1192,13 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
             Ok(Some(mapping)) => mapping,
             _ => fail("process A private data translation"),
         };
+        let restricted_handle_bytes = (recv_only_probe_handle_a.raw() as u64).to_le_bytes();
+        if space_a_ref
+            .copy_to_user(&mut physical, USER_DATA_VA + 8, &restricted_handle_bytes)
+            .is_err()
+        {
+            fail("K3 RECV-only capability handle could not be published to process A");
+        }
         let (data_b, _) = match space_b_ref.translate(&physical, USER_DATA_VA) {
             Ok(Some(mapping)) => mapping,
             _ => fail("process B private data translation"),

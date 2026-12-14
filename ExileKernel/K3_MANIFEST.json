@@ -2,8 +2,8 @@
   "schema_version": 1,
   "milestone": "K3-USER-EXECUTION",
   "title": "Process lifecycle, ring-3 execution, syscalls, capabilities and IPC",
-  "baseline_commit": "3c2013339489f834487636a9f223b202c7335b3b",
-  "development_branch": "feat/euk-k3-kernel-stack-switch-mainline-2026-12-14",
+  "baseline_commit": "33aa1dc399c21f27d81c1e802c7f61f070d2f30f",
+  "development_branch": "delivery/euk-k3-ipc-cancel-timeout-2026-12-14",
   "status": "architecture-context-switch-runtime-candidate",
   "runtime_activation": "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked",
   "runtime_prerequisites": [
@@ -17,12 +17,15 @@
   "modified_paths": [
     "ExileKernel/K3_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
+    "ExileKernel/scripts/test_k3_ipc_runtime.py",
     "ExileKernel/scripts/test_k3_ring3_qemu.py",
     "ExileKernel/src/d5/usermode.rs",
     "ExileKernel/src/dispatch.rs",
     "ExileKernel/src/k2_sched_demo.rs",
-    "ExileKernel/src/kernel.rs",
+    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
+    "ExileKernel/src/k3/ipc_runtime.rs",
     "ExileKernel/src/k3/runtime.rs",
+    "ExileKernel/src/kernel.rs",
     "ExileKernel/src/stacks.rs"
   ],
   "default_boot_path_changed": false,
@@ -44,21 +47,23 @@
     "QEMU_ring3_process": "baseline current-main K3 pc/q35 QEMU passed run 49174753438; this candidate adds per-thread kernel-stack switching and must rerun the same dual-process/IPC/fault/reap matrix",
     "physical_hardware": "not claimed",
     "QEMU_invalid_syscall": "unknown syscall returns -ENOSYS and user execution resumes; pending GitHub Actions",
-    "process_owned_ipc_host_tests": "wire encoding, capability move, scheduler-blocked receive, wake/resume, owner stamping, teardown and invariant checks; pending GitHub Actions",
-    "host_process_ipc_tests": "baseline passed run 49174753438; architecture stack candidate pending host/no_std regressions",
-    "no_std_compile": "baseline passed run 49174753438; architecture stack candidate pending no_std compile",
-    "qemu_pc": "baseline passed run 49174753438; candidate per-thread kernel-stack/TSS/CR3 integration pending",
-    "qemu_q35": "baseline passed run 49174753438; candidate per-thread kernel-stack/TSS/CR3 integration pending",
+    "process_owned_ipc_host_tests": "K3 facade host coverage includes wire encoding, capability move, blocked receive/wake/resume, RECV-only denial of CANCEL, authorized cancellation, timeout expiry exactly once and teardown; branch CI pending.",
+    "host_process_ipc_tests": "pending this branch's K3 host/no_std regression workflow",
+    "no_std_compile": "pending this branch's K3 no_std integration build",
+    "qemu_pc": "per-thread kernel-stack/TSS/CR3 and dual-process IPC/fault/reap QEMU evidence pending this branch's K3 workflow",
+    "qemu_q35": "per-thread kernel-stack/TSS/CR3 and dual-process IPC/fault/reap QEMU evidence pending this branch's K3 workflow",
     "process_exit_reap_reclaim": "baseline deferred-reap flow passed run 49174753438; candidate adds dispatcher switch-complete callback and KThreadStacks::destroy after on_cpu clears; QEMU pending",
     "live_ipc_syscalls": "baseline D6 live send/block/wake/resume and moved capability passed run 49174753438; candidate resumes blocked receive on its saved per-thread kernel stack; QEMU pending",
     "user_fault_containment": "baseline process-local #UD containment passed run 49174753438; candidate exits B through dispatch::exit_current and reaps only after A's stack resumes; QEMU pending",
-    "per_thread_kernel_stack": "implemented in candidate using existing D3 Kernel/KernelSlot and KThreadStacks; CpuHooks.switch_thread updates CR3, TSS.RSP0 and SYSCALL_CPU; pc/q35 QEMU pending"
+    "per_thread_kernel_stack": "implemented in candidate using existing D3 Kernel/KernelSlot and KThreadStacks; CpuHooks.switch_thread updates CR3, TSS.RSP0 and SYSCALL_CPU; pc/q35 QEMU pending",
+    "live_negative_capability_authorization": "Ring-3 process A uses the additive Sysno::IpcSendHandle=7 with a RECV-only duplicated endpoint handle and must receive -EPERM without queue mutation; legacy IpcSend=5 and IpcReceive=6 remain unchanged; pc/q35 QEMU candidate validation pending.",
+    "syscall_abi_compatibility": "IpcSendHandle=7 is additive; existing IpcSend=5 and IpcReceive=6 retain their numbers and default-endpoint semantics."
   },
   "exit_evidence_not_yet_met": [
     "QEMU pc/q35 evidence for architecture-level kernel-stack context switching, per-thread TSS.RSP0/SYSCALL stack updates, blocked syscall resumption and deferred stack reclamation",
-    "Live negative capability authorization from ring-3 callers, timeout/cancellation and revocation coverage",
     "K4 remote TLB shootdown and SMP-safe address-space lifecycle",
-    "Physical-hardware user execution and process-isolation acceptance"
+    "Physical-hardware user execution and process-isolation acceptance",
+    "Live ring-3 cancellation/timeout/revocation and broader negative capability-rights matrix"
   ],
   "limitations": [
     "The opt-in K3 path remains single-BSP. It reuses the existing D3 dispatcher, KernelSlot and KThreadStacks; it does not introduce a second scheduler or process manager.",

@@ -311,6 +311,8 @@ pub enum Sysno {
     Write = 4,
     IpcSend = 5,
     IpcReceive = 6,
+    /// K3 opt-in IPC send with an explicit process-owned endpoint handle in R10.
+    IpcSendHandle = 7,
 }
 
 impl Sysno {
@@ -323,6 +325,7 @@ impl Sysno {
             4 => Self::Write,
             5 => Self::IpcSend,
             6 => Self::IpcReceive,
+            7 => Self::IpcSendHandle,
             _ => return None,
         })
     }
@@ -416,7 +419,7 @@ pub fn dispatch<H: SyscallHost, M: UserMemory>(
         Sysno::Write => sys_write(host, mem, args.a[0], args.a[1]),
         // The generic D5 dispatcher has no process-owned D6 IPC environment. K3's
         // opt-in runtime intercepts these numbers and routes them through K3IpcRuntime.
-        Sysno::IpcSend | Sysno::IpcReceive => Err(SyscallError::NoSys),
+        Sysno::IpcSend | Sysno::IpcReceive | Sysno::IpcSendHandle => Err(SyscallError::NoSys),
     };
     SyscallOutcome::Return(encode_result(r))
 }
@@ -741,6 +744,14 @@ mod tests {
 
     fn good() -> TrapFrame {
         build_user_frame(0x40_0000, 0x7000_0000, 7).unwrap()
+    }
+
+    #[test]
+    fn ipc_send_handle_syscall_number_is_additive() {
+        assert_eq!(Sysno::IpcSend as u64, 5);
+        assert_eq!(Sysno::IpcReceive as u64, 6);
+        assert_eq!(Sysno::from_u64(7), Some(Sysno::IpcSendHandle));
+        assert_eq!(Sysno::from_u64(8), None);
     }
 
     #[test]

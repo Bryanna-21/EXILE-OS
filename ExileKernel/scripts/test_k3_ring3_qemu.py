@@ -21,6 +21,7 @@ EXPECTED = (
     "EUK: K3 activating process B CR3",
     "EUK: K3 D6 IPC receive blocked on B's private kernel stack",
     "EUK: K3 user write syscall accepted: process-A",
+    "EUK: K3 unauthorized IPC SEND denied by capability rights",
     "EUK: K3 live IPC request sent with moved capability",
     "EUK: K3 process A blocks on IPC handoff using its own kernel stack",
     "EUK: K3 D6 IPC send/block/wake/resume accepted",

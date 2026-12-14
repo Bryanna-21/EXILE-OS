@@ -26,12 +26,15 @@ expected_modified = {
     "ExileKernel/src/k2_sched_demo.rs",
     "ExileKernel/src/kernel.rs",
     "ExileKernel/src/k3/runtime.rs",
+    "ExileKernel/src/k3/ipc_runtime.rs",
+    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
+    "ExileKernel/scripts/test_k3_ipc_runtime.py",
     "ExileKernel/src/stacks.rs",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "architecture-context-switch-runtime-candidate", "status must describe the dispatcher-backed architecture context-switch candidate, not full K3 acceptance")
 need(manifest["runtime_activation"] == "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked", "runtime must remain opt-in and incomplete")
-need(manifest["baseline_commit"] == "3c2013339489f834487636a9f223b202c7335b3b",
+need(manifest["baseline_commit"] == "33aa1dc399c21f27d81c1e802c7f61f070d2f30f",
      "K3 manifest baseline must match current main")
 need(set(manifest["runtime_prerequisites"]) == {"K2-MEM", "K2-TRAP", "K2-SCHED"},
      "K2 prerequisite set changed")
@@ -69,13 +72,17 @@ need("kernel upper-half" in switch and "activate_cr3_value" in switch and
 ipc = (ROOT / "src/k3/ipc_runtime.rs").read_text(encoding="utf-8")
 need("pub struct K3IpcRuntime" in ipc and "register_process" in ipc and
      "create_pair_handles" in ipc and "send_blocking" in ipc and "recv_blocking" in ipc and
-     "destroy_process" in ipc, "process-owned D6 IPC facade is incomplete")
+     "destroy_process" in ipc and "pub fn cancel_endpoint" in ipc
+     and "pub fn expire_timeouts" in ipc,
+     "process-owned D6 IPC facade is incomplete")
 ipc_test = (ROOT / "scripts/test_k3_ipc_runtime.py").read_text(encoding="utf-8")
 need("K3 process-owned IPC facade tests" in ipc_test and "no_std metadata compile" in ipc_test,
      "K3 IPC host/no_std test coverage missing")
 need("process_owned_wire_send_blocks_wakes_resumes_and_teardown_revokes_handles" in ipc
-     and "check_invariants" in ipc and "receive_blocking" in ipc and "destroy_process" in ipc,
-     "K3 process-owned IPC must test transfer, block/wake/resume and teardown")
+     and "check_invariants" in ipc and "receive_blocking" in ipc and "destroy_process" in ipc
+     and "process_owned_cancel_requires_cancel_right_and_wakes_receiver" in ipc
+     and "process_owned_ipc_timeout_expires_once_and_releases_wait" in ipc,
+     "K3 process-owned IPC must test transfer, block/wake/resume, rights-gated cancellation, timeout and teardown")
 
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 runtime_compact = "".join(runtime.split())
@@ -141,6 +148,10 @@ need("crate::k3_handle_user_fault!(frame, cr2);" in kernel
      and "pub fn handle_user_fault" in runtime
      and "FaultAction::TerminateProcess" in runtime
      and "env.scheduler.wake(env.thread_a)" in runtime
+     and "K3 unauthorized IPC SEND denied by capability rights" in runtime
+     and "Sysno::IpcSendHandle" in runtime
+     and "duplicate_handle(pid_a, ipc_handle_a, Rights::RECV)" in runtime
+     and "USER_DATA_VA + 8" in runtime
      and "faulted_handle_b: Option<ProcHandle>" in runtime
      and "env.faulted_handle_b = Some(handle_b)" in runtime
      and "env.faulted_handle_b.take()" in runtime
@@ -153,7 +164,9 @@ need("crate::k3_handle_user_fault!(frame, cr2);" in kernel
      "live capability transfer and process-local user-fault recovery integration missing")
 usermode = (ROOT / "src/d5/usermode.rs").read_text(encoding="utf-8")
 need("IpcSend = 5" in usermode and "IpcReceive = 6" in usermode
-     and "Sysno::IpcSend | Sysno::IpcReceive => Err(SyscallError::NoSys)" in usermode,
+     and "IpcSendHandle = 7" in usermode and "7 => Self::IpcSendHandle" in usermode
+     and "ipc_send_handle_syscall_number_is_additive" in usermode
+     and "Sysno::IpcSend | Sysno::IpcReceive | Sysno::IpcSendHandle => Err(SyscallError::NoSys)" in usermode,
      "D5 syscall numbers must reserve K3 IPC calls and fail closed outside K3 runtime")
 need("crate::pic::Pic::with_default_base" in runtime and "pic.init()" in runtime and
      "pic.disable_all()" in runtime,
@@ -168,6 +181,7 @@ need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 3
      and "K3 process A blocks on IPC handoff using its own kernel stack" in qemu
      and "K3 live IPC request sent with moved capability" in qemu
      and "K3 live IPC request received; transferred rights verified" in qemu
+     and "K3 unauthorized IPC SEND denied by capability rights" in qemu
      and "K3 per-process kernel stacks distinct and switched ok" in qemu
      and "K3 per-process kernel stacks switched and reclaimed" in qemu
      and "K3 user fault isolated; surviving process A resumed" in qemu
@@ -179,6 +193,7 @@ fixture = (ROOT / "src/k3/fixtures/ring3_smoke.S").read_text(encoding="utf-8")
 need("0x00600000" in fixture and "0x00601000" in fixture and "0x00602000" in fixture
      and "mov rax, 5" in fixture and "mov rax, 6" in fixture and "0xCAFE" in fixture
      and "0x0000800000000000" in fixture and "0x4B335F50524F4341" in fixture
+     and "mov r10, [rbx + 8]" in fixture and "cmp rax, -1" in fixture
      and "ud2" in fixture and "xor rdi, rdi" in fixture,
      "two-process fixture must block in D6 receive, transfer a capability, fault B and exit A")
 
@@ -200,8 +215,12 @@ diff = subprocess.run(
 changed = set(diff.stdout.splitlines())
 downstream_overlay = os.environ.get("EUK_ALLOW_DOWNSTREAM_OVERLAY") == "1"
 if not downstream_overlay and "ExileKernel/K3_MANIFEST.json" in changed:
-    need(changed <= (expected_new | expected_modified),
-         "changed-path scope mismatch: " + repr(sorted(changed - (expected_new | expected_modified))))
+    # K3's downstream K5 gate imports the exact K4 manifest-status compatibility
+    # correction so the existing QEMU-validated K4 state is not misclassified.
+    expected_validation_repairs = {"ExileKernel/scripts/audit_k4.py"}
+    allowed = expected_new | expected_modified | expected_validation_repairs
+    need(changed <= allowed,
+         "changed-path scope mismatch: " + repr(sorted(changed - allowed)))
 elif not downstream_overlay:
     # K3 is already merged on main. On unrelated downstream PRs, keep every
     # K3 static/runtime contract check but do not demand replay of its delivery diff.
