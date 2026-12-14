@@ -136,6 +136,11 @@ need('"--k3-runtime", "--k4", "--smp"' in k3_qemu
      and "result.stdout.count(ack) < 2" in k3_qemu
      and "result.stdout.index(ack) > result.stdout.index(process_b_reclaim)" in k3_qemu,
      "K3 pc/q35 runtime must exercise the combined two-vCPU K4 remote-shootdown path")
+k4_scheduler = (ROOT / "src/k4/per_cpu_scheduler.rs").read_text(encoding="utf-8")
+need("per-CPU runqueues and scheduler migration remain unimplemented" in k4_scheduler
+     and any("K4 per_cpu_scheduler runqueues and migration are not implemented" in item
+             for item in manifest["exit_evidence_not_yet_met"]),
+     "K3 must not claim AP process scheduling or migration before K4 runqueue ownership exists")
 switch = (ROOT / "src/k3/cr3_switch.rs").read_text(encoding="utf-8")
 need("kernel upper-half" in switch and "activate_cr3_value" in switch and
      "Cr3SwitchError::InvalidRoot" in switch and "mov cr3" in switch,
