@@ -31,6 +31,16 @@ MAINTENANCE_EXPECTED = {
     ".github/workflows/repairs.yml": "M",
     ".github/workflows/import-euk-i2.yml": "D",
 }
+TRUST_BINDING_EXPECTED = {
+    "ExileKernel/src/guardian_a5/mod.rs": "M",
+    "ExileKernel/scripts/test_guardian_a5.py": "M",
+    "ExileKernel/scripts/audit_guardian_a5.py": "M",
+}
+TRUST_BINDING_WITH_AUDIT_ALLOWLIST_EXPECTED = {
+    **TRUST_BINDING_EXPECTED,
+    "ExileKernel/scripts/audit_j1.py": "M",
+    "ExileKernel/scripts/audit_j3.py": "M",
+}
 FORBIDDEN = re.compile(
     r"\b(?:unsafe|todo!|unimplemented!|panic!|expect\s*\(|unwrap\s*\(|"
     r"std::|alloc::|Vec\s*<|Box\s*<)"
@@ -76,6 +86,10 @@ def main() -> None:
         scope = "original overlay"
     elif changed == MAINTENANCE_EXPECTED:
         scope = "explicit maintenance update"
+    elif changed == TRUST_BINDING_EXPECTED:
+        scope = "trust-chain binding update"
+    elif changed == TRUST_BINDING_WITH_AUDIT_ALLOWLIST_EXPECTED:
+        scope = "trust-chain binding plus predecessor audit allowlist update"
     else:
         fail(
             f"scope mismatch against immutable base {base}; "
@@ -91,6 +105,13 @@ def main() -> None:
         fail("component inventory is not statically bounded")
     if "PermitRestrictedRecovery" not in source or "recovery_image_authorized" not in source:
         fail("explicit restricted recovery contract is missing")
+    for flag in ("a1_verified", "a3_authorized", "a4_active"):
+        if re.search(rf"(?m)^\s*pub\s+{flag}\s*:", source):
+            fail(f"trust flag {flag} must not be a public field")
+    for needle in ("fn bind_trust_chain", "BootAuthorization", "BootTrustSession",
+                   "EarlyBoot", "verify_chain()", "fn judge_chain"):
+        if needle not in source:
+            fail(f"trust-chain binding is missing: {needle}")
     kernel = (ROOT / "src/kernel.rs").read_text(encoding="utf-8")
     if re.search(r"(?m)^\s*(?:pub\s+)?mod\s+guardian_a5\s*;", kernel):
         fail("A5 must remain dormant; kernel.rs cannot be modified")
