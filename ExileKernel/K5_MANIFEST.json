@@ -85,12 +85,13 @@
     "Boot image authentication pipeline interface with external reviewed hasher/signature verifier and authorized key enrollment/revocation policy.",
     "Update transaction state machine bound to authenticated staged bytes and explicit uncertain-commit recovery state."
   ],
-  "new_file_count": 5,
+  "new_file_count": 6,
   "new_paths": [
     ".github/workflows/euk-k5-release-readiness.yml",
     "ExileKernel/K5_MANIFEST.json",
     "ExileKernel/scripts/audit_k5.py",
     "ExileKernel/scripts/test_k5.py",
+    "ExileKernel/scripts/test_k5_security_boundary.py",
     "ExileKernel/src/k5/mod.rs"
   ],
   "production_source_modified": true,
@@ -106,7 +107,8 @@
     "No physical-hardware result is claimed.",
     "The normal boot path and Kernel/ remain untouched.",
     "Monotonic floor API is a storage contract only; no durable TPM/UEFI backend is implemented or wired into boot.",
-    "No cryptographic algorithm implementation, key provisioning root, TPM/UEFI durable store, or platform update/crash backend is supplied."
+    "No cryptographic algorithm implementation, key provisioning root, TPM/UEFI durable store, or platform update/crash backend is supplied.",
+    "The UEFI loader performs ELF structural validation and loads the kernel; it does not cryptographically authenticate the ELF artifact."
   ],
   "modified_paths": [
     "ExileKernel/scripts/audit_j1.py",
@@ -132,18 +134,20 @@
   "validation_scripts": [
     "ExileKernel/scripts/test_k5_auth.py",
     "ExileKernel/scripts/test_k5_rollback.py",
+    "ExileKernel/scripts/test_k5_security_boundary.py",
     "ExileKernel/scripts/test_reproducible_build.py"
   ],
   "validation": {
     "reproducible_build": "implemented; CI acceptance pending",
     "boot_auth_policy_tests": "focused host tests; cryptographic provider and trust-root provisioning remain unimplemented",
     "rollback_policy_tests": "focused host tests; durable monotonic storage backend remains unimplemented",
-    "update_transaction_tests": "focused host tests; durable interrupted-update backend remains unimplemented"
+    "update_transaction_tests": "focused host tests; durable interrupted-update backend remains unimplemented",
+    "security_boundary_audit": "implemented; confirms production cryptography, durable storage and boot integration remain outstanding"
   },
   "remaining_implementation_register": {
-    "inspected_main": "5e6593c70ba8c3b8286353722eafb296f526fbb3",
-    "audit_baseline": "5e6593c70ba8c3b8286353722eafb296f526fbb3",
-    "inspected_at": "2026-12-14",
+    "inspected_main": "511ad1dc478846dacb311082a1e4ae5c9026da8d",
+    "audit_baseline": "511ad1dc478846dacb311082a1e4ae5c9026da8d",
+    "inspected_at": "2026-12-15",
     "policy": "Source presence is not runtime acceptance. Hardware claims require hardware evidence. No default boot-path change and no merge without authorization.",
     "packages": [
       {
@@ -446,6 +450,18 @@
         ],
         "evidence": "K5 policy state machines and host tests exist; cryptographic signature verification/root provisioning, durable monotonic anti-rollback, persistent update/crash storage, boot-path integration and independent reproducible provenance remain unimplemented. release_authorized remains false."
       }
+    ]
+  },
+  "last_security_audit": {
+    "base_commit": "511ad1dc478846dacb311082a1e4ae5c9026da8d",
+    "branch": "euk/k5-security-recovery-release",
+    "result": "production security prerequisites remain unimplemented; release remains blocked",
+    "verified": [
+      "K5 policy modules and tests",
+      "UEFI loader execution order",
+      "absence of production cryptographic provider",
+      "absence of durable TPM/UEFI rollback backend",
+      "absence of persistent update/crash backend"
     ]
   }
 }
