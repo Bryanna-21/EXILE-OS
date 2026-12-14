@@ -301,7 +301,12 @@ mod runtime;"""
     )
     if k3_runtime_invocation not in base_text and k3_runtime_invocation in current:
         current = current.replace(k3_runtime_invocation, "", 1)
-    early_irq = "    #[cfg(all(euk_irq, not(euk_high_half)))]\n    irq_selftest();\n"
+    early_irq = (
+        "    // A high-half runtime loads its final IDT/TSS in U4 below, so defer the C3 PIC/IRQ\n"
+        "    // self-test until that point. Low-half profiles retain the original ordering.\n"
+        "    #[cfg(all(euk_irq, not(euk_high_half)))]\n"
+        "    irq_selftest();\n"
+    )
     base_irq = "    #[cfg(euk_irq)]\n    irq_selftest();\n"
     if early_irq in current and base_irq in base_text:
         current = current.replace(early_irq, base_irq, 1)
