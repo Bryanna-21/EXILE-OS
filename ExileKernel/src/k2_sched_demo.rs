@@ -1,6 +1,6 @@
 //! K2-SCHED hardware-timer integration test.
-//! The IRQ handler only accounts a tick and requests rescheduling. Actual context
-//! switches occur at explicit thread-context preemption points after the IRQ returns.
+//! The IRQ handler accounts a tick and requests rescheduling. The common IRQ dispatch path
+//! performs the selected switch at a safe interrupt-return point after controller EOI.
 use super::*;
 use crate::dispatch::CpuHooks;
 use crate::timer::TimerSource;
@@ -14,6 +14,7 @@ static A_PROGRESS: AtomicU64 = AtomicU64::new(0);
 static B_PROGRESS: AtomicU64 = AtomicU64::new(0);
 static A_RESUMED: AtomicBool = AtomicBool::new(false);
 static PREEMPTIONS: AtomicU64 = AtomicU64::new(0);
+static SCHEDULER_READY: AtomicBool = AtomicBool::new(false);
 static FPU_A_OK: AtomicBool = AtomicBool::new(false);
 static FPU_B_OK: AtomicBool = AtomicBool::new(false);
 
@@ -176,9 +177,26 @@ fn require_x87_control_word(expected: u16, label: &str) {
 
 fn tick_handler(_vector: u8, _cookie: usize) -> crate::irq::HandlerResult {
     crate::timer::CLOCK.tick();
-    // Bookkeeping only. No context switch is permitted inside interrupt dispatch.
+    // Bookkeeping only. The common IRQ dispatcher switches after this handler returns and
+    // after the controller has acknowledged the interrupt.
     let _ = dispatch::tick(&KERNEL);
     crate::irq::HandlerResult::Handled
+}
+
+/// Called by the common IRQ path after EOI and before IRET. The interrupted thread's
+/// interrupt frame remains on its own kernel stack, so the normal switch protocol can
+/// suspend this handler and resume it later without losing the return frame.
+pub(super) fn interrupt_return_preempt() {
+    if !SCHEDULER_READY.load(Ordering::Acquire) {
+        return;
+    }
+    // SAFETY: called on the interrupted thread's kernel stack after EOI, IF=0, with no
+    // scheduler/IRQ lock held. The static KernelSlot and trampoline hooks are initialized.
+    if unsafe { dispatch::preempt_point_irqsafe(&KERNEL) }
+        .unwrap_or_else(|_| fail("K2 interrupt-return preemption"))
+    {
+        PREEMPTIONS.fetch_add(1, Ordering::Relaxed);
+    }
 }
 
 extern "sysv64" fn worker_a(_: u64) -> i32 {
@@ -193,12 +211,6 @@ extern "sysv64" fn worker_a(_: u64) -> i32 {
         }
         if iteration & PREEMPT_MASK == 0 {
             A_PROGRESS.fetch_add(1, Ordering::Relaxed);
-            // This point executes in thread context, after any timer IRQ has EOI'd.
-            if unsafe { dispatch::preempt_point_irqsafe(&KERNEL) }
-                .unwrap_or_else(|_| fail("K2 worker A preemption point"))
-            {
-                PREEMPTIONS.fetch_add(1, Ordering::Relaxed);
-            }
         }
     }
 
@@ -223,11 +235,8 @@ extern "sysv64" fn worker_b(_: u64) -> i32 {
         if A_RESUMED.load(Ordering::Acquire) {
             break;
         }
-        if iteration & PREEMPT_MASK == 0
-            && unsafe { dispatch::preempt_point_irqsafe(&KERNEL) }
-                .unwrap_or_else(|_| fail("K2 worker B preemption point"))
-        {
-            PREEMPTIONS.fetch_add(1, Ordering::Relaxed);
+        if iteration & PREEMPT_MASK == 0 {
+            B_PROGRESS.fetch_add(1, Ordering::Relaxed);
         }
     }
 
@@ -285,6 +294,7 @@ extern "sysv64" fn idle(_: u64) -> i32 {
             {
                 fail("K2 scheduler accounting or preemption invariant");
             }
+            serial("EUK K2 IRQ_RETURN_PREEMPTION_OK\n");
             serial("EUK K2 SCHED ticks=");
             serial_u64(ticks);
             serial(" preemptions=");
@@ -296,11 +306,8 @@ extern "sysv64" fn idle(_: u64) -> i32 {
         }
 
         // Idle is a normal thread-context scheduling point; timer ticks only request reschedule.
-        if unsafe { dispatch::preempt_point_irqsafe(&KERNEL) }
-            .unwrap_or_else(|_| fail("K2 idle preemption point"))
-        {
-            PREEMPTIONS.fetch_add(1, Ordering::Relaxed);
-        }
+        let _ = unsafe { dispatch::preempt_point_irqsafe(&KERNEL) }
+            .unwrap_or_else(|_| fail("K2 idle preemption point"));
         ok(unsafe { dispatch::yield_now(&KERNEL) }, "K2 idle yield");
     }
 }
@@ -375,8 +382,9 @@ pub fn run() -> ! {
         )
         .unwrap_or_else(|_| fail("K2 timer handler registration"));
     crate::with_pic(|pic| pic.unmask_irq(0)).unwrap_or_else(|_| fail("K2 unmask PIT IRQ"));
+    SCHEDULER_READY.store(true, Ordering::Release);
 
-    serial("EUK K2 SCHED: PIT preemption test started\n");
+    serial("EUK K2 SCHED: IRQ-return preemption test started\n");
     // The bootstrap stack is never resumed; all worker scheduling begins with IF=0.
     let _ = unsafe { dispatch::reschedule(&KERNEL) };
     fail("K2 scheduler bootstrap context resumed")
