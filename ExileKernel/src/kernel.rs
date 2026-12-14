@@ -546,7 +546,7 @@ fn irq_selftest() {
         (None, None)
     };
     #[cfg(not(euk_k3_runtime))]
-    let (_madt, hpet_table) = {
+    let (_madt, hpet_table): (Option<acpi::madt::Madt>, Option<hpet::HpetTable>) = {
         // SAFETY: non-K3 IRQ selftests run before U2 while 0..MAP_LIMIT is identity mapped.
         let reader = unsafe { acpi::IdentityReader::new(limit) };
         let madt = acpi::madt::discover_bios(&reader).ok();
