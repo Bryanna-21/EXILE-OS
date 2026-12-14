@@ -311,6 +311,7 @@ mod runtime;"""
     if early_irq in current and base_irq in base_text:
         current = current.replace(early_irq, base_irq, 1)
     high_half_irq = (
+        "\n"
         "    // U4 has now loaded the high-half GDT/TSS/IDT. Only now may a high-half build\n"
         "    // initialize the shared PIC controller and exercise the legacy timer interrupt.\n"
         "    #[cfg(all(euk_irq, euk_high_half, euk_u4))]\n"
