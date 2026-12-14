@@ -255,13 +255,13 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
     let ticks = timer::CLOCK.ticks();
 
     cleanup(
-            vector,
-            route.gsi,
-            &mut pit,
-            saved_lapic,
-            &mut msr,
-            original_apic_base,
-        );
+        vector,
+        route.gsi,
+        &mut pit,
+        saved_lapic,
+        &mut msr,
+        original_apic_base,
+    );
     if !reached || ticks < 5 {
         return Err("no repeated hardware IOAPIC timer delivery (EOI/preemption path failed)");
     }
