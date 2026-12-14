@@ -115,7 +115,7 @@ if shutil.which("git") and sh(["git", "-C", str(REPO), "cat-file", "-e", BASE + 
                     dst = tmp / (label + "-rodata.bin")
                     if not shutil.which("objcopy") or sh(["objcopy", "-O", "binary", "-j", ".rodata", str(elf), str(dst)]).returncode != 0:
                         return set()
-                    return {value.decode("ascii", "replace") for value in re.findall(rb"[\\x20-\\x7e]{8,}", dst.read_bytes())}
+                    return {value.decode("ascii", "replace") for value in re.findall(rb"[ -~]{8,}", dst.read_bytes())}
 
                 base_strings = rodata_strings(base_root, "base")
                 current_strings = rodata_strings(ROOT, "current")
