@@ -149,6 +149,7 @@ need("crate::k3_handle_user_fault!(frame, cr2);" in kernel
      and "FaultAction::TerminateProcess" in runtime
      and "env.scheduler.wake(env.thread_a)" in runtime
      and "K3 unauthorized IPC SEND denied by capability rights" in runtime
+     and "Sysno::IpcSendHandle" in runtime
      and "duplicate_handle(pid_a, ipc_handle_a, Rights::RECV)" in runtime
      and "USER_DATA_VA + 8" in runtime
      and "faulted_handle_b: Option<ProcHandle>" in runtime
@@ -163,7 +164,9 @@ need("crate::k3_handle_user_fault!(frame, cr2);" in kernel
      "live capability transfer and process-local user-fault recovery integration missing")
 usermode = (ROOT / "src/d5/usermode.rs").read_text(encoding="utf-8")
 need("IpcSend = 5" in usermode and "IpcReceive = 6" in usermode
-     and "Sysno::IpcSend | Sysno::IpcReceive => Err(SyscallError::NoSys)" in usermode,
+     and "IpcSendHandle = 7" in usermode and "7 => Self::IpcSendHandle" in usermode
+     and "ipc_send_handle_syscall_number_is_additive" in usermode
+     and "Sysno::IpcSend | Sysno::IpcReceive | Sysno::IpcSendHandle => Err(SyscallError::NoSys)" in usermode,
      "D5 syscall numbers must reserve K3 IPC calls and fail closed outside K3 runtime")
 need("crate::pic::Pic::with_default_base" in runtime and "pic.init()" in runtime and
      "pic.disable_all()" in runtime,
