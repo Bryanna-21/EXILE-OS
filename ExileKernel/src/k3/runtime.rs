@@ -7,8 +7,9 @@
 //!
 //! This is live single-BSP process ownership, D6 capability transfer, IPC block/wake/resume,
 //! process-local user-fault containment, per-thread kernel-stack context switching, and CR3/TSS
-//! handoff evidence. The explicit K4 SMP profile adds acknowledged remote TLB invalidation before
-//! D5 address-space reclamation; it does not claim multi-CPU process scheduling or teardown.
+//! handoff evidence. The explicit K4 SMP profile verifies remote TLB acknowledgement and holds
+//! the CR3 transition guard through D5 page-table/frame destruction; AP process execution and
+//! AP-side process teardown remain unproven.
 use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicPtr, AtomicU8, AtomicU64, Ordering};
 
@@ -347,6 +348,33 @@ impl ProcessEnv for K3ProcessEnv<'_> {
             }
             Err(_) => Err(EnvError::TlbUncertain),
         }
+    }
+
+    #[cfg(all(euk_k4_smp, target_arch = "x86_64", not(test)))]
+    fn destroy_address_space(
+        &mut self,
+        space: &mut AddressSpace,
+    ) -> Result<(), crate::process::Error> {
+        // Hold the CR3-transition gate across both the all-CPU shootdown and the actual
+        // page-table/frame destruction. No CPU can reactivate this root between those steps.
+        let transition = crate::k4::cross_cpu_teardown::lock_address_space_transitions()
+            .map_err(|_| crate::process::Error::Env(EnvError::TlbUncertain))?;
+        match crate::k4::cross_cpu_teardown::invalidate_before_reclaim_locked(
+            &transition,
+            space.cr3_value(),
+        ) {
+            Ok(()) => {
+                crate::serial(
+                    "EUK: K4 remote TLB shootdown acknowledged before address-space reclaim\\n",
+                );
+            }
+            Err(crate::k4::cross_cpu_teardown::ReclaimGateError::ActiveOnCpu { .. }) => {
+                return Err(crate::process::Error::SpaceActive);
+            }
+            Err(_) => return Err(crate::process::Error::Env(EnvError::TlbUncertain)),
+        }
+        let (mem, frames) = self.phys();
+        space.destroy(mem, frames).map_err(crate::process::Error::Space)
     }
 
     fn kill_thread(&mut self, thread: crate::thread::Handle, status: i32) -> Result<(), EnvError> {

@@ -15,7 +15,7 @@
   ],
   "tracks": {
     "K4-SMP": {
-      "status": "D5 reclamation is serialized against CR3 activation and requires all-CPU inactivity plus acknowledged remote TLB shootdown; K3/K4 QEMU runtime evidence pending; AP process execution and offline/recovery remain pending",
+      "status": "D5 destruction holds the CR3 transition guard through all-CPU inactivity checks, acknowledged TLB shootdown and final frame release; AP process execution and AP offline/recovery remain pending",
       "reuses": [
         "src/smp/cpu_local.rs",
         "src/smp/startup.rs",
@@ -43,7 +43,7 @@
         "Per-CPU runqueues, timer accounting, migration/rebalancing and remote wake are covered by the existing SMP QEMU matrix",
         "IRQ-safe ticket lock and preemption controls exposed through one K4 boundary",
         "K4 reuses the existing IPI/LAPIC owners; the opt-in SMP runtime exercises IPI delivery and acknowledgement",
-        "D5 reclamation shares a transition lock with CR3 activation, tracks per-CPU active roots and requires acknowledged all-online-CPU TLB shootdown",
+        "D5 holds the shared CR3 transition guard across per-CPU active-root checks, acknowledged remote TLB shootdown and final page-table/frame destruction",
         "Reclamation contract requires all-CPU inactivity and remote TLB acknowledgement before freeing"
       ]
     },
@@ -89,7 +89,7 @@
   "physical_hardware_passed": false,
   "limitations": [
     "This is a QEMU-validated SMP runtime foundation, not complete K4 acceptance.",
-    "D5 address-space reclamation is integrated with the K4 transition gate and acknowledged TLB shootdown; the K3 runtime remains BSP-scheduled, so AP process execution and teardown are not proven.",
+    "D5 retains the CR3 transition guard through final address-space destruction. The K3 runtime remains BSP-scheduled, so AP process execution and AP-side teardown are not yet proven.",
     "AP offline/recovery and physical-hardware acceptance remain pending.",
     "K4-DEV now includes I1-backed BAR MMIO mapping through E3; hardware IRQ programming/revocation, DMA/IOMMU enforcement and isolated driver process/recovery remain outstanding.",
     "DMA isolation is not claimed without IOMMU evidence or an explicit trusted-device policy.",
@@ -128,7 +128,7 @@
     "k4_policy_host_tests": "passed GitHub Actions run 49162856486",
     "k4_no_std_build": "passed GitHub Actions run 49162856486",
     "k4_plus_smp_no_std_build": "passed GitHub Actions run 49162856486; cfg euk_k4, euk_k4_smp and euk_smp; ELF64/static-link checks passed",
-    "cross_cpu_reclamation_runtime": "Implemented: CR3 activation/reclamation transition lock, per-CPU active-root tracking, D5 fail-closed hooks and acknowledged all-online-CPU TLB shootdown. New pc/q35 2-vCPU QEMU profile pending.",
+    "cross_cpu_reclamation_runtime": "Implementation: shared CR3 activation/reclamation guard remains held across per-CPU active-root checks, acknowledged all-online-CPU TLB shootdown and final page-table/frame destruction. K3/K4 QEMU profile pending.",
     "mmio_mapping_runtime": "K4 mapping delegates page operations to G2::MmioPageMapper; the production E3MmioMapper supplies uncached, supervisor-only, writable NX mappings of borrowed physical frames. Physical hardware validation remains pending."
   },
   "qemu_matrix": {
@@ -160,7 +160,9 @@
         "CR3 activation serialized against reclamation",
         "per-CPU active-root tracking",
         "D5 process exit/reap",
-        "full remote TLB shootdown acknowledgement before frame reclamation"
+        "full remote TLB shootdown acknowledgement before frame reclamation",
+        "transition guard remains held through final page-table and frame destruction",
+        "transition guard remains held through final page-table and frame destruction"
       ],
       "status": "pending GitHub Actions"
     }

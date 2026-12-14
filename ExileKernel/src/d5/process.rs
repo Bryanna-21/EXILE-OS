@@ -200,6 +200,20 @@ pub trait ProcessEnv {
     fn invalidate_address_space(&mut self, _cr3: u64) -> Result<(), EnvError> {
         Ok(())
     }
+    /// Destroy the address space only after residency checks and TLB invalidation.
+    ///
+    /// SMP implementations override this method to hold their CR3-transition guard through
+    /// the final page-table and frame release. The default is appropriate for serialized
+    /// single-CPU owners.
+    fn destroy_address_space(&mut self, space: &mut AddressSpace) -> Result<(), Error> {
+        let cr3 = space.cr3_value();
+        if self.address_space_active(cr3) {
+            return Err(Error::SpaceActive);
+        }
+        self.invalidate_address_space(cr3).map_err(Error::Env)?;
+        let (mem, frames) = self.phys();
+        space.destroy(mem, frames).map_err(Error::Space)
+    }
     /// Terminates a thread that is not running (any other state) and drops its lock/wait state.
     fn kill_thread(&mut self, h: Handle, status: i32) -> Result<(), EnvError>;
     /// Reclaims a terminated thread (stack etc.).
@@ -706,18 +720,11 @@ impl<const P: usize> ProcessTable<P> {
         if p.state != ProcState::Exiting || p.threads.iter().any(|t| t.is_some()) {
             return Ok(());
         }
-        // No threads left: release the address space.
-        if let Some(space) = &p.space {
-            let cr3 = space.cr3_value();
-            if env.address_space_active(cr3) {
-                return Err(Error::SpaceActive);
-            }
-            env.invalidate_address_space(cr3).map_err(Error::Env)?;
+        // Keep the process as owner until the environment has completed safe destruction.
+        if let Some(space) = p.space.as_mut() {
+            env.destroy_address_space(space)?;
         }
-        if let Some(mut space) = p.space.take() {
-            let (mem, frames) = env.phys();
-            space.destroy(mem, frames)?;
-        }
+        p.space = None;
         self.finish(h)
     }
 

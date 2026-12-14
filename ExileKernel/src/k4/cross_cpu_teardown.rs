@@ -15,6 +15,7 @@ use core::sync::atomic::{AtomicBool, Ordering};
 static ADDRESS_SPACE_TRANSITION_LOCK: AtomicBool = AtomicBool::new(false);
 
 #[cfg(all(target_arch = "x86_64", not(test)))]
+#[must_use = "hold this guard until page-table and physical-frame destruction has completed"]
 pub struct AddressSpaceTransitionGuard;
 
 #[cfg(all(target_arch = "x86_64", not(test)))]
@@ -120,9 +121,19 @@ where
 /// every IPI acknowledgement. A timeout or failed IPI is an explicit no-reclaim result.
 #[cfg(all(target_arch = "x86_64", not(test)))]
 pub fn invalidate_before_reclaim(cr3: u64) -> Result<(), ReclaimGateError> {
-    // Serialize against every CR3 activation. The lock keeps preemption disabled while
-    // allowing IPI delivery, so remote shootdown acknowledgements cannot be starved.
-    let _transition = lock_address_space_transitions().map_err(|_| ReclaimGateError::TransitionBusy)?;
+    // Compatibility entry point for callers that only need the invalidation operation.
+    let transition =
+        lock_address_space_transitions().map_err(|_| ReclaimGateError::TransitionBusy)?;
+    invalidate_before_reclaim_locked(&transition, cr3)
+}
+
+/// Perform the residency check and acknowledged shootdown while the caller holds the
+/// transition guard. The caller must retain that guard until the physical frames are released.
+#[cfg(all(target_arch = "x86_64", not(test)))]
+pub fn invalidate_before_reclaim_locked(
+    _transition: &AddressSpaceTransitionGuard,
+    cr3: u64,
+) -> Result<(), ReclaimGateError> {
     if cr3 == 0 {
         return Err(ReclaimGateError::HardwareUnavailable);
     }

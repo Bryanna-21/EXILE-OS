@@ -154,6 +154,18 @@ def main():
          "K4 reclaim gate must execute acknowledged remote TLB invalidation")
     need("lock_address_space_transitions" in reclaim and "TransitionBusy" in reclaim,
          "K4 reclamation must serialize against address-space activation")
+    need("invalidate_before_reclaim_locked" in reclaim,
+         "K4 must expose a guarded reclaim operation for the full destruction critical section")
+    d5_process = read(SRC / "d5/process.rs")
+    runtime = read(SRC / "k3/runtime.rs")
+    need("destroy_address_space" in d5_process and "destroy_address_space" in runtime
+         and "invalidate_before_reclaim_locked" in runtime,
+         "D5 must hold the CR3 transition guard through final address-space destruction")
+    destroy_start = runtime.index("fn destroy_address_space")
+    destroy_end = runtime.index("\\n    fn kill_thread", destroy_start)
+    destroy_body = runtime[destroy_start:destroy_end]
+    need(destroy_body.index("invalidate_before_reclaim_locked") < destroy_body.index("space.destroy("),
+         "K4 must complete acknowledged shootdown before freeing address-space frames")
     process = read(SRC / "d5/process.rs")
     need("TlbUncertain" in process and "env.address_space_active(cr3)" in process
          and "env.invalidate_address_space(cr3)" in process,
