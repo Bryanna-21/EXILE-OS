@@ -68,7 +68,7 @@
     "validation_run": "pending full current-main combined PIT/capability-revocation workflow matrix",
     "thread_to_address_space_map": "K3_THREAD_HANDLES, K3_CR3_A/B and pinned K3_SPACE_A/B pointers are published and verified before first dispatcher switch; current-main pc/q35 QEMU acceptance pending",
     "live_ipc_cancellation": "B transfers a CANCEL-only duplicate of its own endpoint to A; A proves RECV-only cancellation is denied, then cancels B's blocked receive and B resumes with ECANCELED. Host and pc/q35 QEMU candidate validation pending.",
-    "live_capability_revocation": "A closes the transferred CANCEL-only handle; a subsequent cancellation attempt must fail with EBADF (-9) without queue mutation; host and pc/q35 QEMU acceptance pending.",
+    "live_capability_revocation": "Host coverage closes a duplicated CANCEL-only capability, verifies the original handle remains valid, and rejects repeated close/stale use; ring-3 A closes the transferred CANCEL-only handle and a subsequent cancel must fail with EBADF (-9). pc/q35 QEMU acceptance pending.",
     "process_teardown_stress": "K3 IPC facade host test repeats 32 create/duplicate/destroy cycles for two processes and verifies every original/duplicated handle is stale and runtime invariants remain intact; candidate CI pending.",
     "negative_rights_matrix": "Host tests deny SEND on RECV-only handles, RECEIVE on SEND-only handles, CANCEL without CANCEL rights, and TRANSFER without TRANSFER rights; ring-3 QEMU verifies stale-handle rejection after close."
   },
