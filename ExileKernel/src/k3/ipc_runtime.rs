@@ -425,6 +425,91 @@ mod tests {
     }
 
     #[test]
+    fn process_owned_ipc_negative_rights_matrix_rejects_each_operation() {
+        use crate::d6::ipc_message::TransferRequest;
+
+        let mut runtime = K3IpcRuntime::new();
+        let mut rig = Rig::new();
+        let process_a = Pid(471);
+        let process_b = Pid(472);
+        runtime.register_process(process_a).unwrap();
+        runtime.register_process(process_b).unwrap();
+        let (handle_a, handle_b) = runtime
+            .create_pair(&mut rig.env(), process_a, process_b)
+            .unwrap();
+
+        let recv_only = runtime
+            .duplicate_handle(process_a, handle_a, Rights::RECV)
+            .unwrap();
+        let send_only = runtime
+            .duplicate_handle(process_b, handle_b, Rights::SEND)
+            .unwrap();
+        let sender = K3IpcRuntime::owner_for(process_a).unwrap();
+        let message = Message::new(
+            sender,
+            MsgKind::Data,
+            MsgFlags::NONE,
+            0xCA12,
+            b"rights",
+        )
+        .unwrap();
+        let mut wire = [0u8; MAX_WIRE_LEN];
+        let wire_len = message.encode(&mut wire).unwrap();
+
+        assert_eq!(
+            runtime
+                .send_wire(&mut rig.env(), process_a, recv_only, &wire[..wire_len])
+                .unwrap_err(),
+            Error::RightsDenied
+        );
+        assert_eq!(
+            runtime
+                .receive_blocking(
+                    &mut rig.env(),
+                    Context::THREAD,
+                    process_b,
+                    send_only,
+                    None,
+                )
+                .unwrap_err(),
+            Error::RightsDenied
+        );
+        assert_eq!(
+            runtime
+                .cancel_endpoint(&mut rig.env(), process_a, recv_only)
+                .unwrap_err(),
+            Error::RightsDenied
+        );
+
+        let transfer = [TransferRequest {
+            handle: send_only.raw(),
+            rights: Rights::SEND,
+        }];
+        let moved = Message::new(
+            sender,
+            MsgKind::Data,
+            MsgFlags::NONE,
+            0xCA13,
+            b"transfer-rights",
+        )
+        .and_then(|message| message.with_transfers(&transfer))
+        .and_then(Message::with_move)
+        .unwrap();
+        let moved_len = moved.encode(&mut wire).unwrap();
+        assert_eq!(
+            runtime
+                .send_wire(&mut rig.env(), process_a, handle_a, &wire[..moved_len])
+                .unwrap_err(),
+            Error::RightsDenied
+        );
+        assert_eq!(runtime.rights_of(process_b, send_only), Ok(Rights::SEND));
+        runtime.destroy_process(&mut rig.env(), process_a).unwrap();
+        runtime.destroy_process(&mut rig.env(), process_b).unwrap();
+        runtime.check_invariants().unwrap();
+        rig.check();
+    }
+
+    #[test]
     fn process_owned_ipc_repeated_teardown_reclaims_all_handles() {
         let mut runtime = K3IpcRuntime::new();
         let mut rig = Rig::new();
