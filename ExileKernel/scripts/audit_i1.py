@@ -229,7 +229,6 @@ def audit_protected():
                     "ExileKernel/scripts/test_k2_runtime_qemu.py",
                     "ExileKernel/src/d3_demo.rs",
                     "ExileKernel/src/d5/usermode.rs",
-                    "ExileKernel/src/ioapic.rs",
                     "ExileKernel/src/k3/runtime.rs",
                     "ExileKernel/src/k2_ioapic.rs",
                     "ExileKernel/src/k2_sched_demo.rs",
