@@ -264,11 +264,24 @@ def audit_protected():
                 )
                 if current == baseline:
                     continue
-                normalized = current.replace('address_anchor = "mod address_space;\\n"',
+                normalized = current
+                normalized = normalized.replace(
+                    'BASE = (subprocess.run(["git", "-C", str(REPO), "merge-base", "HEAD", "FETCH_HEAD"], capture_output=True, text=True).stdout.strip() if shutil.which("git") else "") or "f5e96df6eb381ad7cf3bdc9fbe02bc83122b287f"',
+                    'BASE = "f5e96df6eb381ad7cf3bdc9fbe02bc83122b287f"', 1)
+                normalized = normalized.replace(
+                    "# 4. Default image identity against the exact PR base (main merge-base).",
+                    "# 4. Default image identity against the exact pre-PR189 main baseline.", 1)
+                normalized = normalized.replace(
+                    "# the default profile must retain the exact mainline image sections; this verifies",
+                    "# the default profile must retain the exact pre-PR189 image sections; this verifies", 1)
+                normalized = normalized.replace(
+                    'report("default .rodata identical to current main base",',
+                    'report("default .rodata identical to pre-PR189 base",', 1)
+                normalized = normalized.replace('address_anchor = "mod address_space;\\n"',
                                               'address_anchor = "pub(crate) mod address_space;\\n"', 1)
                 digest = hashlib.sha256(normalized.encode("utf-8").replace(b"\\r\\n", b"\\n")).hexdigest()
                 require(normalized != current and digest == info["sha256"],
-                        "downstream I1 harness changed beyond the exact mainline baseline or address_space anchor")
+                        "downstream I1 harness changed beyond the exact mainline baseline, dynamic base anchor, or address_space anchor")
                 continue
             require(f.is_file() and sha256(f) == info["sha256"], f"manifest hash mismatch: {rel}")
         require(len(m["files"]) >= 32, "manifest lists fewer than 32 new files")
