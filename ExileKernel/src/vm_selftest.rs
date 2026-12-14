@@ -121,6 +121,7 @@ pub fn run<const R: usize, const A: usize>(frames: &mut FrameAllocator<R, A>, ma
 
 /// Exercises the E3 root through a real CR3 load after U2 has installed the
 /// verified high-half kernel root. This is opt-in with --high-half --vm-selftest.
+#[cfg(euk_high_half)]
 pub fn run_active<const N: usize>(
     frames: &mut crate::u2::boot_adapter::KernelFrames<'_, '_, 64, 64, N>,
     kernel_root: u64,
