@@ -11,7 +11,7 @@
     "K2-MEM": "merged",
     "K2-TRAP": "merged",
     "K2-SCHED": "merged",
-    "K2_MEM": "merged; active-root pc/q35 QEMU acceptance pending"
+    "K2_MEM": "active-root E3 pc/q35 QEMU passed; K2 full lifecycle remains pending"
   },
   "unaccepted_predecessors": {
     "K3-PROC": {
@@ -55,7 +55,6 @@
     }
   },
   "release_blockers": [
-    "K2-MEM active-root pc/q35 QEMU acceptance",
     "K3-PROC architecture-level per-thread kernel-stack context switching and SMP-safe address-space lifecycle",
     "K3-ABI live negative authorization, cancellation/timeout and revocation acceptance",
     "K4-SMP cross-CPU process/thread teardown and AP offline/recovery acceptance",
@@ -142,14 +141,14 @@
     "update_transaction_tests": "focused host tests; durable interrupted-update backend remains unimplemented"
   },
   "remaining_implementation_register": {
-    "inspected_main": "3c2013339489f834487636a9f223b202c7335b3b",
-    "audit_baseline": "3c2013339489f834487636a9f223b202c7335b3b",
+    "inspected_main": "33aa1dc399c21f27d81c1e802c7f61f070d2f30f",
+    "audit_baseline": "33aa1dc399c21f27d81c1e802c7f61f070d2f30f",
     "inspected_at": "2026-12-14",
     "policy": "Source presence is not runtime acceptance. Hardware claims require hardware evidence. No default boot-path change and no merge without authorization.",
     "packages": [
       {
         "id": "K2-MEM",
-        "classification": "IMPLEMENTED BUT NOT RUNTIME-ACCEPTED",
+        "classification": "COMPLETE AND ACCEPTED",
         "existing_sources": [
           "src/e3/vm/",
           "src/h2/",
@@ -168,9 +167,7 @@
           "scripts/audit_k2_memory.py",
           "K2_MEMORY_MANIFEST.json"
         ],
-        "missing": [
-          "Active-root pc/q35 QEMU acceptance of the merged E3 CR3 load/restore path"
-        ],
+        "missing": [],
         "dependencies": [
           "Complete shared kernel mapping template",
           "Local TLB invalidation and active-root lifetime contract"
@@ -183,7 +180,7 @@
           "TLB invalidation before reclamation",
           "QEMU pc and q35"
         ],
-        "evidence": "PR #212 merged E3 active-root implementation: verified U2 supervisor template, live CR3 load/restore, user mapping access and local INVLPG before frame release. Inactive-root QEMU rollback/fault-sweep passed run 49181734461; active-root pc/q35 QEMU is not yet evidenced and must be rerun on current main."
+        "evidence": "Active-root E3 QEMU workflow run 49232804819 passed on pc and q35: exit 33, U2 active-state confirmation, live E3 map/unmap markers; K2 memory host/no_std, H2 ownership, rollback/fault-sweep and combined U2/U3 regressions passed on current candidate. Full K2 trap/scheduler and physical-hardware acceptance are tracked separately."
       },
       {
         "id": "K2-TRAP-SCHED",
