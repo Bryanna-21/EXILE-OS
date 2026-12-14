@@ -43,6 +43,7 @@ TRUST_BINDING_WITH_F3_GUARD_EXPECTED = {
     "ExileKernel/scripts/audit_guardian_b.py": "M",
     "ExileKernel/scripts/audit_guardian_c.py": "M",
     "ExileKernel/scripts/audit_guardian_d.py": "M",
+    "ExileKernel/scripts/audit_j2.py": "M",
 }
 FORBIDDEN = re.compile(
     r"\b(?:unsafe|todo!|unimplemented!|panic!|expect\s*\(|unwrap\s*\(|"
