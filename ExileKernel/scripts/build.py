@@ -164,7 +164,7 @@ if a.k3_runtime:
          'max-page-size=0x1000', '-T', ROOT / 'src/k3/fixtures/ring3_smoke.ld',
          user_object, '-o', user_elf])
 traps = a.traps or a.irq or a.smp or a.u4 or a.fault in ['trap_ud','trap_df']
-defs = (['-DEUK_UEFI'] if a.uefi else []) + (['-DEUK_SMP'] if a.smp else []) + (['-DEUK_HIGH_HALF'] if a.high_half else []) + (['-DEUK_K2_TRAP'] if a.k2_trap else []) + (['-DTEST_EXIT'] if a.test_exit else []) + (['-DEUK_VM_SELFTEST'] if a.vm_selftest else []) + ([f'-DFAULT_{a.fault.upper()}'] if a.fault in ['magic','cpu','table_dirty'] else [])
+defs = (['-DEUK_UEFI'] if a.uefi else []) + (['-DEUK_SMP'] if a.smp else []) + (['-DEUK_HIGH_HALF'] if a.high_half else []) + (['-DEUK_K2_TRAP'] if a.k2_trap else []) + (['-DTEST_EXIT'] if a.test_exit else []) + (['-DEUK_VM_SELFTEST'] if a.vm_selftest else []) + (['-DEUK_K3_RUNTIME'] if a.k3_runtime else []) + ([f'-DFAULT_{a.fault.upper()}'] if a.fault in ['magic','cpu','table_dirty'] else [])
 run([os.environ.get('EUK_CC','gcc'), '-m64','-c','-ffreestanding','-fno-pie', *defs, ROOT/'src/arch/x86_64/entry.S','-o',out/'entry.o'])
 objects = [out/'entry.o']
 if traps:
