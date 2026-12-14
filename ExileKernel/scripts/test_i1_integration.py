@@ -107,8 +107,22 @@ if shutil.which("git") and sh(["git", "-C", str(REPO), "cat-file", "-e", BASE + 
             dst = tmp / "sec.bin"
             if shutil.which("objcopy") and sh(["objcopy", "-O", "binary", "-j", sec, str(ROOT / "build" / "euk.elf"), str(dst)]).returncode == 0:
                 sec_now[sec] = hashlib.sha256(dst.read_bytes()).hexdigest()
+        print(f"I1 default-image baseline commit: {BASE}", flush=True)
         if len(sec_base) == 3 and len(sec_now) == 3:
-            report("default .text and .data identical to pre-PR189 base",
+            if sec_now[".rodata"] != sec_base[".rodata"]:
+                def rodata_strings(root, label):
+                    elf = root / "build" / "euk.elf"
+                    dst = tmp / (label + "-rodata.bin")
+                    if not shutil.which("objcopy") or sh(["objcopy", "-O", "binary", "-j", ".rodata", str(elf), str(dst)]).returncode != 0:
+                        return set()
+                    return {value.decode("ascii", "replace") for value in re.findall(rb"[\\x20-\\x7e]{8,}", dst.read_bytes())}
+
+                base_strings = rodata_strings(base_root, "base")
+                current_strings = rodata_strings(ROOT, "current")
+                print("I1 .rodata added strings:", sorted(current_strings - base_strings)[:60], flush=True)
+                print("I1 .rodata removed strings:", sorted(base_strings - current_strings)[:60], flush=True)
+                print("I1 .rodata hashes:", sec_base[".rodata"], sec_now[".rodata"], flush=True)
+            report("default .text and .data identical to current main base",
                    "PASS" if sec_now[".text"] == sec_base[".text"] and sec_now[".data"] == sec_base[".data"] else "FAIL",
                    ".text " + sec_now[".text"][:12])
             report("default .rodata identical to current main base",
