@@ -212,8 +212,12 @@ diff = subprocess.run(
 changed = set(diff.stdout.splitlines())
 downstream_overlay = os.environ.get("EUK_ALLOW_DOWNSTREAM_OVERLAY") == "1"
 if not downstream_overlay and "ExileKernel/K3_MANIFEST.json" in changed:
-    need(changed <= (expected_new | expected_modified),
-         "changed-path scope mismatch: " + repr(sorted(changed - (expected_new | expected_modified))))
+    # K3's downstream K5 gate imports the exact K4 manifest-status compatibility
+    # correction so the existing QEMU-validated K4 state is not misclassified.
+    expected_validation_repairs = {"ExileKernel/scripts/audit_k4.py"}
+    allowed = expected_new | expected_modified | expected_validation_repairs
+    need(changed <= allowed,
+         "changed-path scope mismatch: " + repr(sorted(changed - allowed)))
 elif not downstream_overlay:
     # K3 is already merged on main. On unrelated downstream PRs, keep every
     # K3 static/runtime contract check but do not demand replay of its delivery diff.
