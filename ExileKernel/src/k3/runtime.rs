@@ -13,6 +13,7 @@ use core::sync::atomic::{AtomicPtr, AtomicU8, AtomicU64, Ordering};
 
 use crate::address_space::{AddressSpace, FrameAlloc, Perms, PhysMem};
 use crate::d6::capability::Rights;
+use crate::d6::object::Error as IpcError;
 use crate::d6::handle::Handle as IpcHandle;
 use crate::d6::ipc_message::{
     MAX_PAYLOAD, MAX_WIRE_LEN, Message, MsgFlags, MsgKind, TransferRequest,
@@ -695,7 +696,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     .unwrap_or_else(|_| fail("K3 IPC sender PID cannot become D6 owner"));
                 let transfer = [TransferRequest {
                     handle: env.transfer_handle_a.raw(),
-                    rights: Rights::SEND.union(Rights::RECV),
+                    rights: Rights::RECV,
                 }];
                 let message = match Message::new(
                     owner,
@@ -827,12 +828,26 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 let received_handle = IpcHandle::from_raw(message.transfers()[0].handle);
                 let rights = env.with_ipc(|ipc, ipc_env| {
                     let rights = ipc.rights_of(receiver, received_handle);
-                    if rights.is_ok()
-                        && ipc
-                            .close_handle(ipc_env, receiver, received_handle)
-                            .is_err()
-                    {
-                        fail("K3 IPC receiver could not close transferred capability");
+                    if let Ok(granted) = rights {
+                        if granted != Rights::RECV {
+                            fail("K3 IPC receive-only transfer granted unexpected rights");
+                        }
+                        match ipc.send_message(
+                            ipc_env,
+                            receiver,
+                            received_handle,
+                            0xDEAD,
+                            b"unauthorized",
+                        ) {
+                            Err(IpcError::RightsDenied) => {}
+                            _ => fail("K3 IPC receive-only capability authorized a send"),
+                        }
+                        if ipc.check_invariants().is_err() {
+                            fail("K3 IPC invariants changed after denied send");
+                        }
+                        if ipc.close_handle(ipc_env, receiver, received_handle).is_err() {
+                            fail("K3 IPC receiver could not close transferred capability");
+                        }
                     }
                     rights
                 });
@@ -840,11 +855,12 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     Ok(rights) => rights,
                     Err(_) => fail("K3 IPC transferred capability was not installed for B"),
                 };
-                if !transfer_rights.contains(Rights::SEND)
+                if transfer_rights.contains(Rights::SEND)
                     || !transfer_rights.contains(Rights::RECV)
                 {
-                    fail("K3 IPC transferred capability rights were not preserved");
+                    fail("K3 IPC transferred capability rights were not restricted to receive");
                 }
+                crate::serial("EUK: K3 denied IPC send with receive-only capability\\n");
                 crate::serial("EUK: K3 live IPC request received; transferred rights verified\\n");
                 let space_ptr = ACTIVE_SPACE.load(Ordering::Acquire);
                 if space_ptr.is_null() {
