@@ -335,6 +335,94 @@ mod tests {
     }
 
     #[test]
+    fn process_owned_cancel_capability_can_be_transferred_to_peer() {
+        use crate::d6::ipc_message::TransferRequest;
+
+        let mut runtime = K3IpcRuntime::new();
+        let mut rig = Rig::new();
+        let sender = Pid(451);
+        let receiver = Pid(452);
+        runtime.register_process(sender).unwrap();
+        runtime.register_process(receiver).unwrap();
+        let (send_handle, recv_handle) = runtime
+            .create_pair(&mut rig.env(), sender, receiver)
+            .unwrap();
+
+        let waiter = rig.spawn(4);
+        rig.run_until(waiter);
+
+        let transferable_cancel = runtime
+            .duplicate_handle(
+                receiver,
+                recv_handle,
+                Rights::CANCEL.union(Rights::TRANSFER),
+            )
+            .unwrap();
+        let transfer = [TransferRequest {
+            handle: transferable_cancel.raw(),
+            rights: Rights::CANCEL,
+        }];
+        let grant = Message::new(
+            K3IpcRuntime::owner_for(receiver).unwrap(),
+            MsgKind::Data,
+            MsgFlags::NONE,
+            0xCA11,
+            b"cancel-cap",
+        )
+        .and_then(|message| message.with_transfers(&transfer))
+        .and_then(Message::with_move)
+        .unwrap();
+        let mut wire = [0u8; MAX_WIRE_LEN];
+        let wire_len = grant.encode(&mut wire).unwrap();
+        runtime
+            .send_wire(&mut rig.env(), receiver, recv_handle, &wire[..wire_len])
+            .unwrap();
+
+        let RecvStatus::Message(received) = runtime
+            .receive_blocking(
+                &mut rig.env(),
+                Context::THREAD,
+                sender,
+                send_handle,
+                None,
+            )
+            .unwrap()
+        else {
+            panic!("peer did not receive the transferred CANCEL capability");
+        };
+        assert_eq!(received.sender, K3IpcRuntime::owner_for(receiver).unwrap());
+        assert_eq!(received.tag, 0xCA11);
+        assert_eq!(received.payload(), b"cancel-cap");
+        assert_eq!(received.transfer_count(), 1);
+        let cancel_handle = Handle::from_raw(received.transfers()[0].handle);
+        assert_eq!(runtime.rights_of(sender, cancel_handle), Ok(Rights::CANCEL));
+
+        assert_eq!(
+            runtime.receive_blocking(
+                &mut rig.env(),
+                Context::THREAD,
+                receiver,
+                recv_handle,
+                None,
+            ),
+            Ok(RecvStatus::Blocked)
+        );
+        assert_eq!(rig.sched.thread(waiter).unwrap().state(), State::Blocked);
+        rig.run_once();
+        assert_eq!(
+            runtime.cancel_endpoint(&mut rig.env(), sender, cancel_handle),
+            Ok(1)
+        );
+        rig.run_until(waiter);
+        assert_eq!(
+            runtime.receive_resume(&mut rig.env(), Context::THREAD, receiver, recv_handle),
+            Err(Error::Cancelled)
+        );
+        runtime.check_invariants().unwrap();
+        rig.check();
+    }
+
+    #[test]
     fn process_owned_ipc_timeout_expires_once_and_releases_wait() {
         let mut runtime = K3IpcRuntime::new();
         let mut rig = Rig::new();
