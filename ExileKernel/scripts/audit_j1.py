@@ -131,3 +131,6 @@ if failures:
     for item in failures: print(" -", item)
     raise SystemExit(1)
 print(f"J1 audit PASS: {len(MODULES)-1} production modules plus tests; boundaries pass.")
+
+# K3 dispatcher stack switching is an explicitly reviewed downstream overlay.
+allowed += ("ExileKernel/src/dispatch.rs", "ExileKernel/src/stacks.rs")

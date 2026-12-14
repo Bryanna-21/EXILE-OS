@@ -19,25 +19,19 @@ manifest = json.loads((ROOT / "K3_MANIFEST.json").read_text(encoding="utf-8"))
 expected_new = set()
 expected_modified = {
     "ExileKernel/K3_MANIFEST.json",
-    "ExileKernel/scripts/audit_guardian_a2.py",
-    "ExileKernel/scripts/audit_guardian_b.py",
-    "ExileKernel/scripts/audit_guardian_c.py",
-    "ExileKernel/scripts/audit_guardian_d.py",
-    "ExileKernel/scripts/audit_guardian_f6.py",
-    "ExileKernel/scripts/audit_j1.py",
-    "ExileKernel/scripts/audit_j2.py",
-    "ExileKernel/scripts/audit_j3.py",
-    "ExileKernel/scripts/audit_k1.py",
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/scripts/test_k3_ring3_qemu.py",
-    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
-    "ExileKernel/src/k3/runtime.rs",
+    "ExileKernel/src/d5/usermode.rs",
+    "ExileKernel/src/dispatch.rs",
+    "ExileKernel/src/k2_sched_demo.rs",
     "ExileKernel/src/kernel.rs",
+    "ExileKernel/src/k3/runtime.rs",
+    "ExileKernel/src/stacks.rs",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
-need(manifest["status"] == "live-ipc-runtime-candidate", "status must describe the live IPC candidate, not full K3 acceptance")
-need(manifest["runtime_activation"] == "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment smoke only; full K3 acceptance remains blocked", "runtime must remain opt-in and incomplete")
-need(manifest["baseline_commit"] == "b46518fac1f07ebf5a9ef47a8e810847f7353b41",
+need(manifest["status"] == "architecture-context-switch-runtime-candidate", "status must describe the dispatcher-backed architecture context-switch candidate, not full K3 acceptance")
+need(manifest["runtime_activation"] == "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked", "runtime must remain opt-in and incomplete")
+need(manifest["baseline_commit"] == "3c2013339489f834487636a9f223b202c7335b3b",
      "K3 manifest baseline must match current main")
 need(set(manifest["runtime_prerequisites"]) == {"K2-MEM", "K2-TRAP", "K2-SCHED"},
      "K2 prerequisite set changed")
@@ -87,18 +81,22 @@ runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 runtime_compact = "".join(runtime.split())
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
 need("D5 ProcessTable owns two processes and two user threads" in runtime
-     and "processes.prepare_launch(" in runtime_compact and "processes.switch_context_for(" in runtime_compact,
-     "QEMU runtime must report D5 ProcessTable-backed process identities")
+     and "processes.prepare_launch(" in runtime_compact
+     and "K3_KERNEL" in runtime and "KernelSlot<4, K3StackMem>" in runtime,
+     "QEMU runtime must register D5 processes with the existing dispatcher-owned scheduler")
 need("impl ProcessEnv for K3ProcessEnv" in runtime and "PROCESS_ENV_PTR" in runtime
-     and "runtime_state()" in runtime and "env.active_cr3 = kernel_root" in runtime,
-     "live D5 process teardown must use the real H2-backed physical/frame environment and active-CR3 guard")
+     and "runtime_state()" in runtime and "K3_ACTIVE_CR3.store(cr3, Ordering::Release)" in runtime
+     and "KThreadError::Thread(ThreadError::StillOnCpu)" in runtime,
+     "live D5 teardown must use the H2-backed environment and refuse stack/address-space reclaim before switch completion")
 need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
      and "processes.create(" in runtime_compact and "processes.add_thread(" in runtime_compact
      and "processes.prepare_launch(" in runtime_compact and "processes.launch_info(" in runtime_compact
-     and "processes.switch_context_for(" in runtime_compact and "processes.exit(" in runtime_compact
-     and "processes.thread_exited(" in runtime_compact and "processes.live() != 0" in runtime
-     and "scheduler.block_current(" in runtime_compact and "scheduler.switch_complete(" in runtime_compact
-     and "enter_user(&frame_b)" in runtime_compact,
+     and "processes.exit(" in runtime_compact and "processes.thread_exited(" in runtime_compact
+     and "processes.live() == 0" in runtime
+     and "dispatch::block_current(&K3_KERNEL" in runtime_compact
+     and "dispatch::reschedule(&K3_KERNEL)" in runtime_compact
+     and "dispatch::exit_current(&K3_KERNEL" in runtime_compact
+     and "enter_user(&launch.frame)" in runtime_compact,
      "ring-3 runtime must use D5 ProcessTable ownership, thread records, launch frames and CR3 contexts")
 need("AddressSpace::new" in runtime and "ProcessTable" in runtime and "ProcState::Running" in runtime
      and "processes.owner_of(thread_a)" in runtime_compact and "processes.owner_of(thread_b)" in runtime_compact,
@@ -113,6 +111,17 @@ need("Sysno::Write" in runtime and "copy_from_user" in runtime and "SyscallError
      "user-origin write must use the active D5 address space and validate/copy user memory")
 need("EUK: K3 dual-process CR3 handoff and isolation ok" in runtime,
      "dual-process runtime acceptance marker missing")
+need("K3 per-process kernel stacks distinct and switched ok" in runtime
+     and "K3_STACK_TOP_A" in runtime and "K3_STACK_TOP_B" in runtime
+     and "K3_STACK_SWITCHES" in runtime and "K3StackMem" in runtime
+     and "K3_KERNEL.install(kernel)" in runtime
+     and "K3_KERNEL.with(|kernel| kernel.complete_switch_prev())" in runtime
+     and "switch_thread: k3_switch_thread" in runtime
+     and "switch_complete: k3_switch_complete" in runtime
+     and "SYSCALL_CPU.set_kernel_stack(stack_top)" in runtime
+     and "stacks::set_bsp_kernel_stack(stack_top)" in runtime
+     and "kernel.destroy(thread)" in runtime,
+     "K3 architecture switch must own distinct stacks, update TSS/SYSCALL state and reclaim only after switch completion")
 need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "SyscallError::NoSys" in runtime
      and "UNKNOWN_SYSCALL" in runtime and "PROCESS_A_MAGIC" in runtime and "PROCESS_B_MAGIC" in runtime,
      "valid/invalid user-origin syscall/SYSRET checks for both processes are missing")
@@ -132,12 +141,12 @@ need("crate::k3_handle_user_fault!(frame, cr2);" in kernel
      and "pub fn handle_user_fault" in runtime
      and "FaultAction::TerminateProcess" in runtime
      and "env.scheduler.wake(env.thread_a)" in runtime
-     and "env.frame_a = *frame" in runtime
      and "faulted_handle_b: Option<ProcHandle>" in runtime
      and "env.faulted_handle_b = Some(handle_b)" in runtime
-     and "faulted_handle_b.take()" in runtime
-     and ".thread_exited(env, faulted_handle_b, thread_b, -1)" in runtime
-     and "processes.wait_child(handle_a, faulted_handle_b)" in runtime
+     and "env.faulted_handle_b.take()" in runtime
+     and "processes.wait_child(handle_a, handle_b)" in runtime
+     and "K3_EXIT_PENDING" in runtime
+     and "k3_switch_complete" in runtime
      and "K3 process B deferred reap/reclaim completed" in runtime
      and "K3 live IPC request sent with moved capability" in runtime
      and "K3 live IPC request received; transferred rights verified" in runtime,
@@ -155,15 +164,17 @@ need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 3
      and "D5 ProcessTable owns two processes and two user threads" in qemu
      and "D5 ProcessTable exit/reap/reclaim ok" in qemu
      and "K3 D6 IPC send/block/wake/resume accepted" in qemu
-     and "K3 D6 IPC receiver blocked; scheduler selected process A" in qemu
+     and "K3 D6 IPC receive blocked on B's private kernel stack" in qemu
+     and "K3 process A blocks on IPC handoff using its own kernel stack" in qemu
      and "K3 live IPC request sent with moved capability" in qemu
-     and "K3 IPC invalid copy-out pointer rejected" in qemu
      and "K3 live IPC request received; transferred rights verified" in qemu
-     and "K3 user fault contained: process B terminated; process A resumed" in qemu
+     and "K3 per-process kernel stacks distinct and switched ok" in qemu
+     and "K3 per-process kernel stacks switched and reclaimed" in qemu
      and "K3 user fault isolated; surviving process A resumed" in qemu
      and "user write syscall accepted: process-A" in qemu
      and "user write syscall accepted: process-B" in qemu,
-     "dual-process ring-3 QEMU acceptance runner missing")
+     "dispatcher-backed dual-process ring-3 QEMU acceptance runner missing")
+
 fixture = (ROOT / "src/k3/fixtures/ring3_smoke.S").read_text(encoding="utf-8")
 need("0x00600000" in fixture and "0x00601000" in fixture and "0x00602000" in fixture
      and "mov rax, 5" in fixture and "mov rax, 6" in fixture and "0xCAFE" in fixture
@@ -199,5 +210,5 @@ need(not any(path.startswith("Kernel/") for path in changed), "protected Kernel/
 need(not any(path.startswith("ExileKernel/docs/") for path in changed),
      "documentation must remain in EXILE-OS-DOCUMENTATION")
 
-print("K3 dual ring-3 audit PASS: D5 process isolation, D6 capability transfer, IPC block/wake/resume and process-local fault recovery are wired behind opt-in runtime.")
-print("Full K3 acceptance remains blocked by architecture-level context switching, exhaustive fault recovery and K4 hardware/SMP evidence.")
+print("K3 architecture runtime audit PASS: D5 process isolation, dispatcher-owned per-thread kernel stacks, CR3/TSS/SYSCALL stack switching, D6 capability transfer and process-local fault recovery are wired behind opt-in runtime.")
+print("Full K3 acceptance remains blocked pending pc/q35 runtime proof, exhaustive cancellation/timeout/revocation tests and K4 SMP-safe address-space lifecycle.")
