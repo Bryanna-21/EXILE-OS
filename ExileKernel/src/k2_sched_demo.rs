@@ -85,6 +85,14 @@ fn kick_cpu(_cpu: usize) {
     // K2-SCHED is a single-BSP test. Remote reschedule IPIs belong to K4-SMP.
 }
 
+fn switch_thread(_thread: crate::thread::Handle, _stack_top: u64) {
+    // K2-SCHED does not enter ring 3 or activate process-owned address spaces.
+}
+
+fn switch_complete(_previous: Option<crate::thread::Handle>) {
+    // The standalone K2 demo has no D5 process table to notify.
+}
+
 static CPU_HOOKS: CpuHooks = CpuHooks {
     cpu_id,
     irq_save,
@@ -96,6 +104,8 @@ static CPU_HOOKS: CpuHooks = CpuHooks {
     set_resched,
     take_resched,
     kick_cpu,
+    switch_thread,
+    switch_complete,
 };
 
 extern "sysv64" fn first_run() {
