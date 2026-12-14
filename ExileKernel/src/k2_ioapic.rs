@@ -6,9 +6,8 @@ use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::acpi::madt::Madt;
 use crate::apic::{
-    self, ApicRegs, LocalApic, Msr, VolatileMmio, XApicRegs, REG_LINT0, REG_LINT1,
-    REG_LVT_CMCI, REG_LVT_ERROR, REG_LVT_PERF, REG_LVT_THERMAL, REG_LVT_TIMER, REG_SVR,
-    REG_TPR,
+    self, ApicRegs, LocalApic, Msr, REG_LINT0, REG_LINT1, REG_LVT_CMCI, REG_LVT_ERROR,
+    REG_LVT_PERF, REG_LVT_THERMAL, REG_LVT_TIMER, REG_SVR, REG_TPR, VolatileMmio, XApicRegs,
 };
 use crate::cpu::{CpuInfo, Feature};
 use crate::ioapic::ApicController;
@@ -40,10 +39,7 @@ const LVT_REGS: [(u32, u8); 7] = [
     (REG_LVT_CMCI, 6),
 ];
 
-fn save_local_apic<R: ApicRegs>(
-    lapic: &mut LocalApic<R>,
-    max_lvt: u8,
-) -> SavedLocalApic {
+fn save_local_apic<R: ApicRegs>(lapic: &mut LocalApic<R>, max_lvt: u8) -> SavedLocalApic {
     let regs = lapic.regs_mut();
     let mut lvts = [0; 7];
     for (index, (register, minimum)) in LVT_REGS.iter().copied().enumerate() {
@@ -211,7 +207,14 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
         }
     };
     if timer::CLOCK.configure(rate).is_err() {
-        cleanup(vector, route.gsi, &mut pit, saved_lapic, &mut msr, original_apic_base);
+        cleanup(
+            vector,
+            route.gsi,
+            &mut pit,
+            saved_lapic,
+            &mut msr,
+            original_apic_base,
+        );
         return Err("timer clock rejected PIT rate");
     }
     timer::CLOCK.reset();
@@ -225,7 +228,14 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
             .map(|controller| controller.unmask(vector))
     };
     if !matches!(unmask, Some(Ok(()))) {
-        cleanup(vector, route.gsi, &mut pit, saved_lapic, &mut msr, original_apic_base);
+        cleanup(
+            vector,
+            route.gsi,
+            &mut pit,
+            saved_lapic,
+            &mut msr,
+            original_apic_base,
+        );
         return Err("IOAPIC timer route could not be unmasked");
     }
 
@@ -244,7 +254,14 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
     unsafe { irq::disable_interrupts() };
     let ticks = timer::CLOCK.ticks();
 
-    cleanup(vector, route.gsi, &mut pit, saved_lapic, &mut msr, original_apic_base);
+    cleanup(
+            vector,
+            route.gsi,
+            &mut pit,
+            saved_lapic,
+            &mut msr,
+            original_apic_base,
+        );
     if !reached || ticks < 5 {
         return Err("no repeated hardware IOAPIC timer delivery (EOI/preemption path failed)");
     }
