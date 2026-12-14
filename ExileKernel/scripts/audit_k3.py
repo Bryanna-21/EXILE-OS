@@ -107,6 +107,7 @@ need("process_owned_wire_send_blocks_wakes_resumes_and_teardown_revokes_handles"
      and "process_owned_ipc_timeout_expires_once_and_releases_wait" in ipc
      and "process_owned_ipc_negative_rights_matrix_rejects_each_operation" in ipc
      and "process_owned_ipc_repeated_teardown_reclaims_all_handles" in ipc
+     and "process_owned_close_handle_revokes_only_the_closed_capability" in ipc
      and "runtime.close_handle" in "".join(ipc.split())
      and "check_invariants" in ipc and "receive_blocking" in ipc and "destroy_process" in ipc,
      "K3 process-owned IPC must test transfer, block/wake/resume, cancellation, timeout and teardown")
