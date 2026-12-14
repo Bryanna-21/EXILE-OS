@@ -5,7 +5,7 @@
 //! before D5 can release page-table or data frames.
 
 #[cfg(all(target_arch = "x86_64", not(test)))]
-use crate::smp::cpu_local::{self, CpuId, MAX_CPUS};
+use crate::smp::{cpu_local, CpuId, MAX_CPUS};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShootdownFailure {
@@ -86,8 +86,8 @@ pub fn invalidate_before_reclaim(cr3: u64) -> Result<(), ReclaimGateError> {
     let active = active_cpu_mask(cr3);
     let online = cpu_local::online_mask();
     gate_with(active, online, |targets| {
-        crate::smp::shootdown::shootdown(crate::smp::shootdown::Request::All, targets)
-            .map_err(|error| match error {
+        crate::smp::shootdown::shootdown(crate::smp::shootdown::Request::All, targets).map_err(
+            |error| match error {
                 crate::smp::shootdown::ShootError::Busy => ShootdownFailure::Busy,
                 crate::smp::shootdown::ShootError::Timeout { missing } => {
                     ShootdownFailure::Timeout { missing }
@@ -96,7 +96,8 @@ pub fn invalidate_before_reclaim(cr3: u64) -> Result<(), ReclaimGateError> {
                     ShootdownFailure::Ipi { unreachable }
                 }
                 crate::smp::shootdown::ShootError::Invalid => ShootdownFailure::Invalid,
-            })
+            },
+        )
     })
 }
 
@@ -137,19 +138,31 @@ mod tests {
     #[test]
     fn reclamation_requires_inactivity_and_remote_acknowledgement() {
         assert!(!may_reclaim(
-            &Evidence { inactive: false, acknowledged: false },
+            &Evidence {
+                inactive: false,
+                acknowledged: false
+            },
             0x4000
         ));
         assert!(!may_reclaim(
-            &Evidence { inactive: true, acknowledged: false },
+            &Evidence {
+                inactive: true,
+                acknowledged: false
+            },
             0x4000
         ));
         assert!(!may_reclaim(
-            &Evidence { inactive: false, acknowledged: true },
+            &Evidence {
+                inactive: false,
+                acknowledged: true
+            },
             0x4000
         ));
         assert!(may_reclaim(
-            &Evidence { inactive: true, acknowledged: true },
+            &Evidence {
+                inactive: true,
+                acknowledged: true
+            },
             0x4000
         ));
         assert!(REQUIRES_REMOTE_TLB_ACK && REQUIRES_ALL_CPU_INACTIVITY);
@@ -173,7 +186,9 @@ mod tests {
         });
         assert_eq!(
             result,
-            Err(ReclaimGateError::Shootdown(ShootdownFailure::Timeout { missing: 0b1000 }))
+            Err(ReclaimGateError::Shootdown(ShootdownFailure::Timeout {
+                missing: 0b1000
+            }))
         );
     }
 
