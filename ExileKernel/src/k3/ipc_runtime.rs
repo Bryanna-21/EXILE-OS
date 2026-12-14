@@ -167,8 +167,8 @@ impl K3IpcRuntime {
             .cancel_endpoint(env, Self::owner_for(pid)?, endpoint)
     }
 
-    /// Timer-side expiry for blocked K3 IPC operations; callers must use the kernel's
-    /// scheduler -> sync -> IPC serialization order.
+    /// Exposes D6 timeout expiry for the kernel timer path. This wrapper does not itself
+    /// install a timer hook; callers must use scheduler -> sync -> IPC serialization order.
     pub fn expire_timeouts<const N: usize, const S: usize>(
         &mut self,
         env: &mut Env<'_, N, S>,
