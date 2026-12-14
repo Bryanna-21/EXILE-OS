@@ -57,6 +57,8 @@ if a.k4:
     a.i1 = True
     a.j4 = True
     a.k4_smp = True
+if a.k3_runtime and a.k4 and not a.smp:
+    raise SystemExit('--k3-runtime --k4 requires --smp so the cross-CPU reclamation gate has an initialized online CPU set')
 if a.k3:
     a.d6 = True
     a.g4 = True
