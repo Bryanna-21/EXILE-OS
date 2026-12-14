@@ -37,6 +37,7 @@ expected_modified = {
     "ExileKernel/K2_MEMORY_MANIFEST.json",
     "ExileKernel/K2_RUNTIME_MANIFEST.json",
     "ExileKernel/K3_MANIFEST.json",
+    "ExileKernel/K4_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/scripts/test_k3_ring3_qemu.py",
     "ExileKernel/scripts/test_k3_ipc_runtime.py",
