@@ -26,6 +26,8 @@ build = (ROOT / "scripts" / "build.py").read_text(encoding="utf-8")
 entry = (ROOT / "src" / "arch" / "x86_64" / "entry.S").read_text(encoding="utf-8")
 apic = (ROOT / "src" / "apic.rs").read_text(encoding="utf-8")
 ioapic = (ROOT / "src" / "ioapic.rs").read_text(encoding="utf-8")
+k2_ioapic = (ROOT / "src" / "k2_ioapic.rs").read_text(encoding="utf-8")
+kernel = (ROOT / "src" / "kernel.rs").read_text(encoding="utf-8")
 demo = (ROOT / "src" / "d3_demo.rs").read_text(encoding="utf-8")
 sched = (ROOT / "src" / "k2_sched_demo.rs").read_text(encoding="utf-8")
 workflow = (REPO / ".github" / "workflows" / "euk-k2-runtime.yml").read_text(encoding="utf-8")
@@ -56,8 +58,19 @@ need("for pin in 0..pins" in ioapic and "io.mask_pin(pin)?" in ioapic,
      "IOAPIC discovery must mask inherited firmware routes before controller publication")
 need("probing_masks_every_firmware_enabled_redirection_entry" in ioapic,
      "IOAPIC inherited-route masking regression test is missing")
-need("ExileKernel/src/ioapic.rs" in workflow and "ExileKernel/src/acpi/madt.rs" in workflow,
-     "IOAPIC/MADT changes must trigger K2 runtime validation")
+need("ExileKernel/src/ioapic.rs" in workflow and "ExileKernel/src/acpi/madt.rs" in workflow
+     and "ExileKernel/src/k2_ioapic.rs" in workflow and "ExileKernel/src/kernel.rs" in workflow,
+     "IOAPIC/MADT/runtime integration changes must trigger K2 validation")
+need("madt.isa_route(0)" in k2_ioapic and "route_gsi(" in k2_ioapic
+     and ".unmask(vector)" in k2_ioapic,
+     "K2 runtime does not configure and unmask the MADT-derived ISA timer route")
+need("ticks < 5" in k2_ioapic and "EOI=verified" in k2_ioapic
+     and "controller.lapic_mut().disable()" in k2_ioapic,
+     "K2 IOAPIC runtime does not require repeated delivery and quiesce the local APIC")
+need("k2_ioapic::dispatch(vector)" in kernel and "k2_ioapic::run(topology, limit)" in kernel,
+     "K2 IOAPIC controller is not wired into the interrupt dispatch/self-test path")
+need("EUK: IOAPIC timer delivery ok" in (ROOT / "scripts" / "test_k2_runtime_qemu.py").read_text(encoding="utf-8"),
+     "QEMU matrix does not require the hardware IOAPIC delivery marker")
 
 diff = subprocess.run(
     ["git", "diff", "--name-only", "origin/main...HEAD"],
@@ -101,6 +114,101 @@ mod guardian_f5;"""
         k3_block = "// K3 integration facade over D5/G4/B3/D6/G5; compile-only and opt-in.\n// It does not activate user mode or alter the default boot path.\n#[cfg(euk_k3)]\n#[allow(dead_code)]\nmod k3;"
         if k3_block not in expected_kernel:
             expected_kernel += "\n\n" + k3_block
+
+        # Permit only the exact opt-in K2 IOAPIC integration. Apply these known replacements
+        # to the base kernel and compare the entire result byte-for-byte.
+        replacements = [
+            (
+                "#[allow(dead_code)]\nmod ioapic;\n#[allow(dead_code)]\nmod irq;",
+                "#[allow(dead_code)]\nmod ioapic;\n#[cfg(euk_k2_trap)]\nmod k2_ioapic;\n#[allow(dead_code)]\nmod irq;",
+            ),
+            (
+                """fn dispatch_irq(vector: u8) {
+    // SAFETY: CONTROLLER is written once, before CONTROLLER_READY is set, and afterwards is
+    // touched only with interrupts disabled (interrupt context, or `irq_selftest` between its
+    // `cli` windows), so this is the only live reference.
+    let ctrl = unsafe { &mut *(&raw mut CONTROLLER) };
+    if let Some(c) = ctrl {
+        irq::dispatch(&irq::IRQS, c, vector);
+    }
+}""",
+                """fn dispatch_irq(vector: u8) {
+    // K2 first gives an active hardware IOAPIC controller the vector. Before that controller
+    // is published, and in all non-K2 profiles, the existing PIC path remains unchanged.
+    #[cfg(euk_k2_trap)]
+    if k2_ioapic::dispatch(vector) {
+        return;
+    }
+    // SAFETY: CONTROLLER is written once, before CONTROLLER_READY is set, and afterwards is
+    // touched only with interrupts disabled (interrupt context, or `irq_selftest` between its
+    // `cli` windows), so this is the only live reference.
+    let ctrl = unsafe { &mut *(&raw mut CONTROLLER) };
+    if let Some(c) = ctrl {
+        irq::dispatch(&irq::IRQS, c, vector);
+    }
+}""",
+            ),
+            (
+                """    match acpi::madt::discover_bios(&reader) {
+        Ok(m) => {
+            serial("EUK: MADT cpus=");
+            serial_dec(m.cpu_count as u64);
+            serial(" ioapics=");
+            serial_dec(m.ioapic_count as u64);
+            serial(" lapic=");
+            serial_hex(m.lapic_address);
+            serial("\\n");
+            if apic::mmio_reachable(m.lapic_address, 0x1000, limit) {
+                serial("EUK: local APIC window mapped (driver not started in boot selftest)\\n");
+            } else {
+                serial("EUK: APIC MMIO outside bootstrap map; PIC fallback in use\\n");
+            }
+        }
+        Err(_) => serial("EUK: MADT unavailable\\n"),
+    }""",
+                """    let madt = acpi::madt::discover_bios(&reader).ok();
+    match madt.as_ref() {
+        Some(m) => {
+            serial("EUK: MADT cpus=");
+            serial_dec(m.cpu_count as u64);
+            serial(" ioapics=");
+            serial_dec(m.ioapic_count as u64);
+            serial(" lapic=");
+            serial_hex(m.lapic_address);
+            serial("\\n");
+            if apic::mmio_reachable(m.lapic_address, 0x1000, limit) {
+                serial("EUK: local APIC window mapped\\n");
+            } else {
+                serial("EUK: APIC MMIO outside bootstrap map; PIC fallback in use\\n");
+            }
+        }
+        None => serial("EUK: MADT unavailable\\n"),
+    }""",
+            ),
+            (
+                """    with_pic(|p| p.disable_all()).unwrap_or_else(|_| fail("pic quiesce"));
+    serial("EUK: irq selftest ok\\n");""",
+                """    with_pic(|p| p.disable_all()).unwrap_or_else(|_| fail("pic quiesce"));
+
+    // The opt-in K2 profile now proves an actual MADT-routed IOAPIC interrupt. The ordinary
+    // --irq/--k2-sched paths retain their existing PIC-only behavior.
+    #[cfg(euk_k2_trap)]
+    {
+        let topology = madt.as_ref().unwrap_or_else(|| fail("K2 requires ACPI MADT"));
+        if let Err(error) = k2_ioapic::run(topology, limit) {
+            serial("EUK: IOAPIC selftest refused: ");
+            serial(error);
+            serial("\\n");
+            fail("K2 IOAPIC delivery");
+        }
+    }
+    serial("EUK: irq selftest ok\\n");""",
+            ),
+        ]
+        for old_text, new_text in replacements:
+            need(old_text in expected_kernel, "base kernel no longer matches K2 integration anchor")
+            expected_kernel = expected_kernel.replace(old_text, new_text, 1)
+
         runtime_block = r"""// Phase 1 VM runtime composition is opt-in and never called from the default boot path.
 #[cfg(euk_vm_runtime)]
 #[allow(dead_code)]
@@ -109,6 +217,5 @@ mod runtime;"""
         if runtime_block in current_kernel:
             current_kernel = current_kernel.replace(runtime_block + "\n", "", 1)
         need(current_kernel.rstrip("\n") == expected_kernel,
-             "kernel.rs changed beyond the exact cfg-gated F5 and Phase 1 declarations")
-
+             "kernel.rs changed beyond the exact cfg-gated K2 IOAPIC integration and previously accepted declarations")
 print(f"K2 runtime audit PASS: {len(files)} manifested files; opt-in boundary preserved.")
