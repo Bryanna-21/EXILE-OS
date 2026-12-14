@@ -66,7 +66,8 @@
     "process_exit_reap_reclaim": "pending current-main PR validation",
     "live_ipc_syscalls": "pending current-main PR validation",
     "user_fault_containment": "pending current-main PR validation",
-    "per_thread_kernel_stack": "implemented in PR #219; current-main pc/q35 QEMU validation pending"
+    "per_thread_kernel_stack": "implemented in PR #219; current-main pc/q35 QEMU validation pending",
+    "negative_capability_authorization": "receive-only capability transferred to process B; live send attempt must return RightsDenied and preserve IPC invariants; pending pc/q35 QEMU evidence"
   },
   "exit_evidence_not_yet_met": [
     "QEMU pc/q35 evidence for architecture-level kernel-stack context switching, per-thread TSS.RSP0/SYSCALL stack updates, blocked syscall resumption and deferred stack reclamation",
