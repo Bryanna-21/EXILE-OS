@@ -118,6 +118,90 @@ mod runtime;"""
  if expected.count(k3_irq_base) != 1:
   raise SystemExit("K3 IRQ self-test baseline anchor is not unique")
  expected = expected.replace(k3_irq_base, k3_irq_optin, 1)
+ if "mod k2_ioapic;" in current:
+  k2_mod_base = "#[allow(dead_code)]\\nmod ioapic;\\n#[allow(dead_code)]\\nmod irq;"
+  k2_mod_optin = "#[allow(dead_code)]\\nmod ioapic;\\n#[cfg(euk_k2_trap)]\\nmod k2_ioapic;\\n#[allow(dead_code)]\\nmod irq;"
+  k2_dispatch_base = r"""#[cfg(euk_irq)]
+fn dispatch_irq(vector: u8) {
+    // SAFETY: CONTROLLER is written once, before CONTROLLER_READY is set, and afterwards is
+    // touched only with interrupts disabled (interrupt context, or `irq_selftest` between its
+    // `cli` windows), so this is the only live reference.
+    let ctrl = unsafe { &mut *(&raw mut CONTROLLER) };
+    if let Some(c) = ctrl {
+        irq::dispatch(&irq::IRQS, c, vector);
+    }
+}"""
+  k2_dispatch_optin = r"""#[cfg(euk_irq)]
+fn dispatch_irq(vector: u8) {
+    // K2 first gives an active hardware IOAPIC controller the vector. Before that controller
+    // is published, and in all non-K2 profiles, the existing PIC path remains unchanged.
+    #[cfg(euk_k2_trap)]
+    if k2_ioapic::dispatch(vector) {
+        #[cfg(euk_k2_sched)]
+        k2_sched_demo::interrupt_return_preempt();
+        return;
+    }
+    // SAFETY: CONTROLLER is written once, before CONTROLLER_READY is set, and afterwards is
+    // touched only with interrupts disabled (interrupt context, or `irq_selftest` between its
+    // `cli` windows), so this is the only live reference.
+    let ctrl = unsafe { &mut *(&raw mut CONTROLLER) };
+    if let Some(c) = ctrl {
+        irq::dispatch(&irq::IRQS, c, vector);
+        #[cfg(euk_k2_sched)]
+        k2_sched_demo::interrupt_return_preempt();
+    }
+}"""
+  k2_k3_merged = r"""    // K3 runs after U2 CR3 activation and must not scan legacy low-memory ACPI addresses.
+    // K2 uses the identity-mapped branch to retain MADT topology for its opt-in IOAPIC test.
+    #[cfg(euk_k3_runtime)]
+    let (_madt, hpet_table) = {
+        serial("EUK: K3 high-half IRQ path uses PIT; ACPI identity scan skipped after U2 CR3 switch\n");
+        (None, None)
+    };
+    #[cfg(not(euk_k3_runtime))]
+    let (_madt, hpet_table) = {
+        // SAFETY: non-K3 IRQ selftests run before U2 while 0..MAP_LIMIT is identity mapped.
+        let reader = unsafe { acpi::IdentityReader::new(limit) };
+        let madt = acpi::madt::discover_bios(&reader).ok();
+        match madt.as_ref() {
+            Some(m) => {
+                serial("EUK: MADT cpus=");
+                serial_dec(m.cpu_count as u64);
+                serial(" ioapics=");
+                serial_dec(m.ioapic_count as u64);
+                serial(" lapic=");
+                serial_hex(m.lapic_address);
+                serial("\n");
+                if apic::mmio_reachable(m.lapic_address, 0x1000, limit) {
+                    serial("EUK: local APIC window mapped (driver not started in boot selftest)\n");
+                } else {
+                    serial("EUK: APIC MMIO outside bootstrap map; PIC fallback in use\n");
+                }
+            }
+            None => serial("EUK: MADT unavailable\n"),
+        }
+        (madt, hpet::discover_bios(&reader).ok())
+    };"""
+  k2_quiesce_base = r"""    with_pic(|p| p.disable_all()).unwrap_or_else(|_| fail("pic quiesce"));
+    serial("EUK: irq selftest ok\n");"""
+  k2_quiesce_optin = r"""    with_pic(|p| p.disable_all()).unwrap_or_else(|_| fail("pic quiesce"));
+
+    // The opt-in K2 profile proves a real MADT-routed IOAPIC interrupt.
+    #[cfg(euk_k2_trap)]
+    {
+        let topology = _madt.as_ref().unwrap_or_else(|| fail("K2 requires ACPI MADT"));
+        if let Err(error) = k2_ioapic::run(topology, limit) {
+            serial("EUK: IOAPIC selftest refused: ");
+            serial(error);
+            serial("\n");
+            fail("K2 IOAPIC delivery");
+        }
+    }
+    serial("EUK: irq selftest ok\n");"""
+  for old_text, new_text in ((k2_mod_base, k2_mod_optin), (k2_dispatch_base, k2_dispatch_optin), (k3_irq_optin, k2_k3_merged), (k2_quiesce_base, k2_quiesce_optin)):
+   if expected.count(old_text) != 1:
+    raise SystemExit("K2 predecessor integration anchor is not unique")
+   expected = expected.replace(old_text, new_text, 1)
  if current != expected: raise SystemExit("protected kernel.rs changed beyond cfg-gated F5, K3 and E3 declarations")
  if not active_e3_present:
   raise SystemExit("K2 active-root runtime hook missing from kernel.rs")
