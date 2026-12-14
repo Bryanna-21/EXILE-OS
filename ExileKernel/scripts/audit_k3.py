@@ -41,6 +41,7 @@ expected_modified = {
     "ExileKernel/K5_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/scripts/audit_guardian_a2.py",
+    "ExileKernel/src/kernel.rs",
     "ExileKernel/src/k3/ipc_runtime.rs",
     "ExileKernel/src/k3/runtime.rs",
 }
@@ -111,6 +112,10 @@ process_owner = (ROOT / "src/d5/process.rs").read_text(encoding="utf-8")
 need("pub fn space_mut(&mut self, h: ProcHandle)" in process_owner,
      "D5 must expose exclusive mutable address-space access for architecture pointer publication")
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
+kernel_boot = (ROOT / "src/kernel.rs").read_text(encoding="utf-8")
+need("cfg!(euk_k3_runtime)" in kernel_boot
+     and "K3 high-half IRQ path uses PIT; ACPI identity scan skipped after U2 CR3 switch" in kernel_boot,
+     "K3 high-half IRQ path must not read legacy low-memory ACPI addresses after CR3 activation")
 need("processes.space_mut(handle_a)" in runtime and "processes.space_mut(handle_b)" in runtime,
      "K3 must publish address-space pointers only from exclusive D5 borrows")
 need("fn sync_counts(&self)" in runtime and "self.scheduler.with(|_|" in runtime,
