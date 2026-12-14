@@ -46,6 +46,10 @@ expected_modified = {
     "ExileKernel/scripts/audit_j1.py",
     "ExileKernel/scripts/audit_j2.py",
     "ExileKernel/src/d5/process.rs",
+    "ExileKernel/scripts/test_k3_ring3_qemu.py",
+    "ExileKernel/src/d5/usermode.rs",
+    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
+    "ExileKernel/src/k3/ipc_runtime.rs",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "architecture-context-switch-runtime-candidate", "status must describe the dispatcher-backed architecture context-switch candidate, not full K3 acceptance")
@@ -100,6 +104,9 @@ need("K3 process-owned IPC facade tests" in ipc_test and "no_std metadata compil
 need("process_owned_wire_send_blocks_wakes_resumes_and_teardown_revokes_handles" in ipc
      and "process_owned_cancel_requires_cancel_right_and_wakes_receiver" in ipc
      and "process_owned_ipc_timeout_expires_once_and_releases_wait" in ipc
+     and "process_owned_ipc_negative_rights_matrix_rejects_each_operation" in ipc
+     and "process_owned_ipc_repeated_teardown_reclaims_all_handles" in ipc
+     and "runtime.close_handle" in "".join(ipc.split())
      and "check_invariants" in ipc and "receive_blocking" in ipc and "destroy_process" in ipc,
      "K3 process-owned IPC must test transfer, block/wake/resume, cancellation, timeout and teardown")
 
@@ -218,6 +225,8 @@ need("IpcSend = 5" in usermode and "IpcReceive = 6" in usermode
      and "IpcSendGrant = 9" in usermode and "9 => Self::IpcSendGrant" in usermode
      and "IpcReceiveGrant = 10" in usermode and "10 => Self::IpcReceiveGrant" in usermode
      and "IpcCancel = 11" in usermode and "11 => Self::IpcCancel" in usermode
+     and "IpcClose = 12" in usermode and "12 => Self::IpcClose" in usermode
+     and "BadF = -9" in usermode
      and "TimedOut = -110" in usermode and "Cancelled = -125" in usermode
      and "ipc_syscall_numbers_are_additive_and_ipc_errors_are_stable" in usermode
      and all(name in usermode for name in (
@@ -262,6 +271,8 @@ need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 3
      and "K3 IPC CANCEL capability received by process A" in qemu
      and "K3 unauthorized IPC CANCEL denied by capability rights" in qemu
      and "K3 live IPC cancellation woke blocked receiver" in qemu
+     and "K3 live IPC capability handle closed and revoked" in qemu
+     and "K3 stale IPC capability rejected after close" in qemu
      and "K3 PIT timer connected to scheduler and D6 IPC timeouts" in qemu
      and "K3 timed D6 IPC receive blocked on B's private kernel stack" in qemu
      and "K3 process B timed IPC receive expired on timer tick" in qemu
@@ -282,6 +293,7 @@ need("0x00600000" in fixture and "0x00601000" in fixture and "0x00602000" in fix
      and "mov rax, 8" in fixture and "mov r10, 5" in fixture and "cmp rax, -110" in fixture
      and "mov rax, 9" in fixture and "mov rax, 10" in fixture and "mov rax, 11" in fixture
      and "cmp rax, -125" in fixture and "mov rdi, [rbx + 16]" in fixture
+     and "mov rax, 12" in fixture and "cmp rax, -9" in fixture
      and "mov rax, 2" in fixture and "mov rdi, 10" in fixture
      and "ud2" in fixture and "xor rdi, rdi" in fixture,
      "two-process fixture must block in D6 receive, transfer a capability, fault B and exit A")
