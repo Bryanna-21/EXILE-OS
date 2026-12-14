@@ -3,7 +3,7 @@
   "milestone": "K3-USER-EXECUTION",
   "title": "Process lifecycle, ring-3 execution, syscalls, capabilities and IPC",
   "baseline_commit": "8608b78d52bd219aca6853c6ff78de2b844364a4",
-  "development_branch": "repair/k3-postmerge-validation-2026-12-14",
+  "development_branch": "repair/k3-manifest-baseline-refresh-2026-12-14",
   "status": "architecture-context-switch-runtime-candidate",
   "runtime_activation": "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked",
   "runtime_prerequisites": [
