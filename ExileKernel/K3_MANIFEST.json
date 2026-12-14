@@ -26,6 +26,7 @@
     "ExileKernel/scripts/audit_j2.py",
     "ExileKernel/scripts/audit_j3.py",
     "ExileKernel/scripts/audit_k3.py",
+    "ExileKernel/scripts/test_k3_ring3_qemu.py",
     "ExileKernel/src/d5/process.rs",
     "ExileKernel/src/k3/runtime.rs"
   ],
