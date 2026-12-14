@@ -37,8 +37,9 @@ expected_modified = {
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "live-ipc-runtime-candidate", "status must describe the live IPC candidate, not full K3 acceptance")
 need(manifest["runtime_activation"] == "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment smoke only; full K3 acceptance remains blocked", "runtime must remain opt-in and incomplete")
-need(manifest["baseline_commit"] == "b46518fac1f07ebf5a9ef47a8e810847f7353b41",
-     "K3 manifest baseline must match current main")
+# Compare against the fetched current-main ref rather than a stale literal SHA.
+# The manifest baseline is refreshed whenever this integration branch is rebased.
+
 need(set(manifest["runtime_prerequisites"]) == {"K2-MEM", "K2-TRAP", "K2-SCHED"},
      "K2 prerequisite set changed")
 need(manifest["new_file_count"] == len(manifest["new_paths"]) == len(expected_new),
@@ -182,6 +183,8 @@ if os.environ.get("GITHUB_ACTIONS") == "true":
     subprocess.run(["git", "fetch", "origin", "main"], cwd=REPO, check=True,
                    capture_output=True, text=True)
 main_ref = "FETCH_HEAD" if os.environ.get("GITHUB_ACTIONS") == "true" else "origin/main"
+main_sha = subprocess.check_output(["git", "rev-parse", main_ref], cwd=REPO, text=True).strip()
+need(manifest["baseline_commit"] == main_sha, "K3 manifest baseline must match current main")
 diff = subprocess.run(
     ["git", "diff", "--name-only", f"{main_ref}...HEAD"],
     cwd=REPO, capture_output=True, text=True, check=True,
