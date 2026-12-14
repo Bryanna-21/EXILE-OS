@@ -1740,10 +1740,13 @@ mod cluster_tests {
     unsafe fn h_switch(_: *mut u8, _: *const u8) {}
     fn h_take() -> bool { false }
     fn h_kick(c: usize) { KICKS.with(|k| k.borrow_mut().push(c)) }
+    fn h_switch_thread(_: crate::thread::Handle, _: u64) {}
+    fn h_switch_complete(_: Option<crate::thread::Handle>) {}
     static TEST_HOOKS: CpuHooks = CpuHooks {
         cpu_id: h_cpu, irq_save: h_save, irq_restore: h_restore,
         preempt_disable: h_nop, preempt_enable: h_nop, fpu_init: h_init,
         fpu_switch: h_switch, set_resched: h_nop, take_resched: h_take, kick_cpu: h_kick,
+        switch_thread: h_switch_thread, switch_complete: h_switch_complete,
     };
 
     #[test]
