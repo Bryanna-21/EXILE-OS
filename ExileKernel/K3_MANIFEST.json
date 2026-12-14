@@ -23,7 +23,8 @@
     "ExileKernel/scripts/test_k3_ipc_runtime.py",
     "ExileKernel/src/d5/process.rs",
     "ExileKernel/src/k4/cross_cpu_teardown.rs",
-    ".github/workflows/euk-k3-user-execution.yml"
+    ".github/workflows/euk-k3-user-execution.yml",
+    "ExileKernel/K4_MANIFEST.json"
   ],
   "default_boot_path_changed": false,
   "kernel_module_graph_changed": true,
