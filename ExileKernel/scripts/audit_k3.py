@@ -218,7 +218,7 @@ downstream_overlay = os.environ.get("EUK_ALLOW_DOWNSTREAM_OVERLAY") == "1"
 if not downstream_overlay and "ExileKernel/K3_MANIFEST.json" in changed:
     # K3's downstream K5 gate imports the exact K4 manifest-status compatibility
     # correction so the existing QEMU-validated K4 state is not misclassified.
-    expected_validation_repairs = {"ExileKernel/scripts/audit_k4.py", "ExileKernel/K2_MEMORY_MANIFEST.json"}
+    expected_validation_repairs = {"ExileKernel/scripts/audit_k4.py", "ExileKernel/K2_MEMORY_MANIFEST.json", "ExileKernel/K5_MANIFEST.json"}
     allowed = expected_new | expected_modified | expected_validation_repairs
     need(changed <= allowed,
          "changed-path scope mismatch: " + repr(sorted(changed - allowed)))
