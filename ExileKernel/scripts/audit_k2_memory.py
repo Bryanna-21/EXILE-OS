@@ -2,6 +2,7 @@
 """Source-contract audit for K2-MEM. This is not a substitute for runtime evidence."""
 from pathlib import Path
 import json
+import os
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,12 +19,28 @@ def read(path):
     return path.read_text(encoding="utf-8")
 
 
+def pr_base_sha():
+    """Use the immutable PR event base even if main advances before a queued job starts."""
+    event_path = os.environ.get("GITHUB_EVENT_PATH")
+    if event_path:
+        try:
+            event = json.loads(Path(event_path).read_text(encoding="utf-8"))
+            base = event.get("pull_request", {}).get("base", {}).get("sha")
+            if isinstance(base, str) and base:
+                return base
+        except (OSError, json.JSONDecodeError):
+            pass
+    return subprocess.check_output(
+        ["git", "merge-base", "HEAD", "origin/main"], cwd=ROOT.parent, text=True
+    ).strip()
+
+
 def main():
     manifest = json.loads(read(ROOT / "K2_MEMORY_MANIFEST.json"))
     need(manifest["milestone"] == "K2-MEM", "wrong milestone")
     need(manifest["status"] in {"active-root-QEMU-validation-pending", "active-root-QEMU-passed-pc-q35; full-K2-lifecycle-pending"}, "unexpected manifest status")
-    main_baseline = subprocess.check_output(["git", "merge-base", "HEAD", "origin/main"], cwd=ROOT.parent, text=True).strip()
-    need(manifest["baseline_commit"] == main_baseline, "baseline must match the current PR base")
+    main_baseline = pr_base_sha()
+    need(manifest["baseline_commit"] == main_baseline, "baseline must match the immutable PR event base (or local merge-base fallback)")
     for rel in manifest["required_files"]:
         read(ROOT / rel)
 
