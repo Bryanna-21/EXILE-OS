@@ -3,6 +3,39 @@
 //! D5 remains the sole process/address-space owner. This module supplies its SMP evidence:
 //! no CPU may still publish the target CR3, and a full remote TLB shootdown must acknowledge
 //! before D5 can release page-table or data frames.
+//!
+//! Activation and reclamation share one transition gate. It disables scheduling but leaves
+//! interrupts enabled while waiting/holding, so a remote CPU spinning for the gate can still
+//! service the TLB-shootdown IPI. The IPI handler never takes this gate.
+
+#[cfg(all(target_arch = "x86_64", not(test)))]
+use core::sync::atomic::{AtomicBool, Ordering};
+
+#[cfg(all(target_arch = "x86_64", not(test)))]
+static ADDRESS_SPACE_TRANSITION_LOCK: AtomicBool = AtomicBool::new(false);
+
+#[cfg(all(target_arch = "x86_64", not(test)))]
+pub struct AddressSpaceTransitionGuard;
+
+#[cfg(all(target_arch = "x86_64", not(test)))]
+pub fn lock_address_space_transitions() -> AddressSpaceTransitionGuard {
+    crate::smp::preempt::disable().expect("address-space transition preemption overflow");
+    while ADDRESS_SPACE_TRANSITION_LOCK
+        .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
+        .is_err()
+    {
+        core::hint::spin_loop();
+    }
+    AddressSpaceTransitionGuard
+}
+
+#[cfg(all(target_arch = "x86_64", not(test)))]
+impl Drop for AddressSpaceTransitionGuard {
+    fn drop(&mut self) {
+        ADDRESS_SPACE_TRANSITION_LOCK.store(false, Ordering::Release);
+        crate::smp::preempt::enable().expect("address-space transition preemption underflow");
+    }
+}
 
 #[cfg(all(target_arch = "x86_64", not(test)))]
 use crate::smp::cpu_local::{self, CpuId, MAX_CPUS};
@@ -80,6 +113,9 @@ where
 /// every IPI acknowledgement. A timeout or failed IPI is an explicit no-reclaim result.
 #[cfg(all(target_arch = "x86_64", not(test)))]
 pub fn invalidate_before_reclaim(cr3: u64) -> Result<(), ReclaimGateError> {
+    // Serialize against every CR3 activation. The lock keeps preemption disabled while
+    // allowing IPI delivery, so remote shootdown acknowledgements cannot be starved.
+    let _transition = lock_address_space_transitions();
     if cr3 == 0 {
         return Err(ReclaimGateError::HardwareUnavailable);
     }
