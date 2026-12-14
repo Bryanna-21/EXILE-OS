@@ -628,7 +628,6 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 }
             }
             n if n == Sysno::IpcSend as u64 => {
-                require_stage(&STAGE_A, 4, 5, "process A IPC send out of order");
                 let len = frame.rsi as usize;
                 if len == 0 || len > MAX_PAYLOAD || frame.rsi > MAX_PAYLOAD as u64 {
                     fail("process A IPC payload length rejected");
@@ -653,6 +652,43 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 }
                 let owner = K3IpcRuntime::owner_for(sender)
                     .unwrap_or_else(|_| fail("K3 IPC sender PID cannot become D6 owner"));
+
+                // R10 optionally carries a process-owned endpoint handle. The fixture first
+                // probes a RECV-only duplicate and must receive -EPERM without queue mutation.
+                if frame.r10 != 0 {
+                    let raw = match u32::try_from(frame.r10) {
+                        Ok(raw) if raw != 0 => raw,
+                        _ => {
+                            frame.rax = SyscallError::Inval as i64 as u64;
+                            return;
+                        }
+                    };
+                    let probe = match Message::new(
+                        owner, MsgKind::Data, MsgFlags::NONE, frame.rdx, &payload[..len],
+                    ) {
+                        Ok(message) => message,
+                        Err(_) => fail("K3 IPC authorization probe message construction failed"),
+                    };
+                    let mut probe_wire = [0u8; MAX_WIRE_LEN];
+                    let probe_len = match probe.encode(&mut probe_wire) {
+                        Ok(len) => len,
+                        Err(_) => fail("K3 IPC authorization probe encoding failed"),
+                    };
+                    let denied = env.with_ipc(|ipc, ipc_env| {
+                        ipc.send_wire(ipc_env, sender, IpcHandle::from_raw(raw), &probe_wire[..probe_len])
+                    });
+                    match denied {
+                        Err(crate::d6::object::Error::RightsDenied) => {
+                            frame.rax = SyscallError::Perm as i64 as u64;
+                            crate::serial("EUK: K3 unauthorized IPC SEND denied by capability rights\n");
+                            return;
+                        }
+                        Err(_) => fail("K3 IPC unauthorized endpoint returned an unexpected error"),
+                        Ok(_) => fail("K3 IPC unauthorized SEND unexpectedly succeeded"),
+                    }
+                }
+
+                require_stage(&STAGE_A, 4, 5, "process A IPC send out of order");
                 let transfer = [TransferRequest {
                     handle: env.transfer_handle_a.raw(),
                     rights: Rights::SEND.union(Rights::RECV),
@@ -1109,6 +1145,10 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
             };
             (first.0, first.1, second.0, second.1)
         });
+    let recv_only_probe_handle_a = match ipc.duplicate_handle(pid_a, ipc_handle_a, Rights::RECV) {
+        Ok(handle) => handle,
+        Err(_) => fail("K3 RECV-only capability creation for negative authorization test"),
+    };
     if ipc.check_invariants().is_err() {
         fail("K3 D6 IPC invariants after endpoint-pair creation");
     }
@@ -1128,6 +1168,13 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
             Ok(Some(mapping)) => mapping,
             _ => fail("process A private data translation"),
         };
+        let restricted_handle_bytes = (recv_only_probe_handle_a.raw() as u64).to_le_bytes();
+        if space_a_ref
+            .copy_to_user(&mut physical, USER_DATA_VA + 8, &restricted_handle_bytes)
+            .is_err()
+        {
+            fail("K3 RECV-only capability handle could not be published to process A");
+        }
         let (data_b, _) = match space_b_ref.translate(&physical, USER_DATA_VA) {
             Ok(Some(mapping)) => mapping,
             _ => fail("process B private data translation"),
