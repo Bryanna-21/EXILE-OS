@@ -86,17 +86,21 @@ def main():
          "K5 predecessor dependency contract changed")
 
     required_blockers = {
-        "K3-PROC runtime acceptance",
-        "K3-ABI runtime acceptance",
-        "K4-SMP runtime acceptance",
-        "K4-DEV runtime acceptance",
+        "K2-MEM active-root pc/q35 QEMU acceptance",
+        "K3-PROC architecture-level per-thread kernel-stack context switching and SMP-safe address-space lifecycle",
+        "K3-ABI live negative authorization, cancellation/timeout and revocation acceptance",
+        "K4-SMP cross-CPU process/thread teardown and AP offline/recovery acceptance",
+        "K4-DEV real MMIO/IRQ/DMA ownership and IOMMU/trusted-device enforcement",
+        "K-SERVICE actual independent ring-3 service with capability assignment, IPC, denial, supervision and cleanup",
         "Authenticated boot-chain signature verification and key policy",
         "Monotonic anti-rollback enforcement",
         "Reproducible release artifact evidence",
         "Full QEMU boot/fault/SMP regression matrix",
         "Security review and hardware acceptance report",
     }
-    need(set(manifest.get("release_blockers", [])) == required_blockers,
+    blockers = manifest.get("release_blockers", [])
+    need(isinstance(blockers, list) and len(blockers) == len(set(blockers))
+         and set(blockers) == required_blockers,
          "release blocker inventory is incomplete or contains duplicates")
 
     policy = manifest.get("release_policy", {})
