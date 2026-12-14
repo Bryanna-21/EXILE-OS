@@ -21,7 +21,7 @@
     "traps-only QEMU",
     "PIC/PIT IRQ QEMU",
     "timer-driven scheduler preemption QEMU",
-    "NX/uncached APIC/IOAPIC/HPET MMIO mapping and HPET timer QEMU",
+    "NX/uncached local APIC MMIO mapping and HPET timer QEMU; IOAPIC route/delivery remains unproven",
     "combined APIC/MMIO mapping plus timer-driven scheduler preemption QEMU on pc and q35",
     "FXSAVE64/FXRSTOR64 x87 control-word and MXCSR isolation across timer-driven thread preemption"
   ],
@@ -49,11 +49,12 @@
     ],
     "default_boot_path_changed": false,
     "hardware_activation_claimed": false,
-    "qemu_acceptance": "pending current-main pc/q35 QEMU rerun after PR #220 merge"
+    "qemu_acceptance": "passed current-main pc/q35 QEMU workflow run 49243096680: exit 33, traps, PIC/PIT IRQ, local APIC mapping, HPET timer selection, timer-driven scheduler and x87/MXCSR isolation; IOAPIC route/delivery remains unproven"
   },
   "validation": {
-    "fpu_context_acceptance": "previous pc/q35 QEMU pass in run 49179365220; rerun required in this current-main combined scheduler matrix",
-    "trap_irq_scheduler_matrix": "pending current-main GitHub Actions: traps, PIC/PIT IRQ, APIC/IOAPIC/HPET MMIO, timer preemption, combined K2 runtime on pc and q35",
-    "controller_runtime": "pending current-main QEMU: local APIC window mapping, HPET timer source, IRQ acknowledgement and combined runtime checkpoints"
+    "fpu_context_acceptance": "passed current-main pc/q35 QEMU workflow run 49243096680: x87+MXCSR isolation across timer-driven scheduler preemption",
+    "trap_irq_scheduler_matrix": "passed current-main pc/q35 QEMU workflow run 49243096680: traps-only, PIC/PIT IRQ, APIC/HPET MMIO, timer-driven scheduler, FPU isolation and combined runtime; ELF/static-link, Rust formatting and protected-path checks passed",
+    "controller_runtime": "local APIC window mapped, HPET timer source selected, PIC timer acknowledged and IRQ selftest passed on pc/q35; IOAPIC route programming, interrupt delivery and EOI behavior are not demonstrated by this matrix",
+    "ioapic_runtime": "not accepted: no IOAPIC route/delivery/EOI runtime evidence in current K2 QEMU matrix"
   }
 }
