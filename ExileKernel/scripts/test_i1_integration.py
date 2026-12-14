@@ -77,10 +77,10 @@ report("explicit --i1 build", "PASS" if h_i1 else "FAIL", "euk_i1 cfg present" i
 warn = [l for l in (ri.stdout + ri.stderr).splitlines() if re.search(r"-->\s+EUK/src/i1/", l)]
 report("--i1 build emits no warnings from I1 code", "FAIL" if warn else "PASS", f"{len(warn)} warning sites")
 
-# 4. Default image identity against the exact pre-PR189 main baseline.
-# K3's high-half ACPI skip is compile-time gated. With euk_k3_runtime disabled,
-# the default profile must retain the exact pre-PR189 image sections; this verifies
-# the K3 fix does not leak strings or code into the ordinary boot image.
+# 4. Default image identity against the current target-branch baseline.
+# Successor milestones may legitimately change image sections on main. This
+# comparison verifies that this PR's cfg-gated K2 additions do not leak into
+# the ordinary default image.
 if shutil.which("git") and sh(["git", "-C", str(REPO), "cat-file", "-e", BASE + "^{commit}"]).returncode == 0:
     with tempfile.TemporaryDirectory(prefix="euk-i1-base-") as t:
         tmp = pathlib.Path(t)
