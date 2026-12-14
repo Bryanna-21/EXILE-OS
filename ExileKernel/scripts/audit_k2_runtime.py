@@ -75,7 +75,7 @@ need("ticks < 5" in k2_ioapic and "EOI=verified" in k2_ioapic
      and "controller.lapic_mut().disable()" in k2_ioapic,
      "K2 IOAPIC runtime does not require repeated delivery and quiesce the local APIC")
 need("k2_ioapic::dispatch(vector)" in kernel and "k2_ioapic::run(topology, limit)" in kernel
-     and kernel.count("k2_sched_demo::interrupt_return_preempt()") == 2,
+     and kernel.count("d3_demo::k2_sched_demo::interrupt_return_preempt()") == 2,
      "K2 IOAPIC controller is not wired into the interrupt dispatch/self-test path")
 qemu_test = (ROOT / "scripts" / "test_k2_runtime_qemu.py").read_text(encoding="utf-8")
 need("EUK: IOAPIC timer delivery ok" in qemu_test,
@@ -99,7 +99,7 @@ need("#[cfg(euk_k2_trap)]\nmod k2_ioapic;" in kernel,
 need("k2_ioapic::dispatch(vector)" in kernel
      and "k2_ioapic::run(topology, limit)" in kernel,
      "K2 IOAPIC dispatch/self-test integration is missing")
-need(kernel.count("k2_sched_demo::interrupt_return_preempt()") == 2,
+need(kernel.count("d3_demo::k2_sched_demo::interrupt_return_preempt()") == 2,
      "K2 IRQ-return scheduling hook must cover IOAPIC and PIC dispatch")
 need("Kernel/" not in changed if diff.returncode == 0 else True,
      "protected Kernel/ path changed")
