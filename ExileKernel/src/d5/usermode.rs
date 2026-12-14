@@ -299,6 +299,7 @@ pub enum SyscallError {
     Fault = -14,
     Inval = -22,
     NoSys = -38,
+    TimedOut = -110,
 }
 
 #[repr(u64)]
@@ -313,6 +314,8 @@ pub enum Sysno {
     IpcReceive = 6,
     /// K3 opt-in IPC send with an explicit process-owned endpoint handle in R10.
     IpcSendHandle = 7,
+    /// K3 opt-in IPC receive with a scheduler-tick timeout in R10.
+    IpcReceiveTimed = 8,
 }
 
 impl Sysno {
@@ -326,6 +329,7 @@ impl Sysno {
             5 => Self::IpcSend,
             6 => Self::IpcReceive,
             7 => Self::IpcSendHandle,
+            8 => Self::IpcReceiveTimed,
             _ => return None,
         })
     }
@@ -419,7 +423,7 @@ pub fn dispatch<H: SyscallHost, M: UserMemory>(
         Sysno::Write => sys_write(host, mem, args.a[0], args.a[1]),
         // The generic D5 dispatcher has no process-owned D6 IPC environment. K3's
         // opt-in runtime intercepts these numbers and routes them through K3IpcRuntime.
-        Sysno::IpcSend | Sysno::IpcReceive | Sysno::IpcSendHandle => Err(SyscallError::NoSys),
+        Sysno::IpcSend | Sysno::IpcReceive | Sysno::IpcSendHandle | Sysno::IpcReceiveTimed => Err(SyscallError::NoSys),
     };
     SyscallOutcome::Return(encode_result(r))
 }
@@ -747,11 +751,13 @@ mod tests {
     }
 
     #[test]
-    fn ipc_send_handle_syscall_number_is_additive() {
+    fn ipc_syscall_numbers_are_additive_and_timeout_error_is_stable() {
         assert_eq!(Sysno::IpcSend as u64, 5);
         assert_eq!(Sysno::IpcReceive as u64, 6);
         assert_eq!(Sysno::from_u64(7), Some(Sysno::IpcSendHandle));
-        assert_eq!(Sysno::from_u64(8), None);
+        assert_eq!(Sysno::from_u64(8), Some(Sysno::IpcReceiveTimed));
+        assert_eq!(SyscallError::TimedOut as i64, -110);
+        assert_eq!(Sysno::from_u64(9), None);
     }
 
     #[test]

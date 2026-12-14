@@ -32,7 +32,7 @@ use crate::kthread::{
 use crate::process::{
     EnvError, ExitStatus, Limits, Pid, ProcHandle, ProcState, ProcessEnv, ProcessTable,
 };
-use crate::sched::{BlockOutcome, Scheduler, WakeOutcome};
+use crate::sched::{BlockOutcome, Scheduler, SleepOutcome, WakeOutcome};
 use crate::switch;
 use crate::sync::SyncDomain;
 use crate::thread::{BlockReason, Error as ThreadError, Priority};
@@ -41,7 +41,7 @@ use crate::u2::boot_adapter::KernelFrames;
 use crate::u3::hw::DirectPhys;
 use crate::usermode::{
     HwUserMsr, SYSCALL_CPU, SyscallError, Sysno, USER_END, USER_RFLAGS, USER_START, UserError,
-    enter_user, install_syscall_hooks, program_syscall, syscall_entry_address,
+    enter_user, install_syscall_hooks, program_syscall, syscall_entry_address, MAX_SLEEP_TICKS,
 };
 
 const USER_ELF: &[u8] = include_bytes!("../../build/k3-ring3-user.elf");
@@ -277,8 +277,8 @@ struct K3ProcessEnv<'a> {
     physical: &'a mut dyn PhysMem,
     frames: &'a mut dyn FrameAlloc,
     scheduler: &'static K3Scheduler,
-    sync: &'a mut SyncDomain<4, 96>,
-    ipc: &'a mut K3IpcRuntime,
+    sync: *mut SyncDomain<4, 96>,
+    ipc: *mut K3IpcRuntime,
     ipc_handle_a: IpcHandle,
     ipc_handle_b: IpcHandle,
     transfer_handle_a: IpcHandle,
@@ -290,8 +290,10 @@ struct K3ProcessEnv<'a> {
 impl K3ProcessEnv<'_> {
     fn with_ipc<R>(&mut self, f: impl FnOnce(&mut K3IpcRuntime, &mut IpcEnv<'_, 4, 96>) -> R) -> R {
         let scheduler = self.scheduler;
-        let sync = &mut *self.sync;
-        let ipc = &mut *self.ipc;
+        // SAFETY: these pointers name the static K3 cells. All users serialize through the
+        // scheduler slot; KernelSlot masks local interrupts before acquiring the lock.
+        let sync = unsafe { &mut *self.sync };
+        let ipc = unsafe { &mut *self.ipc };
         scheduler.with(|sched| {
             let mut ipc_env = IpcEnv { sched, sync };
             f(ipc, &mut ipc_env)
@@ -439,8 +441,16 @@ extern "sysv64" fn k3_first_run() {
         Err(_) => fail("K3 first-run switch completion failed"),
     };
     k3_switch_complete(previous);
-    // A new thread begins with IF=0; the syscall/TSS state and scheduler transition are complete.
-    unsafe { core::arch::asm!("sti", options(nomem, nostack)) };
+    // Process threads keep IF clear until IRET enters ring 3 with validated user RFLAGS.
+    // Only the idle thread enables interrupts in kernel mode; its loop holds no mutable process
+    // environment borrow while the timer callback services D6 deadlines.
+    let is_idle = K3_KERNEL.with(|kernel| {
+        kernel.sched().current().is_some()
+            && kernel.sched().current() == kernel.sched().idle()
+    });
+    if is_idle {
+        unsafe { core::arch::asm!("sti", options(nomem, nostack)) };
+    }
 }
 
 extern "sysv64" fn k3_thread_exit(status: i32) -> ! {
@@ -466,8 +476,20 @@ extern "sysv64" fn k3_process_entry(which: u64) -> i32 {
 
 extern "sysv64" fn k3_idle(_: u64) -> i32 {
     loop {
-        let (processes, env) = unsafe { runtime_state() };
-        if processes.live() == 0 {
+        let table = PROCESS_TABLE_PTR.load(Ordering::Acquire);
+        if table.is_null() {
+            fail("K3 idle loop lost the D5 process table");
+        }
+        // Shared observation only: the timer callback never touches the process table.
+        let live = unsafe { (&*table).live() };
+        if live == 0 {
+            // Stop timer delivery before borrowing the mutable process environment for final
+            // invariants and cleanup. This idle thread is the only remaining execution context.
+            let _interrupts_were_enabled = k3_irq_save();
+            let (processes, env) = unsafe { runtime_state() };
+            if processes.live() != 0 {
+                fail("K3 process count changed during finalization");
+            }
             let stack_a = K3_STACK_TOP_A.load(Ordering::Acquire);
             let stack_b = K3_STACK_TOP_B.load(Ordering::Acquire);
             if stack_a == 0
@@ -482,6 +504,7 @@ extern "sysv64" fn k3_idle(_: u64) -> i32 {
             {
                 fail("K3 final scheduler/stack accounting invariant failed");
             }
+            stop_k3_timer();
             ACTIVE_SPACE.store(core::ptr::null_mut(), Ordering::Release);
             ACTIVE_PROCESS.store(0, Ordering::Release);
             PROCESS_TABLE_PTR.store(core::ptr::null_mut(), Ordering::Release);
@@ -492,7 +515,74 @@ extern "sysv64" fn k3_idle(_: u64) -> i32 {
             crate::serial("EUK: K3 dual-process CR3 handoff and isolation ok\n");
             crate::finish(true);
         }
+        // Idle is the preemption point: timer ticks wake timed IPC waiters and sleepers, then
+        // this loop schedules them on their own kernel stacks.
+        if unsafe { dispatch::preempt_point_irqsafe(&K3_KERNEL) }.is_err() {
+            fail("K3 idle preemption point failed");
+        }
         core::hint::spin_loop();
+    }
+}
+
+const K3_TIMER_OWNER: crate::irq::Owner = match crate::irq::Owner::new(0x4B33_0002) {
+    Some(owner) => owner,
+    None => panic!("invalid K3 timer owner"),
+};
+
+fn k3_timer_irq(_vector: u8, _cookie: usize) -> crate::irq::HandlerResult {
+    crate::timer::CLOCK.tick();
+    // K3 is single-BSP. The timer is armed only after the dispatcher and D5/D6 state exist.
+    let _ = dispatch::tick(&K3_KERNEL);
+    let sync = unsafe { &mut *K3_SYNC_STORAGE.0.get() };
+    let ipc = unsafe { &mut *K3_IPC_STORAGE.0.get() };
+    let expired = K3_SCHEDULER.with(|sched| {
+        let mut ipc_env = IpcEnv { sched, sync };
+        ipc.expire_timeouts(&mut ipc_env)
+    });
+    if expired.is_err() {
+        fail("K3 timer could not expire D6 IPC deadlines");
+    }
+    crate::irq::HandlerResult::Handled
+}
+
+fn install_k3_timer() {
+    if !crate::CONTROLLER_READY.load(Ordering::Acquire) {
+        fail("K3 timer requires the initialized C3 PIC/IRQ controller");
+    }
+    use crate::timer::TimerSource;
+    let mut pit = crate::pit::Pit::new(unsafe { crate::pic::HwPorts::new() });
+    let rate = match pit.start_periodic(100) {
+        Ok(rate) => rate,
+        Err(_) => fail("K3 PIT timer start"),
+    };
+    if crate::timer::CLOCK.configure(rate).is_err() {
+        fail("K3 timer clock configuration");
+    }
+    crate::timer::CLOCK.reset();
+    if crate::irq::IRQS
+        .register(crate::irq::LEGACY_BASE, K3_TIMER_OWNER, k3_timer_irq, 0)
+        .is_err()
+    {
+        fail("K3 timer IRQ registration");
+    }
+    if crate::with_pic(|pic| pic.unmask_irq(0)).is_err() {
+        fail("K3 timer IRQ unmask");
+    }
+    crate::serial("EUK: K3 PIT timer connected to scheduler and D6 IPC timeouts\n");
+}
+
+fn stop_k3_timer() {
+    use crate::timer::TimerSource;
+    if crate::with_pic(|pic| pic.mask_irq(0)).is_err() {
+        fail("K3 timer IRQ mask during shutdown");
+    }
+    let mut pit = crate::pit::Pit::new(unsafe { crate::pic::HwPorts::new() });
+    pit.stop();
+    if crate::irq::IRQS
+        .deregister(crate::irq::LEGACY_BASE, K3_TIMER_OWNER)
+        .is_err()
+    {
+        fail("K3 timer IRQ deregistration");
     }
 }
 
@@ -660,6 +750,30 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 } else {
                     fail("process A unexpected write syscall");
                 }
+            }
+            n if n == Sysno::SleepTicks as u64 => {
+                if STAGE_A.load(Ordering::Acquire) != 4 {
+                    fail("process A timer sleep out of order");
+                }
+                let ticks = frame.rdi;
+                if ticks == 0 || ticks > MAX_SLEEP_TICKS {
+                    frame.rax = SyscallError::Inval as i64 as u64;
+                    return;
+                }
+                let current = env.scheduler.current()
+                    .unwrap_or_else(|| fail("process A timer sleep has no current thread"));
+                if unsafe { dispatch::sleep_current(&K3_KERNEL, ticks) }
+                    != Ok(SleepOutcome::Sleeping)
+                {
+                    fail("process A did not enter the scheduler timed-sleep state");
+                }
+                if ACTIVE_PROCESS.load(Ordering::Acquire) != 1
+                    || env.scheduler.current() != Some(current)
+                {
+                    fail("process A timer sleep resumed on the wrong thread");
+                }
+                frame.rax = 0;
+                crate::serial("EUK: K3 process A resumed after timed scheduler sleep\n");
             }
             n if n == Sysno::IpcSend as u64 => {
                 require_stage(&STAGE_A, 4, 5, "process A IPC send out of order");
@@ -843,6 +957,57 @@ fn syscall_handler(frame: &mut TrapFrame) {
             _ => fail("unexpected syscall from process A"),
         },
         2 => match frame.rax {
+            n if n == Sysno::IpcReceiveTimed as u64 => {
+                if frame.rdi != USER_IPC_VA || frame.rsi == 0 || frame.rsi > MAX_PAYLOAD as u64 {
+                    frame.rax = SyscallError::Fault as i64 as u64;
+                    return;
+                }
+                if STAGE_B.load(Ordering::Acquire) != 0 {
+                    fail("process B timed IPC receive out of order");
+                }
+                let timeout = frame.r10;
+                if timeout == 0 || timeout > MAX_SLEEP_TICKS {
+                    frame.rax = SyscallError::Inval as i64 as u64;
+                    return;
+                }
+                let (processes, env) = unsafe { runtime_state() };
+                let current = env.scheduler.current()
+                    .unwrap_or_else(|| fail("process B timed IPC receive has no current thread"));
+                if processes.live_owner_identity(current).map(|identity| identity.0)
+                    != Some(PID_B.load(Ordering::Acquire))
+                {
+                    fail("scheduler current thread is not process B during timed IPC receive");
+                }
+                let receiver = Pid(PID_B.load(Ordering::Acquire));
+                let endpoint = env.ipc_handle_b;
+                let blocked = env.with_ipc(|ipc, ipc_env| {
+                    ipc.receive_blocking(
+                        ipc_env, IpcContext::THREAD, receiver, endpoint, Some(timeout),
+                    )
+                });
+                if !matches!(blocked, Ok(RecvStatus::Blocked)) {
+                    fail("process B timed D6 IPC receive did not block");
+                }
+                crate::serial("EUK: K3 timed D6 IPC receive blocked on B's private kernel stack\n");
+                if unsafe { dispatch::reschedule(&K3_KERNEL) }.is_err() {
+                    fail("K3 dispatcher failed to schedule away from timed IPC receiver");
+                }
+                if ACTIVE_PROCESS.load(Ordering::Acquire) != 2
+                    || env.scheduler.current() != Some(current)
+                {
+                    fail("process B timed IPC receive resumed on the wrong process/kernel stack");
+                }
+                let resumed = env.with_ipc(|ipc, ipc_env| {
+                    ipc.receive_resume(ipc_env, IpcContext::THREAD, receiver, endpoint)
+                });
+                match resumed {
+                    Err(IpcError::TimedOut) => {
+                        frame.rax = SyscallError::TimedOut as i64 as u64;
+                        crate::serial("EUK: K3 process B timed IPC receive expired on timer tick\n");
+                    }
+                    _ => fail("K3 D6 timed receive did not resume with TimedOut"),
+                }
+            }
             n if n == Sysno::IpcReceive as u64 => {
                 if frame.rdi != USER_IPC_VA {
                     frame.rax = SyscallError::Fault as i64 as u64;
@@ -1382,13 +1547,13 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         fail("syscall kernel stack validation");
     }
 
-    // Ring 3 enables IF. Remap the legacy PIC above exception vectors and mask all lines.
-    let ports = unsafe { crate::pic::HwPorts::new() };
-    let mut pic = crate::pic::Pic::with_default_base(ports);
-    if pic.init().is_err() || pic.disable_all().is_err() {
-        fail("legacy PIC remap and mask");
+    // --k3-runtime composes the existing C3 IRQ self-test/controller before high-half
+    // activation. It leaves the shared PIC initialized and all lines masked; K3 only unmasks
+    // IRQ0 after its timer handler and D6 state are ready.
+    if !crate::CONTROLLER_READY.load(Ordering::Acquire) {
+        fail("K3 runtime requires the initialized C3 PIC/IRQ controller");
     }
-    crate::serial("EUK: K3 legacy PIC remapped and all IRQ lines masked\n");
+    crate::serial("EUK: K3 legacy PIC controller ready; IRQ lines remain masked\n");
 
     let mut msr = unsafe { HwUserMsr::new() };
     if program_syscall(&mut msr, syscall_entry_address(), SYSCALL_CPU.address()).is_err() {
@@ -1410,8 +1575,8 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         physical: &mut physical,
         frames,
         scheduler,
-        sync: &mut *sync,
-        ipc,
+        sync: K3_SYNC_STORAGE.0.get(),
+        ipc: K3_IPC_STORAGE.0.get(),
         ipc_handle_a,
         ipc_handle_b,
         transfer_handle_a,
@@ -1429,6 +1594,9 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     PROCESS_ENV_PTR.store(process_env_ptr, Ordering::Release);
     drop(processes);
     drop(process_env);
+
+    // Install the timer only after the D5/D6 state and its pinned environment are published.
+    install_k3_timer();
 
     // The first real dispatcher switch selects B, activates its D5 CR3, and installs its
     // own TSS.RSP0/SYSCALL stack before the new-thread trampoline enters ring 3.

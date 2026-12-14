@@ -51,6 +51,7 @@ if a.k3_runtime:
     a.high_half = True
     a.u3 = True
     a.u4 = True
+    a.irq = True
 if a.k4:
     a.g2 = True
     a.i1 = True
