@@ -86,7 +86,6 @@ def main():
          "K5 predecessor dependency contract changed")
 
     required_blockers = {
-        "K2-MEM active-root pc/q35 QEMU acceptance",
         "K3-PROC architecture-level per-thread kernel-stack context switching and SMP-safe address-space lifecycle",
         "K3-ABI live negative authorization, cancellation/timeout and revocation acceptance",
         "K4-SMP cross-CPU process/thread teardown and AP offline/recovery acceptance",
