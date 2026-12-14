@@ -96,13 +96,23 @@ mod guardian_f;
 #[cfg(euk_guardian_f5)]
 #[allow(dead_code)]
 mod guardian_f5;"""
-            expected_kernel = (base_kernel if f5_block in base_kernel else base_kernel + "\n\n" + f5_block) + "\n\n" + "// K3 integration facade over D5/G4/B3/D6/G5; compile-only and opt-in.\n// It does not activate user mode or alter the default boot path.\n#[cfg(euk_k3)]\n#[allow(dead_code)]\nmod k3;"
-            runtime_block = r"""// Phase 1 VM runtime composition is opt-in and never called from the default boot path.
-#[cfg(euk_vm_runtime)]
-#[allow(dead_code)]
-mod runtime;"""
             current_kernel = kernel.rstrip("\n")
-            if runtime_block in current_kernel:
+            # Keep the kernel boundary strict while accounting for exact opt-in declarations
+            # that may already exist on main. Remove only additions absent from the PR base.
+            k3_block = """// K3 integration facade over D5/G4/B3/D6/G5; compile-only and opt-in.
+ // It does not activate user mode or alter the default boot path.
+ #[cfg(euk_k3)]
+ #[allow(dead_code)]
+ mod k3;""".replace("\n ", "\n")
+            need(f5_block in base_kernel or f5_block in current_kernel,
+                 "exact cfg-gated F5 module block is missing")
+            need(k3_block in base_kernel or k3_block in current_kernel,
+                 "exact cfg-gated K3 module block is missing")
+            for block in (f5_block, k3_block):
+                if block not in base_kernel:
+                    current_kernel = current_kernel.replace(block, "", 1)
+
+            if runtime_block not in base_kernel and runtime_block in current_kernel:
                 current_kernel = current_kernel.replace(runtime_block + "\n", "", 1)
             k3_invocation = "    crate::k3_handle_user_fault!(frame, cr2);\n"
             k3_macro = "#[macro_export]\nmacro_rules! k3_handle_user_fault {\n    ($frame:expr, $cr2:expr) => {\n        #[cfg(euk_k3_runtime)]\n        if $crate::k3::runtime::handle_user_fault($frame, $cr2) {\n            return;\n        }\n    };\n}"
@@ -113,8 +123,29 @@ mod runtime;"""
             active_e3_block = "        #[cfg(euk_vm_selftest)]\n        crate::vm_selftest::run_active(&mut adapter, outcome.root, MAP_LIMIT as u64);"
             if active_e3_block not in base_kernel and active_e3_block in current_kernel:
                 current_kernel = current_kernel.replace(active_e3_block + "\n", "", 1)
-            need(current_kernel.rstrip("\n") == expected_kernel,
-                 "kernel.rs changed beyond the exact cfg-gated F5 and Phase 1 declarations")
+
+            # K3's opt-in timer runtime needs the C3 PIC/IRQ self-test after U4 loads
+            # the high-half IDT. Normalize only this exact two-part IRQ ordering change.
+            highhalf_irq_block = r"""    // U4 has now loaded the high-half GDT/TSS/IDT. Only now may a high-half build
+    // initialize the shared PIC controller and exercise the legacy timer interrupt.
+    #[cfg(all(euk_irq, euk_high_half))]
+    irq_selftest();
+
+"""
+            deferred_irq_block = r"""    // A high-half runtime loads its final IDT/TSS in U4 below, so defer the C3 PIC/IRQ
+    // self-test until that point. Low-half profiles retain the original ordering.
+    #[cfg(all(euk_irq, not(euk_high_half)))]
+    irq_selftest();"""
+            base_irq_block = "    #[cfg(euk_irq)]\n    irq_selftest();"
+            if highhalf_irq_block in current_kernel or deferred_irq_block in current_kernel:
+                need(highhalf_irq_block in current_kernel and deferred_irq_block in current_kernel
+                     and base_irq_block in base_kernel,
+                     "K3 IRQ ordering must match the exact high-half U4 deferral pair")
+                current_kernel = current_kernel.replace(highhalf_irq_block, "", 1)
+                current_kernel = current_kernel.replace(deferred_irq_block, base_irq_block, 1)
+
+            need(current_kernel.rstrip("\n") == base_kernel.rstrip("\n"),
+                 "kernel.rs changed beyond the exact cfg-gated declaration and K3 IRQ-ordering allowlist")
     print(f"K1 audit PASS: {len(rows)} subsystem records, {len(milestones)} dependency milestones; all evidence paths resolve.")
     print("K1 boundary PASS: no Kernel/ changes or unauthorized kernel.rs changes in the PR diff (when origin/main is available).")
 
