@@ -2,8 +2,8 @@
   "schema_version": 1,
   "milestone": "K3-USER-EXECUTION",
   "title": "Process lifecycle, ring-3 execution, syscalls, capabilities and IPC",
-  "baseline_commit": "c1d5ba4a86606a8b704ec99aba9a97de60b2e092",
-  "development_branch": "delivery/euk-k3-timer-driven-ipc-timeouts-final-2026-12-14",
+  "baseline_commit": "8608b78d52bd219aca6853c6ff78de2b844364a4",
+  "development_branch": "repair/k3-manifest-baseline-refresh-2026-12-14",
   "status": "architecture-context-switch-runtime-candidate",
   "runtime_activation": "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked",
   "runtime_prerequisites": [
@@ -81,7 +81,7 @@
     "ipc_timeout_timer_hook": "K3 opt-in PIT IRQ0 handler advances the existing dispatcher Scheduler::tick and calls D6 expire_timeouts under scheduler -> SyncDomain -> IPC serialization. Ring-3 timed receive (syscall 8) expires after five ticks while process A sleeps for ten; pc/q35 QEMU evidence pending.",
     "validation_run": "pending",
     "thread_to_address_space_map": "K3 runtime publishes per-thread CR3 values, pinned address-space pointers and the thread-to-space handle map before the first dispatcher switch; current-main pc/q35 QEMU verification pending",
-    "process_state_borrow_safety": "ProcessTable/K3ProcessEnv mutable borrows are consumed before every blocking, sleep, and exit context switch. Timer IRQ does not borrow K3ProcessEnv and forms D6/SyncDomain mutable references only under the scheduler lock. Static audit and pc/q35 QEMU pending."
+    "process_state_borrow_safety": "ProcessTable/K3ProcessEnv mutable borrows are consumed before every blocking, sleep, and exit context switch. Timer IRQ and syscall IPC operations form D6/SyncDomain mutable references only after the scheduler lock masks local interrupts. Runtime implementation merged; host/no_std/QEMU evidence remains pending."
   },
   "exit_evidence_not_yet_met": [
     "QEMU pc/q35 evidence for architecture-level kernel-stack context switching, per-thread TSS.RSP0/SYSCALL stack updates, blocked syscall resumption and deferred stack reclamation",
@@ -99,6 +99,6 @@
     "No default boot activation, UEFI user-mode or physical-hardware support is claimed.",
     "K3 wires PIT IRQ0 to the existing dispatcher tick and D6 timeout expiry path; live ring-3 timeout acceptance remains pending pc/q35 QEMU evidence."
   ],
-  "candidate_commit": "tracked by the current branch head SHA",
+  "candidate_commit": "merged via PR #231 at 8608b78d52bd219aca6853c6ff78de2b844364a4",
   "validation_run": "pending"
 }
