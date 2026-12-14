@@ -65,9 +65,10 @@ need("interrupt_return_preempt" in sched and "SCHEDULER_READY" in sched
 need("preempt_point_irqsafe" not in worker_a and "preempt_point_irqsafe" not in worker_b,
      "worker loops still rely on explicit thread-context preemption points")
 need("test_k2_runtime_qemu.py" in workflow, "runtime QEMU matrix not wired into CI")
-need("for pin in 0..pins" in ioapic and "io.mask_pin(pin)?" in ioapic
-     and "#[cfg(any(euk_k2_trap, test))]" in ioapic,
-     "IOAPIC firmware-route quiescence must run only in K2 runtime or host tests")
+need("for index in 0..controller.ioapic_count()" in k2_ioapic
+     and "io.mask_pin(pin)" in k2_ioapic
+     and "firmware IOAPIC redirection masking failed" in k2_ioapic,
+     "K2 runtime must quiesce firmware-inherited IOAPIC routes before publication")
 need("probing_masks_every_firmware_enabled_redirection_entry" in ioapic,
      "IOAPIC inherited-route masking regression test is missing")
 need("ExileKernel/src/ioapic.rs" in workflow and "ExileKernel/src/acpi/madt.rs" in workflow
