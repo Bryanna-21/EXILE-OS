@@ -4,9 +4,10 @@
 //! no CPU may still publish the target CR3, and a full remote TLB shootdown must acknowledge
 //! before D5 can release page-table or data frames.
 //!
-//! Activation and reclamation share one transition gate. It disables scheduling but leaves
-//! interrupts enabled while waiting/holding, so a remote CPU spinning for the gate can still
-//! service the TLB-shootdown IPI. The IPI handler never takes this gate.
+//! Activation and reclamation share one transition gate. It disables scheduling but does not
+//! change the caller's interrupt state. Waiters poll the existing shootdown owner while spinning,
+//! so a CPU already in an interrupt-masked scheduler hook can still acknowledge a remote TLB IPI.
+//! The IPI handler never takes this gate.
 
 #[cfg(all(target_arch = "x86_64", not(test)))]
 use core::sync::atomic::{AtomicBool, Ordering};
@@ -20,11 +21,15 @@ pub struct AddressSpaceTransitionGuard;
 #[cfg(all(target_arch = "x86_64", not(test)))]
 pub fn lock_address_space_transitions() -> Result<AddressSpaceTransitionGuard, ()> {
     crate::smp::preempt::disable().map_err(|_| ())?;
+    let mut local_flush = crate::smp::shootdown::HwFlush;
     let mut spins = 0u64;
     while ADDRESS_SPACE_TRANSITION_LOCK
         .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
         .is_err()
     {
+        // Kernel scheduler hooks may already have interrupts masked. Polling the same
+        // shootdown state machine used by the IPI handler preserves acknowledgement progress.
+        crate::smp::shootdown::SHOOTDOWN.service(&mut local_flush);
         spins += 1;
         if spins > crate::smp::shootdown::SHOOTDOWN_SPIN_LIMIT {
             crate::smp::preempt::enable().map_err(|_| ())?;
