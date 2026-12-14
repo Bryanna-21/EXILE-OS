@@ -391,7 +391,7 @@ mod runtime;"""
             "#[cfg(euk_k2_trap)]\nmod k2_ioapic;" in current
             and "k2_ioapic::dispatch(vector)" in current
             and "k2_ioapic::run(topology, limit)" in current
-            and current.count("k2_sched_demo::interrupt_return_preempt()") == 2
+            and current.count("d3_demo::k2_sched_demo::interrupt_return_preempt()") == 2
             and "#[cfg(euk_k2_trap)]" in current
             and "k2_ioapic::run(" not in current[current.find("fn kernel_main"):]
         )
