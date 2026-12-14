@@ -309,8 +309,7 @@ def audit_protected():
                     'report("default .rodata identical to pre-PR189 base",', 1)
                 normalized = normalized.replace('address_anchor = "mod address_space;\\n"',
                                               'address_anchor = "pub(crate) mod address_space;\\n"', 1)
-                digest = hashlib.sha256(normalized.encode("utf-8").replace(b"\\r\\n", b"\\n")).hexdigest()
-                require(normalized != current and digest == info["sha256"],
+                require(normalized != current and normalized == baseline,
                         "downstream I1 harness changed beyond the exact mainline baseline, dynamic base anchor, or address_space anchor")
                 continue
             require(f.is_file() and sha256(f) == info["sha256"], f"manifest hash mismatch: {rel}")
