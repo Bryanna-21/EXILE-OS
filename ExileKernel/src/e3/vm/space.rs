@@ -1,12 +1,12 @@
 //! Address-space page-table root and explicit lifecycle.
 use super::{
     backend::PageTableMemory,
+    entry::Entry,
     frame_source::{FrameLease, FrameSource},
+    geometry::PHYS_ADDR_MASK,
     guard::GuardSet,
     table_store::{StoreError, TableStore, TableToken},
     tlb::TlbInvalidator,
-    entry::Entry,
-    geometry::PHYS_ADDR_MASK,
 };
 use crate::page_perms::Perms;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,8 +88,11 @@ impl KernelRootTemplate {
         kernel_half: [u64; 256],
         physical_limit: u64,
     ) -> Result<Self, VmError> {
-        if source_root == 0 || source_root & 4095 != 0
-            || source_root.checked_add(4096).is_none_or(|end| end > physical_limit)
+        if source_root == 0
+            || source_root & 4095 != 0
+            || source_root
+                .checked_add(4096)
+                .is_none_or(|end| end > physical_limit)
         {
             return Err(VmError::KernelTemplate);
         }
@@ -124,12 +127,22 @@ impl KernelRootTemplate {
         if required.iter().any(|present| !present) {
             return Err(VmError::KernelTemplate);
         }
-        Ok(Self { source_root, identity_entry, kernel_half })
+        Ok(Self {
+            source_root,
+            identity_entry,
+            kernel_half,
+        })
     }
 
-    pub const fn source_root(&self) -> u64 { self.source_root }
-    pub const fn identity_entry(&self) -> u64 { self.identity_entry }
-    pub fn kernel_half(&self) -> &[u64; 256] { &self.kernel_half }
+    pub const fn source_root(&self) -> u64 {
+        self.source_root
+    }
+    pub const fn identity_entry(&self) -> u64 {
+        self.identity_entry
+    }
+    pub fn kernel_half(&self) -> &[u64; 256] {
+        &self.kernel_half
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -554,7 +567,10 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize,
     /// Installs shared, supervisor-only U2 mappings before any user mappings exist.
     /// The shared identity and kernel page-table subtrees are borrowed and are never
     /// registered with or released by this VM's TableStore.
-    pub fn install_kernel_template(&mut self, template: &KernelRootTemplate) -> Result<(), VmError> {
+    pub fn install_kernel_template(
+        &mut self,
+        template: &KernelRootTemplate,
+    ) -> Result<(), VmError> {
         self.ensure_active()?;
         if self.root_loaded
             || self.kernel_template_source.is_some()
@@ -569,7 +585,12 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize,
             return Err(VmError::KernelTemplate);
         }
         for index in 0..512 {
-            if self.backend.read_entry(root, index).map_err(|_| VmError::Backend)? != 0 {
+            if self
+                .backend
+                .read_entry(root, index)
+                .map_err(|_| VmError::Backend)?
+                != 0
+            {
                 return Err(VmError::KernelTemplate);
             }
         }
@@ -584,9 +605,16 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const TABLES: usize,
             }
         }
         for (index, raw) in writes[..count].iter().copied() {
-            self.owe(Obligation::Write { table: root, index, from: 0, to: raw, flush: false });
+            self.owe(Obligation::Write {
+                table: root,
+                index,
+                from: 0,
+                to: raw,
+                flush: false,
+            });
             let written = self.backend.write_entry(root, index, raw).is_ok();
-            let verified = matches!(self.backend.read_entry(root, index), Ok(actual) if actual == raw);
+            let verified =
+                matches!(self.backend.read_entry(root, index), Ok(actual) if actual == raw);
             if !written || !verified {
                 return match self.recover() {
                     Ok(_) => Err(VmError::Backend),
@@ -901,7 +929,7 @@ impl<
                     tlb,
                     root,
                     config,
-                     kernel_template_source,
+                    kernel_template_source,
                     root_loaded,
                     mappings,
                     mapping_len,
@@ -1368,11 +1396,19 @@ mod tests {
         assert_eq!(report.shared_root_entries, 4);
         assert_eq!(vm.store.live(), 1);
 
-        let user = Perms { read: true, write: true, execute: false, user: true };
+        let user = Perms {
+            read: true,
+            write: true,
+            execute: false,
+            user: true,
+        };
         let va = 0x0000_0080_0000_1000;
-        vm.map_4k(va, 0x90_0000, user, MapOwnership::Borrowed).unwrap();
-        assert_eq!(vm.map_4k(0x4000, 0x91_0000, user, MapOwnership::Borrowed),
-                   Err(VmError::KernelTemplate));
+        vm.map_4k(va, 0x90_0000, user, MapOwnership::Borrowed)
+            .unwrap();
+        assert_eq!(
+            vm.map_4k(0x4000, 0x91_0000, user, MapOwnership::Borrowed),
+            Err(VmError::KernelTemplate)
+        );
         assert_eq!(vm.audit().unwrap().shared_root_entries, 4);
         vm.unmap_4k(va).unwrap();
         vm.teardown().unwrap();
@@ -1383,11 +1419,19 @@ mod tests {
         let mut vm = new_vm();
         let template = synthetic_kernel_template();
         vm.install_kernel_template(&template).unwrap();
-        assert_eq!(vm.install_kernel_template(&template), Err(VmError::KernelTemplate));
+        assert_eq!(
+            vm.install_kernel_template(&template),
+            Err(VmError::KernelTemplate)
+        );
 
         let mut other = new_vm();
-        other.map_4k(0x4000, 0x90_0000, rw(), MapOwnership::Borrowed).unwrap();
-        assert_eq!(other.install_kernel_template(&template), Err(VmError::KernelTemplate));
+        other
+            .map_4k(0x4000, 0x90_0000, rw(), MapOwnership::Borrowed)
+            .unwrap();
+        assert_eq!(
+            other.install_kernel_template(&template),
+            Err(VmError::KernelTemplate)
+        );
         other.unmap_4k(0x4000).unwrap();
         other.teardown().unwrap();
     }
@@ -1398,5 +1442,4 @@ mod tests {
         vm.mark_root_loaded().unwrap();
         assert_eq!(vm.teardown(), Err(VmError::RootActive));
     }
-
 }
