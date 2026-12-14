@@ -450,7 +450,7 @@ fn dispatch_irq(vector: u8) {
     #[cfg(euk_k2_trap)]
     if k2_ioapic::dispatch(vector) {
         #[cfg(euk_k2_sched)]
-        k2_sched_demo::interrupt_return_preempt();
+        d3_demo::k2_sched_demo::interrupt_return_preempt();
         return;
     }
     // SAFETY: CONTROLLER is written once, before CONTROLLER_READY is set, and afterwards is
@@ -460,7 +460,7 @@ fn dispatch_irq(vector: u8) {
     if let Some(c) = ctrl {
         irq::dispatch(&irq::IRQS, c, vector);
         #[cfg(euk_k2_sched)]
-        k2_sched_demo::interrupt_return_preempt();
+        d3_demo::k2_sched_demo::interrupt_return_preempt();
     }
 }
 
