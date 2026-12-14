@@ -37,6 +37,10 @@ pub unsafe fn activate_cr3_value(cr3: u64) -> Result<(), Cr3SwitchError> {
             options(nostack, preserves_flags)
         );
     }
+    // Keep the per-CPU residency ledger in sync with the hardware root. K4 uses this
+    // publication to refuse teardown while any online CPU still runs the process space.
+    #[cfg(euk_k4_smp)]
+    crate::smp::cpu_local::current().set_active_cr3(cr3);
     Ok(())
 }
 
