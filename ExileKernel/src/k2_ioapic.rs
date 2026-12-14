@@ -76,7 +76,7 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
     let destination = u8::try_from(destination).map_err(|_| "xAPIC destination ID exceeds 8 bits")?;
 
     let mut controller = ApicController::new(lapic);
-    controller
+    if controller
         .add_from_madt(madt, |entry| {
             // SAFETY: each address was checked against the opt-in uncached K2 MMIO window above.
             Some(unsafe {
@@ -86,12 +86,19 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
                 )
             })
         })
-        .map_err(|_| "IOAPIC discovery or initialization failed")?;
+        .is_err()
+    {
+        controller.lapic_mut().disable();
+        return Err("IOAPIC discovery or initialization failed");
+    }
 
     // IRQ0 is routed through the MADT's ISA override (normally GSI 2 on PC-compatible systems).
     let route = madt.isa_route(0);
     let vector = LEGACY_BASE;
-    timer::install(&irq::IRQS, vector).map_err(|_| "timer IRQ registration failed")?;
+    if timer::install(&irq::IRQS, vector).is_err() {
+        controller.lapic_mut().disable();
+        return Err("timer IRQ registration failed");
+    }
     if controller
         .route_gsi(
             route.gsi,
@@ -102,6 +109,7 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
         )
         .is_err()
     {
+        controller.lapic_mut().disable();
         let _ = timer::uninstall(&irq::IRQS, vector);
         return Err("IOAPIC timer route programming failed");
     }
@@ -129,12 +137,9 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
     let unmask = {
         // SAFETY: IF=0; controller was published above.
         let controller = unsafe { &mut *(&raw mut CONTROLLER) };
-        controller
-            .as_mut()
-            .ok_or("IOAPIC controller publication failed")?
-            .unmask(vector)
+        controller.as_mut().map(|controller| controller.unmask(vector))
     };
-    if unmask.is_err() {
+    if !matches!(unmask, Some(Ok(()))) {
         cleanup(vector, route.gsi, &mut pit);
         return Err("IOAPIC timer route could not be unmasked");
     }
