@@ -741,13 +741,17 @@ mod tests {
                 Polarity::ActiveHigh,
                 Trigger::Edge,
                 false,
-            ).encode();
+            )
+            .encode();
             model.rt[pin as usize] = lo as u64 | (hi as u64) << 32;
         }
         let mut io = IoApic::new(model, 0, 0).unwrap();
         for pin in 0..4 {
             let rte = io.read_rte(pin).unwrap();
-            assert!(rte.masked, "firmware route {pin} must be masked before publication");
+            assert!(
+                rte.masked,
+                "firmware route {pin} must be masked before publication"
+            );
             assert_eq!(rte.vector, 0x40 + pin as u8, "masking preserves the vector");
         }
         assert_eq!(io.mmio_mut().log.len(), 4, "one mask write per pin");
