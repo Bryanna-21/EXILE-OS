@@ -347,7 +347,7 @@ mod runtime;"""
         Err(_) => serial("EUK: MADT unavailable\n"),
     }
     let hpet_table = hpet::discover_bios(&reader).ok();"""
-k3_irq_optin = r"""    // K3 reaches this function after U2 has switched CR3. Its high-half root deliberately
+    k3_irq_optin = r"""    // K3 reaches this function after U2 has switched CR3. Its high-half root deliberately
     // does not retain the legacy low-memory identity window (including the BDA at 0x40E),
     // so a BIOS scan here would page-fault before the K3 runtime starts. K3 only needs the
     // existing PIC/PIT timer path; APIC/HPET discovery remains in the pre-U2 SMP/K2 owners.
@@ -379,9 +379,9 @@ k3_irq_optin = r"""    // K3 reaches this function after U2 has switched CR3. It
         }
         hpet::discover_bios(&reader).ok()
     };"""
-if expected.count(k3_irq_base) != 1:
+    if expected.count(k3_irq_base) != 1:
     raise SystemExit("K3 IRQ self-test baseline anchor is not unique")
-expected = expected.replace(k3_irq_base, k3_irq_optin, 1)
+    expected = expected.replace(k3_irq_base, k3_irq_optin, 1)
     if current != expected:
         fail("kernel.rs contains changes beyond the exact cfg(euk_guardian_f5) and Phase 1 declarations")
 
