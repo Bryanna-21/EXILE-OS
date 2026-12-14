@@ -83,6 +83,7 @@ K5_PATHS = {"ExileKernel/src/k5/recovery_runtime.rs", "ExileKernel/K5_MANIFEST.j
 I1_PATHS = {".github/workflows/euk-i1.yml"}
 K4_PATHS = {".github/workflows/euk-k4-integration.yml", "ExileKernel/K4_MANIFEST.json", "ExileKernel/scripts/audit_k4.py", "ExileKernel/src/k4/device_admission.rs", "ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py", "ExileKernel/scripts/test_k4_device_boundaries.py"}
 K2_PATHS = {".github/workflows/euk-k2-memory.yml", "ExileKernel/K2_MEMORY_MANIFEST.json", "ExileKernel/scripts/audit_k2_memory.py", "ExileKernel/scripts/test_k2_memory_qemu.py", "ExileKernel/scripts/test_vm_runtime_backend.py", "ExileKernel/src/arch/x86_64/entry.S", "ExileKernel/K2_RUNTIME_MANIFEST.json", "ExileKernel/scripts/test_k2_runtime_qemu.py", "ExileKernel/src/k2_sched_demo.rs", "ExileKernel/src/u2/boot_adapter.rs", "ExileKernel/src/vm_selftest.rs"}
+K2_PREFIXES = {"ExileKernel/src/e3/vm/", "ExileKernel/src/u2/boot_adapter.rs", "ExileKernel/src/vm_selftest.rs"}
 F7_PATHS = {
     "ExileKernel/scripts/audit_guardian_f7.py",
     "ExileKernel/scripts/test_guardian_f7.py",

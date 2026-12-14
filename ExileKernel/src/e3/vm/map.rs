@@ -13,22 +13,37 @@ impl<F: FrameSource, B: PageTableMemory, T: TlbInvalidator, const N: usize, cons
     PageTableVm<F, B, T, N, M>
 {
     pub fn map_4k(
-        &mut self, v: u64, p: u64, perms: Perms, ownership: MapOwnership,
+        &mut self,
+        v: u64,
+        p: u64,
+        perms: Perms,
+        ownership: MapOwnership,
     ) -> Result<(), VmError> {
         self.map_4k_kind(v, p, perms, ownership, false)
     }
     /// Maps a borrowed device frame with PCD|PWT (PAT index 3 is UC).
     pub fn map_4k_device(
-        &mut self, v: u64, p: u64, perms: Perms, ownership: MapOwnership,
+        &mut self,
+        v: u64,
+        p: u64,
+        perms: Perms,
+        ownership: MapOwnership,
         _pat: &UncachedPatConfigured,
     ) -> Result<(), VmError> {
         self.map_4k_kind(v, p, perms, ownership, true)
     }
     fn map_4k_kind(
-        &mut self, v: u64, p: u64, perms: Perms, ownership: MapOwnership, device_memory: bool,
+        &mut self,
+        v: u64,
+        p: u64,
+        perms: Perms,
+        ownership: MapOwnership,
+        device_memory: bool,
     ) -> Result<(), VmError> {
         self.ensure_active()?;
-        if device_memory && (perms.user || perms.execute || !matches!(ownership, MapOwnership::Borrowed)) {
+        if device_memory
+            && (perms.user || perms.execute || !matches!(ownership, MapOwnership::Borrowed))
+        {
             return Err(VmError::Permission);
         }
         if v & (PAGE_SIZE - 1) != 0 || p & (PAGE_SIZE - 1) != 0 || p == 0 {

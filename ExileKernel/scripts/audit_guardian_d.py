@@ -49,6 +49,15 @@ mod runtime;"""
   current = current.replace(k3_invocation, "\n", 1)
  if k3_macro not in original and k3_macro in current:
   current = current.replace("\n" + k3_macro, "", 1)
+ active_e3_block = "        #[cfg(euk_vm_selftest)]\n        crate::vm_selftest::run_active(&mut adapter, outcome.root, MAP_LIMIT as u64);"
+ if active_e3_block not in original and active_e3_block in current:
+  current = current.replace(active_e3_block + "\n", "", 1)
+ active_e3_call = "crate::vm_selftest::run_active(&mut adapter, outcome.root, MAP_LIMIT as u64);"
+ kernel_text = (R/"src/kernel.rs").read_text()
+ if active_e3_call not in kernel_text:
+  raise SystemExit("opt-in E3 CR3 self-test call missing")
+ if kernel_text.index("EUK: U2 probes ok") > kernel_text.index(active_e3_call):
+  raise SystemExit("E3 CR3 self-test must run after U2 activation")
  active_e3_block = """        #[cfg(euk_vm_selftest)]
         crate::vm_selftest::run_active(&mut adapter, outcome.root, MAP_LIMIT as u64);"""
  active_e3_present = active_e3_block in current
