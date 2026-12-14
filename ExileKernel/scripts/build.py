@@ -33,7 +33,7 @@ p.add_argument('--k4', action='store_true', help='K4: compile opt-in device admi
 p.add_argument('--k3', action='store_true', help='K3: compile the process/user-execution integration facade over D5/G4/B3/D6/G5; no user entry or boot activation')
 p.add_argument('--k3-runtime', action='store_true', help='K3: opt-in high-half U4-backed static ELF ring-3/SYSCALL smoke runtime; requires QEMU validation')
 p.add_argument('--uefi', action='store_true', help='U1: build the opt-in UEFI-capable kernel image')
-p.add_argument('--vm-selftest', action='store_true', help='F3: run the opt-in hardware-backed INACTIVE address-space self-test during boot (cfg euk_vm_selftest). Never loads CR3. Default builds are unchanged.')
+p.add_argument('--vm-selftest', action='store_true', help='F3/K2: run the opt-in E3 VM self-test. Default profile tests an inactive root; with --high-half, also tests an active E3 root and restores U2 CR3.')
 p.add_argument('--vm-selftest-fault', action='store_true', help='with --vm-selftest: deliberately fail the self-test (cfg fault_vm_selftest) to exercise the failure path')
 p.add_argument('--high-half', action='store_true', help='U2: build the opt-in high-half kernel image')
 p.add_argument('--vm-runtime', action='store_true', help='Phase 1: compile the dormant H2-backed process VM runtime; requires --high-half')
@@ -87,8 +87,8 @@ if a.u4 and a.hh_fault:
     raise SystemExit('--u4 cannot be combined with --hh-fault (use --u4-probe)')
 if a.hh_fault == 'u3_overflow' and not a.u3:
     raise SystemExit('--hh-fault u3_overflow requires --u3')
-if a.high_half and (a.uefi or a.smp or a.smp_x2apic or a.vm_selftest or a.vm_selftest_fault or a.fault or a.demo or a.traps or a.irq):
-    raise SystemExit('--high-half cannot be combined with UEFI, SMP, demo, traps, IRQ, VM self-test, or Multiboot fault injection')
+if a.high_half and (a.uefi or a.smp or a.smp_x2apic or a.vm_selftest_fault or a.fault or a.demo or a.traps or a.irq):
+    raise SystemExit('--high-half cannot be combined with UEFI, SMP, demo, traps, IRQ, VM self-test fault injection, or Multiboot fault injection')
 if a.uefi and (a.smp or a.demo or a.traps or a.irq or a.vm_selftest or a.fault):
     raise SystemExit('--uefi cannot be combined with SMP, demo, traps, IRQ, VM self-test, or Multiboot fault injection')
 if a.vm_selftest_fault and not a.vm_selftest:
