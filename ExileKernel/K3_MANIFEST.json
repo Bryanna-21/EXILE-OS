@@ -19,7 +19,14 @@
     "ExileKernel/K2_RUNTIME_MANIFEST.json",
     "ExileKernel/K3_MANIFEST.json",
     "ExileKernel/K4_MANIFEST.json",
-    "ExileKernel/scripts/audit_k3.py"
+    "ExileKernel/scripts/audit_k3.py",
+    "ExileKernel/scripts/build.py",
+    "ExileKernel/scripts/test_k3.py",
+    "ExileKernel/src/d5/process.rs",
+    "ExileKernel/src/k3/cr3_switch.rs",
+    "ExileKernel/src/k3/runtime.rs",
+    "ExileKernel/src/k4/cross_cpu_teardown.rs",
+    "ExileKernel/src/smp/cpu_local.rs"
   ],
   "default_boot_path_changed": false,
   "kernel_module_graph_changed": true,
@@ -62,7 +69,7 @@
   },
   "exit_evidence_not_yet_met": [
     "QEMU pc/q35 evidence for architecture-level kernel-stack context switching, per-thread TSS.RSP0/SYSCALL stack updates, blocked syscall resumption and deferred stack reclamation",
-    "K4 remote TLB shootdown and SMP-safe address-space lifecycle",
+    "pc/q35 K3 cross-CPU teardown runtime evidence: an AP must be shown to leave the process CR3 and acknowledge remote TLB invalidation before D5 reclaims frames",
     "Physical-hardware user execution and process-isolation acceptance",
     "Live ring-3 capability revocation and full K3 multi-process stress matrix",
     "pc/q35 QEMU evidence for timer-driven IPC timeout expiry and scheduler sleep wake on this candidate"
@@ -71,7 +78,7 @@
     "The opt-in K3 path remains single-BSP. It reuses the existing D3 dispatcher, KernelSlot and KThreadStacks; it does not introduce a second scheduler or process manager.",
     "Per-thread kernel stacks and CR3/TSS.RSP0/SYSCALL stack switching are implemented in this candidate but remain unaccepted until pc/q35 QEMU evidence passes.",
     "Both process roots retain the shared supervisor-only kernel upper half so all K3 thread stacks and kernel state remain mapped during CR3 changes.",
-    "CR3 switching uses local single-BSP activation. No remote TLB shootdown, PCID management, SMP process scheduling or AP startup is claimed.",
+    "The default K3 runtime remains single-BSP. The opt-in combined --k3-runtime --k4 --smp profile publishes per-CPU active CR3 roots and gates D5 reclamation on acknowledged remote shootdown; K3 process execution/migration on APs and pc/q35 cross-CPU K3 teardown acceptance remain pending.",
     "D6 capability transfer, IPC block/wake/resume and user-fault containment remain opt-in and require QEMU evidence on this candidate.",
     "No default boot activation, UEFI user-mode or physical-hardware support is claimed.",
     "K3 wires PIT IRQ0 to the existing dispatcher tick and D6 timeout expiry path; live ring-3 timeout acceptance remains pending pc/q35 QEMU evidence.",
