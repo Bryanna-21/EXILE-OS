@@ -85,7 +85,7 @@ need("D5 ProcessTable owns two processes and two user threads" in runtime
      and "K3_KERNEL" in runtime and "KernelSlot<4, K3StackMem>" in runtime,
      "QEMU runtime must register D5 processes with the existing dispatcher-owned scheduler")
 need("impl ProcessEnv for K3ProcessEnv" in runtime and "PROCESS_ENV_PTR" in runtime
-     and "runtime_state()" in runtime and "active_cr3 = cr3" in runtime
+     and "runtime_state()" in runtime and "K3_ACTIVE_CR3.store(cr3, Ordering::Release)" in runtime
      and "KThreadError::Thread(ThreadError::StillOnCpu)" in runtime,
      "live D5 teardown must use the H2-backed environment and refuse stack/address-space reclaim before switch completion")
 need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
