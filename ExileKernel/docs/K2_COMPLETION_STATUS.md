@@ -1,7 +1,7 @@
 # K2 Completion Status
 
-**Repository:** `Bryanna-21/EXILE-OS`  
-**Baseline:** `5e6593c70ba8c3b8286353722eafb296f526fbb3`  
+**Repository:** `Bryanna-21/EXILE-OS`
+**Baseline:** `5e6593c70ba8c3b8286353722eafb296f526fbb3`
 **Branch:** `euk/k2-runtime-acceptance-completion`
 
 ## Accepted evidence already present
