@@ -40,8 +40,14 @@ expected_modified = {
     "ExileKernel/K4_MANIFEST.json",
     "ExileKernel/K5_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
-    "ExileKernel/src/k3/ipc_runtime.rs",
-    "ExileKernel/src/k3/runtime.rs",
+    "ExileKernel/scripts/audit_guardian_a2.py",
+    "ExileKernel/src/kernel.rs",
+    "ExileKernel/scripts/audit_k1.py",
+    "ExileKernel/scripts/audit_k2_runtime.py",
+    "ExileKernel/scripts/audit_guardian_b.py",
+    "ExileKernel/scripts/audit_guardian_c.py",
+    "ExileKernel/scripts/audit_guardian_d.py",
+    "ExileKernel/scripts/test_i1_integration.py",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "architecture-context-switch-runtime-candidate", "status must describe the dispatcher-backed architecture context-switch candidate, not full K3 acceptance")
@@ -110,6 +116,12 @@ process_owner = (ROOT / "src/d5/process.rs").read_text(encoding="utf-8")
 need("pub fn space_mut(&mut self, h: ProcHandle)" in process_owner,
      "D5 must expose exclusive mutable address-space access for architecture pointer publication")
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
+kernel_boot = (ROOT / "src/kernel.rs").read_text(encoding="utf-8")
+need("#[cfg(euk_k3_runtime)]" in kernel_boot
+     and "#[cfg(not(euk_k3_runtime))]" in kernel_boot
+     and "cfg!(euk_k3_runtime)" not in kernel_boot
+     and "K3 high-half IRQ path uses PIT; ACPI identity scan skipped after U2 CR3 switch" in kernel_boot,
+     "K3 high-half ACPI skip must be compile-time gated to preserve the default image")
 need("processes.space_mut(handle_a)" in runtime and "processes.space_mut(handle_b)" in runtime,
      "K3 must publish address-space pointers only from exclusive D5 borrows")
 need("fn sync_counts(&self)" in runtime and "self.scheduler.with(|_|" in runtime,

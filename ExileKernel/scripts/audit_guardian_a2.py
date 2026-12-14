@@ -327,6 +327,61 @@ mod runtime;"""
     )
     if high_half_irq not in base_text and high_half_irq in current:
         current = current.replace(high_half_irq, "", 1)
+    k3_irq_base = r"""    // SAFETY: 0..MAP_LIMIT is identity mapped by the bootstrap.
+    let reader = unsafe { acpi::IdentityReader::new(limit) };
+    match acpi::madt::discover_bios(&reader) {
+        Ok(m) => {
+            serial("EUK: MADT cpus=");
+            serial_dec(m.cpu_count as u64);
+            serial(" ioapics=");
+            serial_dec(m.ioapic_count as u64);
+            serial(" lapic=");
+            serial_hex(m.lapic_address);
+            serial("\n");
+            if apic::mmio_reachable(m.lapic_address, 0x1000, limit) {
+                serial("EUK: local APIC window mapped (driver not started in boot selftest)\n");
+            } else {
+                serial("EUK: APIC MMIO outside bootstrap map; PIC fallback in use\n");
+            }
+        }
+        Err(_) => serial("EUK: MADT unavailable\n"),
+    }
+    let hpet_table = hpet::discover_bios(&reader).ok();"""
+    k3_irq_optin = r"""    // K3 reaches this function after U2 has switched CR3. Its high-half root deliberately
+    // does not retain the legacy low-memory identity window (including the BDA at 0x40E),
+    // so a BIOS scan here would page-fault before the K3 runtime starts. K3 only needs the
+    // existing PIC/PIT timer path; APIC/HPET discovery remains in the pre-U2 SMP/K2 owners.
+    #[cfg(euk_k3_runtime)]
+    let hpet_table = {
+        serial("EUK: K3 high-half IRQ path uses PIT; ACPI identity scan skipped after U2 CR3 switch\n");
+        None
+    };
+    #[cfg(not(euk_k3_runtime))]
+    let hpet_table = {
+        // SAFETY: non-K3 IRQ selftests run before U2 while 0..MAP_LIMIT is identity mapped.
+        let reader = unsafe { acpi::IdentityReader::new(limit) };
+        match acpi::madt::discover_bios(&reader) {
+            Ok(m) => {
+                serial("EUK: MADT cpus=");
+                serial_dec(m.cpu_count as u64);
+                serial(" ioapics=");
+                serial_dec(m.ioapic_count as u64);
+                serial(" lapic=");
+                serial_hex(m.lapic_address);
+                serial("\n");
+                if apic::mmio_reachable(m.lapic_address, 0x1000, limit) {
+                    serial("EUK: local APIC window mapped (driver not started in boot selftest)\n");
+                } else {
+                    serial("EUK: APIC MMIO outside bootstrap map; PIC fallback in use\n");
+                }
+            }
+            Err(_) => serial("EUK: MADT unavailable\n"),
+        }
+        hpet::discover_bios(&reader).ok()
+    };"""
+    if expected.count(k3_irq_base) != 1:
+        raise SystemExit("K3 IRQ self-test baseline anchor is not unique")
+    expected = expected.replace(k3_irq_base, k3_irq_optin, 1)
     if current != expected:
         fail("kernel.rs contains changes beyond the exact cfg(euk_guardian_f5) and Phase 1 declarations")
 
@@ -340,6 +395,12 @@ def check_vm_runtime_build(base: str) -> None:
         # downstream delta and never reapply A2 historical patch accounting.
         baseline = git("show", "origin/main:ExileKernel/scripts/build.py") + "\n"
         current = (REPO / "ExileKernel/scripts/build.py").read_text(encoding="utf-8")
+        # The K3 build profile is already part of current main. In that case
+        # there is no downstream build-driver delta to normalize or reapply.
+        # Keep the check fail-closed: any actual difference still enters the
+        # exact-profile normalization below.
+        if current == baseline:
+            return
         # A downstream K3 runtime PR may add its explicit opt-in build profile.
         # Strip only those exact K3 additions before comparing the inherited
         # build driver; every other downstream build.py change remains rejected.
