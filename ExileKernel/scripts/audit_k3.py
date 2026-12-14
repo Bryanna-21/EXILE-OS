@@ -40,6 +40,7 @@ expected_modified = {
     "ExileKernel/K4_MANIFEST.json",
     "ExileKernel/K5_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
+    "ExileKernel/scripts/audit_guardian_a2.py",
     "ExileKernel/src/k3/ipc_runtime.rs",
     "ExileKernel/src/k3/runtime.rs",
 }
