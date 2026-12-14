@@ -2133,7 +2133,7 @@ mod hh {
 
     // U4 has now loaded the high-half GDT/TSS/IDT. Only now may a high-half build
     // initialize the shared PIC controller and exercise the legacy timer interrupt.
-    #[cfg(all(euk_irq, euk_high_half))]
+    #[cfg(all(euk_irq, euk_high_half, euk_u4))]
     irq_selftest();
 
     #[cfg(euk_k3_runtime)]
