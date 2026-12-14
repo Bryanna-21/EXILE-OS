@@ -114,8 +114,8 @@ mod runtime;"""
   raise SystemExit("K3 IRQ self-test baseline anchor is not unique")
  expected = expected.replace(k3_irq_base, k3_irq_optin, 1)
  if "mod k2_ioapic;" in current:
-  k2_mod_base = "#[allow(dead_code)]\\nmod ioapic;\\n#[allow(dead_code)]\\nmod irq;"
-  k2_mod_optin = "#[allow(dead_code)]\\nmod ioapic;\\n#[cfg(euk_k2_trap)]\\nmod k2_ioapic;\\n#[allow(dead_code)]\\nmod irq;"
+  k2_mod_base = "#[allow(dead_code)]\nmod ioapic;\n#[allow(dead_code)]\nmod irq;"
+  k2_mod_optin = "#[allow(dead_code)]\nmod ioapic;\n#[cfg(euk_k2_trap)]\nmod k2_ioapic;\n#[allow(dead_code)]\nmod irq;"
   k2_dispatch_base = r"""#[cfg(euk_irq)]
 fn dispatch_irq(vector: u8) {
     // SAFETY: CONTROLLER is written once, before CONTROLLER_READY is set, and afterwards is
