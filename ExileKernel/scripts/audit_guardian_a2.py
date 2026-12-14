@@ -148,6 +148,14 @@ def code_lines(text: str) -> int:
 def resolve_base(argument: str | None) -> str:
     base = argument or os.environ.get("GUARDIAN_A2_BASE")
     if not base:
+        event_path = os.environ.get("GITHUB_EVENT_PATH")
+        if event_path:
+            try:
+                event = json.loads(pathlib.Path(event_path).read_text(encoding="utf-8"))
+                base = event.get("pull_request", {}).get("base", {}).get("sha")
+            except (OSError, json.JSONDecodeError):
+                base = None
+    if not base:
         base = git("merge-base", "HEAD", "FETCH_HEAD", check=False) or git("merge-base", "HEAD", "origin/main", check=False)
     if not base:
         fail("cannot determine the base revision (pass --base or fetch origin/main)")
@@ -330,7 +338,7 @@ def check_vm_runtime_build(base: str) -> None:
         # Downstream PRs inherit the current main build driver. A2 historical
         # opt-in additions are already part of that baseline; compare only the
         # downstream delta and never reapply A2 historical patch accounting.
-        baseline = git("show", "FETCH_HEAD:ExileKernel/scripts/build.py") + "\n"
+        baseline = git("show", "origin/main:ExileKernel/scripts/build.py") + "\n"
         current = (REPO / "ExileKernel/scripts/build.py").read_text(encoding="utf-8")
         # A downstream K3 runtime PR may add its explicit opt-in build profile.
         # Strip only those exact K3 additions before comparing the inherited

@@ -313,6 +313,15 @@ impl<const P: usize> ProcessTable<P> {
     pub fn space(&self, h: ProcHandle) -> Result<Option<&AddressSpace>, Error> {
         Ok(self.get(h)?.space.as_ref())
     }
+
+    /// Mutable access to a process address space for the single-CPU architecture owner.
+    ///
+    /// The returned borrow is exclusive with all other ProcessTable access. Runtime code that
+    /// publishes a raw architecture pointer must keep the ProcessTable pinned and ensure the
+    /// pointer is not used after process teardown.
+    pub fn space_mut(&mut self, h: ProcHandle) -> Result<Option<&mut AddressSpace>, Error> {
+        Ok(self.get_mut(h)?.space.as_mut())
+    }
     pub fn threads(&self, h: ProcHandle) -> Result<impl Iterator<Item = Handle> + '_, Error> {
         Ok(self.get(h)?.threads.iter().flatten().map(|t| t.handle))
     }

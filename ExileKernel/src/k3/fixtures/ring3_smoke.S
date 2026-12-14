@@ -68,6 +68,18 @@ _start:
     test rax, rax
     jne .failed
 
+    ; Close the transferred CANCEL capability, then prove the stale handle is rejected.
+    mov rdi, [rbx + 16]
+    mov rax, 12
+    syscall
+    test rax, rax
+    jne .failed
+    mov rdi, [rbx + 16]
+    mov rax, 11
+    syscall
+    cmp rax, -9
+    jne .failed
+
     ; Legacy IpcSend ignores R10 and keeps its original default-endpoint behavior.
     mov r10, 0xDEADBEEF
 
