@@ -154,7 +154,7 @@ mod runtime;"""
         hpet::discover_bios(&reader).ok()
     };"""
         if expected_kernel.count(k3_irq_base) != 1:
-    raise SystemExit("K3 IRQ self-test baseline anchor is not unique")
+            raise SystemExit("K3 IRQ self-test baseline anchor is not unique")
         expected_kernel = expected_kernel.replace(k3_irq_base, k3_irq_optin, 1)
         need(current_kernel.rstrip("\n") == expected_kernel,
              "kernel.rs changed beyond the exact cfg-gated F5 and Phase 1 declarations")
