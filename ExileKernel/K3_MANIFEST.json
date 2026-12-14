@@ -27,6 +27,7 @@
     "ExileKernel/scripts/audit_k1.py",
     "ExileKernel/scripts/audit_k2_runtime.py",
     "ExileKernel/scripts/audit_k3.py",
+    "ExileKernel/scripts/test_i1_integration.py",
     "ExileKernel/src/kernel.rs"
   ],
   "default_boot_path_changed": false,
