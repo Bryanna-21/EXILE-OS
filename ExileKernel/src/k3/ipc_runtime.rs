@@ -549,6 +549,36 @@ mod tests {
     }
 
     #[test]
+    fn process_owned_close_handle_revokes_only_the_closed_capability() {
+        let mut runtime = K3IpcRuntime::new();
+        let mut rig = Rig::new();
+        let process_a = Pid(611);
+        let process_b = Pid(612);
+        runtime.register_process(process_a).unwrap();
+        runtime.register_process(process_b).unwrap();
+        let (handle_a, _handle_b) = runtime
+            .create_pair(&mut rig.env(), process_a, process_b)
+            .unwrap();
+        let duplicate = runtime
+            .duplicate_handle(process_a, handle_a, Rights::CANCEL)
+            .unwrap();
+
+        runtime
+            .close_handle(&mut rig.env(), process_a, duplicate)
+            .unwrap();
+        assert!(runtime.rights_of(process_a, duplicate).is_err());
+        assert!(runtime.rights_of(process_a, handle_a).is_ok());
+        assert!(runtime
+            .close_handle(&mut rig.env(), process_a, duplicate)
+            .is_err());
+
+        runtime.destroy_process(&mut rig.env(), process_a).unwrap();
+        runtime.destroy_process(&mut rig.env(), process_b).unwrap();
+        runtime.check_invariants().unwrap();
+        rig.check();
+    }
+
+    #[test]
     fn process_owned_ipc_repeated_teardown_reclaims_all_handles() {
         let mut runtime = K3IpcRuntime::new();
         let mut rig = Rig::new();
