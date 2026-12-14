@@ -519,8 +519,8 @@ mod tests {
         let mut rig = Rig::new();
 
         for cycle in 0..32u32 {
-            let process_a = Pid(5_000 + cycle * 2);
-            let process_b = Pid(5_001 + cycle * 2);
+            let process_a = Pid(5_000 + u64::from(cycle) * 2);
+            let process_b = Pid(5_001 + u64::from(cycle) * 2);
             runtime.register_process(process_a).unwrap();
             runtime.register_process(process_b).unwrap();
             let (handle_a, handle_b) = runtime
