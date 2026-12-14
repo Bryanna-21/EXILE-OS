@@ -82,7 +82,7 @@ _start:
     cmp rax, -14
     jne .failed
 
-    ; B first waits with a five-tick deadline; the real PIT interrupt must expire it.
+    ; A timed receive blocks first. The kernel timer must expire it before A's later send.
     mov rax, 8
     mov rdi, 0x00602000
     mov rsi, 64

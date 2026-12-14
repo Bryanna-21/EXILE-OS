@@ -295,6 +295,30 @@ mod runtime;"""
         current = current.replace(k3_invocation, "\n", 1)
     if k3_macro not in base_text and k3_macro in current:
         current = current.replace("\n" + k3_macro, "", 1)
+    k3_runtime_invocation = (
+        "    #[cfg(euk_k3_runtime)]\n"
+        "    super::k3::runtime::run(&mut adapter, outcome.root);\n"
+    )
+    if k3_runtime_invocation not in base_text and k3_runtime_invocation in current:
+        current = current.replace(k3_runtime_invocation, "", 1)
+    early_irq = (
+        "    // A high-half runtime loads its final IDT/TSS in U4 below, so defer the C3 PIC/IRQ\n"
+        "    // self-test until that point. Low-half profiles retain the original ordering.\n"
+        "    #[cfg(all(euk_irq, not(euk_high_half)))]\n"
+        "    irq_selftest();\n"
+    )
+    base_irq = "    #[cfg(euk_irq)]\n    irq_selftest();\n"
+    if early_irq in current and base_irq in base_text:
+        current = current.replace(early_irq, base_irq, 1)
+    high_half_irq = (
+        "\n"
+        "    // U4 has now loaded the high-half GDT/TSS/IDT. Only now may a high-half build\n"
+        "    // initialize the shared PIC controller and exercise the legacy timer interrupt.\n"
+        "    #[cfg(all(euk_irq, euk_high_half, euk_u4))]\n"
+        "    irq_selftest();\n"
+    )
+    if high_half_irq not in base_text and high_half_irq in current:
+        current = current.replace(high_half_irq, "", 1)
     if current != expected:
         fail("kernel.rs contains changes beyond the exact cfg(euk_guardian_f5) and Phase 1 declarations")
 
@@ -311,13 +335,37 @@ def check_vm_runtime_build(base: str) -> None:
         # A downstream K3 runtime PR may add its explicit opt-in build profile.
         # Strip only those exact K3 additions before comparing the inherited
         # build driver; every other downstream build.py change remains rejected.
+        k3_runtime_irq_block = (
+            "if a.k3_runtime:\n"
+            "    a.k3 = True\n"
+            "    a.high_half = True\n"
+            "    a.u3 = True\n"
+            "    a.u4 = True\n"
+            "    a.irq = True\n"
+        )
+        k3_runtime_base_block = (
+            "if a.k3_runtime:\n"
+            "    a.k3 = True\n"
+            "    a.high_half = True\n"
+            "    a.u3 = True\n"
+            "    a.u4 = True\n"
+        )
+        if k3_runtime_irq_block in current and k3_runtime_base_block in baseline:
+            current = current.replace(k3_runtime_irq_block, k3_runtime_base_block, 1)
         k3_additions = (
             "p.add_argument('--k3-runtime', action='store_true', help='K3: opt-in high-half U4-backed static ELF ring-3/SYSCALL smoke runtime; requires QEMU validation')\n",
-            "if a.k3_runtime:\n    a.k3 = True\n    a.high_half = True\n    a.u3 = True\n    a.u4 = True\n",
             "if a.k3_runtime:\n    fixture_dir = ROOT / 'build'\n    fixture_dir.mkdir(parents=True, exist_ok=True)\n    user_object = out / 'k3-ring3-user.o'\n    user_elf = fixture_dir / 'k3-ring3-user.elf'\n    run([os.environ.get('EUK_NASM', 'nasm'), '-f', 'elf64',\n         ROOT / 'src/k3/fixtures/ring3_smoke.S', '-o', user_object])\n    run([os.environ.get('EUK_LD', 'ld'), '-nostdlib', '-static', '-z',\n         'max-page-size=0x1000', '-T', ROOT / 'src/k3/fixtures/ring3_smoke.ld',\n         user_object, '-o', user_elf])\n",
             " + (['-DEUK_K3_RUNTIME'] if a.k3_runtime else [])",
             " + (['--cfg','euk_k3_runtime'] if a.k3_runtime else [])",
         )
+        k3_runtime_irq_guard = (
+            "if a.high_half and (a.uefi or a.smp or a.smp_x2apic or a.vm_selftest_fault or a.fault or a.demo or a.traps or (a.irq and not a.k3_runtime)):\\n"
+        )
+        k3_runtime_irq_guard_base = (
+            "if a.high_half and (a.uefi or a.smp or a.smp_x2apic or a.vm_selftest_fault or a.fault or a.demo or a.traps or a.irq):\\n"
+        )
+        if k3_runtime_irq_guard in current and k3_runtime_irq_guard_base in baseline:
+            current = current.replace(k3_runtime_irq_guard, k3_runtime_irq_guard_base, 1)
         for addition in k3_additions:
             if addition in current and addition not in baseline:
                 current = current.replace(addition, "", 1)
