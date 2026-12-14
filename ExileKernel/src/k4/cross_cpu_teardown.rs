@@ -1,23 +1,98 @@
-//! Reclamation gate: both per-CPU inactivity and remote TLB acknowledgement are mandatory.
-use crate::e4::identity::SpaceHandle;
+//! Cross-CPU address-space reclamation over the existing per-CPU and TLB owners.
+//!
+//! D5 remains the sole process/address-space owner. This module supplies its SMP evidence:
+//! no CPU may still publish the target CR3, and a full remote TLB shootdown must acknowledge
+//! before D5 can release page-table or data frames.
+
+use crate::smp::cpu_local::{self, CpuId, MAX_CPUS};
+use crate::smp::shootdown::{Request, ShootError};
 
 pub trait CrossCpuReclaimEvidence {
-    fn inactive_on_every_cpu(&self, handle: SpaceHandle) -> bool;
-    fn remote_tlb_acknowledged(&self, handle: SpaceHandle) -> bool;
+    fn inactive_on_every_cpu(&self, cr3: u64) -> bool;
+    fn remote_tlb_acknowledged(&self, cr3: u64) -> bool;
 }
 
-/// Reclamation is permitted only after every CPU has stopped using the address space
-/// and every required remote TLB invalidation has been acknowledged.
-pub fn may_reclaim<E: CrossCpuReclaimEvidence>(evidence: &E, handle: SpaceHandle) -> bool {
-    evidence.inactive_on_every_cpu(handle) && evidence.remote_tlb_acknowledged(handle)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReclaimGateError {
+    ActiveOnCpu { mask: u64 },
+    Shootdown(ShootError),
+    HardwareUnavailable,
+}
+
+/// Bit mask of online CPUs that currently publish the requested CR3 as their active address space.
+pub fn active_cpu_mask(cr3: u64) -> u64 {
+    if cr3 == 0 {
+        return 0;
+    }
+    let online = cpu_local::online_mask();
+    let mut active = 0u64;
+    for id in 0..MAX_CPUS {
+        let bit = 1u64 << id;
+        if online & bit == 0 {
+            continue;
+        }
+        if cpu_local::cpu(id as CpuId).is_some_and(|slot| slot.active_cr3() == cr3) {
+            active |= bit;
+        }
+    }
+    active
+}
+
+pub fn active_on_any_cpu(cr3: u64) -> bool {
+    active_cpu_mask(cr3) != 0
+}
+
+/// Testable fail-closed gate. A non-empty active mask prevents the shootdown and reclamation.
+/// A missing acknowledgement propagates as an error, so callers must retain the address space.
+pub fn gate_with<F>(
+    active_mask: u64,
+    online_mask: u64,
+    shootdown: F,
+) -> Result<(), ReclaimGateError>
+where
+    F: FnOnce(u64) -> Result<(), ShootError>,
+{
+    if active_mask != 0 {
+        return Err(ReclaimGateError::ActiveOnCpu { mask: active_mask });
+    }
+    if online_mask == 0 {
+        return Err(ReclaimGateError::HardwareUnavailable);
+    }
+    shootdown(online_mask).map_err(ReclaimGateError::Shootdown)
+}
+
+/// Verify no CPU is executing the address space, then invalidate all online CPUs and wait for
+/// every IPI acknowledgement. A timeout or failed IPI is an explicit no-reclaim result.
+#[cfg(all(target_arch = "x86_64", not(test)))]
+pub fn invalidate_before_reclaim(cr3: u64) -> Result<(), ReclaimGateError> {
+    if cr3 == 0 {
+        return Err(ReclaimGateError::HardwareUnavailable);
+    }
+    let active = active_cpu_mask(cr3);
+    let online = cpu_local::online_mask();
+    gate_with(active, online, |targets| {
+        crate::smp::shootdown::shootdown(Request::All, targets)
+    })
+}
+
+#[cfg(any(test, not(target_arch = "x86_64")))]
+pub fn invalidate_before_reclaim(_cr3: u64) -> Result<(), ReclaimGateError> {
+    Err(ReclaimGateError::HardwareUnavailable)
+}
+
+/// Compatibility predicate retained for existing K4 policy callers. Runtime reclamation uses
+/// invalidate_before_reclaim, not this boolean-only helper.
+pub fn may_reclaim<E: CrossCpuReclaimEvidence>(evidence: &E, cr3: u64) -> bool {
+    evidence.inactive_on_every_cpu(cr3) && evidence.remote_tlb_acknowledged(cr3)
 }
 
 pub const REQUIRES_REMOTE_TLB_ACK: bool = true;
+pub const REQUIRES_ALL_CPU_INACTIVITY: bool = true;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::e4::identity::SpaceTable;
+    use core::cell::Cell;
 
     struct Evidence {
         inactive: bool,
@@ -25,39 +100,77 @@ mod tests {
     }
 
     impl CrossCpuReclaimEvidence for Evidence {
-        fn inactive_on_every_cpu(&self, _: SpaceHandle) -> bool {
+        fn inactive_on_every_cpu(&self, _: u64) -> bool {
             self.inactive
         }
 
-        fn remote_tlb_acknowledged(&self, _: SpaceHandle) -> bool {
+        fn remote_tlb_acknowledged(&self, _: u64) -> bool {
             self.acknowledged
         }
     }
 
-    fn test_handle() -> SpaceHandle {
-        let mut table = SpaceTable::<(), 1>::new();
-        table.insert_with::<()>(|_| Ok(())).expect("test space insertion")
-    }
-
     #[test]
-    fn reclamation_requires_both_inactivity_and_remote_acknowledgement() {
-        let handle = test_handle();
+    fn reclamation_requires_inactivity_and_remote_acknowledgement() {
         assert!(!may_reclaim(
             &Evidence { inactive: false, acknowledged: false },
-            handle
+            0x4000
         ));
         assert!(!may_reclaim(
             &Evidence { inactive: true, acknowledged: false },
-            handle
+            0x4000
         ));
         assert!(!may_reclaim(
             &Evidence { inactive: false, acknowledged: true },
-            handle
+            0x4000
         ));
         assert!(may_reclaim(
             &Evidence { inactive: true, acknowledged: true },
-            handle
+            0x4000
         ));
-        assert!(REQUIRES_REMOTE_TLB_ACK);
+        assert!(REQUIRES_REMOTE_TLB_ACK && REQUIRES_ALL_CPU_INACTIVITY);
+    }
+
+    #[test]
+    fn active_remote_cpu_prevents_shootdown_and_reclamation() {
+        let called = Cell::new(false);
+        let result = gate_with(0b0100, 0b1111, |_| {
+            called.set(true);
+            Ok(())
+        });
+        assert_eq!(result, Err(ReclaimGateError::ActiveOnCpu { mask: 0b0100 }));
+        assert!(!called.get());
+    }
+
+    #[test]
+    fn missing_remote_ack_is_a_no_reclaim_error() {
+        let result = gate_with(0, 0b1011, |_| {
+            Err(ShootError::Timeout { missing: 0b1000 })
+        });
+        assert_eq!(
+            result,
+            Err(ReclaimGateError::Shootdown(ShootError::Timeout { missing: 0b1000 }))
+        );
+    }
+
+    #[test]
+    fn successful_gate_targets_every_online_cpu() {
+        let seen = Cell::new(0);
+        let result = gate_with(0, 0b1011, |targets| {
+            seen.set(targets);
+            Ok(())
+        });
+        assert_eq!(result, Ok(()));
+        assert_eq!(seen.get(), 0b1011);
+    }
+
+    #[test]
+    fn empty_online_set_fails_closed() {
+        let called = Cell::new(false);
+        let result = gate_with(0, 0, |_| {
+            called.set(true);
+            Ok(())
+        });
+        assert_eq!(result, Err(ReclaimGateError::HardwareUnavailable));
+        assert!(!called.get());
     }
 }
