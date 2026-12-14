@@ -444,6 +444,9 @@ mod tests {
         let send_only = runtime
             .duplicate_handle(process_b, handle_b, Rights::SEND)
             .unwrap();
+        let send_only_a = runtime
+            .duplicate_handle(process_a, handle_a, Rights::SEND)
+            .unwrap();
         let sender = K3IpcRuntime::owner_for(process_a).unwrap();
         let message = Message::new(
             sender,
@@ -482,7 +485,7 @@ mod tests {
         );
 
         let transfer = [TransferRequest {
-            handle: send_only.raw(),
+            handle: send_only_a.raw(),
             rights: Rights::SEND,
         }];
         let moved = Message::new(
@@ -503,6 +506,7 @@ mod tests {
             Error::RightsDenied
         );
         assert_eq!(runtime.rights_of(process_b, send_only), Ok(Rights::SEND));
+        assert_eq!(runtime.rights_of(process_a, send_only_a), Ok(Rights::SEND));
         runtime.destroy_process(&mut rig.env(), process_a).unwrap();
         runtime.destroy_process(&mut rig.env(), process_b).unwrap();
         runtime.check_invariants().unwrap();
