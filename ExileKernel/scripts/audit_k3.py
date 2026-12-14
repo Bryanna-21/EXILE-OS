@@ -34,7 +34,11 @@ def pr_base_sha():
 manifest = json.loads((ROOT / "K3_MANIFEST.json").read_text(encoding="utf-8"))
 expected_new = set()
 expected_modified = {
+    "ExileKernel/K2_MEMORY_MANIFEST.json",
+    "ExileKernel/K2_RUNTIME_MANIFEST.json",
     "ExileKernel/K3_MANIFEST.json",
+    "ExileKernel/K4_MANIFEST.json",
+    "ExileKernel/K5_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/src/k3/ipc_runtime.rs",
     "ExileKernel/src/k3/runtime.rs",
