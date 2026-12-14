@@ -223,23 +223,23 @@ mod tests {
             &mut self,
             virtual_address: u64,
             physical_address: u64,
-        ) -> Result<(), ()> {
+        ) -> Result<(), crate::g2::mmio::MmioError> {
             if self.fail_map_at == Some(virtual_address) || self.len == self.entries.len() {
-                return Err(());
+                return Err(crate::g2::mmio::MmioError::Backend);
             }
             self.entries[self.len] = Some((virtual_address, physical_address));
             self.len += 1;
             Ok(())
         }
 
-        fn unmap_device_page(&mut self, virtual_address: u64) -> Result<(), ()> {
+        fn unmap_device_page(&mut self, virtual_address: u64) -> Result<(), crate::g2::mmio::MmioError> {
             if self.fail_unmap_at == Some(virtual_address) {
-                return Err(());
+                return Err(crate::g2::mmio::MmioError::Backend);
             }
             let Some(index) = (0..self.len)
                 .find(|i| self.entries[*i].is_some_and(|(va, _)| va == virtual_address))
             else {
-                return Err(());
+                return Err(crate::g2::mmio::MmioError::Backend);
             };
             for i in index..self.len - 1 {
                 self.entries[i] = self.entries[i + 1];
