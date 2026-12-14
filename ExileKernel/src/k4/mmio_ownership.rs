@@ -264,7 +264,7 @@ mod tests {
             start,
             length,
             false,
-            Some(0),
+            if kind.is_bar_backed() { Some(0) } else { None },
             alignment,
         )
         .unwrap();
