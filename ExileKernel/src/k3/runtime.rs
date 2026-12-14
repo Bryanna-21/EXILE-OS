@@ -13,12 +13,12 @@ use core::sync::atomic::{AtomicPtr, AtomicU8, AtomicU64, Ordering};
 
 use crate::address_space::{AddressSpace, FrameAlloc, Perms, PhysMem};
 use crate::d6::capability::Rights;
-use crate::d6::object::Error as IpcError;
 use crate::d6::handle::Handle as IpcHandle;
 use crate::d6::ipc_message::{
     MAX_PAYLOAD, MAX_WIRE_LEN, Message, MsgFlags, MsgKind, TransferRequest,
 };
 use crate::d6::ipc_wait::{Context as IpcContext, Env as IpcEnv, RecvStatus};
+use crate::d6::object::Error as IpcError;
 use crate::dispatch::{self, CpuHooks, Kernel, KernelSlot};
 use crate::frame::TrapFrame;
 use crate::g4::loader;
@@ -845,7 +845,10 @@ fn syscall_handler(frame: &mut TrapFrame) {
                         if ipc.check_invariants().is_err() {
                             fail("K3 IPC invariants changed after denied send");
                         }
-                        if ipc.close_handle(ipc_env, receiver, received_handle).is_err() {
+                        if ipc
+                            .close_handle(ipc_env, receiver, received_handle)
+                            .is_err()
+                        {
                             fail("K3 IPC receiver could not close transferred capability");
                         }
                     }
@@ -855,8 +858,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     Ok(rights) => rights,
                     Err(_) => fail("K3 IPC transferred capability was not installed for B"),
                 };
-                if transfer_rights.contains(Rights::SEND)
-                    || !transfer_rights.contains(Rights::RECV)
+                if transfer_rights.contains(Rights::SEND) || !transfer_rights.contains(Rights::RECV)
                 {
                     fail("K3 IPC transferred capability rights were not restricted to receive");
                 }
@@ -1121,11 +1123,18 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         static __text_end: u8;
     }
     let pool_lo = core::ptr::addr_of_mut!(K3_STACK_POOL) as usize;
+    // K3_STACK_POOL is a high-half kernel-image object, not an identity-mapped
+    // physical address. Bound the pool by its exact checked virtual extent;
+    // MAP_LIMIT is only the low physical identity-map ceiling.
+    let pool_hi = match pool_lo.checked_add(K3_STACK_POOL_BYTES) {
+        Some(end) => end,
+        None => fail("K3 per-thread kernel stack pool address overflow"),
+    };
     let pool = match StackPool::new(
         pool_lo as u64,
         K3_STACK_POOL_BYTES as u64,
         K3_STACK_BYTES,
-        crate::MAP_LIMIT as u64,
+        pool_hi as u64,
     ) {
         Ok(pool) => pool,
         Err(_) => fail("K3 per-thread kernel stack pool"),
