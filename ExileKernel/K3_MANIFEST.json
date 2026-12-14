@@ -22,8 +22,7 @@
     "ExileKernel/K5_MANIFEST.json",
     "ExileKernel/scripts/audit_guardian_a2.py",
     "ExileKernel/scripts/audit_k3.py",
-    "ExileKernel/src/k3/ipc_runtime.rs",
-    "ExileKernel/src/k3/runtime.rs"
+    "ExileKernel/src/kernel.rs"
   ],
   "default_boot_path_changed": false,
   "kernel_module_graph_changed": true,
