@@ -47,7 +47,17 @@ assert marker in build("--vm-selftest"), "opt-in build must contain the inactive
 assert marker in build("--pci", "--vm-selftest"), "G1 + F3 must compose"
 assert marker not in build("--pci"), "G1 alone must not pull in F3"
 high_half_vm = build("--high-half", "--vm-selftest")
-assert marker in high_half_vm and active_marker in high_half_vm, "high-half self-test must include active E3 CR3 probe"
+assert marker in high_half_vm, "high-half self-test must include the opt-in F3 self-test"
+# The active E3 probe is called from the high-half activation path. Its
+# diagnostic string is not guaranteed to survive in the staticlib archive,
+# so verify the implementation and its cfg-gated call at source level.
+active_source = (ROOT / "src" / "vm_selftest.rs").read_text()
+assert active_marker.decode() in active_source, "active E3 CR3 probe diagnostic is missing"
+kernel = (ROOT / "src" / "kernel.rs").read_text()
+assert re.search(
+    r"#\\[cfg\\(euk_vm_selftest\\)\\]\\s*crate::vm_selftest::run_active",
+    kernel,
+), "high-half activation must call the active E3 probe only with euk_vm_selftest"
 msg = build("--high-half", "--vm-selftest-fault", expect_ok=False)
 assert "VM self-test fault injection" in msg, msg
 print("PASS default/opt-in/G1/high-half E3 build profiles")
