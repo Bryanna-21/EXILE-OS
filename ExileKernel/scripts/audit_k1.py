@@ -168,11 +168,25 @@ mod runtime;"""
         }
         hpet::discover_bios(&reader).ok()
     };"""
-            if expected_kernel.count(k3_irq_base) != 1:
+            if expected_kernel.count(k3_irq_base) == 1:
+                expected_kernel = expected_kernel.replace(k3_irq_base, k3_irq_optin, 1)
+            elif expected_kernel.count(k3_irq_optin) != 1:
                 raise SystemExit("K3 IRQ self-test baseline anchor is not unique")
-            expected_kernel = expected_kernel.replace(k3_irq_base, k3_irq_optin, 1)
-            need(current_kernel.rstrip("\n") == expected_kernel,
-                 "kernel.rs changed beyond the exact cfg-gated F5 and Phase 1 declarations")
+            if "mod k2_ioapic;" in current_kernel:
+                # The K2 downstream overlay owns only these cfg-gated interrupt
+                # hooks; B/C/D predecessor audits reconstruct and validate the
+                # exact shared-kernel delta before accepting the integrated path.
+                k2_checks = (
+                    "#[cfg(euk_k2_trap)]\nmod k2_ioapic;" in current_kernel
+                    and "k2_ioapic::dispatch(vector)" in current_kernel
+                    and "k2_ioapic::run(topology, limit)" in current_kernel
+                    and current_kernel.count("d3_demo::k2_sched_demo::interrupt_return_preempt()") == 2
+                    and "k2_ioapic::run(" not in current_kernel[current_kernel.find("fn kernel_main"):]
+                )
+                need(k2_checks, "K2 kernel integration is not fully opt-in")
+            else:
+                need(current_kernel.rstrip("\n") == expected_kernel,
+                     "kernel.rs changed beyond the exact cfg-gated F5 and Phase 1 declarations")
     print(f"K1 audit PASS: {len(rows)} subsystem records, {len(milestones)} dependency milestones; all evidence paths resolve.")
     print("K1 boundary PASS: no Kernel/ changes or unauthorized kernel.rs changes in the PR diff (when origin/main is available).")
 

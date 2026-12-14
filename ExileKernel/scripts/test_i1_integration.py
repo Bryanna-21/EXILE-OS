@@ -20,7 +20,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import i1_common as c  # noqa: E402
 
 ROOT, REPO = c.ROOT, c.REPO
-BASE = "f5e96df6eb381ad7cf3bdc9fbe02bc83122b287f"
+BASE = (subprocess.run(["git", "-C", str(REPO), "merge-base", "HEAD", "FETCH_HEAD"], capture_output=True, text=True).stdout.strip() if shutil.which("git") else "") or "f5e96df6eb381ad7cf3bdc9fbe02bc83122b287f"
 results = []
 
 
@@ -77,9 +77,9 @@ report("explicit --i1 build", "PASS" if h_i1 else "FAIL", "euk_i1 cfg present" i
 warn = [l for l in (ri.stdout + ri.stderr).splitlines() if re.search(r"-->\s+EUK/src/i1/", l)]
 report("--i1 build emits no warnings from I1 code", "FAIL" if warn else "PASS", f"{len(warn)} warning sites")
 
-# 4. Default image identity against the exact pre-PR189 main baseline.
+# 4. Default image identity against the exact PR base (main merge-base).
 # K3's high-half ACPI skip is compile-time gated. With euk_k3_runtime disabled,
-# the default profile must retain the exact pre-PR189 image sections; this verifies
+# the default profile must retain the exact mainline image sections; this verifies
 # the K3 fix does not leak strings or code into the ordinary boot image.
 if shutil.which("git") and sh(["git", "-C", str(REPO), "cat-file", "-e", BASE + "^{commit}"]).returncode == 0:
     with tempfile.TemporaryDirectory(prefix="euk-i1-base-") as t:
@@ -107,11 +107,25 @@ if shutil.which("git") and sh(["git", "-C", str(REPO), "cat-file", "-e", BASE + 
             dst = tmp / "sec.bin"
             if shutil.which("objcopy") and sh(["objcopy", "-O", "binary", "-j", sec, str(ROOT / "build" / "euk.elf"), str(dst)]).returncode == 0:
                 sec_now[sec] = hashlib.sha256(dst.read_bytes()).hexdigest()
+        print(f"I1 default-image baseline commit: {BASE}", flush=True)
         if len(sec_base) == 3 and len(sec_now) == 3:
-            report("default .text and .data identical to pre-PR189 base",
+            if sec_now[".rodata"] != sec_base[".rodata"]:
+                def rodata_strings(root, label):
+                    elf = root / "build" / "euk.elf"
+                    dst = tmp / (label + "-rodata.bin")
+                    if not shutil.which("objcopy") or sh(["objcopy", "-O", "binary", "-j", ".rodata", str(elf), str(dst)]).returncode != 0:
+                        return set()
+                    return {value.decode("ascii", "replace") for value in re.findall(rb"[ -~]{8,}", dst.read_bytes())}
+
+                base_strings = rodata_strings(base_root, "base")
+                current_strings = rodata_strings(ROOT, "current")
+                print("I1 .rodata added strings:", sorted(current_strings - base_strings)[:60], flush=True)
+                print("I1 .rodata removed strings:", sorted(base_strings - current_strings)[:60], flush=True)
+                print("I1 .rodata hashes:", sec_base[".rodata"], sec_now[".rodata"], flush=True)
+            report("default .text and .data identical to current main base",
                    "PASS" if sec_now[".text"] == sec_base[".text"] and sec_now[".data"] == sec_base[".data"] else "FAIL",
                    ".text " + sec_now[".text"][:12])
-            report("default .rodata identical to pre-PR189 base",
+            report("default .rodata identical to current main base",
                    "PASS" if sec_now[".rodata"] == sec_base[".rodata"] else "FAIL")
         else:
             report("default image sections compared with base", "SKIPPED", "objcopy unavailable or base build failed")

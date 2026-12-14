@@ -28,7 +28,8 @@
     "ExileKernel/scripts/audit_k2_runtime.py",
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/scripts/test_i1_integration.py",
-    "ExileKernel/src/kernel.rs"
+    "ExileKernel/src/kernel.rs",
+    "ExileKernel/src/k3/runtime.rs"
   ],
   "default_boot_path_changed": false,
   "kernel_module_graph_changed": true,
@@ -64,7 +65,7 @@
     "ipc_timeout_timer_hook": "PIT IRQ0 is wired to D3 Scheduler::tick and D6 expire_timeouts; current-main pc/q35 runtime acceptance pending",
     "validation_run": "pending current-main K3 workflow",
     "thread_to_address_space_map": "main now publishes and verifies K3_THREAD_HANDLES, K3_CR3_A/B and pinned K3_SPACE_A/B before the first dispatcher switch; current-main pc/q35 runtime acceptance pending",
-    "live_ipc_cancellation": "pending current-main pc/q35 runtime evidence",
+    "live_ipc_cancellation": "cancelled receive attempts do not advance process B's successful-receive stage; current-main pc/q35 runtime validation pending",
     "live_capability_revocation": "pending current-main pc/q35 runtime evidence",
     "process_teardown_stress": "host stress test exists; current-main PR validation pending",
     "negative_rights_matrix": "host negative-rights matrix exists; ring-3 QEMU acceptance pending"

@@ -1257,7 +1257,6 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     frame.rax = SyscallError::Inval as i64 as u64;
                     return;
                 }
-                require_stage(&STAGE_B, 0, 1, "process B IPC receive out of order");
                 let (processes, env) = unsafe { runtime_state() };
                 let current = env
                     .scheduler
@@ -1351,6 +1350,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 {
                     fail("K3 IPC transferred capability rights were not restricted to receive");
                 }
+                // A cancelled receive is not a completed receive; advance B's protocol stage
+                // only after the message and its transferred rights have been validated.
+                require_stage(&STAGE_B, 0, 1, "process B IPC receive out of order");
                 crate::serial("EUK: K3 denied IPC send with receive-only capability\\n");
                 crate::serial("EUK: K3 live IPC request received; transferred rights verified\\n");
                 let space_ptr = ACTIVE_SPACE.load(Ordering::Acquire);

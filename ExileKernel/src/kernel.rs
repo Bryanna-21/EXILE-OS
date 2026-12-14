@@ -87,6 +87,8 @@ mod apic;
 mod hpet;
 #[allow(dead_code)]
 mod ioapic;
+#[cfg(euk_k2_trap)]
+mod k2_ioapic;
 #[allow(dead_code)]
 mod irq;
 #[allow(dead_code)]
@@ -443,12 +445,22 @@ static CONTROLLER_READY: core::sync::atomic::AtomicBool =
 /// Runs in interrupt context (IF = 0, one CPU).
 #[cfg(euk_irq)]
 fn dispatch_irq(vector: u8) {
+    // K2 first gives an active hardware IOAPIC controller the vector. Before that controller
+    // is published, and in all non-K2 profiles, the existing PIC path remains unchanged.
+    #[cfg(euk_k2_trap)]
+    if k2_ioapic::dispatch(vector) {
+        #[cfg(euk_k2_sched)]
+        d3_demo::k2_sched_demo::interrupt_return_preempt();
+        return;
+    }
     // SAFETY: CONTROLLER is written once, before CONTROLLER_READY is set, and afterwards is
     // touched only with interrupts disabled (interrupt context, or `irq_selftest` between its
     // `cli` windows), so this is the only live reference.
     let ctrl = unsafe { &mut *(&raw mut CONTROLLER) };
     if let Some(c) = ctrl {
         irq::dispatch(&irq::IRQS, c, vector);
+        #[cfg(euk_k2_sched)]
+        d3_demo::k2_sched_demo::interrupt_return_preempt();
     }
 }
 
@@ -526,21 +538,20 @@ fn irq_selftest() {
     serial("EUK: PIC remapped to 0x20\n");
 
     // 2. ACPI discovery (read-only, bounded to the identity-mapped GiB).
-    // K3 reaches this function after U2 has switched CR3. Its high-half root deliberately
-    // does not retain the legacy low-memory identity window (including the BDA at 0x40E),
-    // so a BIOS scan here would page-fault before the K3 runtime starts. K3 only needs the
-    // existing PIC/PIT timer path; APIC/HPET discovery remains in the pre-U2 SMP/K2 owners.
+    // K3 runs after U2 CR3 activation and must not scan legacy low-memory ACPI addresses.
+    // K2 uses the identity-mapped branch to retain MADT topology for its opt-in IOAPIC test.
     #[cfg(euk_k3_runtime)]
-    let hpet_table = {
+    let (_madt, hpet_table): (Option<acpi::madt::Madt>, Option<hpet::HpetTable>) = {
         serial("EUK: K3 high-half IRQ path uses PIT; ACPI identity scan skipped after U2 CR3 switch\n");
-        None
+        (None, None)
     };
     #[cfg(not(euk_k3_runtime))]
-    let hpet_table = {
+    let (_madt, hpet_table): (Option<acpi::madt::Madt>, Option<hpet::HpetTable>) = {
         // SAFETY: non-K3 IRQ selftests run before U2 while 0..MAP_LIMIT is identity mapped.
         let reader = unsafe { acpi::IdentityReader::new(limit) };
-        match acpi::madt::discover_bios(&reader) {
-            Ok(m) => {
+        let madt = acpi::madt::discover_bios(&reader).ok();
+        match madt.as_ref() {
+            Some(m) => {
                 serial("EUK: MADT cpus=");
                 serial_dec(m.cpu_count as u64);
                 serial(" ioapics=");
@@ -554,9 +565,9 @@ fn irq_selftest() {
                     serial("EUK: APIC MMIO outside bootstrap map; PIC fallback in use\n");
                 }
             }
-            Err(_) => serial("EUK: MADT unavailable\n"),
+            None => serial("EUK: MADT unavailable\n"),
         }
-        hpet::discover_bios(&reader).ok()
+        (madt, hpet::discover_bios(&reader).ok())
     };
     let hpet_reachable = hpet_table
         .is_some_and(|t| apic::mmio_reachable(t.base, hpet::HPET_WINDOW_LEN as u64, limit));
@@ -634,6 +645,18 @@ fn irq_selftest() {
 
     // 6. Quiesce: everything masked, interrupts off.
     with_pic(|p| p.disable_all()).unwrap_or_else(|_| fail("pic quiesce"));
+
+    // The opt-in K2 profile proves a real MADT-routed IOAPIC interrupt.
+    #[cfg(euk_k2_trap)]
+    {
+        let topology = _madt.as_ref().unwrap_or_else(|| fail("K2 requires ACPI MADT"));
+        if let Err(error) = k2_ioapic::run(topology, limit) {
+            serial("EUK: IOAPIC selftest refused: ");
+            serial(error);
+            serial("\n");
+            fail("K2 IOAPIC delivery");
+        }
+    }
     serial("EUK: irq selftest ok\n");
 }
 

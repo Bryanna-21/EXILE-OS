@@ -110,9 +110,96 @@ mod runtime;"""
         }
         hpet::discover_bios(&reader).ok()
     };"""
- if expected.count(k3_irq_base) != 1:
+ if expected.count(k3_irq_base) == 1:
+  expected = expected.replace(k3_irq_base, k3_irq_optin, 1)
+ elif expected.count(k3_irq_optin) != 1:
   raise SystemExit("K3 IRQ self-test baseline anchor is not unique")
- expected = expected.replace(k3_irq_base, k3_irq_optin, 1)
+ if "mod k2_ioapic;" in current:
+  k2_mod_base = "#[allow(dead_code)]\nmod ioapic;\n#[allow(dead_code)]\nmod irq;"
+  k2_mod_optin = "#[allow(dead_code)]\nmod ioapic;\n#[cfg(euk_k2_trap)]\nmod k2_ioapic;\n#[allow(dead_code)]\nmod irq;"
+  k2_dispatch_base = r"""#[cfg(euk_irq)]
+fn dispatch_irq(vector: u8) {
+    // SAFETY: CONTROLLER is written once, before CONTROLLER_READY is set, and afterwards is
+    // touched only with interrupts disabled (interrupt context, or `irq_selftest` between its
+    // `cli` windows), so this is the only live reference.
+    let ctrl = unsafe { &mut *(&raw mut CONTROLLER) };
+    if let Some(c) = ctrl {
+        irq::dispatch(&irq::IRQS, c, vector);
+    }
+}"""
+  k2_dispatch_optin = r"""#[cfg(euk_irq)]
+fn dispatch_irq(vector: u8) {
+    // K2 first gives an active hardware IOAPIC controller the vector. Before that controller
+    // is published, and in all non-K2 profiles, the existing PIC path remains unchanged.
+    #[cfg(euk_k2_trap)]
+    if k2_ioapic::dispatch(vector) {
+        #[cfg(euk_k2_sched)]
+        d3_demo::k2_sched_demo::interrupt_return_preempt();
+        return;
+    }
+    // SAFETY: CONTROLLER is written once, before CONTROLLER_READY is set, and afterwards is
+    // touched only with interrupts disabled (interrupt context, or `irq_selftest` between its
+    // `cli` windows), so this is the only live reference.
+    let ctrl = unsafe { &mut *(&raw mut CONTROLLER) };
+    if let Some(c) = ctrl {
+        irq::dispatch(&irq::IRQS, c, vector);
+        #[cfg(euk_k2_sched)]
+        d3_demo::k2_sched_demo::interrupt_return_preempt();
+    }
+}"""
+  k2_k3_merged = r"""    // K3 runs after U2 CR3 activation and must not scan legacy low-memory ACPI addresses.
+    // K2 uses the identity-mapped branch to retain MADT topology for its opt-in IOAPIC test.
+    #[cfg(euk_k3_runtime)]
+    let (_madt, hpet_table): (Option<acpi::madt::Madt>, Option<hpet::HpetTable>) = {
+        serial("EUK: K3 high-half IRQ path uses PIT; ACPI identity scan skipped after U2 CR3 switch\n");
+        (None, None)
+    };
+    #[cfg(not(euk_k3_runtime))]
+    let (_madt, hpet_table): (Option<acpi::madt::Madt>, Option<hpet::HpetTable>) = {
+        // SAFETY: non-K3 IRQ selftests run before U2 while 0..MAP_LIMIT is identity mapped.
+        let reader = unsafe { acpi::IdentityReader::new(limit) };
+        let madt = acpi::madt::discover_bios(&reader).ok();
+        match madt.as_ref() {
+            Some(m) => {
+                serial("EUK: MADT cpus=");
+                serial_dec(m.cpu_count as u64);
+                serial(" ioapics=");
+                serial_dec(m.ioapic_count as u64);
+                serial(" lapic=");
+                serial_hex(m.lapic_address);
+                serial("\n");
+                if apic::mmio_reachable(m.lapic_address, 0x1000, limit) {
+                    serial("EUK: local APIC window mapped (driver not started in boot selftest)\n");
+                } else {
+                    serial("EUK: APIC MMIO outside bootstrap map; PIC fallback in use\n");
+                }
+            }
+            None => serial("EUK: MADT unavailable\n"),
+        }
+        (madt, hpet::discover_bios(&reader).ok())
+    };"""
+  k2_quiesce_base = r"""    with_pic(|p| p.disable_all()).unwrap_or_else(|_| fail("pic quiesce"));
+    serial("EUK: irq selftest ok\n");"""
+  k2_quiesce_optin = r"""    with_pic(|p| p.disable_all()).unwrap_or_else(|_| fail("pic quiesce"));
+
+    // The opt-in K2 profile proves a real MADT-routed IOAPIC interrupt.
+    #[cfg(euk_k2_trap)]
+    {
+        let topology = _madt.as_ref().unwrap_or_else(|| fail("K2 requires ACPI MADT"));
+        if let Err(error) = k2_ioapic::run(topology, limit) {
+            serial("EUK: IOAPIC selftest refused: ");
+            serial(error);
+            serial("\n");
+            fail("K2 IOAPIC delivery");
+        }
+    }
+    serial("EUK: irq selftest ok\n");"""
+  if expected.count(k3_irq_optin) == 1:
+   expected = expected.replace(k3_irq_optin, k2_k3_merged, 1)
+  for old_text, new_text in ((k2_mod_base, k2_mod_optin), (k2_dispatch_base, k2_dispatch_optin), (k2_quiesce_base, k2_quiesce_optin)):
+   if expected.count(old_text) != 1:
+    raise SystemExit("K2 predecessor integration anchor is not unique")
+   expected = expected.replace(old_text, new_text, 1)
  if current != expected: raise SystemExit("protected kernel.rs changed beyond cfg-gated F5, Phase 1, and active E3 self-test declarations")
 changed=subprocess.check_output(["git","diff","--name-only","FETCH_HEAD...HEAD"],cwd=R.parent,text=True).splitlines()
 allowed=("ExileKernel/src/guardian_b/","ExileKernel/src/guardian_c/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/docs/GUARDIAN_C_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/test_guardian_c.py",".github/workflows/guardian-b.yml",".github/workflows/guardian-c.yml","ExileKernel/scripts/audit_guardian_a2.py","ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j3.py",".github/workflows/guardian-a2.yml","ExileKernel/GUARDIAN_A2_MANIFEST.json","ExileKernel/src/guardian_d/","ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py",".github/workflows/guardian-d.yml","Tests/SystemServer/TestServiceStartupOrder.cpp","ExileKernel/src/guardian_f/","ExileKernel/docs/GUARDIAN_F_","ExileKernel/docs/GUARDIAN_SECURITY_SPEC_V1.md","ExileKernel/scripts/audit_guardian_f.py","ExileKernel/scripts/test_guardian_f.py",".github/workflows/guardian-f.yml")
@@ -138,8 +225,9 @@ allowed = allowed + (".github/workflows/euk-i1.yml", "ExileKernel/scripts/test_i
 allowed = allowed + ("ExileKernel/scripts/test_k3_ipc_runtime.py",)
 allowed = allowed + ("ExileKernel/scripts/audit_guardian_b.py", "ExileKernel/scripts/audit_guardian_c.py", "ExileKernel/scripts/audit_guardian_d.py", "ExileKernel/scripts/audit_guardian_f6.py", "ExileKernel/scripts/audit_j1.py", "ExileKernel/scripts/audit_j2.py", "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/audit_k5.py", "ExileKernel/src/d5/usermode.rs", "ExileKernel/src/d5/process.rs")
 allowed = allowed + ("ExileKernel/K4_MANIFEST.json", "ExileKernel/scripts/audit_k4.py")
-allowed = allowed + ("ExileKernel/K2_RUNTIME_MANIFEST.json", "ExileKernel/scripts/test_k2_runtime_qemu.py", "ExileKernel/src/k2_sched_demo.rs")
+allowed = allowed + ("ExileKernel/K2_RUNTIME_MANIFEST.json", "ExileKernel/scripts/test_k2_runtime_qemu.py", "ExileKernel/src/k2_sched_demo.rs", "ExileKernel/src/d3_demo.rs")
 allowed = allowed + ("ExileKernel/src/e3/vm/", "ExileKernel/src/u2/boot_adapter.rs", "ExileKernel/src/vm_selftest.rs")
+allowed = allowed + ("ExileKernel/docs/K2_COMPLETION_STATUS.md", "ExileKernel/src/ioapic.rs", "ExileKernel/src/k2_ioapic.rs")
 for p in changed:
  if not p.startswith(allowed): raise SystemExit("unauthorized path: "+p)
 check_f5_kernel()

@@ -743,10 +743,12 @@ mod bare {
         // sysretq path: rcx = user rip, r11 = user rflags, then the user stack.
         "mov r11, qword ptr [rsp + 16]",
         "mov rcx, qword ptr [rsp]",
+        "mov rbx, qword ptr [rsp - 32]", // restore the user RBX saved in the frame
         "mov rsp, qword ptr [rsp + 24]",
         "swapgs",
         "sysretq",
         "2:",
+        "mov rbx, qword ptr [rsp - 32]", // restore the user RBX saved in the frame
         "swapgs",
         "iretq",
         ss = const USER_DATA as u32,

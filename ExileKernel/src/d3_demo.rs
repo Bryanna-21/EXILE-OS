@@ -268,7 +268,7 @@ fn run_cooperative() -> ! {
 
 #[cfg(euk_k2_sched)]
 #[path = "k2_sched_demo.rs"]
-mod k2_sched_demo;
+pub(super) mod k2_sched_demo;
 
 /// D3 remains cooperative by default. K2-SCHED selects the separate hardware-timer
 /// preemption test only when explicitly requested through build.py --k2-sched.

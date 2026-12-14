@@ -78,7 +78,7 @@ def main() -> None:
             boot(
                 k2_trap, machine,
                 ("EUK: local APIC window mapped", "EUK: timer source HPET",
-                 "EUK: PIC timer ok", "EUK: irq selftest ok"),
+                 "EUK: PIC timer ok", "EUK: IOAPIC timer delivery ok", "EUK: irq selftest ok"),
                 "K2-TRAP-MMIO",
             )
 
@@ -86,7 +86,8 @@ def main() -> None:
         for machine in ("pc", "q35"):
             boot(
                 scheduler, machine,
-                ("EUK: irq selftest ok", "EUK K2 FPU x87+MXCSR isolation OK", "EUK K2 SCHEDULER_OK"),
+                ("EUK: irq selftest ok", "EUK K2 IRQ_RETURN_PREEMPTION_OK",
+                 "EUK K2 FPU x87+MXCSR isolation OK", "EUK K2 SCHEDULER_OK"),
                 "K2-SCHED",
             )
 
@@ -94,8 +95,9 @@ def main() -> None:
         for machine in ("pc", "q35"):
             boot(
                 combined, machine,
-                ("EUK: local APIC window mapped", "EUK: irq selftest ok",
-                 "EUK K2 FPU x87+MXCSR isolation OK", "EUK K2 SCHEDULER_OK"),
+                ("EUK: local APIC window mapped", "EUK: IOAPIC timer delivery ok", "EUK: irq selftest ok",
+                 "EUK K2 IRQ_RETURN_PREEMPTION_OK", "EUK K2 FPU x87+MXCSR isolation OK",
+                 "EUK K2 SCHEDULER_OK"),
                 "K2-COMBINED",
             )
 

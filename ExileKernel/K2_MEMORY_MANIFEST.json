@@ -63,7 +63,7 @@
     "active_root_boot_completion": "QEMU pc/q35 requires debug-exit success (33), U2 active-root confirmation and E3 live map/unmap marker; the high-half activation routine does not emit the default-path-only EUK BOOT_OK serial line.",
     "active_root_qemu": "PASS: workflow run 49232804819, commit 2ad2b5fe6504769a916b91db80b835afcdb406fc; both pc and q35 exited 33 and emitted U2 active-state plus E3 live map/unmap success markers.",
     "active_root_qemu_scope": "This proves the opt-in active-root E3 mapping path only. It does not accept full K2 trap/scheduler integration, FPU/TLS, SMP shootdowns, or physical hardware.",
-    "current_main_rerun": "pending current-main 7cdd QEMU validation"
+    "current_main_rerun": "pending validation against current main 1eae9a772fb29419aab3c916ea06ac37fe5d6669"
   },
   "limitations": [
     "No process-owned address-space or ring-3 admission.",

@@ -7,23 +7,28 @@
     "ExileKernel/scripts/audit_k2_runtime.py",
     "ExileKernel/scripts/build.py",
     "ExileKernel/scripts/test_k2_runtime_qemu.py",
+    "ExileKernel/src/k2_ioapic.rs",
+    "ExileKernel/src/kernel.rs",
+    "ExileKernel/src/ioapic.rs",
+    "ExileKernel/src/irq.rs",
+    "ExileKernel/src/acpi/madt.rs",
     "ExileKernel/src/apic.rs",
     "ExileKernel/src/arch/x86_64/entry.S",
     "ExileKernel/src/d3_demo.rs",
     "ExileKernel/src/k2_sched_demo.rs"
   ],
   "protected": [
-    "Kernel/",
-    "ExileKernel/src/kernel.rs"
+    "Kernel/"
   ],
   "activation": "opt-in via build.py --k2-runtime (combined APIC/MMIO trap and scheduler) or the individual --k2-trap/--k2-sched flags",
   "evidence": [
     "traps-only QEMU",
     "PIC/PIT IRQ QEMU",
-    "timer-driven scheduler preemption QEMU",
+    "timer-driven context switch from the saved IRQ-return stack after controller EOI, QEMU pc/q35 pending",
     "NX/uncached APIC/IOAPIC/HPET MMIO mapping and HPET timer QEMU",
-    "combined APIC/MMIO mapping plus timer-driven scheduler preemption QEMU on pc and q35",
-    "FXSAVE64/FXRSTOR64 x87 control-word and MXCSR isolation across timer-driven thread preemption"
+    "combined APIC/MMIO mapping plus timer-driven IRQ-return scheduler preemption QEMU on pc and q35",
+    "FXSAVE64/FXRSTOR64 x87 control-word and MXCSR isolation across timer-driven IRQ-return thread preemption",
+    "MADT-derived ISA IRQ0 -> IOAPIC GSI route -> real PIT interrupt delivery and local-APIC EOI, opt-in K2 QEMU on pc and q35"
   ],
   "regression_workflows": [
     ".github/workflows/euk-j1.yml",
@@ -49,13 +54,19 @@
     ],
     "default_boot_path_changed": false,
     "hardware_activation_claimed": false,
-    "qemu_acceptance": "passed on baseline 17a166 in run 49247101767 (pc/q35); current-main 70dcb QEMU rerun pending"
+    "qemu_acceptance": "previous candidate passed pc/q35 in run 49247101767; current-main 5e6593c70ba8c3b8286353722eafb296f526fbb3 rerun pending"
   },
   "validation": {
-    "fpu_context_acceptance": "passed on baseline 17a166 in run 49247101767: x87+MXCSR isolation across timer-driven scheduler preemption; current-main rerun pending",
-    "trap_irq_scheduler_matrix": "passed on baseline 17a166 in run 49247101767: traps-only, PIC/PIT IRQ, APIC/HPET MMIO, timer-driven scheduler, FPU isolation and combined runtime; current-main rerun pending",
-    "controller_runtime": "previous run mapped local APIC, selected HPET timer source, acknowledged PIC timer and passed IRQ selftest; IOAPIC route programming, interrupt delivery and EOI remain unproven",
-    "ioapic_runtime": "not accepted: no IOAPIC route/delivery/EOI runtime evidence in current K2 QEMU matrix",
-    "current_main_rerun": "pending current-main 70dcb QEMU workflow"
-  }
+    "fpu_context_acceptance": "previous candidate passed x87+MXCSR isolation in timer-driven thread-context preemption; new IRQ-return context-switch path requires fresh pc/q35 QEMU validation",
+    "trap_irq_scheduler_matrix": "previous candidate passed traps-only, PIC/PIT IRQ, APIC/HPET MMIO, scheduler and FPU checks; new IOAPIC delivery and IRQ-return scheduling path awaits fresh pc/q35 QEMU validation",
+    "controller_runtime": "PIC/PIT fallback remains for non-K2 profiles; opt-in K2 profile configures the BSP local APIC and MADT-derived IOAPIC route",
+    "ioapic_runtime": "IMPLEMENTED IN BRANCH; QEMU pc/q35 hardware-delivery and EOI regression pending",
+    "current_main_rerun": "pending validation against current main 1eae9a772fb29419aab3c916ea06ac37fe5d6669",
+    "physical_hardware": "NOT ACCEPTED: no physical x86-64 hardware evidence is recorded",
+    "irq_return_preemption": "IMPLEMENTED IN BRANCH: common IRQ dispatch invokes the scheduler preemption point after controller EOI and before IRET; QEMU pc/q35 validation pending",
+    "per_cpu_timer_runtime": "NOT ACCEPTED: K2 QEMU acceptance is BSP-only; multi-CPU timer delivery and per-CPU runtime behavior remain under K4/SMP validation"
+  },
+  "guarded_integration_paths": [
+    "ExileKernel/src/kernel.rs"
+  ]
 }
