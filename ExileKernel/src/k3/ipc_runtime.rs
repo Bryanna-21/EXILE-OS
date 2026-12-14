@@ -379,13 +379,7 @@ mod tests {
             .unwrap();
 
         let RecvStatus::Message(received) = runtime
-            .receive_blocking(
-                &mut rig.env(),
-                Context::THREAD,
-                sender,
-                send_handle,
-                None,
-            )
+            .receive_blocking(&mut rig.env(), Context::THREAD, sender, send_handle, None)
             .unwrap()
         else {
             panic!("peer did not receive the transferred CANCEL capability");
@@ -398,13 +392,7 @@ mod tests {
         assert_eq!(runtime.rights_of(sender, cancel_handle), Ok(Rights::CANCEL));
 
         assert_eq!(
-            runtime.receive_blocking(
-                &mut rig.env(),
-                Context::THREAD,
-                receiver,
-                recv_handle,
-                None,
-            ),
+            runtime.receive_blocking(&mut rig.env(), Context::THREAD, receiver, recv_handle, None,),
             Ok(RecvStatus::Blocked)
         );
         assert_eq!(rig.sched.thread(waiter).unwrap().state(), State::Blocked);
