@@ -15,6 +15,7 @@
   "new_paths": [],
   "production_source_modified": true,
   "modified_paths": [
+    ".github/workflows/euk-k3-user-execution.yml",
     "ExileKernel/K3_MANIFEST.json",
     "ExileKernel/scripts/audit_guardian_a2.py",
     "ExileKernel/scripts/audit_k3.py",
