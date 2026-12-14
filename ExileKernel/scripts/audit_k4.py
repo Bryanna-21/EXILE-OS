@@ -22,7 +22,11 @@ def read(path):
 def main():
     manifest = json.loads(read(ROOT / "K4_MANIFEST.json"))
     need(manifest["milestone"] == "K4-HARDWARE-AND-MULTICORE", "wrong milestone")
-    need(manifest["status"] == "architecture-validation-foundation", "runtime completion overclaimed")
+    need(manifest["status"] == "smp-qemu-runtime-matrix-passed-cross-cpu-process-teardown-pending", "K4 status must record QEMU matrix evidence without claiming full acceptance")
+    need(manifest.get("qemu_multivcpu_passed") is True, "K4 pc/q35 multicore QEMU evidence missing")
+    need(manifest.get("physical_hardware_passed") is False, "physical hardware acceptance must remain unclaimed")
+    need(str(manifest.get("qemu_matrix", {}).get("status", "")).startswith("passed; run "),
+         "K4 QEMU matrix result must cite a completed run")
     need(manifest["runtime_activation"] == "blocked", "K4 activation must remain gated")
     need(set(manifest["prerequisites"]) == {
         "K2-MEM", "K2-TRAP", "K2-SCHED", "K3-PROC", "K3-ABI"
@@ -144,7 +148,7 @@ def main():
     ast.parse(read(ROOT / "scripts/test_k4.py"), filename="test_k4.py")
     ast.parse(read(ROOT / "scripts/test_k4_device_boundaries.py"), filename="test_k4_device_boundaries.py")
     print("K4 dependency and ownership audit passed.")
-    print("K4 runtime remains blocked; no multi-vCPU or physical-hardware pass is claimed.")
+    print("K4 pc/q35 multi-vCPU QEMU matrix passed; cross-CPU process teardown, AP offline/recovery and physical-hardware acceptance remain pending.")
 
 
 if __name__ == "__main__":
