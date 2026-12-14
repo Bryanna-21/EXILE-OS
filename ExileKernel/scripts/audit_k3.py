@@ -153,6 +153,7 @@ need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "SyscallError:
      "valid/invalid user-origin syscall/SYSRET checks for both processes are missing")
 need("Sysno::IpcSend" in runtime and "Sysno::IpcReceive" in runtime
      and "Sysno::IpcReceiveTimed" in runtime and "Sysno::SleepTicks" in runtime
+     and "let (_, env) = unsafe { runtime_state() };" in runtime
      and "SyscallError::TimedOut" in runtime
      and "ipc.send_wire(" in runtime and "ipc.receive_blocking(" in runtime
      and "ipc.receive_resume(" in runtime and "ipc.destroy_process(" in runtime
