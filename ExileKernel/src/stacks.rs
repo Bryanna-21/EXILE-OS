@@ -130,6 +130,8 @@ pub enum InstallError {
     StacksOverlap,
     /// GDT/TSS were already loaded on this CPU; a second `ltr` of a busy TSS raises #GP.
     AlreadyInstalled,
+    /// The BSP GDT/TSS has not yet been installed.
+    NotInstalled,
 }
 
 impl From<DescriptorError> for InstallError {
