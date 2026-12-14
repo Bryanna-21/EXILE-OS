@@ -21,8 +21,6 @@ MODIFIED = {
     "ExileKernel/scripts/audit_guardian_c.py": "M",
     "ExileKernel/scripts/audit_guardian_f6.py": "M",
     "ExileKernel/scripts/audit_j2.py": "M",
-    "ExileKernel/scripts/audit_j1.py": "M",
-    "ExileKernel/scripts/audit_j3.py": "M",
 }
 EXPECTED = {**ADDED, **MODIFIED}
 # Narrow maintenance scope after the original overlay has been merged.
@@ -46,6 +44,8 @@ TRUST_BINDING_WITH_F3_GUARD_EXPECTED = {
     "ExileKernel/scripts/audit_guardian_c.py": "M",
     "ExileKernel/scripts/audit_guardian_d.py": "M",
     "ExileKernel/scripts/audit_j2.py": "M",
+    "ExileKernel/scripts/audit_j1.py": "M",
+    "ExileKernel/scripts/audit_j3.py": "M",
 }
 FORBIDDEN = re.compile(
     r"\b(?:unsafe|todo!|unimplemented!|panic!|expect\s*\(|unwrap\s*\(|"
