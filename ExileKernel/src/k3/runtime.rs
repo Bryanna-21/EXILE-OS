@@ -1328,8 +1328,8 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     }
     if K3_CR3_A.load(Ordering::Acquire) != launch_a.cr3
         || K3_CR3_B.load(Ordering::Acquire) != launch_b.cr3
-        || K3_SPACE_A.load(Ordering::Acquire).is_null()
-        || K3_SPACE_B.load(Ordering::Acquire).is_null()
+        || K3_SPACE_A.load(Ordering::Acquire) != space_a_ptr
+        || K3_SPACE_B.load(Ordering::Acquire) != space_b_ptr
         || unsafe { *K3_THREAD_HANDLES.0.get() } != Some((thread_a, thread_b))
     {
         fail("K3 thread-to-address-space map publication verification");
