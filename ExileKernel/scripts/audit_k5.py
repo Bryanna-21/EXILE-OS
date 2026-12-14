@@ -51,6 +51,7 @@ def main():
         "ExileKernel/scripts/test_k5_auth.py",
         "ExileKernel/scripts/test_k5_rollback.py",
         "ExileKernel/scripts/test_reproducible_build.py",
+        "ExileKernel/scripts/test_k5_security_boundary.py",
     }, "K5 validation script inventory mismatch")
     need(set(manifest.get("modified_paths", [])) == {
         "ExileKernel/scripts/audit_j1.py",
