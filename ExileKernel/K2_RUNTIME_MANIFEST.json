@@ -7,6 +7,9 @@
     "ExileKernel/scripts/audit_k2_runtime.py",
     "ExileKernel/scripts/build.py",
     "ExileKernel/scripts/test_k2_runtime_qemu.py",
+    "ExileKernel/src/ioapic.rs",
+    "ExileKernel/src/irq.rs",
+    "ExileKernel/src/acpi/madt.rs",
     "ExileKernel/src/apic.rs",
     "ExileKernel/src/arch/x86_64/entry.S",
     "ExileKernel/src/d3_demo.rs",
@@ -56,7 +59,7 @@
     "trap_irq_scheduler_matrix": "previous candidate passed traps-only, PIC/PIT IRQ, APIC/HPET MMIO, timer-driven scheduler, FPU isolation and combined runtime in run 49247101767; current-main rerun pending",
     "controller_runtime": "local APIC/HPET selection and PIC timer acknowledgement are exercised; real IOAPIC route programming, delivery and EOI remain unproven",
     "ioapic_runtime": "NOT ACCEPTED: IOAPIC driver has model-backed unit coverage, but the QEMU runtime matrix does not install a MADT-derived route, unmask an IOAPIC pin, observe a hardware-delivered vector, or verify local-APIC EOI for that route",
-    "current_main_rerun": "pending current-main 70dcb QEMU workflow",
+    "current_main_rerun": "pending PR validation against base 5e6593c70ba8c3b8286353722eafb296f526fbb3",
     "physical_hardware": "NOT ACCEPTED: no physical x86-64 hardware evidence is recorded"
   }
 }
