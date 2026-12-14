@@ -134,6 +134,13 @@ static K3_RESCHED: core::sync::atomic::AtomicBool =
     core::sync::atomic::AtomicBool::new(false);
 static K3_EXIT_PENDING: StaticCell<Option<(crate::thread::Handle, ProcHandle, i32)>> =
     StaticCell(UnsafeCell::new(None));
+static K3_THREAD_HANDLES: StaticCell<Option<(crate::thread::Handle, crate::thread::Handle)>> =
+    StaticCell(UnsafeCell::new(None));
+static K3_ACTIVE_CR3: AtomicU64 = AtomicU64::new(0);
+static K3_CR3_A: AtomicU64 = AtomicU64::new(0);
+static K3_CR3_B: AtomicU64 = AtomicU64::new(0);
+static K3_SPACE_A: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mut());
+static K3_SPACE_B: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mut());
 static K3_STACK_TOP_A: AtomicU64 = AtomicU64::new(0);
 static K3_STACK_TOP_B: AtomicU64 = AtomicU64::new(0);
 static K3_STACK_SWITCHES: AtomicU64 = AtomicU64::new(0);
@@ -256,7 +263,7 @@ struct K3ProcessEnv<'a> {
     thread_a: crate::thread::Handle,
     thread_b: crate::thread::Handle,
     faulted_handle_b: Option<ProcHandle>,
-    active_cr3: u64,
+
 }
 
 impl K3ProcessEnv<'_> {
@@ -284,7 +291,7 @@ impl ProcessEnv for K3ProcessEnv<'_> {
     }
 
     fn active_cr3(&self) -> u64 {
-        self.active_cr3
+        K3_ACTIVE_CR3.load(Ordering::Acquire)
     }
 
     fn kill_thread(&mut self, thread: crate::thread::Handle, status: i32) -> Result<(), EnvError> {
@@ -330,35 +337,37 @@ unsafe fn runtime_state() -> (
 }
 
 fn k3_switch_thread(thread: crate::thread::Handle, stack_top: u64) {
-    let table = PROCESS_TABLE_PTR.load(Ordering::Acquire);
-    let env = PROCESS_ENV_PTR.load(Ordering::Acquire);
-    if table.is_null() || env.is_null() {
-        fail("K3 switch hook ran before process state publication");
-    }
     let kernel_root = KERNEL_CR3.load(Ordering::Acquire);
     if kernel_root == 0 {
         fail("K3 switch hook has no kernel root");
     }
-    // SAFETY: process table and environment are pinned for the non-returning runtime; the
-    // dispatcher calls this on the single BSP with interrupts disabled and no scheduler lock.
-    let (cr3, pid, space) = unsafe {
-        let table = &*table;
-        match table.owner_of(thread) {
-            Some(owner) => {
-                let launch = match table.launch_info(thread) {
-                    Some(launch) => launch,
-                    None => fail("K3 incoming process thread has no launch record"),
-                };
-                let space = match table.space(owner) {
-                    Ok(Some(space)) => space as *const AddressSpace as *mut AddressSpace,
-                    _ => fail("K3 incoming process has no owned address space"),
-                };
-                (launch.cr3, launch.pid.0, space)
-            }
-            None => (kernel_root, 0, core::ptr::null_mut()),
-        }
+    // The process/thread-to-CR3 map is immutable after publication. The switch hook deliberately
+    // does not borrow ProcessTable or K3ProcessEnv: the outgoing syscall continuation may still
+    // own those mutable references while suspended on its own kernel stack.
+    let handles = unsafe { *K3_THREAD_HANDLES.0.get() };
+    let Some((thread_a, thread_b)) = handles else {
+        fail("K3 thread-to-address-space map was not published");
     };
-    if cr3 == 0 || unsafe { cr3_switch::activate_cr3_value(cr3) }.is_err() {
+    let (cr3, pid, space, active) = if thread == thread_a {
+        (
+            K3_CR3_A.load(Ordering::Acquire),
+            PID_A.load(Ordering::Acquire),
+            K3_SPACE_A.load(Ordering::Acquire),
+            1,
+        )
+    } else if thread == thread_b {
+        (
+            K3_CR3_B.load(Ordering::Acquire),
+            PID_B.load(Ordering::Acquire),
+            K3_SPACE_B.load(Ordering::Acquire),
+            2,
+        )
+    } else {
+        (kernel_root, 0, core::ptr::null_mut(), 0)
+    };
+    if cr3 == 0 || (active != 0 && space.is_null())
+        || unsafe { cr3_switch::activate_cr3_value(cr3) }.is_err()
+    {
         fail("K3 dispatcher could not activate incoming address space");
     }
     if SYSCALL_CPU.set_kernel_stack(stack_top).is_err()
@@ -366,16 +375,8 @@ fn k3_switch_thread(thread: crate::thread::Handle, stack_top: u64) {
     {
         fail("K3 dispatcher could not install incoming per-thread kernel stack");
     }
-    // SAFETY: env is the pinned K3 environment and this callback is serialized on the BSP.
-    unsafe { (*env).active_cr3 = cr3; }
+    K3_ACTIVE_CR3.store(cr3, Ordering::Release);
     ACTIVE_SPACE.store(space, Ordering::Release);
-    let active = if pid != 0 && pid == PID_A.load(Ordering::Acquire) {
-        1
-    } else if pid != 0 && pid == PID_B.load(Ordering::Acquire) {
-        2
-    } else {
-        0
-    };
     if active == 1 {
         K3_STACK_TOP_A.store(stack_top, Ordering::Release);
         K3_STACK_SWITCHES.fetch_add(1, Ordering::AcqRel);
@@ -389,6 +390,7 @@ fn k3_switch_thread(thread: crate::thread::Handle, stack_top: u64) {
         fail("K3 TSS.RSP0 and SYSCALL entry stack do not match incoming dispatcher stack");
     }
     ACTIVE_PROCESS.store(active, Ordering::Release);
+    let _ = pid;
 }
 
 fn k3_switch_complete(previous: Option<crate::thread::Handle>) {
