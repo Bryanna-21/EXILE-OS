@@ -205,35 +205,12 @@ def audit_protected():
                     "ExileKernel/src/k3/ipc_runtime.rs",
                 })
             if head == "euk/k2-runtime-acceptance-completion":
-                # This PR carries the exact K2 runtime integration inventory. I1's protected
-                # deliverables and protected digest remain immutable; only these reviewed
-                # downstream paths are admitted to the cross-milestone PR scope.
+                # The current PR merge-base leaves only these three reviewed K2 audit/runtime
+                # changes outside the protected I1 deliverables.
                 allowed.update({
-                    ".github/workflows/euk-k2-runtime.yml",
-                    "ExileKernel/K2_MEMORY_MANIFEST.json",
-                    "ExileKernel/K2_RUNTIME_MANIFEST.json",
-                    "ExileKernel/scripts/audit_guardian_a2.py",
-                    "ExileKernel/scripts/audit_guardian_b.py",
-                    "ExileKernel/scripts/audit_guardian_c.py",
-                    "ExileKernel/scripts/audit_guardian_d.py",
-                    "ExileKernel/scripts/audit_guardian_f6.py",
                     "ExileKernel/scripts/audit_i1.py",
-                    "ExileKernel/scripts/audit_j1.py",
-                    "ExileKernel/scripts/audit_j2.py",
-                    "ExileKernel/scripts/audit_j3.py",
-                    "ExileKernel/scripts/audit_k1.py",
                     "ExileKernel/scripts/audit_k2_runtime.py",
-                    "ExileKernel/scripts/audit_k3.py",
-                    "ExileKernel/scripts/audit_k5.py",
-                    "ExileKernel/scripts/test_i1_integration.py",
-                    "ExileKernel/scripts/test_k2_runtime_qemu.py",
-                    "ExileKernel/src/d3_demo.rs",
-                    "ExileKernel/src/d5/usermode.rs",
-                    "ExileKernel/src/ioapic.rs",
-                    "ExileKernel/src/k3/runtime.rs",
                     "ExileKernel/src/k2_ioapic.rs",
-                    "ExileKernel/src/k2_sched_demo.rs",
-                    "ExileKernel/src/kernel.rs",
                 })
             for line in changed.splitlines():
                 status, path = line.split("\t", 1)[0], line.split("\t", 1)[-1]
