@@ -26,12 +26,14 @@ expected_modified = {
     "ExileKernel/src/k2_sched_demo.rs",
     "ExileKernel/src/kernel.rs",
     "ExileKernel/src/k3/runtime.rs",
+    "ExileKernel/src/k3/ipc_runtime.rs",
+    "ExileKernel/scripts/test_k3_ipc_runtime.py",
     "ExileKernel/src/stacks.rs",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "architecture-context-switch-runtime-candidate", "status must describe the dispatcher-backed architecture context-switch candidate, not full K3 acceptance")
 need(manifest["runtime_activation"] == "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked", "runtime must remain opt-in and incomplete")
-need(manifest["baseline_commit"] == "3c2013339489f834487636a9f223b202c7335b3b",
+need(manifest["baseline_commit"] == "33aa1dc399c21f27d81c1e802c7f61f070d2f30f",
      "K3 manifest baseline must match current main")
 need(set(manifest["runtime_prerequisites"]) == {"K2-MEM", "K2-TRAP", "K2-SCHED"},
      "K2 prerequisite set changed")
@@ -74,8 +76,10 @@ ipc_test = (ROOT / "scripts/test_k3_ipc_runtime.py").read_text(encoding="utf-8")
 need("K3 process-owned IPC facade tests" in ipc_test and "no_std metadata compile" in ipc_test,
      "K3 IPC host/no_std test coverage missing")
 need("process_owned_wire_send_blocks_wakes_resumes_and_teardown_revokes_handles" in ipc
-     and "check_invariants" in ipc and "receive_blocking" in ipc and "destroy_process" in ipc,
-     "K3 process-owned IPC must test transfer, block/wake/resume and teardown")
+     and "check_invariants" in ipc and "receive_blocking" in ipc and "destroy_process" in ipc
+     and "process_owned_cancel_requires_cancel_right_and_wakes_receiver" in ipc
+     and "process_owned_ipc_timeout_expires_once_and_releases_wait" in ipc,
+     "K3 process-owned IPC must test transfer, block/wake/resume, rights-gated cancellation, timeout and teardown")
 
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 runtime_compact = "".join(runtime.split())
