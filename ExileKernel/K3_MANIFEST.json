@@ -41,6 +41,7 @@
     "ExileKernel/src/dispatch.rs",
     "ExileKernel/src/k2_sched_demo.rs",
     "ExileKernel/src/k3/fixtures/ring3_smoke.S",
+    ".github/workflows/euk-k3-user-execution.yml",
     "ExileKernel/src/k3/ipc_runtime.rs",
     "ExileKernel/src/k3/runtime.rs",
     "ExileKernel/src/kernel.rs",
