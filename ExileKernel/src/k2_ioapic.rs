@@ -5,7 +5,11 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::acpi::madt::Madt;
-use crate::apic::{self, ApicRegs, Msr, LocalApic, VolatileMmio, XApicRegs, REG_LINT0, REG_LINT1, REG_LVT_CMCI, REG_LVT_ERROR, REG_LVT_PERF, REG_LVT_THERMAL, REG_LVT_TIMER, REG_SVR, REG_TPR};
+use crate::apic::{
+    self, ApicRegs, LocalApic, Msr, VolatileMmio, XApicRegs, REG_LINT0, REG_LINT1,
+    REG_LVT_CMCI, REG_LVT_ERROR, REG_LVT_PERF, REG_LVT_THERMAL, REG_LVT_TIMER, REG_SVR,
+    REG_TPR,
+};
 use crate::cpu::{CpuInfo, Feature};
 use crate::ioapic::ApicController;
 use crate::irq::{self, InterruptController, LEGACY_BASE, SPURIOUS_VECTOR};
@@ -195,7 +199,14 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
     let rate = match pit.start_periodic(100) {
         Ok(rate) => rate,
         Err(_) => {
-            cleanup(vector, route.gsi, &mut pit, saved_lapic, &mut msr, original_apic_base);
+            cleanup(
+                vector,
+                route.gsi,
+                &mut pit,
+                saved_lapic,
+                &mut msr,
+                original_apic_base,
+            );
             return Err("PIT failed to start for IOAPIC delivery");
         }
     };
@@ -244,7 +255,14 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
     Ok(ticks)
 }
 
-fn cleanup(vector: u8, gsi: u32, pit: &mut Pit<pic::HwPorts>, saved_lapic: SavedLocalApic, msr: &mut apic::HwMsr, original_apic_base: u64) {
+fn cleanup(
+    vector: u8,
+    gsi: u32,
+    pit: &mut Pit<pic::HwPorts>,
+    saved_lapic: SavedLocalApic,
+    msr: &mut apic::HwMsr,
+    original_apic_base: u64,
+) {
     // SAFETY: called with IF=0; dispatch is quiescent before the controller is unpublished.
     if let Some(controller) = unsafe { &mut *(&raw mut CONTROLLER) }.as_mut() {
         let _ = controller.mask(vector);
