@@ -24,7 +24,7 @@
   "evidence": [
     "traps-only QEMU",
     "PIC/PIT IRQ QEMU",
-    "timer-driven scheduler preemption QEMU",
+    "timer-driven scheduler reschedule accounting and explicit safe thread-context preemption-point QEMU",
     "NX/uncached APIC/IOAPIC/HPET MMIO mapping and HPET timer QEMU",
     "combined APIC/MMIO mapping plus timer-driven scheduler preemption QEMU on pc and q35",
     "FXSAVE64/FXRSTOR64 x87 control-word and MXCSR isolation across timer-driven thread preemption",
@@ -62,7 +62,9 @@
     "controller_runtime": "PIC/PIT fallback remains for non-K2 profiles; opt-in K2 profile configures the BSP local APIC and MADT-derived IOAPIC route",
     "ioapic_runtime": "IMPLEMENTED IN BRANCH; QEMU pc/q35 hardware-delivery and EOI regression pending",
     "current_main_rerun": "pending PR validation against base 5e6593c70ba8c3b8286353722eafb296f526fbb3",
-    "physical_hardware": "NOT ACCEPTED: no physical x86-64 hardware evidence is recorded"
+    "physical_hardware": "NOT ACCEPTED: no physical x86-64 hardware evidence is recorded",
+    "irq_return_preemption": "NOT ACCEPTED: timer IRQs set reschedule state, but the current K2 demo switches only at explicit thread-context preemption points after IRQ return; scheduling directly from the interrupt-return frame is not demonstrated",
+    "per_cpu_timer_runtime": "NOT ACCEPTED: K2 QEMU acceptance is BSP-only; multi-CPU timer delivery and per-CPU runtime behavior remain under K4/SMP validation"
   },
   "guarded_integration_paths": [
     "ExileKernel/src/kernel.rs"
