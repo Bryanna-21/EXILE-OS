@@ -66,6 +66,18 @@ jobs:
           components: rustfmt
       - name: Install the freestanding target
         run: rustup target add x86_64-unknown-none
+      - name: Install NASM for the combined K3/K4/SMP compile
+        run: |
+          if ! command -v nasm >/dev/null 2>&1; then
+            for source in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+              if [ -f "$source" ] && grep -q "packages.microsoft.com" "$source"; then
+                sudo mv "$source" "${source}.disabled"
+              fi
+            done
+            sudo apt-get update
+            sudo apt-get install -y nasm
+          fi
+          command -v nasm
       - name: Verify K3 dependency and activation boundaries
         run: python3 ExileKernel/scripts/audit_k3.py
       - name: Verify G5 policy and ownership source boundaries

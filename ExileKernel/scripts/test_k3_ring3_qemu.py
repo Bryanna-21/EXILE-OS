@@ -101,6 +101,13 @@ def boot_profile(out: Path, profile: str, build_args: list[str], vcpus: int,
                 raise SystemExit(
                     f"{profile} ring-3 QEMU missing {token!r} on {machine}/{vcpus} vCPUs\n{log}"
                 )
+        if profile == "k3-k4-smp":
+            ack = K4_EXPECTED[0]
+            process_b_reclaim = "EUK: K3 process B deferred reap/reclaim completed"
+            if result.stdout.count(ack) < 2:
+                raise SystemExit(f"{profile} expected two remote TLB acknowledgements on {machine}\\n{log}")
+            if result.stdout.index(ack) > result.stdout.index(process_b_reclaim):
+                raise SystemExit(f"{profile} reclaimed process B before remote TLB acknowledgement on {machine}\\n{log}")
         if "EUK FAIL" in result.stdout:
             raise SystemExit(f"{profile} ring-3 QEMU reported failure on {machine}\n{log}")
         print(

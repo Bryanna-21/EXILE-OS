@@ -21,11 +21,15 @@ pub struct AddressSpaceTransitionGuard;
 #[cfg(all(target_arch = "x86_64", not(test)))]
 pub fn lock_address_space_transitions() -> Result<AddressSpaceTransitionGuard, ()> {
     crate::smp::preempt::disable().map_err(|_| ())?;
+    let mut local_flush = crate::smp::shootdown::HwFlush;
     let mut spins = 0u64;
     while ADDRESS_SPACE_TRANSITION_LOCK
         .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
         .is_err()
     {
+        // Scheduler hooks can enter with interrupts masked. Service the existing shootdown
+        // state machine while waiting so an acknowledgement cannot be starved behind this gate.
+        crate::smp::shootdown::SHOOTDOWN.service(&mut local_flush);
         spins += 1;
         if spins > crate::smp::shootdown::SHOOTDOWN_SPIN_LIMIT {
             crate::smp::preempt::enable().map_err(|_| ())?;

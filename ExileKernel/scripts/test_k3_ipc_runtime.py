@@ -81,6 +81,8 @@ def main() -> None:
             "process::tests::parent_child_lifecycle_zombie_wait_and_stale_handles:",
             "process::tests::user_fault_terminates_the_process:",
             "process::tests::stress_repeated_creation_and_termination_does_not_leak:",
+            "process::tests::remote_cpu_residency_prevents_process_space_reclamation:",
+            "process::tests::remote_tlb_timeout_keeps_process_frames_owned_until_retry_acknowledges:",
         )
         for name in required_process_tests:
             if not any(line.startswith(name) for line in listed):

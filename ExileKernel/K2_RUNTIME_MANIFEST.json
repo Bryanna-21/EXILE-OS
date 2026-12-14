@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "milestone": "K2-TRAP+K2-SCHED",
-  "baseline_commit": "526e390aa0a6dbafebb7f141d41663a214cef011",
+  "baseline_commit": "7f6455cf9d33410ae03b79c7c5ba2061cb025304",
   "files": [
     ".github/workflows/euk-k2-runtime.yml",
     "ExileKernel/scripts/audit_k2_runtime.py",
@@ -54,7 +54,7 @@
     ],
     "default_boot_path_changed": false,
     "hardware_activation_claimed": false,
-    "qemu_acceptance": "previous candidate passed pc/q35 in run 49247101767; current-main 526e390aa0a6dbafebb7f141d41663a214cef011 rerun pending"
+    "qemu_acceptance": "previous candidate passed pc/q35 in run 49247101767; current-main ff1655c4cff10f03054a3f0adad076fca69d3f6f rerun pending"
   },
   "validation": {
     "fpu_context_acceptance": "previous candidate passed x87+MXCSR isolation in timer-driven thread-context preemption; new IRQ-return context-switch path requires fresh pc/q35 QEMU validation",
