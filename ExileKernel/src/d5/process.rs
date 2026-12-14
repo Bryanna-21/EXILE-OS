@@ -140,6 +140,8 @@ pub enum EnvError {
     StillOnCpu,
     /// The thread no longer exists (already reclaimed).
     Gone,
+    /// Remote TLB invalidation did not receive every required acknowledgement.
+    TlbUncertain,
     Failed,
 }
 
@@ -186,8 +188,18 @@ impl From<UserError> for Error {
 pub trait ProcessEnv {
     fn phys(&mut self) -> (&mut dyn PhysMem, &mut dyn FrameAlloc);
     fn current_thread(&self) -> Option<Handle>;
-    /// CR3 value currently loaded, to refuse destroying the active address space.
+    /// CR3 value currently loaded on this CPU.
     fn active_cr3(&self) -> u64;
+    /// Whether any CPU still has this address space active. Single-CPU owners inherit the local
+    /// check; SMP owners override this with per-CPU active-root tracking.
+    fn address_space_active(&self, cr3: u64) -> bool {
+        self.active_cr3() == cr3
+    }
+    /// Invalidate stale translations on all CPUs before physical frames are released. Single-CPU
+    /// owners need no remote shootdown; SMP owners must fail closed if acknowledgements are lost.
+    fn invalidate_address_space(&mut self, _cr3: u64) -> Result<(), EnvError> {
+        Ok(())
+    }
     /// Terminates a thread that is not running (any other state) and drops its lock/wait state.
     fn kill_thread(&mut self, h: Handle, status: i32) -> Result<(), EnvError>;
     /// Reclaims a terminated thread (stack etc.).
@@ -696,9 +708,11 @@ impl<const P: usize> ProcessTable<P> {
         }
         // No threads left: release the address space.
         if let Some(space) = &p.space {
-            if env.active_cr3() == space.cr3_value() {
+            let cr3 = space.cr3_value();
+            if env.address_space_active(cr3) {
                 return Err(Error::SpaceActive);
             }
+            env.invalidate_address_space(cr3).map_err(Error::Env)?;
         }
         if let Some(mut space) = p.space.take() {
             let (mem, frames) = env.phys();
