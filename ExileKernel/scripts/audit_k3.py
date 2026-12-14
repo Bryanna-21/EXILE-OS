@@ -155,11 +155,11 @@ need("Sysno::IpcSend" in runtime and "Sysno::IpcReceive" in runtime
      "live process-owned D6 IPC syscall send/block/wake/resume path is incomplete")
 need("rights: Rights::RECV" in runtime and "Err(IpcError::RightsDenied)" in runtime
      and "K3 denied IPC send with receive-only capability" in runtime,
+     "live K3 IPC must reject send through a receive-only transferred capability")
 need("Sysno::IpcSendHandle" in runtime and "K3 unauthorized IPC SEND denied by capability rights" in runtime
      and "duplicate_handle(pid_a, ipc_handle_a, Rights::RECV)" in runtime
      and "USER_DATA_VA + 8" in runtime,
      "live explicit-handle syscall must deny SEND through a RECV-only endpoint capability")
-     "live K3 IPC must reject send through a receive-only transferred capability")
 need("static K3_IPC_STORAGE" in runtime and "static K3_SYNC_STORAGE" in runtime
      and "StaticCell(UnsafeCell::new(K3IpcRuntime::new()))" in runtime,
      "large D6 IPC/SyncDomain tables must remain off the 16 KiB bootstrap stack")
