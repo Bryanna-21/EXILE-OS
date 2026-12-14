@@ -290,6 +290,13 @@ struct K3ProcessEnv<'a> {
 }
 
 impl K3ProcessEnv<'_> {
+    fn sync_counts(&self) -> (usize, usize) {
+        // SAFETY: K3 is single-BSP; the static D6 sync domain is accessed only through the
+        // serialized process environment and scheduler lock.
+        let sync = unsafe { &*self.sync };
+        (sync.live_objects(), sync.waiting_threads())
+    }
+
     fn with_ipc<R>(&mut self, f: impl FnOnce(&mut K3IpcRuntime, &mut IpcEnv<'_, 4, 96>) -> R) -> R {
         let scheduler = self.scheduler;
         let sync_ptr = self.sync;
@@ -712,10 +719,11 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 let cleanup = env.with_ipc(|ipc, ipc_env| {
                     (ipc.destroy_process(ipc_env, pid_a), ipc.check_invariants())
                 });
+                let (live_sync, waiting_sync) = env.sync_counts();
                 if cleanup.0.is_err()
                     || cleanup.1.is_err()
-                    || env.sync.live_objects() != 0
-                    || env.sync.waiting_threads() != 0
+                    || live_sync != 0
+                    || waiting_sync != 0
                 {
                     fail("D6 surviving process A IPC cleanup/invariants failed");
                 }
@@ -1391,11 +1399,12 @@ fn syscall_handler(frame: &mut TrapFrame) {
                         ipc.check_invariants(),
                     )
                 });
+                let (live_sync, waiting_sync) = env.sync_counts();
                 if cleanup.0.is_err()
                     || cleanup.1.is_err()
                     || cleanup.2.is_err()
-                    || env.sync.live_objects() != 0
-                    || env.sync.waiting_threads() != 0
+                    || live_sync != 0
+                    || waiting_sync != 0
                 {
                     fail("D6 IPC process endpoint teardown/invariants failed");
                 }
