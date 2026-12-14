@@ -2,8 +2,8 @@
   "schema_version": 1,
   "milestone": "K3-USER-EXECUTION",
   "title": "Process lifecycle, ring-3 execution, syscalls, capabilities and IPC",
-  "baseline_commit": "d753f7d2a7c54b4d55e50c5fbe8e5a8e5a0bd7f1",
-  "development_branch": "delivery/euk-k3-ipc-runtime-rights-current-main-2026-12-14",
+  "baseline_commit": "17a166785856f827381de4d2bc7ffacefe0cc7d6",
+  "development_branch": "delivery/euk-k3-timer-driven-ipc-timeouts-2026-12-14",
   "status": "architecture-context-switch-runtime-candidate",
   "runtime_activation": "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked",
   "runtime_prerequisites": [
@@ -59,31 +59,33 @@
     "src/g5/"
   ],
   "validation": {
-    "source_ownership_audit": "pending current-main PR validation",
-    "existing_D5_G4_B3_D6_G5_host_suites": "pending current-main PR validation",
-    "no_std_x86_64_unknown_none_build": "pending current-main PR validation",
+    "source_ownership_audit": "pending current timer-driven K3 branch CI",
+    "existing_D5_G4_B3_D6_G5_host_suites": "pending current timer-driven K3 branch CI",
+    "no_std_x86_64_unknown_none_build": "pending current timer-driven K3 branch CI",
     "QEMU_ring3_process": "per-thread kernel-stack candidate merged in PR #219; current-main pc/q35 runtime acceptance pending this PR",
     "physical_hardware": "not claimed",
     "QEMU_invalid_syscall": "unknown syscall returns -ENOSYS and user execution resumes; pending GitHub Actions",
-    "process_owned_ipc_host_tests": "host tests cover process-owned transfer, blocked receive/wake/resume, RECV-only cancellation denial, authorized cancellation, timeout expiry exactly once, wake accounting and invariant checks; current-main GitHub Actions pending.",
-    "host_process_ipc_tests": "pending current-main K3 host/no_std workflow",
-    "no_std_compile": "pending current-main K3 no_std integration build",
-    "qemu_pc": "per-thread kernel-stack/TSS/CR3, dual-process IPC/fault/reap and ring-3 negative SEND authorization pending current-main pc QEMU",
-    "qemu_q35": "per-thread kernel-stack/TSS/CR3, dual-process IPC/fault/reap and ring-3 negative SEND authorization pending current-main q35 QEMU",
-    "process_exit_reap_reclaim": "pending current-main PR validation",
-    "live_ipc_syscalls": "pending current-main PR validation",
-    "user_fault_containment": "pending current-main PR validation",
+    "process_owned_ipc_host_tests": "host tests cover process-owned transfer, blocked receive/wake/resume, RECV-only cancellation denial, authorized cancellation, timeout expiry exactly once, wake accounting and invariant checks; current-branch GitHub Actions pending.",
+    "host_process_ipc_tests": "pending current timer-driven K3 branch CI",
+    "no_std_compile": "pending current timer-driven K3 branch CI",
+    "qemu_pc": "per-thread kernel-stack/TSS/CR3, dual-process IPC/fault/reap, RECV-only SEND denial, timed receive expiry and scheduler sleep wake pending current branch pc QEMU.",
+    "qemu_q35": "per-thread kernel-stack/TSS/CR3, dual-process IPC/fault/reap, RECV-only SEND denial, timed receive expiry and scheduler sleep wake pending current branch q35 QEMU.",
+    "process_exit_reap_reclaim": "pending current timer-driven K3 branch QEMU",
+    "live_ipc_syscalls": "pending current timer-driven K3 branch pc/q35 QEMU",
+    "user_fault_containment": "pending current timer-driven K3 branch pc/q35 QEMU",
     "per_thread_kernel_stack": "implemented in PR #219; current-main pc/q35 QEMU validation pending",
     "negative_capability_authorization": "receive-only capability transferred to process B; live send attempt must return RightsDenied and preserve IPC invariants; pending pc/q35 QEMU evidence",
     "live_negative_capability_authorization": "Ring-3 process A uses additive Sysno::IpcSendHandle=7 with a RECV-only duplicated endpoint handle and must receive -EPERM without queue mutation; current-main pc/q35 QEMU pending.",
     "syscall_abi_compatibility": "IpcSendHandle=7 is additive; IpcSend=5 and IpcReceive=6 remain unchanged. Fixture passes nonzero R10 to legacy IpcSend and expects default-endpoint behavior.",
-    "ipc_timeout_timer_hook": "not wired into the timer interrupt path; K3 facade exposes D6 expiry and host tests validate it; live ring-3 timeout acceptance remains pending."
+    "ipc_timeout_timer_hook": "K3 opt-in PIT IRQ0 handler advances the existing dispatcher Scheduler::tick and calls D6 expire_timeouts under scheduler -> SyncDomain -> IPC serialization. Ring-3 timed receive (syscall 8) expires after five ticks while process A sleeps for ten; pc/q35 QEMU evidence pending.",
+    "validation_run": "pending"
   },
   "exit_evidence_not_yet_met": [
     "QEMU pc/q35 evidence for architecture-level kernel-stack context switching, per-thread TSS.RSP0/SYSCALL stack updates, blocked syscall resumption and deferred stack reclamation",
     "K4 remote TLB shootdown and SMP-safe address-space lifecycle",
     "Physical-hardware user execution and process-isolation acceptance",
-    "QEMU proof of ring-3 negative capability authorization, cancellation/timeout/revocation; timer interrupt timeout hook is not wired"
+    "Live ring-3 cancellation/revocation syscall coverage and full K3 multi-process stress matrix",
+    "pc/q35 QEMU evidence for timer-driven IPC timeout expiry and scheduler sleep wake on this candidate"
   ],
   "limitations": [
     "The opt-in K3 path remains single-BSP. It reuses the existing D3 dispatcher, KernelSlot and KThreadStacks; it does not introduce a second scheduler or process manager.",
@@ -94,6 +96,6 @@
     "No default boot activation, UEFI user-mode or physical-hardware support is claimed.",
     "K3 exposes D6 timeout expiry through its facade and validates it in host tests; the timer interrupt hook is not wired, so no live ring-3 timeout claim is made."
   ],
-  "candidate_commit": "tracked by the PR head SHA",
+  "candidate_commit": "tracked by the current branch head SHA",
   "validation_run": "pending"
 }
