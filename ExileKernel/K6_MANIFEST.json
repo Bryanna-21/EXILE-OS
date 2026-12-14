@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "milestone": "K6-FINAL-KERNEL-INTEGRATION",
+  "title": "Fail-closed integration candidate across K2-K5 and K-SERVICE",
+  "baseline_commit": "511ad1dc478846dacb311082a1e4ae5c9026da8d",
+  "development_branch": "euk/k6-final-kernel-integration",
+  "status": "integration-gate-implemented-predecessor-acceptance-blocked",
+  "activation_authorized": false,
+  "default_boot_path_changed": false,
+  "kernel_directory_changed": false,
+  "kernel_module_graph_changed": true,
+  "ownership_authority": {
+    "physical_frames": "H1",
+    "lease_lifecycle": "H2",
+    "virtual_mappings": "E3 PageTableVm",
+    "reclamation": "H3 plus D5/K4 guarded teardown",
+    "process_identity": "D5/G5",
+    "scheduling": "D3/K2 and K4 adapters",
+    "ipc": "B3/D6",
+    "capabilities": "G5/D6",
+    "device_resources": "I1/G2/J1-J5/K4",
+    "recovery": "K5 policy contracts"
+  },
+  "predecessor_acceptance": {
+    "K2-MEM": {
+      "accepted": false,
+      "status": "Active-root E3 QEMU evidence exists; full lifecycle requires integrated current-main rerun."
+    },
+    "K2-TRAP-SCHED": {
+      "accepted": false,
+      "status": "Combined IRQ-return/IOAPIC runtime needs fresh pc/q35 acceptance."
+    },
+    "K3": {
+      "accepted": false,
+      "status": "Ring-3/IPC candidate exists; current manifest lists pending pc/q35, kernel-stack, capability and teardown evidence."
+    },
+    "K4": {
+      "accepted": false,
+      "status": "SMP QEMU matrix exists; cross-CPU teardown, AP offline/recovery and device/DMA acceptance remain incomplete."
+    },
+    "K-SERVICE": {
+      "accepted": false,
+      "status": "Implementation foundation exists on unmerged PR #252 (euk/k-service-userspace-services); service lifecycle host/source checks are pending CI, while independent ring-3 service IPC, capability policy, restart runtime and pc/q35 evidence remain pending.",
+      "evidence": "PR https://github.com/Bryanna-21/EXILE-OS/pull/252 and ExileKernel/K_SERVICE_MANIFEST.json on its head"
+    },
+    "K5": {
+      "accepted": false,
+      "status": "Recovery contracts exist; production signature/trust-root and durable anti-rollback backends are absent."
+    }
+  },
+  "integration_scope": [
+    "Compile existing K3/K4/K5 facades together behind --k6.",
+    "Add no_std evidence gate denying activation until every predecessor and platform criterion is true.",
+    "Preserve ownership and default boot behavior.",
+    "Provide manifest-driven audit and regression tests."
+  ],
+  "validation": {
+    "host_gate_tests": "K6 workflow",
+    "source_audit": "K6 workflow",
+    "no_std_build": "build.py --k6",
+    "qemu_pc": "blocked pending predecessor acceptance",
+    "qemu_q35": "blocked pending predecessor acceptance",
+    "physical_hardware": "not performed"
+  },
+  "blockers": [
+    "K2 full trap/scheduler acceptance",
+    "K3 runtime/ABI and SMP-safe lifecycle acceptance",
+    "K4 cross-CPU teardown and AP offline/recovery",
+    "K4 MMIO/IRQ/DMA and IOMMU/trusted-device policy",
+    "K-SERVICE real ring-3 service and runtime evidence",
+    "K5 cryptographic boot authentication provider/trust root",
+    "K5 durable anti-rollback backend",
+    "Full K6 pc/q35 and hardware validation"
+  ],
+  "modified_paths": [
+    "ExileKernel/K6_MANIFEST.json",
+    "ExileKernel/src/k6/mod.rs",
+    "ExileKernel/src/kernel.rs",
+    "ExileKernel/scripts/build.py",
+    "ExileKernel/scripts/audit_k6.py",
+    "ExileKernel/scripts/test_k6.py",
+    ".github/workflows/euk-k6-integration.yml",
+    "ExileKernel/docs/K6_INTEGRATION_ARCHITECTURE.md"
+  ],
+  "hardware_acceptance": "not claimed"
+}

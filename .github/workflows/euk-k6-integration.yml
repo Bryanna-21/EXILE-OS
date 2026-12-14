@@ -1,0 +1,47 @@
+name: EUK K6 Final Kernel Integration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "ExileKernel/K*_MANIFEST.json"
+      - "ExileKernel/src/k6/**"
+      - "ExileKernel/src/kernel.rs"
+      - "ExileKernel/scripts/build.py"
+      - "ExileKernel/scripts/audit_k6.py"
+      - "ExileKernel/scripts/test_k6.py"
+      - "ExileKernel/docs/K6_INTEGRATION_ARCHITECTURE.md"
+      - ".github/workflows/euk-k6-integration.yml"
+  push:
+    branches: [euk/k6-final-kernel-integration]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  k6-integration-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Install NASM
+        run: |
+          for source in /etc/apt/sources.list.d/*microsoft*; do
+            if [ -f "$source" ]; then sudo mv "$source" "$source.disabled"; fi
+          done
+          sudo apt-get update
+          sudo apt-get install -y nasm
+      - uses: dtolnay/rust-toolchain@1.91.1
+        with: { targets: x86_64-unknown-none }
+      - name: Audit predecessor evidence and protected boundaries
+        run: python3 ExileKernel/scripts/audit_k6.py
+      - name: Run K6 fail-closed gate regressions
+        run: python3 ExileKernel/scripts/test_k6.py
+      - name: Compile combined K2-K5 adapter graph and K6 gate
+        run: python3 ExileKernel/scripts/build.py --k6 --output /tmp/euk-k6-build
+      - name: Verify protected paths and patch hygiene
+        run: |
+          git diff --check origin/main...HEAD
+          test -z "$(git diff --name-only origin/main...HEAD -- Kernel/)"
