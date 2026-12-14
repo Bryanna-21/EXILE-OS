@@ -51,6 +51,12 @@ def declarations(dma_override: Path | None = None) -> str:
         f'#[path="{paths["g2_resource"]}"] pub mod g2_resource;\n'
         "pub mod g2 {\n"
         "  pub use crate::g2_resource as resource;\n"
+        "  pub mod mmio {\n"
+        "    pub trait MmioPageMapper {\n"
+        "      fn map_device_page(&mut self, virtual_address: u64, physical_address: u64) -> Result<(), ()>;\n"
+        "      fn unmap_device_page(&mut self, virtual_address: u64) -> Result<(), ()>;\n"
+        "    }\n"
+        "  }\n"
         "  pub mod bar {\n"
         "    use crate::g2::resource::ResourceError;\n"
         "    #[derive(Clone, Copy, Debug, PartialEq, Eq)]\n"

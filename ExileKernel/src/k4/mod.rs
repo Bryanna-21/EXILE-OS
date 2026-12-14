@@ -1,6 +1,7 @@
 //! K4 device/driver boundary composition over I1, G2 and J4.
-//! This is an opt-in policy layer. It does not map MMIO, program interrupt hardware,
-//! enable bus mastering, start drivers, or claim IOMMU isolation.
+//! This is an opt-in hardware boundary. Admitted BAR MMIO maps through the existing E3
+//! page-table backend; IRQ programming, bus mastering, driver startup and IOMMU isolation
+//! remain explicitly unavailable.
 pub mod device_admission;
 pub mod device_capabilities;
 pub mod dma_policy;

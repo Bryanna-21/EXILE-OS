@@ -97,7 +97,7 @@ def main():
         "mod.rs": "K4_DEVICE_HARDWARE_READY: bool = false",
         "dma_policy.rs": "DMA_DEFAULT_DENY: bool = true",
         "driver_fault.rs": "AUTOMATIC_DRIVER_RESTART_ENABLED: bool = false",
-        "mmio_ownership.rs": "mapping_permitted(&self) -> bool { false }",
+        "mmio_ownership.rs": "pub fn map<M: MmioPageMapper>",
     }
     for name, token in require_text.items():
         need(token in read(k4 / name), "K4 fail-closed boundary missing: " + name)
@@ -106,6 +106,15 @@ def main():
     need("device_is_iommu_isolated" in read(k4 / "dma_policy.rs"),
          "DMA admission must require per-device IOMMU evidence")
 
+    mmio = read(k4 / "mmio_ownership.rs")
+    need("pub fn unmap<M: MmioPageMapper>" in mmio and "into_handle" in mmio
+         and "RollbackFailed" in mmio and "PartialUnmap" in mmio,
+         "K4 MMIO mapping must retain ownership through retryable cleanup")
+    g2_mmio = read(SRC / "g2/mmio.rs")
+    need("pub struct E3MmioMapper" in g2_mmio and "UncachedPatConfigured" in g2_mmio
+         and "MapOwnership::Borrowed" in g2_mmio and "execute: false" in g2_mmio
+         and "user: false" in g2_mmio,
+         "K4 MMIO must reuse the real uncached supervisor NX E3 mapper")
     smp = SRC / "smp"
     for name in ("cpu_local.rs", "startup.rs", "ipi.rs", "shootdown.rs",
                  "ticket_lock.rs", "fpu.rs", "timer.rs"):
