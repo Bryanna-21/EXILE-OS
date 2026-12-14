@@ -192,7 +192,7 @@ impl<M: Mmio> IoApic<M> {
             return Err(IoApicError::BadPinCount);
         }
         gsi_base.checked_add(pins).ok_or(IoApicError::GsiOverflow)?;
-        let mut io = Self {
+        let io = Self {
             mmio,
             id,
             gsi_base,
@@ -200,8 +200,11 @@ impl<M: Mmio> IoApic<M> {
             version,
             routed: [0; 4],
         };
-        // Firmware may leave redirection entries enabled. Quiesce every input before
-        // publishing this controller so no inherited route can reach an unregistered vector.
+        // This firmware quiescence is required by the active K2 controller and its host tests,
+        // but must not add code or data to the default boot image.
+        #[cfg(any(euk_k2_trap, test))]
+        let mut io = io;
+        #[cfg(any(euk_k2_trap, test))]
         for pin in 0..pins {
             io.mask_pin(pin)?;
         }
