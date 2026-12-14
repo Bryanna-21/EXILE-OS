@@ -68,7 +68,8 @@
   },
   "exit_evidence_not_yet_met": [
     "QEMU pc/q35 evidence for architecture-level kernel-stack context switching, per-thread TSS.RSP0/SYSCALL stack updates, blocked syscall resumption and deferred stack reclamation",
-    "pc/q35 two-vCPU K3 process teardown must demonstrate AP IPI acknowledgement before D5 reclaims frames; K3 process scheduling/migration on APs remains unclaimed",
+    "pc/q35 two-vCPU K3 process teardown must demonstrate AP IPI acknowledgement before D5 reclaims frames",
+    "K4 per_cpu_scheduler runqueues and migration are not implemented; K3 AP process execution, cross-CPU termination and CPU migration remain blocked by this predecessor",
     "Physical-hardware user execution and process-isolation acceptance",
     "Live ring-3 capability revocation and full K3 multi-process stress matrix",
     "pc/q35 QEMU evidence for timer-driven IPC timeout expiry and scheduler sleep wake on this candidate"
@@ -77,7 +78,7 @@
     "The opt-in K3 path remains single-BSP. It reuses the existing D3 dispatcher, KernelSlot and KThreadStacks; it does not introduce a second scheduler or process manager.",
     "Per-thread kernel stacks and CR3/TSS.RSP0/SYSCALL stack switching are implemented in this candidate but remain unaccepted until pc/q35 QEMU evidence passes.",
     "Both process roots retain the shared supervisor-only kernel upper half so all K3 thread stacks and kernel state remain mapped during CR3 changes.",
-    "The default K3 runtime remains single-BSP. The opt-in combined --k3-runtime --k4 --smp profile publishes per-CPU active CR3 roots and gates D5 reclamation on acknowledged remote shootdown; K3 process execution/migration on APs and pc/q35 cross-CPU K3 teardown acceptance remain pending.",
+    "The default K3 runtime remains single-BSP. The opt-in combined --k3-runtime --k4 --smp profile publishes per-CPU active CR3 roots and gates D5 reclamation on acknowledged remote shootdown; K3 process execution/migration on APs remains blocked by K4 per_cpu_scheduler runqueues/migration being unimplemented, and pc/q35 cross-CPU teardown acceptance remains pending.",
     "D6 capability transfer, IPC block/wake/resume and user-fault containment remain opt-in and require QEMU evidence on this candidate.",
     "No default boot activation, UEFI user-mode or physical-hardware support is claimed.",
     "K3 wires PIT IRQ0 to the existing dispatcher tick and D6 timeout expiry path; live ring-3 timeout acceptance remains pending pc/q35 QEMU evidence.",
