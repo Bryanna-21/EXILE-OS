@@ -57,8 +57,8 @@
     "qemu_acceptance": "previous candidate passed pc/q35 in run 49247101767; current-main 5e6593c70ba8c3b8286353722eafb296f526fbb3 rerun pending"
   },
   "validation": {
-    "fpu_context_acceptance": "previous candidate passed x87+MXCSR isolation across timer-driven scheduler preemption in run 49247101767; current-main rerun pending",
-    "trap_irq_scheduler_matrix": "previous candidate passed traps-only, PIC/PIT IRQ, APIC/HPET MMIO, timer-driven scheduler, FPU isolation and combined runtime in run 49247101767; current-main rerun pending",
+    "fpu_context_acceptance": "previous candidate passed x87+MXCSR isolation in timer-driven thread-context preemption; new IRQ-return context-switch path requires fresh pc/q35 QEMU validation",
+    "trap_irq_scheduler_matrix": "previous candidate passed traps-only, PIC/PIT IRQ, APIC/HPET MMIO, scheduler and FPU checks; new IOAPIC delivery and IRQ-return scheduling path awaits fresh pc/q35 QEMU validation",
     "controller_runtime": "PIC/PIT fallback remains for non-K2 profiles; opt-in K2 profile configures the BSP local APIC and MADT-derived IOAPIC route",
     "ioapic_runtime": "IMPLEMENTED IN BRANCH; QEMU pc/q35 hardware-delivery and EOI regression pending",
     "current_main_rerun": "pending PR validation against base 5e6593c70ba8c3b8286353722eafb296f526fbb3",
