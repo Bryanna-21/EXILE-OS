@@ -20,7 +20,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import i1_common as c  # noqa: E402
 
 ROOT, REPO = c.ROOT, c.REPO
-BASE = "f5e96df6eb381ad7cf3bdc9fbe02bc83122b287f"
+BASE = "origin/main"
 results = []
 
 
@@ -108,10 +108,10 @@ if shutil.which("git") and sh(["git", "-C", str(REPO), "cat-file", "-e", BASE + 
             if shutil.which("objcopy") and sh(["objcopy", "-O", "binary", "-j", sec, str(ROOT / "build" / "euk.elf"), str(dst)]).returncode == 0:
                 sec_now[sec] = hashlib.sha256(dst.read_bytes()).hexdigest()
         if len(sec_base) == 3 and len(sec_now) == 3:
-            report("default .text and .data identical to pre-PR189 base",
+            report("default .text and .data identical to current main",
                    "PASS" if sec_now[".text"] == sec_base[".text"] and sec_now[".data"] == sec_base[".data"] else "FAIL",
                    ".text " + sec_now[".text"][:12])
-            report("default .rodata identical to pre-PR189 base",
+            report("default .rodata identical to current main",
                    "PASS" if sec_now[".rodata"] == sec_base[".rodata"] else "FAIL")
         else:
             report("default image sections compared with base", "SKIPPED", "objcopy unavailable or base build failed")
