@@ -317,8 +317,15 @@ mod runtime;"""
         "    #[cfg(all(euk_irq, euk_high_half, euk_u4))]\n"
         "    irq_selftest();\n"
     )
-    if high_half_irq not in base_text and high_half_irq in current:
-        current = current.replace(high_half_irq, "", 1)
+    base_high_half_irq = (
+        "\n"
+        "    // U4 has now loaded the high-half GDT/TSS/IDT. Only now may a high-half build\n"
+        "    // initialize the shared PIC controller and exercise the legacy timer interrupt.\n"
+        "    #[cfg(all(euk_irq, euk_high_half))]\n"
+        "    irq_selftest();\n"
+    )
+    if high_half_irq in current and base_high_half_irq in base_text:
+        current = current.replace(high_half_irq, base_high_half_irq, 1)
     if current != expected:
         fail("kernel.rs contains changes beyond the exact cfg(euk_guardian_f5) and Phase 1 declarations")
 
