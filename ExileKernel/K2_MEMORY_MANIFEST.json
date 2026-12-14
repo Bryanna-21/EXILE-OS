@@ -58,7 +58,9 @@
     "u2_u3_combined_host_tests": "passed; GitHub Actions run 49157906064",
     "e3_inactive_vm_qemu": "passed; QEMU pc/q35; real physical frames; inactive root; CR3 unchanged; workflow run 49181734461",
     "e3_active_root_qemu": "pending; active profile now explicitly allowed by build.py; await pc/q35 QEMU workflow",
-    "smp_qemu": "separate current-main SMP run 49177236053 passed pc 1/2/4-vCPU and q35 2/4-vCPU; not part of K2 active-root acceptance"
+    "smp_qemu": "separate current-main SMP run 49177236053 passed pc 1/2/4-vCPU and q35 2/4-vCPU; not part of K2 active-root acceptance",
+    "f3_high_half_build_guard": "source-level call-chain check replaces brittle staticlib byte-string assumption; compile must succeed with euk_high_half and euk_vm_selftest; pending CI",
+    "active_root_boot_completion": "QEMU pc/q35 requires debug-exit success (33), U2 active-root confirmation and E3 live map/unmap marker; the high-half activation routine does not emit the default-path-only EUK BOOT_OK serial line."
   },
   "limitations": [
     "No process-owned address-space or ring-3 admission.",
@@ -72,8 +74,15 @@
   "modified_paths": [
     ".github/workflows/euk-j2.yml",
     ".github/workflows/euk-k2-runtime.yml",
+    "ExileKernel/scripts/audit_guardian_b.py",
+    "ExileKernel/scripts/audit_guardian_c.py",
+    "ExileKernel/scripts/audit_guardian_d.py",
+    "ExileKernel/scripts/audit_guardian_f6.py",
+    "ExileKernel/scripts/audit_j1.py",
     "ExileKernel/scripts/audit_j2.py",
+    "ExileKernel/scripts/audit_j3.py",
     "ExileKernel/scripts/audit_k2_memory.py",
+    "ExileKernel/scripts/audit_k5.py",
     "ExileKernel/scripts/build.py",
     "ExileKernel/scripts/test_f3_config.py",
     "ExileKernel/scripts/test_k2_memory_qemu.py",
