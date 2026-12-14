@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""K4 dependency and ownership audit; does not claim runtime SMP or driver support."""
+"""K4 dependency/ownership audit; full SMP process and driver acceptance remain gated."""
 from pathlib import Path
 import json
 import ast
