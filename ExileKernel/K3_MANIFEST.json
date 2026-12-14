@@ -20,6 +20,7 @@
     "ExileKernel/K3_MANIFEST.json",
     "ExileKernel/K4_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
+    "ExileKernel/scripts/test_k3_ring3_qemu.py",
     "ExileKernel/src/d5/process.rs",
     ".github/workflows/euk-k3-user-execution.yml"
   ],
@@ -56,6 +57,7 @@
     "syscall_abi_compatibility": "IpcSendHandle=7 is additive; IpcSend=5 and IpcReceive=6 remain unchanged. Fixture passes nonzero R10 to legacy IpcSend and expects default-endpoint behavior.",
     "ipc_timeout_timer_hook": "PIT IRQ0 is wired to D3 Scheduler::tick and D6 expire_timeouts; current-main pc/q35 runtime acceptance pending",
     "validation_run": "pending follow-up K3 workflow with NASM installed before combined SMP compile",
+    "smp_cross_cpu_reclaim_qemu": "pending pc/q35 two-vCPU combined K3/K4 runtime; AP TLB-shootdown acknowledgement must precede D5 address-space frame reclamation",
     "thread_to_address_space_map": "main now publishes and verifies K3_THREAD_HANDLES, K3_CR3_A/B and pinned K3_SPACE_A/B before the first dispatcher switch; current-main pc/q35 runtime acceptance pending",
     "live_ipc_cancellation": "cancelled receive attempts do not advance process B's successful-receive stage; current-main pc/q35 runtime validation pending",
     "live_capability_revocation": "pending current-main pc/q35 runtime evidence",
@@ -64,7 +66,7 @@
   },
   "exit_evidence_not_yet_met": [
     "QEMU pc/q35 evidence for architecture-level kernel-stack context switching, per-thread TSS.RSP0/SYSCALL stack updates, blocked syscall resumption and deferred stack reclamation",
-    "pc/q35 K3 cross-CPU teardown runtime evidence: an AP must be shown to leave the process CR3 and acknowledge remote TLB invalidation before D5 reclaims frames",
+    "pc/q35 two-vCPU K3 process teardown must demonstrate AP IPI acknowledgement before D5 reclaims frames; K3 process scheduling/migration on APs remains unclaimed",
     "Physical-hardware user execution and process-isolation acceptance",
     "Live ring-3 capability revocation and full K3 multi-process stress matrix",
     "pc/q35 QEMU evidence for timer-driven IPC timeout expiry and scheduler sleep wake on this candidate"
