@@ -104,10 +104,11 @@ need("fn address_space_active(&self, cr3: u64) -> bool" in process
      and "env.invalidate_address_space(cr3).map_err(Error::Env)?" in process
      and "TlbUncertain" in process,
      "D5 destruction must fail closed until every CPU is inactive and remote TLB invalidation succeeds")
-need("fn address_space_active(&self, cr3: u64)" in runtime
-     and "cross_cpu_teardown::active_on_any_cpu(cr3)" in runtime
-     and "cross_cpu_teardown::invalidate_before_reclaim(cr3)" in runtime
-     and "Err(EnvError::TlbUncertain)" in runtime,
+k3_runtime_source = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
+need("fn address_space_active(&self, cr3: u64)" in k3_runtime_source
+     and "cross_cpu_teardown::active_on_any_cpu(cr3)" in k3_runtime_source
+     and "cross_cpu_teardown::invalidate_before_reclaim(cr3)" in k3_runtime_source
+     and "Err(EnvError::TlbUncertain)" in k3_runtime_source,
      "K3 ProcessEnv must connect D5 reclamation to K4 active-CR3 and shootdown owners")
 need('"--k3-runtime", "--k4", "--smp"' in (ROOT / "scripts/test_k3.py").read_text(encoding="utf-8"),
      "K3/K4 SMP combined no_std build coverage missing")
