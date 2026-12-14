@@ -147,6 +147,9 @@ need("Sysno::IpcSend" in runtime and "Sysno::IpcReceive" in runtime
      and "close_handle(" in runtime and "copy_to_user(" in runtime
      and "K3 D6 IPC send/block/wake/resume accepted" in runtime,
      "live process-owned D6 IPC syscall send/block/wake/resume path is incomplete")
+need("rights: Rights::RECV" in runtime and "Err(IpcError::RightsDenied)" in runtime
+     and "K3 denied IPC send with receive-only capability" in runtime,
+     "live K3 IPC must reject send through a receive-only transferred capability")
 need("static K3_IPC_STORAGE" in runtime and "static K3_SYNC_STORAGE" in runtime
      and "StaticCell(UnsafeCell::new(K3IpcRuntime::new()))" in runtime,
      "large D6 IPC/SyncDomain tables must remain off the 16 KiB bootstrap stack")
@@ -164,7 +167,8 @@ need("crate::k3_handle_user_fault!(frame, cr2);" in kernel
      and "k3_switch_complete" in runtime
      and "K3 process B deferred reap/reclaim completed" in runtime
      and "K3 live IPC request sent with moved capability" in runtime
-     and "K3 live IPC request received; transferred rights verified" in runtime,
+     and "K3 live IPC request received; transferred rights verified" in runtime
+     and "K3 denied IPC send with receive-only capability" in runtime,
      "live capability transfer and process-local user-fault recovery integration missing")
 usermode = (ROOT / "src/d5/usermode.rs").read_text(encoding="utf-8")
 need("IpcSend = 5" in usermode and "IpcReceive = 6" in usermode
@@ -183,6 +187,7 @@ need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 3
      and "K3 process A blocks on IPC handoff using its own kernel stack" in qemu
      and "K3 live IPC request sent with moved capability" in qemu
      and "K3 live IPC request received; transferred rights verified" in qemu
+     and "K3 denied IPC send with receive-only capability" in qemu
      and "K3 per-process kernel stacks distinct and switched ok" in qemu
      and "K3 per-process kernel stacks switched and reclaimed" in qemu
      and "K3 user fault isolated; surviving process A resumed" in qemu
