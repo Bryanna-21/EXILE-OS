@@ -58,6 +58,7 @@ const PROCESS_A_MAGIC: u64 = 0x4B33_5F50_524F_4341;
 const PROCESS_B_MAGIC: u64 = 0x4B33_5F50_524F_4342;
 
 static ACTIVE_PROCESS: AtomicU8 = AtomicU8::new(0);
+static K3_LIVE_PROCESSES: AtomicU8 = AtomicU8::new(0);
 static PID_A: AtomicU64 = AtomicU64::new(0);
 static PID_B: AtomicU64 = AtomicU64::new(0);
 static STAGE_A: AtomicU8 = AtomicU8::new(0);
@@ -447,6 +448,10 @@ fn k3_switch_complete(previous: Option<crate::thread::Handle>) {
     {
         fail("K3 D5 thread-exit collection failed after architecture context switch");
     }
+    let remaining = K3_LIVE_PROCESSES.fetch_sub(1, Ordering::AcqRel);
+    if remaining == 0 {
+        fail("K3 live-process accounting underflow");
+    }
     *pending = None;
 }
 
@@ -493,13 +498,8 @@ extern "sysv64" fn k3_process_entry(which: u64) -> i32 {
 
 extern "sysv64" fn k3_idle(_: u64) -> i32 {
     loop {
-        let table = PROCESS_TABLE_PTR.load(Ordering::Acquire);
-        if table.is_null() {
-            fail("K3 idle loop lost the D5 process table");
-        }
-        // Shared observation only: the timer callback never touches the process table.
-        let live = unsafe { (&*table).live() };
-        if live == 0 {
+        // Switch-completion callbacks publish process teardown without borrowing the table.
+        if K3_LIVE_PROCESSES.load(Ordering::Acquire) == 0 {
             // Stop timer delivery before borrowing the mutable process environment for final
             // invariants and cleanup. This idle thread is the only remaining execution context.
             let _interrupts_were_enabled = k3_irq_save();
@@ -1746,6 +1746,7 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     };
     PID_A.store(launch_a.pid.0, Ordering::Release);
     PID_B.store(launch_b.pid.0, Ordering::Release);
+    K3_LIVE_PROCESSES.store(2, Ordering::Release);
     DATA_PA_A.store(data_a & !0xFFF, Ordering::Release);
     DATA_PA_B.store(data_b & !0xFFF, Ordering::Release);
     KERNEL_CR3.store(kernel_root, Ordering::Release);

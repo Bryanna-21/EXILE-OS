@@ -36,10 +36,6 @@ expected_new = set()
 expected_modified = {
     "ExileKernel/K3_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
-    "ExileKernel/scripts/test_k3_ring3_qemu.py",
-    "ExileKernel/src/d5/usermode.rs",
-    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
-    "ExileKernel/src/k3/ipc_runtime.rs",
     "ExileKernel/src/k3/runtime.rs",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
@@ -113,8 +109,9 @@ need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
      and "processes.create(" in runtime_compact and "processes.add_thread(" in runtime_compact
      and "processes.prepare_launch(" in runtime_compact and "processes.launch_info(" in runtime_compact
      and "processes.exit(" in runtime_compact and "processes.thread_exited(" in runtime_compact
-     and "let live = unsafe { (&*table).live() };" in runtime
-     and "if live == 0" in runtime
+     and "K3_LIVE_PROCESSES.load(Ordering::Acquire) == 0" in runtime
+     and "K3_LIVE_PROCESSES.fetch_sub(1, Ordering::AcqRel)" in runtime
+     and "K3_LIVE_PROCESSES.store(2, Ordering::Release)" in runtime
      and "dispatch::block_current(&K3_KERNEL" in runtime_compact
      and "dispatch::reschedule(&K3_KERNEL)" in runtime_compact
      and "dispatch::exit_current(&K3_KERNEL" in runtime_compact
