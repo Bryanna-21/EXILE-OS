@@ -64,6 +64,7 @@ expected_modified = {
     "ExileKernel/scripts/audit_j3.py",
     "ExileKernel/scripts/audit_k2_memory.py",
     "ExileKernel/scripts/audit_k4.py",
+    ".github/workflows/euk-k3-user-execution.yml",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "architecture-context-switch-runtime-candidate", "status must describe the dispatcher-backed architecture context-switch candidate, not full K3 acceptance")
