@@ -2,7 +2,7 @@
   "schema_version": 1,
   "milestone": "K3-USER-EXECUTION",
   "title": "Process lifecycle, ring-3 execution, syscalls, capabilities and IPC",
-  "baseline_commit": "3c2013339489f834487636a9f223b202c7335b3b",
+  "baseline_commit": "e349100657d8d326ab9f21704f377bb1d8c83201",
   "development_branch": "feat/euk-k3-kernel-stack-switch-mainline-2026-12-14",
   "status": "architecture-context-switch-runtime-candidate",
   "runtime_activation": "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked",
