@@ -27,6 +27,8 @@ expected_modified = {
     "ExileKernel/src/kernel.rs",
     "ExileKernel/src/k3/runtime.rs",
     "ExileKernel/src/stacks.rs",
+    "ExileKernel/src/k3/ipc_runtime.rs",
+    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
     "ExileKernel/scripts/audit_k5.py",
     "ExileKernel/scripts/audit_guardian_a2.py",
     "ExileKernel/scripts/build.py",
@@ -86,13 +88,15 @@ need("kernel upper-half" in switch and "activate_cr3_value" in switch and
 ipc = (ROOT / "src/k3/ipc_runtime.rs").read_text(encoding="utf-8")
 need("pub struct K3IpcRuntime" in ipc and "register_process" in ipc and
      "create_pair_handles" in ipc and "send_blocking" in ipc and "recv_blocking" in ipc and
-     "destroy_process" in ipc, "process-owned D6 IPC facade is incomplete")
+     "destroy_process" in ipc and "pub fn cancel_endpoint" in ipc and "pub fn expire_timeouts" in ipc, "process-owned D6 IPC facade is incomplete")
 ipc_test = (ROOT / "scripts/test_k3_ipc_runtime.py").read_text(encoding="utf-8")
 need("K3 process-owned IPC facade tests" in ipc_test and "no_std metadata compile" in ipc_test,
      "K3 IPC host/no_std test coverage missing")
 need("process_owned_wire_send_blocks_wakes_resumes_and_teardown_revokes_handles" in ipc
-     and "check_invariants" in ipc and "receive_blocking" in ipc and "destroy_process" in ipc,
-     "K3 process-owned IPC must test transfer, block/wake/resume and teardown")
+     and "check_invariants" in ipc and "receive_blocking" in ipc and "destroy_process" in ipc
+     and "process_owned_cancel_requires_cancel_right_and_wakes_receiver" in ipc
+     and "process_owned_ipc_timeout_expires_once_and_releases_wait" in ipc,
+     "K3 process-owned IPC must test transfer, block/wake/resume, rights-gated cancellation and timeout expiry")
 
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 runtime_compact = "".join(runtime.split())
@@ -151,6 +155,10 @@ need("Sysno::IpcSend" in runtime and "Sysno::IpcReceive" in runtime
      "live process-owned D6 IPC syscall send/block/wake/resume path is incomplete")
 need("rights: Rights::RECV" in runtime and "Err(IpcError::RightsDenied)" in runtime
      and "K3 denied IPC send with receive-only capability" in runtime,
+need("Sysno::IpcSendHandle" in runtime and "K3 unauthorized IPC SEND denied by capability rights" in runtime
+     and "duplicate_handle(pid_a, ipc_handle_a, Rights::RECV)" in runtime
+     and "USER_DATA_VA + 8" in runtime,
+     "live explicit-handle syscall must deny SEND through a RECV-only endpoint capability")
      "live K3 IPC must reject send through a receive-only transferred capability")
 need("static K3_IPC_STORAGE" in runtime and "static K3_SYNC_STORAGE" in runtime
      and "StaticCell(UnsafeCell::new(K3IpcRuntime::new()))" in runtime,
@@ -173,8 +181,9 @@ need("crate::k3_handle_user_fault!(frame, cr2);" in kernel
      and "K3 denied IPC send with receive-only capability" in runtime,
      "live capability transfer and process-local user-fault recovery integration missing")
 usermode = (ROOT / "src/d5/usermode.rs").read_text(encoding="utf-8")
-need("IpcSend = 5" in usermode and "IpcReceive = 6" in usermode
-     and "Sysno::IpcSend | Sysno::IpcReceive => Err(SyscallError::NoSys)" in usermode,
+need("IpcSend = 5" in usermode and "IpcReceive = 6" in usermode and "IpcSendHandle = 7" in usermode
+     and "7 => Self::IpcSendHandle" in usermode
+     and "Sysno::IpcSend | Sysno::IpcReceive | Sysno::IpcSendHandle => Err(SyscallError::NoSys)" in usermode,
      "D5 syscall numbers must reserve K3 IPC calls and fail closed outside K3 runtime")
 need("crate::pic::Pic::with_default_base" in runtime and "pic.init()" in runtime and
      "pic.disable_all()" in runtime,
@@ -190,6 +199,7 @@ need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 3
      and "K3 live IPC request sent with moved capability" in qemu
      and "K3 live IPC request received; transferred rights verified" in qemu
      and "K3 denied IPC send with receive-only capability" in qemu
+     and "K3 unauthorized IPC SEND denied by capability rights" in qemu
      and "K3 per-process kernel stacks distinct and switched ok" in qemu
      and "K3 per-process kernel stacks switched and reclaimed" in qemu
      and "K3 user fault isolated; surviving process A resumed" in qemu
@@ -201,7 +211,7 @@ fixture = (ROOT / "src/k3/fixtures/ring3_smoke.S").read_text(encoding="utf-8")
 need("0x00600000" in fixture and "0x00601000" in fixture and "0x00602000" in fixture
      and "mov rax, 5" in fixture and "mov rax, 6" in fixture and "0xCAFE" in fixture
      and "0x0000800000000000" in fixture and "0x4B335F50524F4341" in fixture
-     and "ud2" in fixture and "xor rdi, rdi" in fixture,
+     and "ud2" in fixture and "xor rdi, rdi" in fixture and "mov r10, 0xDEADBEEF" in fixture,
      "two-process fixture must block in D6 receive, transfer a capability, fault B and exit A")
 
 for rel in ("scripts/audit_k3.py", "scripts/test_k3.py", "scripts/test_k3_ipc_runtime.py", "scripts/test_k3_ring3_qemu.py"):
