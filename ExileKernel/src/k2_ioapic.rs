@@ -70,20 +70,19 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
     // memory in the opt-in K2 image. This is a single-BSP test with interrupts disabled.
     let lapic_mmio = unsafe { VolatileMmio::new(madt.lapic_address as usize, 0x400) };
     let mut lapic = LocalApic::new(XApicRegs(lapic_mmio));
-    lapic.init(SPURIOUS_VECTOR)
+    lapic
+        .init(SPURIOUS_VECTOR)
         .map_err(|_| "local APIC initialization failed")?;
     let destination = lapic.id();
-    let destination = u8::try_from(destination).map_err(|_| "xAPIC destination ID exceeds 8 bits")?;
+    let destination =
+        u8::try_from(destination).map_err(|_| "xAPIC destination ID exceeds 8 bits")?;
 
     let mut controller = ApicController::new(lapic);
     if controller
         .add_from_madt(madt, |entry| {
             // SAFETY: each address was checked against the opt-in uncached K2 MMIO window above.
             Some(unsafe {
-                VolatileMmio::new(
-                    entry.address as usize,
-                    crate::ioapic::IOAPIC_WINDOW_LEN,
-                )
+                VolatileMmio::new(entry.address as usize, crate::ioapic::IOAPIC_WINDOW_LEN)
             })
         })
         .is_err()
@@ -137,7 +136,9 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
     let unmask = {
         // SAFETY: IF=0; controller was published above.
         let controller = unsafe { &mut *(&raw mut CONTROLLER) };
-        controller.as_mut().map(|controller| controller.unmask(vector))
+        controller
+            .as_mut()
+            .map(|controller| controller.unmask(vector))
     };
     if !matches!(unmask, Some(Ok(()))) {
         cleanup(vector, route.gsi, &mut pit);
