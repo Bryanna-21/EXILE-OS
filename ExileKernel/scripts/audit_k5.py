@@ -98,10 +98,9 @@ def main():
         "Security review and hardware acceptance report",
     }
     blockers = manifest.get("release_blockers", [])
-    need(isinstance(blockers, list) and len(blockers) == len(set(blockers)),
-         "release blocker inventory contains duplicate or malformed entries")
-    need(set(blockers) == required_blockers,
-         "release blocker inventory differs from the current K3/K4/K-SERVICE/K5 acceptance contract")
+    need(isinstance(blockers, list) and len(blockers) == len(set(blockers))
+         and set(blockers) == required_blockers,
+         "release blocker inventory is incomplete or contains duplicates")
 
     policy = manifest.get("release_policy", {})
     need(policy.get("boot_signature_verification") == "not-implemented",

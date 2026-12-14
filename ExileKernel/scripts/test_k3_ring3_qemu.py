@@ -24,6 +24,7 @@ EXPECTED = (
     "EUK: K3 live IPC request sent with moved capability",
     "EUK: K3 process A blocks on IPC handoff using its own kernel stack",
     "EUK: K3 D6 IPC send/block/wake/resume accepted",
+    "EUK: K3 denied IPC send with receive-only capability",
     "EUK: K3 live IPC request received; transferred rights verified",
     "EUK: K3 process B resumed through its saved kernel context",
     "EUK: K3 IPC invalid copy-out pointer rejected",
@@ -41,6 +42,14 @@ EXPECTED = (
 
 
 def main():
+    build_source = (ROOT / "scripts" / "build.py").read_text(encoding="utf-8")
+    entry_source = (ROOT / "src" / "arch" / "x86_64" / "entry.S").read_text(encoding="utf-8")
+    if "(['-DEUK_K3_RUNTIME'] if a.k3_runtime else [])" not in build_source:
+        raise SystemExit("K3 runtime must select its bootstrap stack profile only when --k3-runtime is enabled")
+    if "#ifdef EUK_K3_RUNTIME" not in entry_source or "kstack: .skip 262144" not in entry_source:
+        raise SystemExit("K3 opt-in bootstrap stack profile is missing")
+    if "kstack: .skip 65536" not in entry_source:
+        raise SystemExit("default high-half kernel stack must remain 64 KiB")
     for tool in (QEMU, GRUB, "nasm", "ld"):
         if shutil.which(tool) is None:
             raise SystemExit("missing K3 ring-3 QEMU prerequisite: " + tool)

@@ -27,12 +27,29 @@ expected_modified = {
     "ExileKernel/src/kernel.rs",
     "ExileKernel/src/k3/runtime.rs",
     "ExileKernel/src/stacks.rs",
+    "ExileKernel/scripts/audit_k5.py",
+    "ExileKernel/scripts/audit_guardian_a2.py",
+    "ExileKernel/scripts/build.py",
+    "ExileKernel/src/arch/x86_64/entry.S",
+    "ExileKernel/K2_MEMORY_MANIFEST.json",
+    "ExileKernel/scripts/test_f3_config.py",
+    "ExileKernel/scripts/test_k2_memory_qemu.py",
+    "ExileKernel/scripts/audit_guardian_d.py",
+    "ExileKernel/scripts/audit_j1.py",
+    "ExileKernel/scripts/audit_j2.py",
+    "ExileKernel/scripts/audit_guardian_b.py",
+    "ExileKernel/scripts/audit_guardian_c.py",
+    "ExileKernel/scripts/audit_guardian_f6.py",
+    "ExileKernel/scripts/audit_j3.py",
+    "ExileKernel/scripts/audit_k2_memory.py",
+    "ExileKernel/scripts/audit_k4.py",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "architecture-context-switch-runtime-candidate", "status must describe the dispatcher-backed architecture context-switch candidate, not full K3 acceptance")
 need(manifest["runtime_activation"] == "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked", "runtime must remain opt-in and incomplete")
-need(manifest["baseline_commit"] == "3c2013339489f834487636a9f223b202c7335b3b",
-     "K3 manifest baseline must match current main")
+main_baseline = subprocess.check_output(["git", "merge-base", "HEAD", "origin/main"], cwd=REPO, text=True).strip()
+need(manifest["baseline_commit"] == main_baseline,
+     "K3 manifest baseline must match the current PR base")
 need(set(manifest["runtime_prerequisites"]) == {"K2-MEM", "K2-TRAP", "K2-SCHED"},
      "K2 prerequisite set changed")
 need(manifest["new_file_count"] == len(manifest["new_paths"]) == len(expected_new),
@@ -132,6 +149,9 @@ need("Sysno::IpcSend" in runtime and "Sysno::IpcReceive" in runtime
      and "close_handle(" in runtime and "copy_to_user(" in runtime
      and "K3 D6 IPC send/block/wake/resume accepted" in runtime,
      "live process-owned D6 IPC syscall send/block/wake/resume path is incomplete")
+need("rights: Rights::RECV" in runtime and "Err(IpcError::RightsDenied)" in runtime
+     and "K3 denied IPC send with receive-only capability" in runtime,
+     "live K3 IPC must reject send through a receive-only transferred capability")
 need("static K3_IPC_STORAGE" in runtime and "static K3_SYNC_STORAGE" in runtime
      and "StaticCell(UnsafeCell::new(K3IpcRuntime::new()))" in runtime,
      "large D6 IPC/SyncDomain tables must remain off the 16 KiB bootstrap stack")
@@ -149,7 +169,8 @@ need("crate::k3_handle_user_fault!(frame, cr2);" in kernel
      and "k3_switch_complete" in runtime
      and "K3 process B deferred reap/reclaim completed" in runtime
      and "K3 live IPC request sent with moved capability" in runtime
-     and "K3 live IPC request received; transferred rights verified" in runtime,
+     and "K3 live IPC request received; transferred rights verified" in runtime
+     and "K3 denied IPC send with receive-only capability" in runtime,
      "live capability transfer and process-local user-fault recovery integration missing")
 usermode = (ROOT / "src/d5/usermode.rs").read_text(encoding="utf-8")
 need("IpcSend = 5" in usermode and "IpcReceive = 6" in usermode
@@ -168,6 +189,7 @@ need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 3
      and "K3 process A blocks on IPC handoff using its own kernel stack" in qemu
      and "K3 live IPC request sent with moved capability" in qemu
      and "K3 live IPC request received; transferred rights verified" in qemu
+     and "K3 denied IPC send with receive-only capability" in qemu
      and "K3 per-process kernel stacks distinct and switched ok" in qemu
      and "K3 per-process kernel stacks switched and reclaimed" in qemu
      and "K3 user fault isolated; surviving process A resumed" in qemu

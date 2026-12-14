@@ -86,7 +86,19 @@ def check_vm_runtime_build():
  for addition in additions:
   if addition not in current: raise SystemExit("build.py missing exact Phase 1 opt-in guard")
   if addition not in baseline: current=current.replace(addition,"",1)
- if current != baseline: raise SystemExit("build.py changed beyond exact dormant Phase 1 opt-in flag")
+ # K3 adds a separate opt-in runtime profile; strip only its exact additions
+ # before comparing the inherited build driver against the fetched main.
+ k3_additions=(
+  "p.add_argument('--k3-runtime', action='store_true', help='K3: opt-in high-half U4-backed static ELF ring-3/SYSCALL smoke runtime; requires QEMU validation')\n",
+  "if a.k3_runtime:\n    a.k3 = True\n    a.high_half = True\n    a.u3 = True\n    a.u4 = True\n",
+  "if a.k3_runtime:\n    fixture_dir = ROOT / 'build'\n    fixture_dir.mkdir(parents=True, exist_ok=True)\n    user_object = out / 'k3-ring3-user.o'\n    user_elf = fixture_dir / 'k3-ring3-user.elf'\n    run([os.environ.get('EUK_NASM', 'nasm'), '-f', 'elf64',\n         ROOT / 'src/k3/fixtures/ring3_smoke.S', '-o', user_object])\n    run([os.environ.get('EUK_LD', 'ld'), '-nostdlib', '-static', '-z',\n         'max-page-size=0x1000', '-T', ROOT / 'src/k3/fixtures/ring3_smoke.ld',\n         user_object, '-o', user_elf])\n",
+  " + (['-DEUK_K3_RUNTIME'] if a.k3_runtime else [])",
+  " + (['--cfg','euk_k3_runtime'] if a.k3_runtime else [])",
+ )
+ for addition in k3_additions:
+  if addition in current and addition not in baseline:
+   current=current.replace(addition,"",1)
+ if current != baseline: raise SystemExit("build.py changed beyond exact dormant Phase 1 and K3 opt-in flags")
 
 allowed = allowed + (".github/workflows/euk-u2.yml", "ExileKernel/scripts/audit_u3.py", "ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/scripts/build.py", "ExileKernel/scripts/test_f4.py", "ExileKernel/scripts/test_f4_guards.py", "ExileKernel/src/runtime/")
 allowed = allowed + ("ExileKernel/src/guardian_a5/", "ExileKernel/scripts/audit_guardian_a5.py", "ExileKernel/scripts/test_guardian_a5.py", ".github/workflows/guardian-a5.yml")
