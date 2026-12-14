@@ -5,7 +5,7 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::acpi::madt::Madt;
-use crate::apic::{self, ApicRegs, InterruptController, LocalApic, VolatileMmio, XApicRegs};
+use crate::apic::{self, InterruptController, LocalApic, VolatileMmio, XApicRegs};
 use crate::cpu::{CpuInfo, Feature};
 use crate::ioapic::ApicController;
 use crate::irq::{self, LEGACY_BASE, SPURIOUS_VECTOR};
