@@ -2,7 +2,7 @@
   "schema_version": 1,
   "milestone": "K3-USER-EXECUTION",
   "title": "Process lifecycle, ring-3 execution, syscalls, capabilities and IPC",
-  "baseline_commit": "33aa1dc399c21f27d81c1e802c7f61f070d2f30f",
+  "baseline_commit": "e349100657d8d326ab9f21704f377bb1d8c83201",
   "development_branch": "delivery/euk-k3-ipc-cancel-timeout-2026-12-14",
   "status": "architecture-context-switch-runtime-candidate",
   "runtime_activation": "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked",
@@ -41,17 +41,17 @@
     "src/g5/"
   ],
   "validation": {
-    "source_ownership_audit": "pending current-main GitHub Actions",
-    "existing_D5_G4_B3_D6_G5_host_suites": "pending current-main GitHub Actions",
-    "no_std_x86_64_unknown_none_build": "pending current-main GitHub Actions",
+    "source_ownership_audit": "pending after rebase onto current main",
+    "existing_D5_G4_B3_D6_G5_host_suites": "pending after rebase onto current main",
+    "no_std_x86_64_unknown_none_build": "pending after rebase onto current main",
     "QEMU_ring3_process": "baseline current-main K3 pc/q35 QEMU passed run 49174753438; this candidate adds per-thread kernel-stack switching and must rerun the same dual-process/IPC/fault/reap matrix",
     "physical_hardware": "not claimed",
     "QEMU_invalid_syscall": "unknown syscall returns -ENOSYS and user execution resumes; pending GitHub Actions",
     "process_owned_ipc_host_tests": "K3 facade host coverage includes wire encoding, capability move, blocked receive/wake/resume, RECV-only denial of CANCEL, authorized cancellation, timeout expiry exactly once and teardown; branch CI pending.",
-    "host_process_ipc_tests": "pending this branch's K3 host/no_std regression workflow",
-    "no_std_compile": "pending this branch's K3 no_std integration build",
-    "qemu_pc": "per-thread kernel-stack/TSS/CR3 and dual-process IPC/fault/reap QEMU evidence pending this branch's K3 workflow",
-    "qemu_q35": "per-thread kernel-stack/TSS/CR3 and dual-process IPC/fault/reap QEMU evidence pending this branch's K3 workflow",
+    "host_process_ipc_tests": "pending current-main K3 host/no_std workflow",
+    "no_std_compile": "pending current-main K3 no_std integration build",
+    "qemu_pc": "per-thread kernel-stack/TSS/CR3, dual-process IPC/fault/reap and ring-3 negative SEND authorization pending current-main pc QEMU",
+    "qemu_q35": "per-thread kernel-stack/TSS/CR3, dual-process IPC/fault/reap and ring-3 negative SEND authorization pending current-main q35 QEMU",
     "process_exit_reap_reclaim": "baseline deferred-reap flow passed run 49174753438; candidate adds dispatcher switch-complete callback and KThreadStacks::destroy after on_cpu clears; QEMU pending",
     "live_ipc_syscalls": "baseline D6 live send/block/wake/resume and moved capability passed run 49174753438; candidate resumes blocked receive on its saved per-thread kernel stack; QEMU pending",
     "user_fault_containment": "baseline process-local #UD containment passed run 49174753438; candidate exits B through dispatch::exit_current and reaps only after A's stack resumes; QEMU pending",
@@ -73,6 +73,6 @@
     "D6 capability transfer, IPC block/wake/resume and user-fault containment remain opt-in and require QEMU evidence on this candidate.",
     "No default boot activation, UEFI user-mode or physical-hardware support is claimed."
   ],
-  "candidate_commit": "pending-after-commit",
+  "candidate_commit": "tracked by the PR head SHA; manifest refresh commit follows",
   "validation_run": "pending"
 }
