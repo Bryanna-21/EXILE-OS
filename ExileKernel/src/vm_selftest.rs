@@ -151,10 +151,16 @@ pub fn run_active<const N: usize>(
 
     // U2 leaves a supervisor-only identity window and a complete shared kernel
     // half. The allocator only returns usable pages in this mapped window.
+    // SAFETY: kernel_root is the active U2 root verified above; its identity window
+    // maps the root page and the shared kernel page-table pages for this BSP test.
     let root_words = kernel_root as *const u64;
+    // SAFETY: root_words points to the active, identity-mapped U2 PML4 page.
     let identity_entry = unsafe { core::ptr::read_volatile(root_words) };
+    // SAFETY: all 256 upper PML4 entries are in the same active, identity-mapped page.
     let kernel_half =
         core::array::from_fn(|i| unsafe { core::ptr::read_volatile(root_words.add(256 + i)) });
+    // SAFETY: the entries were read from the active U2 root above; the U2 root remains
+    // owned by KernelFrames and its shared subtrees stay alive until this test returns.
     let template = match unsafe {
         KernelRootTemplate::from_active_root(kernel_root, identity_entry, kernel_half, map_limit)
     } {
@@ -162,6 +168,8 @@ pub fn run_active<const N: usize>(
         Err(_) => crate::fail("E3 active selftest kernel template invalid"),
     };
 
+    // SAFETY: U2 maps [WINDOW_START, map_limit) in the active identity window; this
+    // bounded window is used only for the allocator's frames in that range.
     let window = unsafe {
         MappedPhysicalWindow::new(
             WINDOW_START,
@@ -176,8 +184,9 @@ pub fn run_active<const N: usize>(
     let source =
         H2FrameSource::<64, 64, N, TABLES>::new(frames.h2_memory_mut(), FrameOwner::PageTable);
     let config = VmConfig::new(true, PHYS_BITS);
-    let mut vm = PageTableVm::<_, _, _, TABLES, MAPS>::new(source, backend, LocalTlb::new(), config)
-        .unwrap_or_else(|_| crate::fail("E3 active selftest VM create"));
+    let mut vm =
+        PageTableVm::<_, _, _, TABLES, MAPS>::new(source, backend, LocalTlb::new(), config)
+            .unwrap_or_else(|_| crate::fail("E3 active selftest VM create"));
 
     vm.install_kernel_template(&template)
         .unwrap_or_else(|_| crate::fail("E3 active selftest kernel template install"));
@@ -209,14 +218,18 @@ pub fn run_active<const N: usize>(
     // mappings, and the test mapping is installed before loading it.
     unsafe { port.write(vm.root_physical()) };
     if crate::u2::cr3::root_of(port.read()) != vm.root_physical() {
+        // SAFETY: kernel_root remains owned by U2 and is the verified fallback root.
         unsafe { port.write(kernel_root) };
         crate::fail("E3 active selftest CR3 load");
     }
     if vm.mark_root_loaded().is_err() {
+        // SAFETY: kernel_root remains owned by U2 and is the verified fallback root.
         unsafe { port.write(kernel_root) };
         crate::fail("E3 active selftest loaded-root state");
     }
 
+    // SAFETY: USER_PROBE is mapped by the active E3 root to lease, and the physical
+    // alias is in the U2 identity window. The BSP is the only online CPU.
     let result = unsafe {
         let target = USER_PROBE as *mut u64;
         target.write_volatile(VALUE);
@@ -231,6 +244,7 @@ pub fn run_active<const N: usize>(
         && vm.audit().is_ok();
 
     // Always return to the verified kernel root before releasing any E3 tables.
+    // SAFETY: kernel_root remains owned and mapped by U2 throughout this probe.
     unsafe { port.write(kernel_root) };
     if crate::u2::cr3::root_of(port.read()) != kernel_root {
         crate::fail("E3 active selftest kernel-root restore");
