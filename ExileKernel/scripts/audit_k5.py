@@ -70,10 +70,10 @@ def main():
     need(set(manifest.get("shared_paths", [])) == {".github/actions/restore-archived-docs/action.yml"},
          "shared CI restore action inventory mismatch")
 
-    need(k3.get("status") in {"compile-integration-facade", "ring3-smoke-runtime-candidate", "live-ipc-runtime-candidate"}
-         and k3.get("runtime_activation") in {"blocked", "opt-in ring-3 smoke only; full acceptance remains blocked", "opt-in two-address-space ring-3 smoke only; full acceptance remains blocked", "opt-in two-process ring-3 D5/D6 IPC smoke only; full K3 acceptance remains blocked", "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment smoke only; full K3 acceptance remains blocked"},
+    need(k3.get("status") in {"compile-integration-facade", "ring3-smoke-runtime-candidate", "live-ipc-runtime-candidate", "architecture-context-switch-runtime-candidate"}
+         and k3.get("runtime_activation") in {"blocked", "opt-in ring-3 smoke only; full acceptance remains blocked", "opt-in two-address-space ring-3 smoke only; full acceptance remains blocked", "opt-in two-process ring-3 D5/D6 IPC smoke only; full K3 acceptance remains blocked", "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment smoke only; full K3 acceptance remains blocked", "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked"},
          "K3 is not yet fully runtime-accepted; do not silently promote its status")
-    need(k4.get("status") == "architecture-validation-foundation"
+    need(k4.get("status") in {"architecture-validation-foundation", "smp-qemu-runtime-matrix-passed-cross-cpu-process-teardown-pending"}
          and k4.get("runtime_activation") == "blocked",
          "K4 is not yet runtime-accepted; do not silently promote its status")
 
@@ -86,18 +86,22 @@ def main():
          "K5 predecessor dependency contract changed")
 
     required_blockers = {
-        "K3-PROC runtime acceptance",
-        "K3-ABI runtime acceptance",
-        "K4-SMP runtime acceptance",
-        "K4-DEV runtime acceptance",
+        "K3-PROC architecture-level per-thread kernel-stack context switching and SMP-safe address-space lifecycle",
+        "K3-ABI live negative authorization, cancellation/timeout and revocation acceptance",
+        "K4-SMP cross-CPU process/thread teardown and AP offline/recovery acceptance",
+        "K4-DEV real MMIO/IRQ/DMA ownership and IOMMU/trusted-device enforcement",
+        "K-SERVICE actual independent ring-3 service with capability assignment, IPC, denial, supervision and cleanup",
         "Authenticated boot-chain signature verification and key policy",
         "Monotonic anti-rollback enforcement",
         "Reproducible release artifact evidence",
         "Full QEMU boot/fault/SMP regression matrix",
         "Security review and hardware acceptance report",
     }
-    need(set(manifest.get("release_blockers", [])) == required_blockers,
-         "release blocker inventory is incomplete or contains duplicates")
+    blockers = manifest.get("release_blockers", [])
+    need(isinstance(blockers, list) and len(blockers) == len(set(blockers)),
+         "release blocker inventory contains duplicate or malformed entries")
+    need(set(blockers) == required_blockers,
+         "release blocker inventory differs from the current K3/K4/K-SERVICE/K5 acceptance contract")
 
     policy = manifest.get("release_policy", {})
     need(policy.get("boot_signature_verification") == "not-implemented",
