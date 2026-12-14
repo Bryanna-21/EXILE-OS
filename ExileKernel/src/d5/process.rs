@@ -888,6 +888,8 @@ mod tests {
         sched: Scheduler<16>,
         freed_tls: Vec<u64>,
         cr3: u64,
+        remote_active: bool,
+        invalidate_error: Option<EnvError>,
         fail_free_tls: bool,
     }
 
@@ -900,6 +902,8 @@ mod tests {
                 sched,
                 freed_tls: vec![],
                 cr3: 0,
+                remote_active: false,
+                invalidate_error: None,
                 fail_free_tls: false,
             }
         }
@@ -937,6 +941,12 @@ mod tests {
         }
         fn active_cr3(&self) -> u64 {
             self.cr3
+        }
+        fn address_space_active(&self, cr3: u64) -> bool {
+            self.cr3 == cr3 || self.remote_active
+        }
+        fn invalidate_address_space(&mut self, _cr3: u64) -> Result<(), EnvError> {
+            self.invalidate_error.map_or(Ok(()), Err)
         }
         fn kill_thread(&mut self, h: Handle, status: i32) -> Result<(), EnvError> {
             self.sched.kill(h, status).map_err(|e| match e {
@@ -1239,6 +1249,51 @@ mod tests {
         env.cr3 = env.fx.kernel; // switched to the kernel address space
         t.collect(&mut env, c).unwrap();
         assert_eq!(t.state(c), Ok(ProcState::Zombie));
+    }
+
+    #[test]
+    fn remote_cpu_residency_prevents_process_space_reclamation() {
+        let mut env = Env::new(128);
+        let mut t = ProcessTable::<8>::new();
+        let r = root(&mut env, &mut t);
+        let baseline = env.fx.frames.in_use();
+        let (c, _) = child(&mut env, &mut t, r);
+        let cr3 = t.space(c).unwrap().unwrap().cr3_value();
+
+        env.remote_active = true;
+        assert_eq!(t.exit(&mut env, c, ExitStatus::Code(0)), Err(Error::SpaceActive));
+        assert_eq!(t.state(c), Ok(ProcState::Exiting));
+        assert_eq!(t.space(c).unwrap().unwrap().cr3_value(), cr3);
+        assert!(env.fx.frames.in_use() > baseline, "remote-active space remains allocated");
+
+        env.remote_active = false;
+        t.collect(&mut env, c).unwrap();
+        assert_eq!(t.state(c), Ok(ProcState::Zombie));
+        assert_eq!(env.fx.frames.in_use(), baseline);
+    }
+
+    #[test]
+    fn remote_tlb_timeout_keeps_process_frames_owned_until_retry_acknowledges() {
+        let mut env = Env::new(128);
+        let mut t = ProcessTable::<8>::new();
+        let r = root(&mut env, &mut t);
+        let baseline = env.fx.frames.in_use();
+        let (c, _) = child(&mut env, &mut t, r);
+        let allocated = env.fx.frames.in_use();
+        env.invalidate_error = Some(EnvError::TlbUncertain);
+
+        assert_eq!(
+            t.exit(&mut env, c, ExitStatus::Code(0)),
+            Err(Error::Env(EnvError::TlbUncertain))
+        );
+        assert_eq!(t.state(c), Ok(ProcState::Exiting));
+        assert!(t.space(c).unwrap().is_some(), "space remains owned after timeout");
+        assert_eq!(env.fx.frames.in_use(), allocated, "no frames reclaimed on timeout");
+
+        env.invalidate_error = None;
+        t.collect(&mut env, c).unwrap();
+        assert_eq!(t.state(c), Ok(ProcState::Zombie));
+        assert_eq!(env.fx.frames.in_use(), baseline, "frames reclaimed only after successful retry");
     }
 
     #[test]
