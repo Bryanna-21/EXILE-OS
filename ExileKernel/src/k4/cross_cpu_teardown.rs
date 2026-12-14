@@ -3,9 +3,48 @@
 //! D5 remains the sole process/address-space owner. This module supplies its SMP evidence:
 //! no CPU may still publish the target CR3, and a full remote TLB shootdown must acknowledge
 //! before D5 can release page-table or data frames.
+//!
+//! Activation and reclamation share one transition gate. It disables scheduling but leaves
+//! interrupts enabled while waiting/holding, so a remote CPU spinning for the gate can still
+//! service the TLB-shootdown IPI. The IPI handler never takes this gate.
 
 #[cfg(all(target_arch = "x86_64", not(test)))]
-use crate::smp::{cpu_local, CpuId, MAX_CPUS};
+use core::sync::atomic::{AtomicBool, Ordering};
+
+#[cfg(all(target_arch = "x86_64", not(test)))]
+static ADDRESS_SPACE_TRANSITION_LOCK: AtomicBool = AtomicBool::new(false);
+
+#[cfg(all(target_arch = "x86_64", not(test)))]
+pub struct AddressSpaceTransitionGuard;
+
+#[cfg(all(target_arch = "x86_64", not(test)))]
+pub fn lock_address_space_transitions() -> Result<AddressSpaceTransitionGuard, ()> {
+    crate::smp::preempt::disable().map_err(|_| ())?;
+    let mut spins = 0u64;
+    while ADDRESS_SPACE_TRANSITION_LOCK
+        .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
+        .is_err()
+    {
+        spins += 1;
+        if spins > crate::smp::shootdown::SHOOTDOWN_SPIN_LIMIT {
+            crate::smp::preempt::enable().map_err(|_| ())?;
+            return Err(());
+        }
+        core::hint::spin_loop();
+    }
+    Ok(AddressSpaceTransitionGuard)
+}
+
+#[cfg(all(target_arch = "x86_64", not(test)))]
+impl Drop for AddressSpaceTransitionGuard {
+    fn drop(&mut self) {
+        ADDRESS_SPACE_TRANSITION_LOCK.store(false, Ordering::Release);
+        crate::smp::preempt::enable().expect("address-space transition preemption underflow");
+    }
+}
+
+#[cfg(all(target_arch = "x86_64", not(test)))]
+use crate::smp::cpu_local::{self, CpuId, MAX_CPUS};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShootdownFailure {
@@ -24,6 +63,7 @@ pub trait CrossCpuReclaimEvidence {
 pub enum ReclaimGateError {
     ActiveOnCpu { mask: u64 },
     Shootdown(ShootdownFailure),
+    TransitionBusy,
     HardwareUnavailable,
 }
 
@@ -80,14 +120,17 @@ where
 /// every IPI acknowledgement. A timeout or failed IPI is an explicit no-reclaim result.
 #[cfg(all(target_arch = "x86_64", not(test)))]
 pub fn invalidate_before_reclaim(cr3: u64) -> Result<(), ReclaimGateError> {
+    // Serialize against every CR3 activation. The lock keeps preemption disabled while
+    // allowing IPI delivery, so remote shootdown acknowledgements cannot be starved.
+    let _transition = lock_address_space_transitions().map_err(|_| ReclaimGateError::TransitionBusy)?;
     if cr3 == 0 {
         return Err(ReclaimGateError::HardwareUnavailable);
     }
     let active = active_cpu_mask(cr3);
     let online = cpu_local::online_mask();
     gate_with(active, online, |targets| {
-        crate::smp::shootdown::shootdown(crate::smp::shootdown::Request::All, targets).map_err(
-            |error| match error {
+        crate::smp::shootdown::shootdown(crate::smp::shootdown::Request::All, targets)
+            .map_err(|error| match error {
                 crate::smp::shootdown::ShootError::Busy => ShootdownFailure::Busy,
                 crate::smp::shootdown::ShootError::Timeout { missing } => {
                     ShootdownFailure::Timeout { missing }
@@ -96,8 +139,7 @@ pub fn invalidate_before_reclaim(cr3: u64) -> Result<(), ReclaimGateError> {
                     ShootdownFailure::Ipi { unreachable }
                 }
                 crate::smp::shootdown::ShootError::Invalid => ShootdownFailure::Invalid,
-            },
-        )
+            })
     })
 }
 
@@ -138,31 +180,19 @@ mod tests {
     #[test]
     fn reclamation_requires_inactivity_and_remote_acknowledgement() {
         assert!(!may_reclaim(
-            &Evidence {
-                inactive: false,
-                acknowledged: false
-            },
+            &Evidence { inactive: false, acknowledged: false },
             0x4000
         ));
         assert!(!may_reclaim(
-            &Evidence {
-                inactive: true,
-                acknowledged: false
-            },
+            &Evidence { inactive: true, acknowledged: false },
             0x4000
         ));
         assert!(!may_reclaim(
-            &Evidence {
-                inactive: false,
-                acknowledged: true
-            },
+            &Evidence { inactive: false, acknowledged: true },
             0x4000
         ));
         assert!(may_reclaim(
-            &Evidence {
-                inactive: true,
-                acknowledged: true
-            },
+            &Evidence { inactive: true, acknowledged: true },
             0x4000
         ));
         assert!(REQUIRES_REMOTE_TLB_ACK && REQUIRES_ALL_CPU_INACTIVITY);
@@ -186,9 +216,7 @@ mod tests {
         });
         assert_eq!(
             result,
-            Err(ReclaimGateError::Shootdown(ShootdownFailure::Timeout {
-                missing: 0b1000
-            }))
+            Err(ReclaimGateError::Shootdown(ShootdownFailure::Timeout { missing: 0b1000 }))
         );
     }
 

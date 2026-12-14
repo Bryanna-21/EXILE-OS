@@ -140,7 +140,7 @@ pub enum EnvError {
     StillOnCpu,
     /// The thread no longer exists (already reclaimed).
     Gone,
-    /// A remote TLB invalidation did not receive every required acknowledgement.
+    /// A TLB shootdown failed or timed out; the address space must remain allocated.
     TlbUncertain,
     Failed,
 }
@@ -190,8 +190,8 @@ pub trait ProcessEnv {
     fn current_thread(&self) -> Option<Handle>;
     /// CR3 value currently loaded on this CPU.
     fn active_cr3(&self) -> u64;
-    /// Whether any CPU still has this address space active. Single-CPU owners inherit the local
-    /// check; SMP owners override this with per-CPU active-root tracking.
+    /// Whether any CPU still has this address space active. Single-CPU owners inherit the
+    /// local check; SMP owners override this with per-CPU active-root tracking.
     fn address_space_active(&self, cr3: u64) -> bool {
         self.active_cr3() == cr3
     }

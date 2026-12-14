@@ -57,6 +57,8 @@ if a.k4:
     a.i1 = True
     a.j4 = True
     a.k4_smp = True
+if a.k3_runtime and a.k4 and not a.smp:
+    raise SystemExit('--k3-runtime --k4 requires --smp so the cross-CPU reclamation gate has an initialized online CPU set')
 if a.k3:
     a.d6 = True
     a.g4 = True
@@ -88,17 +90,8 @@ if a.u4 and a.hh_fault:
     raise SystemExit('--u4 cannot be combined with --hh-fault (use --u4-probe)')
 if a.hh_fault == 'u3_overflow' and not a.u3:
     raise SystemExit('--hh-fault u3_overflow requires --u3')
-if a.high_half and (
-    a.uefi
-    or (a.smp and not (a.k3_runtime and a.k4_smp))
-    or a.smp_x2apic
-    or a.vm_selftest_fault
-    or a.fault
-    or a.demo
-    or a.traps
-    or (a.irq and not a.k3_runtime)
-):
-    raise SystemExit('--high-half cannot be combined with UEFI or unsupported SMP, demo, traps, IRQ, VM self-test fault injection, or Multiboot fault injection')
+if a.high_half and (a.uefi or (a.smp and not (a.k3_runtime and a.k4_smp)) or a.smp_x2apic or a.vm_selftest_fault or a.fault or a.demo or a.traps or (a.irq and not a.k3_runtime)):
+    raise SystemExit('--high-half permits SMP only for the opt-in K3 runtime with K4 SMP reclamation enabled; other prior restrictions remain')
 if a.uefi and (a.smp or a.demo or a.traps or a.irq or a.vm_selftest or a.fault):
     raise SystemExit('--uefi cannot be combined with SMP, demo, traps, IRQ, VM self-test, or Multiboot fault injection')
 if a.vm_selftest_fault and not a.vm_selftest:

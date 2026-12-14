@@ -136,11 +136,15 @@ def main():
     cr3_switch = read(SRC / "k3/cr3_switch.rs")
     need("set_active_cr3(cr3)" in cr3_switch and "#[cfg(euk_k4_smp)]" in cr3_switch,
          "successful CR3 transitions are not published to per-CPU ownership")
+    need("lock_address_space_transitions" in cr3_switch,
+         "CR3 activation must share the K4 reclamation transition lock")
     reclaim = read(SRC / "k4/cross_cpu_teardown.rs")
     need("active_cpu_mask" in reclaim and "cpu_local::online_mask()" in reclaim,
          "K4 reclaim gate must inspect every online CPU active root")
     need("invalidate_before_reclaim" in reclaim and "shootdown::shootdown" in reclaim,
          "K4 reclaim gate must execute acknowledged remote TLB invalidation")
+    need("lock_address_space_transitions" in reclaim and "TransitionBusy" in reclaim,
+         "K4 reclamation must serialize against address-space activation")
     process = read(SRC / "d5/process.rs")
     need("TlbUncertain" in process and "env.address_space_active(cr3)" in process
          and "env.invalidate_address_space(cr3)" in process,

@@ -39,8 +39,16 @@ def main():
             sys.executable, str(ROOT / "scripts" / "build.py"),
             "--k3", "--output", str(Path(temporary) / "image"),
         ])
+        # Compile the K3 runtime with the existing K4 SMP owners enabled. This proves
+        # the per-CPU CR3/reclamation adapter is type-correct without claiming that
+        # K3 processes are scheduled on APs or that cross-CPU teardown passed QEMU.
+        run([
+            sys.executable, str(ROOT / "scripts" / "build.py"),
+            "--k3-runtime", "--k4", "--smp",
+            "--output", str(Path(temporary) / "image-k4-smp"),
+        ])
 
-    print("\\nK3 host regressions and no_std integration build passed.", flush=True)
+    print("\\nK3 host regressions and no_std integration builds passed.", flush=True)
     print("Ring-3 QEMU and hardware runtime acceptance remain blocked/unclaimed.", flush=True)
 
 

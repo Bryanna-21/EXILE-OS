@@ -59,7 +59,8 @@ pub struct CpuLocal {
     pub ipi_sent: [AtomicU64; 8],
     /// Timer ticks the scheduler has accounted on this CPU.
     pub sched_ticks: AtomicU64,
-    /// CR3 root published by the architecture switch owner (0 means not yet published).
+    /// CR3 root currently published by the architecture switch owner.
+    /// Kernel roots are published too; reclamation compares against user-space roots.
     /// Appended to preserve all existing GS-relative field offsets.
     pub active_cr3: AtomicU64,
 }
