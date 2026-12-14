@@ -161,7 +161,6 @@
         "per-CPU active-root tracking",
         "D5 process exit/reap",
         "full remote TLB shootdown acknowledgement before frame reclamation",
-        "transition guard remains held through final page-table and frame destruction",
         "transition guard remains held through final page-table and frame destruction"
       ],
       "status": "pending GitHub Actions"

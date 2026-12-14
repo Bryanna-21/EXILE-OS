@@ -162,7 +162,7 @@ def main():
          and "invalidate_before_reclaim_locked" in runtime,
          "D5 must hold the CR3 transition guard through final address-space destruction")
     destroy_start = runtime.index("fn destroy_address_space")
-    destroy_end = runtime.index("\\n    fn kill_thread", destroy_start)
+    destroy_end = runtime.index("\n    fn kill_thread", destroy_start)
     destroy_body = runtime[destroy_start:destroy_end]
     need(destroy_body.index("invalidate_before_reclaim_locked") < destroy_body.index("space.destroy("),
          "K4 must complete acknowledged shootdown before freeing address-space frames")
