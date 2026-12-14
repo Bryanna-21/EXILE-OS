@@ -57,7 +57,7 @@
     "user_fault_containment": "baseline process-local #UD containment passed run 49174753438; candidate exits B through dispatch::exit_current and reaps only after A's stack resumes; QEMU pending",
     "per_thread_kernel_stack": "implemented in candidate using existing D3 Kernel/KernelSlot and KThreadStacks; CpuHooks.switch_thread updates CR3, TSS.RSP0 and SYSCALL_CPU; pc/q35 QEMU pending",
     "live_negative_capability_authorization": "Ring-3 process A uses the additive Sysno::IpcSendHandle=7 with a RECV-only duplicated endpoint handle and must receive -EPERM without queue mutation; legacy IpcSend=5 and IpcReceive=6 remain unchanged; pc/q35 QEMU candidate validation pending.",
-    "syscall_abi_compatibility": "IpcSendHandle=7 is additive; existing IpcSend=5 and IpcReceive=6 retain their numbers and default-endpoint semantics."
+    "syscall_abi_compatibility": "IpcSendHandle=7 is additive; existing IpcSend=5 and IpcReceive=6 retain their numbers and default-endpoint semantics. Ring-3 fixture passes 0xDEADBEEF in R10 to legacy IpcSend and expects the original default endpoint to succeed."
   },
   "exit_evidence_not_yet_met": [
     "QEMU pc/q35 evidence for architecture-level kernel-stack context switching, per-thread TSS.RSP0/SYSCALL stack updates, blocked syscall resumption and deferred stack reclamation",
