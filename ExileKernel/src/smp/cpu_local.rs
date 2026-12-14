@@ -227,7 +227,9 @@ pub fn init_slot(id: CpuId, apic_id: u32, stack_top: u64) -> Result<(), SmpError
 /// Finds the CPU whose local APIC id is `apic_id`.
 pub fn find_by_apic(apic_id: u32) -> Option<&'static CpuLocal> {
     table().iter().find(|s| {
-        s.self_ptr.load(Ordering::Acquire) != 0 && s.state() != CpuState::Offline && s.apic() == apic_id
+        s.self_ptr.load(Ordering::Acquire) != 0
+            && s.state() != CpuState::Offline
+            && s.apic() == apic_id
     })
 }
 
@@ -287,7 +289,9 @@ mod hw {
     pub unsafe fn capture_bsp_idt() -> Result<(), SmpError> {
         let mut p = Pseudo { limit: 0, base: 0 };
         // SAFETY: sidt writes 10 bytes into `p`.
-        unsafe { core::arch::asm!("sidt [{}]", in(reg) &mut p as *mut Pseudo, options(nostack, preserves_flags)) };
+        unsafe {
+            core::arch::asm!("sidt [{}]", in(reg) &mut p as *mut Pseudo, options(nostack, preserves_flags))
+        };
         let (limit, base) = (p.limit, p.base);
         if base == 0 || limit < 256 * 16 - 1 {
             return Err(SmpError::Hardware);
@@ -342,7 +346,10 @@ mod hw {
         }
         // SAFETY: slot i was initialised by prepare_ap; it is exclusively this CPU's now.
         let gdtr = unsafe { (*(&raw const GDT[i])).assume_init_ref().pointer() };
-        let idtr = Pseudo { limit: IDT_LIMIT.load(Ordering::Acquire) as u16, base: idt_base };
+        let idtr = Pseudo {
+            limit: IDT_LIMIT.load(Ordering::Acquire) as u16,
+            base: idt_base,
+        };
         // SAFETY: gdtr/idtr describe static tables that outlive the CPU; the TSS is fresh (not
         // busy); the far return reloads CS with the kernel code selector.
         unsafe {
@@ -444,17 +451,31 @@ mod tests {
         assert_eq!(current_id(), 1);
         assert_eq!(current().apic(), 5);
         assert_eq!(current().kernel_stack_top.load(Ordering::SeqCst), 0x2000);
-        assert_eq!(current().self_ptr.load(Ordering::SeqCst), &w[1] as *const _ as usize);
+        assert_eq!(
+            current().self_ptr.load(Ordering::SeqCst),
+            &w[1] as *const _ as usize
+        );
     }
 
     #[test]
     fn init_slot_validation() {
         let _ = sim_world();
         assert_eq!(init_slot(MAX_CPUS as u32, 1, 0x1000), Err(SmpError::BadCpu));
-        assert_eq!(init_slot(0, 0, 0x1008), Err(SmpError::InvalidState), "unaligned stack");
+        assert_eq!(
+            init_slot(0, 0, 0x1008),
+            Err(SmpError::InvalidState),
+            "unaligned stack"
+        );
         init_slot(0, 3, 0x1000).unwrap();
-        cpu(0).unwrap().state.store(CpuState::Online as u8, Ordering::SeqCst);
-        assert_eq!(init_slot(1, 3, 0x2000), Err(SmpError::InvalidState), "duplicate APIC id");
+        cpu(0)
+            .unwrap()
+            .state
+            .store(CpuState::Online as u8, Ordering::SeqCst);
+        assert_eq!(
+            init_slot(1, 3, 0x2000),
+            Err(SmpError::InvalidState),
+            "duplicate APIC id"
+        );
         init_slot(1, 4, 0x2000).unwrap();
     }
 
@@ -466,7 +487,10 @@ mod tests {
         assert!(s.transition(CpuState::Offline, CpuState::Starting));
         assert!(!s.transition(CpuState::Offline, CpuState::Starting));
         assert!(s.transition(CpuState::Starting, CpuState::Online));
-        assert!(!s.transition(CpuState::Starting, CpuState::Failed), "late failure loses the race");
+        assert!(
+            !s.transition(CpuState::Starting, CpuState::Failed),
+            "late failure loses the race"
+        );
         assert!(s.is_online());
     }
 
