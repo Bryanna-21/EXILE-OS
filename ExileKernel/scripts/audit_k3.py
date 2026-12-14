@@ -44,7 +44,7 @@ expected_modified = {
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "architecture-context-switch-runtime-candidate", "status must describe the dispatcher-backed architecture context-switch candidate, not full K3 acceptance")
-need(manifest["runtime_activation"] == "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked", "runtime must remain opt-in and incomplete")
+need(manifest["runtime_activation"] == "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment with per-thread kernel-stack context switching and PIT-driven timed IPC receive; full K3 acceptance remains blocked", "runtime must remain opt-in and incomplete")
 main_baseline = pr_base_sha()
 need(manifest["baseline_commit"] == main_baseline,
      "K3 manifest baseline must match the immutable PR event base (or local merge-base fallback)")
