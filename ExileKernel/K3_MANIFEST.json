@@ -22,6 +22,7 @@
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/scripts/test_k3_ring3_qemu.py",
     "ExileKernel/src/d5/process.rs",
+    "ExileKernel/src/k4/cross_cpu_teardown.rs",
     ".github/workflows/euk-k3-user-execution.yml"
   ],
   "default_boot_path_changed": false,
