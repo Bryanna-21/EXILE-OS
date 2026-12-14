@@ -112,8 +112,8 @@ def main():
          "K4 MMIO mapping must retain ownership through retryable cleanup")
     g2_mmio = read(SRC / "g2/mmio.rs")
     need("pub struct E3MmioMapper" in g2_mmio and "UncachedPatConfigured" in g2_mmio
-         and "MapOwnership::Borrowed" in g2_mmio and "execute: false" in g2_mmio
-         and "user: false" in g2_mmio,
+         and "MapOwnership::Borrowed" in g2_mmio and "execute:false" in g2_mmio
+         and "user:false" in g2_mmio,
          "K4 MMIO must reuse the real uncached supervisor NX E3 mapper")
     smp = SRC / "smp"
     for name in ("cpu_local.rs", "startup.rs", "ipi.rs", "shootdown.rs",
