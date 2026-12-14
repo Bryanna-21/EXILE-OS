@@ -1491,6 +1491,12 @@ mod smp_boot {
         fn h_kick(cpu: usize) {
             let _ = ipi::send(&mut HwSender, IpiKind::Reschedule, cpu as u32);
         }
+        fn h_switch_thread(_thread: crate::thread::Handle, _stack_top: u64) {
+            // The K4 scheduler test runs kernel threads only; K3 installs the process CR3/TSS hook.
+        }
+        fn h_switch_complete(_previous: Option<crate::thread::Handle>) {
+            // K4 scheduler workers have no D5 process table to notify.
+        }
         static HOOKS: CpuHooks = CpuHooks {
             cpu_id: h_cpu,
             irq_save: crate::smp::preempt::irq_save,
@@ -1502,6 +1508,8 @@ mod smp_boot {
             set_resched: crate::smp::preempt::set_need_resched,
             take_resched: crate::smp::preempt::take_need_resched,
             kick_cpu: h_kick,
+            switch_thread: h_switch_thread,
+            switch_complete: h_switch_complete,
         };
 
         fn local() -> &'static dispatch::KernelSlot<SLOTS, RawMem> {

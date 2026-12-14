@@ -68,6 +68,11 @@ pub struct CpuHooks {
     pub take_resched: fn() -> bool,
     /// Asks another CPU to run its scheduler (reschedule IPI).
     pub kick_cpu: fn(usize),
+    /// Installs the incoming thread's address-space and privilege-transition stack before
+    /// switching RSP. Called with interrupts disabled and no scheduler lock held.
+    pub switch_thread: fn(Handle, u64),
+    /// Runs on the incoming stack after the outgoing scheduler transition is complete.
+    pub switch_complete: fn(Option<Handle>),
 }
 
 static HOOKS: AtomicUsize = AtomicUsize::new(0);
@@ -94,6 +99,10 @@ pub(crate) fn uninstall_hooks_for_tests() {
 /// What the architecture layer must do for one switch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SwitchPlan {
+    /// Identity of the incoming scheduler thread.
+    pub next: Handle,
+    /// Top of the incoming thread's owned kernel stack (for TSS.RSP0 and SYSCALL entry).
+    pub next_stack_top: u64,
     /// Where the switch routine stores the outgoing stack pointer.
     pub prev_sp_slot: *mut u64,
     /// Stack pointer of the thread to resume.
@@ -226,6 +235,7 @@ impl<const N: usize, M: StackMemory> Kernel<N, M> {
             return Ok(None);
         }
         let next_sp = self.stacks.saved_sp(sw.next)?;
+        let next_stack_top = self.stacks.stack(sw.next)?.top();
         let prev_sp_slot = match sw.prev {
             Some(p) => self.stacks.saved_sp_slot(p)?,
             None => &mut self.boot_sp as *mut u64,
@@ -238,6 +248,8 @@ impl<const N: usize, M: StackMemory> Kernel<N, M> {
         self.pending_prev = sw.prev;
         self.switches += 1;
         Ok(Some(SwitchPlan {
+            next: sw.next,
+            next_stack_top,
             prev_sp_slot,
             next_sp,
             prev_fpu,
@@ -247,11 +259,16 @@ impl<const N: usize, M: StackMemory> Kernel<N, M> {
 
     /// Step 3: the switch away from the previous thread has finished. A no-op
     /// when nothing is pending (first dispatch from the bootstrap context).
-    pub fn complete_switch(&mut self) -> Result<(), Error> {
-        if let Some(prev) = self.pending_prev.take() {
-            self.sched.switch_complete(prev)?;
+    pub fn complete_switch_prev(&mut self) -> Result<Option<Handle>, Error> {
+        let prev = self.pending_prev.take();
+        if let Some(h) = prev {
+            self.sched.switch_complete(h)?;
         }
-        Ok(())
+        Ok(prev)
+    }
+
+    pub fn complete_switch(&mut self) -> Result<(), Error> {
+        self.complete_switch_prev().map(|_| ())
     }
 
     /// Scheduler and stack accounting must agree. Call at quiescent points.
@@ -521,6 +538,9 @@ mod real {
     ) -> Result<(), Error> {
         let plan = slot.with(|k| k.plan_switch())?;
         if let Some(p) = plan {
+            if let Some(hk) = hooks() {
+                (hk.switch_thread)(p.next, p.next_stack_top);
+            }
             // Eager FPU switch while IF=0 and before leaving this stack: the incoming thread's
             // registers are loaded, the outgoing thread's are saved in its own area.
             if let Some(hk) = hooks() {
@@ -533,7 +553,10 @@ mod real {
             // thread; the remaining conditions are this function's contract.
             unsafe { switch::switch_context(p.prev_sp_slot, p.next_sp) };
             // Running on the resumed thread's stack: finish the bookkeeping.
-            slot.with(|k| k.complete_switch())?;
+            let previous = slot.with(|k| k.complete_switch_prev())?;
+            if let Some(hk) = hooks() {
+                (hk.switch_complete)(previous);
+            }
         }
         Ok(())
     }
