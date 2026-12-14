@@ -55,7 +55,7 @@ active_source = (ROOT / "src" / "vm_selftest.rs").read_text()
 assert active_marker.decode() in active_source, "active E3 CR3 probe diagnostic is missing"
 kernel = (ROOT / "src" / "kernel.rs").read_text()
 assert re.search(
-    r"#\\[cfg\\(euk_vm_selftest\\)\\]\\s*crate::vm_selftest::run_active",
+    r"#\[cfg\(euk_vm_selftest\)\]\s*crate::vm_selftest::run_active",
     kernel,
 ), "high-half activation must call the active E3 probe only with euk_vm_selftest"
 msg = build("--high-half", "--vm-selftest-fault", expect_ok=False)
