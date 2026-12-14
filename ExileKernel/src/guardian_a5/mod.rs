@@ -90,9 +90,17 @@ impl BootEvidence {
         }
     }
 
-    pub const fn a1_verified(&self) -> bool { self.a1_verified }
-    pub const fn a3_authorized(&self) -> bool { self.a3_authorized }
-    pub const fn a4_active(&self) -> bool { self.a4_active }
+    pub const fn a1_verified(&self) -> bool {
+        self.a1_verified
+    }
+
+    pub const fn a3_authorized(&self) -> bool {
+        self.a3_authorized
+    }
+
+    pub const fn a4_active(&self) -> bool {
+        self.a4_active
+    }
 
     /// Bind this snapshot to A1's session, A3's token and A4's state.
     /// Clear flags first so every refused binding remains fail-closed.
@@ -115,9 +123,9 @@ impl BootEvidence {
         };
         for record in session.log().iter() {
             match record.event() {
-                MeasurementEvent::VerificationResult { identity, result, .. }
-                    if *identity == authorization.identity() =>
-                {
+                MeasurementEvent::VerificationResult {
+                    identity, result, ..
+                } if *identity == authorization.identity() => {
                     if *result == MeasuredResult::Verified {
                         facts.verified_for_image = true;
                     } else {
@@ -167,7 +175,9 @@ struct ChainFacts {
 }
 
 fn judge_chain(facts: &ChainFacts) -> Result<(), FailureReason> {
-    if !facts.a4_active { return Err(FailureReason::A4NotActive); }
+    if !facts.a4_active {
+        return Err(FailureReason::A4NotActive);
+    }
     if !facts.session_verified || !facts.chain_intact || facts.contradicted {
         return Err(FailureReason::A1NotVerified);
     }
@@ -540,12 +550,20 @@ mod tests {
         );
     }
     fn facts() -> ChainFacts {
-        ChainFacts { a4_active: true, session_verified: true, chain_intact: true,
-            verified_for_image: true, measured_for_image: true, contradicted: false }
+        ChainFacts {
+            a4_active: true,
+            session_verified: true,
+            chain_intact: true,
+            verified_for_image: true,
+            measured_for_image: true,
+            contradicted: false,
+        }
     }
 
     #[test]
-    fn complete_chain_facts_are_accepted() { assert_eq!(judge_chain(&facts()), Ok(())); }
+    fn complete_chain_facts_are_accepted() {
+        assert_eq!(judge_chain(&facts()), Ok(()));
+    }
 
     #[test]
     fn every_missing_chain_fact_is_refused_with_its_own_reason() {
@@ -554,8 +572,14 @@ mod tests {
             (|f| f.session_verified = false, FailureReason::A1NotVerified),
             (|f| f.chain_intact = false, FailureReason::A1NotVerified),
             (|f| f.contradicted = true, FailureReason::A1NotVerified),
-            (|f| f.verified_for_image = false, FailureReason::A3NotAuthorized),
-            (|f| f.measured_for_image = false, FailureReason::A3NotAuthorized),
+            (
+                |f| f.verified_for_image = false,
+                FailureReason::A3NotAuthorized,
+            ),
+            (
+                |f| f.measured_for_image = false,
+                FailureReason::A3NotAuthorized,
+            ),
         ];
         for (mutate, expected) in cases {
             let mut current = facts();
@@ -577,8 +601,10 @@ mod tests {
     fn a_fresh_evidence_snapshot_carries_no_trust() {
         let evidence = BootEvidence::empty();
         assert!(!evidence.a1_verified() && !evidence.a3_authorized() && !evidence.a4_active());
-        assert_eq!(BootProtection::evaluate(&evidence),
-            BootDecision::Deny(FailureReason::A1NotVerified));
+        assert_eq!(
+            BootProtection::evaluate(&evidence),
+            BootDecision::Deny(FailureReason::A1NotVerified)
+        );
     }
 
     #[test]
@@ -589,5 +615,4 @@ mod tests {
         current.a4_active = early_boot.state() == InitState::Active;
         assert_eq!(judge_chain(&current), Err(FailureReason::A4NotActive));
     }
-
 }
