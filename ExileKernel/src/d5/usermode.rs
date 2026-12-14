@@ -295,6 +295,7 @@ const BOUNCE: usize = 256;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyscallError {
     Perm = -1,
+    BadF = -9,
     Again = -11,
     Fault = -14,
     Inval = -22,
@@ -323,6 +324,8 @@ pub enum Sysno {
     IpcReceiveGrant = 10,
     /// K3: cancel waits through an explicitly held endpoint capability.
     IpcCancel = 11,
+    /// K3: close a process-owned IPC capability and revoke that handle.
+    IpcClose = 12,
 }
 
 impl Sysno {
@@ -340,6 +343,7 @@ impl Sysno {
             9 => Self::IpcSendGrant,
             10 => Self::IpcReceiveGrant,
             11 => Self::IpcCancel,
+            12 => Self::IpcClose,
             _ => return None,
         })
     }
@@ -434,7 +438,7 @@ pub fn dispatch<H: SyscallHost, M: UserMemory>(
         // The generic D5 dispatcher has no process-owned D6 IPC environment. K3's
         // opt-in runtime intercepts these numbers and routes them through K3IpcRuntime.
         Sysno::IpcSend | Sysno::IpcReceive | Sysno::IpcSendHandle | Sysno::IpcReceiveTimed
-        | Sysno::IpcSendGrant | Sysno::IpcReceiveGrant | Sysno::IpcCancel => Err(SyscallError::NoSys),
+        | Sysno::IpcSendGrant | Sysno::IpcReceiveGrant | Sysno::IpcCancel | Sysno::IpcClose => Err(SyscallError::NoSys),
     };
     SyscallOutcome::Return(encode_result(r))
 }
@@ -770,9 +774,11 @@ mod tests {
         assert_eq!(Sysno::from_u64(9), Some(Sysno::IpcSendGrant));
         assert_eq!(Sysno::from_u64(10), Some(Sysno::IpcReceiveGrant));
         assert_eq!(Sysno::from_u64(11), Some(Sysno::IpcCancel));
+        assert_eq!(Sysno::from_u64(12), Some(Sysno::IpcClose));
         assert_eq!(SyscallError::TimedOut as i64, -110);
         assert_eq!(SyscallError::Cancelled as i64, -125);
-        assert_eq!(Sysno::from_u64(12), None);
+        assert_eq!(SyscallError::BadF as i64, -9);
+        assert_eq!(Sysno::from_u64(13), None);
     }
 
     #[test]

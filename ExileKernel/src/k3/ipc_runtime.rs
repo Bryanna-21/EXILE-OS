@@ -418,6 +418,8 @@ mod tests {
             runtime.receive_resume(&mut rig.env(), Context::THREAD, receiver, recv_handle),
             Err(Error::Cancelled)
         );
+        runtime.close_handle(&mut rig.env(), sender, cancel_handle).unwrap();
+        assert!(runtime.rights_of(sender, cancel_handle).is_err());
         runtime.check_invariants().unwrap();
         rig.check();
     }

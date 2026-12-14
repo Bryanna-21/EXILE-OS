@@ -90,7 +90,8 @@ need("pub struct K3IpcRuntime" in ipc and "register_process" in ipc and
      "process-owned D6 IPC facade is incomplete")
 ipc_test = (ROOT / "scripts/test_k3_ipc_runtime.py").read_text(encoding="utf-8")
 need("K3 process-owned IPC facade tests" in ipc_test and "no_std metadata compile" in ipc_test
-     and "process_owned_cancel_capability_can_be_transferred_to_peer" in ipc,
+     and "process_owned_cancel_capability_can_be_transferred_to_peer" in ipc
+     and "runtime.close_handle(&mut rig.env(), sender, cancel_handle)" in ipc,
      "K3 IPC host/no_std test coverage missing")
 need("process_owned_wire_send_blocks_wakes_resumes_and_teardown_revokes_handles" in ipc
      and "process_owned_cancel_requires_cancel_right_and_wakes_receiver" in ipc
@@ -158,6 +159,7 @@ need("Sysno::IpcSend" in runtime and "Sysno::IpcReceive" in runtime
      and "Sysno::IpcReceiveTimed" in runtime and "Sysno::SleepTicks" in runtime
      and "Sysno::IpcSendGrant" in runtime and "Sysno::IpcReceiveGrant" in runtime
      and "Sysno::IpcCancel" in runtime and "ipc.cancel_endpoint(" in runtime
+     and "Sysno::IpcClose" in runtime and "ipc.close_handle(" in runtime
      and "IpcError::Cancelled" in runtime and "Rights::CANCEL" in runtime
      and "let (_, env) = unsafe { runtime_state() };" in runtime
      and "SyscallError::TimedOut" in runtime
@@ -172,6 +174,8 @@ need("rights: Rights::RECV" in runtime and "Err(IpcError::RightsDenied)" in runt
      and "Sysno::IpcSendHandle" in runtime
      and "K3 unauthorized IPC CANCEL denied by capability rights" in runtime
      and "K3 live IPC cancellation woke blocked receiver" in runtime
+     and "K3 live IPC capability handle closed and revoked" in runtime
+     and "K3 stale IPC capability rejected after close" in runtime
      and "process B transferred CANCEL capability to process A" in runtime
      and "IPC CANCEL capability received by process A" in runtime
      and "duplicate_handle(pid_a, ipc_handle_a, Rights::RECV)" in runtime
@@ -205,7 +209,8 @@ need("IpcSend = 5" in usermode and "IpcReceive = 6" in usermode
      and "IpcSendGrant = 9" in usermode and "9 => Self::IpcSendGrant" in usermode
      and "IpcReceiveGrant = 10" in usermode and "10 => Self::IpcReceiveGrant" in usermode
      and "IpcCancel = 11" in usermode and "11 => Self::IpcCancel" in usermode
-     and "TimedOut = -110" in usermode and "Cancelled = -125" in usermode
+     and "IpcClose = 12" in usermode and "12 => Self::IpcClose" in usermode
+     and "TimedOut = -110" in usermode and "Cancelled = -125" in usermode and "BadF = -9" in usermode
      and "ipc_syscall_numbers_are_additive_and_ipc_errors_are_stable" in usermode
      and all(name in usermode for name in (
          "Sysno::IpcSendGrant", "Sysno::IpcReceiveGrant", "Sysno::IpcCancel",
@@ -249,6 +254,8 @@ need("qemu-system-x86_64" in qemu and '"pc", "q35"' in qemu and "returncode != 3
      and "K3 IPC CANCEL capability received by process A" in qemu
      and "K3 unauthorized IPC CANCEL denied by capability rights" in qemu
      and "K3 live IPC cancellation woke blocked receiver" in qemu
+     and "K3 live IPC capability handle closed and revoked" in qemu
+     and "K3 stale IPC capability rejected after close" in qemu
      and "K3 PIT timer connected to scheduler and D6 IPC timeouts" in qemu
      and "K3 timed D6 IPC receive blocked on B's private kernel stack" in qemu
      and "K3 process B timed IPC receive expired on timer tick" in qemu
@@ -269,6 +276,7 @@ need("0x00600000" in fixture and "0x00601000" in fixture and "0x00602000" in fix
      and "mov rax, 8" in fixture and "mov r10, 5" in fixture and "cmp rax, -110" in fixture
      and "mov rax, 9" in fixture and "mov rax, 10" in fixture and "mov rax, 11" in fixture
      and "cmp rax, -125" in fixture and "mov rdi, [rbx + 16]" in fixture
+     and "mov rax, 12" in fixture and "cmp rax, -9" in fixture
      and "mov rax, 2" in fixture and "mov rdi, 10" in fixture
      and "ud2" in fixture and "xor rdi, rdi" in fixture,
      "two-process fixture must block in D6 receive, transfer a capability, fault B and exit A")

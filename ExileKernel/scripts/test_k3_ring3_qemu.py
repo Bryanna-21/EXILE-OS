@@ -21,6 +21,8 @@ EXPECTED = (
     "EUK: K3 IPC CANCEL capability received by process A",
     "EUK: K3 unauthorized IPC CANCEL denied by capability rights",
     "EUK: K3 live IPC cancellation woke blocked receiver",
+    "EUK: K3 live IPC capability handle closed and revoked",
+    "EUK: K3 stale IPC capability rejected after close",
     "EUK: K3 D5 ProcessTable owns two processes and two user threads; pids=",
     "EUK: K3 static ELF loaded; mapped pages=",
     "EUK: K3 process A and B loaded into independent address spaces",

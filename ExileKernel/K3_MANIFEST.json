@@ -2,10 +2,10 @@
   "schema_version": 1,
   "milestone": "K3-USER-EXECUTION",
   "title": "Process lifecycle, ring-3 execution, syscalls, capabilities and IPC",
-  "baseline_commit": "cd9bde072ff23ae6d6043acb491f9fa77858198e",
-  "development_branch": "delivery/euk-k3-live-ipc-cancellation-2026-12-14",
+  "baseline_commit": "ae05c168d88cad787eb7dc54a220a304f10f4083",
+  "development_branch": "delivery/euk-k3-live-ipc-capability-revocation-2026-12-14",
   "status": "architecture-context-switch-runtime-candidate",
-  "runtime_activation": "opt-in two-process ring-3 D5/D6 capability-transfer, timed IPC, live CANCEL-right transfer/cancellation and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked",
+  "runtime_activation": "opt-in two-process ring-3 D5/D6 capability-transfer, timed IPC, live CANCEL-right transfer/cancellation, capability-handle revocation and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked",
   "runtime_prerequisites": [
     "K2-MEM",
     "K2-TRAP",
@@ -57,13 +57,14 @@
     "ipc_timeout_timer_hook": "wired opt-in PIT IRQ0 to D3 Scheduler::tick and D6 expire_timeouts with scheduler -> SyncDomain -> IPC lock order; current-main pc/q35 QEMU acceptance pending",
     "validation_run": "pending current-main live IPC cancellation candidate CI",
     "thread_to_address_space_map": "K3_THREAD_HANDLES, K3_CR3_A/B and pinned K3_SPACE_A/B pointers are published and verified before first dispatcher switch; current-main pc/q35 QEMU acceptance pending",
-    "live_ipc_cancellation": "B transfers a CANCEL-only duplicate of its own endpoint to A; A proves RECV-only cancellation is denied, then cancels B's blocked receive and B resumes with ECANCELED. Host and pc/q35 QEMU candidate validation pending."
+    "live_ipc_cancellation": "B transfers a CANCEL-only duplicate of its own endpoint to A; A proves RECV-only cancellation is denied, then cancels B's blocked receive and B resumes with ECANCELED. Host and pc/q35 QEMU candidate validation pending.",
+    "live_capability_revocation": "A closes the transferred CANCEL-only handle; a subsequent cancellation attempt must fail with EBADF. Host and pc/q35 QEMU candidate validation pending."
   },
   "exit_evidence_not_yet_met": [
     "QEMU pc/q35 evidence for architecture-level kernel-stack context switching, per-thread TSS.RSP0/SYSCALL stack updates, blocked syscall resumption and deferred stack reclamation",
     "K4 remote TLB shootdown and SMP-safe address-space lifecycle",
     "Physical-hardware user execution and process-isolation acceptance",
-    "Live ring-3 capability revocation and full K3 multi-process stress matrix",
+    "Full K3 multi-process stress matrix and broader negative capability-rights coverage",
     "pc/q35 QEMU evidence for timer-driven IPC timeout expiry and scheduler sleep wake on this candidate"
   ],
   "limitations": [
@@ -76,6 +77,6 @@
     "K3 wires PIT IRQ0 to the existing dispatcher tick and D6 timeout expiry path; live ring-3 timeout acceptance remains pending pc/q35 QEMU evidence.",
     "The opt-in PIT IRQ0 timeout path is wired to the existing C3/D3/D6 owners; live expiry and wake behavior remain pending pc/q35 QEMU acceptance."
   ],
-  "candidate_commit": "tracked by the current branch head SHA",
+  "candidate_commit": "tracked by the current PR head SHA",
   "validation_run": "pending"
 }
