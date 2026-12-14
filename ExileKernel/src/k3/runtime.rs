@@ -335,7 +335,10 @@ impl ProcessEnv for K3ProcessEnv<'_> {
     #[cfg(all(euk_k4_smp, target_arch = "x86_64", not(test)))]
     fn invalidate_address_space(&mut self, cr3: u64) -> Result<(), EnvError> {
         match crate::k4::cross_cpu_teardown::invalidate_before_reclaim(cr3) {
-            Ok(()) => Ok(()),
+            Ok(()) => {
+                crate::serial("EUK: K4 remote TLB shootdown acknowledged before address-space reclaim\\n");
+                Ok(())
+            }
             Err(crate::k4::cross_cpu_teardown::ReclaimGateError::ActiveOnCpu { .. }) => {
                 Err(EnvError::StillOnCpu)
             }
