@@ -113,7 +113,7 @@ mod runtime;"""
             active_e3_block = "        #[cfg(euk_vm_selftest)]\n        crate::vm_selftest::run_active(&mut adapter, outcome.root, MAP_LIMIT as u64);"
             if active_e3_block not in base_kernel and active_e3_block in current_kernel:
                 current_kernel = current_kernel.replace(active_e3_block + "\n", "", 1)
-k3_irq_base = r"""    // SAFETY: 0..MAP_LIMIT is identity mapped by the bootstrap.
+            k3_irq_base = r"""    // SAFETY: 0..MAP_LIMIT is identity mapped by the bootstrap.
     let reader = unsafe { acpi::IdentityReader::new(limit) };
     match acpi::madt::discover_bios(&reader) {
         Ok(m) => {
