@@ -20,6 +20,7 @@
     "ExileKernel/K3_MANIFEST.json",
     "ExileKernel/K4_MANIFEST.json",
     "ExileKernel/scripts/audit_k3.py",
+    "ExileKernel/src/d5/process.rs",
     ".github/workflows/euk-k3-user-execution.yml"
   ],
   "default_boot_path_changed": false,
