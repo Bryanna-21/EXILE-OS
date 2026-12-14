@@ -114,17 +114,27 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
 
     // SAFETY: ring 0; CPUID confirmed APIC support and configure_msr validates the MADT base.
     let mut msr = unsafe { apic::HwMsr::new() };
-    apic::configure_msr(&mut msr, apic::Mode::XApic, Some(madt.lapic_address))
-        .map_err(|_| "local APIC MSR configuration failed")?;
+    let original_apic_base = msr.rdmsr(apic::IA32_APIC_BASE);
+    if apic::configure_msr(&mut msr, apic::Mode::XApic, Some(madt.lapic_address)).is_err() {
+        msr.wrmsr(apic::IA32_APIC_BASE, original_apic_base);
+        return Err("local APIC MSR configuration failed");
+    }
 
     // SAFETY: the bootstrap maps the validated LAPIC and IOAPIC windows as uncached device
     // memory in the opt-in K2 image. This is a single-BSP test with interrupts disabled.
     let lapic_mmio = unsafe { VolatileMmio::new(madt.lapic_address as usize, 0x400) };
     let mut lapic = LocalApic::new(XApicRegs(lapic_mmio));
-    let (_, max_lvt) = lapic.version().map_err(|_| "local APIC version unavailable")?;
+    let (_, max_lvt) = match lapic.version() {
+        Ok(version) => version,
+        Err(_) => {
+            msr.wrmsr(apic::IA32_APIC_BASE, original_apic_base);
+            return Err("local APIC version unavailable");
+        }
+    };
     let saved_lapic = save_local_apic(&mut lapic, max_lvt);
     if lapic.init(SPURIOUS_VECTOR).is_err() {
         restore_local_apic(&mut lapic, saved_lapic);
+        msr.wrmsr(apic::IA32_APIC_BASE, original_apic_base);
         return Err("local APIC initialization failed");
     }
     let destination = lapic.id();
@@ -132,6 +142,7 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
         Ok(id) => id,
         Err(_) => {
             restore_local_apic(&mut lapic, saved_lapic);
+            msr.wrmsr(apic::IA32_APIC_BASE, original_apic_base);
             return Err("xAPIC destination ID exceeds 8 bits");
         }
     };
@@ -147,6 +158,7 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
         .is_err()
     {
         restore_local_apic(controller.lapic_mut(), saved_lapic);
+        msr.wrmsr(apic::IA32_APIC_BASE, original_apic_base);
         return Err("IOAPIC discovery or initialization failed");
     }
 
@@ -155,6 +167,7 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
     let vector = LEGACY_BASE;
     if timer::install(&irq::IRQS, vector).is_err() {
         restore_local_apic(controller.lapic_mut(), saved_lapic);
+        msr.wrmsr(apic::IA32_APIC_BASE, original_apic_base);
         return Err("timer IRQ registration failed");
     }
     if controller
@@ -168,6 +181,7 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
         .is_err()
     {
         restore_local_apic(controller.lapic_mut(), saved_lapic);
+        msr.wrmsr(apic::IA32_APIC_BASE, original_apic_base);
         let _ = timer::uninstall(&irq::IRQS, vector);
         return Err("IOAPIC timer route programming failed");
     }
@@ -181,12 +195,12 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
     let rate = match pit.start_periodic(100) {
         Ok(rate) => rate,
         Err(_) => {
-            cleanup(vector, route.gsi, &mut pit, saved_lapic);
+            cleanup(vector, route.gsi, &mut pit, saved_lapic, &mut msr, original_apic_base);
             return Err("PIT failed to start for IOAPIC delivery");
         }
     };
     if timer::CLOCK.configure(rate).is_err() {
-        cleanup(vector, route.gsi, &mut pit, saved_lapic);
+        cleanup(vector, route.gsi, &mut pit, saved_lapic, &mut msr, original_apic_base);
         return Err("timer clock rejected PIT rate");
     }
     timer::CLOCK.reset();
@@ -200,7 +214,7 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
             .map(|controller| controller.unmask(vector))
     };
     if !matches!(unmask, Some(Ok(()))) {
-        cleanup(vector, route.gsi, &mut pit, saved_lapic);
+        cleanup(vector, route.gsi, &mut pit, saved_lapic, &mut msr, original_apic_base);
         return Err("IOAPIC timer route could not be unmasked");
     }
 
@@ -219,7 +233,7 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
     unsafe { irq::disable_interrupts() };
     let ticks = timer::CLOCK.ticks();
 
-    cleanup(vector, route.gsi, &mut pit, saved_lapic);
+    cleanup(vector, route.gsi, &mut pit, saved_lapic, &mut msr, original_apic_base);
     if !reached || ticks < 5 {
         return Err("no repeated hardware IOAPIC timer delivery (EOI/preemption path failed)");
     }
@@ -230,7 +244,7 @@ pub(super) fn run(madt: &Madt, map_limit: u64) -> Result<u64, &'static str> {
     Ok(ticks)
 }
 
-fn cleanup(vector: u8, gsi: u32, pit: &mut Pit<pic::HwPorts>, saved_lapic: SavedLocalApic) {
+fn cleanup(vector: u8, gsi: u32, pit: &mut Pit<pic::HwPorts>, saved_lapic: SavedLocalApic, msr: &mut apic::HwMsr, original_apic_base: u64) {
     // SAFETY: called with IF=0; dispatch is quiescent before the controller is unpublished.
     if let Some(controller) = unsafe { &mut *(&raw mut CONTROLLER) }.as_mut() {
         let _ = controller.mask(vector);
@@ -242,4 +256,5 @@ fn cleanup(vector: u8, gsi: u32, pit: &mut Pit<pic::HwPorts>, saved_lapic: Saved
     let _ = timer::uninstall(&irq::IRQS, vector);
     // SAFETY: IF=0, route masked, source stopped and no handler can be in flight.
     unsafe { *(&raw mut CONTROLLER) = None };
+    msr.wrmsr(apic::IA32_APIC_BASE, original_apic_base);
 }
