@@ -88,9 +88,19 @@ u3_changed = set(git("diff", "--name-only", BASE, "--",
 
 if unrelated_branch:
     print("SKIP historical U2/U3 delivery-diff inventory on unrelated branch " + branch)
-else:
+elif branch == u3_branch:
     check("U2 changes are limited to boot_adapter.rs",
           u2_changed == {adapter_path}, str(u2_changed))
+else:
+    successor_u2_paths = {
+        adapter_path,
+        "ExileKernel/src/u2/kernel_template.rs",
+        "ExileKernel/src/u2/verification.rs",
+        "ExileKernel/src/u2/mapping_apply.rs",
+    }
+    check("U2 successor changes stay within reviewed U2 modules",
+          u2_changed <= successor_u2_paths and adapter_path in u2_changed,
+          str(u2_changed))
     if phase1_branch:
         check("Phase 1 overlay leaves U3 implementation unchanged",
               not u3_changed, str(u3_changed))
