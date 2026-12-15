@@ -88,7 +88,7 @@ def main():
          "AP trampoline bytes must be installed before the U2 root makes the code page RX")
     need("pub fn run(n_online: usize, map_limit: u64)" in kernel
          and "StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, map_limit)" in kernel
-         and "sched_smp::run(topo.count(), ap_stack_map_limit)" in kernel,
+         and "#[cfg(not(euk_k3_runtime))]" in kernel and "sched_smp::run(topo.count(), ap_stack_map_limit)" in kernel,
          "high-half SMP scheduler stacks must use the mapped kernel-image bound, not the low identity limit")
     need(kernel.index("super::u4_run(outcome.root)") < kernel.index("super::smp_boot::run("),
          "high-half SMP startup must follow U4 IDT/GDT/TSS installation")
