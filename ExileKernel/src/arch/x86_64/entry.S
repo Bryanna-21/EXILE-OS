@@ -286,14 +286,14 @@ stack_top:
 #ifdef EUK_SMP
 /* ---- Application-processor trampoline (Mission C5) ------------------------------------------
  * The BSP copies [ap_tramp_start, ap_tramp_end) to physical 0x8000 and starts an AP with a SIPI
- * whose vector is 0x08. The AP begins in real mode at CS:IP = 0x0800:0000. Every address inside
- * is computed as AP_BASE + (label - ap_tramp_start), so the code is correct at its run address,
- * not its link address. The parameter block at ap_param_block is written by the BSP before each
+ * whose vector is 0x08. The AP begins in real mode at CS:IP = 0x0800:0000. Code is RX at 0x8000;
+ * its per-AP parameter block is in the separate RW/NX page at 0x9000 and is rewritten before each
  * SIPI: {u32 cr3; u32 cpu_index; u64 stack_top}. One AP at a time uses it.
  * Path: real mode -> 32-bit protected (temporary GDT) -> PAE + the BSP's page tables + EFER.LME
  * -> paging -> 64-bit code -> euk_ap_main(cpu_index) on the AP's own stack (SysV ABI).
  */
 .set AP_BASE, 0x8000
+.set AP_PARAM_BASE, 0x9000
 .section .rodata.ap,"a",@progbits
 .p2align 4
 .global ap_tramp_start
@@ -319,7 +319,7 @@ ap_pm:
     mov %cr4, %eax
     or $0x620, %eax
     mov %eax, %cr4
-    mov (AP_BASE + ap_param_block - ap_tramp_start), %eax
+    mov AP_PARAM_BASE, %eax
     mov %eax, %cr3
     mov $0xc0000080, %ecx
     rdmsr
@@ -339,8 +339,8 @@ ap_lm:
     xor %eax, %eax
     mov %ax, %fs
     mov %ax, %gs
-    mov (AP_BASE + ap_param_block - ap_tramp_start + 8), %rsp
-    mov (AP_BASE + ap_param_block - ap_tramp_start + 4), %edi
+    mov (AP_PARAM_BASE + 8), %rsp
+    mov (AP_PARAM_BASE + 4), %edi
     xor %ebp, %ebp
     mov $euk_ap_main, %rax
     call *%rax
@@ -356,12 +356,6 @@ ap_gdt:
 ap_gdt_ptr:
     .word 31
     .long AP_BASE + ap_gdt - ap_tramp_start
-.p2align 3
-.global ap_param_block
-ap_param_block:
-    .long 0
-    .long 0
-    .quad 0
 .global ap_tramp_end
 ap_tramp_end:
 

@@ -100,7 +100,10 @@ pub fn add_identity_window<M: PhysMem, F: FrameAlloc, const T: usize, const J: u
             let skip =
                 (b == 0 && pa == 0) || (win.exclude.start() < pa + PAGE && pa < win.exclude.end());
             if !skip {
-                map_page(txn, pml4, pa, pa, PERMS_DATA)?;
+                // K4's opt-in AP trampoline is executable but read-only; its parameters live
+                // in the adjacent writable/NX page. The default U2 window remains NX.
+                let perms = if cfg!(euk_smp) && pa == 0x8000 { PERMS_TEXT } else { PERMS_DATA };
+                map_page(txn, pml4, pa, pa, perms)?;
                 out.pages_4k += 1;
             }
             pa += PAGE;

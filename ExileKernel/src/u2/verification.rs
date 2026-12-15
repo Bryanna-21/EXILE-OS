@@ -118,7 +118,14 @@ pub fn verify_kernel_space<M: PhysMem, const N: usize>(
         let Some(w) = win else {
             return Err(Error::UserHalf);
         };
-        if l.any_user || !l.nx {
+        const AP_TRAMPOLINE_BASE: u64 = 0x8000;
+        let ap_trampoline = cfg!(euk_smp)
+            && va == AP_TRAMPOLINE_BASE
+            && l.page_base == AP_TRAMPOLINE_BASE
+            && l.page_size == PAGE
+            && !l.writable
+            && l.executable();
+        if l.any_user || (!l.nx && !ap_trampoline) {
             return Err(Error::PermissionViolation);
         }
         let span = PhysRange::new(l.page_base, l.page_base + l.page_size)?;
