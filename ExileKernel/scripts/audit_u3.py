@@ -58,8 +58,10 @@ k2_branch = "delivery/euk-k2-final-validation-2026-12-12"
 u3_branch = "euk/mission-u3-guarded-kernel-stacks"
 u3_repair_branch = "repair/euk-u3-h3-integration-2026-12-07"
 phase1_branch = branch in ("delivery/euk-phase1-vm-runtime-2026-12-13", "feat/euk-phase1-production-backend-2026-12-13")
-successor_branch = branch in ("main", k2_branch, u3_repair_branch) or phase1_branch
-unrelated_branch = branch not in (u3_branch, u3_repair_branch, "main", k2_branch) and not phase1_branch
+successor_branch = branch in (
+    "main", k2_branch, u3_repair_branch, "fix/ci-u3-audit-successor-scope"
+) or phase1_branch
+unrelated_branch = not successor_branch and branch != u3_branch
 protected_boot = ("Kernel", "ExileKernel/src/uefi_boot.rs")
 if branch == u3_branch:
     check("protected legacy Kernel and UEFI boot sources unchanged since U3 baseline",
