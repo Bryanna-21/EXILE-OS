@@ -342,6 +342,23 @@ fn dispatch_irq(vector: u8) {
   if ap_stack_limit in current:
    current = current.replace(ap_stack_limit, "        let mut plat = startup::HwPlatform { map_limit: MAP_LIMIT as u64 };", 1)
 
+
+  current = current.replace(
+   "pub fn run(n_online: usize, map_limit: u64)",
+   "pub fn run(n_online: usize)",
+   1,
+  )
+  current = current.replace(
+   "StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, map_limit)",
+   "StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, MAP_LIMIT as u64)",
+   1,
+  )
+  current = current.replace(
+   "sched_smp::run(topo.count(), ap_stack_map_limit)",
+   "sched_smp::run(topo.count())",
+   1,
+  )
+
  if current != expected:
   import difflib
   print("".join(difflib.unified_diff(expected.splitlines(True), current.splitlines(True), fromfile="expected", tofile="current"))[:12000])
