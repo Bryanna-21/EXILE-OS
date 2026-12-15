@@ -2175,6 +2175,11 @@ mod hh {
     #[cfg(euk_u4)]
     super::u4_run(outcome.root);
 
+    // U2 verified the uncached APIC MMIO leaf in the active root; do not dereference
+    // the bootstrap page-directory alias after the high-half transition.
+    #[cfg(euk_smp)]
+    super::smp::local_apic::mark_u2_window_ready();
+
     // The high-half U4 runtime has now loaded the shared IDT and verified its handlers.
     // Start APs only after that point so the BSP can safely capture and publish its IDTR.
     #[cfg(euk_smp)]
