@@ -27,7 +27,12 @@ EXPECTED = (
     "EUK: K3 D5 ProcessTable owns two processes and two user threads; pids=",
     "EUK: K3 static ELF loaded; mapped pages=",
     "EUK: K3 process A and B loaded into independent address spaces",
-    "EUK: K3 D6 IPC endpoint pair registered for both processes",
+    "EUK: K-SERVICE directory REGISTER/LOOKUP rights enforced",
+    "EUK: K-SERVICE EchoService registered; D6 directory CONNECT/ACCEPT completed",
+    "EUK: K-SERVICE D6 directory and connected endpoints registered for both processes",
+    "EUK: K-SERVICE EchoService sent D6 Response from ring 3",
+    "EUK: K-SERVICE ring-3 EchoService request/response completed",
+    "EUK: K-SERVICE EchoService crash detected; D6 process resources revoked",
     "EUK: K3 dispatcher owns distinct per-process kernel stacks",
     "EUK: K3 thread-to-address-space map published",
     "EUK: K3 activating process B CR3",
@@ -138,9 +143,9 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory(prefix="euk-k3-k4-ring3-") as temporary:
         out = Path(temporary)
-        boot_profile(out, "k3-bsp", ["--k3-runtime"], 1)
+        boot_profile(out, "k3-bsp", ["--k3-runtime", "--k-service"], 1)
         boot_profile(
-            out, "k3-k4-smp", ["--k3-runtime", "--k4", "--smp", "--smp-x2apic"], 2,
+            out, "k3-k4-smp", ["--k3-runtime", "--k4", "--smp", "--smp-x2apic", "--k-service"], 2,
             K4_EXPECTED,
         )
 

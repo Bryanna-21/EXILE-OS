@@ -127,6 +127,20 @@ def main() -> None:
         )
     print("K3 process-owned IPC host tests and no_std compile passed.", flush=True)
 
+    # The K3 integration workflow is the existing base-branch CI entry point for this PR.
+    # When the opt-in K-SERVICE manifest is present, include its independent supervisor
+    # tests, fail-closed audit and no_std compile in that same required validation run.
+    if (ROOT / "K_SERVICE_MANIFEST.json").is_file():
+        print("== K-SERVICE source audit and supervisor host tests", flush=True)
+        subprocess.run([sys.executable, str(ROOT / "scripts" / "audit_k_service.py")], check=True)
+        subprocess.run([sys.executable, str(ROOT / "scripts" / "test_k_service.py")], check=True)
+        with tempfile.TemporaryDirectory(prefix="euk-k-service-build-") as service_td:
+            subprocess.run(
+                [sys.executable, str(ROOT / "scripts" / "build.py"),
+                 "--k-service", "--output", str(Path(service_td) / "image")],
+                cwd=ROOT, check=True,
+            )
+
 
 if __name__ == "__main__":
     main()

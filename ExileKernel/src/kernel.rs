@@ -2464,6 +2464,10 @@ mod k6;
 #[cfg(euk_k3)]
 #[allow(dead_code)]
 mod k3;
+// K-SERVICE process lifecycle and capability adapters are opt-in and compile-only.
+#[cfg(euk_k_service)]
+#[allow(dead_code)]
+mod k_service;
 
 #[macro_export]
 macro_rules! k3_handle_user_fault {

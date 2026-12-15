@@ -92,10 +92,30 @@ _start:
     cmp rax, 9
     jne .failed
 
-    ; A blocks in the handoff; after B's contained fault it exits cleanly.
+    ; A blocks in the handoff; the independent ring-3 EchoService replies before its
+    ; deliberate #UD. The response remains queued while A is blocked, then is received here.
     mov rax, 1
     mov rdi, 0x4B335F50524F4341
     syscall
+
+    mov rax, 6
+    mov rdi, 0x00602000
+    mov rsi, 64
+    syscall
+    cmp rax, 14
+    jne .failed
+    mov rbx, 0x00602000
+    cmp dword [rbx], 0x6f686365
+    jne .failed
+    cmp byte [rbx + 4], ':'
+    jne .failed
+    cmp dword [rbx + 5], 0x636f7270
+    jne .failed
+    cmp dword [rbx + 9], 0x2d737365
+    jne .failed
+    cmp byte [rbx + 13], 'A'
+    jne .failed
+
     mov rax, 0
     xor rdi, rdi
     syscall
@@ -175,7 +195,25 @@ _start:
     cmp rax, -14
     jne .failed
 
-    ; A deliberate ring-3 #UD tests process-local fault containment.
+    ; EchoService constructs and sends a Response over its D6-connected endpoint.
+    mov rbx, 0x00602000
+    mov rcx, 9
+.echo_shift:
+    mov al, [rbx + rcx - 1]
+    mov [rbx + rcx + 4], al
+    dec rcx
+    jnz .echo_shift
+    mov dword [rbx], 0x6f686365
+    mov byte [rbx + 4], ':'
+    mov rax, 5
+    mov rdi, 0x00602000
+    mov rsi, 14
+    mov rdx, 0xECA0
+    syscall
+    cmp rax, 14
+    jne .failed
+
+    ; A deliberate ring-3 #UD tests service crash detection and process-local containment.
     ud2
 
 .failed:
