@@ -108,6 +108,8 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/scripts/audit_guardian_a2.py
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_a5/", "ExileKernel/scripts/audit_guardian_a5.py", "ExileKernel/scripts/test_guardian_a5.py")
 
 
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/u2/kernel_template.rs", "ExileKernel/src/u2/mapping_apply.rs", "ExileKernel/src/u2/verification.rs")
+
 def main():
     if os.environ.get("GITHUB_ACTIONS") == "true":
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"],
@@ -245,7 +247,6 @@ def main():
             blob = subprocess.run(["git", "-C", str(REPO), "rev-parse", f"{BASELINE}:{rel}"],
                                   check=True, capture_output=True, text=True).stdout.strip()
             need(blob == meta["baseline_blob_sha"], f"baseline blob mismatch: {rel}")
-        ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/u2/kernel_template.rs", "ExileKernel/src/u2/mapping_apply.rs", "ExileKernel/src/u2/verification.rs")
         for path in changed + untracked:
             need(path.startswith(ALLOWED_PREFIXES), f"unauthorized changed path: {path}")
             need(not path.startswith("Kernel/"), f"protected Kernel path changed: {path}")
