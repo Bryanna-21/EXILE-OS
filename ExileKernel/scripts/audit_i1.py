@@ -267,7 +267,7 @@ def audit_protected():
             if rel == "ExileKernel/scripts/test_i1_integration.py" and head != m["branch"]:
                 current = f.read_text(encoding="utf-8")
                 baseline = subprocess.check_output(
-                    ["git", "-C", str(REPO), "show", f"FETCH_HEAD:{rel}"],
+                    ["git", "-C", str(REPO), "show", f"origin/main:{rel}"],
                     text=True,
                 )
                 if current == baseline:
