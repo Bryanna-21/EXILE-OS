@@ -864,11 +864,11 @@ fn boot_tail(
     // self-test until that point. Low-half profiles retain the original ordering.
     #[cfg(all(euk_irq, not(euk_high_half)))]
     irq_selftest();
-    #[cfg(euk_smp)]
+    #[cfg(all(euk_smp, not(euk_high_half)))]
     smp_boot::run(regions, info, address, length);
 
     #[cfg(euk_high_half)]
-    hh::activate::<32>(frames, regions, probe_page);
+    hh::activate::<32>(frames, regions, probe_page, info, address, length);
     #[cfg(not(euk_high_half))]
     after_boot()
 }
@@ -2073,6 +2073,9 @@ mod hh {
         frames: &mut frame_alloc::FrameAllocator<64, 64>,
         regions: &[Region],
         probe_page: u64,
+        boot_info: u64,
+        map_address: u64,
+        map_length: u64,
     ) -> ! {
         // H2 owns the leases; every page-table frame is backed by an H1 FrameToken.
         // Keep both locals alive for the entire lifetime of the active CR3.
@@ -2162,6 +2165,11 @@ mod hh {
         crate::vm_selftest::run_active(&mut adapter, outcome.root, MAP_LIMIT as u64);
     #[cfg(euk_u4)]
     super::u4_run(outcome.root);
+
+    // The high-half U4 runtime has now loaded the shared IDT and verified its handlers.
+    // Start APs only after that point so the BSP can safely capture and publish its IDTR.
+    #[cfg(euk_smp)]
+    super::smp_boot::run(regions, boot_info, map_address, map_length);
 
     #[cfg(euk_u3)]
     super::u3_run(&mut adapter, outcome.root);
