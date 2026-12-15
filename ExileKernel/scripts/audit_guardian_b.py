@@ -343,11 +343,11 @@ fn dispatch_irq(vector: u8) {
    current = current.replace(ap_stack_limit, "        let mut plat = startup::HwPlatform { map_limit: MAP_LIMIT as u64 };", 1)
 
 
-  if "pub fn run(n_online: usize, map_limit: u64)" in current and "pub fn run(n_online: usize, map_limit: u64)" not in original:
+  if "pub fn run(n_online: usize)" in expected and "pub fn run(n_online: usize, map_limit: u64)" in current:
    current = current.replace("pub fn run(n_online: usize, map_limit: u64)", "pub fn run(n_online: usize)", 1)
-  if "StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, map_limit)" in current and "StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, map_limit)" not in original:
+  if "StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, MAP_LIMIT as u64)" in expected and "StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, map_limit)" in current:
    current = current.replace("StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, map_limit)", "StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, MAP_LIMIT as u64)", 1)
-  if "sched_smp::run(topo.count(), ap_stack_map_limit)" in current and "sched_smp::run(topo.count(), ap_stack_map_limit)" not in original:
+  if "sched_smp::run(topo.count())" in expected and "sched_smp::run(topo.count(), ap_stack_map_limit)" in current:
    current = current.replace("sched_smp::run(topo.count(), ap_stack_map_limit)", "sched_smp::run(topo.count())", 1)
 
  if current != expected:
