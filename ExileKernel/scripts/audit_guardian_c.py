@@ -298,7 +298,7 @@ fn dispatch_irq(vector: u8) {
         // 1. APIC hardware setup on the BSP using the prevalidated firmware topology."""
  expected = expected.replace(old_discovery, new_discovery, 1)
 
-  u2_apic_handoff = """    // U2 verified the uncached APIC MMIO leaf in the active root; do not dereference
+ u2_apic_handoff = """    // U2 verified the uncached APIC MMIO leaf in the active root; do not dereference
     // the bootstrap page-directory alias after the high-half transition.
     #[cfg(euk_smp)]
     super::smp::local_apic::mark_u2_window_ready();"""
