@@ -7,6 +7,7 @@
 //! (no alias elsewhere); the direct map stays inside covered usable RAM; and the transitional
 //! identity window is supervisor/NX and identity-mapped. `verify_plan` additionally detects any
 //! entry that differs from what was planned (corruption).
+use super::Error;
 use super::direct_map::DirectMap;
 use super::guard_pages::verify_unmapped;
 use super::kernel_template::IdentityWindow;
@@ -15,7 +16,6 @@ use super::mapping_plan::MappingPlan;
 use super::ranges::PAGE;
 use super::segments::KernelSegments;
 use super::table_walk::{scan_leaves, translate};
-use super::Error;
 use crate::d5_address_space::PhysMem;
 use crate::range::PhysRange;
 use crate::virt_addr::VirtRange;
@@ -50,7 +50,13 @@ fn check_segment<M: PhysMem>(
     let mut va = r.start().get();
     let mut n = 0;
     while va < r.end().get() {
-        let leaf = translate(mem, root, va).map_err(|e| if e == Error::NotMapped { Error::Mismatch } else { e })?;
+        let leaf = translate(mem, root, va).map_err(|e| {
+            if e == Error::NotMapped {
+                Error::Mismatch
+            } else {
+                e
+            }
+        })?;
         if leaf.phys != seg.phys_of(va)? {
             return Err(Error::Mismatch);
         }
@@ -88,7 +94,10 @@ pub fn verify_kernel_space<M: PhysMem, const N: usize>(
         }
         let span = PhysRange::new(l.page_base, l.page_base + l.page_size)?;
         if va >= KERNEL_IMAGE_BASE && va < KERNEL_IMAGE_BASE + KERNEL_IMAGE_WINDOW {
-            if l.page_size != PAGE || l.page_base != va - KERNEL_IMAGE_BASE || !image.contains(&span) {
+            if l.page_size != PAGE
+                || l.page_base != va - KERNEL_IMAGE_BASE
+                || !image.contains(&span)
+            {
                 return Err(Error::Mismatch);
             }
         } else if va >= DIRECT_MAP_BASE && va < DIRECT_MAP_BASE + DIRECT_MAP_LIMIT {
@@ -106,16 +115,20 @@ pub fn verify_kernel_space<M: PhysMem, const N: usize>(
     // Lower half: nothing at all unless the transitional window was requested.
     let win = e.window;
     rep.window_leaves = scan_leaves(mem, root, 0, 256, SCAN_BUDGET, |va, l| {
-        let Some(w) = win else { return Err(Error::UserHalf) };
+        let Some(w) = win else {
+            return Err(Error::UserHalf);
+        };
         if l.any_user || !l.nx {
             return Err(Error::PermissionViolation);
         }
         let span = PhysRange::new(l.page_base, l.page_base + l.page_size)?;
         const APIC_MMIO_BASE: u64 = 0xFEE0_0000;
-        let apic_window = va == APIC_MMIO_BASE && l.page_base == APIC_MMIO_BASE
-            && l.page_size == 2 * 1024 * 1024;
-        if va != l.page_base || (!apic_window && l.page_base + l.page_size > w.limit)
-            || span.overlaps(&w.exclude) {
+        let apic_window =
+            va == APIC_MMIO_BASE && l.page_base == APIC_MMIO_BASE && l.page_size == 2 * 1024 * 1024;
+        if va != l.page_base
+            || (!apic_window && l.page_base + l.page_size > w.limit)
+            || span.overlaps(&w.exclude)
+        {
             return Err(Error::Mismatch);
         }
         if va == 0 {
