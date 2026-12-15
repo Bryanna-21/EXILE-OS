@@ -52,6 +52,7 @@ downstream_overlay = (
     os.environ.get("EUK_ALLOW_DOWNSTREAM_OVERLAY") == "1"
     or os.environ.get("GITHUB_HEAD_REF") == "euk/k2-runtime-acceptance-completion"
     or os.environ.get("GITHUB_HEAD_REF") == "euk/k5-security-recovery-release"
+    or os.environ.get("GITHUB_HEAD_REF") == "euk/k-service-userspace-services"
 )
 main_baseline = pr_base_sha()
 if not downstream_overlay:
@@ -394,6 +395,8 @@ changed = set(diff.stdout.splitlines())
 downstream_overlay = (
     os.environ.get("EUK_ALLOW_DOWNSTREAM_OVERLAY") == "1"
     or os.environ.get("GITHUB_HEAD_REF") == "euk/k2-runtime-acceptance-completion"
+    or os.environ.get("GITHUB_HEAD_REF") == "euk/k5-security-recovery-release"
+    or os.environ.get("GITHUB_HEAD_REF") == "euk/k-service-userspace-services"
 )
 if not downstream_overlay and "ExileKernel/K3_MANIFEST.json" in changed:
     need(changed <= (expected_new | expected_modified),
