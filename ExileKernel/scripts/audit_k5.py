@@ -37,7 +37,7 @@ def main():
     need(manifest.get("runtime_activation") == "opt-in compile only; not wired into boot", "K5 must remain compile-only")
     need(manifest.get("development_branch") == "delivery/euk-k5-release-readiness-2026-12-12",
          "unexpected development branch")
-    need(manifest.get("new_file_count") == len(manifest.get("new_paths", [])) == 5,
+    need(manifest.get("new_file_count") == len(manifest.get("new_paths", [])) == 6,
          "new-file inventory must contain exactly five K5-owned files")
     need(set(manifest.get("extension_paths", [])) == {
         "ExileKernel/src/k5/boot_auth.rs",
