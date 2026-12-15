@@ -195,7 +195,7 @@ pub fn window_mapped(_base: u64) -> bool {
     false
 }
 
-use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 static HW_MODE: AtomicU8 = AtomicU8::new(0);
 static HW_BASE: AtomicU64 = AtomicU64::new(0);
 // Set only after U2 has installed and verified the uncached APIC MMIO mapping in its live root.
