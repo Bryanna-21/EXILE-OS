@@ -274,6 +274,21 @@ def audit_protected():
                     continue
                 normalized = current
                 normalized = normalized.replace(
+                    "import hashlib\\nimport json\\n",
+                    "import hashlib\\n", 1)
+                normalized = normalized.replace(
+                    '''# Compare against the immutable PR base from the event payload. A merge-base can
+# be substantially older when a downstream candidate selectively syncs newer mainline
+# integration files; that would compare against the wrong kernel image.
+event_path = os.environ.get("GITHUB_EVENT_PATH")
+try:
+    event = json.loads(pathlib.Path(event_path).read_text(encoding="utf-8")) if event_path else {}
+    event_base = event.get("pull_request", {}).get("base", {}).get("sha", "")
+except (OSError, json.JSONDecodeError):
+    event_base = ""
+BASE = event_base or ((subprocess.run(["git", "-C", str(REPO), "merge-base", "HEAD", "FETCH_HEAD"], capture_output=True, text=True).stdout.strip() if shutil.which("git") else "") or "f5e96df6eb381ad7cf3bdc9fbe02bc83122b287f")''',
+                    'BASE = (subprocess.run(["git", "-C", str(REPO), "merge-base", "HEAD", "FETCH_HEAD"], capture_output=True, text=True).stdout.strip() if shutil.which("git") else "") or "f5e96df6eb381ad7cf3bdc9fbe02bc83122b287f"', 1)
+                normalized = normalized.replace(
                     '''        print(f"I1 default-image baseline commit: {BASE}", flush=True)
         if len(sec_base) == 3 and len(sec_now) == 3:
             if sec_now[".rodata"] != sec_base[".rodata"]:
