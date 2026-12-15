@@ -258,7 +258,7 @@ impl<const N: usize> ServiceTable<N> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ServiceError {
-    InvalidName, InvalidOwner, NameTaken, Full, Stale, BadTransition,
+    InvalidName, InvalidOwner, NameTaken, ProcessTaken, Full, Stale, BadTransition,
     ProcessNotReaped, InvalidPolicy, Busy, GenerationExhausted, DuplicateName, Corrupt,
 }
 
