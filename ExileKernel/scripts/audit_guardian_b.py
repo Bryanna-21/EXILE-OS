@@ -314,7 +314,7 @@ fn dispatch_irq(vector: u8) {
         static __hh_stack_top: u8;
     }"""
   if ap_stack_symbols not in original and ap_stack_symbols in current:
-   current = current.replace(ap_stack_symbols + "\n", "", 1)
+   current = current.replace("\n" + ap_stack_symbols + "\n", "", 1)
   ap_stack_limit = """        #[cfg(euk_high_half)]
         let ap_stack_map_limit = core::ptr::addr_of!(__hh_stack_top) as u64;
         #[cfg(not(euk_high_half))]
