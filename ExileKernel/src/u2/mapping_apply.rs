@@ -4,13 +4,13 @@
 //! and NX rules apply unchanged). Intermediate entries are `P|RW` only: never user, never huge;
 //! permissions are decided at the leaf. Installing into a slot that already holds a mapping is
 //! an error, not an overwrite. Nothing here flushes a TLB: callers do that after activation.
+use super::Error;
 use super::mapping_plan::MappingPlan;
 use super::mapping_transaction::Txn;
-use super::ranges::{page_aligned, LARGE_PAGE, PAGE};
-use super::table_walk::{index, ADDR_MASK, P, PS, RW, US};
-use super::Error;
+use super::ranges::{LARGE_PAGE, PAGE, page_aligned};
+use super::table_walk::{ADDR_MASK, P, PS, RW, US, index};
 use crate::d5_address_space::{FrameAlloc, PhysMem};
-use crate::page_perms::{x86_64_pte, PermError, Perms};
+use crate::page_perms::{PermError, Perms, x86_64_pte};
 use crate::virt_addr::VirtAddr;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
