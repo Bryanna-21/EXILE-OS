@@ -181,7 +181,12 @@ pub fn window_mapped(base: u64) -> bool {
     if base != DEFAULT_APIC_BASE {
         return false;
     }
-    // SAFETY: euk_lapic_pde is a static u64 in the kernel image.
+    // The U2 live root no longer identity-maps the kernel image containing the bootstrap PDE.
+    // Its verified uncached MMIO mapping is authoritative after this release/acquire handoff.
+    if U2_WINDOW_READY.load(Ordering::Acquire) {
+        return true;
+    }
+    // SAFETY: before U2 activation, euk_lapic_pde is available in the bootstrap mapping.
     let pde = unsafe { core::ptr::read_volatile(&raw const euk_lapic_pde) };
     pde_maps_apic(pde, base)
 }
@@ -190,9 +195,16 @@ pub fn window_mapped(_base: u64) -> bool {
     false
 }
 
-use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 static HW_MODE: AtomicU8 = AtomicU8::new(0);
 static HW_BASE: AtomicU64 = AtomicU64::new(0);
+// Set only after U2 has installed and verified the uncached APIC MMIO mapping in its live root.
+static U2_WINDOW_READY: AtomicBool = AtomicBool::new(false);
+
+/// Publishes the U2 APIC-window verification to the K4 hardware accessor.
+pub fn mark_u2_window_ready() {
+    U2_WINDOW_READY.store(true, Ordering::Release);
+}
 
 /// Stateless accessor for the *calling CPU's* local APIC.
 pub struct HwAccess {
