@@ -83,7 +83,8 @@ def main():
          "only the opt-in AP trampoline code page may be executable in the U2 identity window")
     need("smp_boot::prepare_trampoline(regions, info, address, length)" in kernel
          and kernel.index("smp_boot::prepare_trampoline") < kernel.index("hh::activate::<32>"),
-         "AP trampoline bytes must be installed before the U2 root makes the code page RX")    need(kernel.index("super::u4_run(outcome.root)") < kernel.index("super::smp_boot::run("),
+         "AP trampoline bytes must be installed before the U2 root makes the code page RX")("super::u4_run(outcome.root)") < kernel.index("super::smp_boot::run("),
+     need(kernel.index("super::u4_run(outcome.root)") < kernel.index("super::smp_boot::run("),
          "high-half SMP startup must follow U4 IDT/GDT/TSS installation")
     need("startup::start_all(&mut plat" in kernel and "startup::install_trampoline()" in kernel,
          "SMP boot path must install the AP trampoline and start APs")
