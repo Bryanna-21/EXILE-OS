@@ -2,6 +2,8 @@
 //!
 //! Loads one static ELF into two independently owned D5 address spaces. B blocks in a
 //! process-owned D6 IPC receive, A sends a validated user payload, and the scheduler wakes B.
+//! A queued message may be delivered immediately; only an empty endpoint enters the
+//! block/resume path. Both paths converge on the same validated delivery checks.
 //! The runtime resumes B's saved syscall frame, verifies same-VA data isolation, then exits
 //! both processes and reclaims their threads and address spaces.
 //!
@@ -374,7 +376,9 @@ impl ProcessEnv for K3ProcessEnv<'_> {
             Err(_) => return Err(crate::process::Error::Env(EnvError::TlbUncertain)),
         }
         let (mem, frames) = self.phys();
-        space.destroy(mem, frames).map_err(crate::process::Error::Space)
+        space
+            .destroy(mem, frames)
+            .map_err(crate::process::Error::Space)
     }
 
     fn kill_thread(&mut self, thread: crate::thread::Handle, status: i32) -> Result<(), EnvError> {
@@ -1324,33 +1328,43 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 let status = env.with_ipc(|ipc, ipc_env| {
                     ipc.receive_blocking(ipc_env, IpcContext::THREAD, receiver, endpoint, None)
                 });
-                if !matches!(status, Ok(RecvStatus::Blocked)) {
-                    fail("process B D6 IPC receive did not block on the empty endpoint");
-                }
-                crate::serial("EUK: K3 D6 IPC receive blocked on B's private kernel stack\n");
-                release_runtime_state(processes, env);
-                // D6 blocked B in the sole Scheduler; the continuation owns no mutable process
-                // state borrows while A runs and later wakes it.
-                if unsafe { dispatch::reschedule(&K3_KERNEL) }.is_err() {
-                    fail("K3 dispatcher failed to switch away from blocked process B");
-                }
-                let (_, env) = unsafe { runtime_state() };
-                if ACTIVE_PROCESS.load(Ordering::Acquire) != 2
-                    || env.scheduler.current() != Some(current)
-                {
-                    fail("process B resumed on the wrong process/kernel stack");
-                }
-                let received = env.with_ipc(|ipc, ipc_env| {
-                    ipc.receive_resume(ipc_env, IpcContext::THREAD, receiver, endpoint)
-                });
-                let message = match received {
-                    Err(IpcError::Cancelled) => {
-                        frame.rax = SyscallError::Cancelled as i64 as u64;
-                        crate::serial("EUK: K3 live IPC cancellation woke blocked receiver\n");
-                        return;
-                    }
+                // The peer may have queued the request before B reaches this syscall. In that
+                // case D6 correctly returns the message immediately; only an empty queue creates
+                // a wait record and requires a scheduler handoff/resume.
+                let message = match status {
                     Ok(RecvStatus::Message(message)) => message,
-                    _ => fail("D6 IPC receive_resume did not deliver the pending message"),
+                    Ok(RecvStatus::Blocked) => {
+                        crate::serial(
+                            "EUK: K3 D6 IPC receive blocked on B's private kernel stack\n",
+                        );
+                        release_runtime_state(processes, env);
+                        // D6 blocked B in the sole Scheduler; the continuation owns no mutable
+                        // process-state borrows while A runs and later wakes it.
+                        if unsafe { dispatch::reschedule(&K3_KERNEL) }.is_err() {
+                            fail("K3 dispatcher failed to switch away from blocked process B");
+                        }
+                        let (_, env) = unsafe { runtime_state() };
+                        if ACTIVE_PROCESS.load(Ordering::Acquire) != 2
+                            || env.scheduler.current() != Some(current)
+                        {
+                            fail("process B resumed on the wrong process/kernel stack");
+                        }
+                        let received = env.with_ipc(|ipc, ipc_env| {
+                            ipc.receive_resume(ipc_env, IpcContext::THREAD, receiver, endpoint)
+                        });
+                        match received {
+                            Err(IpcError::Cancelled) => {
+                                frame.rax = SyscallError::Cancelled as i64 as u64;
+                                crate::serial(
+                                    "EUK: K3 live IPC cancellation woke blocked receiver\n",
+                                );
+                                return;
+                            }
+                            Ok(RecvStatus::Message(message)) => message,
+                            _ => fail("D6 IPC receive_resume did not deliver the pending message"),
+                        }
+                    }
+                    Err(_) => fail("process B D6 IPC receive failed"),
                 };
                 let expected_sender = K3IpcRuntime::owner_for(Pid(PID_A.load(Ordering::Acquire)))
                     .unwrap_or_else(|_| fail("K3 IPC process A owner lookup failed"));

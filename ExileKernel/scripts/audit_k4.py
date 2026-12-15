@@ -3,6 +3,7 @@
 from pathlib import Path
 import json
 import ast
+import re
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
@@ -112,8 +113,8 @@ def main():
          "K4 MMIO mapping must retain ownership through retryable cleanup")
     g2_mmio = read(SRC / "g2/mmio.rs")
     need("pub struct E3MmioMapper" in g2_mmio and "UncachedPatConfigured" in g2_mmio
-         and "MapOwnership::Borrowed" in g2_mmio and "execute:false" in g2_mmio
-         and "user:false" in g2_mmio,
+         and "MapOwnership::Borrowed" in g2_mmio and "execute:false" in g2_mmio.replace(" ", "")
+         and "user:false" in g2_mmio.replace(" ", ""),
          "K4 MMIO must reuse the real uncached supervisor NX E3 mapper")
     smp = SRC / "smp"
     for name in ("cpu_local.rs", "startup.rs", "ipi.rs", "shootdown.rs",
@@ -164,11 +165,11 @@ def main():
     destroy_start = runtime.index("fn destroy_address_space")
     destroy_end = runtime.index("\n    fn kill_thread", destroy_start)
     destroy_body = runtime[destroy_start:destroy_end]
-    need(destroy_body.index("invalidate_before_reclaim_locked") < destroy_body.index("space.destroy("),
+    need(destroy_body.index("invalidate_before_reclaim_locked") < re.search(r"space\s*\.\s*destroy\s*\(", destroy_body).start(),
          "K4 must complete acknowledged shootdown before freeing address-space frames")
     process = read(SRC / "d5/process.rs")
-    need("TlbUncertain" in process and "env.address_space_active(cr3)" in process
-         and "env.invalidate_address_space(cr3)" in process,
+    need("TlbUncertain" in process and "self.address_space_active(cr3)" in process
+         and "self.invalidate_address_space(cr3)" in process,
          "D5 must refuse address-space destruction without all-CPU inactivity and TLB acknowledgement")
     runtime = read(SRC / "k3/runtime.rs")
     need("cross_cpu_teardown::active_on_any_cpu" in runtime

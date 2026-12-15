@@ -80,7 +80,7 @@ def boot_profile(out: Path, profile: str, build_args: list[str], vcpus: int,
     for machine in ("pc", "q35"):
         debug_log = out / f"{profile}-{machine}.qemu-debug.log"
         command = [
-            QEMU, "-machine", machine, "-accel", "tcg", "-cpu", "qemu64",
+            QEMU, "-machine", machine, "-accel", "tcg", "-cpu", ("max" if profile == "k3-k4-smp" else "qemu64"),
             "-smp", str(vcpus), "-m", "256M", "-cdrom", str(iso), "-boot", "d",
             "-display", "none", "-serial", "stdio", "-monitor", "none", "-no-reboot",
             "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
@@ -140,7 +140,7 @@ def main() -> None:
         out = Path(temporary)
         boot_profile(out, "k3-bsp", ["--k3-runtime"], 1)
         boot_profile(
-            out, "k3-k4-smp", ["--k3-runtime", "--k4", "--smp"], 2,
+            out, "k3-k4-smp", ["--k3-runtime", "--k4", "--smp", "--smp-x2apic"], 2,
             K4_EXPECTED,
         )
 

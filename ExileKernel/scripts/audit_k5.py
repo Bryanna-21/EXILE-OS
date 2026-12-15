@@ -37,7 +37,7 @@ def main():
     need(manifest.get("runtime_activation") == "opt-in compile only; not wired into boot", "K5 must remain compile-only")
     need(manifest.get("development_branch") == "delivery/euk-k5-release-readiness-2026-12-12",
          "unexpected development branch")
-    need(manifest.get("new_file_count") == len(manifest.get("new_paths", [])) == 5,
+    need(manifest.get("new_file_count") == len(manifest.get("new_paths", [])) == 6,
          "new-file inventory must contain exactly five K5-owned files")
     need(set(manifest.get("extension_paths", [])) == {
         "ExileKernel/src/k5/boot_auth.rs",
@@ -51,6 +51,7 @@ def main():
         "ExileKernel/scripts/test_k5_auth.py",
         "ExileKernel/scripts/test_k5_rollback.py",
         "ExileKernel/scripts/test_reproducible_build.py",
+        "ExileKernel/scripts/test_k5_security_boundary.py",
     }, "K5 validation script inventory mismatch")
     need(set(manifest.get("modified_paths", [])) == {
         "ExileKernel/scripts/audit_j1.py",
@@ -66,6 +67,7 @@ def main():
         "ExileKernel/scripts/audit_k5.py",
         "ExileKernel/scripts/test_k5.py",
         "ExileKernel/src/k5/mod.rs",
+        "ExileKernel/scripts/test_k5_security_boundary.py",
     }, "K5 path inventory mismatch")
     need(set(manifest.get("shared_paths", [])) == {".github/actions/restore-archived-docs/action.yml"},
          "shared CI restore action inventory mismatch")

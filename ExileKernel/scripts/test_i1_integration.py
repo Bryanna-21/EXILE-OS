@@ -7,6 +7,7 @@ Every step is reported separately. A step that cannot run here prints SKIPPED wi
 it is never reported as passed.
 """
 import hashlib
+import json
 import os
 import pathlib
 import re
@@ -20,7 +21,16 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import i1_common as c  # noqa: E402
 
 ROOT, REPO = c.ROOT, c.REPO
-BASE = (subprocess.run(["git", "-C", str(REPO), "merge-base", "HEAD", "FETCH_HEAD"], capture_output=True, text=True).stdout.strip() if shutil.which("git") else "") or "f5e96df6eb381ad7cf3bdc9fbe02bc83122b287f"
+# Compare against the immutable PR base from the event payload. A merge-base can
+# be substantially older when a downstream candidate selectively syncs newer mainline
+# integration files; that would compare against the wrong kernel image.
+event_path = os.environ.get("GITHUB_EVENT_PATH")
+try:
+    event = json.loads(pathlib.Path(event_path).read_text(encoding="utf-8")) if event_path else {}
+    event_base = event.get("pull_request", {}).get("base", {}).get("sha", "")
+except (OSError, json.JSONDecodeError):
+    event_base = ""
+BASE = event_base or ((subprocess.run(["git", "-C", str(REPO), "merge-base", "HEAD", "FETCH_HEAD"], capture_output=True, text=True).stdout.strip() if shutil.which("git") else "") or "f5e96df6eb381ad7cf3bdc9fbe02bc83122b287f")
 results = []
 
 

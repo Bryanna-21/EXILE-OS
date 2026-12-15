@@ -23,6 +23,7 @@ on:
       - "ExileKernel/scripts/test_k5_auth.py"
       - "ExileKernel/scripts/test_k5_rollback.py"
       - "ExileKernel/scripts/test_reproducible_build.py"
+      - "ExileKernel/scripts/test_k5_security_boundary.py"
       - "ExileKernel/src/k5/**"
       - "ExileKernel/src/kernel.rs"
       - "Userland/Services/StorageMonitor/main.cpp"
@@ -92,6 +93,8 @@ jobs:
         run: python3 ExileKernel/scripts/test_k5_rollback.py
       - name: Verify reproducible K5 release candidate artifact
         run: python3 ExileKernel/scripts/test_reproducible_build.py
+      - name: Verify K5 production-security boundary and release blockers
+        run: python3 ExileKernel/scripts/test_k5_security_boundary.py
       - name: Verify whitespace and protected paths
         run: |
           git diff --check origin/main...HEAD

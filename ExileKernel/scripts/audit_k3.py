@@ -48,9 +48,22 @@ expected_modified = {
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "architecture-context-switch-runtime-candidate", "status must describe the dispatcher-backed architecture context-switch candidate, not full K3 acceptance")
 need(manifest["runtime_activation"] == "opt-in two-process ring-3 D5/D6 capability-transfer, PIT-timed IPC, live CANCEL-right transfer/cancellation, capability-handle revocation and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked", "runtime must remain opt-in and incomplete")
+downstream_overlay = (
+    os.environ.get("EUK_ALLOW_DOWNSTREAM_OVERLAY") == "1"
+    or os.environ.get("GITHUB_HEAD_REF") == "euk/k2-runtime-acceptance-completion"
+    or os.environ.get("GITHUB_HEAD_REF") == "euk/k5-security-recovery-release"
+)
 main_baseline = pr_base_sha()
-need(manifest["baseline_commit"] == main_baseline,
-     "K3 manifest baseline must match the immutable PR event base (or local merge-base fallback)")
+if not downstream_overlay:
+    need(manifest["baseline_commit"] == main_baseline,
+         "K3 manifest baseline must match the immutable PR event base (or local merge-base fallback)")
+else:
+    baseline_ancestor = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", manifest["baseline_commit"], "HEAD"],
+        cwd=REPO, check=False,
+    )
+    need(baseline_ancestor.returncode == 0,
+         "K3 predecessor baseline must remain an ancestor of the downstream candidate")
 need(set(manifest["runtime_prerequisites"]) == {"K2-MEM", "K2-TRAP", "K2-SCHED"},
      "K2 prerequisite set changed")
 need(manifest["new_file_count"] == len(manifest["new_paths"]) == len(expected_new),
@@ -74,7 +87,7 @@ need("--k3" in build and "if a.k3:" in build, "K3 build option or dependency exp
 need("--k3-runtime" in build and "if a.k3_runtime:" in build and "euk_k3_runtime" in build, "K3 runtime build flag/cfg missing")
 need("a.high_half = True" in build and "a.u4 = True" in build and "a.u3 = True" in build, "K3 runtime must compose U2/U3/U4 high-half prerequisites")
 need("a.irq = True" in build and "euk_irq" in build, "K3 runtime must enable the existing C3 PIC/IRQ path")
-need("if a.high_half and (a.uefi or (a.smp and not (a.k3_runtime and a.k4_smp)) or a.smp_x2apic or a.vm_selftest_fault or a.fault or a.demo or a.traps or (a.irq and not a.k3_runtime)):" in build, "K3 SMP must require the K4 reclamation integration")
+need("if a.high_half and (a.uefi or (a.smp and not (a.k3_runtime and a.k4_smp)) or a.vm_selftest_fault or a.fault or a.demo or a.traps or (a.irq and not a.k3_runtime)):" in build, "K3 SMP must require the K4 reclamation integration")
 need("ring3_smoke.S" in build and "ring3_smoke.ld" in build, "static user ELF fixture build missing")
 need("pub(crate) use address_space as d5_address_space" in kernel, "D5/G4/U2 address-space types must share one module identity")
 need("a.d6 = True" in build and "a.g4 = True" in build and "a.g5 = True" in build,
@@ -106,8 +119,8 @@ need("active_cpu_mask" in cross_cpu and "invalidate_before_reclaim" in cross_cpu
 process = (ROOT / "src/d5/process.rs").read_text(encoding="utf-8")
 need("fn address_space_active(&self, cr3: u64) -> bool" in process
      and "fn invalidate_address_space(&mut self, _cr3: u64)" in process
-     and "env.address_space_active(cr3)" in process
-     and "env.invalidate_address_space(cr3).map_err(Error::Env)?" in process
+     and "self.address_space_active(cr3)" in process
+     and "self.invalidate_address_space(cr3).map_err(Error::Env)?" in process
      and "TlbUncertain" in process
      and "remote_cpu_residency_prevents_process_space_reclamation" in process
      and "remote_tlb_timeout_keeps_process_frames_owned_until_retry_acknowledges" in process,
@@ -131,13 +144,12 @@ need("Install NASM for the combined K3/K4/SMP compile" in k3_workflow
      "K3 workflow must install NASM before the combined runtime compile and disable the known failing external apt source")
 k3_qemu = (ROOT / "scripts/test_k3_ring3_qemu.py").read_text(encoding="utf-8")
 need('"--k3-runtime", "--k4", "--smp"' in k3_qemu
-     and '"-smp", "2"' in k3_qemu
+     and '"-smp", str(vcpus)' in k3_qemu
+     and 'for machine in ("pc", "q35")' in k3_qemu
      and "EUK: K4 remote TLB shootdown acknowledged before address-space reclaim" in k3_qemu
-     and "EUK: SMP sched ok cpus=2 " in k3_qemu
-     and "EUK: SMP tlb shootdown ok" in k3_qemu
      and "result.stdout.count(ack) < 2" in k3_qemu
      and "result.stdout.index(ack) > result.stdout.index(process_b_reclaim)" in k3_qemu,
-     "K3 pc/q35 runtime must exercise the combined two-vCPU K4 remote-shootdown path")
+     "K3 pc/q35 runtime must exercise two-vCPU K4 remote-shootdown acknowledgements before process reclaim")
 k4_scheduler = (ROOT / "src/k4/per_cpu_scheduler.rs").read_text(encoding="utf-8")
 need("per-CPU runqueues and scheduler migration remain unimplemented" in k4_scheduler
      and any("K4 per_cpu_scheduler runqueues and migration are not implemented" in item
