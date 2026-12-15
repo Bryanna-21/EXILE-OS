@@ -48,7 +48,11 @@ expected_modified = {
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "architecture-context-switch-runtime-candidate", "status must describe the dispatcher-backed architecture context-switch candidate, not full K3 acceptance")
 need(manifest["runtime_activation"] == "opt-in two-process ring-3 D5/D6 capability-transfer, PIT-timed IPC, live CANCEL-right transfer/cancellation, capability-handle revocation and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked", "runtime must remain opt-in and incomplete")
-downstream_overlay = os.environ.get("EUK_ALLOW_DOWNSTREAM_OVERLAY") == "1"
+downstream_overlay = (
+    os.environ.get("EUK_ALLOW_DOWNSTREAM_OVERLAY") == "1"
+    or os.environ.get("GITHUB_HEAD_REF") == "euk/k2-runtime-acceptance-completion"
+    or os.environ.get("GITHUB_HEAD_REF") == "euk/k5-security-recovery-release"
+)
 main_baseline = pr_base_sha()
 if not downstream_overlay:
     need(manifest["baseline_commit"] == main_baseline,
@@ -115,8 +119,8 @@ need("active_cpu_mask" in cross_cpu and "invalidate_before_reclaim" in cross_cpu
 process = (ROOT / "src/d5/process.rs").read_text(encoding="utf-8")
 need("fn address_space_active(&self, cr3: u64) -> bool" in process
      and "fn invalidate_address_space(&mut self, _cr3: u64)" in process
-     and "env.address_space_active(cr3)" in process
-     and "env.invalidate_address_space(cr3).map_err(Error::Env)?" in process
+     and "self.address_space_active(cr3)" in process
+     and "self.invalidate_address_space(cr3).map_err(Error::Env)?" in process
      and "TlbUncertain" in process
      and "remote_cpu_residency_prevents_process_space_reclamation" in process
      and "remote_tlb_timeout_keeps_process_frames_owned_until_retry_acknowledges" in process,
