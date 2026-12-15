@@ -115,7 +115,13 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/smp/local_apic.rs", "Exi
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/euk-k-service.yml", "ExileKernel/K_SERVICE_MANIFEST.json", "ExileKernel/scripts/audit_k_service.py", "ExileKernel/scripts/test_k_service.py", "ExileKernel/src/k_service/")
 
 # K7 certification workflow is an independently gated downstream verification overlay.
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/euk-k7-certification.yml",)
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
+    ".github/workflows/euk-k7-certification.yml",
+    "ExileKernel/K7_MANIFEST.json",
+    "ExileKernel/scripts/audit_k7.py",
+    "ExileKernel/scripts/test_k7.py",
+    "ExileKernel/docs/K7_CERTIFICATION.md",
+)
 
 
 def main():
