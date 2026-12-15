@@ -59,6 +59,12 @@ def main():
     ipi = read(SRC / "smp/ipi.rs")
     shootdown = read(SRC / "smp/shootdown.rs")
     need("a.smp" in build and "euk_smp" in build, "opt-in SMP build flag missing")
+    u2_template = read(SRC / "u2/kernel_template.rs")
+    u2_mapping = read(SRC / "u2/mapping_apply.rs")
+    u2_verify = read(SRC / "u2/verification.rs")
+    need("map_large_uncached" in u2_template and "0xFEE0_0000" in u2_template
+         and "PWT" in u2_mapping and "PCD" in u2_mapping and "APIC_MMIO_BASE" in u2_verify,
+         "high-half U2 root must retain the uncached local-APIC MMIO window for K4 AP startup")
     need("#[cfg(euk_smp)]" in kernel and "smp_boot::discover_madt()" in kernel
          and "smp_boot::run(smp_madt.expect(" in kernel,
          "opt-in kernel boot path must cache firmware topology before U2 and invoke SMP after U4")
