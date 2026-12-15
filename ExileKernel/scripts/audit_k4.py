@@ -164,7 +164,7 @@ def main():
     destroy_start = runtime.index("fn destroy_address_space")
     destroy_end = runtime.index("\n    fn kill_thread", destroy_start)
     destroy_body = runtime[destroy_start:destroy_end]
-    need(destroy_body.index("invalidate_before_reclaim_locked") < destroy_body.index("space.destroy("),
+    need(destroy_body.index("invalidate_before_reclaim_locked") < re.search(r"space\\s*\\.\\s*destroy\\s*\\(", destroy_body).start(),
          "K4 must complete acknowledged shootdown before freeing address-space frames")
     process = read(SRC / "d5/process.rs")
     need("TlbUncertain" in process and "self.address_space_active(cr3)" in process
