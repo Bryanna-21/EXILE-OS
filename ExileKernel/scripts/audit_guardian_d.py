@@ -210,6 +210,48 @@ fn dispatch_irq(vector: u8) {
    elif expected.count(new_text) == 0:
     # Current main already carries a refactored K2 integration; dedicated K2 audit owns it.
     pass
+
+ # K3/K4 high-half SMP startup must follow U4's real IDT load. Keep this narrowly
+ # anchored to the baseline so downstream audits validate the ordering, not bypass it.
+ smp_before = """    #[cfg(euk_smp)]
+    smp_boot::run(regions, info, address, length);
+
+    #[cfg(euk_high_half)]
+    hh::activate::<32>(frames, regions, probe_page);"""
+ smp_after = """    #[cfg(all(euk_smp, not(euk_high_half)))]
+    smp_boot::run(regions, info, address, length);
+
+    #[cfg(euk_high_half)]
+    hh::activate::<32>(frames, regions, probe_page, info, address, length);"""
+ if smp_before in expected:
+  expected = expected.replace(smp_before, smp_after, 1)
+ activate_before = """        regions: &[Region],
+        probe_page: u64,
+    ) -> ! {"""
+ activate_after = """        regions: &[Region],
+        probe_page: u64,
+        boot_info: u64,
+        map_address: u64,
+        map_length: u64,
+    ) -> ! {"""
+ if activate_before in expected:
+  expected = expected.replace(activate_before, activate_after, 1)
+ u4_before = """    #[cfg(euk_u4)]
+    super::u4_run(outcome.root);
+
+    #[cfg(euk_u3)]"""
+ u4_after = """    #[cfg(euk_u4)]
+    super::u4_run(outcome.root);
+
+    // The high-half U4 runtime has now loaded the shared IDT and verified its handlers.
+    // Start APs only after that point so the BSP can safely capture and publish its IDTR.
+    #[cfg(euk_smp)]
+    super::smp_boot::run(regions, boot_info, map_address, map_length);
+
+    #[cfg(euk_u3)]"""
+ if u4_before in expected:
+  expected = expected.replace(u4_before, u4_after, 1)
+
  if current != expected: raise SystemExit("protected kernel.rs changed beyond cfg-gated F5, K3 and E3 declarations")
  if not active_e3_present:
   raise SystemExit("K2 active-root runtime hook missing from kernel.rs")
