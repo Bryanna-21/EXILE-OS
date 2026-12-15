@@ -303,7 +303,7 @@ fn dispatch_irq(vector: u8) {
     #[cfg(euk_smp)]
     super::smp::local_apic::mark_u2_window_ready();"""
  if u2_apic_handoff not in original and u2_apic_handoff in current:
-  current = current.replace(u2_apic_handoff + "\n", "", 1)
+  current = current.replace("\n" + u2_apic_handoff + "\n", "", 1)
  if current != expected:
   import difflib
   print("".join(difflib.unified_diff(expected.splitlines(True), current.splitlines(True), fromfile="expected", tofile="current"))[:12000])

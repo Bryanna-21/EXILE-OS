@@ -36,7 +36,7 @@ mod guardian_f;
 #[allow(dead_code)]
 mod guardian_f5;"""
  k3_block = "// K3 integration facade over D5/G4/B3/D6/G5; compile-only and opt-in.\n// It does not activate user mode or alter the default boot path.\n#[cfg(euk_k3)]\n#[allow(dead_code)]\nmod k3;"
- k_service_block = "// K-SERVICE process lifecycle and capability adapters are opt-in and compile-only.\n#[cfg(euk_k_service)]\nmod k_service;"
+ k_service_block = "// K-SERVICE process lifecycle and capability adapters are opt-in and compile-only.\n#[cfg(euk_k_service)]\n#[allow(dead_code)]\nmod k_service;"
  expected = original if k3_block in original else (original if f5_block in original else original + "\n\n" + f5_block) + "\n\n" + k3_block
  if k_service_block not in original and k_service_block not in expected:
   expected += "\n\n" + k_service_block
@@ -307,7 +307,7 @@ fn dispatch_irq(vector: u8) {
     #[cfg(euk_smp)]
     super::smp::local_apic::mark_u2_window_ready();"""
  if u2_apic_handoff not in original and u2_apic_handoff in current:
-  current = current.replace(u2_apic_handoff + "\n", "", 1)
+  current = current.replace("\n" + u2_apic_handoff + "\n", "", 1)
  if current != expected:
   import difflib
   print("".join(difflib.unified_diff(expected.splitlines(True), current.splitlines(True), fromfile="expected", tofile="current"))[:12000])
