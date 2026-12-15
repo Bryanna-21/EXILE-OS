@@ -95,8 +95,8 @@ if a.u4 and a.hh_fault:
     raise SystemExit('--u4 cannot be combined with --hh-fault (use --u4-probe)')
 if a.hh_fault == 'u3_overflow' and not a.u3:
     raise SystemExit('--hh-fault u3_overflow requires --u3')
-if a.high_half and (a.uefi or (a.smp and not (a.k3_runtime and a.k4_smp)) or a.smp_x2apic or a.vm_selftest_fault or a.fault or a.demo or a.traps or (a.irq and not a.k3_runtime)):
-    raise SystemExit('--high-half permits SMP only for the opt-in K3 runtime with K4 SMP reclamation enabled; other prior restrictions remain')
+if a.high_half and (a.uefi or (a.smp and not (a.k3_runtime and a.k4_smp)) or a.vm_selftest_fault or a.fault or a.demo or a.traps or (a.irq and not a.k3_runtime)):
+    raise SystemExit('--high-half permits SMP only for the opt-in K3 runtime with K4 SMP reclamation enabled; x2APIC is allowed for mapped-MMIO-independent high-half startup')
 if a.uefi and (a.smp or a.demo or a.traps or a.irq or a.vm_selftest or a.fault):
     raise SystemExit('--uefi cannot be combined with SMP, demo, traps, IRQ, VM self-test, or Multiboot fault injection')
 if a.vm_selftest_fault and not a.vm_selftest:
