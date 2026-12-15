@@ -855,6 +855,10 @@ fn boot_tail(
     // Preserve the opt-in PCI discovery path when the shared boot tail is used by UEFI.
     #[cfg(euk_pci)]
     pci_selftest();
+    // BIOS ACPI discovery reads the BDA at 0x40e; cache the validated MADT before
+    // U2 intentionally removes the null page from the high-half root.
+    #[cfg(euk_smp)]
+    let smp_madt = smp_boot::discover_madt();
     #[cfg(euk_vm_selftest)]
     vm_selftest::run(frames, MAP_LIMIT as u64);
 
@@ -865,10 +869,10 @@ fn boot_tail(
     #[cfg(all(euk_irq, not(euk_high_half)))]
     irq_selftest();
     #[cfg(all(euk_smp, not(euk_high_half)))]
-    smp_boot::run(regions, info, address, length);
+    smp_boot::run(smp_madt, regions, info, address, length);
 
     #[cfg(euk_high_half)]
-    hh::activate::<32>(frames, regions, probe_page, info, address, length);
+    hh::activate::<32>(frames, regions, probe_page, info, address, length, #[cfg(euk_smp)] smp_madt);
     #[cfg(not(euk_high_half))]
     after_boot()
 }
@@ -1182,14 +1186,16 @@ mod smp_boot {
         }
     }
 
-    pub fn run(regions: &[Region], info: u64, map_addr: u64, map_len: u64) {
-        // 1. Platform discovery on the BSP.
-        // SAFETY: 0..MAP_LIMIT is the bootstrap identity map.
+    /// Performs the only BIOS low-memory scan before U2 removes the null page.
+    pub fn discover_madt() -> acpi::madt::Madt {
+        // SAFETY: called on the BSP before the high-half CR3 transition, while the
+        // firmware identity window is still active.
         let reader = unsafe { acpi::IdentityReader::new(MAP_LIMIT as u64) };
-        let madt = match acpi::madt::discover_bios(&reader) {
-            Ok(m) => m,
-            Err(_) => die("MADT discovery failed"),
-        };
+        acpi::madt::discover_bios(&reader).unwrap_or_else(|_| die("MADT discovery failed"))
+    }
+
+    pub fn run(madt: acpi::madt::Madt, regions: &[Region], info: u64, map_addr: u64, map_len: u64) {
+        // 1. APIC hardware setup on the BSP using the prevalidated firmware topology.
         // SAFETY: CPUID exists (bootstrap verified it).
         let Some(info_cpu) = (unsafe { cpu::CpuInfo::detect() }) else { die("CPUID detect") };
         let want = if cfg!(euk_smp_x2apic) { Mode::X2Apic } else { Mode::XApic };
