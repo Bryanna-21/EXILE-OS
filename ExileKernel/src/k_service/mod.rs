@@ -352,6 +352,30 @@ mod tests {
     }
 
     #[test]
+    fn always_policy_restarts_clean_exits_but_obeys_exact_retry_limit() {
+        let mut services = ServiceTable::<1>::new();
+        let id = services.register(
+            b"worker", ProcHandle(1), Pid(10),
+            RestartPolicy::Always { max_restarts: 2, initial_backoff: 2, max_backoff: 8 },
+        ).unwrap();
+        services.mark_running(id, Pid(10)).unwrap();
+        let mut processes = ProcessTable::<2>::new();
+        processes.set_state(ProcHandle(1), ProcState::Zombie);
+        let first = services.process_reaped(id, &processes, ExitKind::Clean, 10).unwrap().unwrap();
+        assert_eq!(first.attempt, 1);
+        services.bind_restart(first, ProcHandle(2), Pid(11)).unwrap();
+        services.mark_running(id, Pid(11)).unwrap();
+        processes.set_state(ProcHandle(2), ProcState::Zombie);
+        let second = services.process_reaped(id, &processes, ExitKind::Clean, 20).unwrap().unwrap();
+        assert_eq!(second.attempt, 2);
+        services.bind_restart(second, ProcHandle(3), Pid(12)).unwrap();
+        services.mark_running(id, Pid(12)).unwrap();
+        processes.set_state(ProcHandle(3), ProcState::Zombie);
+        assert!(services.process_reaped(id, &processes, ExitKind::Clean, 30).unwrap().is_none());
+        assert_eq!(services.state(id), Ok(ServiceState::Stopped));
+    }
+
+    #[test]
     fn invalid_backoff_policy_is_rejected_before_registration() {
         let mut services = ServiceTable::<1>::new();
         assert_eq!(
