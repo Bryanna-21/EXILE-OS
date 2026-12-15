@@ -71,7 +71,7 @@ impl RestartPolicy {
         match self {
             Self::Never => false,
             Self::OnFailure { max_restarts, .. } => kind != ExitKind::Clean && attempt <= max_restarts,
-            Self::Always { max_restarts, .. } => attempt < max_restarts,
+            Self::Always { max_restarts, .. } => kind != ExitKind::Killed && attempt <= max_restarts,
         }
     }
 }
