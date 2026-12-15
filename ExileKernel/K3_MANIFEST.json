@@ -29,7 +29,10 @@
     "ExileKernel/scripts/test_k3_ipc_runtime.py",
     "ExileKernel/scripts/test_k3_ring3_qemu.py",
     "ExileKernel/src/d5/process.rs",
-    "ExileKernel/src/k4/cross_cpu_teardown.rs"
+    "ExileKernel/src/k4/cross_cpu_teardown.rs",
+    "ExileKernel/src/u2/kernel_template.rs",
+    "ExileKernel/src/u2/mapping_apply.rs",
+    "ExileKernel/src/u2/verification.rs"
   ],
   "default_boot_path_changed": false,
   "kernel_module_graph_changed": true,
