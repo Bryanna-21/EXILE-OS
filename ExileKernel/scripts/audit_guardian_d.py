@@ -252,6 +252,57 @@ fn dispatch_irq(vector: u8) {
  if u4_before in expected:
   expected = expected.replace(u4_before, u4_after, 1)
 
+
+ # The BIOS BDA is intentionally unmapped after U2. Parse and retain the firmware MADT
+ # before the CR3 switch, then consume the validated copy after U4 has loaded the IDT.
+ expected = expected.replace(
+     """    #[cfg(euk_pci)]
+     pci_selftest();
+     #[cfg(euk_vm_selftest)]""",
+     """    #[cfg(euk_pci)]
+     pci_selftest();
+     // BIOS ACPI discovery reads the BDA at 0x40e; cache the validated MADT before
+     // U2 intentionally removes the null page from the high-half root.
+     #[cfg(euk_smp)]
+     let smp_madt = Some(smp_boot::discover_madt());
+     #[cfg(not(euk_smp))]
+     let smp_madt: Option<acpi::madt::Madt> = None;
+     #[cfg(euk_vm_selftest)]""", 1)
+ expected = expected.replace(
+     "smp_boot::run(regions, info, address, length);",
+     'smp_boot::run(smp_madt.expect("SMP MADT was discovered before U2"), regions, info, address, length);', 1)
+ expected = expected.replace(
+     "hh::activate::<32>(frames, regions, probe_page, info, address, length);",
+     "hh::activate::<32>(frames, regions, probe_page, info, address, length, smp_madt);", 1)
+ expected = expected.replace(
+     """        map_length: u64,
+     ) -> ! {""",
+     """        map_length: u64,
+         smp_madt: Option<acpi::madt::Madt>,
+     ) -> ! {""", 1)
+ expected = expected.replace(
+     "super::smp_boot::run(regions, boot_info, map_address, map_length);",
+     'super::smp_boot::run(smp_madt.unwrap_or_else(|| fail("SMP MADT cache missing")), regions, boot_info, map_address, map_length);', 1)
+ old_discovery = """    pub fn run(regions: &[Region], info: u64, map_addr: u64, map_len: u64) {
+         // 1. Platform discovery on the BSP.
+         // SAFETY: 0..MAP_LIMIT is the bootstrap identity map.
+         let reader = unsafe { acpi::IdentityReader::new(MAP_LIMIT as u64) };
+         let madt = match acpi::madt::discover_bios(&reader) {
+             Ok(m) => m,
+             Err(_) => die("MADT discovery failed"),
+         };"""
+ new_discovery = """    /// Performs the only BIOS low-memory scan before U2 removes the null page.
+     pub fn discover_madt() -> acpi::madt::Madt {
+         // SAFETY: called on the BSP before the high-half CR3 transition, while the
+         // firmware identity window is still active.
+         let reader = unsafe { acpi::IdentityReader::new(MAP_LIMIT as u64) };
+         acpi::madt::discover_bios(&reader).unwrap_or_else(|_| die("MADT discovery failed"))
+     }
+
+     pub fn run(madt: acpi::madt::Madt, regions: &[Region], info: u64, map_addr: u64, map_len: u64) {
+         // 1. APIC hardware setup on the BSP using the prevalidated firmware topology."""
+ expected = expected.replace(old_discovery, new_discovery, 1)
+
  if current != expected: raise SystemExit("protected kernel.rs changed beyond cfg-gated F5, K3 and E3 declarations")
  if not active_e3_present:
   raise SystemExit("K2 active-root runtime hook missing from kernel.rs")
