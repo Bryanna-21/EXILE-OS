@@ -11,7 +11,7 @@
 use super::layout::{
     KERNEL_HALF_FIRST_SLOT, KSTACK_AREA_BASE, PML4_SLOT_DIRECT_MAP, PML4_SLOT_KERNEL_IMAGE,
 };
-use super::mapping_apply::{install_plan, map_large, map_page, Installed};
+use super::mapping_apply::{install_plan, map_large, map_large_uncached, map_page, Installed};
 use super::mapping_plan::{MappingPlan, Tag, PERMS_DATA, PERMS_RODATA, PERMS_TEXT};
 use super::mapping_transaction::Txn;
 use super::ranges::{LARGE_PAGE, PAGE};
@@ -102,6 +102,11 @@ pub fn add_identity_window<M: PhysMem, F: FrameAlloc, const T: usize, const J: u
             pa += PAGE;
         }
     }
+    // K4 AP startup occurs after this root becomes active. Preserve the architectural
+    // local-APIC window as a supervisor, NX, uncached 2 MiB MMIO mapping.
+    const APIC_MMIO_BASE: u64 = 0xFEE0_0000;
+    map_large_uncached(txn, pml4, APIC_MMIO_BASE, APIC_MMIO_BASE, PERMS_DATA)?;
+    out.pages_2m += 1;
     Ok(out)
 }
 
