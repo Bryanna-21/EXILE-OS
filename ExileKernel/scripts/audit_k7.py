@@ -72,7 +72,7 @@ def predecessor_blockers(ms: dict[str, dict[str, Any]]) -> list[str]:
         blockers.append("K2-MEM: current-main full lifecycle rerun/evidence is not uniformly accepted")
     if "pending" in json.dumps(k2runtime.get("validation", {})).lower():
         blockers.append("K2-TRAP-SCHED: current-main pc/q35 runtime acceptance remains pending")
-    if k3.get("status") == "runtime-accepted" or k3.get("exit_evidence_not_yet_met"):
+    if k3.get("status") != "runtime-accepted" or k3.get("exit_evidence_not_yet_met"):
         blockers.append("K3: manifest records outstanding runtime exit evidence")
     if k4.get("runtime_activation") == "blocked" or k4.get("physical_hardware_passed") is not True:
         blockers.append("K4: cross-CPU/device and physical-hardware acceptance is incomplete")
