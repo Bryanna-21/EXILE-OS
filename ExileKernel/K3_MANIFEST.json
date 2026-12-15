@@ -24,6 +24,7 @@
     "ExileKernel/scripts/audit_guardian_c.py",
     "ExileKernel/scripts/audit_guardian_d.py",
     "ExileKernel/scripts/audit_j1.py",
+    "ExileKernel/scripts/audit_j3.py",
     "ExileKernel/scripts/audit_k2_memory.py",
     "ExileKernel/scripts/audit_k3.py",
     "ExileKernel/scripts/audit_k4.py",
