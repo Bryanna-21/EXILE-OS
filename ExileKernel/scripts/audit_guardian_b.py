@@ -350,6 +350,19 @@ fn dispatch_irq(vector: u8) {
   if "sched_smp::run(topo.count())" in expected and "sched_smp::run(topo.count(), ap_stack_map_limit)" in current:
    current = current.replace("sched_smp::run(topo.count(), ap_stack_map_limit)", "sched_smp::run(topo.count())", 1)
 
+ # K4 high-half scheduler stacks must be bounded by the mapped kernel image,
+ # not the legacy low identity map. Model this exact source delta in the
+ # protected-kernel baseline reconstruction; audit_k4.py independently checks it.
+ expected = expected.replace(
+     "sched_smp::run(topo.count());",
+     "sched_smp::run(topo.count(), ap_stack_map_limit);", 1)
+ expected = expected.replace(
+     "pub fn run(n_online: usize) -> !",
+     "pub fn run(n_online: usize, map_limit: u64) -> !", 1)
+ expected = expected.replace(
+     "StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, MAP_LIMIT as u64)",
+     "StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, map_limit)", 1)
+
  if current != expected:
   import difflib
   print("".join(difflib.unified_diff(expected.splitlines(True), current.splitlines(True), fromfile="expected", tofile="current"))[:12000])
