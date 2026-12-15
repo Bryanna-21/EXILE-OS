@@ -1333,6 +1333,9 @@ mod smp_boot {
         // required by every test below.
         unsafe { asm!("sti", options(nomem, nostack)) };
         interrupt_tests(&topo);
+        // The standalone SMP scheduler stress loop is terminal. K3/K4 integration
+        // must return to the ring-3 process runtime after the shared SMP checks.
+        #[cfg(not(euk_k3_runtime))]
         sched_smp::run(topo.count(), ap_stack_map_limit);
     }
 
