@@ -294,6 +294,11 @@ mod hw {
             core::arch::asm!("sidt [{}]", in(reg) &mut p as *mut Pseudo, options(nostack, preserves_flags))
         };
         let (limit, base) = (p.limit, p.base);
+        crate::serial("EUK: SMP BSP IDT descriptor base=");
+        crate::hh::dec(base);
+        crate::serial(" limit=");
+        crate::hh::dec(u64::from(limit));
+        crate::serial("\\n");
         if base == 0 || limit < 256 * 16 - 1 {
             return Err(SmpError::Hardware);
         }
