@@ -19,6 +19,7 @@
       "reuses": [
         "src/smp/cpu_local.rs",
         "src/smp/startup.rs",
+        "src/arch/x86_64/entry.S",
         "src/smp/ipi.rs",
         "src/smp/shootdown.rs",
         "src/smp/ticket_lock.rs",

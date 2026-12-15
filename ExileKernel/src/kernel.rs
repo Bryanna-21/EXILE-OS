@@ -873,6 +873,9 @@ fn boot_tail(
     #[cfg(all(euk_smp, not(euk_high_half)))]
     smp_boot::run(smp_madt.expect("SMP MADT was discovered before U2"), regions, info, address, length);
 
+    #[cfg(all(euk_smp, euk_high_half))]
+    smp_boot::prepare_trampoline(regions, info, address, length);
+
     #[cfg(euk_high_half)]
     hh::activate::<32>(frames, regions, probe_page, info, address, length, smp_madt);
     #[cfg(not(euk_high_half))]
@@ -1129,6 +1132,12 @@ mod smp_boot {
     use crate::smp::{MAX_CPUS, cpu_local, fpu, local_apic, startup, timer, topology};
     use core::fmt::Write;
 
+    // High-half AP stacks live in the kernel image, not below the physical identity-map limit.
+    #[cfg(euk_high_half)]
+    unsafe extern "C" {
+        static __hh_stack_top: u8;
+    }
+
     static SERIAL_LOCK: TicketLock<()> = TicketLock::new(());
 
     struct Line {
@@ -1196,6 +1205,31 @@ mod smp_boot {
         acpi::madt::discover_bios(&reader).unwrap_or_else(|_| die("MADT discovery failed"))
     }
 
+    pub fn prepare_trampoline(regions: &[Region], info: u64, map_addr: u64, map_len: u64) {
+        let avail: [(u64, u64, bool); 128] = {
+            let mut a = [(0, 0, false); 128];
+            for (i, r) in regions.iter().take(128).enumerate() {
+                a[i] = (r.start, r.end, r.kind == 1);
+            }
+            a
+        };
+        let n = regions.len().min(128);
+        if !startup::region_available(&avail[..n], startup::TRAMPOLINE_BASE, startup::TRAMPOLINE_REGION_LEN) {
+            die("trampoline code and parameter pages are not free RAM");
+        }
+        if overlaps(startup::TRAMPOLINE_BASE, startup::TRAMPOLINE_REGION_LEN, info, 116)
+            || overlaps(startup::TRAMPOLINE_BASE, startup::TRAMPOLINE_REGION_LEN, map_addr, map_len)
+        {
+            die("trampoline region overlaps boot information");
+        }
+        startup::set_ap_main(ap_main);
+        // SAFETY: both pages are reserved and writable under the bootstrap root; U2 later maps
+        // the code page RX and the separate parameter page RW/NX before AP startup.
+        if unsafe { startup::install_trampoline() }.is_err() {
+            die("trampoline install");
+        }
+    }
+
     pub fn run(madt: acpi::madt::Madt, regions: &[Region], info: u64, map_addr: u64, map_len: u64) {
         // 1. APIC hardware setup on the BSP using the prevalidated firmware topology.
         // SAFETY: CPUID exists (bootstrap verified it).
@@ -1254,28 +1288,35 @@ mod smp_boot {
         }
 
         // 3. Start the APs.
-        let avail: [(u64, u64, bool); 128] = {
-            let mut a = [(0, 0, false); 128];
-            for (i, r) in regions.iter().take(128).enumerate() {
-                a[i] = (r.start, r.end, r.kind == 1);
-            }
-            a
-        };
-        let n = regions.len().min(128);
-        if !startup::region_available(&avail[..n], startup::TRAMPOLINE_BASE, 0x1000) {
-            die("trampoline page is not free RAM");
-        }
-        if overlaps(startup::TRAMPOLINE_BASE, 0x1000, info, 116)
-            || overlaps(startup::TRAMPOLINE_BASE, 0x1000, map_addr, map_len)
+        #[cfg(not(euk_high_half))]
         {
-            die("trampoline page overlaps boot information");
+            let avail: [(u64, u64, bool); 128] = {
+                let mut a = [(0, 0, false); 128];
+                for (i, r) in regions.iter().take(128).enumerate() {
+                    a[i] = (r.start, r.end, r.kind == 1);
+                }
+                a
+            };
+            let n = regions.len().min(128);
+            if !startup::region_available(&avail[..n], startup::TRAMPOLINE_BASE, 0x1000) {
+                die("trampoline page is not free RAM");
+            }
+            if overlaps(startup::TRAMPOLINE_BASE, 0x1000, info, 116)
+                || overlaps(startup::TRAMPOLINE_BASE, 0x1000, map_addr, map_len)
+            {
+                die("trampoline page overlaps boot information");
+            }
+            startup::set_ap_main(ap_main);
+            // SAFETY: ring 0; page verified as free RAM, identity mapped, no AP running.
+            if unsafe { startup::install_trampoline() }.is_err() {
+                die("trampoline install");
+            }
         }
-        startup::set_ap_main(ap_main);
-        // SAFETY: ring 0; page verified as free RAM, identity mapped, no AP running.
-        if unsafe { startup::install_trampoline() }.is_err() {
-            die("trampoline install");
-        }
-        let mut plat = startup::HwPlatform { map_limit: MAP_LIMIT as u64 };
+        #[cfg(euk_high_half)]
+        let ap_stack_map_limit = core::ptr::addr_of!(__hh_stack_top) as u64;
+        #[cfg(not(euk_high_half))]
+        let ap_stack_map_limit = MAP_LIMIT as u64;
+        let mut plat = startup::HwPlatform { map_limit: ap_stack_map_limit };
         let report = startup::start_all(&mut plat, &topo, &startup::Timeouts::DEFAULT);
         for (i, e) in report.errors.iter().enumerate() {
             if let Some(e) = e {
@@ -2174,6 +2215,11 @@ mod hh {
         crate::vm_selftest::run_active(&mut adapter, outcome.root, MAP_LIMIT as u64);
     #[cfg(euk_u4)]
     super::u4_run(outcome.root);
+
+    // U2 verified the uncached APIC MMIO leaf in the active root; do not dereference
+    // the bootstrap page-directory alias after the high-half transition.
+    #[cfg(euk_smp)]
+    super::smp::local_apic::mark_u2_window_ready();
 
     // The high-half U4 runtime has now loaded the shared IDT and verified its handlers.
     // Start APs only after that point so the BSP can safely capture and publish its IDTR.

@@ -21,6 +21,9 @@ use super::{CpuId, MAX_CPUS, SmpError};
 
 /// Physical address of the trampoline page (below 1 MiB, page aligned).
 pub const TRAMPOLINE_BASE: u64 = 0x8000;
+/// Separate writable/NX identity page for the AP parameter block.
+pub const PARAM_BASE: u64 = 0x9000;
+pub const TRAMPOLINE_REGION_LEN: u64 = 0x2000;
 pub const SIPI_VECTOR: u8 = (TRAMPOLINE_BASE >> 12) as u8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -195,7 +198,6 @@ mod hw {
     unsafe extern "C" {
         static ap_tramp_start: u8;
         static ap_tramp_end: u8;
-        static ap_param_block: u8;
     }
 
     #[repr(C)]
@@ -215,19 +217,21 @@ mod hw {
     /// Copies the trampoline into the low page and verifies the copy.
     ///
     /// # Safety
-    /// Ring 0. The page at `TRAMPOLINE_BASE` must be free RAM (`region_available`) and identity
-    /// mapped; no AP may be running the trampoline.
+    /// Ring 0. The code page at `TRAMPOLINE_BASE` must be free RAM and identity mapped; the
+    /// separate `PARAM_BASE` page must be writable/NX and identity mapped. No AP may be running.
     pub unsafe fn install_trampoline() -> Result<(), SmpError> {
         let start = &raw const ap_tramp_start as usize;
         let end = &raw const ap_tramp_end as usize;
-        let param = &raw const ap_param_block as usize;
         let len = end.checked_sub(start).ok_or(SmpError::Hardware)?;
-        if len == 0 || len > 4096 || param < start || param + core::mem::size_of::<Params>() > end {
+        if len == 0 || len > 4096 {
             return Err(SmpError::Hardware);
         }
         let dst = TRAMPOLINE_BASE as *mut u8;
-        // SAFETY: caller contract; ranges do not overlap (kernel is at >= 1 MiB).
+        // SAFETY: caller contract reserves both pages. Zero the executable page tail and
+        // writable parameter page before copying the trampoline code.
         unsafe {
+            core::ptr::write_bytes(dst, 0, 4096);
+            core::ptr::write_bytes(PARAM_BASE as *mut u8, 0, 4096);
             core::ptr::copy_nonoverlapping(start as *const u8, dst, len);
             for i in 0..len {
                 if core::ptr::read_volatile(dst.add(i)) != *(start as *const u8).add(i) {
@@ -256,7 +260,6 @@ mod hw {
             let top = cpu_local::prepare_ap(cpu, apic_id, self.map_limit)?;
             let cr3 = u32::try_from(read_cr3() & 0x000F_FFFF_FFFF_F000)
                 .map_err(|_| SmpError::Hardware)?;
-            let off = (&raw const ap_param_block as usize) - (&raw const ap_tramp_start as usize);
             let p = Params {
                 cr3,
                 cpu,
@@ -265,7 +268,7 @@ mod hw {
             // SAFETY: the trampoline page was installed; no AP is reading the block (one AP at a
             // time, the previous one checked in after it finished with the block).
             unsafe {
-                core::ptr::write_volatile((TRAMPOLINE_BASE as usize + off) as *mut Params, p);
+                core::ptr::write_volatile(PARAM_BASE as *mut Params, p);
             }
             Ok(())
         }

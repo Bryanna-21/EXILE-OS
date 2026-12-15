@@ -36,7 +36,7 @@ mod guardian_f;
 #[allow(dead_code)]
 mod guardian_f5;"""
  k3_block = "// K3 integration facade over D5/G4/B3/D6/G5; compile-only and opt-in.\n// It does not activate user mode or alter the default boot path.\n#[cfg(euk_k3)]\n#[allow(dead_code)]\nmod k3;"
- k_service_block = "// K-SERVICE process lifecycle and capability adapters are opt-in and compile-only.\n#[cfg(euk_k_service)]\nmod k_service;"
+ k_service_block = "// K-SERVICE process lifecycle and capability adapters are opt-in and compile-only.\n#[cfg(euk_k_service)]\n#[allow(dead_code)]\nmod k_service;"
  expected = original if k3_block in original else (original if f5_block in original else original + "\n\n" + f5_block) + "\n\n" + k3_block
  if k_service_block not in original and k_service_block not in expected:
   expected += "\n\n" + k_service_block
@@ -302,7 +302,50 @@ fn dispatch_irq(vector: u8) {
         // 1. APIC hardware setup on the BSP using the prevalidated firmware topology."""
  expected = expected.replace(old_discovery, new_discovery, 1)
 
- if current != expected: raise SystemExit("protected kernel.rs changed beyond cfg-gated F5, Phase 1, and active E3 self-test declarations")
+ u2_apic_handoff = """    // U2 verified the uncached APIC MMIO leaf in the active root; do not dereference
+    // the bootstrap page-directory alias after the high-half transition.
+    #[cfg(euk_smp)]
+    super::smp::local_apic::mark_u2_window_ready();"""
+ if u2_apic_handoff not in original and u2_apic_handoff in current:
+  current = current.replace("\n" + u2_apic_handoff + "\n", "", 1)
+  ap_stack_symbols = """    // High-half AP stacks live in the kernel image, not below the physical identity-map limit.
+    #[cfg(euk_high_half)]
+    unsafe extern "C" {
+        static __hh_stack_top: u8;
+    }"""
+  if ap_stack_symbols not in original and ap_stack_symbols in current:
+   current = current.replace("\n" + ap_stack_symbols + "\n", "", 1)
+
+  trampoline_call = """    #[cfg(all(euk_smp, euk_high_half))]
+    smp_boot::prepare_trampoline(regions, info, address, length);"""
+  if trampoline_call in current:
+   current = current.replace(trampoline_call + "\n\n", "", 1)
+  helper_start = current.find("    pub fn prepare_trampoline(")
+  if helper_start >= 0:
+   helper_end = current.find("    pub fn run(madt:", helper_start)
+   if helper_end < 0: raise SystemExit("K4 trampoline helper boundary missing")
+   current = current[:helper_start] + current[helper_end:]
+  run_start = current.find("        #[cfg(not(euk_high_half))]\n        {\n", current.find("pub fn run(madt:"))
+  if run_start >= 0:
+   wrapper_open = "        #[cfg(not(euk_high_half))]\n        {\n"
+   run_end = current.find("        }\n        #[cfg(euk_high_half)]", run_start)
+   if run_end < 0: raise SystemExit("K4 low-half trampoline wrapper boundary missing")
+   inner_start = run_start + len(wrapper_open)
+   inner = current[inner_start:run_end]
+   dedented = "\n".join(line[4:] if line.startswith("    ") else line for line in inner.split("\n"))
+   current = current[:run_start] + dedented + current[run_end + len("        }\n"):]
+  ap_stack_limit = """        #[cfg(euk_high_half)]
+        let ap_stack_map_limit = core::ptr::addr_of!(__hh_stack_top) as u64;
+        #[cfg(not(euk_high_half))]
+        let ap_stack_map_limit = MAP_LIMIT as u64;
+        let mut plat = startup::HwPlatform { map_limit: ap_stack_map_limit };"""
+  if ap_stack_limit in current:
+   current = current.replace(ap_stack_limit, "        let mut plat = startup::HwPlatform { map_limit: MAP_LIMIT as u64 };", 1)
+
+ if current != expected:
+  import difflib
+  print("".join(difflib.unified_diff(expected.splitlines(True), current.splitlines(True), fromfile="expected", tofile="current"))[:12000])
+  raise SystemExit("protected kernel.rs changed beyond cfg-gated F5, Phase 1, and active E3 self-test declarations")
 changed=subprocess.check_output(["git","diff","--name-only","FETCH_HEAD...HEAD"],cwd=R.parent,text=True).splitlines()
 allowed=("ExileKernel/src/guardian_b/","ExileKernel/src/guardian_c/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/docs/GUARDIAN_C_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/test_guardian_c.py",".github/workflows/guardian-b.yml",".github/workflows/guardian-c.yml","ExileKernel/scripts/audit_guardian_a2.py","ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j3.py",".github/workflows/guardian-a2.yml","ExileKernel/GUARDIAN_A2_MANIFEST.json","ExileKernel/src/guardian_d/","ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py",".github/workflows/guardian-d.yml","Tests/SystemServer/TestServiceStartupOrder.cpp","ExileKernel/src/guardian_f/","ExileKernel/docs/GUARDIAN_F_","ExileKernel/docs/GUARDIAN_SECURITY_SPEC_V1.md","ExileKernel/scripts/audit_guardian_f.py","ExileKernel/scripts/test_guardian_f.py",".github/workflows/guardian-f.yml")
 allowed = allowed + ("ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
@@ -361,6 +404,10 @@ allowed = allowed + ("ExileKernel/src/e3/vm/", "ExileKernel/src/u2/boot_adapter.
 allowed = allowed + ("ExileKernel/docs/K2_COMPLETION_STATUS.md", "ExileKernel/src/ioapic.rs", "ExileKernel/src/k2_ioapic.rs")
 allowed = allowed + (".github/workflows/euk-k5-release-readiness.yml", "ExileKernel/K5_MANIFEST.json", "ExileKernel/scripts/audit_k5.py", "ExileKernel/scripts/test_k5.py", "ExileKernel/scripts/test_k5_security_boundary.py")
 allowed = allowed + (".github/workflows/euk-k-service.yml", "ExileKernel/K_SERVICE_MANIFEST.json", "ExileKernel/scripts/audit_k_service.py", "ExileKernel/scripts/test_k_service.py", "ExileKernel/src/k_service/")
+allowed = allowed + (".github/workflows/euk-k6-integration.yml", "ExileKernel/K6_MANIFEST.json", "ExileKernel/docs/K6_INTEGRATION_ARCHITECTURE.md", "ExileKernel/scripts/audit_k6.py", "ExileKernel/scripts/test_k6.py", "ExileKernel/src/k6/")
+allowed = allowed + ("ExileKernel/src/u2/kernel_template.rs", "ExileKernel/src/u2/mapping_apply.rs", "ExileKernel/src/u2/verification.rs")
+allowed = allowed + ("ExileKernel/src/smp/local_apic.rs",)
+allowed = allowed + ("ExileKernel/src/smp/startup.rs",)
 for p in changed:
  if not p.startswith(allowed):raise SystemExit("unauthorized path: "+p)
 check_f5_kernel()

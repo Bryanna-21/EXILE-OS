@@ -14,9 +14,9 @@
 //! x2APIC: registers are MSRs (0x800 + offset/16); the ICR is a single 64-bit write to MSR 0x830
 //! with the 32-bit destination in the upper half, and there is no delivery-status bit.
 use super::SmpError;
-use crate::apic::{self, ApicError, Mode};
 #[cfg(all(target_arch = "x86_64", not(test)))]
 use crate::apic::Msr;
+use crate::apic::{self, ApicError, Mode};
 
 pub const REG_ICR_LOW: u32 = 0x300;
 pub const REG_ICR_HIGH: u32 = 0x310;
@@ -87,7 +87,11 @@ pub fn encode_icr(delivery: Delivery, target: Target) -> Result<u32, SmpError> {
             if !matches!(delivery, Delivery::Fixed(_)) {
                 return Err(SmpError::Unsupported);
             }
-            low |= if target == Target::SelfCpu { ICR_SH_SELF } else { ICR_SH_ALL_EXCL_SELF };
+            low |= if target == Target::SelfCpu {
+                ICR_SH_SELF
+            } else {
+                ICR_SH_ALL_EXCL_SELF
+            };
         }
     }
     Ok(low)
@@ -181,7 +185,12 @@ pub fn window_mapped(base: u64) -> bool {
     if base != DEFAULT_APIC_BASE {
         return false;
     }
-    // SAFETY: euk_lapic_pde is a static u64 in the kernel image.
+    // The U2 live root no longer identity-maps the kernel image containing the bootstrap PDE.
+    // Its verified uncached MMIO mapping is authoritative after this release/acquire handoff.
+    if U2_WINDOW_READY.load(Ordering::Acquire) {
+        return true;
+    }
+    // SAFETY: before U2 activation, euk_lapic_pde is available in the bootstrap mapping.
     let pde = unsafe { core::ptr::read_volatile(&raw const euk_lapic_pde) };
     pde_maps_apic(pde, base)
 }
@@ -190,9 +199,16 @@ pub fn window_mapped(_base: u64) -> bool {
     false
 }
 
-use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 static HW_MODE: AtomicU8 = AtomicU8::new(0);
 static HW_BASE: AtomicU64 = AtomicU64::new(0);
+// Set only after U2 has installed and verified the uncached APIC MMIO mapping in its live root.
+static U2_WINDOW_READY: AtomicBool = AtomicBool::new(false);
+
+/// Publishes the U2 APIC-window verification to the K4 hardware accessor.
+pub fn mark_u2_window_ready() {
+    U2_WINDOW_READY.store(true, Ordering::Release);
+}
 
 /// Stateless accessor for the *calling CPU's* local APIC.
 pub struct HwAccess {
@@ -203,7 +219,10 @@ pub struct HwAccess {
 impl HwAccess {
     fn check(reg: u32) {
         // A register outside the 4 KiB window is a kernel bug; refuse rather than touch memory.
-        assert!(reg < XAPIC_WINDOW as u32 && reg % 16 == 0, "APIC register out of window");
+        assert!(
+            reg < XAPIC_WINDOW as u32 && reg % 16 == 0,
+            "APIC register out of window"
+        );
     }
 }
 
@@ -235,8 +254,7 @@ impl ApicAccess for HwAccess {
     fn write_icr(&mut self, dest: u32, low: u32) {
         if self.x2 {
             // SAFETY: as above.
-            unsafe { apic::HwMsr::new() }
-                .wrmsr(X2APIC_ICR_MSR, ((dest as u64) << 32) | low as u64);
+            unsafe { apic::HwMsr::new() }.wrmsr(X2APIC_ICR_MSR, ((dest as u64) << 32) | low as u64);
         } else {
             self.write(REG_ICR_HIGH, dest << 24);
             self.write(REG_ICR_LOW, low);
@@ -270,7 +288,10 @@ impl ApicAccess for HwAccess {
 pub fn hw() -> Result<Lapic<HwAccess>, SmpError> {
     let base = HW_BASE.load(Ordering::Acquire);
     match HW_MODE.load(Ordering::Acquire) {
-        1 => Ok(Lapic::new(HwAccess { x2: false, base: base as usize })),
+        1 => Ok(Lapic::new(HwAccess {
+            x2: false,
+            base: base as usize,
+        })),
         2 => Ok(Lapic::new(HwAccess { x2: true, base: 0 })),
         _ => Err(SmpError::InvalidState),
     }
@@ -316,12 +337,16 @@ pub unsafe fn init_this_cpu(mode: Mode, base: u64, publish: bool) -> Result<u32,
             }
             // SAFETY: the window is mapped uncached (checked), 8-byte aligned, per-CPU registers.
             let mmio = unsafe { VolatileMmio::new(base as usize, XAPIC_WINDOW) };
-            LocalApic::new(XApicRegs(mmio)).init(crate::irq::SPURIOUS_VECTOR).map_err(map_err)?;
+            LocalApic::new(XApicRegs(mmio))
+                .init(crate::irq::SPURIOUS_VECTOR)
+                .map_err(map_err)?;
         }
         Mode::X2Apic => {
             // SAFETY: as above.
             let regs = X2ApicRegs(unsafe { apic::HwMsr::new() });
-            LocalApic::new(regs).init(crate::irq::SPURIOUS_VECTOR).map_err(map_err)?;
+            LocalApic::new(regs)
+                .init(crate::irq::SPURIOUS_VECTOR)
+                .map_err(map_err)?;
         }
     }
     if publish {
@@ -345,7 +370,14 @@ pub(crate) mod fake {
     }
     impl FakeApic {
         pub fn new(mode: Mode) -> Self {
-            Self { mode, regs: Default::default(), icr_writes: vec![], reg_writes: vec![], pending_polls: 0, stuck: false }
+            Self {
+                mode,
+                regs: Default::default(),
+                icr_writes: vec![],
+                reg_writes: vec![],
+                pending_polls: 0,
+                stuck: false,
+            }
         }
     }
     impl AsRef<FakeApic> for FakeApic {
@@ -391,21 +423,39 @@ mod tests {
 
     #[test]
     fn icr_encoding() {
-        assert_eq!(encode_icr(Delivery::Fixed(0xF0), Target::Apic(1)).unwrap(), 0x4000 | 0xF0);
+        assert_eq!(
+            encode_icr(Delivery::Fixed(0xF0), Target::Apic(1)).unwrap(),
+            0x4000 | 0xF0
+        );
         assert_eq!(encode_icr(Delivery::Init, Target::Apic(1)).unwrap(), 0x4500);
-        assert_eq!(encode_icr(Delivery::Startup(0x08), Target::Apic(1)).unwrap(), 0x4608);
+        assert_eq!(
+            encode_icr(Delivery::Startup(0x08), Target::Apic(1)).unwrap(),
+            0x4608
+        );
         assert_eq!(
             encode_icr(Delivery::Fixed(0xF3), Target::AllExcludingSelf).unwrap() & (3 << 18),
             3 << 18
         );
-        assert_eq!(encode_icr(Delivery::Fixed(0xF1), Target::SelfCpu).unwrap() & (3 << 18), 1 << 18);
+        assert_eq!(
+            encode_icr(Delivery::Fixed(0xF1), Target::SelfCpu).unwrap() & (3 << 18),
+            1 << 18
+        );
     }
 
     #[test]
     fn illegal_icr_requests_are_refused() {
-        assert_eq!(encode_icr(Delivery::Fixed(0x0F), Target::Apic(0)), Err(SmpError::Unsupported));
-        assert_eq!(encode_icr(Delivery::Init, Target::AllExcludingSelf), Err(SmpError::Unsupported));
-        assert_eq!(encode_icr(Delivery::Startup(8), Target::SelfCpu), Err(SmpError::Unsupported));
+        assert_eq!(
+            encode_icr(Delivery::Fixed(0x0F), Target::Apic(0)),
+            Err(SmpError::Unsupported)
+        );
+        assert_eq!(
+            encode_icr(Delivery::Init, Target::AllExcludingSelf),
+            Err(SmpError::Unsupported)
+        );
+        assert_eq!(
+            encode_icr(Delivery::Startup(8), Target::SelfCpu),
+            Err(SmpError::Unsupported)
+        );
     }
 
     #[test]
@@ -420,15 +470,22 @@ mod tests {
     #[test]
     fn x2apic_ipi_is_one_write_with_full_destination() {
         let mut a = Lapic::new(FakeApic::new(Mode::X2Apic));
-        a.send_ipi(Delivery::Fixed(0xF2), Target::Apic(0x1234)).unwrap();
+        a.send_ipi(Delivery::Fixed(0xF2), Target::Apic(0x1234))
+            .unwrap();
         assert_eq!(a.acc.icr_writes, vec![(0x1234, 0x40F2)]);
     }
 
     #[test]
     fn xapic_rejects_broadcast_and_wide_ids() {
         let mut a = Lapic::new(FakeApic::new(Mode::XApic));
-        assert_eq!(a.send_ipi(Delivery::Fixed(0xF0), Target::Apic(0xFF)), Err(SmpError::BadCpu));
-        assert_eq!(a.send_ipi(Delivery::Fixed(0xF0), Target::Apic(0x100)), Err(SmpError::BadCpu));
+        assert_eq!(
+            a.send_ipi(Delivery::Fixed(0xF0), Target::Apic(0xFF)),
+            Err(SmpError::BadCpu)
+        );
+        assert_eq!(
+            a.send_ipi(Delivery::Fixed(0xF0), Target::Apic(0x100)),
+            Err(SmpError::BadCpu)
+        );
         assert!(a.acc.icr_writes.is_empty(), "nothing reached the hardware");
     }
 
@@ -437,7 +494,10 @@ mod tests {
         let mut f = FakeApic::new(Mode::XApic);
         f.stuck = true;
         let mut a = Lapic::new(f);
-        assert_eq!(a.send_ipi(Delivery::Fixed(0xF0), Target::Apic(1)), Err(SmpError::Timeout));
+        assert_eq!(
+            a.send_ipi(Delivery::Fixed(0xF0), Target::Apic(1)),
+            Err(SmpError::Timeout)
+        );
         assert!(a.acc.icr_writes.is_empty());
     }
 
@@ -468,11 +528,26 @@ mod tests {
         let good = DEFAULT_APIC_BASE | PDE_REQUIRED;
         assert!(pde_maps_apic(good, DEFAULT_APIC_BASE));
         assert!(!pde_maps_apic(good & !0x10, DEFAULT_APIC_BASE), "cacheable");
-        assert!(!pde_maps_apic(good & !0x1, DEFAULT_APIC_BASE), "not present");
-        assert!(!pde_maps_apic(good | 0x4, DEFAULT_APIC_BASE), "user accessible");
-        assert!(!pde_maps_apic(good & !0x80, DEFAULT_APIC_BASE), "not a 2 MiB page");
-        assert!(!pde_maps_apic(0xFEC0_0000 | PDE_REQUIRED, DEFAULT_APIC_BASE), "wrong frame");
-        assert!(!window_mapped(DEFAULT_APIC_BASE), "host never has the window");
+        assert!(
+            !pde_maps_apic(good & !0x1, DEFAULT_APIC_BASE),
+            "not present"
+        );
+        assert!(
+            !pde_maps_apic(good | 0x4, DEFAULT_APIC_BASE),
+            "user accessible"
+        );
+        assert!(
+            !pde_maps_apic(good & !0x80, DEFAULT_APIC_BASE),
+            "not a 2 MiB page"
+        );
+        assert!(
+            !pde_maps_apic(0xFEC0_0000 | PDE_REQUIRED, DEFAULT_APIC_BASE),
+            "wrong frame"
+        );
+        assert!(
+            !window_mapped(DEFAULT_APIC_BASE),
+            "host never has the window"
+        );
     }
 
     #[test]

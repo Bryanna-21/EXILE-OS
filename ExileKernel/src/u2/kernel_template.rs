@@ -8,21 +8,24 @@
 //!
 //! The kernel's own live root is the template plus the transitional identity window in slot 0.
 //! The window is not part of the template; user address spaces never inherit it.
+use super::Error;
 use super::layout::{
     KERNEL_HALF_FIRST_SLOT, KSTACK_AREA_BASE, PML4_SLOT_DIRECT_MAP, PML4_SLOT_KERNEL_IMAGE,
 };
-use super::mapping_apply::{install_plan, map_large, map_page, Installed};
-use super::mapping_plan::{MappingPlan, Tag, PERMS_DATA, PERMS_RODATA, PERMS_TEXT};
+use super::mapping_apply::{Installed, install_plan, map_large, map_large_uncached, map_page};
+use super::mapping_plan::{MappingPlan, PERMS_DATA, PERMS_RODATA, PERMS_TEXT, Tag};
 use super::mapping_transaction::Txn;
 use super::ranges::{LARGE_PAGE, PAGE};
 use super::segments::KernelSegments;
 use super::table_walk::{ADDR_MASK, P, PS, RW, US};
-use super::Error;
 use crate::d5_address_space::{FrameAlloc, PhysMem};
 use crate::range::PhysRange;
 
 /// Adds the kernel image segments (text RX, rodata R, data/bss RW) to the plan.
-pub fn plan_image<const N: usize>(plan: &mut MappingPlan<N>, seg: &KernelSegments) -> Result<(), Error> {
+pub fn plan_image<const N: usize>(
+    plan: &mut MappingPlan<N>,
+    seg: &KernelSegments,
+) -> Result<(), Error> {
     for (r, perms, tag) in [
         (seg.text, PERMS_TEXT, Tag::Text),
         (seg.rodata, PERMS_RODATA, Tag::Rodata),
@@ -94,14 +97,27 @@ pub fn add_identity_window<M: PhysMem, F: FrameAlloc, const T: usize, const J: u
         // the kernel image are mapped page by page, skipping the excluded frames.
         let mut pa = base;
         while pa < base + LARGE_PAGE {
-            let skip = (b == 0 && pa == 0) || (win.exclude.start() < pa + PAGE && pa < win.exclude.end());
+            let skip =
+                (b == 0 && pa == 0) || (win.exclude.start() < pa + PAGE && pa < win.exclude.end());
             if !skip {
-                map_page(txn, pml4, pa, pa, PERMS_DATA)?;
+                // K4's opt-in AP trampoline is executable but read-only; its parameters live
+                // in the adjacent writable/NX page. The default U2 window remains NX.
+                let perms = if cfg!(euk_smp) && pa == 0x8000 {
+                    PERMS_TEXT
+                } else {
+                    PERMS_DATA
+                };
+                map_page(txn, pml4, pa, pa, perms)?;
                 out.pages_4k += 1;
             }
             pa += PAGE;
         }
     }
+    // K4 AP startup occurs after this root becomes active. Preserve the architectural
+    // local-APIC window as a supervisor, NX, uncached 2 MiB MMIO mapping.
+    const APIC_MMIO_BASE: u64 = 0xFEE0_0000;
+    map_large_uncached(txn, pml4, APIC_MMIO_BASE, APIC_MMIO_BASE, PERMS_DATA)?;
+    out.pages_2m += 1;
     Ok(out)
 }
 
@@ -113,14 +129,24 @@ pub struct KernelSpace {
 }
 
 /// Template + transitional window in one transaction-scoped build.
-pub fn build_kernel_space<M: PhysMem, F: FrameAlloc, const T: usize, const J: usize, const N: usize>(
+pub fn build_kernel_space<
+    M: PhysMem,
+    F: FrameAlloc,
+    const T: usize,
+    const J: usize,
+    const N: usize,
+>(
     txn: &mut Txn<'_, M, F, T, J>,
     plan: &MappingPlan<N>,
     win: &IdentityWindow,
 ) -> Result<KernelSpace, Error> {
     let (pml4, installed) = build_template(txn, plan)?;
     let window = add_identity_window(txn, pml4, win)?;
-    Ok(KernelSpace { pml4, installed, window })
+    Ok(KernelSpace {
+        pml4,
+        installed,
+        window,
+    })
 }
 
 /// The template invariant D5 relies on: lower half empty, upper-half entries supervisor tables.
@@ -144,7 +170,11 @@ pub fn check_template<M: PhysMem>(mem: &M, pml4: u64, has_window: bool) -> Resul
 }
 
 /// Copies of the kernel-half entries, for comparing two address spaces.
-pub fn kernel_half_entries<M: PhysMem>(mem: &M, pml4: u64, out: &mut [u64; 256]) -> Result<(), Error> {
+pub fn kernel_half_entries<M: PhysMem>(
+    mem: &M,
+    pml4: u64,
+    out: &mut [u64; 256],
+) -> Result<(), Error> {
     for (i, slot) in out.iter_mut().enumerate() {
         *slot = mem.read_u64(pml4 + 8 * (256 + i as u64))?;
     }
