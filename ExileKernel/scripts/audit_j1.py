@@ -129,6 +129,7 @@ try:
     allowed += ("ExileKernel/src/smp/startup.rs",)
     allowed += (".github/workflows/euk-k6-integration.yml", "ExileKernel/K6_MANIFEST.json", "ExileKernel/docs/K6_INTEGRATION_ARCHITECTURE.md", "ExileKernel/scripts/audit_k6.py", "ExileKernel/scripts/test_k6.py", "ExileKernel/src/k6/")
     allowed = allowed + (".github/workflows/euk-k5-release-readiness.yml", "ExileKernel/K5_MANIFEST.json", "ExileKernel/scripts/audit_k5.py", "ExileKernel/scripts/test_k5.py", "ExileKernel/scripts/test_k5_security_boundary.py")
+    allowed += (".github/workflows/euk-k7-certification.yml", "ExileKernel/K7_MANIFEST.json", "ExileKernel/scripts/audit_k7.py", "ExileKernel/scripts/test_k7.py")
     for name in changed + untracked:
         require(name.startswith(allowed), f"unauthorized changed path: {name}")
         require(not name.startswith("Kernel/"), f"protected Kernel path modified: {name}")
