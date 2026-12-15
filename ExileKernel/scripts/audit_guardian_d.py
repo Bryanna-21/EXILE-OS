@@ -309,7 +309,7 @@ fn dispatch_irq(vector: u8) {
     super::smp::local_apic::mark_u2_window_ready();"""
  if u2_apic_handoff not in original and u2_apic_handoff in current:
   current = current.replace(u2_apic_handoff + "\n", "", 1)
-if current != expected: raise SystemExit("protected kernel.rs changed beyond cfg-gated F5, K3 and E3 declarations")
+ if current != expected: raise SystemExit("protected kernel.rs changed beyond cfg-gated F5, K3 and E3 declarations")
  if not active_e3_present:
   raise SystemExit("K2 active-root runtime hook missing from kernel.rs")
 changed=subprocess.check_output(["git","diff","--name-only","FETCH_HEAD...HEAD"],cwd=R.parent,text=True).splitlines()
