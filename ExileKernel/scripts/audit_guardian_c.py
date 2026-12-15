@@ -376,6 +376,7 @@ allowed = allowed + (".github/workflows/euk-k6-integration.yml", "ExileKernel/K6
 allowed = allowed + ("ExileKernel/src/u2/kernel_template.rs", "ExileKernel/src/u2/mapping_apply.rs", "ExileKernel/src/u2/verification.rs")
 allowed = allowed + ("ExileKernel/src/smp/local_apic.rs",)
 allowed = allowed + ("ExileKernel/src/smp/startup.rs",)
+allowed = allowed + (".github/workflows/euk-k7-certification.yml", "ExileKernel/K7_MANIFEST.json", "ExileKernel/docs/K7_CERTIFICATION.md", "ExileKernel/scripts/audit_k7.py", "ExileKernel/scripts/test_k7.py")
 for p in changed:
  if not p.startswith(allowed): raise SystemExit("unauthorized path: "+p)
 check_f5_kernel()

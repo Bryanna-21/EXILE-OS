@@ -91,6 +91,14 @@ F7_PATHS = {
     ".github/workflows/guardian-f7.yml",
 }
 
+K7_PATHS = {
+    ".github/workflows/euk-k7-certification.yml",
+    "ExileKernel/K7_MANIFEST.json",
+    "ExileKernel/docs/K7_CERTIFICATION.md",
+    "ExileKernel/scripts/audit_k7.py",
+    "ExileKernel/scripts/test_k7.py",
+}
+
 
 def main() -> None:
     if __import__("os").environ.get("GITHUB_ACTIONS") == "true":
@@ -103,7 +111,7 @@ def main() -> None:
         ["git", "diff", "--name-only", f"{main_ref}...HEAD"],
         cwd=REPO, text=True,
     ).splitlines()
-    unexpected = sorted(p for p in set(changed) - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS - K_SERVICE_PATHS if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES)))
+    unexpected = sorted(p for p in set(changed) - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS - K_SERVICE_PATHS - K7_PATHS if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES)))
     if unexpected:
         raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))
     # F6's complete inventory is mandatory on an F6 delivery, not on every

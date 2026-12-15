@@ -1,0 +1,37 @@
+name: EUK K7 Verification and Certification Inventory
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "ExileKernel/*_MANIFEST.json"
+      - "ExileKernel/scripts/audit_k7.py"
+      - "ExileKernel/scripts/test_k7.py"
+      - "ExileKernel/docs/K7_CERTIFICATION.md"
+      - ".github/workflows/euk-k7-certification.yml"
+  push:
+    branches: [delivery/euk-remaining-implementation]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  k7-evidence-inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify fail-closed K7 evidence inventory
+        run: python3 ExileKernel/scripts/audit_k7.py
+      - name: Run K7 evidence classification regressions
+        run: python3 ExileKernel/scripts/test_k7.py
+      - name: Verify patch hygiene and protected paths
+        run: |
+          git diff --check origin/main...HEAD
+          test -z "$(git diff --name-only origin/main...HEAD -- Kernel/)"
