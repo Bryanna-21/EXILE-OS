@@ -97,6 +97,9 @@ try:
      ".github/workflows/euk-k5-release-readiness.yml", ".github/actions/restore-archived-docs/action.yml", "ExileKernel/K5_MANIFEST.json",
      "ExileKernel/docs/K5_RELEASE_READINESS.md", "ExileKernel/scripts/audit_k5.py",
      "ExileKernel/scripts/test_k5.py", "ExileKernel/scripts/test_k5_security_boundary.py",
+     ".github/workflows/euk-k-service.yml", "ExileKernel/K_SERVICE_MANIFEST.json",
+     "ExileKernel/scripts/audit_k_service.py", "ExileKernel/scripts/test_k_service.py",
+     "ExileKernel/src/k_service/",
  )
  allowed += ("Tests/SystemServer/TestServiceStartupOrder.cpp", "ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
  allowed += ("ExileKernel/src/guardian_a3/","ExileKernel/scripts/audit_guardian_a3.py","ExileKernel/scripts/test_guardian_a3.py",".github/workflows/guardian-a3.yml")
