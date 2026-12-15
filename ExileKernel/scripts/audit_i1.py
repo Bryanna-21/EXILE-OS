@@ -274,8 +274,8 @@ def audit_protected():
                     continue
                 normalized = current
                 normalized = normalized.replace(
-                    "import hashlib\\nimport json\\n",
-                    "import hashlib\\n", 1)
+                    "import hashlib\nimport json\n",
+                    "import hashlib\n", 1)
                 normalized = normalized.replace(
                     '''# Compare against the immutable PR base from the event payload. A merge-base can
 # be substantially older when a downstream candidate selectively syncs newer mainline
