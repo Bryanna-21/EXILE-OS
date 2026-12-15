@@ -87,7 +87,7 @@ need("--k3" in build and "if a.k3:" in build, "K3 build option or dependency exp
 need("--k3-runtime" in build and "if a.k3_runtime:" in build and "euk_k3_runtime" in build, "K3 runtime build flag/cfg missing")
 need("a.high_half = True" in build and "a.u4 = True" in build and "a.u3 = True" in build, "K3 runtime must compose U2/U3/U4 high-half prerequisites")
 need("a.irq = True" in build and "euk_irq" in build, "K3 runtime must enable the existing C3 PIC/IRQ path")
-need("if a.high_half and (a.uefi or (a.smp and not (a.k3_runtime and a.k4_smp)) or a.smp_x2apic or a.vm_selftest_fault or a.fault or a.demo or a.traps or (a.irq and not a.k3_runtime)):" in build, "K3 SMP must require the K4 reclamation integration")
+need("if a.high_half and (a.uefi or (a.smp and not (a.k3_runtime and a.k4_smp)) or a.vm_selftest_fault or a.fault or a.demo or a.traps or (a.irq and not a.k3_runtime)):" in build, "K3 SMP must require the K4 reclamation integration")
 need("ring3_smoke.S" in build and "ring3_smoke.ld" in build, "static user ELF fixture build missing")
 need("pub(crate) use address_space as d5_address_space" in kernel, "D5/G4/U2 address-space types must share one module identity")
 need("a.d6 = True" in build and "a.g4 = True" in build and "a.g5 = True" in build,
