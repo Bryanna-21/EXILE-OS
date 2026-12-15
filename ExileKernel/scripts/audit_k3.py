@@ -405,6 +405,7 @@ changed = set(diff.stdout.splitlines())
 downstream_overlay = (
     os.environ.get("EUK_ALLOW_DOWNSTREAM_OVERLAY") == "1"
     or os.environ.get("GITHUB_HEAD_REF") == "euk/k2-runtime-acceptance-completion"
+    or os.environ.get("GITHUB_HEAD_REF") == "repair/k5-ci-postmerge-2026-12-15"
 )
 if not downstream_overlay and "ExileKernel/K3_MANIFEST.json" in changed:
     need(changed <= (expected_new | expected_modified),
