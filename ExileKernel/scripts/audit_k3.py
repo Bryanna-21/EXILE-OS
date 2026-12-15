@@ -50,6 +50,7 @@ expected_modified = {
     "ExileKernel/scripts/audit_k4.py",
     "ExileKernel/scripts/audit_k2_memory.py",
     "ExileKernel/scripts/audit_j3.py",
+    "ExileKernel/src/smp/local_apic.rs",
     "ExileKernel/src/u2/kernel_template.rs",
     "ExileKernel/src/u2/mapping_apply.rs",
     "ExileKernel/src/u2/verification.rs",
