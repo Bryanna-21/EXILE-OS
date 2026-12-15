@@ -374,7 +374,9 @@ impl ProcessEnv for K3ProcessEnv<'_> {
             Err(_) => return Err(crate::process::Error::Env(EnvError::TlbUncertain)),
         }
         let (mem, frames) = self.phys();
-        space.destroy(mem, frames).map_err(crate::process::Error::Space)
+        space
+            .destroy(mem, frames)
+            .map_err(crate::process::Error::Space)
     }
 
     fn kill_thread(&mut self, thread: crate::thread::Handle, status: i32) -> Result<(), EnvError> {
@@ -1330,7 +1332,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 let message = match status {
                     Ok(RecvStatus::Message(message)) => message,
                     Ok(RecvStatus::Blocked) => {
-                        crate::serial("EUK: K3 D6 IPC receive blocked on B's private kernel stack\n");
+                        crate::serial(
+                            "EUK: K3 D6 IPC receive blocked on B's private kernel stack\n",
+                        );
                         release_runtime_state(processes, env);
                         // D6 blocked B in the sole Scheduler; the continuation owns no mutable
                         // process-state borrows while A runs and later wakes it.
@@ -1349,7 +1353,9 @@ fn syscall_handler(frame: &mut TrapFrame) {
                         match received {
                             Err(IpcError::Cancelled) => {
                                 frame.rax = SyscallError::Cancelled as i64 as u64;
-                                crate::serial("EUK: K3 live IPC cancellation woke blocked receiver\n");
+                                crate::serial(
+                                    "EUK: K3 live IPC cancellation woke blocked receiver\n",
+                                );
                                 return;
                             }
                             Ok(RecvStatus::Message(message)) => message,
