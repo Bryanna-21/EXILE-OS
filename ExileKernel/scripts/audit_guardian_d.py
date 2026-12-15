@@ -316,6 +316,25 @@ fn dispatch_irq(vector: u8) {
     }"""
   if ap_stack_symbols not in original and ap_stack_symbols in current:
    current = current.replace("\n" + ap_stack_symbols + "\n", "", 1)
+
+  trampoline_call = """    #[cfg(all(euk_smp, euk_high_half))]
+    smp_boot::prepare_trampoline(regions, info, address, length);"""
+  if trampoline_call in current:
+   current = current.replace(trampoline_call + "\n\n", "", 1)
+  helper_start = current.find("    pub fn prepare_trampoline(")
+  if helper_start >= 0:
+   helper_end = current.find("    pub fn run(madt:", helper_start)
+   if helper_end < 0: raise SystemExit("K4 trampoline helper boundary missing")
+   current = current[:helper_start] + current[helper_end:]
+  run_start = current.find("        #[cfg(not(euk_high_half))]\n        {\n", current.find("pub fn run(madt:"))
+  if run_start >= 0:
+   wrapper_open = "        #[cfg(not(euk_high_half))]\n        {\n"
+   run_end = current.find("        }\n        #[cfg(euk_high_half)]", run_start)
+   if run_end < 0: raise SystemExit("K4 low-half trampoline wrapper boundary missing")
+   inner_start = run_start + len(wrapper_open)
+   inner = current[inner_start:run_end]
+   dedented = "\n".join(line[4:] if line.startswith("    ") else line for line in inner.split("\n"))
+   current = current[:run_start] + dedented + current[run_end + len("        }\n"):]
   ap_stack_limit = """        #[cfg(euk_high_half)]
         let ap_stack_map_limit = core::ptr::addr_of!(__hh_stack_top) as u64;
         #[cfg(not(euk_high_half))]
@@ -323,6 +342,7 @@ fn dispatch_irq(vector: u8) {
         let mut plat = startup::HwPlatform { map_limit: ap_stack_map_limit };"""
   if ap_stack_limit in current:
    current = current.replace(ap_stack_limit, "        let mut plat = startup::HwPlatform { map_limit: MAP_LIMIT as u64 };", 1)
+
  if current != expected:
   import difflib
   print("".join(difflib.unified_diff(expected.splitlines(True), current.splitlines(True), fromfile="expected", tofile="current"))[:12000])
