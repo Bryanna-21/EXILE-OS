@@ -59,8 +59,11 @@ def main():
     ipi = read(SRC / "smp/ipi.rs")
     shootdown = read(SRC / "smp/shootdown.rs")
     need("a.smp" in build and "euk_smp" in build, "opt-in SMP build flag missing")
-    need("#[cfg(euk_smp)]" in kernel and "smp_boot::run(regions, info, address, length)" in kernel,
-         "opt-in kernel boot path does not invoke the existing SMP runtime")
+    need("#[cfg(euk_smp)]" in kernel and "smp_boot::discover_madt()" in kernel
+         and "smp_boot::run(smp_madt.expect(" in kernel,
+         "opt-in kernel boot path must cache firmware topology before U2 and invoke SMP after U4")
+    need(kernel.index("super::u4_run(outcome.root)") < kernel.index("super::smp_boot::run("),
+         "high-half SMP startup must follow U4 IDT/GDT/TSS installation")
     need("startup::start_all(&mut plat" in kernel and "startup::install_trampoline()" in kernel,
          "SMP boot path must install the AP trampoline and start APs")
     need("pub fn start_all" in startup and "send_init" in startup and "send_sipi" in startup,
