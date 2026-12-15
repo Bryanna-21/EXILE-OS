@@ -122,6 +122,7 @@ try:
     allowed = allowed + ("ExileKernel/src/guardian_a5/", "ExileKernel/scripts/audit_guardian_a5.py", "ExileKernel/scripts/test_guardian_a5.py")
     allowed = allowed + ("ExileKernel/scripts/audit_guardian_b.py", "ExileKernel/scripts/audit_guardian_c.py", "ExileKernel/scripts/audit_guardian_d.py", "ExileKernel/scripts/audit_guardian_f6.py", "ExileKernel/scripts/audit_j1.py", "ExileKernel/scripts/audit_j2.py", "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/audit_k5.py", "ExileKernel/src/d5/usermode.rs", "ExileKernel/src/d5/process.rs")
     allowed = allowed + ("ExileKernel/scripts/audit_guardian_a2.py", "ExileKernel/scripts/audit_k1.py", "ExileKernel/src/ioapic.rs", "ExileKernel/src/k2_ioapic.rs")
+allowed += (".github/workflows/euk-k6-integration.yml", "ExileKernel/K6_MANIFEST.json", "ExileKernel/docs/K6_INTEGRATION_ARCHITECTURE.md", "ExileKernel/scripts/audit_k6.py", "ExileKernel/scripts/test_k6.py", "ExileKernel/src/k6/")
     allowed = allowed + (".github/workflows/euk-k5-release-readiness.yml", "ExileKernel/K5_MANIFEST.json", "ExileKernel/scripts/audit_k5.py", "ExileKernel/scripts/test_k5.py", "ExileKernel/scripts/test_k5_security_boundary.py")
     for name in changed + untracked:
         require(name.startswith(allowed), f"unauthorized changed path: {name}")
