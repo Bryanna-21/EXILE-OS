@@ -104,6 +104,36 @@ pub fn map_large<M: PhysMem, F: FrameAlloc, const T: usize, const J: usize>(
     txn.write_entry(ea, pte)
 }
 
+/// Maps one 2 MiB supervisor MMIO page with write-through and cache-disable set.
+/// The cache attributes are mandatory for local-APIC register accesses.
+pub fn map_large_uncached<M: PhysMem, F: FrameAlloc, const T: usize, const J: usize>(
+    txn: &mut Txn<'_, M, F, T, J>,
+    root: u64,
+    va: u64,
+    phys: u64,
+    perms: Perms,
+) -> Result<(), Error> {
+    const PWT: u64 = 1 << 3;
+    const PCD: u64 = 1 << 4;
+    VirtAddr::new(va)?;
+    if va & (LARGE_PAGE - 1) != 0 || phys & (LARGE_PAGE - 1) != 0 {
+        return Err(Error::Unaligned);
+    }
+    if perms.user {
+        return Err(Error::UserPermission);
+    }
+    let pte = x86_64_pte(phys, perms, true).map_err(pte_err)? | PS | PWT | PCD;
+    let mut t = root;
+    for level in [3u32, 2] {
+        t = ensure_table(txn, t, index(va, level))?;
+    }
+    let ea = t + 8 * index(va, 1);
+    if txn.read(ea)? & P != 0 {
+        return Err(Error::AlreadyMapped);
+    }
+    txn.write_entry(ea, pte)
+}
+
 /// Installs every mapping of a validated plan, page by page.
 pub fn install_plan<M: PhysMem, F: FrameAlloc, const T: usize, const J: usize, const N: usize>(
     txn: &mut Txn<'_, M, F, T, J>,
