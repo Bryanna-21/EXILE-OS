@@ -43,6 +43,7 @@ mod process {
         pub fn add_thread(&mut self, _: ProcHandle, _: Handle, _: Option<u64>, _: crate::tls::TlsContext) -> Result<(), Error> { Ok(()) }
         pub fn prepare_launch(&mut self, _: ProcHandle, _: Handle, _: &LoadedImage, _: u64) -> Result<(), Error> { Ok(()) }
     }
+}
 mod d6 {
     pub mod object {
         use crate::process::Pid;
