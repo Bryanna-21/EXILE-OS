@@ -105,6 +105,8 @@ allowed += (".github/workflows/guardian-a4.yml","ExileKernel/docs/GUARDIAN_A4_",
 allowed += ("ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/src/runtime/")
 
 allowed += ("ExileKernel/src/k3/", "ExileKernel/scripts/test_k3_ipc_runtime.py")
+# K-SERVICE downstream implementation and its dedicated opt-in workflow.
+allowed += (".github/workflows/euk-k-service.yml", "ExileKernel/K_SERVICE_MANIFEST.json", "ExileKernel/scripts/audit_k_service.py", "ExileKernel/scripts/test_k_service.py", "ExileKernel/src/k_service/")
 try:
     # Compare this PR with its current target branch, not the historical J1
     # implementation baseline. The latter predates many legitimate repository
