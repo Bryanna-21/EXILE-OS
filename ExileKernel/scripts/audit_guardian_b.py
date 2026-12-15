@@ -36,7 +36,10 @@ mod guardian_f;
 #[allow(dead_code)]
 mod guardian_f5;"""
  k3_block = "// K3 integration facade over D5/G4/B3/D6/G5; compile-only and opt-in.\n// It does not activate user mode or alter the default boot path.\n#[cfg(euk_k3)]\n#[allow(dead_code)]\nmod k3;"
+ k_service_block = "// K-SERVICE process lifecycle and capability adapters are opt-in and compile-only.\n#[cfg(euk_k_service)]\nmod k_service;"
  expected = original if k3_block in original else (original if f5_block in original else original + "\n\n" + f5_block) + "\n\n" + k3_block
+ if k_service_block not in original and k_service_block not in expected:
+  expected += "\n\n" + k_service_block
  runtime_block = """// Phase 1 VM runtime composition is opt-in and never called from the default boot path.
 #[cfg(euk_vm_runtime)]
 #[allow(dead_code)]
@@ -357,6 +360,7 @@ allowed = allowed + ("ExileKernel/K2_RUNTIME_MANIFEST.json", "ExileKernel/script
 allowed = allowed + ("ExileKernel/src/e3/vm/", "ExileKernel/src/u2/boot_adapter.rs", "ExileKernel/src/vm_selftest.rs")
 allowed = allowed + ("ExileKernel/docs/K2_COMPLETION_STATUS.md", "ExileKernel/src/ioapic.rs", "ExileKernel/src/k2_ioapic.rs")
 allowed = allowed + (".github/workflows/euk-k5-release-readiness.yml", "ExileKernel/K5_MANIFEST.json", "ExileKernel/scripts/audit_k5.py", "ExileKernel/scripts/test_k5.py", "ExileKernel/scripts/test_k5_security_boundary.py")
+allowed = allowed + (".github/workflows/euk-k-service.yml", "ExileKernel/K_SERVICE_MANIFEST.json", "ExileKernel/scripts/audit_k_service.py", "ExileKernel/scripts/test_k_service.py", "ExileKernel/src/k_service/")
 for p in changed:
  if not p.startswith(allowed):raise SystemExit("unauthorized path: "+p)
 check_f5_kernel()

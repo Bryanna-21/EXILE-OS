@@ -14,6 +14,7 @@ use crate::d6::{
     ipc_message::{MAX_WIRE_LEN, Message, MsgFlags, MsgId, MsgKind},
     ipc_wait::{Context, Env, RecvStatus, SendStatus},
     object::{Error, Owner},
+    service::{Access, RestartHandler, RestartPolicy, ServiceId, ServiceInfo, ServiceLimits, ServiceManager},
 };
 use crate::process::Pid;
 
@@ -25,6 +26,7 @@ use crate::process::Pid;
 /// Env whose scheduler and SyncDomain are already protected by that order.
 pub struct K3IpcRuntime {
     ipc: Ipc,
+    services: Option<ServiceManager>,
 }
 
 impl Default for K3IpcRuntime {
@@ -35,7 +37,7 @@ impl Default for K3IpcRuntime {
 
 impl K3IpcRuntime {
     pub const fn new() -> Self {
-        Self { ipc: Ipc::new() }
+        Self { ipc: Ipc::new(), services: None }
     }
 
     pub fn owner_for(pid: Pid) -> Result<Owner, Error> {
@@ -51,6 +53,88 @@ impl K3IpcRuntime {
 
     pub fn has_process(&self, pid: Pid) -> bool {
         Self::owner_for(pid).is_ok_and(|owner| self.ipc.has_process(owner))
+    }
+
+    /// Installs D6's single capability-protected service directory. The directory is not
+    /// globally visible; callers receive only the rights explicitly granted below.
+    pub fn initialize_service_directory(&mut self) -> Result<(), Error> {
+        if self.services.is_some() {
+            return Err(Error::BadState);
+        }
+        self.services = Some(ServiceManager::new(&mut self.ipc)?);
+        Ok(())
+    }
+
+    pub fn grant_service_directory(&mut self, pid: Pid, rights: Rights) -> Result<Handle, Error> {
+        let owner = Self::owner_for(pid)?;
+        self.services.as_ref().ok_or(Error::BadState)?
+            .grant_directory(&mut self.ipc, owner, rights)
+    }
+
+    pub fn create_service_listener<const N: usize, const S: usize>(
+        &mut self, env: &mut Env<'_, N, S>, pid: Pid,
+    ) -> Result<Handle, Error> {
+        self.ipc.create_listener(env, Self::owner_for(pid)?)
+    }
+
+    pub fn register_listener_service(
+        &mut self,
+        owner: Pid,
+        directory: Handle,
+        name: &[u8],
+        listener: Handle,
+        policy: RestartPolicy,
+        access: Access,
+        limits: ServiceLimits,
+    ) -> Result<(ServiceId, Handle), Error> {
+        let owner = Self::owner_for(owner)?;
+        self.services.as_mut().ok_or(Error::BadState)?.register(
+            &mut self.ipc, owner, directory, name, listener, policy, access, limits,
+        )
+    }
+
+    pub fn lookup_service(
+        &mut self, client: Pid, directory: Handle, name: &[u8],
+    ) -> Result<ServiceInfo, Error> {
+        self.services.as_mut().ok_or(Error::BadState)?
+            .lookup(&mut self.ipc, Self::owner_for(client)?, directory, name)
+    }
+
+    pub fn connect_service<const N: usize, const S: usize>(
+        &mut self,
+        env: &mut Env<'_, N, S>,
+        client: Pid,
+        directory: Handle,
+        name: &[u8],
+    ) -> Result<Handle, Error> {
+        self.services.as_mut().ok_or(Error::BadState)?.connect(
+            &mut self.ipc, env, Self::owner_for(client)?, directory, name,
+        )
+    }
+
+    pub fn accept_service<const N: usize, const S: usize>(
+        &mut self,
+        env: &mut Env<'_, N, S>,
+        server: Pid,
+        listener: Handle,
+    ) -> Result<(Handle, Owner), Error> {
+        self.ipc.accept(env, Self::owner_for(server)?, listener)
+    }
+
+    /// Notifies D6 service supervision after a process has been terminated. The manager also
+    /// tears down the process's D6 handles and closes peer connections.
+    pub fn service_process_exited<const N: usize, const S: usize>(
+        &mut self,
+        env: &mut Env<'_, N, S>,
+        pid: Pid,
+        failed: bool,
+        handler: &mut dyn RestartHandler,
+    ) -> Result<usize, Error> {
+        let owner = Self::owner_for(pid)?;
+        match self.services.as_mut() {
+            Some(manager) => manager.process_exited(&mut self.ipc, env, owner, failed, handler),
+            None => self.ipc.destroy_process(env, owner),
+        }
     }
 
     /// Creates a channel and grants exactly one endpoint handle to each process.

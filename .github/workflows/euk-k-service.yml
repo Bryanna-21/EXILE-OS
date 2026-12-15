@@ -1,0 +1,75 @@
+name: EUK K-SERVICE User-Space Services
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "ExileKernel/src/k_service/**"
+      - "ExileKernel/src/d5/**"
+      - "ExileKernel/src/d6/**"
+      - "ExileKernel/src/k3/**"
+      - "ExileKernel/scripts/*k_service*"
+      - "ExileKernel/scripts/*k3*"
+      - "ExileKernel/scripts/build.py"
+      - "ExileKernel/src/kernel.rs"
+      - "ExileKernel/K_SERVICE_MANIFEST.json"
+      - ".github/workflows/euk-k-service.yml"
+  push:
+    branches:
+      - euk/k-service-userspace-services
+    paths:
+      - "ExileKernel/src/k_service/**"
+      - "ExileKernel/src/d5/**"
+      - "ExileKernel/src/d6/**"
+      - "ExileKernel/src/k3/**"
+      - "ExileKernel/scripts/*k_service*"
+      - "ExileKernel/scripts/*k3*"
+      - "ExileKernel/scripts/build.py"
+      - "ExileKernel/src/kernel.rs"
+      - "ExileKernel/K_SERVICE_MANIFEST.json"
+      - ".github/workflows/euk-k-service.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUST_MIN_STACK: "67108864"
+
+jobs:
+  k-service:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Restore archived documentation for validation
+        uses: ./.github/actions/restore-archived-docs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          components: rustfmt
+      - name: Install the freestanding target
+        run: rustup target add x86_64-unknown-none
+      - name: Audit K-SERVICE source and acceptance claims
+        run: python3 ExileKernel/scripts/audit_k_service.py
+      - name: Run K-SERVICE supervisor host tests
+        run: python3 ExileKernel/scripts/test_k_service.py
+      - name: Compile the opt-in K-SERVICE no_std graph
+        run: python3 ExileKernel/scripts/build.py --k-service --output /tmp/euk-k-service
+      - name: Run K3/D6 process-owned IPC host regressions
+        run: python3 ExileKernel/scripts/test_k3_ipc_runtime.py
+      - name: Install QEMU and static ELF tooling for predecessor regression
+        run: |
+          for source in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            if [ -f "$source" ] && grep -q "packages.microsoft.com" "$source"; then
+              sudo mv "$source" "${source}.disabled"
+            fi
+          done
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 grub-pc-bin xorriso nasm mtools
+      - name: Revalidate existing K3 ring-3 and K4 SMP predecessor runtime (not K-SERVICE acceptance)
+        run: python3 ExileKernel/scripts/test_k3_ring3_qemu.py

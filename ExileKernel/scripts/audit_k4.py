@@ -59,7 +59,7 @@ def main():
     ipi = read(SRC / "smp/ipi.rs")
     shootdown = read(SRC / "smp/shootdown.rs")
     need("a.smp" in build and "euk_smp" in build, "opt-in SMP build flag missing")
-    need("#[cfg(euk_smp)]" in kernel and "smp_boot::run(regions, info, address, length)" in kernel,
+    need("#[cfg(euk_smp)]" in kernel and "smp_boot::run(smp_madt.expect(\"SMP MADT was discovered before U2\"), regions, info, address, length)" in kernel,
          "opt-in kernel boot path does not invoke the existing SMP runtime")
     need("startup::start_all(&mut plat" in kernel and "startup::install_trampoline()" in kernel,
          "SMP boot path must install the AP trampoline and start APs")
