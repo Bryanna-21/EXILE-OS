@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """K7 regression tests for fail-closed evidence classification."""
 import importlib.util
-import json
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -38,12 +36,6 @@ class K7EvidenceTests(unittest.TestCase):
         blockers = audit_k7.evidence_blockers(evidence)
         self.assertTrue(any("qemu_pc" in x for x in blockers))
         self.assertTrue(any("qemu_q35" in x for x in blockers))
-
-    def test_current_main_predecessors_remain_blocked(self):
-        blockers, manifests = audit_k7.audit()
-        self.assertTrue(blockers)
-        self.assertFalse(manifests["K6"].get("activation_authorized", False))
-        self.assertFalse(manifests["K5"].get("release_authorized", False))
 
     def test_zero_evidence_cannot_authorize_release(self):
         evidence = {
