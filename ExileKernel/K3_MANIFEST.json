@@ -32,6 +32,7 @@
     "ExileKernel/scripts/test_k3_ring3_qemu.py",
     "ExileKernel/src/d5/process.rs",
     "ExileKernel/src/k4/cross_cpu_teardown.rs",
+    "ExileKernel/src/smp/local_apic.rs",
     "ExileKernel/src/u2/kernel_template.rs",
     "ExileKernel/src/u2/mapping_apply.rs",
     "ExileKernel/src/u2/verification.rs"
