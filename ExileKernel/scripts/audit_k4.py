@@ -74,7 +74,9 @@ def main():
     startup = read(SRC / "smp/startup.rs")
     entry = read(SRC / "arch/x86_64/entry.S")
     need("PARAM_BASE: u64 = 0x9000" in startup and "TRAMPOLINE_REGION_LEN: u64 = 0x2000" in startup
-         and "write_volatile(PARAM_BASE as *mut Params, p)" in startup,
+         and "write_volatile(PARAM_BASE as *mut Params, p)" in startup
+        and "write_bytes(dst, 0, 4096)" in startup
+        and "write_bytes(PARAM_BASE as *mut u8, 0, 4096)" in startup,
          "AP trampoline parameters must occupy a separate writable/NX identity page")
     need(".set AP_PARAM_BASE, 0x9000" in entry and "ap_param_block" not in entry,
          "AP trampoline assembly must read parameters from the separate data page")

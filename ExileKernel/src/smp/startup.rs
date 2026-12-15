@@ -227,8 +227,11 @@ mod hw {
             return Err(SmpError::Hardware);
         }
         let dst = TRAMPOLINE_BASE as *mut u8;
-        // SAFETY: caller contract; ranges do not overlap (kernel is at >= 1 MiB).
+        // SAFETY: caller contract reserves both pages. Zero the executable page tail and
+        // writable parameter page before copying the trampoline code.
         unsafe {
+            core::ptr::write_bytes(dst, 0, 4096);
+            core::ptr::write_bytes(PARAM_BASE as *mut u8, 0, 4096);
             core::ptr::copy_nonoverlapping(start as *const u8, dst, len);
             for i in 0..len {
                 if core::ptr::read_volatile(dst.add(i)) != *(start as *const u8).add(i) {
