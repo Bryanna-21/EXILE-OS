@@ -36,10 +36,10 @@ mod guardian_f;
 #[allow(dead_code)]
 mod guardian_f5;"""
  k3_block = "// K3 integration facade over D5/G4/B3/D6/G5; compile-only and opt-in.\n// It does not activate user mode or alter the default boot path.\n#[cfg(euk_k3)]\n#[allow(dead_code)]\nmod k3;"
- k_service_block = "// K-SERVICE process lifecycle and capability adapters are opt-in and compile-only.\n// It does not activate user mode or alter the default boot path.\n#[cfg(euk_k_service)]\n#[allow(dead_code)]\nmod k3;"
+ k_service_block = "// K-SERVICE process lifecycle and capability adapters are opt-in and compile-only.\n#[cfg(euk_k_service)]\nmod k_service;"
  expected = original if k3_block in original else (original if f5_block in original else original + "\n\n" + f5_block) + "\n\n" + k3_block
  if k_service_block not in original and k_service_block not in expected:
-  expected += "\\n\\n" + k_service_block
+  expected += "\n\n" + k_service_block
  runtime_block = """// Phase 1 VM runtime composition is opt-in and never called from the default boot path.
 #[cfg(euk_vm_runtime)]
 #[allow(dead_code)]
