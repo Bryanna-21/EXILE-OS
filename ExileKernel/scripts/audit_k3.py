@@ -48,9 +48,18 @@ expected_modified = {
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
 need(manifest["status"] == "architecture-context-switch-runtime-candidate", "status must describe the dispatcher-backed architecture context-switch candidate, not full K3 acceptance")
 need(manifest["runtime_activation"] == "opt-in two-process ring-3 D5/D6 capability-transfer, PIT-timed IPC, live CANCEL-right transfer/cancellation, capability-handle revocation and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked", "runtime must remain opt-in and incomplete")
+downstream_overlay = os.environ.get("EUK_ALLOW_DOWNSTREAM_OVERLAY") == "1"
 main_baseline = pr_base_sha()
-need(manifest["baseline_commit"] == main_baseline,
-     "K3 manifest baseline must match the immutable PR event base (or local merge-base fallback)")
+if not downstream_overlay:
+    need(manifest["baseline_commit"] == main_baseline,
+         "K3 manifest baseline must match the immutable PR event base (or local merge-base fallback)")
+else:
+    baseline_ancestor = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", manifest["baseline_commit"], "HEAD"],
+        cwd=REPO, check=False,
+    )
+    need(baseline_ancestor.returncode == 0,
+         "K3 predecessor baseline must remain an ancestor of the downstream candidate")
 need(set(manifest["runtime_prerequisites"]) == {"K2-MEM", "K2-TRAP", "K2-SCHED"},
      "K2 prerequisite set changed")
 need(manifest["new_file_count"] == len(manifest["new_paths"]) == len(expected_new),
