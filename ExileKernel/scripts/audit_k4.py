@@ -167,8 +167,8 @@ def main():
     need(destroy_body.index("invalidate_before_reclaim_locked") < destroy_body.index("space.destroy("),
          "K4 must complete acknowledged shootdown before freeing address-space frames")
     process = read(SRC / "d5/process.rs")
-    need("TlbUncertain" in process and "env.address_space_active(cr3)" in process
-         and "env.invalidate_address_space(cr3)" in process,
+    need("TlbUncertain" in process and "self.address_space_active(cr3)" in process
+         and "self.invalidate_address_space(cr3)" in process,
          "D5 must refuse address-space destruction without all-CPU inactivity and TLB acknowledgement")
     runtime = read(SRC / "k3/runtime.rs")
     need("cross_cpu_teardown::active_on_any_cpu" in runtime

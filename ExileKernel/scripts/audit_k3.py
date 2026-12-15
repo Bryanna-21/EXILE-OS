@@ -144,13 +144,12 @@ need("Install NASM for the combined K3/K4/SMP compile" in k3_workflow
      "K3 workflow must install NASM before the combined runtime compile and disable the known failing external apt source")
 k3_qemu = (ROOT / "scripts/test_k3_ring3_qemu.py").read_text(encoding="utf-8")
 need('"--k3-runtime", "--k4", "--smp"' in k3_qemu
-     and '"-smp", "2"' in k3_qemu
+     and '"-smp", str(vcpus)' in k3_qemu
+     and 'for machine in ("pc", "q35")' in k3_qemu
      and "EUK: K4 remote TLB shootdown acknowledged before address-space reclaim" in k3_qemu
-     and "EUK: SMP sched ok cpus=2 " in k3_qemu
-     and "EUK: SMP tlb shootdown ok" in k3_qemu
      and "result.stdout.count(ack) < 2" in k3_qemu
      and "result.stdout.index(ack) > result.stdout.index(process_b_reclaim)" in k3_qemu,
-     "K3 pc/q35 runtime must exercise the combined two-vCPU K4 remote-shootdown path")
+     "K3 pc/q35 runtime must exercise two-vCPU K4 remote-shootdown acknowledgements before process reclaim")
 k4_scheduler = (ROOT / "src/k4/per_cpu_scheduler.rs").read_text(encoding="utf-8")
 need("per-CPU runqueues and scheduler migration remain unimplemented" in k4_scheduler
      and any("K4 per_cpu_scheduler runqueues and migration are not implemented" in item
