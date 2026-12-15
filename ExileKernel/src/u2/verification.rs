@@ -151,7 +151,13 @@ pub fn verify_plan<M: PhysMem, const N: usize>(
         let n = m.virt.len() / PAGE;
         for i in 0..n {
             let va = m.virt.start().get() + i * PAGE;
-            let leaf = translate(mem, root, va).map_err(|e| if e == Error::NotMapped { Error::Mismatch } else { e })?;
+            let leaf = translate(mem, root, va).map_err(|e| {
+                if e == Error::NotMapped {
+                    Error::Mismatch
+                } else {
+                    e
+                }
+            })?;
             if leaf.phys != m.phys + i * PAGE {
                 return Err(Error::Mismatch);
             }
