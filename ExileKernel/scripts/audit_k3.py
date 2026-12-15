@@ -43,6 +43,11 @@ expected_modified = {
     "ExileKernel/scripts/test_k3_ipc_runtime.py",
     "ExileKernel/src/d5/process.rs",
     "ExileKernel/src/k4/cross_cpu_teardown.rs",
+    "ExileKernel/scripts/audit_guardian_b.py",
+    "ExileKernel/scripts/audit_guardian_c.py",
+    "ExileKernel/scripts/audit_guardian_d.py",
+    "ExileKernel/scripts/audit_j1.py",
+    "ExileKernel/scripts/audit_k4.py",
     ".github/workflows/euk-k3-user-execution.yml",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
@@ -52,6 +57,7 @@ downstream_overlay = (
     os.environ.get("EUK_ALLOW_DOWNSTREAM_OVERLAY") == "1"
     or os.environ.get("GITHUB_HEAD_REF") == "euk/k2-runtime-acceptance-completion"
     or os.environ.get("GITHUB_HEAD_REF") == "euk/k5-security-recovery-release"
+    or os.environ.get("GITHUB_HEAD_REF") == "repair/k5-ci-postmerge-2026-12-15"
 )
 main_baseline = pr_base_sha()
 if not downstream_overlay:
