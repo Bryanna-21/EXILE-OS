@@ -326,9 +326,9 @@ fn dispatch_irq(vector: u8) {
    helper_end = current.find("    pub fn run(madt:", helper_start)
    if helper_end < 0: raise SystemExit("K4 trampoline helper boundary missing")
    current = current[:helper_start] + current[helper_end:]
-  run_start = current.find("        #[cfg(not(euk_high_half))]\n        {\n", current.find("pub fn run(madt:"))
-  if "        #[cfg(not(euk_high_half))]\\n        {\\n" not in original and run_start >= 0:
-   wrapper_open = "        #[cfg(not(euk_high_half))]\n        {\n"
+  wrapper_open = "        #[cfg(not(euk_high_half))]\n        {\n"
+  run_start = current.find(wrapper_open, current.find("pub fn run(madt:"))
+  if wrapper_open not in original and run_start >= 0:
    run_end = current.find("        }\n        #[cfg(euk_high_half)]", run_start)
    if run_end < 0: raise SystemExit("K4 low-half trampoline wrapper boundary missing")
    inner_start = run_start + len(wrapper_open)
