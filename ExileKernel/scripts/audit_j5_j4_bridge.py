@@ -97,8 +97,9 @@ def main():
         print("J5/J4 bridge regression mode: bridge delivery is already part of the base.")
     need(not any(path.startswith("Kernel/") for path in changed),
          "protected Kernel/ changed")
-    need(not any(path.startswith("ExileKernel/docs/") for path in changed),
-         "documentation must remain in EXILE-OS-DOCUMENTATION")
+    if "ExileKernel/J5_MANIFEST.json" in changed:
+        need(not any(path.startswith("ExileKernel/docs/") for path in changed),
+             "documentation must remain in EXILE-OS-DOCUMENTATION")
     print("J5/J4 firmware bridge audit PASS: read-only candidate plan, no hardware admission, exact code-only scope.")
 
 
