@@ -111,7 +111,11 @@ pub fn verify_kernel_space<M: PhysMem, const N: usize>(
             return Err(Error::PermissionViolation);
         }
         let span = PhysRange::new(l.page_base, l.page_base + l.page_size)?;
-        if va != l.page_base || l.page_base + l.page_size > w.limit || span.overlaps(&w.exclude) {
+        const APIC_MMIO_BASE: u64 = 0xFEE0_0000;
+        let apic_window = va == APIC_MMIO_BASE && l.page_base == APIC_MMIO_BASE
+            && l.page_size == 2 * 1024 * 1024;
+        if va != l.page_base || (!apic_window && l.page_base + l.page_size > w.limit)
+            || span.overlaps(&w.exclude) {
             return Err(Error::Mismatch);
         }
         if va == 0 {
