@@ -308,6 +308,20 @@ fn dispatch_irq(vector: u8) {
     super::smp::local_apic::mark_u2_window_ready();"""
  if u2_apic_handoff not in original and u2_apic_handoff in current:
   current = current.replace("\n" + u2_apic_handoff + "\n", "", 1)
+  ap_stack_symbols = """    // High-half AP stacks live in the kernel image, not below the physical identity-map limit.
+    #[cfg(euk_high_half)]
+    unsafe extern "C" {
+        static __hh_stack_top: u8;
+    }"""
+  if ap_stack_symbols not in original and ap_stack_symbols in current:
+   current = current.replace(ap_stack_symbols + "\n", "", 1)
+  ap_stack_limit = """        #[cfg(euk_high_half)]
+        let ap_stack_map_limit = core::ptr::addr_of!(__hh_stack_top) as u64;
+        #[cfg(not(euk_high_half))]
+        let ap_stack_map_limit = MAP_LIMIT as u64;
+        let mut plat = startup::HwPlatform { map_limit: ap_stack_map_limit };"""
+  if ap_stack_limit in current:
+   current = current.replace(ap_stack_limit, "        let mut plat = startup::HwPlatform { map_limit: MAP_LIMIT as u64 };", 1)
  if current != expected:
   import difflib
   print("".join(difflib.unified_diff(expected.splitlines(True), current.splitlines(True), fromfile="expected", tofile="current"))[:12000])

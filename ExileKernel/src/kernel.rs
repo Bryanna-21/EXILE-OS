@@ -1129,6 +1129,12 @@ mod smp_boot {
     use crate::smp::{MAX_CPUS, cpu_local, fpu, local_apic, startup, timer, topology};
     use core::fmt::Write;
 
+    // High-half AP stacks live in the kernel image, not below the physical identity-map limit.
+    #[cfg(euk_high_half)]
+    unsafe extern "C" {
+        static __hh_stack_top: u8;
+    }
+
     static SERIAL_LOCK: TicketLock<()> = TicketLock::new(());
 
     struct Line {
@@ -1275,7 +1281,11 @@ mod smp_boot {
         if unsafe { startup::install_trampoline() }.is_err() {
             die("trampoline install");
         }
-        let mut plat = startup::HwPlatform { map_limit: MAP_LIMIT as u64 };
+        #[cfg(euk_high_half)]
+        let ap_stack_map_limit = core::ptr::addr_of!(__hh_stack_top) as u64;
+        #[cfg(not(euk_high_half))]
+        let ap_stack_map_limit = MAP_LIMIT as u64;
+        let mut plat = startup::HwPlatform { map_limit: ap_stack_map_limit };
         let report = startup::start_all(&mut plat, &topo, &startup::Timeouts::DEFAULT);
         for (i, e) in report.errors.iter().enumerate() {
             if let Some(e) = e {
