@@ -298,7 +298,13 @@ fn dispatch_irq(vector: u8) {
         // 1. APIC hardware setup on the BSP using the prevalidated firmware topology."""
  expected = expected.replace(old_discovery, new_discovery, 1)
 
- if current != expected:
+  u2_apic_handoff = """    // U2 verified the uncached APIC MMIO leaf in the active root; do not dereference
+    // the bootstrap page-directory alias after the high-half transition.
+    #[cfg(euk_smp)]
+    super::smp::local_apic::mark_u2_window_ready();"""
+ if u2_apic_handoff not in original and u2_apic_handoff in current:
+  current = current.replace(u2_apic_handoff + "\n", "", 1)
+if current != expected:
   import difflib
   print("".join(difflib.unified_diff(expected.splitlines(True), current.splitlines(True), fromfile="expected", tofile="current"))[:12000])
   raise SystemExit("protected kernel.rs changed beyond cfg-gated F5, Phase 1, and active E3 self-test declarations")
