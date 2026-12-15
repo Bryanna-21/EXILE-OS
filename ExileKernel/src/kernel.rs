@@ -858,7 +858,9 @@ fn boot_tail(
     // BIOS ACPI discovery reads the BDA at 0x40e; cache the validated MADT before
     // U2 intentionally removes the null page from the high-half root.
     #[cfg(euk_smp)]
-    let smp_madt = smp_boot::discover_madt();
+    let smp_madt = Some(smp_boot::discover_madt());
+    #[cfg(not(euk_smp))]
+    let smp_madt: Option<acpi::madt::Madt> = None;
     #[cfg(euk_vm_selftest)]
     vm_selftest::run(frames, MAP_LIMIT as u64);
 
@@ -869,10 +871,10 @@ fn boot_tail(
     #[cfg(all(euk_irq, not(euk_high_half)))]
     irq_selftest();
     #[cfg(all(euk_smp, not(euk_high_half)))]
-    smp_boot::run(smp_madt, regions, info, address, length);
+    smp_boot::run(smp_madt.expect("SMP MADT was discovered before U2"), regions, info, address, length);
 
     #[cfg(euk_high_half)]
-    hh::activate::<32>(frames, regions, probe_page, info, address, length, #[cfg(euk_smp)] smp_madt);
+    hh::activate::<32>(frames, regions, probe_page, info, address, length, smp_madt);
     #[cfg(not(euk_high_half))]
     after_boot()
 }
@@ -2082,6 +2084,7 @@ mod hh {
         boot_info: u64,
         map_address: u64,
         map_length: u64,
+        smp_madt: Option<acpi::madt::Madt>,
     ) -> ! {
         // H2 owns the leases; every page-table frame is backed by an H1 FrameToken.
         // Keep both locals alive for the entire lifetime of the active CR3.
@@ -2175,7 +2178,7 @@ mod hh {
     // The high-half U4 runtime has now loaded the shared IDT and verified its handlers.
     // Start APs only after that point so the BSP can safely capture and publish its IDTR.
     #[cfg(euk_smp)]
-    super::smp_boot::run(regions, boot_info, map_address, map_length);
+    super::smp_boot::run(smp_madt.unwrap_or_else(|| fail("SMP MADT cache missing")), regions, boot_info, map_address, map_length);
 
     #[cfg(euk_u3)]
     super::u3_run(&mut adapter, outcome.root);
