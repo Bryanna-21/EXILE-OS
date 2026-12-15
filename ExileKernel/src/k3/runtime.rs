@@ -2,6 +2,8 @@
 //!
 //! Loads one static ELF into two independently owned D5 address spaces. B blocks in a
 //! process-owned D6 IPC receive, A sends a validated user payload, and the scheduler wakes B.
+//! A queued message may be delivered immediately; only an empty endpoint enters the
+//! block/resume path. Both paths converge on the same validated delivery checks.
 //! The runtime resumes B's saved syscall frame, verifies same-VA data isolation, then exits
 //! both processes and reclaims their threads and address spaces.
 //!
