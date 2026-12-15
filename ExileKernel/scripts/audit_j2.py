@@ -113,7 +113,7 @@ try:
  allowed = allowed + ("ExileKernel/src/smp/local_apic.rs",)
  allowed = allowed + ("ExileKernel/src/smp/startup.rs",)
  allowed = allowed + (".github/workflows/euk-k7-certification.yml", "ExileKernel/K7_MANIFEST.json", "ExileKernel/docs/K7_CERTIFICATION.md", "ExileKernel/scripts/audit_k7.py", "ExileKernel/scripts/test_k7.py")
-for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
+ for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
 except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline path audit unavailable")
 # The default cfg expression must not include J2 unless explicitly requested.
 need("(['--cfg','euk_j2'] if a.j2 else [])" in b,"J2 cfg must be opt-in")
