@@ -70,7 +70,20 @@ def main():
     need("mark_u2_window_ready" in kernel, "K4 must publish the verified U2 APIC MMIO mapping before AP startup")
     need("__hh_stack_top" in kernel and "addr_of!(__hh_stack_top)" in kernel and "ap_stack_map_limit" in kernel,
          "high-half AP stacks must be bounded by the mapped kernel-image end, not the physical identity-map limit")
-    need(kernel.index("super::u4_run(outcome.root)") < kernel.index("super::smp_boot::run("),
+
+    startup = read(SRC / "smp/startup.rs")
+    entry = read(SRC / "arch/x86_64/entry.S")
+    need("PARAM_BASE: u64 = 0x9000" in startup and "TRAMPOLINE_REGION_LEN: u64 = 0x2000" in startup
+         and "write_volatile(PARAM_BASE as *mut Params, p)" in startup,
+         "AP trampoline parameters must occupy a separate writable/NX identity page")
+    need(".set AP_PARAM_BASE, 0x9000" in entry and "ap_param_block" not in entry,
+         "AP trampoline assembly must read parameters from the separate data page")
+    need("cfg!(euk_smp) && pa == 0x8000" in u2_template and "PERMS_TEXT" in u2_template
+         and "AP_TRAMPOLINE_BASE" in u2_verify and "l.executable()" in u2_verify,
+         "only the opt-in AP trampoline code page may be executable in the U2 identity window")
+    need("smp_boot::prepare_trampoline(regions, info, address, length)" in kernel
+         and kernel.index("smp_boot::prepare_trampoline") < kernel.index("hh::activate::<32>"),
+         "AP trampoline bytes must be installed before the U2 root makes the code page RX")    need(kernel.index("super::u4_run(outcome.root)") < kernel.index("super::smp_boot::run("),
          "high-half SMP startup must follow U4 IDT/GDT/TSS installation")
     need("startup::start_all(&mut plat" in kernel and "startup::install_trampoline()" in kernel,
          "SMP boot path must install the AP trampoline and start APs")

@@ -362,6 +362,7 @@ allowed = allowed + (".github/workflows/euk-k5-release-readiness.yml", "ExileKer
 allowed = allowed + (".github/workflows/euk-k6-integration.yml", "ExileKernel/K6_MANIFEST.json", "ExileKernel/docs/K6_INTEGRATION_ARCHITECTURE.md", "ExileKernel/scripts/audit_k6.py", "ExileKernel/scripts/test_k6.py", "ExileKernel/src/k6/")
 allowed = allowed + ("ExileKernel/src/u2/kernel_template.rs", "ExileKernel/src/u2/mapping_apply.rs", "ExileKernel/src/u2/verification.rs")
 allowed = allowed + ("ExileKernel/src/smp/local_apic.rs",)
+allowed = allowed + ("ExileKernel/src/smp/startup.rs",)
 for p in changed:
  if not p.startswith(allowed): raise SystemExit("unauthorized Phase D path: "+p)
 check_f5_kernel()
