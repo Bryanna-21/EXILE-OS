@@ -68,6 +68,7 @@ def main():
     need("#[cfg(euk_smp)]" in kernel and "smp_boot::discover_madt()" in kernel
          and "smp_boot::run(smp_madt.expect(" in kernel,
          "opt-in kernel boot path must cache firmware topology before U2 and invoke SMP after U4")
+    need("mark_u2_window_ready" in kernel, "K4 must publish the verified U2 APIC MMIO mapping before AP startup")
     need(kernel.index("super::u4_run(outcome.root)") < kernel.index("super::smp_boot::run("),
          "high-half SMP startup must follow U4 IDT/GDT/TSS installation")
     need("startup::start_all(&mut plat" in kernel and "startup::install_trampoline()" in kernel,
