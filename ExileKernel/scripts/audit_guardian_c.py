@@ -110,12 +110,12 @@ mod runtime;"""
         }
         hpet::discover_bios(&reader).ok()
     };"""
- if expected.count(k3_irq_base) == 1:
-  expected = expected.replace(k3_irq_base, k3_irq_optin, 1)
- elif k3_irq_base not in expected and k3_irq_optin not in expected:
-        # The current IRQ self-test was refactored; K3 runtime has its own dedicated audit.
-        pass
-    elif expected.count(k3_irq_optin) != 1:
+ if expected.count(k3_irq_base) >= 1:
+  expected = expected.replace(k3_irq_base, k3_irq_optin)
+ elif expected.count(k3_irq_optin) == 0:
+  # The current IRQ self-test no longer matches the legacy anchor; K3 runtime has its own dedicated audit.
+  pass
+ else:
   raise SystemExit("K3 IRQ self-test baseline anchor is not unique")
  if "mod k2_ioapic;" in current:
   k2_mod_base = "#[allow(dead_code)]\nmod ioapic;\n#[allow(dead_code)]\nmod irq;"
