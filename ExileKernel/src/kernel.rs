@@ -1360,6 +1360,9 @@ mod smp_boot {
     /// unmasked before irq_selftest() and the K3 process runtime begin.
     #[cfg(euk_k3_runtime)]
     fn prepare_k3_legacy_pic(topo: &topology::Topology) {
+        // Stop BSP interrupt delivery before changing the per-CPU LAPIC timer mode.
+        // APs still accept the call-function IPIs used below while the BSP has IF=0.
+        unsafe { asm!("cli", options(nomem, nostack)) };
         timer::clear_tick_hook();
         for cpu in online_aps(topo.count()) {
             if ipi::call_on(&mut HwSender, cpu, stop_ap_timer, 0, SPIN).is_err() {
