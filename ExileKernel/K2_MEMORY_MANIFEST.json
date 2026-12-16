@@ -4,7 +4,7 @@
   "title": "Memory ownership and protection integration",
   "baseline_commit": "c2e754016cfd64b445fe1ed11e66c17ad3ce9dbf",
   "development_branch": "delivery/euk-k2-lifecycle-acceptance",
-  "status": "active-root-QEMU-passed-pc-q35; full-K2-lifecycle-pending",
+  "status": "full-K2-QEMU-lifecycle-passed-pc-q35; physical-hardware-not-accepted",
   "new_file_count": 8,
   "new_paths": [
     ".github/workflows/euk-k2-memory.yml",
@@ -57,13 +57,14 @@
     "u2_u3_qemu_protection_fault_matrix": "passed; GitHub Actions run 49157906064",
     "u2_u3_combined_host_tests": "passed; GitHub Actions run 49157906064",
     "e3_inactive_vm_qemu": "passed; QEMU pc/q35; real physical frames; inactive root; CR3 unchanged; workflow run 49181734461",
-    "e3_active_root_qemu": "pending; active profile now explicitly allowed by build.py; await pc/q35 QEMU workflow",
+    "e3_active_root_qemu": "passed; final-completion branch workflow 49905093895 at commit bc0146af63a29282ad0192c96e3956a25207aced; pc and q35 both exited 33 with U2 active-state and E3 live map/unmap success markers.",
     "smp_qemu": "separate current-main SMP run 49177236053 passed pc 1/2/4-vCPU and q35 2/4-vCPU; not part of K2 active-root acceptance",
-    "f3_high_half_build_guard": "source-level call-chain check replaces brittle staticlib byte-string assumption; compile must succeed with euk_high_half and euk_vm_selftest; pending CI",
+    "f3_high_half_build_guard": "passed; workflow 49905093895 built and booted the opt-in --high-half --vm-selftest profile and all U2/U3 fault variants.",
     "active_root_boot_completion": "QEMU pc/q35 requires debug-exit success (33), U2 active-root confirmation and E3 live map/unmap marker; the high-half activation routine does not emit the default-path-only EUK BOOT_OK serial line.",
     "active_root_qemu": "PASS: workflow run 49232804819, commit 2ad2b5fe6504769a916b91db80b835afcdb406fc; both pc and q35 exited 33 and emitted U2 active-state plus E3 live map/unmap success markers.",
     "active_root_qemu_scope": "This proves the opt-in active-root E3 mapping path only. It does not accept full K2 trap/scheduler integration, FPU/TLS, SMP shootdowns, or physical hardware.",
-    "current_main_rerun": "pending validation against current main 1eae9a772fb29419aab3c916ea06ac37fe5d6669"
+    "current_main_rerun": "passed on final-completion branch commit bc0146af63a29282ad0192c96e3956a25207aced, based on main 534b034b0d7e4a3e01c77949d8725c9c3663c18a; workflow 49905093895 completed host tests, no_std checks, default boot, inactive-root VM, active-root pc/q35 and U2/U3 fault matrix.",
+    "final_completion_branch_regression": "passed; workflow 49905093895; active-root E3 QEMU remains BSP-only and does not imply SMP shootdown or physical-hardware acceptance."
   },
   "limitations": [
     "No process-owned address-space or ring-3 admission.",
