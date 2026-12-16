@@ -24,6 +24,9 @@ impl Capabilities {
     pub const fn union(self, o: Self) -> Self {
         Self(self.0 | o.0)
     }
+    pub const fn contains(self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RouteRequest {
