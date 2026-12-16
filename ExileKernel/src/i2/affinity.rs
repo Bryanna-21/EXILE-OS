@@ -21,7 +21,7 @@ impl Affinity {
     pub const fn mask(self) -> u64 {
         self.mask
     }
-    pub const fn all(map: &super::destination::CpuMap) -> Self {
+    pub fn all(map: &super::destination::CpuMap) -> Self {
         Self { mask: map.present_mask() }
     }
     pub fn validate(self, map: &super::destination::CpuMap) -> Result<()> {
