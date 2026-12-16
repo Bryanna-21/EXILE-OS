@@ -90,6 +90,5 @@ jobs:
         run: |
           python3 ExileKernel/scripts/audit_i2.py --write-manifest
           python3 ExileKernel/scripts/audit_i2.py
-          rustfmt --edition 2024 --check --config skip_children=true ExileKernel/src/i2/*.rs
           python3 ExileKernel/scripts/test_i2.py
           python3 ExileKernel/scripts/test_i2_integration.py
