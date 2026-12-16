@@ -7,9 +7,16 @@ use crate::d6::{
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CapabilityError { InvalidRights, Capacity, RollbackFailed, D6(D6Error) }
+pub enum CapabilityError {
+    InvalidRights,
+    Capacity,
+    RollbackFailed,
+    D6(D6Error),
+}
 impl From<D6Error> for CapabilityError {
-    fn from(error: D6Error) -> Self { Self::D6(error) }
+    fn from(error: D6Error) -> Self {
+        Self::D6(error)
+    }
 }
 
 /// Grants a service only a kernel-authorized subset of a resource's delegable rights.
@@ -22,12 +29,15 @@ pub fn grant_service_capability(
     rights: Rights,
     delegable: Rights,
 ) -> Result<Handle, CapabilityError> {
-    if !service.is_process() || rights.is_empty() || rights == Rights::ALL
+    if !service.is_process()
+        || rights.is_empty()
+        || rights == Rights::ALL
         || !rights.is_subset_of(delegable)
     {
         return Err(CapabilityError::InvalidRights);
     }
-    ipc.procs.get_mut(service)?
+    ipc.procs
+        .get_mut(service)?
         .grant(&mut ipc.caps, &mut ipc.objects, resource, rights)
         .map_err(CapabilityError::D6)
 }
@@ -44,7 +54,6 @@ pub fn revoke_service_capability(
     Ok(ipc.caps.revoke_subtree(&mut ipc.objects, cap)?)
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ServiceCapabilitySpec {
     pub resource: ObjectId,
@@ -58,11 +67,24 @@ pub struct ServiceCapabilitySet<const N: usize> {
     len: usize,
 }
 impl<const N: usize> ServiceCapabilitySet<N> {
-    pub const fn new() -> Self { Self { handles: [None; N], len: 0 } }
-    pub const fn len(&self) -> usize { self.len }
-    pub const fn is_empty(&self) -> bool { self.len == 0 }
+    pub const fn new() -> Self {
+        Self {
+            handles: [None; N],
+            len: 0,
+        }
+    }
+    pub const fn len(&self) -> usize {
+        self.len
+    }
+    pub const fn is_empty(&self) -> bool {
+        self.len == 0
+    }
     pub fn get(&self, index: usize) -> Option<Handle> {
-        if index >= self.len { None } else { self.handles[index] }
+        if index >= self.len {
+            None
+        } else {
+            self.handles[index]
+        }
     }
 }
 
@@ -73,7 +95,9 @@ pub fn grant_service_capabilities<const N: usize>(
     service: Owner,
     specs: &[ServiceCapabilitySpec],
 ) -> Result<ServiceCapabilitySet<N>, CapabilityError> {
-    if specs.len() > N { return Err(CapabilityError::Capacity); }
+    if specs.len() > N {
+        return Err(CapabilityError::Capacity);
+    }
     let mut granted = ServiceCapabilitySet::<N>::new();
     for spec in specs {
         match grant_service_capability(ipc, spec.resource, service, spec.rights, spec.delegable) {
@@ -88,7 +112,11 @@ pub fn grant_service_capabilities<const N: usize>(
                         rollback_failed = true;
                     }
                 }
-                return Err(if rollback_failed { CapabilityError::RollbackFailed } else { error });
+                return Err(if rollback_failed {
+                    CapabilityError::RollbackFailed
+                } else {
+                    error
+                });
             }
         }
     }
@@ -111,5 +139,8 @@ pub fn revoke_service_capabilities<const N: usize>(
             Err(error) => failure = Some(error),
         }
     }
-    match failure { Some(error) => Err(error), None => Ok(revoked) }
+    match failure {
+        Some(error) => Err(error),
+        None => Ok(revoked),
+    }
 }

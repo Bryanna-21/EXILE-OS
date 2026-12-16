@@ -1268,10 +1268,16 @@ mod tests {
         let cr3 = t.space(c).unwrap().unwrap().cr3_value();
 
         env.remote_active = true;
-        assert_eq!(t.exit(&mut env, c, ExitStatus::Code(0)), Err(Error::SpaceActive));
+        assert_eq!(
+            t.exit(&mut env, c, ExitStatus::Code(0)),
+            Err(Error::SpaceActive)
+        );
         assert_eq!(t.state(c), Ok(ProcState::Exiting));
         assert_eq!(t.space(c).unwrap().unwrap().cr3_value(), cr3);
-        assert!(env.fx.frames.in_use() > baseline, "remote-active space remains allocated");
+        assert!(
+            env.fx.frames.in_use() > baseline,
+            "remote-active space remains allocated"
+        );
 
         env.remote_active = false;
         t.collect(&mut env, c).unwrap();
@@ -1294,13 +1300,24 @@ mod tests {
             Err(Error::Env(EnvError::TlbUncertain))
         );
         assert_eq!(t.state(c), Ok(ProcState::Exiting));
-        assert!(t.space(c).unwrap().is_some(), "space remains owned after timeout");
-        assert_eq!(env.fx.frames.in_use(), allocated, "no frames reclaimed on timeout");
+        assert!(
+            t.space(c).unwrap().is_some(),
+            "space remains owned after timeout"
+        );
+        assert_eq!(
+            env.fx.frames.in_use(),
+            allocated,
+            "no frames reclaimed on timeout"
+        );
 
         env.invalidate_error = None;
         t.collect(&mut env, c).unwrap();
         assert_eq!(t.state(c), Ok(ProcState::Zombie));
-        assert_eq!(env.fx.frames.in_use(), baseline, "frames reclaimed only after successful retry");
+        assert_eq!(
+            env.fx.frames.in_use(),
+            baseline,
+            "frames reclaimed only after successful retry"
+        );
     }
 
     #[test]
