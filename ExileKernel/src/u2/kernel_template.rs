@@ -141,6 +141,21 @@ pub fn build_kernel_space<
     win: &IdentityWindow,
 ) -> Result<KernelSpace, Error> {
     let (pml4, installed) = build_template(txn, plan)?;
+    // D5 process roots inherit only PML4 slots 256..512. In SMP builds, keep the
+    // privileged APIC registers in that shared kernel half for K4 shootdowns.
+    #[cfg(euk_smp)]
+    let installed = {
+        let mut installed = installed;
+        map_large_uncached(
+            txn,
+            pml4,
+            crate::smp::local_apic::U2_LOCAL_APIC_MMIO_VIRT_BASE,
+            crate::smp::local_apic::U2_LOCAL_APIC_MMIO_PHYS_BASE,
+            PERMS_DATA,
+        )?;
+        installed.pages_2m += 1;
+        installed
+    };
     let window = add_identity_window(txn, pml4, win)?;
     Ok(KernelSpace {
         pml4,

@@ -72,8 +72,23 @@ downstream_overlay = (
 )
 main_baseline = pr_base_sha()
 if not downstream_overlay:
-    need(manifest["baseline_commit"] == main_baseline,
-         "K3 manifest baseline must match the immutable PR event base (or local merge-base fallback)")
+    # K3's exact delivery baseline is checked only when this PR changes the K3
+    # manifest. Unrelated milestone PRs still run the K3 regression audit, but
+    # must not be forced to rewrite an already-merged K3 baseline to their PR base.
+    baseline_changed = subprocess.check_output(
+        ["git", "diff", "--name-only", f"{main_baseline}...HEAD"],
+        cwd=REPO, text=True,
+    ).splitlines()
+    if "ExileKernel/K3_MANIFEST.json" in baseline_changed:
+        need(manifest["baseline_commit"] == main_baseline,
+             "K3 delivery baseline must match the immutable PR event base")
+    else:
+        baseline_ancestor = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", manifest["baseline_commit"], main_baseline],
+            cwd=REPO, check=False,
+        )
+        need(baseline_ancestor.returncode == 0,
+             "merged K3 predecessor baseline must remain an ancestor of the immutable PR base")
 else:
     baseline_ancestor = subprocess.run(
         ["git", "merge-base", "--is-ancestor", manifest["baseline_commit"], "HEAD"],
@@ -295,9 +310,11 @@ need("rights: Rights::RECV" in runtime and "Err(IpcError::RightsDenied)" in runt
 need("static K3_IPC_STORAGE" in runtime and "static K3_SYNC_STORAGE" in runtime
      and "StaticCell(UnsafeCell::new(K3IpcRuntime::new()))" in runtime,
      "large D6 IPC/SyncDomain tables must remain off the 16 KiB bootstrap stack")
-need("crate::k3_handle_user_fault!(frame, cr2);" in kernel
+need("crate::k3_handle_user_fault!(frame);" in kernel
      and "macro_rules! k3_handle_user_fault" in kernel
-     and "$crate::k3::runtime::handle_user_fault($frame, $cr2)" in kernel
+     and "let __euk_cr2 = if $frame.vector == 14" in kernel
+     and "$crate::k3::runtime::handle_user_fault($frame, __euk_cr2)" in kernel
+     and kernel.index("crate::k3_handle_user_fault!(frame);") < kernel.index("if !traps::enter_trap()")
      and "pub fn handle_user_fault" in runtime
      and "FaultAction::TerminateProcess" in runtime
      and "env.scheduler.wake(env.thread_a)" in runtime

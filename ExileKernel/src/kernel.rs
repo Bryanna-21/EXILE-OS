@@ -410,6 +410,7 @@ fn trap_dispatch_body(frame: &mut frame::TrapFrame) {
         }
     }
 
+    crate::k3_handle_user_fault!(frame);
     if !traps::enter_trap() {
         fail("nested trap");
     }
@@ -419,7 +420,6 @@ fn trap_dispatch_body(frame: &mut frame::TrapFrame) {
     } else {
         0
     };
-    crate::k3_handle_user_fault!(frame, cr2);
     let report = unsafe { traps::trap_report() };
     let action = traps::handle(frame, cr2, report);
     serial(report.as_str());
@@ -1133,6 +1133,7 @@ mod smp_boot {
     use super::*;
     use crate::apic::Mode;
     use crate::smp::ticket_lock::TicketLock;
+    use crate::smp::local_apic::ApicAccess;
     use crate::smp::{MAX_CPUS, cpu_local, fpu, local_apic, startup, timer, topology};
     use core::fmt::Write;
 
@@ -1337,6 +1338,8 @@ mod smp_boot {
         // required by every test below.
         unsafe { asm!("sti", options(nomem, nostack)) };
         interrupt_tests(&topo);
+        #[cfg(euk_k3_runtime)]
+        prepare_k3_legacy_pic(&topo);
         // The standalone SMP scheduler stress loop is terminal. K3/K4 integration
         // must return to the ring-3 process runtime after the shared SMP checks.
         #[cfg(not(euk_k3_runtime))]
@@ -1344,6 +1347,41 @@ mod smp_boot {
     }
 
     // ---- shared helpers --------------------------------------------------------------------
+    #[cfg(euk_k3_runtime)]
+    fn stop_ap_timer(_: usize) {
+        if timer::stop_this_cpu().is_err() {
+            die("AP local-APIC timer quiesce failed");
+        }
+    }
+
+    /// Returns the BSP to legacy PIC virtual-wire delivery after the K4 SMP stress
+    /// tests. K3's single-BSP runtime owns the PIT/PIC timer path, so no LAPIC
+    /// periodic timer may remain active and the BSP LINT0 ExtINT input must be
+    /// unmasked before irq_selftest() and the K3 process runtime begin.
+    #[cfg(euk_k3_runtime)]
+    fn prepare_k3_legacy_pic(topo: &topology::Topology) {
+        // Stop BSP interrupt delivery before changing the per-CPU LAPIC timer mode.
+        // APs still accept the call-function IPIs used below while the BSP has IF=0.
+        unsafe { asm!("cli", options(nomem, nostack)) };
+        timer::clear_tick_hook();
+        for cpu in online_aps(topo.count()) {
+            if ipi::call_on(&mut HwSender, cpu, stop_ap_timer, 0, SPIN).is_err() {
+                die("AP local-APIC timer quiesce IPI failed");
+            }
+        }
+        if timer::stop_this_cpu().is_err() {
+            die("BSP local-APIC timer quiesce failed");
+        }
+        // xAPIC/x2APIC delivery mode 111b selects ExtINT on LINT0. This
+        // restores the firmware virtual-wire path from the legacy PIC to the BSP.
+        if let Ok(mut lapic) = local_apic::hw() {
+            lapic.write(crate::apic::REG_LINT0, 7 << 8);
+        } else {
+            die("BSP local-APIC unavailable while restoring PIC ExtINT");
+        }
+        slog!("EUK: SMP LAPIC timers quiesced; BSP legacy PIC ExtINT restored");
+    }
+
     use crate::smp::ipi::{self, HwSender, IpiKind};
     use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
@@ -2524,10 +2562,17 @@ mod k_service;
 
 #[macro_export]
 macro_rules! k3_handle_user_fault {
-    ($frame:expr, $cr2:expr) => {
+    ($frame:expr) => {
         #[cfg(euk_k3_runtime)]
-        if $crate::k3::runtime::handle_user_fault($frame, $cr2) {
-            return;
+        {
+            let __euk_cr2 = if $frame.vector == 14 {
+                unsafe { $crate::traps::read_cr2() }
+            } else {
+                0
+            };
+            if $crate::k3::runtime::handle_user_fault($frame, __euk_cr2) {
+                return;
+            }
         }
     };
 }

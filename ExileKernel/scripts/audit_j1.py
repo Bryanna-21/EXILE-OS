@@ -126,7 +126,7 @@ try:
     allowed = allowed + ("ExileKernel/scripts/audit_guardian_a2.py", "ExileKernel/scripts/audit_k1.py", "ExileKernel/src/ioapic.rs", "ExileKernel/src/k2_ioapic.rs")
     allowed += ("ExileKernel/src/u2/kernel_template.rs", "ExileKernel/src/u2/mapping_apply.rs", "ExileKernel/src/u2/verification.rs")
     allowed += ("ExileKernel/src/smp/local_apic.rs",)
-    allowed += ("ExileKernel/src/smp/startup.rs",)
+    allowed += ("ExileKernel/src/smp/startup.rs", "ExileKernel/src/smp/timer.rs")
     allowed += (".github/workflows/euk-k6-integration.yml", "ExileKernel/K6_MANIFEST.json", "ExileKernel/docs/K6_INTEGRATION_ARCHITECTURE.md", "ExileKernel/scripts/audit_k6.py", "ExileKernel/scripts/test_k6.py", "ExileKernel/src/k6/")
     allowed = allowed + (".github/workflows/euk-k5-release-readiness.yml", "ExileKernel/K5_MANIFEST.json", "ExileKernel/scripts/audit_k5.py", "ExileKernel/scripts/test_k5.py", "ExileKernel/scripts/test_k5_security_boundary.py")
     allowed += (".github/workflows/euk-k7-certification.yml", "ExileKernel/K7_MANIFEST.json", "ExileKernel/scripts/audit_k7.py", "ExileKernel/scripts/test_k7.py", "ExileKernel/docs/K7_CERTIFICATION.md")

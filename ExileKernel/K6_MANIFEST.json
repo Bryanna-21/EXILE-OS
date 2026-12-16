@@ -40,8 +40,8 @@
     },
     "K-SERVICE": {
       "accepted": false,
-      "status": "Implementation foundation exists on unmerged PR #252 (euk/k-service-userspace-services); service lifecycle host/source checks are pending CI, while independent ring-3 service IPC, capability policy, restart runtime and pc/q35 evidence remain pending.",
-      "evidence": "PR https://github.com/Bryanna-21/EXILE-OS/pull/252 and ExileKernel/K_SERVICE_MANIFEST.json on its head"
+      "status": "K-SERVICE implementation foundation is merged on current main (PR #252, merged 2026-12-15); independent ring-3 service IPC, capability policy, supervised restart runtime and pc/q35 acceptance remain pending.",
+      "evidence": "PR https://github.com/Bryanna-21/EXILE-OS/pull/252 (merged) and ExileKernel/K_SERVICE_MANIFEST.json at baseline 9ab04963eb5f874f7ee59c04b50153a7c87e775f"
     },
     "K5": {
       "accepted": false,

@@ -40,12 +40,20 @@ def main():
     need(manifest["milestone"] == "K2-MEM", "wrong milestone")
     need(manifest["status"] in {"active-root-QEMU-validation-pending", "active-root-QEMU-passed-pc-q35; full-K2-lifecycle-pending"}, "unexpected manifest status")
     main_baseline = pr_base_sha()
-    downstream = os.environ.get("GITHUB_HEAD_REF") == "repair/k5-ci-postmerge-2026-12-15"
-    if downstream:
-        ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", manifest["baseline_commit"], "HEAD"], cwd=ROOT.parent, check=False)
-        need(ancestor.returncode == 0, "downstream K2 baseline must remain an ancestor of the repair candidate")
-    else:
-        need(manifest["baseline_commit"] == main_baseline, "baseline must match the immutable PR event base (or local merge-base fallback)")
+    # K2's manifest records the historical baseline on which the milestone was built.
+    # Downstream delivery PRs preserve that provenance; they must not rewrite it to each PR's base.
+    baseline_to_base = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", manifest["baseline_commit"], main_baseline],
+        cwd=ROOT.parent, check=False,
+    )
+    baseline_to_head = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", manifest["baseline_commit"], "HEAD"],
+        cwd=ROOT.parent, check=False,
+    )
+    need(
+        baseline_to_base.returncode == 0 and baseline_to_head.returncode == 0,
+        "historical K2 baseline must remain an ancestor of the immutable PR base and candidate",
+    )
     for rel in manifest["required_files"]:
         read(ROOT / rel)
 

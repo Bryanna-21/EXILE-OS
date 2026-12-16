@@ -33,6 +33,13 @@ pub const ICR_DM_STARTUP: u32 = 6 << 8;
 pub const ICR_SH_SELF: u32 = 1 << 18;
 pub const ICR_SH_ALL_EXCL_SELF: u32 = 3 << 18;
 
+/// Physical local-APIC MMIO window selected by firmware/QEMU.
+#[cfg(euk_smp)]
+pub const U2_LOCAL_APIC_MMIO_PHYS_BASE: u64 = 0xFEE0_0000;
+/// Shared supervisor-only high-half alias inherited by every D5 process address space.
+#[cfg(euk_smp)]
+pub const U2_LOCAL_APIC_MMIO_VIRT_BASE: u64 = 0xFFFF_FF00_FEE0_0000;
+
 /// Default architectural APIC base (what QEMU and almost all firmware use).
 pub const DEFAULT_APIC_BASE: u64 = 0xFEE0_0000;
 pub const XAPIC_WINDOW: usize = 0x1000;
@@ -208,6 +215,12 @@ static U2_WINDOW_READY: AtomicBool = AtomicBool::new(false);
 /// Publishes the U2 APIC-window verification to the K4 hardware accessor.
 pub fn mark_u2_window_ready() {
     U2_WINDOW_READY.store(true, Ordering::Release);
+    // If the BSP APIC was initialized against the bootstrap identity alias, migrate the
+    // published accessor to the shared kernel-half alias before any process CR3 is activated.
+    #[cfg(euk_smp)]
+    if HW_MODE.load(Ordering::Acquire) == 1 {
+        HW_BASE.store(U2_LOCAL_APIC_MMIO_VIRT_BASE, Ordering::Release);
+    }
 }
 
 /// Stateless accessor for the *calling CPU's* local APIC.
@@ -327,6 +340,14 @@ pub unsafe fn init_this_cpu(mode: Mode, base: u64, publish: bool) -> Result<u32,
             return Err(SmpError::InvalidState);
         }
     }
+    // Once U2 is active, process roots inherit the APIC device mapping from the shared
+    // kernel half. Before that handoff, the bootstrap identity alias remains authoritative.
+    #[cfg(euk_smp)]
+    let register_base = if U2_WINDOW_READY.load(Ordering::Acquire) {
+        U2_LOCAL_APIC_MMIO_VIRT_BASE
+    } else {
+        base
+    };
     // SAFETY: ring 0 by contract; IA32_APIC_BASE exists on any CPU with an APIC.
     let mut msr = unsafe { apic::HwMsr::new() };
     apic::configure_msr(&mut msr, mode, Some(base)).map_err(map_err)?;
@@ -335,7 +356,11 @@ pub unsafe fn init_this_cpu(mode: Mode, base: u64, publish: bool) -> Result<u32,
             if !window_mapped(base) {
                 return Err(SmpError::Unsupported);
             }
-            // SAFETY: the window is mapped uncached (checked), 8-byte aligned, per-CPU registers.
+            // SAFETY: the selected alias is mapped uncached by the bootstrap or U2 template.
+            #[cfg(euk_smp)]
+            let mmio = unsafe { VolatileMmio::new(register_base as usize, XAPIC_WINDOW) };
+            // Preserve the original default-profile address expression exactly.
+            #[cfg(not(euk_smp))]
             let mmio = unsafe { VolatileMmio::new(base as usize, XAPIC_WINDOW) };
             LocalApic::new(XApicRegs(mmio))
                 .init(crate::irq::SPURIOUS_VECTOR)
@@ -350,6 +375,9 @@ pub unsafe fn init_this_cpu(mode: Mode, base: u64, publish: bool) -> Result<u32,
         }
     }
     if publish {
+        #[cfg(euk_smp)]
+        HW_BASE.store(register_base, Ordering::Release);
+        #[cfg(not(euk_smp))]
         HW_BASE.store(base, Ordering::Release);
         HW_MODE.store(if mode == Mode::XApic { 1 } else { 2 }, Ordering::Release);
     }
