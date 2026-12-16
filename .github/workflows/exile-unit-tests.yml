@@ -3,7 +3,7 @@ name: Exile Host Unit Tests
 on:
   workflow_dispatch:
   push:
-    branches: [main, "ci/**", "delivery/euk-k2-final-validation-2026-12-12", "delivery/euk-i2-interrupt-management-rebuild-2026-12-16", "delivery/euk-final-build-completion-2026-12-17"]
+    branches: [main, "ci/**", "delivery/euk-k2-final-validation-2026-12-12", "delivery/euk-i2-interrupt-management-rebuild-2026-12-16"]
     paths:
       - "Meta/Exile/build/**"
       - "Meta/Exile/validation/**"
