@@ -290,7 +290,7 @@ impl<'a> InterruptManager<'a> {
             source,
             mode: updated.mode(),
             destination,
-            vector,
+            vector: super::route::Vector::new(vector),
         })?;
         let route = self.route_mut(h)?;
         route.descriptor = updated;
