@@ -287,7 +287,9 @@ need("K3 per-process kernel stacks distinct and switched ok" in runtime
      and "K3 thread-to-address-space map published" in runtime,
      "K3 architecture switch must own distinct stacks, update TSS/SYSCALL state and reclaim only after switch completion")
 need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "SyscallError::NoSys" in runtime
-     and "UNKNOWN_SYSCALL" in runtime and "PROCESS_A_MAGIC" in runtime and "PROCESS_B_MAGIC" in runtime,
+     and "UNKNOWN_SYSCALL" in runtime and "n if n == UNKNOWN_SYSCALL" in runtime
+     and "frame.rax = SyscallError::NoSys as i64 as u64;" in runtime
+     and "PROCESS_A_MAGIC" in runtime and "PROCESS_B_MAGIC" in runtime,
      "valid/invalid user-origin syscall/SYSRET checks for both processes are missing")
 need("Sysno::IpcSend" in runtime and "Sysno::IpcReceive" in runtime
      and "Sysno::IpcReceiveTimed" in runtime and "Sysno::SleepTicks" in runtime
