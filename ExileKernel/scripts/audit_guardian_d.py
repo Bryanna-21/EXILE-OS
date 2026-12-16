@@ -366,15 +366,15 @@ fn dispatch_irq(vector: u8) {
      "StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, map_limit)", 1)
 
   # K3/K4 integration returns to the legacy PIT/PIC after the SMP interrupt tests.
-   expected = expected.replace(
-       "    use crate::smp::ticket_lock::TicketLock;\n",
-       "    use crate::smp::ticket_lock::TicketLock;\n    use crate::smp::local_apic::ApicAccess;\n", 1)
-   expected = expected.replace(
-       "        interrupt_tests(&topo);\n",
-       "        interrupt_tests(&topo);\n        #[cfg(euk_k3_runtime)]\n        prepare_k3_legacy_pic(&topo);\n", 1)
-   expected = expected.replace(
-       "    // ---- shared helpers --------------------------------------------------------------------\n    use crate::smp::ipi::{self, HwSender, IpiKind};",
-       "    // ---- shared helpers --------------------------------------------------------------------\n"+"    #[cfg(euk_k3_runtime)]\n    fn stop_ap_timer(_: usize) {\n        if timer::stop_this_cpu().is_err() {\n            die(\"AP local-APIC timer quiesce failed\");\n        }\n    }\n\n    /// Returns the BSP to legacy PIC virtual-wire delivery after the K4 SMP stress\n    /// tests. K3's single-BSP runtime owns the PIT/PIC timer path, so no LAPIC\n    /// periodic timer may remain active and the BSP LINT0 ExtINT input must be\n    /// unmasked before irq_selftest() and the K3 process runtime begin.\n    #[cfg(euk_k3_runtime)]\n    fn prepare_k3_legacy_pic(topo: &topology::Topology) {\n        timer::clear_tick_hook();\n        for cpu in online_aps(topo.count()) {\n            if ipi::call_on(&mut HwSender, cpu, stop_ap_timer, 0, SPIN).is_err() {\n                die(\"AP local-APIC timer quiesce IPI failed\");\n            }\n        }\n        if timer::stop_this_cpu().is_err() {\n            die(\"BSP local-APIC timer quiesce failed\");\n        }\n        // xAPIC/x2APIC delivery mode 111b selects ExtINT on LINT0. This\n        // restores the firmware virtual-wire path from the legacy PIC to the BSP.\n        if let Ok(mut lapic) = local_apic::hw() {\n            lapic.write(crate::apic::REG_LINT0, 7 << 8);\n        } else {\n            die(\"BSP local-APIC unavailable while restoring PIC ExtINT\");\n        }\n        slog!(\"EUK: SMP LAPIC timers quiesced; BSP legacy PIC ExtINT restored\");\n    }\n"+"\n    use crate::smp::ipi::{self, HwSender, IpiKind};", 1)
+ expected = expected.replace(
+     "    use crate::smp::ticket_lock::TicketLock;\n",
+     "    use crate::smp::ticket_lock::TicketLock;\n    use crate::smp::local_apic::ApicAccess;\n", 1)
+ expected = expected.replace(
+     "        interrupt_tests(&topo);\n",
+     "        interrupt_tests(&topo);\n        #[cfg(euk_k3_runtime)]\n        prepare_k3_legacy_pic(&topo);\n", 1)
+ expected = expected.replace(
+     "    // ---- shared helpers --------------------------------------------------------------------\n    use crate::smp::ipi::{self, HwSender, IpiKind};",
+     "    // ---- shared helpers --------------------------------------------------------------------\n"+"    #[cfg(euk_k3_runtime)]\n    fn stop_ap_timer(_: usize) {\n        if timer::stop_this_cpu().is_err() {\n            die(\"AP local-APIC timer quiesce failed\");\n        }\n    }\n\n    /// Returns the BSP to legacy PIC virtual-wire delivery after the K4 SMP stress\n    /// tests. K3's single-BSP runtime owns the PIT/PIC timer path, so no LAPIC\n    /// periodic timer may remain active and the BSP LINT0 ExtINT input must be\n    /// unmasked before irq_selftest() and the K3 process runtime begin.\n    #[cfg(euk_k3_runtime)]\n    fn prepare_k3_legacy_pic(topo: &topology::Topology) {\n        timer::clear_tick_hook();\n        for cpu in online_aps(topo.count()) {\n            if ipi::call_on(&mut HwSender, cpu, stop_ap_timer, 0, SPIN).is_err() {\n                die(\"AP local-APIC timer quiesce IPI failed\");\n            }\n        }\n        if timer::stop_this_cpu().is_err() {\n            die(\"BSP local-APIC timer quiesce failed\");\n        }\n        // xAPIC/x2APIC delivery mode 111b selects ExtINT on LINT0. This\n        // restores the firmware virtual-wire path from the legacy PIC to the BSP.\n        if let Ok(mut lapic) = local_apic::hw() {\n            lapic.write(crate::apic::REG_LINT0, 7 << 8);\n        } else {\n            die(\"BSP local-APIC unavailable while restoring PIC ExtINT\");\n        }\n        slog!(\"EUK: SMP LAPIC timers quiesced; BSP legacy PIC ExtINT restored\");\n    }\n"+"\n    use crate::smp::ipi::{self, HwSender, IpiKind};", 1)
 
 if current != expected:
   import difflib
