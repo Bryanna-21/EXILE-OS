@@ -165,6 +165,15 @@ def main():
     storage = (ROOT / "src" / "k5" / "crash_storage.rs").read_text(encoding="utf-8")
     update = (ROOT / "src" / "k5" / "update_transaction.rs").read_text(encoding="utf-8")
     need("trait SignatureVerifier" in auth and "trait ImageHasher" in auth, "reviewed external crypto backend must be explicit")
+    need("digest_parts" in auth and "IMAGE_STATEMENT_DOMAIN" in auth and "digest_artifact" in auth,
+         "K5 signatures must cover a canonical, domain-separated artifact statement")
+    need("descriptor.version.to_le_bytes()" in auth and "descriptor.image_len.to_le_bytes()" in auth
+         and "&descriptor.key_id.0" in auth,
+         "K5 signed statement must bind version, exact image length and signing-key identity")
+    need("signature_binds_version_and_signing_key_identity" in auth,
+         "K5 metadata-substitution regression test is missing")
+    need("receipt.key_id()" in update and "digest_artifact" in update,
+         "staged update verification must recompute the complete authenticated statement")
     need("DURABLE_BACKEND_IMPLEMENTED: bool = false" in storage, "durable backend must not be overclaimed")
     need("CommitUncertain" in update and "verify_inactive" in update, "update commit ambiguity and staged-image binding must be explicit")
     need("euk_k5" not in (kernel[kernel.find("fn kernel_main"):] if "fn kernel_main" in kernel else ""), "K5 must not be boot invoked")
