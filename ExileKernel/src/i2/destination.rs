@@ -2,15 +2,16 @@ use super::{
     affinity::Affinity,
     error::{I2Error, Result},
 };
+pub type CpuIndex = u32;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Cpu {
-    pub logical: u8,
+    pub logical: CpuIndex,
     pub apic_id: u32,
     pub online: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Destination {
-    pub cpu: u8,
+    pub cpu: CpuIndex,
     pub apic_id: u32,
 }
 pub struct CpuMap {
@@ -32,18 +33,21 @@ impl CpuMap {
         self.count += 1;
         Ok(())
     }
-    pub fn set_online(&mut self, logical: u8, online: bool) -> Result<()> {
+    pub fn set_online(&mut self, logical: CpuIndex, online: bool) -> Result<()> {
         let cpu = self.cpus.get_mut(logical as usize).ok_or(I2Error::InvalidCpu)?;
         let cpu = cpu.as_mut().ok_or(I2Error::InvalidCpu)?;
         cpu.online = online;
         Ok(())
     }
+    pub fn is_online(&self, logical: CpuIndex) -> bool {
+        self.cpus.get(logical as usize).and_then(|c| *c).map(|c| c.online).unwrap_or(false)
+    }
     pub fn select(&self, a: Affinity) -> Result<Destination> {
         for (i, c) in self.cpus.iter().enumerate() {
             if let Some(c) = c {
-                if c.online && a.contains(i as u8) {
+                if c.online && a.contains(i as u32) {
                     return Ok(Destination {
-                        cpu: i as u8,
+                        cpu: i as u32,
                         apic_id: c.apic_id,
                     });
                 }
