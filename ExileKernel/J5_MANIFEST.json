@@ -170,5 +170,21 @@
     "ioapic_redirection_capacity": "unknown",
     "source_candidates": 16,
     "validation": "actual J4+J5 host and no_std integration test"
+  },
+  "current_main_validation": {
+    "branch": "delivery/euk-j5-validation-completion",
+    "base_commit": "1b0f985cfae19c6f206646b68dc1d49373ff9faf",
+    "purpose": "Revalidate the already integrated J5 implementation on the current main source without replaying the historical J5 implementation branch.",
+    "status": "pending GitHub Actions",
+    "validation": {
+      "manifest_and_source_integrity": "pending",
+      "actual_acpi_madt_and_j5_host_tests": "pending",
+      "j4_j5_bridge_host_and_no_std": "pending",
+      "default_and_opt_in_native_build": "pending",
+      "j1_j4_predecessor_regressions": "pending",
+      "i1_g3_h_series_regressions": "pending",
+      "current_main_ci": "pending"
+    },
+    "hardware_acceptance": "not claimed; J5 remains read-only firmware discovery"
   }
 }
