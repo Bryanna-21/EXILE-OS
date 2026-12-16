@@ -94,8 +94,8 @@ pub fn verify_kernel_space<M: PhysMem, const N: usize>(
         }
         let span = PhysRange::new(l.page_base, l.page_base + l.page_size)?;
         #[cfg(euk_smp)]
-        let apic_window = va == crate::apic::LOCAL_APIC_MMIO_VIRT_BASE
-            && l.page_base == crate::apic::LOCAL_APIC_MMIO_PHYS_BASE
+        let apic_window = va == crate::smp::local_apic::U2_LOCAL_APIC_MMIO_VIRT_BASE
+            && l.page_base == crate::smp::local_apic::U2_LOCAL_APIC_MMIO_PHYS_BASE
             && l.page_size == 2 * 1024 * 1024
             && l.writable
             && l.nx;
