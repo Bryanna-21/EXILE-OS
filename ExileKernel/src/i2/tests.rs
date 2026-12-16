@@ -1,4 +1,5 @@
 use super::*;
+use super::policy::HardwareGate;
 use crate::e2::device_id::{BusKind,DeviceId};
 use crate::i1::types::HolderId;
 use crate::irq::{HandlerResult,IrqTable};
