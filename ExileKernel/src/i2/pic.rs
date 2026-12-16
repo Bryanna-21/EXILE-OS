@@ -32,7 +32,7 @@ impl<P: crate::pic::PortIo> super::controller::ControllerBackend for PicBackend<
         let super::source::InterruptSource::Legacy { irq } = r.source else {
             return Err(super::error::I2Error::Unsupported);
         };
-        if irq >= 16 || r.mode != super::trigger::LineMode::EDGE_HIGH {
+        if irq >= 16 || r.mode != super::trigger::LineMode::EDGE_HIGH || r.destination.cpu != 0 {
             return Err(super::error::I2Error::InvalidMode);
         }
         let vector = self
