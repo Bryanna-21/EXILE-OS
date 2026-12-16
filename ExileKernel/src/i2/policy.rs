@@ -17,7 +17,13 @@ pub trait HardwareGate {
 pub struct G3Gate;
 impl HardwareGate for G3Gate {
     fn permit(&self, op: HwOp) -> bool {
-        matches!(op, HwOp::PlanInterrupt)
+        let operation = match op {
+            HwOp::PlanInterrupt => crate::g3::policy::Operation::PlanInterrupt,
+            HwOp::MessageProgram => crate::g3::policy::Operation::ProgramMsi,
+            HwOp::PicProgram => crate::g3::policy::Operation::PortIo,
+            HwOp::ApicMmio | HwOp::RouteProgram | HwOp::RouteClear => crate::g3::policy::Operation::MapMmio,
+        };
+        crate::g3::policy::authorize(operation).is_ok()
     }
 }
 pub fn authorize_planning() -> Result<()> {
