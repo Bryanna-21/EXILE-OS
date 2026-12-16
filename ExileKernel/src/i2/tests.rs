@@ -543,48 +543,105 @@ fn descriptor_rejects_pic_cascade_line() {
 #[test]
 fn cpu_map_rejects_duplicate_apic_ids() {
     let mut cpus = destination::CpuMap::new();
-    cpus.insert(destination::Cpu { logical: 0, apic_id: 4, online: true }).unwrap();
-    assert_eq!(cpus.insert(destination::Cpu { logical: 1, apic_id: 4, online: false }), Err(error::I2Error::InvalidCpu));
+    cpus.insert(destination::Cpu {
+        logical: 0,
+        apic_id: 4,
+        online: true,
+    })
+    .unwrap();
+    assert_eq!(
+        cpus.insert(destination::Cpu {
+            logical: 1,
+            apic_id: 4,
+            online: false
+        }),
+        Err(error::I2Error::InvalidCpu)
+    );
 }
 #[test]
 fn global_gsi_is_not_falsely_routed_through_legacy_pic() {
     let irqs = IrqTable::new();
     let mut manager = manager::InterruptManager::new(
-        &irqs, test_cpus(), manager::ManagerConfig { vector_count: 4, io_apic_present: false, allow_message_signalled: false },
+        &irqs,
+        test_cpus(),
+        manager::ManagerConfig {
+            vector_count: 4,
+            io_apic_present: false,
+            allow_message_signalled: false,
+        },
     );
-    assert_eq!(manager.create_route(&TestDir, &TestBackend, holder(), test_descriptor(3)), Err(error::I2Error::Unsupported));
+    assert_eq!(
+        manager.create_route(&TestDir, &TestBackend, holder(), test_descriptor(3)),
+        Err(error::I2Error::Unsupported)
+    );
 }
 #[test]
 fn legacy_pic_source_uses_reserved_vector_range() {
     struct PicBackend;
     impl controller::ControllerBackend for PicBackend {
-        fn kind(&self) -> controller::ControllerKind { controller::ControllerKind::Pic }
-        fn capabilities(&self) -> controller::Capabilities { controller::Capabilities::ROUTE }
-        fn plan(&self, r: &controller::RouteRequest) -> error::Result<controller::RoutePlan> {
-            let source::InterruptSource::Legacy { irq } = r.source else { return Err(error::I2Error::Unsupported); };
-            Ok(controller::RoutePlan::Pic { irq, vector: r.vector })
+        fn kind(&self) -> controller::ControllerKind {
+            controller::ControllerKind::Pic
         }
-        fn apply(&mut self, _: &controller::RoutePlan, _: &policy::HardwareAuthorization) -> error::Result<()> { Ok(()) }
-        fn clear(&mut self, _: &controller::RoutePlan, _: &policy::HardwareAuthorization) -> error::Result<()> { Ok(()) }
+        fn capabilities(&self) -> controller::Capabilities {
+            controller::Capabilities::ROUTE
+        }
+        fn plan(&self, r: &controller::RouteRequest) -> error::Result<controller::RoutePlan> {
+            let source::InterruptSource::Legacy { irq } = r.source else {
+                return Err(error::I2Error::Unsupported);
+            };
+            Ok(controller::RoutePlan::Pic {
+                irq,
+                vector: r.vector,
+            })
+        }
+        fn apply(
+            &mut self,
+            _: &controller::RoutePlan,
+            _: &policy::HardwareAuthorization,
+        ) -> error::Result<()> {
+            Ok(())
+        }
+        fn clear(
+            &mut self,
+            _: &controller::RoutePlan,
+            _: &policy::HardwareAuthorization,
+        ) -> error::Result<()> {
+            Ok(())
+        }
     }
     let irqs = IrqTable::new();
     let mut manager = manager::InterruptManager::new(
-        &irqs, test_cpus(), manager::ManagerConfig { vector_count: 1, io_apic_present: false, allow_message_signalled: false },
+        &irqs,
+        test_cpus(),
+        manager::ManagerConfig {
+            vector_count: 1,
+            io_apic_present: false,
+            allow_message_signalled: false,
+        },
     );
     let d = descriptor::InterruptDescriptor::new(
-        source::InterruptSource::Legacy { irq: 1 }, trigger::LineMode::EDGE_HIGH,
-        affinity::Affinity::single(0).unwrap(), None,
-    ).unwrap();
-    let route = manager.create_route(&TestDir, &PicBackend, holder(), d).unwrap();
+        source::InterruptSource::Legacy { irq: 1 },
+        trigger::LineMode::EDGE_HIGH,
+        affinity::Affinity::single(0).unwrap(),
+        None,
+    )
+    .unwrap();
+    let route = manager
+        .create_route(&TestDir, &PicBackend, holder(), d)
+        .unwrap();
     assert_eq!(manager.route(&route).unwrap().vector().raw(), 0x21);
 }
 #[test]
 fn active_route_audit_requires_live_handler_ownership() {
     let irqs = IrqTable::new();
     let mut manager = test_manager(&irqs, 4);
-    let route = manager.create_route(&TestDir, &TestBackend, holder(), test_descriptor(3)).unwrap();
+    let route = manager
+        .create_route(&TestDir, &TestBackend, holder(), test_descriptor(3))
+        .unwrap();
     let token = manager.register_route_handler(&route, hit, 0).unwrap();
-    manager.activate_route(&route, &mut TestBackend, &Permit).unwrap();
+    manager
+        .activate_route(&route, &mut TestBackend, &Permit)
+        .unwrap();
     assert!(manager.audit().is_clean());
     manager.remove_handler(&token, holder()).unwrap();
     assert!(!manager.audit().is_clean());
