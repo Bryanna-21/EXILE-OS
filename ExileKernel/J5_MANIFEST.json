@@ -3,7 +3,7 @@
   "repository": "Bryanna-21/EXILE-OS",
   "baseline_commit": "b85e58a1e12a423cbedba2cf207f6fbfd13efcb6",
   "development_branch": "delivery/euk-j5-firmware-interrupt-topology-2026-12-12",
-  "status": "implementation committed; GitHub Actions validation pending",
+  "status": "implemented; current-main validation passed; hardware activation not supported",
   "architectural_status": "proposed continuation; not a pre-existing approved J5 specification",
   "new_file_count": 11,
   "new_paths": [
@@ -148,15 +148,16 @@
     "firmware_candidates_operational": false
   },
   "validation": {
-    "rust_format": "pending GitHub Actions",
-    "python_syntax": "pending GitHub Actions",
-    "j5_and_actual_madt_tests": "pending GitHub Actions",
-    "no_std_compile": "pending GitHub Actions",
-    "default_kernel_build": "pending GitHub Actions",
-    "opt_in_j5_kernel_build": "pending GitHub Actions",
-    "predecessor_regressions": "pending GitHub Actions",
-    "native_x86_64_build": "pending GitHub Actions",
-    "latest_head_workflow": "pending"
+    "rust_format": "passed; current-main validation workflow 49932545823; commit 50e18188383244109b6dacdd1e9f38fa0b470939.",
+    "python_syntax": "passed; current-main validation workflow 49932545823.",
+    "j5_and_actual_madt_tests": "passed; 54 Rust host tests, including actual parsed MADT normalization and malformed/duplicate topology cases; workflow 49932545823.",
+    "j4_j5_bridge_host_tests": "passed; 2 bridge tests; workflow 49932545823.",
+    "no_std_compile": "passed; warnings-denied J5 and J4/J5 bridge no_std compilation; workflow 49932545823.",
+    "default_kernel_build": "passed; default build retained J4/J5 disabled; workflow 49932545823.",
+    "opt_in_j5_kernel_build": "passed; --j5 dependency chain built; workflow 49932545823.",
+    "predecessor_regressions": "passed; J1-J4, I1/G3, H-series, and predecessor audit steps; workflow 49932545823.",
+    "native_x86_64_build": "passed; default and opt-in native x86-64 builds; workflow 49932545823.",
+    "latest_head_workflow": "passed; workflow 49932545823 on current-main validation branch commit 50e18188383244109b6dacdd1e9f38fa0b470939; base main 1b0f985cfae19c6f206646b68dc1d49373ff9faf."
   },
   "future_work": "No J6+ milestone specified. Future opportunities are proposals only in J5_ARCHITECTURE.md.",
   "j4_firmware_bridge": {
@@ -175,16 +176,21 @@
     "branch": "delivery/euk-j5-validation-completion",
     "base_commit": "1b0f985cfae19c6f206646b68dc1d49373ff9faf",
     "purpose": "Revalidate the already integrated J5 implementation on the current main source without replaying the historical J5 implementation branch.",
-    "status": "pending GitHub Actions",
+    "status": "passed",
     "validation": {
-      "manifest_and_source_integrity": "pending",
-      "actual_acpi_madt_and_j5_host_tests": "pending",
-      "j4_j5_bridge_host_and_no_std": "pending",
-      "default_and_opt_in_native_build": "pending",
-      "j1_j4_predecessor_regressions": "pending",
-      "i1_g3_h_series_regressions": "pending",
-      "current_main_ci": "pending"
+      "manifest_and_source_integrity": "passed; J5 audit confirms 11 new paths, 10 historical modified paths, hashes, baseline ancestry, and protected boundaries.",
+      "actual_acpi_madt_and_j5_host_tests": "passed; 54 Rust host tests.",
+      "j4_j5_bridge_host_and_no_std": "passed; 2 bridge tests and warnings-denied no_std compile.",
+      "default_and_opt_in_native_build": "passed; default isolation and --j5 dependency-chain build.",
+      "j1_j4_predecessor_regressions": "passed; J1-J4 regression scripts.",
+      "i1_g3_h_series_regressions": "passed; I1/G3 and H-series regression scripts.",
+      "current_main_ci": "passed; workflow 49932545823 at 50e18188383244109b6dacdd1e9f38fa0b470939."
     },
-    "hardware_acceptance": "not claimed; J5 remains read-only firmware discovery"
+    "hardware_acceptance": "not claimed; J5 remains read-only firmware discovery",
+    "limitations": [
+      "No physical-hardware acceptance is claimed.",
+      "J5 remains read-only firmware topology discovery; it does not program controllers, publish routes, or activate interrupts.",
+      "This validation accepts J5's current integrated parsing and build boundaries only; it does not accept K2-K7 or GUARDIAN."
+    ]
   }
 }
