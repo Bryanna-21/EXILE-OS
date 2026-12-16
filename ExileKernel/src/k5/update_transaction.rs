@@ -159,9 +159,9 @@ pub const ATOMIC_PLATFORM_BACKEND_IMPLEMENTED: bool = false;
 
 #[cfg(test)]
 mod tests {
+    use super::super::boot_auth::{ImageDescriptor, ImageHasher, digest_artifact};
+    use super::super::key_policy::{EnrollmentAuthorizer, KEY_USAGE_BOOT, KeyRecord, KeyRing};
     use super::*;
-    use super::super::boot_auth::{digest_artifact, ImageDescriptor, ImageHasher};
-    use super::super::key_policy::{EnrollmentAuthorizer, KeyRecord, KeyRing, KEY_USAGE_BOOT};
 
     struct Backend {
         active: u8,
@@ -280,7 +280,9 @@ mod tests {
             key_id: key.id(),
         };
         let digest = digest_artifact(&Hash, &descriptor, bytes);
-        super::super::boot_auth::authenticate_image(descriptor, bytes, &digest, &Hash, &Verify, &keys)
+        super::super::boot_auth::authenticate_image(
+            descriptor, bytes, &digest, &Hash, &Verify, &keys,
+        )
         .unwrap()
     }
 
