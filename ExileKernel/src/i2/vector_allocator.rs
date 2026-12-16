@@ -4,6 +4,7 @@ pub const LAST: u8 = 0xEF;
 const COUNT: usize = (LAST - FIRST + 1) as usize;
 pub struct VectorAllocator {
     used: [bool; COUNT],
+    limit: usize,
 }
 impl VectorAllocator {
     pub const fn new() -> Self {
@@ -11,8 +12,12 @@ impl VectorAllocator {
             used: [false; COUNT],
         }
     }
+    pub const fn with_capacity(requested: u16) -> Self {
+        let limit = if requested as usize > COUNT { COUNT } else { requested as usize };
+        Self { used: [false; COUNT], limit }
+    }
     pub fn allocate(&mut self) -> Result<u8> {
-        for i in 0..COUNT {
+        for i in 0..self.limit {
             if !self.used[i] {
                 self.used[i] = true;
                 return Ok(FIRST + i as u8);
@@ -21,7 +26,7 @@ impl VectorAllocator {
         Err(I2Error::VectorExhausted)
     }
     pub fn reserve(&mut self, v: u8) -> Result<()> {
-        if v < FIRST || v > LAST {
+        if v < FIRST || v > LAST || (v - FIRST) as usize >= self.limit {
             return Err(I2Error::VectorUnavailable);
         }
         let x = &mut self.used[(v - FIRST) as usize];
