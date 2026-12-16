@@ -25,6 +25,17 @@ impl CpuMap {
             count: 0,
         }
     }
+    pub fn from_apic_ids(ids: &[u32]) -> Result<Self> {
+        if ids.is_empty() || ids.len() > 64 { return Err(I2Error::InvalidCpu); }
+        let mut map = Self::new();
+        for (logical, apic_id) in ids.iter().copied().enumerate() {
+            map.insert(Cpu { logical: logical as u32, apic_id, online: logical == 0 })?;
+        }
+        Ok(map)
+    }
+    pub fn present_mask(&self) -> u64 {
+        self.cpus.iter().enumerate().fold(0, |mask, (i, cpu)| mask | if cpu.is_some() { 1u64 << i } else { 0 })
+    }
     pub fn insert(&mut self, cpu: Cpu) -> Result<()> {
         if cpu.logical >= 64 || self.cpus[cpu.logical as usize].is_some() || self.count == 64 {
             return Err(I2Error::InvalidCpu);
