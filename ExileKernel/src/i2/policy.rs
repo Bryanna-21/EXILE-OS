@@ -21,7 +21,9 @@ impl HardwareGate for G3Gate {
             HwOp::PlanInterrupt => crate::g3::policy::Operation::PlanInterrupt,
             HwOp::MessageProgram => crate::g3::policy::Operation::ProgramMsi,
             HwOp::PicProgram => crate::g3::policy::Operation::PortIo,
-            HwOp::ApicMmio | HwOp::RouteProgram | HwOp::RouteClear => crate::g3::policy::Operation::MapMmio,
+            HwOp::ApicMmio | HwOp::RouteProgram | HwOp::RouteClear => {
+                crate::g3::policy::Operation::MapMmio
+            }
         };
         crate::g3::policy::authorize(operation).is_ok()
     }
