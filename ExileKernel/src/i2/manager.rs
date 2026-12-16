@@ -72,7 +72,12 @@ impl<'a> InterruptManager<'a> {
             }
         }
         let src = *d.source();
-        if self.slots.iter().filter_map(|s| s.record.as_ref()).any(|r| *r.descriptor.source() == src) {
+        if self
+            .slots
+            .iter()
+            .filter_map(|s| s.record.as_ref())
+            .any(|r| *r.descriptor.source() == src)
+        {
             return Err(I2Error::DuplicateRoute);
         }
         let kind = kind_for(&src, self.config.io_apic_present);
@@ -96,7 +101,9 @@ impl<'a> InterruptManager<'a> {
         let plan = match backend.plan(&req) {
             Ok(p) => p,
             Err(e) => {
-                if dynamic_vector { let _ = self.vectors.release(vector); }
+                if dynamic_vector {
+                    let _ = self.vectors.release(vector);
+                }
                 return Err(e);
             }
         };
@@ -106,7 +113,9 @@ impl<'a> InterruptManager<'a> {
             .enumerate()
             .find(|(_, s)| s.record.is_none() && s.generation != u32::MAX)
         else {
-            if dynamic_vector { let _ = self.vectors.release(vector); }
+            if dynamic_vector {
+                let _ = self.vectors.release(vector);
+            }
             return Err(I2Error::RouteCapacity);
         };
         s.generation += 1;
@@ -199,7 +208,9 @@ impl<'a> InterruptManager<'a> {
             let auth = HardwareAuthorization::request(g, hw_op_for(kind))?;
             b.clear(&plan, &auth)?;
         }
-        if vector >= super::vector_allocator::FIRST { self.vectors.release(vector)?; }
+        if vector >= super::vector_allocator::FIRST {
+            self.vectors.release(vector)?;
+        }
         let s = &mut self.slots[h.slot as usize];
         s.record = None;
         s.holder = None;
@@ -212,7 +223,9 @@ impl<'a> InterruptManager<'a> {
         cookie: usize,
     ) -> Result<HandlerToken> {
         let r = self.route(h)?;
-        if r.state != RouteState::Planned { return Err(I2Error::InvalidTransition); }
+        if r.state != RouteState::Planned {
+            return Err(I2Error::InvalidTransition);
+        }
         let vector = r.vector;
         let owner = owner_for(h.slot, h.generation)?;
         self.irqs
@@ -240,20 +253,34 @@ impl<'a> InterruptManager<'a> {
             .map_err(|_| I2Error::RouteBusy)?;
         Ok(())
     }
-    pub fn update_affinity(&mut self, h: &RouteHandle, backend: &dyn ControllerBackend, affinity: super::affinity::Affinity) -> Result<()> {
+    pub fn update_affinity(
+        &mut self,
+        h: &RouteHandle,
+        backend: &dyn ControllerBackend,
+        affinity: super::affinity::Affinity,
+    ) -> Result<()> {
         super::policy::authorize_planning()?;
         let (descriptor, vector, state) = {
             let route = self.route(h)?;
             (route.descriptor, route.vector, route.state)
         };
-        if state != RouteState::Planned { return Err(I2Error::InvalidTransition); }
+        if state != RouteState::Planned {
+            return Err(I2Error::InvalidTransition);
+        }
         affinity.validate(&self.cpus)?;
         let destination = self.cpus.select(affinity)?;
         let updated = descriptor.with_affinity(affinity);
         let source = *updated.source();
         let kind = kind_for(&source, self.config.io_apic_present);
-        if backend.kind() != kind { return Err(I2Error::Unsupported); }
-        let plan = backend.plan(&RouteRequest { source, mode: updated.mode(), destination, vector })?;
+        if backend.kind() != kind {
+            return Err(I2Error::Unsupported);
+        }
+        let plan = backend.plan(&RouteRequest {
+            source,
+            mode: updated.mode(),
+            destination,
+            vector,
+        })?;
         let route = self.route_mut(h)?;
         route.descriptor = updated;
         route.destination = destination;
@@ -269,14 +296,26 @@ impl<'a> InterruptManager<'a> {
     }
     pub fn audit(&self) -> super::audit::Audit {
         let n = self.slots.iter().filter(|s| s.record.is_some()).count();
-        let a = self.slots.iter().filter_map(|s| s.record.as_ref())
-            .filter(|r| r.state == RouteState::Active).count();
+        let a = self
+            .slots
+            .iter()
+            .filter_map(|s| s.record.as_ref())
+            .filter(|r| r.state == RouteState::Active)
+            .count();
         let mut out = super::audit::Audit::clean(n, a);
         for (i, slot) in self.slots.iter().enumerate() {
             if let Some(record) = slot.record {
-                if slot.generation == 0 { out.record(super::audit::Finding::InvalidGeneration); }
-                if !super::audit::Audit::state_is_valid(record.state) { out.record(super::audit::Finding::InvalidState); }
-                if self.slots[..i].iter().filter_map(|s| s.record.as_ref()).any(|old| old.vector == record.vector) {
+                if slot.generation == 0 {
+                    out.record(super::audit::Finding::InvalidGeneration);
+                }
+                if !super::audit::Audit::state_is_valid(record.state) {
+                    out.record(super::audit::Finding::InvalidState);
+                }
+                if self.slots[..i]
+                    .iter()
+                    .filter_map(|s| s.record.as_ref())
+                    .any(|old| old.vector == record.vector)
+                {
                     out.record(super::audit::Finding::DuplicateVector);
                 }
             }

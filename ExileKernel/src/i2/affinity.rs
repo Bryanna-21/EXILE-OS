@@ -22,12 +22,20 @@ impl Affinity {
         self.mask
     }
     pub fn all(map: &super::destination::CpuMap) -> Self {
-        Self { mask: map.present_mask() }
+        Self {
+            mask: map.present_mask(),
+        }
     }
     pub fn validate(self, map: &super::destination::CpuMap) -> Result<()> {
         let present = map.present_mask();
-        if self.mask == 0 || self.mask & !present != 0 { return Err(I2Error::InvalidAffinity); }
-        if self.mask & map.online_mask() == 0 { Err(I2Error::NoCpuAvailable) } else { Ok(()) }
+        if self.mask == 0 || self.mask & !present != 0 {
+            return Err(I2Error::InvalidAffinity);
+        }
+        if self.mask & map.online_mask() == 0 {
+            Err(I2Error::NoCpuAvailable)
+        } else {
+            Ok(())
+        }
     }
     pub const fn contains(self, cpu: u32) -> bool {
         cpu < 64 && self.mask & (1u64 << cpu) != 0
