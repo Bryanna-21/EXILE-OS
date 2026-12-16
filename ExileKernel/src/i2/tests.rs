@@ -730,3 +730,20 @@ fn failed_controller_activation_is_audited_and_recoverable() {
         .unwrap();
     assert!(manager.audit().is_clean());
 }
+
+#[test]
+fn manager_rejects_backends_missing_required_affinity_capability() {
+    struct NoAffinity;
+    impl controller::ControllerBackend for NoAffinity {
+        fn kind(&self) -> controller::ControllerKind { controller::ControllerKind::IoApic }
+        fn capabilities(&self) -> controller::Capabilities { controller::Capabilities::ROUTE }
+        fn plan(&self, _: &controller::RouteRequest) -> error::Result<controller::RoutePlan> {
+            Err(error::I2Error::Unsupported)
+        }
+        fn apply(&mut self, _: &controller::RoutePlan, _: &policy::HardwareAuthorization) -> error::Result<()> { Ok(()) }
+        fn clear(&mut self, _: &controller::RoutePlan, _: &policy::HardwareAuthorization) -> error::Result<()> { Ok(()) }
+    }
+    let irqs = IrqTable::new();
+    let mut manager = test_manager(&irqs, 4);
+    assert_eq!(manager.create_route(&TestDir, &NoAffinity, holder(), test_descriptor(3)), Err(error::I2Error::Unsupported));
+}
