@@ -109,6 +109,7 @@ pub fn set_tick_hook(f: fn()) {
 }
 
 /// Removes the interrupt-context hook after the SMP stress tests have completed.
+#[cfg(euk_k3_runtime)]
 pub fn clear_tick_hook() {
     TICK_HOOK.store(0, Ordering::Release);
 }
@@ -286,6 +287,7 @@ pub fn start_this_cpu() -> Result<(), SmpError> {
 }
 
 /// Masks the calling CPU's local-APIC timer and clears its initial count.
+#[cfg(euk_k3_runtime)]
 pub fn stop_this_cpu() -> Result<(), SmpError> {
     let mut a = local_apic::hw()?;
     stop_timer(&mut a);
