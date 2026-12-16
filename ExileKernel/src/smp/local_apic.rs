@@ -327,6 +327,13 @@ pub unsafe fn init_this_cpu(mode: Mode, base: u64, publish: bool) -> Result<u32,
             return Err(SmpError::InvalidState);
         }
     }
+    // Once U2 is active, process roots inherit the APIC device mapping from the shared
+    // kernel half. Before that handoff, the bootstrap identity alias remains authoritative.
+    let register_base = if U2_WINDOW_READY.load(Ordering::Acquire) {
+        crate::apic::LOCAL_APIC_MMIO_VIRT_BASE
+    } else {
+        base
+    };
     // SAFETY: ring 0 by contract; IA32_APIC_BASE exists on any CPU with an APIC.
     let mut msr = unsafe { apic::HwMsr::new() };
     apic::configure_msr(&mut msr, mode, Some(base)).map_err(map_err)?;
@@ -335,8 +342,8 @@ pub unsafe fn init_this_cpu(mode: Mode, base: u64, publish: bool) -> Result<u32,
             if !window_mapped(base) {
                 return Err(SmpError::Unsupported);
             }
-            // SAFETY: the window is mapped uncached (checked), 8-byte aligned, per-CPU registers.
-            let mmio = unsafe { VolatileMmio::new(base as usize, XAPIC_WINDOW) };
+            // SAFETY: the selected alias is mapped uncached by the bootstrap or U2 template.
+            let mmio = unsafe { VolatileMmio::new(register_base as usize, XAPIC_WINDOW) };
             LocalApic::new(XApicRegs(mmio))
                 .init(crate::irq::SPURIOUS_VECTOR)
                 .map_err(map_err)?;
@@ -350,7 +357,7 @@ pub unsafe fn init_this_cpu(mode: Mode, base: u64, publish: bool) -> Result<u32,
         }
     }
     if publish {
-        HW_BASE.store(base, Ordering::Release);
+        HW_BASE.store(register_base, Ordering::Release);
         HW_MODE.store(if mode == Mode::XApic { 1 } else { 2 }, Ordering::Release);
     }
     Ok(hw()?.id())
