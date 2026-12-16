@@ -4,7 +4,7 @@ pub struct Affinity {
     mask: u64,
 }
 impl Affinity {
-    pub const fn single(cpu: u8) -> Result<Self> {
+    pub const fn single(cpu: u32) -> Result<Self> {
         if cpu >= 64 {
             Err(I2Error::InvalidAffinity)
         } else {
@@ -21,7 +21,10 @@ impl Affinity {
     pub const fn mask(self) -> u64 {
         self.mask
     }
-    pub const fn contains(self, cpu: u8) -> bool {
+    pub fn validate(self, map: &super::destination::CpuMap) -> Result<()> {
+        if self.mask & map.online_mask() == 0 { Err(I2Error::NoCpuAvailable) } else { Ok(()) }
+    }
+    pub const fn contains(self, cpu: u32) -> bool {
         cpu < 64 && self.mask & (1u64 << cpu) != 0
     }
 }
