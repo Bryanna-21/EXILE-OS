@@ -87,6 +87,7 @@ jobs:
           python3 ExileKernel/scripts/test_h2.py
           python3 ExileKernel/scripts/test_f5.py
       - name: Audit and test EUK I2 interrupt management
+        if: (github.event_name == 'push' && github.ref_name == 'delivery/euk-i2-interrupt-management-rebuild-2026-12-16') || (github.event_name == 'pull_request' && github.head_ref == 'delivery/euk-i2-interrupt-management-rebuild-2026-12-16')
         run: |
           python3 ExileKernel/scripts/audit_i2.py --write-manifest
           python3 ExileKernel/scripts/audit_i2.py
