@@ -1337,6 +1337,8 @@ mod smp_boot {
         // required by every test below.
         unsafe { asm!("sti", options(nomem, nostack)) };
         interrupt_tests(&topo);
+        #[cfg(euk_k3_runtime)]
+        prepare_k3_legacy_pic(&topo);
         // The standalone SMP scheduler stress loop is terminal. K3/K4 integration
         // must return to the ring-3 process runtime after the shared SMP checks.
         #[cfg(not(euk_k3_runtime))]
@@ -1344,6 +1346,38 @@ mod smp_boot {
     }
 
     // ---- shared helpers --------------------------------------------------------------------
+    #[cfg(euk_k3_runtime)]
+    fn stop_ap_timer(_: usize) {
+        if timer::stop_this_cpu().is_err() {
+            die("AP local-APIC timer quiesce failed");
+        }
+    }
+
+    /// Returns the BSP to legacy PIC virtual-wire delivery after the K4 SMP stress
+    /// tests. K3's single-BSP runtime owns the PIT/PIC timer path, so no LAPIC
+    /// periodic timer may remain active and the BSP LINT0 ExtINT input must be
+    /// unmasked before irq_selftest() and the K3 process runtime begin.
+    #[cfg(euk_k3_runtime)]
+    fn prepare_k3_legacy_pic(topo: &topology::Topology) {
+        timer::clear_tick_hook();
+        for cpu in online_aps(topo.count()) {
+            if ipi::call_on(&mut HwSender, cpu, stop_ap_timer, 0, SPIN).is_err() {
+                die("AP local-APIC timer quiesce IPI failed");
+            }
+        }
+        if timer::stop_this_cpu().is_err() {
+            die("BSP local-APIC timer quiesce failed");
+        }
+        // xAPIC/x2APIC delivery mode 111b selects ExtINT on LINT0. This
+        // restores the firmware virtual-wire path from the legacy PIC to the BSP.
+        if let Ok(mut lapic) = local_apic::hw() {
+            lapic.write(crate::apic::REG_LINT0, 7 << 8);
+        } else {
+            die("BSP local-APIC unavailable while restoring PIC ExtINT");
+        }
+        slog!("EUK: SMP LAPIC timers quiesced; BSP legacy PIC ExtINT restored");
+    }
+
     use crate::smp::ipi::{self, HwSender, IpiKind};
     use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
