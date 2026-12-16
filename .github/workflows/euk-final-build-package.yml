@@ -1,0 +1,88 @@
+name: EUK Final Build Source Package
+
+on:
+  push:
+    branches:
+      - delivery/euk-final-build-completion-2026-12-17
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build verified source and patch package
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="534b034b0d7e4a3e01c77949d8725c9c3663c18a"
+          HEAD_SHA="$(git rev-parse HEAD)"
+          git cat-file -e "${BASE}^{commit}"
+          git merge-base --is-ancestor "$BASE" "$HEAD_SHA"
+
+          ROOT="dist/EXILE-OS-FINAL-BUILD-COMPLETION"
+          mkdir -p "$ROOT/source" "$ROOT/patches" "$ROOT/evidence"
+          git diff --name-only "$BASE...$HEAD_SHA" > "$ROOT/CHANGED-FILES.txt"
+          if grep -q '^Kernel/' "$ROOT/CHANGED-FILES.txt"; then
+            echo "Protected Kernel/ path detected; refusing package."
+            exit 1
+          fi
+
+          git diff --binary "$BASE...$HEAD_SHA" > "$ROOT/patches/EXILE-OS.patch"
+          while IFS= read -r path; do
+            [ -n "$path" ] || continue
+            [ -f "$path" ] || { echo "Changed source file missing: $path"; exit 1; }
+            mkdir -p "$ROOT/source/$(dirname "$path")"
+            cp -- "$path" "$ROOT/source/$path"
+          done < "$ROOT/CHANGED-FILES.txt"
+
+          cat > "$ROOT/README_FIRST.md" <<EOF
+          # EXILE-OS — EUK Final Build Completion Package
+
+          Repository: https://github.com/Bryanna-21/EXILE-OS
+          Branch: delivery/euk-final-build-completion-2026-12-17
+          Base commit: $BASE
+          Packaged commit: $HEAD_SHA
+
+          This package contains every changed repository file under source/, the complete binary-safe unified patch under patches/EXILE-OS.patch, and a changed-file inventory.
+
+          To apply the patch, start from the recorded base commit (or an equivalent clean checkout):
+          `git checkout main`
+          `git pull --ff-only origin main`
+          `git checkout -b delivery/euk-final-build-completion-2026-12-17`
+          `git apply patches/EXILE-OS.patch`
+
+          If you check out the delivery branch directly, do not apply the patch again.
+
+          No Kernel/ files are included or modified. The default boot path remains unchanged. This is an implementation and validation slice, not full K5 cryptographic release acceptance or K6/K7 certification. See the branch manifests and GitHub Actions runs for exact acceptance boundaries.
+          EOF
+
+          cat > "$ROOT/evidence/BASELINE.txt" <<EOF
+          Base commit: $BASE
+          Packaged commit: $HEAD_SHA
+          Changed files: $(wc -l < "$ROOT/CHANGED-FILES.txt")
+          Protected Kernel/ changes: none (checked by workflow)
+          Default boot path: unchanged
+          EOF
+
+          (cd "$ROOT" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+          mkdir -p dist
+          (cd dist && zip -qr EXILE-OS-FINAL-BUILD-COMPLETION.zip EXILE-OS-FINAL-BUILD-COMPLETION)
+          sha256sum dist/EXILE-OS-FINAL-BUILD-COMPLETION.zip > dist/EXILE-OS-FINAL-BUILD-COMPLETION.zip.sha256
+
+      - name: Upload source package
+        uses: actions/upload-artifact@v4
+        with:
+          name: exile-os-final-build-completion-source
+          path: |
+            dist/EXILE-OS-FINAL-BUILD-COMPLETION.zip
+            dist/EXILE-OS-FINAL-BUILD-COMPLETION.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
