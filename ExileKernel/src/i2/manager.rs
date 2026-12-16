@@ -81,11 +81,19 @@ impl<'a> InterruptManager<'a> {
             return Err(I2Error::DuplicateRoute);
         }
         let kind = kind_for(&src, self.config.io_apic_present);
-        if matches!(src, super::source::InterruptSource::Gsi { .. }) && !self.config.io_apic_present
+        if matches!(source, super::source::InterruptSource::Gsi { .. }) && !self.config.io_apic_present
         {
             return Err(I2Error::Unsupported);
         }
         if backend.kind() != kind {
+            return Err(I2Error::Unsupported);
+        }
+        let capabilities = backend.capabilities();
+        if !capabilities.contains(super::controller::Capabilities::ROUTE)
+            || (matches!(src, super::source::InterruptSource::Gsi { .. } | super::source::InterruptSource::Msi { .. } | super::source::InterruptSource::Msix { .. })
+                && !capabilities.contains(super::controller::Capabilities::AFFINITY))
+            || (src.is_message() && !capabilities.contains(super::controller::Capabilities::MESSAGE))
+        {
             return Err(I2Error::Unsupported);
         }
         if src.is_message() && !self.config.allow_message_signalled {
@@ -290,7 +298,7 @@ impl<'a> InterruptManager<'a> {
         if !capabilities.contains(super::controller::Capabilities::ROUTE)
             || (matches!(src, super::source::InterruptSource::Gsi { .. })
                 && !capabilities.contains(super::controller::Capabilities::AFFINITY))
-            || (matches!(src, super::source::InterruptSource::Msi { .. } | super::source::InterruptSource::Msix { .. })
+            || (matches!(source, super::source::InterruptSource::Msi { .. } | super::source::InterruptSource::Msix { .. })
                 && !capabilities.contains(super::controller::Capabilities::MESSAGE))
         {
             return Err(I2Error::Unsupported);
