@@ -81,7 +81,7 @@ impl<'a> InterruptManager<'a> {
             return Err(I2Error::DuplicateRoute);
         }
         let kind = kind_for(&src, self.config.io_apic_present);
-        if matches!(source, super::source::InterruptSource::Gsi { .. }) && !self.config.io_apic_present
+        if matches!(src, super::source::InterruptSource::Gsi { .. }) && !self.config.io_apic_present
         {
             return Err(I2Error::Unsupported);
         }
