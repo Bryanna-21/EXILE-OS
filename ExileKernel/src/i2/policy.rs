@@ -4,6 +4,7 @@ use super::{
 };
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HwOp {
+    PlanInterrupt,
     RouteProgram,
     RouteClear,
     MessageProgram,
@@ -15,9 +16,13 @@ pub trait HardwareGate {
 }
 pub struct G3Gate;
 impl HardwareGate for G3Gate {
-    fn permit(&self, _: HwOp) -> bool {
-        false
+    fn permit(&self, op: HwOp) -> bool {
+        matches!(op, HwOp::PlanInterrupt)
     }
+}
+pub fn authorize_planning() -> Result<()> {
+    crate::g3::policy::authorize(crate::g3::policy::Operation::PlanInterrupt)
+        .map_err(|_| I2Error::PolicyDenied)
 }
 #[derive(Clone, Copy)]
 pub struct HardwareAuthorization {
