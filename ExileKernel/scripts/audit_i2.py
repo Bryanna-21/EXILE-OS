@@ -15,7 +15,7 @@ MODULES = (
     "ownership.rs", "manager.rs", "recovery.rs", "audit.rs", "statistics.rs",
 )
 FILES = ["ExileKernel/src/i2/" + name for name in MODULES]
-FILES += ["ExileKernel/src/i2/tests.rs", "ExileKernel/scripts/test_i2.py",
+FILES += ["ExileKernel/src/i2/tests.rs", "ExileKernel/scripts/i2_common.py", "ExileKernel/scripts/test_i2.py",
           "ExileKernel/scripts/test_i2_integration.py", "ExileKernel/scripts/audit_i2.py",
           ".github/workflows/euk-i2-rebuild.yml"]
 ALLOWED_MODIFIED = {"ExileKernel/src/kernel.rs", "ExileKernel/scripts/build.py"}
