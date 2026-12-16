@@ -80,7 +80,10 @@ if base:
         allowed_new = set(FILES) | {"ExileKernel/I2_MANIFEST.json"}
         for line in changed.splitlines():
             status, rel = line.split("\t", 1)
-            if rel not in allowed_new and rel not in ALLOWED_MODIFIED and not status.startswith("A"):
+            if status.startswith("A"):
+                if rel not in allowed_new:
+                    fail(f"unauthorized new path added: {rel}")
+            elif rel not in ALLOWED_MODIFIED:
                 fail(f"unauthorized existing path changed: {status} {rel}")
 if "--write-manifest" in sys.argv:
     entries = {rel: {"sha256": sha(REPO / rel), "bytes": (REPO / rel).stat().st_size}
