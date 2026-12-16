@@ -221,7 +221,7 @@ fn recovery_attempts_are_bounded_by_integer_width() {
 #[test]
 fn g3_gate_permits_planning_but_not_programming() {
     assert!(policy::G3Gate.permit(policy::HwOp::PlanInterrupt));
-    assert!(!policy::G3Gate.permit(policy::HwOp::IoApicProgram));
+    assert!(!policy::G3Gate.permit(policy::HwOp::ApicMmio));
     assert_eq!(policy::authorize_planning(), Ok(()));
 }
 #[test]
@@ -246,7 +246,7 @@ fn manager_creates_a_planned_route_without_hardware_activation() {
                     source::InterruptSource::Gsi { gsi } => gsi,
                     _ => 0,
                 },
-                lo: r.vector as u32,
+                lo: r.vector.raw() as u32,
                 hi: r.destination.apic_id,
             })
         }
@@ -384,7 +384,7 @@ impl controller::ControllerBackend for TestBackend {
         };
         Ok(controller::RoutePlan::IoApic {
             gsi: source_gsi,
-            lo: request.vector as u32,
+            lo: request.vector.raw() as u32,
             hi: request.destination.apic_id,
         })
     }
