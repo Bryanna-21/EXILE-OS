@@ -33,8 +33,13 @@ pub const ICR_DM_STARTUP: u32 = 6 << 8;
 pub const ICR_SH_SELF: u32 = 1 << 18;
 pub const ICR_SH_ALL_EXCL_SELF: u32 = 3 << 18;
 
+/// Physical local-APIC MMIO window selected by firmware/QEMU.
+pub const U2_LOCAL_APIC_MMIO_PHYS_BASE: u64 = 0xFEE0_0000;
+/// Shared supervisor-only high-half alias inherited by every D5 process address space.
+pub const U2_LOCAL_APIC_MMIO_VIRT_BASE: u64 = 0xFFFF_FF00_FEE0_0000;
+
 /// Default architectural APIC base (what QEMU and almost all firmware use).
-pub const DEFAULT_APIC_BASE: u64 = 0xFEE0_0000;
+pub const DEFAULT_APIC_BASE: u64 = U2_LOCAL_APIC_MMIO_PHYS_BASE;
 pub const XAPIC_WINDOW: usize = 0x1000;
 /// 2 MiB page-directory entry flags required for the mapping: present, writable, page size,
 /// write-through, cache-disable.
@@ -212,7 +217,7 @@ pub fn mark_u2_window_ready() {
     // published accessor to the shared kernel-half alias before any process CR3 is activated.
     #[cfg(euk_smp)]
     if HW_MODE.load(Ordering::Acquire) == 1 {
-        HW_BASE.store(crate::apic::LOCAL_APIC_MMIO_VIRT_BASE, Ordering::Release);
+        HW_BASE.store(U2_LOCAL_APIC_MMIO_VIRT_BASE, Ordering::Release);
     }
 }
 
@@ -337,7 +342,7 @@ pub unsafe fn init_this_cpu(mode: Mode, base: u64, publish: bool) -> Result<u32,
     // kernel half. Before that handoff, the bootstrap identity alias remains authoritative.
     #[cfg(euk_smp)]
     let register_base = if U2_WINDOW_READY.load(Ordering::Acquire) {
-        crate::apic::LOCAL_APIC_MMIO_VIRT_BASE
+        U2_LOCAL_APIC_MMIO_VIRT_BASE
     } else {
         base
     };
