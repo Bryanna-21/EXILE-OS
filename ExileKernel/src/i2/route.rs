@@ -36,7 +36,9 @@ impl RouteRecord {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Vector(u8);
 impl Vector {
-    pub const fn new(raw: u8) -> Self { Self(raw) }
+    pub const fn new(raw: u8) -> Self {
+        Self(raw)
+    }
     pub const fn raw(self) -> u8 {
         self.0
     }
