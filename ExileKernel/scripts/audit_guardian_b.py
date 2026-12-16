@@ -392,7 +392,7 @@ fn dispatch_irq(vector: u8) {
  allowed = allowed + ("ExileKernel/K2_MEMORY_MANIFEST.json", "ExileKernel/scripts/audit_k2_memory.py", "ExileKernel/scripts/test_k2_memory_qemu.py", "ExileKernel/scripts/test_vm_runtime_backend.py", "ExileKernel/scripts/test_f3_config.py", "ExileKernel/src/arch/x86_64/entry.S")
  allowed = allowed + ("ExileKernel/src/guardian_a4/", "ExileKernel/docs/GUARDIAN_A4_", "ExileKernel/scripts/audit_guardian_a4.py", "ExileKernel/scripts/test_guardian_a4.py", ".github/workflows/guardian-a4.yml")
  allowed = allowed + ("ExileKernel/src/runtime/", "ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/scripts/audit_u3.py", "ExileKernel/scripts/test_f4.py", "ExileKernel/scripts/test_f4_guards.py", ".github/workflows/euk-u2.yml")
- 
+
  def check_vm_runtime_build():
   baseline=subprocess.check_output(["git","show","FETCH_HEAD:ExileKernel/scripts/build.py"],cwd=R.parent,text=True)
   current=(R/"scripts/build.py").read_text()
@@ -418,11 +418,11 @@ fn dispatch_irq(vector: u8) {
    if addition in current and addition not in baseline:
     current=current.replace(addition,"",1)
   if current != baseline: raise SystemExit("build.py changed beyond exact dormant Phase 1 and K3 opt-in flags")
- 
+
  allowed = allowed + (".github/workflows/euk-u2.yml", "ExileKernel/scripts/audit_u3.py", "ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/scripts/build.py", "ExileKernel/scripts/test_f4.py", "ExileKernel/scripts/test_f4_guards.py", "ExileKernel/src/runtime/")
  allowed = allowed + ("ExileKernel/src/guardian_a5/", "ExileKernel/scripts/audit_guardian_a5.py", "ExileKernel/scripts/test_guardian_a5.py", ".github/workflows/guardian-a5.yml")
  allowed = allowed + ("ExileKernel/scripts/audit_guardian_f7.py", "ExileKernel/scripts/test_guardian_f7.py", ".github/workflows/guardian-f7.yml")
- 
+
  allowed = allowed + ("ExileKernel/I1_MANIFEST.json", "ExileKernel/src/k3/", "ExileKernel/K3_MANIFEST.json", "ExileKernel/scripts/audit_k3.py", "ExileKernel/scripts/test_k3.py", "ExileKernel/scripts/test_k3_ring3_qemu.py", ".github/workflows/euk-k3-user-execution.yml")
  allowed = allowed + ("ExileKernel/J4_MANIFEST.json",)
  allowed = allowed + ("ExileKernel/scripts/audit_i1.py",)
@@ -446,9 +446,8 @@ fn dispatch_irq(vector: u8) {
   if not p.startswith(allowed):raise SystemExit("unauthorized path: "+p)
  check_f5_kernel()
  check_vm_runtime_build()
- 
+
  for p in ("ExileKernel/src/guardian/","ExileKernel/src/guardian_a2/","Kernel/"):
   out=subprocess.run(["git","diff","--quiet","FETCH_HEAD...HEAD","--",p],cwd=R.parent)
   if out.returncode:raise SystemExit("protected path changed: "+p)
  print("GUARDIAN Phase B scope audit passed")
- 
