@@ -1,6 +1,6 @@
-use crate::{e2::device_id::DeviceId,irq::{HandlerResult,IrqTable,Owner}};
+use crate::{e2::device_id::DeviceId,irq::{IrqTable,Owner}};
 use crate::i1::types::HolderId;
-use super::{affinity::Affinity,controller::{kind_for,ControllerBackend,ControllerKind,RoutePlan,RouteRequest,UnsupportedBackend},descriptor::InterruptDescriptor,destination::{CpuMap,Destination},error::{I2Error,Result},handler::Handler,ownership::DeviceDirectory,policy::{HardwareAuthorization,HardwareGate,hw_op_for},registration::{owner_for,HandlerToken},route::{RouteHandle,RouteRecord,RouteState},source::InterruptSource,vector_allocator::VectorAllocator};
+use super::{controller::{kind_for,ControllerBackend,ControllerKind,RoutePlan,RouteRequest},descriptor::InterruptDescriptor,destination::CpuMap,error::{I2Error,Result},handler::Handler,ownership::DeviceDirectory,policy::{HardwareAuthorization,HardwareGate,hw_op_for},registration::{owner_for,HandlerToken},route::{RouteHandle,RouteRecord,RouteState},source::InterruptSource,vector_allocator::VectorAllocator};
 #[derive(Debug,Clone,Copy)]
 pub struct ManagerConfig { pub vector_count:u16, pub io_apic_present:bool, pub allow_message_signalled:bool }
 impl ManagerConfig { pub const fn new(vector_count:u16)->Self{Self{vector_count,io_apic_present:false,allow_message_signalled:false}} }
