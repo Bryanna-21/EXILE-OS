@@ -1,10 +1,12 @@
 //! D5-backed service ELF creation. The scheduler adapter must allocate a real kernel thread;
 //! D5 owns the address space, image loading, process identity and initial ring-3 frame.
+use super::ServiceId;
 use crate::elf::LoadedImage;
-use crate::process::{Error as ProcessError, ExitStatus, Limits, Pid, ProcHandle, ProcessEnv, ProcessTable};
+use crate::process::{
+    Error as ProcessError, ExitStatus, Limits, Pid, ProcHandle, ProcessEnv, ProcessTable,
+};
 use crate::thread::Handle;
 use crate::tls::TlsContext;
-use super::ServiceId;
 
 pub trait ServiceThreadFactory {
     type Error;
@@ -51,29 +53,42 @@ pub fn spawn_elf_service<const P: usize, E: ProcessEnv, T: ServiceThreadFactory>
     let pid = match processes.pid(process) {
         Ok(pid) => pid,
         Err(error) => {
-            processes.exit(env, process, ExitStatus::Code(-1)).map_err(SpawnError::Cleanup)?;
+            processes
+                .exit(env, process, ExitStatus::Code(-1))
+                .map_err(SpawnError::Cleanup)?;
             return Err(SpawnError::Process(error));
         }
     };
     let thread = match threads.create_service_thread(service) {
         Ok(thread) => thread,
         Err(error) => {
-            processes.exit(env, process, ExitStatus::Code(-1)).map_err(SpawnError::Cleanup)?;
+            processes
+                .exit(env, process, ExitStatus::Code(-1))
+                .map_err(SpawnError::Cleanup)?;
             return Err(SpawnError::Thread(error));
         }
     };
     if let Err(error) = processes.add_thread(process, thread, None, TlsContext::default()) {
         threads.discard_unowned_thread(thread);
-        processes.exit(env, process, ExitStatus::Code(-1)).map_err(SpawnError::Cleanup)?;
+        processes
+            .exit(env, process, ExitStatus::Code(-1))
+            .map_err(SpawnError::Cleanup)?;
         return Err(SpawnError::Attach(error));
     }
     if let Err(error) = processes.prepare_launch(process, thread, &loaded, user_arg) {
-        processes.exit(env, process, ExitStatus::Code(-1)).map_err(SpawnError::Cleanup)?;
+        processes
+            .exit(env, process, ExitStatus::Code(-1))
+            .map_err(SpawnError::Cleanup)?;
         return Err(SpawnError::Launch(error));
     }
-    Ok(SpawnedService { service, process, pid, thread, image: loaded })
+    Ok(SpawnedService {
+        service,
+        process,
+        pid,
+        thread,
+        image: loaded,
+    })
 }
-
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum RestartLaunchError<E> {
@@ -87,7 +102,12 @@ pub enum RestartLaunchError<E> {
 /// Executes one due restart request using the same D5 ELF loader and scheduler-thread adapter as
 /// initial service creation. The service identity is rebound only after the replacement process
 /// has a valid address space, thread record and prepared ring-3 frame.
-pub fn launch_due_restart<const N: usize, const P: usize, E: ProcessEnv, T: ServiceThreadFactory>(
+pub fn launch_due_restart<
+    const N: usize,
+    const P: usize,
+    E: ProcessEnv,
+    T: ServiceThreadFactory,
+>(
     services: &mut super::ServiceTable<N>,
     processes: &mut ProcessTable<P>,
     env: &mut E,
@@ -100,17 +120,30 @@ pub fn launch_due_restart<const N: usize, const P: usize, E: ProcessEnv, T: Serv
     image: &[u8],
     user_arg: u64,
 ) -> Result<SpawnedService, RestartLaunchError<T::Error>> {
-    if now < request.not_before { return Err(RestartLaunchError::NotDue); }
+    if now < request.not_before {
+        return Err(RestartLaunchError::NotDue);
+    }
     let spawned = spawn_elf_service(
-        processes, env, threads, request.id, parent, limits, kernel_pml4, image, user_arg,
-    ).map_err(RestartLaunchError::Spawn)?;
+        processes,
+        env,
+        threads,
+        request.id,
+        parent,
+        limits,
+        kernel_pml4,
+        image,
+        user_arg,
+    )
+    .map_err(RestartLaunchError::Spawn)?;
     if let Err(error) = services.bind_restart(request, spawned.process, spawned.pid) {
-        processes.exit(env, spawned.process, ExitStatus::Code(-1))
+        processes
+            .exit(env, spawned.process, ExitStatus::Code(-1))
             .map_err(RestartLaunchError::Cleanup)?;
         return Err(RestartLaunchError::Bind(error));
     }
     if let Err(error) = services.mark_running(request.id, spawned.pid) {
-        processes.exit(env, spawned.process, ExitStatus::Code(-1))
+        processes
+            .exit(env, spawned.process, ExitStatus::Code(-1))
             .map_err(RestartLaunchError::Cleanup)?;
         return Err(RestartLaunchError::State(error));
     }

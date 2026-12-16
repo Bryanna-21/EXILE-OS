@@ -19,13 +19,13 @@ use core::sync::atomic::{AtomicPtr, AtomicU8, AtomicU64, Ordering};
 
 use crate::address_space::{AddressSpace, FrameAlloc, Perms, PhysMem};
 use crate::d6::capability::Rights;
-use crate::d6::service::{Access, NoRestart, RestartPolicy, ServiceLimits};
 use crate::d6::handle::Handle as IpcHandle;
 use crate::d6::ipc_message::{
     MAX_PAYLOAD, MAX_WIRE_LEN, Message, MsgFlags, MsgKind, TransferRequest,
 };
 use crate::d6::ipc_wait::{Context as IpcContext, Env as IpcEnv, RecvStatus};
 use crate::d6::object::Error as IpcError;
+use crate::d6::service::{Access, NoRestart, RestartPolicy, ServiceLimits};
 use crate::dispatch::{self, CpuHooks, Kernel, KernelSlot};
 use crate::frame::TrapFrame;
 use crate::g4::loader;
@@ -869,15 +869,27 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 crate::serial("EUK: K3 process A resumed after timed scheduler sleep\n");
             }
             n if n == Sysno::IpcReceive as u64 => {
-                require_stage(&STAGE_A, 6, 7, "process A EchoService response receive out of order");
+                require_stage(
+                    &STAGE_A,
+                    6,
+                    7,
+                    "process A EchoService response receive out of order",
+                );
                 if frame.rdi != USER_IPC_VA || frame.rsi == 0 || frame.rsi > MAX_PAYLOAD as u64 {
                     frame.rax = SyscallError::Fault as i64 as u64;
                     return;
                 }
                 let receiver = Pid(PID_A.load(Ordering::Acquire));
                 let (processes, env) = unsafe { runtime_state() };
-                let current = env.scheduler.current().unwrap_or_else(|| fail("EchoService client has no current thread"));
-                if processes.live_owner_identity(current).map(|identity| identity.0) != Some(receiver.0) {
+                let current = env
+                    .scheduler
+                    .current()
+                    .unwrap_or_else(|| fail("EchoService client has no current thread"));
+                if processes
+                    .live_owner_identity(current)
+                    .map(|identity| identity.0)
+                    != Some(receiver.0)
+                {
                     fail("EchoService response receiver does not own the current D5 thread");
                 }
                 let endpoint = env.ipc_handle_a;
@@ -888,16 +900,20 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 };
                 let expected_sender = K3IpcRuntime::owner_for(Pid(PID_B.load(Ordering::Acquire)))
                     .unwrap_or_else(|_| fail("EchoService server PID cannot become a D6 owner"));
-                if message.sender != expected_sender || message.kind != MsgKind::Response
-                    || message.tag != 0xECA0 || message.payload().len() > frame.rsi as usize
+                if message.sender != expected_sender
+                    || message.kind != MsgKind::Response
+                    || message.tag != 0xECA0
+                    || message.payload().len() > frame.rsi as usize
                     || message.payload() != b"echo:process-A"
                 {
                     fail("ring-3 EchoService response identity, kind, tag or payload mismatch");
                 }
                 let space_ptr = ACTIVE_SPACE.load(Ordering::Acquire);
-                if space_ptr.is_null() || unsafe { &*space_ptr }.copy_to_user(
-                    &mut DirectPhys, frame.rdi, message.payload()
-                ).is_err() {
+                if space_ptr.is_null()
+                    || unsafe { &*space_ptr }
+                        .copy_to_user(&mut DirectPhys, frame.rdi, message.payload())
+                        .is_err()
+                {
                     fail("EchoService response copy_to_user failed");
                 }
                 frame.rax = message.payload().len() as u64;
@@ -1272,32 +1288,63 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 crate::serial("EUK: K3 process B transferred CANCEL capability to process A\n");
             }
             n if n == Sysno::IpcSend as u64 => {
-                require_stage(&STAGE_B, 5, 6, "ring-3 EchoService response send out of order");
+                require_stage(
+                    &STAGE_B,
+                    5,
+                    6,
+                    "ring-3 EchoService response send out of order",
+                );
                 let len = frame.rsi as usize;
                 if len == 0 || len > MAX_PAYLOAD || frame.rsi > MAX_PAYLOAD as u64 {
                     frame.rax = SyscallError::Inval as i64 as u64;
                     return;
                 }
                 let space_ptr = ACTIVE_SPACE.load(Ordering::Acquire);
-                if space_ptr.is_null() { fail("EchoService response has no active address space"); }
+                if space_ptr.is_null() {
+                    fail("EchoService response has no active address space");
+                }
                 let mut payload = [0u8; MAX_PAYLOAD];
-                if unsafe { &*space_ptr }.copy_from_user(&DirectPhys, frame.rdi, &mut payload[..len]).is_err() {
+                if unsafe { &*space_ptr }
+                    .copy_from_user(&DirectPhys, frame.rdi, &mut payload[..len])
+                    .is_err()
+                {
                     frame.rax = SyscallError::Fault as i64 as u64;
                     return;
                 }
                 let sender = Pid(PID_B.load(Ordering::Acquire));
                 let (processes, env) = unsafe { runtime_state() };
-                let current = env.scheduler.current().unwrap_or_else(|| fail("EchoService send has no current thread"));
-                if processes.live_owner_identity(current).map(|identity| identity.0) != Some(sender.0) {
+                let current = env
+                    .scheduler
+                    .current()
+                    .unwrap_or_else(|| fail("EchoService send has no current thread"));
+                if processes
+                    .live_owner_identity(current)
+                    .map(|identity| identity.0)
+                    != Some(sender.0)
+                {
                     fail("EchoService sender does not own the current D5 thread");
                 }
-                let owner = K3IpcRuntime::owner_for(sender).unwrap_or_else(|_| fail("EchoService PID cannot become D6 owner"));
-                let message = Message::new(owner, MsgKind::Response, MsgFlags::NONE, frame.rdx, &payload[..len])
-                    .unwrap_or_else(|_| fail("EchoService response message construction failed"));
+                let owner = K3IpcRuntime::owner_for(sender)
+                    .unwrap_or_else(|_| fail("EchoService PID cannot become D6 owner"));
+                let message = Message::new(
+                    owner,
+                    MsgKind::Response,
+                    MsgFlags::NONE,
+                    frame.rdx,
+                    &payload[..len],
+                )
+                .unwrap_or_else(|_| fail("EchoService response message construction failed"));
                 let mut wire = [0u8; MAX_WIRE_LEN];
-                let wire_len = message.encode(&mut wire).unwrap_or_else(|_| fail("EchoService response wire encoding failed"));
+                let wire_len = message
+                    .encode(&mut wire)
+                    .unwrap_or_else(|_| fail("EchoService response wire encoding failed"));
                 let endpoint = env.ipc_handle_b;
-                if env.with_ipc(|ipc, ipc_env| ipc.send_wire(ipc_env, sender, endpoint, &wire[..wire_len])).is_err() {
+                if env
+                    .with_ipc(|ipc, ipc_env| {
+                        ipc.send_wire(ipc_env, sender, endpoint, &wire[..wire_len])
+                    })
+                    .is_err()
+                {
                     fail("ring-3 EchoService D6 response delivery failed");
                 }
                 frame.rax = len as u64;
@@ -1653,10 +1700,12 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
     }
     let pid_b = Pid(PID_B.load(Ordering::Acquire));
     let mut no_restart = NoRestart;
-    let cleanup = env.with_ipc(|ipc, ipc_env| (
-        ipc.service_process_exited(ipc_env, pid_b, true, &mut no_restart),
-        ipc.check_invariants(),
-    ));
+    let cleanup = env.with_ipc(|ipc, ipc_env| {
+        (
+            ipc.service_process_exited(ipc_env, pid_b, true, &mut no_restart),
+            ipc.check_invariants(),
+        )
+    });
     if cleanup.0.is_err() || cleanup.1.is_err() {
         fail("K-SERVICE crash notification or D6 capability/IPC cleanup failed");
     }
@@ -1921,28 +1970,49 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
                 Ok(handle) => handle,
                 Err(_) => fail("K-SERVICE EchoService listener creation"),
             };
-            if ipc.register_listener_service(
-                pid_b, directory_b, b"echo", listener, RestartPolicy::Never,
-                Access::Open, ServiceLimits::DEFAULT,
-            ).is_err() {
+            if ipc
+                .register_listener_service(
+                    pid_b,
+                    directory_b,
+                    b"echo",
+                    listener,
+                    RestartPolicy::Never,
+                    Access::Open,
+                    ServiceLimits::DEFAULT,
+                )
+                .is_err()
+            {
                 fail("K-SERVICE EchoService registration in D6 directory");
             }
-            if !matches!(ipc.lookup_service(pid_b, directory_b, b"echo"), Err(crate::d6::object::Error::RightsDenied)) {
-                fail("K-SERVICE service owner with REGISTER-only directory gained LOOKUP authority");
+            if !matches!(
+                ipc.lookup_service(pid_b, directory_b, b"echo"),
+                Err(crate::d6::object::Error::RightsDenied)
+            ) {
+                fail(
+                    "K-SERVICE service owner with REGISTER-only directory gained LOOKUP authority",
+                );
             }
             let unauthorized_listener = match ipc.create_service_listener(&mut ipc_env, pid_a) {
                 Ok(handle) => handle,
                 Err(_) => fail("K-SERVICE negative registration listener creation"),
             };
             let denied_register = ipc.register_listener_service(
-                pid_a, directory_a, b"denied", unauthorized_listener, RestartPolicy::Never,
-                Access::Open, ServiceLimits::DEFAULT,
+                pid_a,
+                directory_a,
+                b"denied",
+                unauthorized_listener,
+                RestartPolicy::Never,
+                Access::Open,
+                ServiceLimits::DEFAULT,
             );
             if !matches!(denied_register, Err(crate::d6::object::Error::RightsDenied)) {
                 fail("K-SERVICE LOOKUP-only client unexpectedly registered a service");
             }
             crate::serial("EUK: K-SERVICE directory REGISTER/LOOKUP rights enforced\n");
-            if ipc.close_handle(&mut ipc_env, pid_a, unauthorized_listener).is_err() {
+            if ipc
+                .close_handle(&mut ipc_env, pid_a, unauthorized_listener)
+                .is_err()
+            {
                 fail("K-SERVICE negative registration listener cleanup");
             }
             let client = match ipc.connect_service(&mut ipc_env, pid_a, directory_a, b"echo") {
@@ -1953,7 +2023,9 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
                 Ok(connection) => connection,
                 Err(_) => fail("K-SERVICE EchoService accept"),
             };
-            if peer != K3IpcRuntime::owner_for(pid_a).unwrap_or_else(|_| fail("K-SERVICE client owner")) {
+            if peer
+                != K3IpcRuntime::owner_for(pid_a).unwrap_or_else(|_| fail("K-SERVICE client owner"))
+            {
                 fail("K-SERVICE accepted peer identity mismatch");
             }
             let transfer = match ipc.create_pair(&mut ipc_env, pid_a, pid_b) {
@@ -2044,7 +2116,9 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     crate::serial("\nEUK: K3 static ELF loaded; mapped pages=");
     crate::hh::dec(mapped_pages as u64);
     crate::serial("\nEUK: K3 process A and B loaded into independent address spaces\n");
-    crate::serial("EUK: K-SERVICE D6 directory and connected endpoints registered for both processes\n");
+    crate::serial(
+        "EUK: K-SERVICE D6 directory and connected endpoints registered for both processes\n",
+    );
     crate::serial("EUK: K3 activating process B CR3\n");
 
     let mut process_env = core::pin::pin!(K3ProcessEnv {

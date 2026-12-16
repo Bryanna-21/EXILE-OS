@@ -14,7 +14,10 @@ use crate::d6::{
     ipc_message::{MAX_WIRE_LEN, Message, MsgFlags, MsgId, MsgKind},
     ipc_wait::{Context, Env, RecvStatus, SendStatus},
     object::{Error, Owner},
-    service::{Access, RestartHandler, RestartPolicy, ServiceId, ServiceInfo, ServiceLimits, ServiceManager},
+    service::{
+        Access, RestartHandler, RestartPolicy, ServiceId, ServiceInfo, ServiceLimits,
+        ServiceManager,
+    },
 };
 use crate::process::Pid;
 
@@ -37,7 +40,10 @@ impl Default for K3IpcRuntime {
 
 impl K3IpcRuntime {
     pub const fn new() -> Self {
-        Self { ipc: Ipc::new(), services: None }
+        Self {
+            ipc: Ipc::new(),
+            services: None,
+        }
     }
 
     pub fn owner_for(pid: Pid) -> Result<Owner, Error> {
@@ -67,12 +73,16 @@ impl K3IpcRuntime {
 
     pub fn grant_service_directory(&mut self, pid: Pid, rights: Rights) -> Result<Handle, Error> {
         let owner = Self::owner_for(pid)?;
-        self.services.as_ref().ok_or(Error::BadState)?
+        self.services
+            .as_ref()
+            .ok_or(Error::BadState)?
             .grant_directory(&mut self.ipc, owner, rights)
     }
 
     pub fn create_service_listener<const N: usize, const S: usize>(
-        &mut self, env: &mut Env<'_, N, S>, pid: Pid,
+        &mut self,
+        env: &mut Env<'_, N, S>,
+        pid: Pid,
     ) -> Result<Handle, Error> {
         self.ipc.create_listener(env, Self::owner_for(pid)?)
     }
@@ -89,15 +99,29 @@ impl K3IpcRuntime {
     ) -> Result<(ServiceId, Handle), Error> {
         let owner = Self::owner_for(owner)?;
         self.services.as_mut().ok_or(Error::BadState)?.register(
-            &mut self.ipc, owner, directory, name, listener, policy, access, limits,
+            &mut self.ipc,
+            owner,
+            directory,
+            name,
+            listener,
+            policy,
+            access,
+            limits,
         )
     }
 
     pub fn lookup_service(
-        &mut self, client: Pid, directory: Handle, name: &[u8],
+        &mut self,
+        client: Pid,
+        directory: Handle,
+        name: &[u8],
     ) -> Result<ServiceInfo, Error> {
-        self.services.as_mut().ok_or(Error::BadState)?
-            .lookup(&mut self.ipc, Self::owner_for(client)?, directory, name)
+        self.services.as_mut().ok_or(Error::BadState)?.lookup(
+            &mut self.ipc,
+            Self::owner_for(client)?,
+            directory,
+            name,
+        )
     }
 
     pub fn connect_service<const N: usize, const S: usize>(
@@ -108,7 +132,11 @@ impl K3IpcRuntime {
         name: &[u8],
     ) -> Result<Handle, Error> {
         self.services.as_mut().ok_or(Error::BadState)?.connect(
-            &mut self.ipc, env, Self::owner_for(client)?, directory, name,
+            &mut self.ipc,
+            env,
+            Self::owner_for(client)?,
+            directory,
+            name,
         )
     }
 

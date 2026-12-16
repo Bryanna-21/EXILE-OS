@@ -2,6 +2,7 @@
 """Fail-closed source audit for the K-SERVICE implementation boundary."""
 from pathlib import Path
 import json
+import re
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
@@ -16,16 +17,32 @@ build = (ROOT / "scripts/build.py").read_text(encoding="utf-8")
 kernel = (ROOT / "src/kernel.rs").read_text(encoding="utf-8")
 manifest = json.loads((ROOT / "K_SERVICE_MANIFEST.json").read_text(encoding="utf-8"))
 
+
+def _flat(text):
+    return re.sub(r"\s+", "", text)
+
+
+_spawn_flat = _flat(spawn)
+
+
+def in_spawn(*needles):
+    """True when every needle occurs in spawn.rs, ignoring all whitespace.
+
+    The lint job runs rustfmt over changed modules, which may wrap a long call across
+    several lines; the audit must verify the call, not the line layout.
+    """
+    return all(_flat(needle) in _spawn_flat for needle in needles)
+
+
 need("ProcessTable" in module and "ProcHandle" in module and "Pid" in module,
      "service identity must bind to D5 process identities")
-need("ProcessTable<P>" in spawn and ".spawn_elf(env" in spawn and
-     ".add_thread(process, thread" in spawn and ".prepare_launch(process, thread" in spawn,
+need(in_spawn("ProcessTable<P>", ".spawn_elf(env", ".add_thread(process, thread",
+              ".prepare_launch(process, thread"),
      "service launch must load an ELF, attach a real scheduler thread and prepare its ring-3 frame through D5")
-need("discard_unowned_thread" in spawn and "ExitStatus::Code(-1)" in spawn and
-     "processes.exit(env, process" in spawn,
+need(in_spawn("discard_unowned_thread", "ExitStatus::Code(-1)", "processes.exit(env, process"),
      "partial service startup must roll back its scheduler thread and D5-owned address space")
-need("launch_due_restart" in spawn and "spawn_elf_service(" in spawn
-     and "services.bind_restart(request" in spawn and "services.mark_running(request.id" in spawn,
+need(in_spawn("launch_due_restart", "spawn_elf_service(", "services.bind_restart(request",
+              "services.mark_running(request.id"),
      "controlled restart must create a replacement D5 ELF process and rebind the existing service identity")
 need("ProcState::Zombie" in module and "ProcessNotReaped" in module
      and "mark_start_failed" in module,

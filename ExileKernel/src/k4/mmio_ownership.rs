@@ -40,10 +40,7 @@ impl MmioReservation {
         let descriptor = admission.descriptor();
         let kind = descriptor.kind();
         let range = descriptor.range();
-        if !kind.is_memory()
-            || !kind.is_bar_backed()
-            || range.space() != AddressSpace::Mmio
-        {
+        if !kind.is_memory() || !kind.is_bar_backed() || range.space() != AddressSpace::Mmio {
             return Err((MmioOwnershipError::NotMmio, admission));
         }
         let start = range.start();
@@ -129,10 +126,7 @@ impl MmioReservation {
     }
 
     /// Unmap in reverse order. On failure, retain the exact mapped prefix for retry.
-    pub fn unmap<M: MmioPageMapper>(
-        &mut self,
-        mapper: &mut M,
-    ) -> Result<(), MmioOwnershipError> {
+    pub fn unmap<M: MmioPageMapper>(&mut self, mapper: &mut M) -> Result<(), MmioOwnershipError> {
         if self.mapped_pages == 0 {
             return Err(MmioOwnershipError::NotMapped);
         }
@@ -154,9 +148,7 @@ impl MmioReservation {
     }
 
     /// Return the I1 handle only after all mappings have been removed.
-    pub fn into_handle(
-        self,
-    ) -> Result<ReservationHandle, (MmioOwnershipError, Self)> {
+    pub fn into_handle(self) -> Result<ReservationHandle, (MmioOwnershipError, Self)> {
         if self.mapped_pages != 0 || self.virtual_base.is_some() {
             return Err((MmioOwnershipError::StillMapped, self));
         }
@@ -232,7 +224,10 @@ mod tests {
             Ok(())
         }
 
-        fn unmap_device_page(&mut self, virtual_address: u64) -> Result<(), crate::g2::mmio::MmioError> {
+        fn unmap_device_page(
+            &mut self,
+            virtual_address: u64,
+        ) -> Result<(), crate::g2::mmio::MmioError> {
             if self.fail_unmap_at == Some(virtual_address) {
                 return Err(crate::g2::mmio::MmioError::Backend);
             }
@@ -250,12 +245,7 @@ mod tests {
         }
     }
 
-    fn admission(
-        kind: ResourceKind,
-        start: u64,
-        length: u64,
-        alignment: u64,
-    ) -> DeviceAdmission {
+    fn admission(kind: ResourceKind, start: u64, length: u64, alignment: u64) -> DeviceAdmission {
         let device = DeviceId::new(BusKind::Pci, 0, 0x100, 1).unwrap();
         let holder = HolderId::new(11).unwrap();
         let descriptor = ResourceDescriptor::new(
@@ -289,21 +279,26 @@ mod tests {
 
     #[test]
     fn admitted_bar_maps_uncached_supervisor_pages_and_holds_i1_until_unmap() {
-        let mut reservation = MmioReservation::from_admission(admission(
-            ResourceKind::Mmio64,
-            PA,
-            0x2000,
-            0x1000,
-        ))
-        .unwrap_or_else(|_| panic!("valid BAR admission rejected"));
+        let mut reservation =
+            MmioReservation::from_admission(admission(ResourceKind::Mmio64, PA, 0x2000, 0x1000))
+                .unwrap_or_else(|_| panic!("valid BAR admission rejected"));
         let mut mapper = FakeMapper::new();
-        assert_eq!(reservation.device(), DeviceId::new(BusKind::Pci, 0, 0x100, 1).unwrap());
+        assert_eq!(
+            reservation.device(),
+            DeviceId::new(BusKind::Pci, 0, 0x100, 1).unwrap()
+        );
         assert_eq!(reservation.start(), PA);
         assert_eq!(reservation.end(), PA + 0x2000);
         assert!(!reservation.is_mapped());
-        assert_eq!(reservation.unmap(&mut mapper), Err(MmioOwnershipError::NotMapped));
+        assert_eq!(
+            reservation.unmap(&mut mapper),
+            Err(MmioOwnershipError::NotMapped)
+        );
         reservation.map(&mut mapper, VA).unwrap();
-        assert_eq!(reservation.map(&mut mapper, VA), Err(MmioOwnershipError::AlreadyMapped));
+        assert_eq!(
+            reservation.map(&mut mapper, VA),
+            Err(MmioOwnershipError::AlreadyMapped)
+        );
         assert!(reservation.is_mapped());
         assert_eq!(reservation.mapped_pages(), 2);
         assert_eq!(reservation.virtual_base(), Some(VA));
@@ -319,18 +314,17 @@ mod tests {
         assert_eq!(mapper.len, 0);
         assert_eq!(reservation.mapped_pages(), 0);
         let handle = release(reservation);
-        assert_eq!(handle.device(), DeviceId::new(BusKind::Pci, 0, 0x100, 1).unwrap());
+        assert_eq!(
+            handle.device(),
+            DeviceId::new(BusKind::Pci, 0, 0x100, 1).unwrap()
+        );
     }
 
     #[test]
     fn failed_mapping_rolls_back_and_retains_partial_cleanup_for_retry() {
-        let mut reservation = MmioReservation::from_admission(admission(
-            ResourceKind::Mmio64,
-            PA,
-            0x2000,
-            0x1000,
-        ))
-        .unwrap_or_else(|_| panic!("valid BAR admission rejected"));
+        let mut reservation =
+            MmioReservation::from_admission(admission(ResourceKind::Mmio64, PA, 0x2000, 0x1000))
+                .unwrap_or_else(|_| panic!("valid BAR admission rejected"));
         let mut mapper = FakeMapper::new();
         mapper.fail_map_at = Some(VA + PAGE_SIZE);
         mapper.fail_unmap_at = Some(VA);
@@ -347,13 +341,9 @@ mod tests {
 
     #[test]
     fn partial_unmap_keeps_the_remaining_mapping_for_retry() {
-        let mut reservation = MmioReservation::from_admission(admission(
-            ResourceKind::Mmio64,
-            PA,
-            0x2000,
-            0x1000,
-        ))
-        .unwrap_or_else(|_| panic!("valid BAR admission rejected"));
+        let mut reservation =
+            MmioReservation::from_admission(admission(ResourceKind::Mmio64, PA, 0x2000, 0x1000))
+                .unwrap_or_else(|_| panic!("valid BAR admission rejected"));
         let mut mapper = FakeMapper::new();
         reservation.map(&mut mapper, VA).unwrap();
         mapper.fail_unmap_at = Some(VA + PAGE_SIZE);
@@ -372,13 +362,9 @@ mod tests {
 
     #[test]
     fn mapping_backend_failure_with_successful_rollback_restores_reservation() {
-        let mut reservation = MmioReservation::from_admission(admission(
-            ResourceKind::Mmio64,
-            PA,
-            0x2000,
-            0x1000,
-        ))
-        .unwrap_or_else(|_| panic!("valid BAR admission rejected"));
+        let mut reservation =
+            MmioReservation::from_admission(admission(ResourceKind::Mmio64, PA, 0x2000, 0x1000))
+                .unwrap_or_else(|_| panic!("valid BAR admission rejected"));
         let mut mapper = FakeMapper::new();
         mapper.fail_map_at = Some(VA + PAGE_SIZE);
         assert_eq!(
@@ -406,24 +392,16 @@ mod tests {
 
     #[test]
     fn unaligned_physical_and_user_or_noncanonical_virtual_ranges_are_rejected() {
-        let unaligned = MmioReservation::from_admission(admission(
-            ResourceKind::Mmio64,
-            PA + 8,
-            0x1000,
-            8,
-        ));
+        let unaligned =
+            MmioReservation::from_admission(admission(ResourceKind::Mmio64, PA + 8, 0x1000, 8));
         assert!(matches!(
             unaligned,
             Err((MmioOwnershipError::UnalignedPhysicalRange, _))
         ));
 
-        let mut reservation = MmioReservation::from_admission(admission(
-            ResourceKind::Mmio64,
-            PA,
-            0x1000,
-            0x1000,
-        ))
-        .unwrap_or_else(|_| panic!("valid BAR admission rejected"));
+        let mut reservation =
+            MmioReservation::from_admission(admission(ResourceKind::Mmio64, PA, 0x1000, 0x1000))
+                .unwrap_or_else(|_| panic!("valid BAR admission rejected"));
         let mut mapper = FakeMapper::new();
         assert_eq!(
             reservation.map(&mut mapper, 0x4000),
