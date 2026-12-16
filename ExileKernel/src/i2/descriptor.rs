@@ -19,7 +19,7 @@ impl InterruptDescriptor {
         affinity: Affinity,
         device: Option<DeviceId>,
     ) -> Result<Self> {
-        if matches!(source,InterruptSource::Legacy{irq} if irq>=16)
+        if matches!(source,InterruptSource::Legacy{irq} if irq>=16 || irq==2)
             || (source.is_message() && !mode.valid_for_message())
         {
             return Err(I2Error::InvalidDescriptor);
