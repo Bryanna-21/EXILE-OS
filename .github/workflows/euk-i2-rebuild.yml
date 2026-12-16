@@ -34,7 +34,6 @@ jobs:
           targets: x86_64-unknown-none
       - name: Rust formatting check
         run: rustfmt --edition 2024 --check --config skip_children=true ExileKernel/src/i2/*.rs
-        run: rustfmt --edition 2024 --check --config skip_children=true ExileKernel/src/i2/*.rs
       - name: I2 architecture and integrity audit
         run: python3 ExileKernel/scripts/audit_i2.py --write-manifest
       - name: I2 production-source host tests and no_std closure
