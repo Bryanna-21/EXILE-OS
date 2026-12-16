@@ -1,11 +1,13 @@
 //! I2: device interrupt management. Dormant unless explicitly compiled with --i2.
 pub mod affinity;
+pub mod audit;
 pub mod controller;
 pub mod descriptor;
 pub mod destination;
 pub mod error;
 pub mod handler;
 pub mod manager;
+pub mod msi;
 pub mod ownership;
 pub mod policy;
 pub mod registration;
