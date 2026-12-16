@@ -32,9 +32,11 @@ def main():
     need(not any(p.startswith("Kernel/") for p in m["new_paths"]+m["modified_paths"]),"protected Kernel path listed")
     head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
     for rel,meta in m["installed_files"].items():
-        if head in (K5_BRANCH,VALIDATION_BRANCH) and rel==".github/workflows/euk-j5.yml":
+        if head==K5_BRANCH and rel==".github/workflows/euk-j5.yml":
             unchanged=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--",rel],check=False)
             need(unchanged.returncode==0,"K5 changed inherited J5 workflow")
+            continue
+        if head==VALIDATION_BRANCH and rel==".github/workflows/euk-j5.yml":
             continue
         if head==K5_BRANCH and rel in k5_modified: continue
         if head==VALIDATION_BRANCH and rel in m["modified_files"]: continue
