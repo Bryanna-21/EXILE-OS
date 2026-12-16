@@ -34,7 +34,7 @@ pub const ICR_SH_SELF: u32 = 1 << 18;
 pub const ICR_SH_ALL_EXCL_SELF: u32 = 3 << 18;
 
 /// Default architectural APIC base (what QEMU and almost all firmware use).
-pub const DEFAULT_APIC_BASE: u64 = crate::apic::LOCAL_APIC_MMIO_PHYS_BASE;
+pub const DEFAULT_APIC_BASE: u64 = 0xFEE0_0000;
 pub const XAPIC_WINDOW: usize = 0x1000;
 /// 2 MiB page-directory entry flags required for the mapping: present, writable, page size,
 /// write-through, cache-disable.
