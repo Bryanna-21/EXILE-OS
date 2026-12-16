@@ -208,6 +208,11 @@ static U2_WINDOW_READY: AtomicBool = AtomicBool::new(false);
 /// Publishes the U2 APIC-window verification to the K4 hardware accessor.
 pub fn mark_u2_window_ready() {
     U2_WINDOW_READY.store(true, Ordering::Release);
+    // If the BSP APIC was initialized against the bootstrap identity alias, migrate the
+    // published accessor to the shared kernel-half alias before any process CR3 is activated.
+    if HW_MODE.load(Ordering::Acquire) == 1 {
+        HW_BASE.store(crate::apic::LOCAL_APIC_MMIO_VIRT_BASE, Ordering::Release);
+    }
 }
 
 /// Stateless accessor for the *calling CPU's* local APIC.
