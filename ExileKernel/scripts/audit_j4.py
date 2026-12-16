@@ -64,18 +64,18 @@ def main():
         inherited=set(k3_manifest.get("modified_paths",[])) | K4_SUCCESSOR_PATHS
         m["installed_files"]={rel:meta for rel,meta in m["installed_files"].items() if rel not in inherited}
     for rel,meta in m["installed_files"].items():
-        if branch in (K5_BRANCH,CLEANUP_BRANCH) and rel==".github/workflows/euk-j4.yml":
+        if branch in (K5_BRANCH,CLEANUP_BRANCH,FINAL_BRANCH) and rel==".github/workflows/euk-j4.yml":
             unchanged=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--",rel],check=False)
             need(unchanged.returncode==0,"K5 changed inherited J4 workflow")
             continue
-        if branch in (K5_BRANCH,CLEANUP_BRANCH) and rel in k5_modified:
+        if branch in (K5_BRANCH,CLEANUP_BRANCH,FINAL_BRANCH) and rel in k5_modified:
             continue
-        if branch in (K3_BRANCH,K4_BRANCH,K5_BRANCH,CLEANUP_BRANCH) and rel in k3_manifest.get("modified_paths",[]):
+        if branch in (K3_BRANCH,K4_BRANCH,K5_BRANCH,CLEANUP_BRANCH,FINAL_BRANCH) and rel in k3_manifest.get("modified_paths",[]):
             continue
         if successor and rel not in j5_manifest.get("modified_files",{}):
             restore_manifest=os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
             restored_docs=set(Path(restore_manifest).read_text(encoding="utf-8").splitlines()) if restore_manifest and Path(restore_manifest).is_file() else set()
-            if branch in (K5_BRANCH,CLEANUP_BRANCH) and rel in restored_docs:
+            if branch in (K5_BRANCH,CLEANUP_BRANCH,FINAL_BRANCH) and rel in restored_docs:
                 p=REPO/rel
                 need(p.is_file(),"restored archived file missing "+rel)
                 raw=p.read_bytes()
@@ -94,9 +94,9 @@ def main():
         inherited=set(k3_manifest.get("modified_paths",[])) | K4_SUCCESSOR_PATHS | {"ExileKernel/scripts/audit_j4.py"}
         m["modified_files"]={rel:meta for rel,meta in m["modified_files"].items() if rel not in inherited}
     for rel,meta in m["modified_files"].items():
-        if branch in (K5_BRANCH,CLEANUP_BRANCH) and rel in k5_modified:
+        if branch in (K5_BRANCH,CLEANUP_BRANCH,FINAL_BRANCH) and rel in k5_modified:
             continue
-        if branch in (K3_BRANCH,K4_BRANCH,K5_BRANCH,CLEANUP_BRANCH) and rel in k3_manifest.get("modified_paths",[]):
+        if branch in (K3_BRANCH,K4_BRANCH,K5_BRANCH,CLEANUP_BRANCH,FINAL_BRANCH) and rel in k3_manifest.get("modified_paths",[]):
             # K3's source audit owns the newer cfg-gated address-space module binding.
             continue
         if successor and rel not in j5_manifest.get("modified_files",{}):
