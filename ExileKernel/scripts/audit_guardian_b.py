@@ -375,79 +375,80 @@ fn dispatch_irq(vector: u8) {
      "    // ---- shared helpers --------------------------------------------------------------------\n    use crate::smp::ipi::{self, HwSender, IpiKind};",
      "    // ---- shared helpers --------------------------------------------------------------------\n"+"    #[cfg(euk_k3_runtime)]\n    fn stop_ap_timer(_: usize) {\n        if timer::stop_this_cpu().is_err() {\n            die(\"AP local-APIC timer quiesce failed\");\n        }\n    }\n\n    /// Returns the BSP to legacy PIC virtual-wire delivery after the K4 SMP stress\n    /// tests. K3's single-BSP runtime owns the PIT/PIC timer path, so no LAPIC\n    /// periodic timer may remain active and the BSP LINT0 ExtINT input must be\n    /// unmasked before irq_selftest() and the K3 process runtime begin.\n    #[cfg(euk_k3_runtime)]\n    fn prepare_k3_legacy_pic(topo: &topology::Topology) {\n        timer::clear_tick_hook();\n        for cpu in online_aps(topo.count()) {\n            if ipi::call_on(&mut HwSender, cpu, stop_ap_timer, 0, SPIN).is_err() {\n                die(\"AP local-APIC timer quiesce IPI failed\");\n            }\n        }\n        if timer::stop_this_cpu().is_err() {\n            die(\"BSP local-APIC timer quiesce failed\");\n        }\n        // xAPIC/x2APIC delivery mode 111b selects ExtINT on LINT0. This\n        // restores the firmware virtual-wire path from the legacy PIC to the BSP.\n        if let Ok(mut lapic) = local_apic::hw() {\n            lapic.write(crate::apic::REG_LINT0, 7 << 8);\n        } else {\n            die(\"BSP local-APIC unavailable while restoring PIC ExtINT\");\n        }\n        slog!(\"EUK: SMP LAPIC timers quiesced; BSP legacy PIC ExtINT restored\");\n    }\n"+"\n    use crate::smp::ipi::{self, HwSender, IpiKind};", 1)
 
-if current != expected:
-  import difflib
-  print("".join(difflib.unified_diff(expected.splitlines(True), current.splitlines(True), fromfile="expected", tofile="current"))[:12000])
-  raise SystemExit("protected kernel.rs changed beyond cfg-gated F5, Phase 1, and active E3 self-test declarations")
-changed=subprocess.check_output(["git","diff","--name-only","FETCH_HEAD...HEAD"],cwd=R.parent,text=True).splitlines()
-allowed=("ExileKernel/src/guardian_b/","ExileKernel/src/guardian_c/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/docs/GUARDIAN_C_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/test_guardian_c.py",".github/workflows/guardian-b.yml",".github/workflows/guardian-c.yml","ExileKernel/scripts/audit_guardian_a2.py","ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j3.py",".github/workflows/guardian-a2.yml","ExileKernel/GUARDIAN_A2_MANIFEST.json","ExileKernel/src/guardian_d/","ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py",".github/workflows/guardian-d.yml","Tests/SystemServer/TestServiceStartupOrder.cpp","ExileKernel/src/guardian_f/","ExileKernel/docs/GUARDIAN_F_","ExileKernel/docs/GUARDIAN_SECURITY_SPEC_V1.md","ExileKernel/scripts/audit_guardian_f.py","ExileKernel/scripts/test_guardian_f.py",".github/workflows/guardian-f.yml")
-allowed = allowed + ("ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
-allowed = allowed + (".github/workflows/euk-j4.yml", ".github/workflows/euk-j5.yml", ".github/workflows/euk-k2-memory.yml", ".github/workflows/euk-k2-runtime.yml", ".github/workflows/euk-smp-stress.yml", ".github/workflows/euk-k3-user-execution.yml", ".github/workflows/euk-k4-integration.yml", "ExileKernel/K5_MANIFEST.json", "ExileKernel/src/k5/")
-allowed = allowed + ("ExileKernel/src/guardian_f5/","ExileKernel/docs/GUARDIAN_F5_","ExileKernel/scripts/audit_guardian_f5.py","ExileKernel/scripts/test_guardian_f5.py",".github/workflows/guardian-f5.yml","ExileKernel/src/kernel.rs")
-allowed = allowed + ("ExileKernel/src/k4/device_admission.rs", "ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py", "ExileKernel/scripts/test_k4_device_boundaries.py")
-allowed = allowed + (".github/workflows/guardian-f6.yml","ExileKernel/docs/GUARDIAN_F6_","ExileKernel/scripts/audit_guardian_f6.py","ExileKernel/scripts/test_guardian_f6.py")
-allowed = allowed + ("ExileKernel/src/guardian_a3/","ExileKernel/scripts/audit_guardian_a3.py","ExileKernel/scripts/test_guardian_a3.py",".github/workflows/guardian-a3.yml")
-allowed = allowed + ("ExileKernel/scripts/audit_k1.py",".github/workflows/euk-k1-audit.yml")
-allowed = allowed + ("ExileKernel/scripts/audit_k2_runtime.py",)
-allowed = allowed + ("ExileKernel/K2_MEMORY_MANIFEST.json", "ExileKernel/scripts/audit_k2_memory.py", "ExileKernel/scripts/test_k2_memory_qemu.py", "ExileKernel/scripts/test_vm_runtime_backend.py", "ExileKernel/scripts/test_f3_config.py", "ExileKernel/src/arch/x86_64/entry.S")
-allowed = allowed + ("ExileKernel/src/guardian_a4/", "ExileKernel/docs/GUARDIAN_A4_", "ExileKernel/scripts/audit_guardian_a4.py", "ExileKernel/scripts/test_guardian_a4.py", ".github/workflows/guardian-a4.yml")
-allowed = allowed + ("ExileKernel/src/runtime/", "ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/scripts/audit_u3.py", "ExileKernel/scripts/test_f4.py", "ExileKernel/scripts/test_f4_guards.py", ".github/workflows/euk-u2.yml")
-
-def check_vm_runtime_build():
- baseline=subprocess.check_output(["git","show","FETCH_HEAD:ExileKernel/scripts/build.py"],cwd=R.parent,text=True)
- current=(R/"scripts/build.py").read_text()
- additions=(
-  "p.add_argument('--vm-runtime', action='store_true', help='Phase 1: compile the dormant H2-backed process VM runtime; requires --high-half')\n",
-  "if a.vm_runtime and not a.high_half:\n    p.error('--vm-runtime requires --high-half')\n",
-  " + (['--cfg','euk_vm_runtime'] if a.vm_runtime else [])",
-  " + (['-DEUK_VM_SELFTEST'] if a.vm_selftest else [])",
- )
- for addition in additions:
-  if addition not in current: raise SystemExit("build.py missing exact Phase 1 opt-in guard")
-  if addition not in baseline: current=current.replace(addition,"",1)
- # K3 adds a separate opt-in runtime profile; strip only its exact additions
- # before comparing the inherited build driver against the fetched main.
- k3_additions=(
-  "p.add_argument('--k3-runtime', action='store_true', help='K3: opt-in high-half U4-backed static ELF ring-3/SYSCALL smoke runtime; requires QEMU validation')\n",
-  "if a.k3_runtime:\n    a.k3 = True\n    a.high_half = True\n    a.u3 = True\n    a.u4 = True\n",
-  "if a.k3_runtime:\n    fixture_dir = ROOT / 'build'\n    fixture_dir.mkdir(parents=True, exist_ok=True)\n    user_object = out / 'k3-ring3-user.o'\n    user_elf = fixture_dir / 'k3-ring3-user.elf'\n    run([os.environ.get('EUK_NASM', 'nasm'), '-f', 'elf64',\n         ROOT / 'src/k3/fixtures/ring3_smoke.S', '-o', user_object])\n    run([os.environ.get('EUK_LD', 'ld'), '-nostdlib', '-static', '-z',\n         'max-page-size=0x1000', '-T', ROOT / 'src/k3/fixtures/ring3_smoke.ld',\n         user_object, '-o', user_elf])\n",
-  " + (['-DEUK_K3_RUNTIME'] if a.k3_runtime else [])",
-  " + (['--cfg','euk_k3_runtime'] if a.k3_runtime else [])",
- )
- for addition in k3_additions:
-  if addition in current and addition not in baseline:
-   current=current.replace(addition,"",1)
- if current != baseline: raise SystemExit("build.py changed beyond exact dormant Phase 1 and K3 opt-in flags")
-
-allowed = allowed + (".github/workflows/euk-u2.yml", "ExileKernel/scripts/audit_u3.py", "ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/scripts/build.py", "ExileKernel/scripts/test_f4.py", "ExileKernel/scripts/test_f4_guards.py", "ExileKernel/src/runtime/")
-allowed = allowed + ("ExileKernel/src/guardian_a5/", "ExileKernel/scripts/audit_guardian_a5.py", "ExileKernel/scripts/test_guardian_a5.py", ".github/workflows/guardian-a5.yml")
-allowed = allowed + ("ExileKernel/scripts/audit_guardian_f7.py", "ExileKernel/scripts/test_guardian_f7.py", ".github/workflows/guardian-f7.yml")
-
-allowed = allowed + ("ExileKernel/I1_MANIFEST.json", "ExileKernel/src/k3/", "ExileKernel/K3_MANIFEST.json", "ExileKernel/scripts/audit_k3.py", "ExileKernel/scripts/test_k3.py", "ExileKernel/scripts/test_k3_ring3_qemu.py", ".github/workflows/euk-k3-user-execution.yml")
-allowed = allowed + ("ExileKernel/J4_MANIFEST.json",)
-allowed = allowed + ("ExileKernel/scripts/audit_i1.py",)
-allowed = allowed + ("ExileKernel/scripts/audit_j5_j4_bridge.py",)
-allowed = allowed + (".github/workflows/euk-i1.yml", "ExileKernel/scripts/test_i1_integration.py",)
-allowed = allowed + ("ExileKernel/scripts/test_k3_ipc_runtime.py",)
-allowed = allowed + ("ExileKernel/scripts/audit_guardian_b.py", "ExileKernel/scripts/audit_guardian_c.py", "ExileKernel/scripts/audit_guardian_d.py", "ExileKernel/scripts/audit_guardian_f6.py", "ExileKernel/scripts/audit_j1.py", "ExileKernel/scripts/audit_j2.py", "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/audit_k5.py", "ExileKernel/src/d5/usermode.rs")
-allowed = allowed + ("ExileKernel/K4_MANIFEST.json", "ExileKernel/scripts/audit_k4.py")
-allowed = allowed + ("ExileKernel/src/d5/process.rs", "ExileKernel/src/k4/cross_cpu_teardown.rs", "ExileKernel/src/k4/mmio_ownership.rs", "ExileKernel/src/smp/cpu_local.rs")
-allowed = allowed + ("ExileKernel/K2_RUNTIME_MANIFEST.json", "ExileKernel/scripts/test_k2_runtime_qemu.py", "ExileKernel/src/k2_sched_demo.rs", "ExileKernel/src/d3_demo.rs")
-allowed = allowed + ("ExileKernel/src/e3/vm/", "ExileKernel/src/u2/boot_adapter.rs", "ExileKernel/src/vm_selftest.rs")
-allowed = allowed + ("ExileKernel/docs/K2_COMPLETION_STATUS.md", "ExileKernel/src/ioapic.rs", "ExileKernel/src/k2_ioapic.rs")
-allowed = allowed + (".github/workflows/euk-k5-release-readiness.yml", "ExileKernel/K5_MANIFEST.json", "ExileKernel/scripts/audit_k5.py", "ExileKernel/scripts/test_k5.py", "ExileKernel/scripts/test_k5_security_boundary.py")
-allowed = allowed + (".github/workflows/euk-k-service.yml", "ExileKernel/K_SERVICE_MANIFEST.json", "ExileKernel/scripts/audit_k_service.py", "ExileKernel/scripts/test_k_service.py", "ExileKernel/src/k_service/")
-allowed = allowed + (".github/workflows/euk-k6-integration.yml", "ExileKernel/K6_MANIFEST.json", "ExileKernel/docs/K6_INTEGRATION_ARCHITECTURE.md", "ExileKernel/scripts/audit_k6.py", "ExileKernel/scripts/test_k6.py", "ExileKernel/src/k6/")
-allowed = allowed + ("ExileKernel/src/u2/kernel_template.rs", "ExileKernel/src/u2/mapping_apply.rs", "ExileKernel/src/u2/verification.rs")
-allowed = allowed + ("ExileKernel/src/smp/local_apic.rs",)
-allowed = allowed + ("ExileKernel/src/smp/startup.rs", "ExileKernel/src/smp/timer.rs")
-allowed = allowed + (".github/workflows/euk-k7-certification.yml", "ExileKernel/K7_MANIFEST.json", "ExileKernel/docs/K7_CERTIFICATION.md", "ExileKernel/scripts/audit_k7.py", "ExileKernel/scripts/test_k7.py")
-for p in changed:
- if not p.startswith(allowed):raise SystemExit("unauthorized path: "+p)
-check_f5_kernel()
-check_vm_runtime_build()
-
-for p in ("ExileKernel/src/guardian/","ExileKernel/src/guardian_a2/","Kernel/"):
- out=subprocess.run(["git","diff","--quiet","FETCH_HEAD...HEAD","--",p],cwd=R.parent)
- if out.returncode:raise SystemExit("protected path changed: "+p)
-print("GUARDIAN Phase B scope audit passed")
+ if current != expected:
+   import difflib
+   print("".join(difflib.unified_diff(expected.splitlines(True), current.splitlines(True), fromfile="expected", tofile="current"))[:12000])
+   raise SystemExit("protected kernel.rs changed beyond cfg-gated F5, Phase 1, and active E3 self-test declarations")
+ changed=subprocess.check_output(["git","diff","--name-only","FETCH_HEAD...HEAD"],cwd=R.parent,text=True).splitlines()
+ allowed=("ExileKernel/src/guardian_b/","ExileKernel/src/guardian_c/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/docs/GUARDIAN_C_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/test_guardian_c.py",".github/workflows/guardian-b.yml",".github/workflows/guardian-c.yml","ExileKernel/scripts/audit_guardian_a2.py","ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j3.py",".github/workflows/guardian-a2.yml","ExileKernel/GUARDIAN_A2_MANIFEST.json","ExileKernel/src/guardian_d/","ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py",".github/workflows/guardian-d.yml","Tests/SystemServer/TestServiceStartupOrder.cpp","ExileKernel/src/guardian_f/","ExileKernel/docs/GUARDIAN_F_","ExileKernel/docs/GUARDIAN_SECURITY_SPEC_V1.md","ExileKernel/scripts/audit_guardian_f.py","ExileKernel/scripts/test_guardian_f.py",".github/workflows/guardian-f.yml")
+ allowed = allowed + ("ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
+ allowed = allowed + (".github/workflows/euk-j4.yml", ".github/workflows/euk-j5.yml", ".github/workflows/euk-k2-memory.yml", ".github/workflows/euk-k2-runtime.yml", ".github/workflows/euk-smp-stress.yml", ".github/workflows/euk-k3-user-execution.yml", ".github/workflows/euk-k4-integration.yml", "ExileKernel/K5_MANIFEST.json", "ExileKernel/src/k5/")
+ allowed = allowed + ("ExileKernel/src/guardian_f5/","ExileKernel/docs/GUARDIAN_F5_","ExileKernel/scripts/audit_guardian_f5.py","ExileKernel/scripts/test_guardian_f5.py",".github/workflows/guardian-f5.yml","ExileKernel/src/kernel.rs")
+ allowed = allowed + ("ExileKernel/src/k4/device_admission.rs", "ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py", "ExileKernel/scripts/test_k4_device_boundaries.py")
+ allowed = allowed + (".github/workflows/guardian-f6.yml","ExileKernel/docs/GUARDIAN_F6_","ExileKernel/scripts/audit_guardian_f6.py","ExileKernel/scripts/test_guardian_f6.py")
+ allowed = allowed + ("ExileKernel/src/guardian_a3/","ExileKernel/scripts/audit_guardian_a3.py","ExileKernel/scripts/test_guardian_a3.py",".github/workflows/guardian-a3.yml")
+ allowed = allowed + ("ExileKernel/scripts/audit_k1.py",".github/workflows/euk-k1-audit.yml")
+ allowed = allowed + ("ExileKernel/scripts/audit_k2_runtime.py",)
+ allowed = allowed + ("ExileKernel/K2_MEMORY_MANIFEST.json", "ExileKernel/scripts/audit_k2_memory.py", "ExileKernel/scripts/test_k2_memory_qemu.py", "ExileKernel/scripts/test_vm_runtime_backend.py", "ExileKernel/scripts/test_f3_config.py", "ExileKernel/src/arch/x86_64/entry.S")
+ allowed = allowed + ("ExileKernel/src/guardian_a4/", "ExileKernel/docs/GUARDIAN_A4_", "ExileKernel/scripts/audit_guardian_a4.py", "ExileKernel/scripts/test_guardian_a4.py", ".github/workflows/guardian-a4.yml")
+ allowed = allowed + ("ExileKernel/src/runtime/", "ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/scripts/audit_u3.py", "ExileKernel/scripts/test_f4.py", "ExileKernel/scripts/test_f4_guards.py", ".github/workflows/euk-u2.yml")
+ 
+ def check_vm_runtime_build():
+  baseline=subprocess.check_output(["git","show","FETCH_HEAD:ExileKernel/scripts/build.py"],cwd=R.parent,text=True)
+  current=(R/"scripts/build.py").read_text()
+  additions=(
+   "p.add_argument('--vm-runtime', action='store_true', help='Phase 1: compile the dormant H2-backed process VM runtime; requires --high-half')\n",
+   "if a.vm_runtime and not a.high_half:\n    p.error('--vm-runtime requires --high-half')\n",
+   " + (['--cfg','euk_vm_runtime'] if a.vm_runtime else [])",
+   " + (['-DEUK_VM_SELFTEST'] if a.vm_selftest else [])",
+  )
+  for addition in additions:
+   if addition not in current: raise SystemExit("build.py missing exact Phase 1 opt-in guard")
+   if addition not in baseline: current=current.replace(addition,"",1)
+  # K3 adds a separate opt-in runtime profile; strip only its exact additions
+  # before comparing the inherited build driver against the fetched main.
+  k3_additions=(
+   "p.add_argument('--k3-runtime', action='store_true', help='K3: opt-in high-half U4-backed static ELF ring-3/SYSCALL smoke runtime; requires QEMU validation')\n",
+   "if a.k3_runtime:\n    a.k3 = True\n    a.high_half = True\n    a.u3 = True\n    a.u4 = True\n",
+   "if a.k3_runtime:\n    fixture_dir = ROOT / 'build'\n    fixture_dir.mkdir(parents=True, exist_ok=True)\n    user_object = out / 'k3-ring3-user.o'\n    user_elf = fixture_dir / 'k3-ring3-user.elf'\n    run([os.environ.get('EUK_NASM', 'nasm'), '-f', 'elf64',\n         ROOT / 'src/k3/fixtures/ring3_smoke.S', '-o', user_object])\n    run([os.environ.get('EUK_LD', 'ld'), '-nostdlib', '-static', '-z',\n         'max-page-size=0x1000', '-T', ROOT / 'src/k3/fixtures/ring3_smoke.ld',\n         user_object, '-o', user_elf])\n",
+   " + (['-DEUK_K3_RUNTIME'] if a.k3_runtime else [])",
+   " + (['--cfg','euk_k3_runtime'] if a.k3_runtime else [])",
+  )
+  for addition in k3_additions:
+   if addition in current and addition not in baseline:
+    current=current.replace(addition,"",1)
+  if current != baseline: raise SystemExit("build.py changed beyond exact dormant Phase 1 and K3 opt-in flags")
+ 
+ allowed = allowed + (".github/workflows/euk-u2.yml", "ExileKernel/scripts/audit_u3.py", "ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/scripts/build.py", "ExileKernel/scripts/test_f4.py", "ExileKernel/scripts/test_f4_guards.py", "ExileKernel/src/runtime/")
+ allowed = allowed + ("ExileKernel/src/guardian_a5/", "ExileKernel/scripts/audit_guardian_a5.py", "ExileKernel/scripts/test_guardian_a5.py", ".github/workflows/guardian-a5.yml")
+ allowed = allowed + ("ExileKernel/scripts/audit_guardian_f7.py", "ExileKernel/scripts/test_guardian_f7.py", ".github/workflows/guardian-f7.yml")
+ 
+ allowed = allowed + ("ExileKernel/I1_MANIFEST.json", "ExileKernel/src/k3/", "ExileKernel/K3_MANIFEST.json", "ExileKernel/scripts/audit_k3.py", "ExileKernel/scripts/test_k3.py", "ExileKernel/scripts/test_k3_ring3_qemu.py", ".github/workflows/euk-k3-user-execution.yml")
+ allowed = allowed + ("ExileKernel/J4_MANIFEST.json",)
+ allowed = allowed + ("ExileKernel/scripts/audit_i1.py",)
+ allowed = allowed + ("ExileKernel/scripts/audit_j5_j4_bridge.py",)
+ allowed = allowed + (".github/workflows/euk-i1.yml", "ExileKernel/scripts/test_i1_integration.py",)
+ allowed = allowed + ("ExileKernel/scripts/test_k3_ipc_runtime.py",)
+ allowed = allowed + ("ExileKernel/scripts/audit_guardian_b.py", "ExileKernel/scripts/audit_guardian_c.py", "ExileKernel/scripts/audit_guardian_d.py", "ExileKernel/scripts/audit_guardian_f6.py", "ExileKernel/scripts/audit_j1.py", "ExileKernel/scripts/audit_j2.py", "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/audit_k5.py", "ExileKernel/src/d5/usermode.rs")
+ allowed = allowed + ("ExileKernel/K4_MANIFEST.json", "ExileKernel/scripts/audit_k4.py")
+ allowed = allowed + ("ExileKernel/src/d5/process.rs", "ExileKernel/src/k4/cross_cpu_teardown.rs", "ExileKernel/src/k4/mmio_ownership.rs", "ExileKernel/src/smp/cpu_local.rs")
+ allowed = allowed + ("ExileKernel/K2_RUNTIME_MANIFEST.json", "ExileKernel/scripts/test_k2_runtime_qemu.py", "ExileKernel/src/k2_sched_demo.rs", "ExileKernel/src/d3_demo.rs")
+ allowed = allowed + ("ExileKernel/src/e3/vm/", "ExileKernel/src/u2/boot_adapter.rs", "ExileKernel/src/vm_selftest.rs")
+ allowed = allowed + ("ExileKernel/docs/K2_COMPLETION_STATUS.md", "ExileKernel/src/ioapic.rs", "ExileKernel/src/k2_ioapic.rs")
+ allowed = allowed + (".github/workflows/euk-k5-release-readiness.yml", "ExileKernel/K5_MANIFEST.json", "ExileKernel/scripts/audit_k5.py", "ExileKernel/scripts/test_k5.py", "ExileKernel/scripts/test_k5_security_boundary.py")
+ allowed = allowed + (".github/workflows/euk-k-service.yml", "ExileKernel/K_SERVICE_MANIFEST.json", "ExileKernel/scripts/audit_k_service.py", "ExileKernel/scripts/test_k_service.py", "ExileKernel/src/k_service/")
+ allowed = allowed + (".github/workflows/euk-k6-integration.yml", "ExileKernel/K6_MANIFEST.json", "ExileKernel/docs/K6_INTEGRATION_ARCHITECTURE.md", "ExileKernel/scripts/audit_k6.py", "ExileKernel/scripts/test_k6.py", "ExileKernel/src/k6/")
+ allowed = allowed + ("ExileKernel/src/u2/kernel_template.rs", "ExileKernel/src/u2/mapping_apply.rs", "ExileKernel/src/u2/verification.rs")
+ allowed = allowed + ("ExileKernel/src/smp/local_apic.rs",)
+ allowed = allowed + ("ExileKernel/src/smp/startup.rs", "ExileKernel/src/smp/timer.rs")
+ allowed = allowed + (".github/workflows/euk-k7-certification.yml", "ExileKernel/K7_MANIFEST.json", "ExileKernel/docs/K7_CERTIFICATION.md", "ExileKernel/scripts/audit_k7.py", "ExileKernel/scripts/test_k7.py")
+ for p in changed:
+  if not p.startswith(allowed):raise SystemExit("unauthorized path: "+p)
+ check_f5_kernel()
+ check_vm_runtime_build()
+ 
+ for p in ("ExileKernel/src/guardian/","ExileKernel/src/guardian_a2/","Kernel/"):
+  out=subprocess.run(["git","diff","--quiet","FETCH_HEAD...HEAD","--",p],cwd=R.parent)
+  if out.returncode:raise SystemExit("protected path changed: "+p)
+ print("GUARDIAN Phase B scope audit passed")
+ 
