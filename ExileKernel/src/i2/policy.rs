@@ -10,6 +10,7 @@ pub enum HwOp {
     MessageProgram,
     PicProgram,
     IoApicProgram,
+    ApicMmio,
 }
 pub trait HardwareGate {
     fn permit(&self, op: HwOp) -> bool;
@@ -47,7 +48,7 @@ impl HardwareAuthorization {
 pub fn hw_op_for(kind: ControllerKind) -> HwOp {
     match kind {
         ControllerKind::Pic => HwOp::PicProgram,
-        ControllerKind::IoApic => HwOp::IoApicProgram,
+        ControllerKind::IoApic => HwOp::ApicMmio,
         ControllerKind::Msi | ControllerKind::Msix => HwOp::MessageProgram,
     }
 }
