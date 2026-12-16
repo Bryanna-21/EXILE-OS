@@ -131,5 +131,11 @@
   ],
   "e3_qemu_limit": "QEMU pc/q35; E3 root shares verified U2 supervisor identity/kernel mappings; real CR3 load/restore; local INVLPG; BSP-only; no SMP shootdown or physical-hardware claim",
   "candidate_commit": "4705baa2a3be6e28fad9f2cadff714b12c7c4f54",
-  "validation_run": "49157906064"
+  "validation_run": "49157906064",
+  "current_main_validation": {
+    "branch": "delivery/euk-k2-integrated-acceptance",
+    "base_commit": "1b0f985cfae19c6f206646b68dc1d49373ff9faf",
+    "status": "pending GitHub Actions",
+    "evidence_policy": "This run validates the integrated current-main source. Host tests, no_std compilation, native build and QEMU PC/q35 evidence are recorded separately. QEMU is not physical-hardware acceptance."
+  }
 }
