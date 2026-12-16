@@ -70,6 +70,7 @@ downstream_overlay = (
     or os.environ.get("GITHUB_HEAD_REF") == "repair/k5-ci-postmerge-2026-12-15"
     or os.environ.get("GITHUB_HEAD_REF") == "euk/k-service-userspace-services"
     or os.environ.get("GITHUB_HEAD_REF") == "delivery/euk-final-build-completion-2026-12-17"
+    or os.environ.get("GITHUB_HEAD_REF") == "delivery/euk-k3-process-runtime-completion"
     or os.environ.get("GITHUB_REF_NAME") == "delivery/euk-final-build-completion-2026-12-17"
 )
 main_baseline = pr_base_sha()
@@ -160,9 +161,12 @@ need("fn address_space_active(&self, cr3: u64) -> bool" in process
      and "remote_tlb_timeout_keeps_process_frames_owned_until_retry_acknowledges" in process,
      "D5 destruction must fail closed until every CPU is inactive and remote TLB invalidation succeeds")
 ipc_runner = (ROOT / "scripts/test_k3_ipc_runtime.py").read_text(encoding="utf-8")
-need("process::tests::remote_cpu_residency_prevents_process_space_reclamation:" in ipc_runner
+need("process::tests::concurrent_multi_process_exit_reap_cycles_preserve_accounting:" in ipc_runner
+     and "process::tests::remote_cpu_residency_prevents_process_space_reclamation:" in ipc_runner
      and "process::tests::remote_tlb_timeout_keeps_process_frames_owned_until_retry_acknowledges:" in ipc_runner,
-     "K3 host runner must require both remote-reclamation failure tests")
+     "K3 host runner must require concurrent process stress and both remote-reclamation failure tests")
+need("fn concurrent_multi_process_exit_reap_cycles_preserve_accounting()" in process,
+     "D5 must exercise concurrent multi-process exit/reap accounting under repeated resource reuse")
 k3_runtime_source = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 need("fn address_space_active(&self, cr3: u64)" in k3_runtime_source
      and "cross_cpu_teardown::active_on_any_cpu(cr3)" in k3_runtime_source
@@ -407,6 +411,7 @@ need("0x00600000" in fixture and "0x00601000" in fixture and "0x00602000" in fix
      and "mov rax, 9" in fixture and "mov rax, 10" in fixture and "mov rax, 11" in fixture
      and "cmp rax, -125" in fixture and "mov rdi, [rbx + 16]" in fixture
      and "mov rax, 12" in fixture and "cmp rax, -9" in fixture
+     and "mov rax, 0xFFFFFFFF" in fixture and "cmp rax, -38" in fixture
      and "mov rax, 2" in fixture and "mov rdi, 10" in fixture
      and "ud2" in fixture and "xor rdi, rdi" in fixture,
      "two-process fixture must block in D6 receive, transfer a capability, fault B and exit A")
@@ -434,6 +439,7 @@ downstream_overlay = (
     or os.environ.get("GITHUB_HEAD_REF") == "repair/k5-ci-postmerge-2026-12-15"
     or os.environ.get("GITHUB_HEAD_REF") == "euk/k-service-userspace-services"
     or os.environ.get("GITHUB_HEAD_REF") == "delivery/euk-final-build-completion-2026-12-17"
+    or os.environ.get("GITHUB_HEAD_REF") == "delivery/euk-k3-process-runtime-completion"
     or os.environ.get("GITHUB_REF_NAME") == "delivery/euk-final-build-completion-2026-12-17"
 )
 if not downstream_overlay and "ExileKernel/K3_MANIFEST.json" in changed:
