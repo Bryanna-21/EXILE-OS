@@ -14,10 +14,12 @@ on:
       - "ExileKernel/src/d5/**"
       - "ExileKernel/src/kernel.rs"
       - "ExileKernel/scripts/build.py"
+      - "ExileKernel/src/k5/**"
   push:
     branches:
       - delivery/euk-k4-smp-device-integration-2026-12-12
       - delivery/euk-remaining-roadmap-implementation-2026-12-13
+      - delivery/euk-final-build-completion-2026-12-17
     paths:
       - "ExileKernel/K4_MANIFEST.json"
       - "ExileKernel/docs/K4_*"
@@ -30,6 +32,7 @@ on:
       - "ExileKernel/src/d5/**"
       - "ExileKernel/src/kernel.rs"
       - "ExileKernel/scripts/build.py"
+      - "ExileKernel/src/k5/**"
       - ".github/workflows/euk-k4-integration.yml"
   workflow_dispatch:
 

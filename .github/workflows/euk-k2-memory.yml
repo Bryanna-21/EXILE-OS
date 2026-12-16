@@ -20,6 +20,7 @@ on:
       - delivery/euk-remaining-roadmap-implementation-2026-12-13
       - cleanup/remove-remaining-project-docs-2026-12-12
       - repair/pr-192-k2-memory-acceptance-mainline-2026-12-13
+      - delivery/euk-final-build-completion-2026-12-17
     paths:
       - "ExileKernel/**"
       - ".github/workflows/euk-k2-memory.yml"

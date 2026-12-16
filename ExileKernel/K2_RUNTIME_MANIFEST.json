@@ -54,17 +54,18 @@
     ],
     "default_boot_path_changed": false,
     "hardware_activation_claimed": false,
-    "qemu_acceptance": "previous candidate passed pc/q35 in run 49247101767; current-main ff1655c4cff10f03054a3f0adad076fca69d3f6f rerun pending"
+    "qemu_acceptance": "PASS: final-completion branch workflow 49905214942 at commit b0b884f7856913a9bd0ab28d0ef0c90737e09a90, based on main 534b034b0d7e4a3e01c77949d8725c9c3663c18a; K2 combined trap/MMIO/IOAPIC timer/IRQ-return scheduler/FPU matrix passed on pc and q35."
   },
   "validation": {
-    "fpu_context_acceptance": "previous candidate passed x87+MXCSR isolation in timer-driven thread-context preemption; new IRQ-return context-switch path requires fresh pc/q35 QEMU validation",
-    "trap_irq_scheduler_matrix": "previous candidate passed traps-only, PIC/PIT IRQ, APIC/HPET MMIO, scheduler and FPU checks; new IOAPIC delivery and IRQ-return scheduling path awaits fresh pc/q35 QEMU validation",
+    "fpu_context_acceptance": "passed on pc and q35 in final-completion branch workflow 49905214942; x87 and MXCSR isolation markers were observed across timer-driven IRQ-return preemption.",
+    "trap_irq_scheduler_matrix": "passed on pc and q35 in final-completion branch workflow 49905214942; traps-only, PIC/PIT IRQ, APIC/HPET MMIO, scheduler and combined profiles all completed with expected debug exit.",
     "controller_runtime": "PIC/PIT fallback remains for non-K2 profiles; opt-in K2 profile configures the BSP local APIC and MADT-derived IOAPIC route",
-    "ioapic_runtime": "IMPLEMENTED IN BRANCH; QEMU pc/q35 hardware-delivery and EOI regression pending",
-    "current_main_rerun": "pending validation against current main 1eae9a772fb29419aab3c916ea06ac37fe5d6669",
+    "ioapic_runtime": "passed on pc and q35 in final-completion branch workflow 49905214942; MADT-derived ISA timer route, IOAPIC delivery and local-APIC EOI success markers verified.",
+    "current_main_rerun": "passed on final-completion branch commit b0b884f7856913a9bd0ab28d0ef0c90737e09a90, based on main 534b034b0d7e4a3e01c77949d8725c9c3663c18a; workflow 49905214942 completed the K2 trap/IRQ/scheduler pc/q35 matrix.",
     "physical_hardware": "NOT ACCEPTED: no physical x86-64 hardware evidence is recorded",
-    "irq_return_preemption": "IMPLEMENTED IN BRANCH: common IRQ dispatch invokes the scheduler preemption point after controller EOI and before IRET; QEMU pc/q35 validation pending",
-    "per_cpu_timer_runtime": "NOT ACCEPTED: K2 QEMU acceptance is BSP-only; multi-CPU timer delivery and per-CPU runtime behavior remain under K4/SMP validation"
+    "irq_return_preemption": "passed on pc and q35 in final-completion branch workflow 49905214942; common IRQ dispatch reached the scheduler preemption point after controller EOI and before IRET.",
+    "per_cpu_timer_runtime": "NOT ACCEPTED: K2 QEMU acceptance is BSP-only; multi-CPU timer delivery and per-CPU runtime behavior remain under K4/SMP validation",
+    "final_completion_branch_regression": "passed; workflow 49905214942. K2 runtime is BSP-only; multi-CPU timer delivery remains outside this K2 acceptance claim."
   },
   "guarded_integration_paths": [
     "ExileKernel/src/kernel.rs"

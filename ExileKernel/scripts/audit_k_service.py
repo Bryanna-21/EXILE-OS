@@ -66,11 +66,12 @@ need("--k-service" in build and "euk_k_service" in build and
      "K-SERVICE must be opt-in and must not alter the default boot path")
 need(manifest["status"] == "implementation-foundation-not-acceptance",
      "manifest must not overstate unfinished ring-3 service integration")
-need("pc/q35 runtime execution pending CI" in manifest["validation"]["ring3_echo_service"],
-     "manifest must distinguish source integration from actual pc/q35 ring-3 EchoService evidence")
-need("runtime evidence pending CI" in manifest["validation"]["capability_policy_runtime"]
-     and manifest["validation"]["supervised_restart_runtime"] == "pending",
-     "manifest must not claim unexecuted capability or restart runtime evidence")
+need("passed on pc and q35" in manifest["validation"]["ring3_echo_service"]
+     and "static two-process" in manifest["validation"]["ring3_echo_service"],
+     "manifest must record pc/q35 evidence while limiting it to the static ring-3 EchoService fixture")
+need("passed for the static ring-3 fixture" in manifest["validation"]["capability_policy_runtime"]
+     and manifest["validation"]["supervised_restart_runtime"].startswith("not implemented"),
+     "manifest must distinguish fixture capability evidence from missing generic restart runtime")
 k3_ipc = (ROOT / "src/k3/ipc_runtime.rs").read_text(encoding="utf-8")
 k3_runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 ring3_fixture = (ROOT / "src/k3/fixtures/ring3_smoke.S").read_text(encoding="utf-8")

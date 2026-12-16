@@ -15,12 +15,14 @@ on:
       - "ExileKernel/scripts/*k_service*"
       - "ExileKernel/scripts/*k3*"
       - "ExileKernel/scripts/build.py"
+      - "ExileKernel/src/k5/**"
       - "ExileKernel/src/kernel.rs"
       - "ExileKernel/K_SERVICE_MANIFEST.json"
       - ".github/workflows/euk-k-service.yml"
   push:
     branches:
       - euk/k-service-userspace-services
+      - delivery/euk-final-build-completion-2026-12-17
     paths:
       - "ExileKernel/src/k_service/**"
       - "ExileKernel/src/d5/**"
@@ -33,6 +35,7 @@ on:
       - "ExileKernel/scripts/*k_service*"
       - "ExileKernel/scripts/*k3*"
       - "ExileKernel/scripts/build.py"
+      - "ExileKernel/src/k5/**"
       - "ExileKernel/src/kernel.rs"
       - "ExileKernel/K_SERVICE_MANIFEST.json"
       - ".github/workflows/euk-k-service.yml"

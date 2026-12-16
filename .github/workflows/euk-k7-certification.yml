@@ -10,7 +10,7 @@ on:
       - "ExileKernel/docs/K7_CERTIFICATION.md"
       - ".github/workflows/euk-k7-certification.yml"
   push:
-    branches: [delivery/euk-remaining-implementation]
+    branches: [delivery/euk-remaining-implementation, delivery/euk-final-build-completion-2026-12-17]
   workflow_dispatch:
 
 permissions:

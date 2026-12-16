@@ -75,7 +75,7 @@ def main():
     need(k3.get("status") in {"compile-integration-facade", "ring3-smoke-runtime-candidate", "live-ipc-runtime-candidate", "architecture-context-switch-runtime-candidate"}
          and k3.get("runtime_activation") in {"blocked", "opt-in ring-3 smoke only; full acceptance remains blocked", "opt-in two-address-space ring-3 smoke only; full acceptance remains blocked", "opt-in two-process ring-3 D5/D6 IPC smoke only; full K3 acceptance remains blocked", "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment smoke only; full K3 acceptance remains blocked", "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked", "opt-in two-process ring-3 D5/D6 capability-transfer, PIT-timed IPC, live CANCEL-right transfer/cancellation, capability-handle revocation and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked"},
          "K3 is not yet fully runtime-accepted; do not silently promote its status")
-    need(k4.get("status") in {"architecture-validation-foundation", "smp-qemu-runtime-matrix-passed-cross-cpu-process-teardown-pending"}
+    need(k4.get("status") in {"architecture-validation-foundation", "smp-qemu-runtime-matrix-passed-cross-cpu-process-teardown-pending", "smp-qemu-runtime-matrix-passed-cross-cpu-process-teardown-focused-passed; AP-offline-device-hardware-acceptance-pending"}
          and k4.get("runtime_activation") == "blocked",
          "K4 is not yet runtime-accepted; do not silently promote its status")
 
@@ -165,6 +165,20 @@ def main():
     storage = (ROOT / "src" / "k5" / "crash_storage.rs").read_text(encoding="utf-8")
     update = (ROOT / "src" / "k5" / "update_transaction.rs").read_text(encoding="utf-8")
     need("trait SignatureVerifier" in auth and "trait ImageHasher" in auth, "reviewed external crypto backend must be explicit")
+    need("digest_parts" in auth and "IMAGE_STATEMENT_DOMAIN" in auth and "digest_artifact" in auth,
+         "K5 signatures must cover a canonical, domain-separated artifact statement")
+    need("descriptor.version.to_le_bytes()" in auth and "descriptor.image_len.to_le_bytes()" in auth
+         and "&descriptor.key_id.0" in auth,
+         "K5 signed statement must bind version, exact image length and signing-key identity")
+    need("signature_binds_version_and_signing_key_identity" in auth,
+         "K5 metadata-substitution regression test is missing")
+    need("receipt.key_id()" in update and "digest_artifact" in update,
+         "staged update verification must recompute the complete authenticated statement")
+    need("CleanupRequired" in update and "discard_after_failure" in update,
+         "failed inactive-slot cleanup must remain explicit and retryable")
+    need("failed_stage_cleanup_is_explicit_and_can_be_retried" in update
+         and "failed_verification_cleanup_is_not_misreported_as_aborted" in update,
+         "K5 update cleanup failure/retry regression tests are missing")
     need("DURABLE_BACKEND_IMPLEMENTED: bool = false" in storage, "durable backend must not be overclaimed")
     need("CommitUncertain" in update and "verify_inactive" in update, "update commit ambiguity and staged-image binding must be explicit")
     need("euk_k5" not in (kernel[kernel.find("fn kernel_main"):] if "fn kernel_main" in kernel else ""), "K5 must not be boot invoked")

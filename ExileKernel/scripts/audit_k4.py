@@ -23,7 +23,7 @@ def read(path):
 def main():
     manifest = json.loads(read(ROOT / "K4_MANIFEST.json"))
     need(manifest["milestone"] == "K4-HARDWARE-AND-MULTICORE", "wrong milestone")
-    need(manifest["status"] in {"architecture-validation-foundation", "smp-qemu-runtime-matrix-passed-cross-cpu-process-teardown-pending"}, "runtime completion overclaimed")
+    need(manifest["status"] in {"architecture-validation-foundation", "smp-qemu-runtime-matrix-passed-cross-cpu-process-teardown-pending", "smp-qemu-runtime-matrix-passed-cross-cpu-process-teardown-focused-passed; AP-offline-device-hardware-acceptance-pending"}, "runtime completion overclaimed")
     need(manifest["runtime_activation"] == "blocked", "K4 activation must remain gated")
     need(set(manifest["prerequisites"]) == {
         "K2-MEM", "K2-TRAP", "K2-SCHED", "K3-PROC", "K3-ABI"
@@ -231,7 +231,7 @@ def main():
     ast.parse(read(ROOT / "scripts/test_k4_device_boundaries.py"), filename="test_k4_device_boundaries.py")
     ast.parse(read(ROOT / "scripts/test_k3_ring3_qemu.py"), filename="test_k3_ring3_qemu.py")
     print("K4 dependency and ownership audit passed.")
-    print("K4 runtime remains blocked; no multi-vCPU or physical-hardware pass is claimed.")
+    print("K4 multi-vCPU QEMU and focused cross-CPU process reclamation are evidenced; AP offline/recovery, full device/IOMMU lifecycle and physical-hardware acceptance remain blocked.")
 
 
 if __name__ == "__main__":

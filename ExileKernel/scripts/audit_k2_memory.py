@@ -38,7 +38,7 @@ def pr_base_sha():
 def main():
     manifest = json.loads(read(ROOT / "K2_MEMORY_MANIFEST.json"))
     need(manifest["milestone"] == "K2-MEM", "wrong milestone")
-    need(manifest["status"] in {"active-root-QEMU-validation-pending", "active-root-QEMU-passed-pc-q35; full-K2-lifecycle-pending"}, "unexpected manifest status")
+    need(manifest["status"] in {"active-root-QEMU-validation-pending", "active-root-QEMU-passed-pc-q35; full-K2-lifecycle-pending", "full-K2-QEMU-lifecycle-passed-pc-q35; physical-hardware-not-accepted"}, "unexpected manifest status")
     main_baseline = pr_base_sha()
     # K2's manifest records the historical baseline on which the milestone was built.
     # Downstream delivery PRs preserve that provenance; they must not rewrite it to each PR's base.

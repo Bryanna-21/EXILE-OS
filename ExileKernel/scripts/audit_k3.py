@@ -69,6 +69,8 @@ downstream_overlay = (
     or os.environ.get("GITHUB_HEAD_REF") == "euk/k5-security-recovery-release"
     or os.environ.get("GITHUB_HEAD_REF") == "repair/k5-ci-postmerge-2026-12-15"
     or os.environ.get("GITHUB_HEAD_REF") == "euk/k-service-userspace-services"
+    or os.environ.get("GITHUB_HEAD_REF") == "delivery/euk-final-build-completion-2026-12-17"
+    or os.environ.get("GITHUB_REF_NAME") == "delivery/euk-final-build-completion-2026-12-17"
 )
 main_baseline = pr_base_sha()
 if not downstream_overlay:
@@ -431,6 +433,8 @@ downstream_overlay = (
     or os.environ.get("GITHUB_HEAD_REF") == "euk/k5-security-recovery-release"
     or os.environ.get("GITHUB_HEAD_REF") == "repair/k5-ci-postmerge-2026-12-15"
     or os.environ.get("GITHUB_HEAD_REF") == "euk/k-service-userspace-services"
+    or os.environ.get("GITHUB_HEAD_REF") == "delivery/euk-final-build-completion-2026-12-17"
+    or os.environ.get("GITHUB_REF_NAME") == "delivery/euk-final-build-completion-2026-12-17"
 )
 if not downstream_overlay and "ExileKernel/K3_MANIFEST.json" in changed:
     need(changed <= (expected_new | expected_modified),
@@ -444,4 +448,4 @@ need(not any(path.startswith("ExileKernel/docs/") for path in changed),
      "documentation must remain in EXILE-OS-DOCUMENTATION")
 
 print("K3 architecture runtime audit PASS: D5 process isolation, dispatcher-owned per-thread kernel stacks, CR3/TSS/SYSCALL stack switching, D6 capability transfer and process-local fault recovery are wired behind opt-in runtime.")
-print("Full K3 acceptance remains blocked pending pc/q35 single-/two-vCPU runtime proof, AP process scheduling/migration, exhaustive cancellation/timeout/revocation stress and physical-hardware evidence.")
+print("K3 pc/q35 single-/two-vCPU runtime evidence is recorded; full acceptance remains blocked by AP process scheduling/migration, exhaustive multi-process stress and physical-hardware evidence.")
