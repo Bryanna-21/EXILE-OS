@@ -20,8 +20,17 @@ pub mod irq {{
     #[derive(Debug,Clone,Copy,PartialEq,Eq)] pub enum ControllerError{{InvalidVector,Unsupported,NotInitialized}}
     pub trait InterruptController{{fn name(&self)->&'static str;fn is_spurious(&mut self,v:u8)->bool;fn eoi(&mut self,v:u8);fn mask(&mut self,v:u8)->Result<(),ControllerError>;fn unmask(&mut self,v:u8)->Result<(),ControllerError>;}}
     #[derive(Debug,Clone,Copy,PartialEq,Eq)] pub enum Outcome{{Handled,Unhandled,Spurious,NotAnIrq,BadFrame}}
-    pub struct IrqTable;
-    impl IrqTable{{pub const fn new()->Self{{Self}}pub fn register(&self,_:u8,_:Owner,_:Handler,_:usize)->Result<(),()>{{Ok(())}}pub fn deregister(&self,_:u8,_:Owner)->Result<(),()>{{Ok(())}}}}
+    pub struct IrqTable { owners:[core::sync::atomic::AtomicU32;256] }
+    impl IrqTable {
+        pub const fn new()->Self { Self { owners:[const { core::sync::atomic::AtomicU32::new(0) };256] } }
+        pub fn register(&self,v:u8,o:Owner,_:Handler,_:usize)->Result<(),()> {
+            self.owners[v as usize].compare_exchange(0,o.id(),core::sync::atomic::Ordering::AcqRel,core::sync::atomic::Ordering::Acquire).map(|_|()).map_err(|_|())
+        }
+        pub fn deregister(&self,v:u8,o:Owner)->Result<(),()> {
+            self.owners[v as usize].compare_exchange(o.id(),0,core::sync::atomic::Ordering::AcqRel,core::sync::atomic::Ordering::Acquire).map(|_|()).map_err(|_|())
+        }
+        pub fn owner_of(&self,v:u8)->Option<Owner> { Owner::new(self.owners[v as usize].load(core::sync::atomic::Ordering::Acquire)) }
+    }
     pub fn dispatch_frame<C:InterruptController+?Sized>(_:&IrqTable,_:&mut C,_:&crate::frame::TrapFrame)->Outcome{{Outcome::NotAnIrq}}
 }}
 pub mod i1 {{pub mod types{{#[derive(Debug,Clone,Copy,PartialEq,Eq)]pub struct HolderId(core::num::NonZeroU32);impl HolderId{{pub fn new(v:u32)->Option<Self>{{core::num::NonZeroU32::new(v).map(Self)}}pub const fn get(self)->u32{{self.0.get()}}}}}}}}
