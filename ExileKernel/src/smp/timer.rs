@@ -105,6 +105,11 @@ pub fn set_tick_hook(f: fn()) {
     TICK_HOOK.store(f as usize, Ordering::Release);
 }
 
+/// Removes the interrupt-context hook after the SMP stress tests have completed.
+pub fn clear_tick_hook() {
+    TICK_HOOK.store(0, Ordering::Release);
+}
+
 /// Tick interrupt body: accounting, tick hook, end-of-interrupt. Called from `ipi::dispatch`.
 pub fn handle_tick() {
     account_tick();
@@ -254,6 +259,13 @@ pub fn start_this_cpu() -> Result<(), SmpError> {
     let count = initial_count(lapic_khz(), TICK_PERIOD_US)?;
     let mut a = local_apic::hw()?;
     program_periodic(&mut a, count)
+}
+
+/// Masks the calling CPU's local-APIC timer and clears its initial count.
+pub fn stop_this_cpu() -> Result<(), SmpError> {
+    let mut a = local_apic::hw()?;
+    stop_timer(&mut a);
+    Ok(())
 }
 
 #[cfg(test)]
