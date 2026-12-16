@@ -646,3 +646,16 @@ fn active_route_audit_requires_live_handler_ownership() {
     manager.remove_handler(&token, holder()).unwrap();
     assert!(!manager.audit().is_clean());
 }
+
+#[test]
+fn planned_route_affinity_can_move_to_an_online_cpu() {
+    let irqs = IrqTable::new();
+    let mut cpus = test_cpus();
+    cpus.insert(destination::Cpu { logical: 1, apic_id: 8, online: true }).unwrap();
+    let mut manager = manager::InterruptManager::new(
+        &irqs, cpus, manager::ManagerConfig { vector_count: 4, io_apic_present: true, allow_message_signalled: false },
+    );
+    let route = manager.create_route(&TestDir, &TestBackend, holder(), test_descriptor(3)).unwrap();
+    manager.update_affinity(&route, &TestBackend, affinity::Affinity::single(1).unwrap()).unwrap();
+    assert_eq!(manager.route(&route).unwrap().destination().cpu, 1);
+}
