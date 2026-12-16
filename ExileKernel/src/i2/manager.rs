@@ -100,7 +100,7 @@ impl<'a> InterruptManager<'a> {
             source: src,
             mode: d.mode(),
             destination: dest,
-            vector,
+            vector: super::route::Vector::new(vector),
         };
         let plan = match backend.plan(&req) {
             Ok(p) => p,
