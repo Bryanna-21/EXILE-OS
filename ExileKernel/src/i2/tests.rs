@@ -356,6 +356,7 @@ fn manager_hardware_activation_is_denied_by_production_gate() {
     )
     .unwrap();
     let h = m.create_route(&Dir, &Backend, holder(), d).unwrap();
+    m.register_route_handler(&h, hit, 0).unwrap();
     assert_eq!(
         m.activate_route(&h, &mut Backend, &policy::G3Gate),
         Err(error::I2Error::PolicyDenied)
