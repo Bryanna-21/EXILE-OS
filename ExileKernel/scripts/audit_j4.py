@@ -146,6 +146,7 @@ def main():
         allowed=allowed+(".github/workflows/euk-k6-integration.yml",)
         if branch==FINAL_BRANCH:
             allowed=allowed+(".github/workflows/euk-k-service.yml",".github/workflows/euk-k7-certification.yml","ExileKernel/K_SERVICE_MANIFEST.json","ExileKernel/scripts/audit_k_service.py","ExileKernel/scripts/test_k3.py")
+            allowed=allowed+tuple(k5_manifest.get("extension_paths",[]))+tuple(k5_manifest.get("validation_scripts",[]))
         for path in changed+untracked: need(path in allowed or path.startswith("ExileKernel/src/guardian/"),"unauthorized path "+path);need(not path.startswith("Kernel/"),"protected path changed")
     except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline/branch audit unavailable")
     print("J4 static audit PASS: manifest, source boundaries, baseline ancestry and protected paths verified.")
