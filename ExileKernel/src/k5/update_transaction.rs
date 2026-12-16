@@ -10,6 +10,8 @@ pub enum UpdateState {
     Committing,
     Committed,
     CommitUncertain,
+    /// An inactive candidate may still exist because durable cleanup failed; retry abort.
+    CleanupRequired,
     Aborted,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -71,9 +73,7 @@ impl UpdateTransaction {
         if backend.write_inactive(self.inactive_slot, image).is_err()
             || backend.flush_inactive(self.inactive_slot).is_err()
         {
-            self.state = UpdateState::Aborted;
-            let _ = backend.discard_inactive(self.inactive_slot);
-            return Err(UpdateError::Storage);
+            return self.discard_after_failure(backend, UpdateError::Storage);
         }
         self.state = UpdateState::Staged;
         Ok(())
@@ -88,21 +88,40 @@ impl UpdateTransaction {
             return Err(UpdateError::InvalidState);
         }
         if receipt.image_len() == 0 || receipt.version() == 0 {
-            self.state = UpdateState::Aborted;
-            let _ = backend.discard_inactive(self.inactive_slot);
-            return Err(UpdateError::Verification);
+            return self.discard_after_failure(backend, UpdateError::Verification);
         }
-        let valid = backend
-            .verify_inactive(self.inactive_slot, receipt)
-            .unwrap_or(false);
-        if !valid {
-            self.state = UpdateState::Aborted;
-            let _ = backend.discard_inactive(self.inactive_slot);
-            return Err(UpdateError::Verification);
+        match backend.verify_inactive(self.inactive_slot, receipt) {
+            Ok(true) => {}
+            Ok(false) => {
+                return self.discard_after_failure(backend, UpdateError::Verification);
+            }
+            Err(error) => {
+                return self.discard_after_failure(backend, error);
+            }
         }
         self.verified = Some(*receipt);
         self.state = UpdateState::Verified;
         Ok(())
+    }
+
+    /// Failed staging or verification is not called Aborted unless cleanup actually succeeds.
+    /// On cleanup failure, retain an explicit retryable state and surface RollbackFailed.
+    fn discard_after_failure<B: UpdateBackend>(
+        &mut self,
+        backend: &mut B,
+        original: UpdateError,
+    ) -> Result<(), UpdateError> {
+        match backend.discard_inactive(self.inactive_slot) {
+            Ok(()) => {
+                self.verified = None;
+                self.state = UpdateState::Aborted;
+                Err(original)
+            }
+            Err(_) => {
+                self.state = UpdateState::CleanupRequired;
+                Err(UpdateError::RollbackFailed)
+            }
+        }
     }
 
     pub fn commit<B: UpdateBackend>(&mut self, backend: &mut B) -> Result<(), UpdateError> {
@@ -132,7 +151,10 @@ impl UpdateTransaction {
         }
         backend
             .discard_inactive(self.inactive_slot)
-            .map_err(|_| UpdateError::RollbackFailed)?;
+            .map_err(|_| {
+                self.state = UpdateState::CleanupRequired;
+                UpdateError::RollbackFailed
+            })?;
         self.verified = None;
         self.state = UpdateState::Aborted;
         Ok(())
@@ -153,19 +175,25 @@ mod tests {
         staged_bytes: [u8; 64],
         staged_len: usize,
         fail_commit: bool,
+        fail_write: bool,
+        fail_flush: bool,
+        fail_discard: bool,
     }
     impl UpdateBackend for Backend {
         fn write_inactive(&mut self, slot: u8, image: &[u8]) -> Result<(), UpdateError> {
+            self.staged = Some(slot);
+            if self.fail_write {
+                return Err(UpdateError::Storage);
+            }
             if image.len() > self.staged_bytes.len() {
                 return Err(UpdateError::Storage);
             }
-            self.staged = Some(slot);
             self.staged_bytes[..image.len()].copy_from_slice(image);
             self.staged_len = image.len();
             Ok(())
         }
         fn flush_inactive(&mut self, slot: u8) -> Result<(), UpdateError> {
-            if self.staged == Some(slot) {
+            if self.staged == Some(slot) && !self.fail_flush {
                 Ok(())
             } else {
                 Err(UpdateError::Storage)
@@ -199,7 +227,7 @@ mod tests {
             Ok(())
         }
         fn discard_inactive(&mut self, slot: u8) -> Result<(), UpdateError> {
-            if self.active == slot {
+            if self.active == slot || self.fail_discard {
                 return Err(UpdateError::RollbackFailed);
             }
             self.staged = None;
@@ -280,6 +308,9 @@ mod tests {
             staged_bytes: [0; 64],
             staged_len: 0,
             fail_commit,
+            fail_write: false,
+            fail_flush: false,
+            fail_discard: false,
         }
     }
 
@@ -302,6 +333,46 @@ mod tests {
         let receipt = receipt();
         tx.stage(&mut backend, b"tampered!!").unwrap();
         assert_eq!(tx.verify(&mut backend, &receipt), Err(UpdateError::Verification));
+        assert_eq!(tx.state(), UpdateState::Aborted);
+        assert_eq!(backend.staged, None);
+    }
+
+    #[test]
+    fn failed_stage_cleanup_is_explicit_and_can_be_retried() {
+        let mut tx = UpdateTransaction::new(1);
+        let mut backend = backend(false);
+        backend.fail_write = true;
+        backend.fail_discard = true;
+
+        assert_eq!(
+            tx.stage(&mut backend, b"candidate"),
+            Err(UpdateError::RollbackFailed)
+        );
+        assert_eq!(tx.state(), UpdateState::CleanupRequired);
+        assert_eq!(backend.staged, Some(1));
+
+        backend.fail_discard = false;
+        tx.abort(&mut backend).unwrap();
+        assert_eq!(tx.state(), UpdateState::Aborted);
+        assert_eq!(backend.staged, None);
+    }
+
+    #[test]
+    fn failed_verification_cleanup_is_not_misreported_as_aborted() {
+        let mut tx = UpdateTransaction::new(1);
+        let mut backend = backend(false);
+        backend.fail_discard = true;
+        let receipt = receipt();
+
+        tx.stage(&mut backend, b"tampered!!").unwrap();
+        assert_eq!(
+            tx.verify(&mut backend, &receipt),
+            Err(UpdateError::RollbackFailed)
+        );
+        assert_eq!(tx.state(), UpdateState::CleanupRequired);
+
+        backend.fail_discard = false;
+        tx.abort(&mut backend).unwrap();
         assert_eq!(tx.state(), UpdateState::Aborted);
         assert_eq!(backend.staged, None);
     }
