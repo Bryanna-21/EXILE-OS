@@ -59,7 +59,7 @@ for name, needles in REQUIRED.items():
         if needle not in body: fail(f"{name}: required integration missing: {needle}")
 tests = (SRC / "tests.rs").read_text(encoding="utf-8") if (SRC / "tests.rs").is_file() else ""
 test_count = len(re.findall(r"#\[test\]", tests))
-if test_count < 25: fail(f"expected at least 25 I2 tests, found {test_count}")
+if test_count < 35: fail(f"expected at least 25 I2 tests, found {test_count}")
 for topic in ("allocator_exhaustion", "generation_never_wraps", "descriptor_rejects", "cpu_selection",
               "routing_table", "eoi_", "recovery_attempts", "g3_gate", "manager_"):
     if topic not in tests: fail(f"required test topic absent: {topic}")
