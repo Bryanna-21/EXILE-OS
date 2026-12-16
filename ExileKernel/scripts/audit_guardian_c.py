@@ -43,8 +43,8 @@ mod runtime;"""
  current = (R/"src/kernel.rs").read_text().rstrip("\n")
  if runtime_block in current and runtime_block not in original:
   current = current.replace(runtime_block + "\n", "", 1)
- k3_invocation = "    crate::k3_handle_user_fault!(frame, cr2);\n"
- k3_macro = "#[macro_export]\nmacro_rules! k3_handle_user_fault {\n    ($frame:expr, $cr2:expr) => {\n        #[cfg(euk_k3_runtime)]\n        if $crate::k3::runtime::handle_user_fault($frame, $cr2) {\n            return;\n        }\n    };\n}"
+ k3_invocation = "    crate::k3_handle_user_fault!(frame);\n"
+ k3_macro = "#[macro_export]\nmacro_rules! k3_handle_user_fault {\n    ($frame:expr) => {\n        #[cfg(euk_k3_runtime)]\n        {\n            let __euk_cr2 = if $frame.vector == 14 {\n                unsafe { $crate::traps::read_cr2() }\n            } else {\n                0\n            };\n            if $crate::k3::runtime::handle_user_fault($frame, __euk_cr2) {\n                return;\n            }\n        }\n    };\n}"
  if k3_invocation not in original and k3_invocation in current:
   current = current.replace(k3_invocation, "\n", 1)
  if k3_macro not in original and k3_macro in current:
