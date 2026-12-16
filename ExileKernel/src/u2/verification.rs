@@ -93,11 +93,14 @@ pub fn verify_kernel_space<M: PhysMem, const N: usize>(
             return Err(Error::WriteExecute);
         }
         let span = PhysRange::new(l.page_base, l.page_base + l.page_size)?;
+        #[cfg(euk_smp)]
         let apic_window = va == crate::apic::LOCAL_APIC_MMIO_VIRT_BASE
             && l.page_base == crate::apic::LOCAL_APIC_MMIO_PHYS_BASE
             && l.page_size == 2 * 1024 * 1024
             && l.writable
             && l.nx;
+        #[cfg(not(euk_smp))]
+        let apic_window = false;
         if apic_window {
             // Supervisor-only, writable, NX device mapping inherited by every process root.
         } else if va >= KERNEL_IMAGE_BASE && va < KERNEL_IMAGE_BASE + KERNEL_IMAGE_WINDOW {
