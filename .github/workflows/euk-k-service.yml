@@ -21,6 +21,7 @@ on:
   push:
     branches:
       - euk/k-service-userspace-services
+      - delivery/euk-final-build-completion-2026-12-17
     paths:
       - "ExileKernel/src/k_service/**"
       - "ExileKernel/src/d5/**"
