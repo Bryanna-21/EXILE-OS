@@ -6,7 +6,7 @@ use super::key_policy::{TrustStore, KEY_USAGE_BOOT};
 pub const SHA256_BYTES: usize = 32;
 pub const MAX_SIGNATURE_BYTES: usize = 512;
 /// Domain separation and format version for the bytes authenticated by K5.
-pub const IMAGE_STATEMENT_DOMAIN: &[u8] = b"EXILE-EUK-K5-IMAGE-V1\\0";
+pub const IMAGE_STATEMENT_DOMAIN: &[u8] = b"EXILE-EUK-K5-IMAGE-V1\0";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ImageDescriptor {
@@ -245,6 +245,6 @@ mod tests {
             digest_artifact(&Hash, &first, image),
             digest_artifact(&Hash, &second, image)
         );
-        assert_ne!(IMAGE_STATEMENT_DOMAIN, b"EXILE-EUK-K5-UPDATE-V1\\0");
+        assert_ne!(IMAGE_STATEMENT_DOMAIN, b"EXILE-EUK-K5-UPDATE-V1\0");
     }
 }
