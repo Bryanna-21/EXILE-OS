@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory(prefix="euk-i2-") as temp:
     listing = subprocess.run([str(exe), "--list", "--format=terse"], check=True,
                              capture_output=True, text=True).stdout.splitlines()
     i2_tests = [line for line in listing if line.startswith("i2::tests::") and line.endswith(": test")]
-    if len(i2_tests) < 30:
+    if len(i2_tests) < 35:
         raise SystemExit(f"Expected at least 30 I2 unit tests; found {len(i2_tests)}")
     run = subprocess.run([str(exe), "--test-threads=1"], capture_output=True, text=True)
     print(run.stdout, end="")
