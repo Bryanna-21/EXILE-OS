@@ -9,7 +9,6 @@ pub enum HwOp {
     RouteClear,
     MessageProgram,
     PicProgram,
-    IoApicProgram,
     ApicMmio,
 }
 pub trait HardwareGate {
