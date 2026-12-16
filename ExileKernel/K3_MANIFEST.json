@@ -97,5 +97,25 @@
     "The opt-in PIT IRQ0 timeout path is wired to the existing C3/D3/D6 owners; live expiry and wake behavior remain pending pc/q35 QEMU acceptance."
   ],
   "candidate_commit": "current validation branch head",
-  "validation_run": "pending"
+  "validation_run": "pending",
+  "current_main_validation": {
+    "branch": "delivery/euk-k3-process-runtime-completion",
+    "base_commit": "1b0f985cfae19c6f206646b68dc1d49373ff9faf",
+    "status": "pending GitHub Actions",
+    "scope": "Current-main K3 host process/IPC stress, unknown-syscall ENOSYS QEMU coverage, and existing pc/q35 BSP plus two-vCPU K3/K4 cross-CPU teardown profiles.",
+    "validation": {
+      "source_audit": "pending",
+      "concurrent_multi_process_exit_reap_stress": "pending; 64 rounds, four simultaneously live child processes, two scheduler threads and TLS records per child.",
+      "remote_cpu_residency_and_tlb_timeout": "pending",
+      "unknown_syscall_enosys": "pending; ring-3 fixture checks -ENOSYS for both processes.",
+      "k3_host_ipc_and_no_std": "pending",
+      "pc_q35_ring3_qemu": "pending",
+      "k3_k4_two_vcpu_teardown": "pending; validates remote TLB acknowledgement before reclaim, not AP user-process execution."
+    },
+    "limitations": [
+      "The K3 user runtime remains single-BSP; AP user-process scheduling and migration are not claimed.",
+      "The two-vCPU profile validates K4 remote TLB teardown, not multi-CPU process execution.",
+      "Physical hardware acceptance is not performed."
+    ]
+  }
 }
