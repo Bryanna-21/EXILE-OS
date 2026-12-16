@@ -1333,7 +1333,10 @@ mod smp_boot {
         // required by every test below.
         unsafe { asm!("sti", options(nomem, nostack)) };
         interrupt_tests(&topo);
-        sched_smp::run(topo.count());
+        // The standalone SMP scheduler stress loop is terminal. K3/K4 integration
+        // must return to the ring-3 process runtime after the shared SMP checks.
+        #[cfg(not(euk_k3_runtime))]
+        sched_smp::run(topo.count(), ap_stack_map_limit);
     }
 
     // ---- shared helpers --------------------------------------------------------------------
@@ -1892,7 +1895,7 @@ mod smp_boot {
             die("scheduler bootstrap context resumed")
         }
 
-        pub fn run(n_online: usize) -> ! {
+        pub fn run(n_online: usize, map_limit: u64) -> ! {
             let n = n_online.min(CPUS);
             NCPU.store(n as u32, Ordering::Release);
             if !dispatch::install_hooks(&HOOKS) {
@@ -1904,7 +1907,7 @@ mod smp_boot {
             for c in 0..n {
                 // Only the address is taken; the pool is used solely through RawMem.
                 let lo = core::ptr::addr_of_mut!(POOLS) as usize + c * core::mem::size_of::<PoolMem>();
-                let pool = chk(StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, MAP_LIMIT as u64), "stack pool");
+                let pool = chk(StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, map_limit), "stack pool");
                 let cfg = Config { text_start, text_end, trampoline: switch::trampoline_address() };
                 let k = chk(dispatch::Kernel::new(cfg, pool, RawMem { lo, hi: lo + POOL_BYTES }), "kernel init");
                 chk(CLUSTER.install(c, k), "cluster install");

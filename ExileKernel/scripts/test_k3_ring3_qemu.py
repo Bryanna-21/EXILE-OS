@@ -94,7 +94,11 @@ def boot_profile(out: Path, profile: str, build_args: list[str], vcpus: int,
         result = subprocess.run(command, capture_output=True, text=True, timeout=90)
         log = result.stdout + result.stderr
         if result.returncode != 33 and debug_log.exists():
-            log += "\nQEMU interrupt trace:\n" + debug_log.read_text(encoding="utf-8", errors="replace")
+            trace = debug_log.read_text(encoding="utf-8", errors="replace")
+            log += "\nQEMU interrupt trace (last 12000 characters):\n" + trace[-12000:]
+        # Keep CI diagnostics bounded: full QEMU interrupt traces can exceed
+        # GitHub's job-log download limit and hide the actual boot failure.
+        log = log[-20000:]
         (out / f"{profile}-{machine}.log").write_text(log, encoding="utf-8")
         if result.returncode != 33:
             raise SystemExit(

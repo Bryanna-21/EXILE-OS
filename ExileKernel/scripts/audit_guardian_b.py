@@ -318,16 +318,16 @@ fn dispatch_irq(vector: u8) {
 
   trampoline_call = """    #[cfg(all(euk_smp, euk_high_half))]
     smp_boot::prepare_trampoline(regions, info, address, length);"""
-  if trampoline_call in current:
+  if trampoline_call not in original and trampoline_call in current:
    current = current.replace(trampoline_call + "\n\n", "", 1)
   helper_start = current.find("    pub fn prepare_trampoline(")
-  if helper_start >= 0:
+  if "    pub fn prepare_trampoline(" not in original and helper_start >= 0:
    helper_end = current.find("    pub fn run(madt:", helper_start)
    if helper_end < 0: raise SystemExit("K4 trampoline helper boundary missing")
    current = current[:helper_start] + current[helper_end:]
-  run_start = current.find("        #[cfg(not(euk_high_half))]\n        {\n", current.find("pub fn run(madt:"))
-  if run_start >= 0:
-   wrapper_open = "        #[cfg(not(euk_high_half))]\n        {\n"
+  wrapper_open = "        #[cfg(not(euk_high_half))]\n        {\n"
+  run_start = current.find(wrapper_open, current.find("pub fn run(madt:"))
+  if wrapper_open not in original and run_start >= 0:
    run_end = current.find("        }\n        #[cfg(euk_high_half)]", run_start)
    if run_end < 0: raise SystemExit("K4 low-half trampoline wrapper boundary missing")
    inner_start = run_start + len(wrapper_open)
@@ -339,8 +339,35 @@ fn dispatch_irq(vector: u8) {
         #[cfg(not(euk_high_half))]
         let ap_stack_map_limit = MAP_LIMIT as u64;
         let mut plat = startup::HwPlatform { map_limit: ap_stack_map_limit };"""
-  if ap_stack_limit in current:
+  if ap_stack_limit not in original and ap_stack_limit in current:
    current = current.replace(ap_stack_limit, "        let mut plat = startup::HwPlatform { map_limit: MAP_LIMIT as u64 };", 1)
+
+
+  if "pub fn run(n_online: usize)" in expected and "pub fn run(n_online: usize, map_limit: u64)" in current:
+   current = current.replace("pub fn run(n_online: usize, map_limit: u64)", "pub fn run(n_online: usize)", 1)
+  if "StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, MAP_LIMIT as u64)" in expected and "StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, map_limit)" in current:
+   current = current.replace("StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, map_limit)", "StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, MAP_LIMIT as u64)", 1)
+  if "sched_smp::run(topo.count())" in expected and "sched_smp::run(topo.count(), ap_stack_map_limit)" in current:
+   current = current.replace("sched_smp::run(topo.count(), ap_stack_map_limit)", "sched_smp::run(topo.count())", 1)
+
+ # K4 high-half scheduler stacks must be bounded by the mapped kernel image,
+ # not the legacy low identity map. Model this exact source delta in the
+ # protected-kernel baseline reconstruction; audit_k4.py independently checks it.
+ expected = expected.replace(
+     "sched_smp::run(topo.count());",
+     "sched_smp::run(topo.count(), ap_stack_map_limit);", 1)
+ expected = expected.replace(
+     "        sched_smp::run(topo.count(), ap_stack_map_limit);",
+     "        // The standalone SMP scheduler stress loop is terminal. K3/K4 integration\n"
+     "        // must return to the ring-3 process runtime after the shared SMP checks.\n"
+     "        #[cfg(not(euk_k3_runtime))]\n"
+     "        sched_smp::run(topo.count(), ap_stack_map_limit);", 1)
+ expected = expected.replace(
+     "pub fn run(n_online: usize) -> !",
+     "pub fn run(n_online: usize, map_limit: u64) -> !", 1)
+ expected = expected.replace(
+     "StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, MAP_LIMIT as u64)",
+     "StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, map_limit)", 1)
 
  if current != expected:
   import difflib
