@@ -34,12 +34,14 @@ pub const ICR_SH_SELF: u32 = 1 << 18;
 pub const ICR_SH_ALL_EXCL_SELF: u32 = 3 << 18;
 
 /// Physical local-APIC MMIO window selected by firmware/QEMU.
+#[cfg(euk_smp)]
 pub const U2_LOCAL_APIC_MMIO_PHYS_BASE: u64 = 0xFEE0_0000;
 /// Shared supervisor-only high-half alias inherited by every D5 process address space.
+#[cfg(euk_smp)]
 pub const U2_LOCAL_APIC_MMIO_VIRT_BASE: u64 = 0xFFFF_FF00_FEE0_0000;
 
 /// Default architectural APIC base (what QEMU and almost all firmware use).
-pub const DEFAULT_APIC_BASE: u64 = U2_LOCAL_APIC_MMIO_PHYS_BASE;
+pub const DEFAULT_APIC_BASE: u64 = 0xFEE0_0000;
 pub const XAPIC_WINDOW: usize = 0x1000;
 /// 2 MiB page-directory entry flags required for the mapping: present, writable, page size,
 /// write-through, cache-disable.
