@@ -59,7 +59,7 @@ impl<R: crate::apic::ApicRegs, M: crate::apic::Mmio> super::controller::Controll
         } else {
             crate::acpi::madt::Trigger::Edge
         };
-        let rte = crate::ioapic::Rte::fixed(r.vector, r.destination.apic_id as u8, pol, trig, true);
+        let rte = crate::ioapic::Rte::fixed(r.vector.raw(), r.destination.apic_id as u8, pol, trig, true);
         let (lo, hi) = rte.encode();
         Ok(super::controller::RoutePlan::IoApic { gsi, lo, hi })
     }
