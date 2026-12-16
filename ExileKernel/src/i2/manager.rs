@@ -55,7 +55,7 @@ impl<'a> InterruptManager<'a> {
             config,
             cpus,
             slots: [EMPTY; 128],
-            vectors: VectorAllocator::new(),
+            vectors: VectorAllocator::with_capacity(config.vector_count),
         }
     }
     pub fn create_route<D: DeviceDirectory + ?Sized>(
@@ -72,6 +72,9 @@ impl<'a> InterruptManager<'a> {
             }
         }
         let src = *d.source();
+        if self.slots.iter().filter_map(|s| s.record.as_ref()).any(|r| *r.descriptor.source() == src) {
+            return Err(I2Error::DuplicateRoute);
+        }
         let kind = kind_for(&src, self.config.io_apic_present);
         if backend.kind() != kind {
             return Err(I2Error::Unsupported);
@@ -143,22 +146,30 @@ impl<'a> InterruptManager<'a> {
         b: &mut dyn ControllerBackend,
         g: &G,
     ) -> Result<()> {
-        let (plan, kind, state) = {
+        let (plan, kind, state, vector) = {
             let r = self.route(h)?;
             (
                 r.plan,
                 kind_for(r.descriptor.source(), self.config.io_apic_present),
                 r.state,
+                r.vector,
             )
         };
         if state != RouteState::Planned {
             return Err(I2Error::InvalidTransition);
         }
+        let owner = owner_for(h.slot, h.generation)?;
+        if self.irqs.owner_of(vector) != Some(owner) {
+            return Err(I2Error::HandlerNotBound);
+        }
         if b.kind() != kind {
             return Err(I2Error::Unsupported);
         }
         let auth = HardwareAuthorization::request(g, hw_op_for(kind))?;
-        b.apply(&plan, &auth)?;
+        if let Err(e) = b.apply(&plan, &auth) {
+            self.route_mut(h)?.state = RouteState::Failed;
+            return Err(e);
+        }
         self.route_mut(h)?.state = RouteState::Active;
         Ok(())
     }
@@ -177,7 +188,11 @@ impl<'a> InterruptManager<'a> {
                 r.vector,
             )
         };
-        if state == RouteState::Active {
+        let owner = owner_for(h.slot, h.generation)?;
+        if self.irqs.owner_of(vector) == Some(owner) {
+            return Err(I2Error::HandlerAlreadyBound);
+        }
+        if matches!(state, RouteState::Active | RouteState::Failed) {
             let auth = HardwareAuthorization::request(g, hw_op_for(kind))?;
             b.clear(&plan, &auth)?;
         }
@@ -194,6 +209,7 @@ impl<'a> InterruptManager<'a> {
         cookie: usize,
     ) -> Result<HandlerToken> {
         let r = self.route(h)?;
+        if r.state != RouteState::Planned { return Err(I2Error::InvalidTransition); }
         let vector = r.vector;
         let owner = owner_for(h.slot, h.generation)?;
         self.irqs
