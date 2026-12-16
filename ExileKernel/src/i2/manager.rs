@@ -204,6 +204,9 @@ impl<'a> InterruptManager<'a> {
                 r.vector,
             )
         };
+        if b.kind() != kind {
+            return Err(I2Error::Unsupported);
+        }
         let owner = owner_for(h.slot, h.generation)?;
         if self.irqs.owner_of(vector) == Some(owner) {
             return Err(I2Error::HandlerAlreadyBound);
@@ -250,6 +253,10 @@ impl<'a> InterruptManager<'a> {
             return Err(I2Error::StaleRoute);
         }
         if s.holder != Some(holder) {
+            return Err(I2Error::NotOwner);
+        }
+        let record = s.record.as_ref().ok_or(I2Error::RouteNotFound)?;
+        if record.vector != t.vector || owner_for(t.route.slot, t.route.generation)? != t.owner {
             return Err(I2Error::NotOwner);
         }
         self.irqs
