@@ -68,7 +68,7 @@ impl<R: crate::apic::ApicRegs, M: crate::apic::Mmio> super::controller::Controll
         p: &super::controller::RoutePlan,
         a: &super::policy::HardwareAuthorization,
     ) -> super::error::Result<()> {
-        a.require(super::policy::HwOp::IoApicProgram)?;
+        a.require(super::policy::HwOp::ApicMmio)?;
         if let super::controller::RoutePlan::IoApic { gsi, lo, hi } = *p {
             let rte = crate::ioapic::Rte::decode(lo, hi);
             self.0
@@ -83,7 +83,7 @@ impl<R: crate::apic::ApicRegs, M: crate::apic::Mmio> super::controller::Controll
         p: &super::controller::RoutePlan,
         a: &super::policy::HardwareAuthorization,
     ) -> super::error::Result<()> {
-        a.require(super::policy::HwOp::IoApicProgram)?;
+        a.require(super::policy::HwOp::ApicMmio)?;
         if let super::controller::RoutePlan::IoApic { gsi, .. } = *p {
             self.0
                 .unroute_gsi(gsi)
@@ -97,7 +97,7 @@ impl<R: crate::apic::ApicRegs, M: crate::apic::Mmio> super::controller::Controll
         p: &super::controller::RoutePlan,
         a: &super::policy::HardwareAuthorization,
     ) -> super::error::Result<()> {
-        a.require(super::policy::HwOp::IoApicProgram)?;
+        a.require(super::policy::HwOp::ApicMmio)?;
         if let super::controller::RoutePlan::IoApic { lo, .. } = *p {
             let v = lo as u8;
             crate::irq::InterruptController::mask(&mut self.0, v)
@@ -111,7 +111,7 @@ impl<R: crate::apic::ApicRegs, M: crate::apic::Mmio> super::controller::Controll
         p: &super::controller::RoutePlan,
         a: &super::policy::HardwareAuthorization,
     ) -> super::error::Result<()> {
-        a.require(super::policy::HwOp::IoApicProgram)?;
+        a.require(super::policy::HwOp::ApicMmio)?;
         if let super::controller::RoutePlan::IoApic { lo, .. } = *p {
             let v = lo as u8;
             crate::irq::InterruptController::unmask(&mut self.0, v)
