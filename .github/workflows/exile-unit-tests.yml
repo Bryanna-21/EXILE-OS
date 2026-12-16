@@ -23,7 +23,7 @@ on:
       - ".github/workflows/exile-unit-tests.yml"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   host-tests:
@@ -86,26 +86,9 @@ jobs:
           python3 ExileKernel/scripts/audit.py
           python3 ExileKernel/scripts/test_h2.py
           python3 ExileKernel/scripts/test_f5.py
-      - name: Format I2 sources on delivery branch
-        if: github.event_name == 'push' && github.ref_name == 'delivery/euk-i2-interrupt-management-rebuild-2026-12-16'
-        run: |
-          rustfmt --edition 2024 --config skip_children=true ExileKernel/src/i2/*.rs
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ExileKernel/src/i2
-          if ! git diff --cached --quiet -- ExileKernel/src/i2; then
-            git commit -m "Format rebuilt I2 Rust sources"
-            git push
-          fi
       - name: Audit and test EUK I2 interrupt management
-        if: github.event_name == 'push' && github.ref_name == 'delivery/euk-i2-interrupt-management-rebuild-2026-12-16'
         run: |
           python3 ExileKernel/scripts/audit_i2.py --write-manifest
-          git add ExileKernel/I2_MANIFEST.json
-          if ! git diff --cached --quiet -- ExileKernel/I2_MANIFEST.json; then
-            git commit -m "Generate rebuilt I2 integrity manifest"
-            git push
-          fi
           python3 ExileKernel/scripts/audit_i2.py
           rustfmt --edition 2024 --check --config skip_children=true ExileKernel/src/i2/*.rs
           python3 ExileKernel/scripts/test_i2.py
