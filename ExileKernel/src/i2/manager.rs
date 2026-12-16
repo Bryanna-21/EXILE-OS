@@ -1,0 +1,52 @@
+use crate::{e2::device_id::DeviceId,irq::{HandlerResult,IrqTable,Owner}};
+use crate::i1::types::HolderId;
+use super::{affinity::Affinity,controller::{kind_for,ControllerBackend,ControllerKind,RoutePlan,RouteRequest,UnsupportedBackend},descriptor::InterruptDescriptor,destination::{CpuMap,Destination},error::{I2Error,Result},handler::Handler,ownership::DeviceDirectory,policy::{HardwareAuthorization,HardwareGate,hw_op_for},registration::{owner_for,HandlerToken},route::{RouteHandle,RouteRecord,RouteState},source::InterruptSource,vector_allocator::VectorAllocator};
+#[derive(Debug,Clone,Copy)]
+pub struct ManagerConfig { pub vector_count:u16, pub io_apic_present:bool, pub allow_message_signalled:bool }
+impl ManagerConfig { pub const fn new(vector_count:u16)->Self{Self{vector_count,io_apic_present:false,allow_message_signalled:false}} }
+pub trait BackendSet { fn backend(&mut self,kind:ControllerKind)->Option<&mut dyn ControllerBackend>; }
+#[derive(Clone,Copy)]
+struct Slot { generation:u32, record:Option<RouteRecord>, holder:Option<HolderId> }
+const EMPTY:Slot=Slot{generation:0,record:None,holder:None};
+pub struct InterruptManager<'a> { pub irqs:&'a IrqTable, pub config:ManagerConfig, cpus:CpuMap, slots:[Slot;128], vectors:VectorAllocator }
+impl<'a> InterruptManager<'a> {
+ pub const fn new(irqs:&'a IrqTable,cpus:CpuMap,config:ManagerConfig)->Self{Self{irqs,config,cpus,slots:[EMPTY;128],vectors:VectorAllocator::new()}}
+ pub fn create_route<D:DeviceDirectory+?Sized>(&mut self,dir:&D,backend:&dyn ControllerBackend,holder:HolderId,d:InterruptDescriptor)->Result<RouteHandle>{
+  if let Some(dev)=d.device(){if !dir.knows(dev){return Err(I2Error::DeviceUnknown)}}
+  let src=*d.source();let kind=kind_for(&src,self.config.io_apic_present);
+  if backend.kind()!=kind{return Err(I2Error::Unsupported)}
+  if src.is_message()&&!self.config.allow_message_signalled{return Err(I2Error::PolicyDenied)}
+  let dest=self.cpus.select(d.affinity())?;let vector=self.vectors.allocate()?;
+  let req=RouteRequest{source:src,mode:d.mode(),destination:dest,vector};
+  let plan=match backend.plan(&req){Ok(p)=>p,Err(e)=>{let _=self.vectors.release(vector);return Err(e)}};
+  let Some((i,s))=self.slots.iter_mut().enumerate().find(|(_,s)|s.record.is_none()&&s.generation!=u32::MAX) else {let _=self.vectors.release(vector);return Err(I2Error::RouteCapacity)};
+  s.generation+=1;s.holder=Some(holder);s.record=Some(RouteRecord{descriptor:d,vector,destination:dest,plan,state:RouteState::Planned});
+  Ok(RouteHandle{slot:i as u16,generation:s.generation})
+ }
+ pub fn route(&self,h:&RouteHandle)->Result<&RouteRecord>{let s=self.slots.get(h.slot as usize).ok_or(I2Error::RouteNotFound)?;if s.generation!=h.generation{return Err(I2Error::StaleRoute)}s.record.as_ref().ok_or(I2Error::RouteNotFound)}
+ fn route_mut(&mut self,h:&RouteHandle)->Result<&mut RouteRecord>{let s=self.slots.get_mut(h.slot as usize).ok_or(I2Error::RouteNotFound)?;if s.generation!=h.generation{return Err(I2Error::StaleRoute)}s.record.as_mut().ok_or(I2Error::RouteNotFound)}
+ pub fn activate_route<G:HardwareGate+?Sized>(&mut self,h:&RouteHandle,b:&mut dyn ControllerBackend,g:&G)->Result<()>{
+  let (plan,kind,state)={let r=self.route(h)?;(r.plan,kind_for(r.descriptor.source(),self.config.io_apic_present),r.state)};
+  if state!=RouteState::Planned{return Err(I2Error::InvalidTransition)}if b.kind()!=kind{return Err(I2Error::Unsupported)}
+  let auth=HardwareAuthorization::request(g,hw_op_for(kind))?;b.apply(&plan,&auth)?;self.route_mut(h)?.state=RouteState::Active;Ok(())
+ }
+ pub fn remove_route<G:HardwareGate+?Sized>(&mut self,h:&RouteHandle,b:&mut dyn ControllerBackend,g:&G)->Result<()>{
+  let (plan,kind,state,vector)={let r=self.route(h)?;(r.plan,kind_for(r.descriptor.source(),self.config.io_apic_present),r.state,r.vector)};
+  if state==RouteState::Active{let auth=HardwareAuthorization::request(g,hw_op_for(kind))?;b.clear(&plan,&auth)?;}
+  self.vectors.release(vector)?;let s=&mut self.slots[h.slot as usize];s.record=None;s.holder=None;Ok(())
+ }
+ pub fn register_route_handler(&mut self,h:&RouteHandle,func:Handler,cookie:usize)->Result<HandlerToken>{
+  let r=self.route(h)?;let vector=r.vector;let owner=owner_for(h.slot,h.generation)?;
+  self.irqs.register(vector,owner,func,cookie).map_err(|_|I2Error::HandlerAlreadyBound)?;
+  Ok(HandlerToken{route:*h,owner,vector})
+ }
+ pub fn remove_handler(&mut self,t:&HandlerToken,holder:HolderId)->Result<()>{
+  let s=self.slots.get(t.route.slot as usize).ok_or(I2Error::RouteNotFound)?;
+  if s.generation!=t.route.generation{return Err(I2Error::StaleRoute)}if s.holder!=Some(holder){return Err(I2Error::NotOwner)}
+  self.irqs.deregister(t.vector,t.owner).map_err(|_|I2Error::RouteBusy)?;Ok(())
+ }
+ pub fn device_removable(&self,d:DeviceId)->Result<bool>{Ok(!self.slots.iter().filter_map(|s|s.record.as_ref()).any(|r|r.descriptor.device()==Some(d)&&r.state!=RouteState::Removed))}
+ pub fn audit(&self)->super::audit::Audit{let n=self.slots.iter().filter(|s|s.record.is_some()).count();let a=self.slots.iter().filter_map(|s|s.record.as_ref()).filter(|r|r.state==RouteState::Active).count();super::audit::Audit::clean(n,a)}
+ pub fn routes(&self)->impl Iterator<Item=&RouteRecord>{self.slots.iter().filter_map(|s|s.record.as_ref())}
+ pub fn cpu_map(&self)->&CpuMap{&self.cpus}
+}
