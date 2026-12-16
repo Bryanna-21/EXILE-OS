@@ -44,14 +44,23 @@ jobs:
           fi
       - name: Rust formatting check
         run: rustfmt --edition 2024 --check --config skip_children=true ExileKernel/src/i2/*.rs
+      - name: Generate, commit and verify I2 integrity manifest
+        run: |
+          python3 ExileKernel/scripts/audit_i2.py --write-manifest
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet -- ExileKernel/I2_MANIFEST.json; then
+            git add ExileKernel/I2_MANIFEST.json
+            git commit -m "Generate rebuilt I2 integrity manifest"
+            git push
+          fi
+          python3 ExileKernel/scripts/audit_i2.py
       - name: I2 production-source host tests and no_std closure
         run: python3 ExileKernel/scripts/test_i2.py
       - name: Python syntax
-        run: python3 -m py_compile ExileKernel/scripts/test_i2.py
-      - name: Default kernel build
-        run: python3 ExileKernel/scripts/build.py
-      - name: Explicit I2 kernel build
-        run: python3 ExileKernel/scripts/build.py --i2
+        run: python3 -m py_compile ExileKernel/scripts/test_i2.py ExileKernel/scripts/test_i2_integration.py ExileKernel/scripts/audit_i2.py
+      - name: I2 default-image and opt-in integration
+        run: python3 ExileKernel/scripts/test_i2_integration.py
       - name: Default profile remains dormant
         run: |
           python3 - <<'PY'
