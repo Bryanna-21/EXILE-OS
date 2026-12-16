@@ -24,6 +24,11 @@
 use crate::cpu::{CpuInfo, Feature};
 use crate::irq::{ControllerError, InterruptController, SPURIOUS_VECTOR};
 
+/// Physical local-APIC MMIO window selected by firmware/QEMU.
+pub const LOCAL_APIC_MMIO_PHYS_BASE: u64 = 0xFEE0_0000;
+/// Shared supervisor-only high-half alias inherited by every D5 process address space.
+pub const LOCAL_APIC_MMIO_VIRT_BASE: u64 = 0xFFFF_FF00_FEE0_0000;
+
 /// End of the identity-mapped window the bootstrap provides.
 pub const BOOTSTRAP_MAP_LIMIT: u64 = 1 << 30;
 
