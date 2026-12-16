@@ -46,4 +46,7 @@ impl InterruptDescriptor {
     pub const fn device(&self) -> Option<DeviceId> {
         self.device
     }
+    pub const fn with_affinity(self, affinity: Affinity) -> Self {
+        Self { affinity, ..self }
+    }
 }
