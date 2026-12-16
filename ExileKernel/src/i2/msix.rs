@@ -34,6 +34,7 @@ impl ControllerBackend for MsixBackend {
         if device != self.device {
             return Err(I2Error::DeviceMismatch);
         }
+        if r.destination.apic_id > 0xFE { return Err(I2Error::InvalidCpu); }
         if r.mode != LineMode::EDGE_HIGH {
             return Err(I2Error::InvalidMode);
         }
