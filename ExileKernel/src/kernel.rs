@@ -410,8 +410,6 @@ fn trap_dispatch_body(frame: &mut frame::TrapFrame) {
         }
     }
 
-    // K3 may switch away from a thread suspended inside an earlier syscall trap.
-    // Its recoverable user-fault path must run before the global fatal-trap re-entry guard.
     crate::k3_handle_user_fault!(frame);
 
     if !traps::enter_trap() {
