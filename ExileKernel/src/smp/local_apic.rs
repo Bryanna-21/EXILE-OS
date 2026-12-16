@@ -348,8 +348,6 @@ pub unsafe fn init_this_cpu(mode: Mode, base: u64, publish: bool) -> Result<u32,
     } else {
         base
     };
-    #[cfg(not(euk_smp))]
-    let register_base = base;
     // SAFETY: ring 0 by contract; IA32_APIC_BASE exists on any CPU with an APIC.
     let mut msr = unsafe { apic::HwMsr::new() };
     apic::configure_msr(&mut msr, mode, Some(base)).map_err(map_err)?;
@@ -359,7 +357,11 @@ pub unsafe fn init_this_cpu(mode: Mode, base: u64, publish: bool) -> Result<u32,
                 return Err(SmpError::Unsupported);
             }
             // SAFETY: the selected alias is mapped uncached by the bootstrap or U2 template.
+            #[cfg(euk_smp)]
             let mmio = unsafe { VolatileMmio::new(register_base as usize, XAPIC_WINDOW) };
+            // Preserve the original default-profile address expression exactly.
+            #[cfg(not(euk_smp))]
+            let mmio = unsafe { VolatileMmio::new(base as usize, XAPIC_WINDOW) };
             LocalApic::new(XApicRegs(mmio))
                 .init(crate::irq::SPURIOUS_VECTOR)
                 .map_err(map_err)?;
@@ -373,7 +375,10 @@ pub unsafe fn init_this_cpu(mode: Mode, base: u64, publish: bool) -> Result<u32,
         }
     }
     if publish {
+        #[cfg(euk_smp)]
         HW_BASE.store(register_base, Ordering::Release);
+        #[cfg(not(euk_smp))]
+        HW_BASE.store(base, Ordering::Release);
         HW_MODE.store(if mode == Mode::XApic { 1 } else { 2 }, Ordering::Release);
     }
     Ok(hw()?.id())
