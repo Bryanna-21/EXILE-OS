@@ -442,3 +442,27 @@ fn cpu_online_state_is_mutable_and_reflected_in_mask() {
     assert_eq!(cpus.online_mask(), 0);
     assert_eq!(cpus.select(affinity::Affinity::single(0).unwrap()), Err(error::I2Error::NoCpuAvailable));
 }
+
+#[test]
+fn cpu_map_from_apic_ids_starts_with_bsp_online() {
+    let cpus = destination::CpuMap::from_apic_ids(&[2, 7, 11]).unwrap();
+    assert_eq!(cpus.online_mask(), 1);
+    assert_eq!(cpus.select(affinity::Affinity::single(0).unwrap()).unwrap().apic_id, 2);
+}
+#[test]
+fn all_affinity_covers_only_present_cpus() {
+    let cpus = destination::CpuMap::from_apic_ids(&[0, 3, 8]).unwrap();
+    assert_eq!(affinity::Affinity::all(&cpus).mask(), 0b111);
+}
+#[test]
+fn descriptor_rejects_pic_cascade_line() {
+    assert_eq!(
+        descriptor::InterruptDescriptor::new(
+            source::InterruptSource::Legacy { irq: 2 },
+            trigger::LineMode::EDGE_HIGH,
+            affinity::Affinity::single(0).unwrap(),
+            None,
+        ),
+        Err(error::I2Error::InvalidDescriptor)
+    );
+}
