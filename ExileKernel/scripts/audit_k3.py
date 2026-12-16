@@ -310,9 +310,11 @@ need("rights: Rights::RECV" in runtime and "Err(IpcError::RightsDenied)" in runt
 need("static K3_IPC_STORAGE" in runtime and "static K3_SYNC_STORAGE" in runtime
      and "StaticCell(UnsafeCell::new(K3IpcRuntime::new()))" in runtime,
      "large D6 IPC/SyncDomain tables must remain off the 16 KiB bootstrap stack")
-need("crate::k3_handle_user_fault!(frame, cr2);" in kernel
+need("crate::k3_handle_user_fault!(frame);" in kernel
      and "macro_rules! k3_handle_user_fault" in kernel
-     and "$crate::k3::runtime::handle_user_fault($frame, $cr2)" in kernel
+     and "let __euk_cr2 = if $frame.vector == 14" in kernel
+     and "$crate::k3::runtime::handle_user_fault($frame, __euk_cr2)" in kernel
+     and kernel.index("crate::k3_handle_user_fault!(frame);") < kernel.index("if !traps::enter_trap()")
      and "pub fn handle_user_fault" in runtime
      and "FaultAction::TerminateProcess" in runtime
      and "env.scheduler.wake(env.thread_a)" in runtime
