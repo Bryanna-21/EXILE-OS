@@ -352,12 +352,7 @@ fn dispatch_irq(vector: u8) {
  expected = expected.replace(
      "sched_smp::run(topo.count());",
      "sched_smp::run(topo.count(), ap_stack_map_limit);", 1)
- expected = expected.replace(
-     "        sched_smp::run(topo.count(), ap_stack_map_limit);",
-     "        // The standalone SMP scheduler stress loop is terminal. K3/K4 integration\n"
-     "        // must return to the ring-3 process runtime after the shared SMP checks.\n"
-     "        #[cfg(not(euk_k3_runtime))]\n"
-     "        sched_smp::run(topo.count(), ap_stack_map_limit);", 1)
+ # The fetched main baseline already includes the K3 cfg-gated scheduler guard.
  expected = expected.replace(
      "pub fn run(n_online: usize) -> !",
      "pub fn run(n_online: usize, map_limit: u64) -> !", 1)
