@@ -2,7 +2,9 @@ use super::error::{I2Error, Result};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Generation(u32);
 impl Generation {
-    pub const fn new(value: u32) -> Self { Self(value) }
+    pub const fn new(value: u32) -> Self {
+        Self(value)
+    }
     pub const fn initial() -> Self {
         Self(1)
     }
