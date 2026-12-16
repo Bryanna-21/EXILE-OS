@@ -69,5 +69,11 @@
   },
   "guarded_integration_paths": [
     "ExileKernel/src/kernel.rs"
-  ]
+  ],
+  "current_main_validation": {
+    "branch": "delivery/euk-k2-integrated-acceptance",
+    "base_commit": "1b0f985cfae19c6f206646b68dc1d49373ff9faf",
+    "status": "pending GitHub Actions",
+    "evidence_policy": "This run validates the integrated current-main source. Host tests, no_std compilation, native build and QEMU PC/q35 evidence are recorded separately. QEMU is not physical-hardware acceptance."
+  }
 }
