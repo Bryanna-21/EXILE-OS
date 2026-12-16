@@ -54,7 +54,10 @@ pub fn pit_count_for_ms(ms: u64) -> Option<u16> {
 /// Initial-count register value for a periodic tick of `period_us`, given the calibrated
 /// divide-by-16 frequency.
 pub fn initial_count(lapic_khz: u64, period_us: u64) -> Result<u32, SmpError> {
-    let n = lapic_khz.checked_mul(period_us).ok_or(SmpError::Unsupported)? / 1000;
+    let n = lapic_khz
+        .checked_mul(period_us)
+        .ok_or(SmpError::Unsupported)?
+        / 1000;
     if n < 16 {
         return Err(SmpError::Unsupported);
     }
@@ -149,17 +152,23 @@ mod hw {
     fn rdtsc() -> u64 {
         let (lo, hi): (u32, u32);
         // SAFETY: rdtsc has no memory effects.
-        unsafe { core::arch::asm!("rdtsc", out("eax") lo, out("edx") hi, options(nomem, nostack, preserves_flags)) };
+        unsafe {
+            core::arch::asm!("rdtsc", out("eax") lo, out("edx") hi, options(nomem, nostack, preserves_flags))
+        };
         (hi as u64) << 32 | lo as u64
     }
     unsafe fn outb(port: u16, v: u8) {
         // SAFETY: caller contract.
-        unsafe { core::arch::asm!("out dx, al", in("dx") port, in("al") v, options(nomem, nostack, preserves_flags)) };
+        unsafe {
+            core::arch::asm!("out dx, al", in("dx") port, in("al") v, options(nomem, nostack, preserves_flags))
+        };
     }
     unsafe fn inb(port: u16) -> u8 {
         let v: u8;
         // SAFETY: caller contract.
-        unsafe { core::arch::asm!("in al, dx", in("dx") port, out("al") v, options(nomem, nostack, preserves_flags)) };
+        unsafe {
+            core::arch::asm!("in al, dx", in("dx") port, out("al") v, options(nomem, nostack, preserves_flags))
+        };
         v
     }
 
@@ -201,8 +210,13 @@ mod hw {
     pub unsafe fn calibrate_tsc() -> Result<u64, SmpError> {
         // SAFETY: forwarded.
         let (s, e) = unsafe { pit_window(rdtsc) }.ok_or(SmpError::Timeout)?;
-        let khz = khz_from_delta(e.wrapping_sub(s), CAL_MS * 1000, TSC_KHZ_RANGE.0, TSC_KHZ_RANGE.1)
-            .ok_or(SmpError::Hardware)?;
+        let khz = khz_from_delta(
+            e.wrapping_sub(s),
+            CAL_MS * 1000,
+            TSC_KHZ_RANGE.0,
+            TSC_KHZ_RANGE.1,
+        )
+        .ok_or(SmpError::Hardware)?;
         TSC_KHZ.store(khz, Ordering::Release);
         Ok(khz)
     }
@@ -217,14 +231,24 @@ mod hw {
         a.write(REG_LVT_TIMER, LVT_MASKED);
         a.write(REG_TIMER_INIT, u32::MAX);
         let r = {
-            let mut cur = || (u32::MAX - local_apic::hw().map(|mut x| x.read(local_apic::REG_TIMER_CUR)).unwrap_or(0)) as u64;
+            let mut cur = || {
+                (u32::MAX
+                    - local_apic::hw()
+                        .map(|mut x| x.read(local_apic::REG_TIMER_CUR))
+                        .unwrap_or(0)) as u64
+            };
             // SAFETY: forwarded.
             unsafe { pit_window(&mut cur) }
         };
         stop_timer(&mut a);
         let (s, e) = r.ok_or(SmpError::Timeout)?;
-        let khz = khz_from_delta(e.wrapping_sub(s), CAL_MS * 1000, LAPIC_KHZ_RANGE.0, LAPIC_KHZ_RANGE.1)
-            .ok_or(SmpError::Hardware)?;
+        let khz = khz_from_delta(
+            e.wrapping_sub(s),
+            CAL_MS * 1000,
+            LAPIC_KHZ_RANGE.0,
+            LAPIC_KHZ_RANGE.1,
+        )
+        .ok_or(SmpError::Hardware)?;
         LAPIC_KHZ.store(khz, Ordering::Release);
         Ok(khz)
     }
@@ -283,11 +307,22 @@ mod tests {
     #[test]
     fn calibration_math_and_range_checks() {
         // 2.5 GHz over 10 ms
-        assert_eq!(khz_from_delta(25_000_000, 10_000, 100_000, 10_000_000), Some(2_500_000));
+        assert_eq!(
+            khz_from_delta(25_000_000, 10_000, 100_000, 10_000_000),
+            Some(2_500_000)
+        );
         assert_eq!(khz_from_delta(0, 10_000, 1, u64::MAX), None);
         assert_eq!(khz_from_delta(5, 0, 1, u64::MAX), None);
-        assert_eq!(khz_from_delta(100, 10_000, 100_000, 10_000_000), None, "too slow");
-        assert_eq!(khz_from_delta(u64::MAX, 10_000, 1, u64::MAX), None, "overflow refused");
+        assert_eq!(
+            khz_from_delta(100, 10_000, 100_000, 10_000_000),
+            None,
+            "too slow"
+        );
+        assert_eq!(
+            khz_from_delta(u64::MAX, 10_000, 1, u64::MAX),
+            None,
+            "overflow refused"
+        );
     }
 
     #[test]
@@ -303,7 +338,11 @@ mod tests {
         assert_eq!(initial_count(62_500, 1_000), Ok(62_500));
         assert_eq!(initial_count(0, 1000), Err(SmpError::Unsupported));
         assert_eq!(initial_count(u64::MAX, 1000), Err(SmpError::Unsupported));
-        assert_eq!(initial_count(500_000_000, 100_000_000), Err(SmpError::Unsupported), "exceeds 32 bits");
+        assert_eq!(
+            initial_count(500_000_000, 100_000_000),
+            Err(SmpError::Unsupported),
+            "exceeds 32 bits"
+        );
     }
 
     #[test]
@@ -342,7 +381,11 @@ mod tests {
         let w = &a.acc_writes();
         assert!(w.contains(&(REG_TIMER_DIV, DIVIDE_BY_16)));
         assert!(w.contains(&(REG_LVT_TIMER, LVT_PERIODIC | 0xF8)));
-        assert_eq!(w.last(), Some(&(REG_TIMER_INIT, 1234)), "count written last, starting the timer");
+        assert_eq!(
+            w.last(),
+            Some(&(REG_TIMER_INIT, 1234)),
+            "count written last, starting the timer"
+        );
         assert_eq!(program_periodic(&mut a, 0), Err(SmpError::Unsupported));
         stop_timer(&mut a);
         assert_eq!(a.acc_writes().last(), Some(&(REG_TIMER_INIT, 0)));
