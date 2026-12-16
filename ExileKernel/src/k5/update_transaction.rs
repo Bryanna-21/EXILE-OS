@@ -1,5 +1,5 @@
 //! Authenticated update transaction state machine over a platform storage adapter.
-use super::boot_auth::{digest_artifact, AuthenticatedImage, ImageDescriptor, ImageHasher};
+use super::boot_auth::AuthenticatedImage;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum UpdateState {
