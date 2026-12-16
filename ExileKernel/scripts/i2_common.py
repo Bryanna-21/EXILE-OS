@@ -23,7 +23,7 @@ def prelude():
 '''
     source = source[:start] + irq + source[end:]
     source += f'''
-pub mod acpi {{ #[path = "{rpath(ROOT / "src/acpi/madt.rs")}"] pub mod madt; }}
+#[path = "{rpath(ROOT / "src/acpi/mod.rs")}"] pub mod acpi;
 #[path = "{rpath(ROOT / "src/apic.rs")}"] pub mod apic;
 #[path = "{rpath(ROOT / "src/pic.rs")}"] pub mod pic;
 #[path = "{rpath(ROOT / "src/ioapic.rs")}"] pub mod ioapic;
