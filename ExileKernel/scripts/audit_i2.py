@@ -17,8 +17,8 @@ MODULES = (
 FILES = ["ExileKernel/src/i2/" + name for name in MODULES]
 FILES += ["ExileKernel/src/i2/tests.rs", "ExileKernel/scripts/i2_common.py", "ExileKernel/scripts/test_i2.py",
           "ExileKernel/scripts/test_i2_integration.py", "ExileKernel/scripts/audit_i2.py",
-          ".github/workflows/euk-i2-rebuild.yml"]
-ALLOWED_MODIFIED = {"ExileKernel/src/kernel.rs", "ExileKernel/scripts/build.py"}
+          ".github/workflows/euk-i2-rebuild.yml", ".github/workflows/exile-unit-tests.yml"]
+ALLOWED_MODIFIED = {"ExileKernel/src/kernel.rs", "ExileKernel/scripts/build.py", ".github/workflows/exile-unit-tests.yml"}
 FORBIDDEN = (
     r"\bunsafe\b", r"asm!|core::arch|global_asm", r"read_volatile|write_volatile",
     r"\b(outb|outw|outl|inb|inw|inl)\b", r"\bIRQS\b", r"idt::|\bIdt\b|set_gate|\blidt\b",
