@@ -33,6 +33,7 @@ on:
   push:
     branches:
       - delivery/euk-k5-release-readiness-2026-12-12
+      - delivery/euk-final-build-completion-2026-12-17
     paths:
       - "ExileKernel/K3_MANIFEST.json"
       - "ExileKernel/K4_MANIFEST.json"
