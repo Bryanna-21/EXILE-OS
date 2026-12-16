@@ -210,6 +210,7 @@ pub fn mark_u2_window_ready() {
     U2_WINDOW_READY.store(true, Ordering::Release);
     // If the BSP APIC was initialized against the bootstrap identity alias, migrate the
     // published accessor to the shared kernel-half alias before any process CR3 is activated.
+    #[cfg(euk_smp)]
     if HW_MODE.load(Ordering::Acquire) == 1 {
         HW_BASE.store(crate::apic::LOCAL_APIC_MMIO_VIRT_BASE, Ordering::Release);
     }
@@ -334,11 +335,14 @@ pub unsafe fn init_this_cpu(mode: Mode, base: u64, publish: bool) -> Result<u32,
     }
     // Once U2 is active, process roots inherit the APIC device mapping from the shared
     // kernel half. Before that handoff, the bootstrap identity alias remains authoritative.
+    #[cfg(euk_smp)]
     let register_base = if U2_WINDOW_READY.load(Ordering::Acquire) {
         crate::apic::LOCAL_APIC_MMIO_VIRT_BASE
     } else {
         base
     };
+    #[cfg(not(euk_smp))]
+    let register_base = base;
     // SAFETY: ring 0 by contract; IA32_APIC_BASE exists on any CPU with an APIC.
     let mut msr = unsafe { apic::HwMsr::new() };
     apic::configure_msr(&mut msr, mode, Some(base)).map_err(map_err)?;
