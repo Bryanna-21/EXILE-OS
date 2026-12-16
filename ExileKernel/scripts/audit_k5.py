@@ -75,7 +75,7 @@ def main():
     need(k3.get("status") in {"compile-integration-facade", "ring3-smoke-runtime-candidate", "live-ipc-runtime-candidate", "architecture-context-switch-runtime-candidate"}
          and k3.get("runtime_activation") in {"blocked", "opt-in ring-3 smoke only; full acceptance remains blocked", "opt-in two-address-space ring-3 smoke only; full acceptance remains blocked", "opt-in two-process ring-3 D5/D6 IPC smoke only; full K3 acceptance remains blocked", "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment smoke only; full K3 acceptance remains blocked", "opt-in two-process ring-3 D5/D6 capability-transfer and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked", "opt-in two-process ring-3 D5/D6 capability-transfer, PIT-timed IPC, live CANCEL-right transfer/cancellation, capability-handle revocation and user-fault-containment with per-thread kernel-stack context switching; full K3 acceptance remains blocked"},
          "K3 is not yet fully runtime-accepted; do not silently promote its status")
-    need(k4.get("status") in {"architecture-validation-foundation", "smp-qemu-runtime-matrix-passed-cross-cpu-process-teardown-pending"}
+    need(k4.get("status") in {"architecture-validation-foundation", "smp-qemu-runtime-matrix-passed-cross-cpu-process-teardown-pending", "smp-qemu-runtime-matrix-passed-cross-cpu-process-teardown-focused-passed; AP-offline-device-hardware-acceptance-pending"}
          and k4.get("runtime_activation") == "blocked",
          "K4 is not yet runtime-accepted; do not silently promote its status")
 
