@@ -45,7 +45,7 @@ impl ControllerBackend for MsixBackend {
             device,
             entry,
             address,
-            data: r.vector as u32,
+            data: r.vector.raw() as u32,
         })
     }
     fn apply(&mut self, _: &RoutePlan, a: &HardwareAuthorization) -> Result<()> {
