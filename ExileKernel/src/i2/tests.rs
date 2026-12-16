@@ -362,3 +362,83 @@ fn manager_hardware_activation_is_denied_by_production_gate() {
         Err(error::I2Error::PolicyDenied)
     );
 }
+
+struct TestDir;
+impl ownership::DeviceDirectory for TestDir {
+    fn knows(&self, device: DeviceId) -> bool { device == dev() }
+}
+struct TestBackend;
+impl controller::ControllerBackend for TestBackend {
+    fn kind(&self) -> controller::ControllerKind { controller::ControllerKind::IoApic }
+    fn capabilities(&self) -> controller::Capabilities { controller::Capabilities::ROUTE }
+    fn plan(&self, request: &controller::RouteRequest) -> error::Result<controller::RoutePlan> {
+        let source_gsi = match request.source {
+            source::InterruptSource::Gsi { gsi } => gsi,
+            _ => return Err(error::I2Error::Unsupported),
+        };
+        Ok(controller::RoutePlan::IoApic { gsi: source_gsi, lo: request.vector as u32, hi: request.destination.apic_id })
+    }
+    fn apply(&mut self, _: &controller::RoutePlan, _: &policy::HardwareAuthorization) -> error::Result<()> { Ok(()) }
+    fn clear(&mut self, _: &controller::RoutePlan, _: &policy::HardwareAuthorization) -> error::Result<()> { Ok(()) }
+}
+struct Permit;
+impl policy::HardwareGate for Permit { fn permit(&self, _: policy::HwOp) -> bool { true } }
+fn test_descriptor(gsi: u32) -> descriptor::InterruptDescriptor {
+    descriptor::InterruptDescriptor::new(
+        source::InterruptSource::Gsi { gsi },
+        trigger::LineMode::LEVEL_LOW,
+        affinity::Affinity::single(0).unwrap(),
+        Some(dev()),
+    ).unwrap()
+}
+fn test_cpus() -> destination::CpuMap {
+    let mut cpus = destination::CpuMap::new();
+    cpus.insert(destination::Cpu { logical: 0, apic_id: 1, online: true }).unwrap();
+    cpus
+}
+fn test_manager<'a>(irqs: &'a IrqTable, vectors: u16) -> manager::InterruptManager<'a> {
+    manager::InterruptManager::new(irqs, test_cpus(), manager::ManagerConfig {
+        vector_count: vectors, io_apic_present: true, allow_message_signalled: false,
+    })
+}
+#[test]
+fn manager_refuses_activation_until_handler_is_registered() {
+    let irqs = IrqTable::new();
+    let mut manager = test_manager(&irqs, 4);
+    let route = manager.create_route(&TestDir, &TestBackend, holder(), test_descriptor(3)).unwrap();
+    assert_eq!(manager.activate_route(&route, &mut TestBackend, &Permit), Err(error::I2Error::HandlerNotBound));
+}
+#[test]
+fn manager_rejects_duplicate_physical_source() {
+    let irqs = IrqTable::new();
+    let mut manager = test_manager(&irqs, 4);
+    manager.create_route(&TestDir, &TestBackend, holder(), test_descriptor(3)).unwrap();
+    assert_eq!(manager.create_route(&TestDir, &TestBackend, holder(), test_descriptor(3)), Err(error::I2Error::DuplicateRoute));
+}
+#[test]
+fn manager_enforces_configured_vector_quota() {
+    let irqs = IrqTable::new();
+    let mut manager = test_manager(&irqs, 1);
+    manager.create_route(&TestDir, &TestBackend, holder(), test_descriptor(3)).unwrap();
+    assert_eq!(manager.create_route(&TestDir, &TestBackend, holder(), test_descriptor(4)), Err(error::I2Error::VectorExhausted));
+}
+#[test]
+fn manager_completes_handler_route_lifecycle() {
+    let irqs = IrqTable::new();
+    let mut manager = test_manager(&irqs, 4);
+    let route = manager.create_route(&TestDir, &TestBackend, holder(), test_descriptor(3)).unwrap();
+    let token = manager.register_route_handler(&route, hit, 0).unwrap();
+    manager.activate_route(&route, &mut TestBackend, &Permit).unwrap();
+    assert_eq!(manager.route(&route).unwrap().state(), route::RouteState::Active);
+    manager.remove_handler(&token, holder()).unwrap();
+    manager.remove_route(&route, &mut TestBackend, &Permit).unwrap();
+    assert_eq!(manager.route(&route).err(), Some(error::I2Error::RouteNotFound));
+}
+#[test]
+fn cpu_online_state_is_mutable_and_reflected_in_mask() {
+    let mut cpus = test_cpus();
+    assert_eq!(cpus.online_mask(), 1);
+    cpus.set_online(0, false).unwrap();
+    assert_eq!(cpus.online_mask(), 0);
+    assert_eq!(cpus.select(affinity::Affinity::single(0).unwrap()), Err(error::I2Error::NoCpuAvailable));
+}
