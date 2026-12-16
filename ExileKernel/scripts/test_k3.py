@@ -49,7 +49,7 @@ def main():
         ])
 
     print("\\nK3 host regressions and no_std integration builds passed.", flush=True)
-    print("Ring-3 QEMU and hardware runtime acceptance remain blocked/unclaimed.", flush=True)
+    print("Ring-3 pc/q35 runtime is validated by the following QEMU step; AP scheduling/migration and physical hardware remain unclaimed.", flush=True)
 
 
 if __name__ == "__main__":
