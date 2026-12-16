@@ -11,10 +11,7 @@ use super::{
     vector_allocator::VectorAllocator,
 };
 use crate::i1::types::HolderId;
-use crate::{
-    e2::device_id::DeviceId,
-    irq::IrqTable,
-};
+use crate::{e2::device_id::DeviceId, irq::IrqTable};
 #[derive(Debug, Clone, Copy)]
 pub struct ManagerConfig {
     pub vector_count: u16,
