@@ -49,8 +49,8 @@ jobs:
           python3 ExileKernel/scripts/audit_i2.py --write-manifest
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if ! git diff --quiet -- ExileKernel/I2_MANIFEST.json; then
-            git add ExileKernel/I2_MANIFEST.json
+          git add ExileKernel/I2_MANIFEST.json
+          if ! git diff --cached --quiet -- ExileKernel/I2_MANIFEST.json; then
             git commit -m "Generate rebuilt I2 integrity manifest"
             git push
           fi
