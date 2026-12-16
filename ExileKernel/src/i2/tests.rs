@@ -312,7 +312,7 @@ fn manager_hardware_activation_is_denied_by_production_gate() {
         fn plan(&self, r: &controller::RouteRequest) -> error::Result<controller::RoutePlan> {
             Ok(controller::RoutePlan::IoApic {
                 gsi: 1,
-                lo: r.vector as u32,
+                lo: r.vector.raw() as u32,
                 hi: 0,
             })
         }
