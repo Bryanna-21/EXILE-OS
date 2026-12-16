@@ -15,7 +15,7 @@ on:
       - "ExileKernel/src/kernel.rs"
       - "ExileKernel/scripts/build.py"
 permissions:
-  contents: write
+  contents: read
 jobs:
   validate:
     runs-on: ubuntu-24.04
@@ -32,29 +32,11 @@ jobs:
         with:
           components: rustfmt
           targets: x86_64-unknown-none
-      - name: Format I2 Rust sources
-        run: |
-          rustfmt --edition 2024 --config skip_children=true ExileKernel/src/i2/*.rs
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if ! git diff --quiet -- ExileKernel/src/i2; then
-            git add ExileKernel/src/i2
-            git commit -m "Format rebuilt I2 Rust sources"
-            git push
-          fi
       - name: Rust formatting check
         run: rustfmt --edition 2024 --check --config skip_children=true ExileKernel/src/i2/*.rs
-      - name: Generate, commit and verify I2 integrity manifest
-        run: |
-          python3 ExileKernel/scripts/audit_i2.py --write-manifest
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ExileKernel/I2_MANIFEST.json
-          if ! git diff --cached --quiet -- ExileKernel/I2_MANIFEST.json; then
-            git commit -m "Generate rebuilt I2 integrity manifest"
-            git push
-          fi
-          python3 ExileKernel/scripts/audit_i2.py
+        run: rustfmt --edition 2024 --check --config skip_children=true ExileKernel/src/i2/*.rs
+      - name: I2 architecture and integrity audit
+        run: python3 ExileKernel/scripts/audit_i2.py --write-manifest
       - name: I2 production-source host tests and no_std closure
         run: python3 ExileKernel/scripts/test_i2.py
       - name: Python syntax
