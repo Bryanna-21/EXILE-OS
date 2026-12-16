@@ -72,6 +72,10 @@ def main():
             continue
         if branch in (K3_BRANCH,K4_BRANCH,K5_BRANCH,CLEANUP_BRANCH,FINAL_BRANCH) and rel in k3_manifest.get("modified_paths",[]):
             continue
+        if branch==FINAL_BRANCH:
+            unchanged=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--",rel],check=False)
+            need(unchanged.returncode==0,"final integration changed inherited J4 installed file "+rel)
+            continue
         if successor and rel not in j5_manifest.get("modified_files",{}):
             restore_manifest=os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
             restored_docs=set(Path(restore_manifest).read_text(encoding="utf-8").splitlines()) if restore_manifest and Path(restore_manifest).is_file() else set()
@@ -98,6 +102,10 @@ def main():
             continue
         if branch in (K3_BRANCH,K4_BRANCH,K5_BRANCH,CLEANUP_BRANCH,FINAL_BRANCH) and rel in k3_manifest.get("modified_paths",[]):
             # K3's source audit owns the newer cfg-gated address-space module binding.
+            continue
+        if branch==FINAL_BRANCH:
+            unchanged=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--",rel],check=False)
+            need(unchanged.returncode==0,"final integration changed inherited J4 modified file "+rel)
             continue
         if successor and rel not in j5_manifest.get("modified_files",{}):
             base_blob=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{J5_BASELINE}:{rel}"],check=True,capture_output=True,text=True).stdout.strip()
