@@ -25,6 +25,12 @@ impl Audit {
     pub const fn is_clean(&self) -> bool {
         self.finding_count == 0
     }
+    pub fn record(&mut self, finding: Finding) {
+        if self.finding_count < self.findings.len() {
+            self.findings[self.finding_count] = Some(finding);
+            self.finding_count += 1;
+        }
+    }
     pub fn state_is_valid(s: RouteState) -> bool {
         matches!(
             s,
