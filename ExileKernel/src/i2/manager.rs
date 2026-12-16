@@ -244,6 +244,7 @@ impl<'a> InterruptManager<'a> {
             (route.descriptor, route.vector, route.state)
         };
         if state != RouteState::Planned { return Err(I2Error::InvalidTransition); }
+        affinity.validate(&self.cpus)?;
         let destination = self.cpus.select(affinity)?;
         let updated = descriptor.with_affinity(affinity);
         let source = *updated.source();
