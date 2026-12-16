@@ -45,7 +45,7 @@ impl CpuMap {
         })
     }
     pub fn insert(&mut self, cpu: Cpu) -> Result<()> {
-        if cpu.logical >= 64 || self.cpus[cpu.logical as usize].is_some() || self.count == 64 {
+        if cpu.logical >= 64 || self.cpus[cpu.logical as usize].is_some() || self.count == 64 || self.cpus.iter().flatten().any(|existing| existing.apic_id == cpu.apic_id) {
             return Err(I2Error::InvalidCpu);
         }
         self.cpus[cpu.logical as usize] = Some(cpu);
