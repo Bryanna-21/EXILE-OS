@@ -83,7 +83,10 @@ impl<'a> InterruptManager<'a> {
             return Err(I2Error::PolicyDenied);
         }
         let dest = self.cpus.select(d.affinity())?;
-        let vector = self.vectors.allocate()?;
+        let (vector, dynamic_vector) = match src {
+            super::source::InterruptSource::Legacy { irq } => (0x20u8 + irq, false),
+            _ => (self.vectors.allocate()?, true),
+        };
         let req = RouteRequest {
             source: src,
             mode: d.mode(),
@@ -93,7 +96,7 @@ impl<'a> InterruptManager<'a> {
         let plan = match backend.plan(&req) {
             Ok(p) => p,
             Err(e) => {
-                let _ = self.vectors.release(vector);
+                if dynamic_vector { let _ = self.vectors.release(vector); }
                 return Err(e);
             }
         };
@@ -103,7 +106,7 @@ impl<'a> InterruptManager<'a> {
             .enumerate()
             .find(|(_, s)| s.record.is_none() && s.generation != u32::MAX)
         else {
-            let _ = self.vectors.release(vector);
+            if dynamic_vector { let _ = self.vectors.release(vector); }
             return Err(I2Error::RouteCapacity);
         };
         s.generation += 1;
@@ -196,7 +199,7 @@ impl<'a> InterruptManager<'a> {
             let auth = HardwareAuthorization::request(g, hw_op_for(kind))?;
             b.clear(&plan, &auth)?;
         }
-        self.vectors.release(vector)?;
+        if vector >= super::vector_allocator::FIRST { self.vectors.release(vector)?; }
         let s = &mut self.slots[h.slot as usize];
         s.record = None;
         s.holder = None;
