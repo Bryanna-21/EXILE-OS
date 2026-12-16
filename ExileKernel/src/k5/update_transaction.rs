@@ -30,11 +30,7 @@ pub trait UpdateBackend {
     fn flush_inactive(&mut self, slot: u8) -> Result<(), UpdateError>;
     /// Verify staged bytes against the complete authenticated statement receipt, including
     /// version and key identity. A backend must not compare image bytes alone.
-    fn verify_inactive(
-        &self,
-        slot: u8,
-        receipt: &AuthenticatedImage,
-    ) -> Result<bool, UpdateError>;
+    fn verify_inactive(&self, slot: u8, receipt: &AuthenticatedImage) -> Result<bool, UpdateError>;
     /// Atomically select the new slot and persist the boot-attempt journal.
     fn commit_slot_atomically(&mut self, slot: u8, version: u64) -> Result<(), UpdateError>;
     /// Discard an inactive candidate. Must not alter the active slot.
@@ -149,12 +145,10 @@ impl UpdateTransaction {
         ) {
             return Err(UpdateError::InvalidState);
         }
-        backend
-            .discard_inactive(self.inactive_slot)
-            .map_err(|_| {
-                self.state = UpdateState::CleanupRequired;
-                UpdateError::RollbackFailed
-            })?;
+        backend.discard_inactive(self.inactive_slot).map_err(|_| {
+            self.state = UpdateState::CleanupRequired;
+            UpdateError::RollbackFailed
+        })?;
         self.verified = None;
         self.state = UpdateState::Aborted;
         Ok(())
@@ -212,11 +206,7 @@ mod tests {
                 image_len: receipt.image_len(),
                 key_id: receipt.key_id(),
             };
-            let digest = digest_artifact(
-                &Hash,
-                &descriptor,
-                &self.staged_bytes[..self.staged_len],
-            );
+            let digest = digest_artifact(&Hash, &descriptor, &self.staged_bytes[..self.staged_len]);
             Ok(digest == *receipt.digest())
         }
         fn commit_slot_atomically(&mut self, slot: u8, _: u64) -> Result<(), UpdateError> {
@@ -290,14 +280,7 @@ mod tests {
             key_id: key.id(),
         };
         let digest = digest_artifact(&Hash, &descriptor, bytes);
-        super::super::boot_auth::authenticate_image(
-            descriptor,
-            bytes,
-            &digest,
-            &Hash,
-            &Verify,
-            &keys,
-        )
+        super::super::boot_auth::authenticate_image(descriptor, bytes, &digest, &Hash, &Verify, &keys)
         .unwrap()
     }
 
@@ -332,7 +315,10 @@ mod tests {
         let mut backend = backend(false);
         let receipt = receipt();
         tx.stage(&mut backend, b"tampered!!").unwrap();
-        assert_eq!(tx.verify(&mut backend, &receipt), Err(UpdateError::Verification));
+        assert_eq!(
+            tx.verify(&mut backend, &receipt),
+            Err(UpdateError::Verification)
+        );
         assert_eq!(tx.state(), UpdateState::Aborted);
         assert_eq!(backend.staged, None);
     }
