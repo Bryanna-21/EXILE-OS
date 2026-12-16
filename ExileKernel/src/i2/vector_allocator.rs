@@ -10,6 +10,7 @@ impl VectorAllocator {
     pub const fn new() -> Self {
         Self {
             used: [false; COUNT],
+            limit: COUNT,
         }
     }
     pub const fn with_capacity(requested: u16) -> Self {
@@ -37,7 +38,7 @@ impl VectorAllocator {
         Ok(())
     }
     pub fn release(&mut self, v: u8) -> Result<()> {
-        if v < FIRST || v > LAST {
+        if v < FIRST || v > LAST || (v - FIRST) as usize >= self.limit {
             return Err(I2Error::VectorUnavailable);
         }
         let x = &mut self.used[(v - FIRST) as usize];
@@ -48,7 +49,7 @@ impl VectorAllocator {
         Ok(())
     }
     pub fn is_used(&self, v: u8) -> bool {
-        v >= FIRST && v <= LAST && self.used[(v - FIRST) as usize]
+        v >= FIRST && v <= LAST && (v - FIRST) as usize < self.limit && self.used[(v - FIRST) as usize]
     }
 }
 impl Default for VectorAllocator {
