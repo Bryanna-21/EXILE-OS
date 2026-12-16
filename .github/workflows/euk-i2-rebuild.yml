@@ -58,7 +58,7 @@ jobs:
       - name: I2 production-source host tests and no_std closure
         run: python3 ExileKernel/scripts/test_i2.py
       - name: Python syntax
-        run: python3 -m py_compile ExileKernel/scripts/test_i2.py ExileKernel/scripts/test_i2_integration.py ExileKernel/scripts/audit_i2.py
+        run: python3 -m py_compile ExileKernel/scripts/i2_common.py ExileKernel/scripts/test_i2.py ExileKernel/scripts/test_i2_integration.py ExileKernel/scripts/audit_i2.py
       - name: I2 default-image and opt-in integration
         run: python3 ExileKernel/scripts/test_i2_integration.py
       - name: Default profile remains dormant
