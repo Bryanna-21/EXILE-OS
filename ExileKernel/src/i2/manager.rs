@@ -286,6 +286,15 @@ impl<'a> InterruptManager<'a> {
         if backend.kind() != kind {
             return Err(I2Error::Unsupported);
         }
+        let capabilities = backend.capabilities();
+        if !capabilities.contains(super::controller::Capabilities::ROUTE)
+            || (matches!(src, super::source::InterruptSource::Gsi { .. })
+                && !capabilities.contains(super::controller::Capabilities::AFFINITY))
+            || (matches!(src, super::source::InterruptSource::Msi { .. } | super::source::InterruptSource::Msix { .. })
+                && !capabilities.contains(super::controller::Capabilities::MESSAGE))
+        {
+            return Err(I2Error::Unsupported);
+        }
         let plan = backend.plan(&RouteRequest {
             source,
             mode: updated.mode(),
