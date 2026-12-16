@@ -1,13 +1,13 @@
 use super::{controller::ControllerKind,error::{I2Error,Result}};
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
 pub enum HwOp { RouteProgram, RouteClear, MessageProgram, PicProgram, IoApicProgram }
-pub trait HardwareGate { fn authorize(&self,op:HwOp)->bool; }
+pub trait HardwareGate { fn permit(&self,op:HwOp)->bool; }
 pub struct G3Gate;
-impl HardwareGate for G3Gate { fn authorize(&self,_:HwOp)->bool{false} }
+impl HardwareGate for G3Gate { fn permit(&self,_:HwOp)->bool{false} }
 #[derive(Clone,Copy)]
 pub struct HardwareAuthorization { op:HwOp }
 impl HardwareAuthorization {
- pub fn request<G:HardwareGate+?Sized>(gate:&G,op:HwOp)->Result<Self>{if gate.authorize(op){Ok(Self{op})}else{Err(I2Error::PolicyDenied)}}
+ pub fn request<G:HardwareGate+?Sized>(gate:&G,op:HwOp)->Result<Self>{if gate.permit(op){Ok(Self{op})}else{Err(I2Error::PolicyDenied)}}
  pub fn require(&self,op:HwOp)->Result<()>{if self.op==op{Ok(())}else{Err(I2Error::PolicyDenied)}}
 }
 pub fn hw_op_for(kind:ControllerKind)->HwOp{match kind{ControllerKind::Pic=>HwOp::PicProgram,ControllerKind::IoApic=>HwOp::IoApicProgram,ControllerKind::Msi|ControllerKind::Msix=>HwOp::MessageProgram}}
