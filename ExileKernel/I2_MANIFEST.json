@@ -1,0 +1,157 @@
+{
+  "mission": "EUK-I2",
+  "title": "Device Interrupt Management",
+  "base_commit": "6d27d892d511bcf5b58e2f09dad87842055202a4",
+  "branch": "delivery/euk-i2-interrupt-management-rebuild-2026-12-16",
+  "production_module_count": 29,
+  "test_count": 36,
+  "files": {
+    "ExileKernel/src/i2/mod.rs": {
+      "sha256": "6a6999de561aafd61ec0a6fe1f1cfa0c987de2f365298adbd8c90bb9e966af68",
+      "bytes": 691
+    },
+    "ExileKernel/src/i2/error.rs": {
+      "sha256": "a85dc1326a770c9334614528ac03beceb02b631f4a86aceaaa73870595cf577c",
+      "bytes": 651
+    },
+    "ExileKernel/src/i2/types.rs": {
+      "sha256": "56fc9e887eb6a7a5cf0ad66f8265ade2507af15a6296210c9dd3a11aebfbdc7b",
+      "bytes": 490
+    },
+    "ExileKernel/src/i2/vector.rs": {
+      "sha256": "6be7e138e8e582e93171b7f95cb3ee1c92e23d086fe596e9deda857584a3709c",
+      "bytes": 395
+    },
+    "ExileKernel/src/i2/vector_allocator.rs": {
+      "sha256": "18cb7cc18db8f914251549d317277160bd724fd8da2d95f53308f113fe851b2a",
+      "bytes": 1898
+    },
+    "ExileKernel/src/i2/generation.rs": {
+      "sha256": "a5d9e01e3ebed700d4705e492fbe99b314d7b74e7f6c4b309641126faa050d5a",
+      "bytes": 509
+    },
+    "ExileKernel/src/i2/descriptor.rs": {
+      "sha256": "6282915692f3288eeb7b4df1d5287fea623fc5f56368aee9a81d2d1e07ad1bb3",
+      "bytes": 1395
+    },
+    "ExileKernel/src/i2/source.rs": {
+      "sha256": "c1b5ba7e750a92c73c1f5d9223f72007e90dd2e6642ea62a8a079c0c00e7976b",
+      "bytes": 558
+    },
+    "ExileKernel/src/i2/trigger.rs": {
+      "sha256": "da42579503a744dd3e27f22fc3c7bf61c382cd575a62d5a2219da69a1bf7c394",
+      "bytes": 607
+    },
+    "ExileKernel/src/i2/destination.rs": {
+      "sha256": "55f95ffe29453b9bb613c3942642d2e72528f98b67a87511f2b58edda8af9396",
+      "bytes": 2960
+    },
+    "ExileKernel/src/i2/affinity.rs": {
+      "sha256": "be98f9c6211558c65ef6d74d94b8074bdbfbc903d37d08668d19cb876edba231",
+      "bytes": 1190
+    },
+    "ExileKernel/src/i2/route.rs": {
+      "sha256": "3fb619d963e230aa3f1a845ed0d19444467eaa622f8c613b4deec645daddaa8b",
+      "bytes": 1132
+    },
+    "ExileKernel/src/i2/routing_table.rs": {
+      "sha256": "889e6204b334a8cd3ea49718a1ace3547fb7a012498f53402e968f409058645d",
+      "bytes": 1784
+    },
+    "ExileKernel/src/i2/controller.rs": {
+      "sha256": "5afc82522520b4453a10b05a7d334c2d10dd31ee408ba1ff3d4791eae5012f0e",
+      "bytes": 2852
+    },
+    "ExileKernel/src/i2/pic.rs": {
+      "sha256": "c3ea8495118466162994dd5cdc428b9a9e3edf615cf9666376023ecb68749f77",
+      "bytes": 3194
+    },
+    "ExileKernel/src/i2/local_apic.rs": {
+      "sha256": "fba7df09903bee4a274d3d27afbb4d8e443ac834cd4c259e92a6bdbbecc5be32",
+      "bytes": 205
+    },
+    "ExileKernel/src/i2/io_apic.rs": {
+      "sha256": "0a8f3ef03212021d0d93e105cc24cac37154d6a8b9857699e25870b64dca73e9",
+      "bytes": 4605
+    },
+    "ExileKernel/src/i2/msi.rs": {
+      "sha256": "a82b03336d93cffb239609f7791c27f228b92e904ca0aaea96fb6c6132203c48",
+      "bytes": 3493
+    },
+    "ExileKernel/src/i2/msix.rs": {
+      "sha256": "431591dbfa10189dc9a2335fc8e3fa6c377731ccd65cb65ada2ae274d87d35e8",
+      "bytes": 1852
+    },
+    "ExileKernel/src/i2/policy.rs": {
+      "sha256": "de6f5326bb92be04aa34960e3482b3c25b6e55e8540b899cbd6bbf336937548a",
+      "bytes": 1356
+    },
+    "ExileKernel/src/i2/dispatch.rs": {
+      "sha256": "d5501d33a46727bfb11f5fea613b15ea3b1b6f4006b94fc61d81667871d90f37",
+      "bytes": 451
+    },
+    "ExileKernel/src/i2/handler.rs": {
+      "sha256": "c408abafaa020d389995c34211f29ada345bcb7c0281c63195012e500986d922",
+      "bytes": 98
+    },
+    "ExileKernel/src/i2/registration.rs": {
+      "sha256": "497754fdf654763941757946c0c9d4fe1a4c992e34fb23967a595a18e055be0e",
+      "bytes": 662
+    },
+    "ExileKernel/src/i2/eoi.rs": {
+      "sha256": "4230b395e4151bb2293537a92ec667aa5bd537b78fe8ccde9a89c36ddca51136",
+      "bytes": 350
+    },
+    "ExileKernel/src/i2/ownership.rs": {
+      "sha256": "24f18671cb72f9ac5230c68371eb4d3e3246b408cb7089379d20380feb4cc1c1",
+      "bytes": 113
+    },
+    "ExileKernel/src/i2/manager.rs": {
+      "sha256": "e82586b8c63684b0d393a2a8ebbe5e4006b52b32b187715b8e62ecab6eced306",
+      "bytes": 11668
+    },
+    "ExileKernel/src/i2/recovery.rs": {
+      "sha256": "251fb5e1fb12ddf2f370d3e5d3811a4a1b5284e8c852621798ef218e55854041",
+      "bytes": 617
+    },
+    "ExileKernel/src/i2/audit.rs": {
+      "sha256": "856ec9728f25a9e1667fe0acfdfc613541f1096ac13cb25e7d24550aa262871b",
+      "bytes": 1069
+    },
+    "ExileKernel/src/i2/statistics.rs": {
+      "sha256": "1f7d2ad63f95507a5f2b024201bbd25f60677cbe94433a4e020aa85637e7e9a9",
+      "bytes": 1253
+    },
+    "ExileKernel/src/i2/tests.rs": {
+      "sha256": "5dbe828e6bf39c86825ffc29cdf5dc1399ed66f6bb83be0d7fe715f72880dae1",
+      "bytes": 20111
+    },
+    "ExileKernel/scripts/i2_common.py": {
+      "sha256": "2848167abb8b27a994ab831dfc916d26a3bbd8018cb239894f79694edf4b10be",
+      "bytes": 1854
+    },
+    "ExileKernel/scripts/test_i2.py": {
+      "sha256": "7a914db2a398511f326ff65b3e11c4bf8d84579f744b1f19f3d306f6ec9a16f3",
+      "bytes": 1125
+    },
+    "ExileKernel/scripts/test_i2_integration.py": {
+      "sha256": "0fa2323ded26e02a0bce2930805b7f547ea562697787f4014ca8ab84834bbfdd",
+      "bytes": 3805
+    },
+    "ExileKernel/scripts/audit_i2.py": {
+      "sha256": "89940e3149c80bce5d8d3c995a8c67d0da558491d1d7eb389084b9f924b24827",
+      "bytes": 6747
+    },
+    ".github/workflows/euk-i2-rebuild.yml": {
+      "sha256": "7a295caf7a3efd38bde7c9f6b2ca87b3150c49a12f3d67f0111b61ffeebc9d1c",
+      "bytes": 2273
+    },
+    ".github/workflows/exile-unit-tests.yml": {
+      "sha256": "42f706f79efc7983228624d993c0502d3558cb8611c1dffb13caa1ed71f6e83e",
+      "bytes": 3185
+    }
+  },
+  "hardware_activation_permitted": false,
+  "default_boot_path_changed": false,
+  "evidence_scope": "host tests and no_std compilation; no QEMU or physical hardware claim"
+}

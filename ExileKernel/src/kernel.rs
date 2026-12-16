@@ -201,6 +201,10 @@ mod g3;
 #[cfg(euk_i1)]
 #[allow(dead_code)]
 mod i1;
+// I2 device interrupt management is opt-in and never invoked by the default boot path.
+#[cfg(euk_i2)]
+#[allow(dead_code)]
+mod i2;
 // J1 device-bound interrupt resource management; dormant unless --j1 is explicit.
 #[cfg(euk_j1)]
 #[allow(dead_code)]
