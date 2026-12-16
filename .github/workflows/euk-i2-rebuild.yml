@@ -1,4 +1,4 @@
-name: EUK I2 interrupt-management rebuild
+name: EUK I2 interrupt-management rebuild (host tests enabled)
 on:
   workflow_dispatch:
   push:
