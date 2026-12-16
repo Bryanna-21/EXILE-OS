@@ -132,6 +132,24 @@ if shutil.which("git") and sh(["git", "-C", str(REPO), "cat-file", "-e", BASE + 
                 print("I1 .rodata added strings:", sorted(current_strings - base_strings)[:60], flush=True)
                 print("I1 .rodata removed strings:", sorted(base_strings - current_strings)[:60], flush=True)
                 print("I1 .rodata hashes:", sec_base[".rodata"], sec_now[".rodata"], flush=True)
+                # Keep the byte-identity gate strict, but expose enough evidence to locate
+                # non-string/layout changes instead of guessing from printable strings.
+                def section_bytes(root, label):
+                    elf = root / "build" / "euk.elf"
+                    dst = tmp / (label + "-rodata-compare.bin")
+                    result = sh(["objcopy", "-O", "binary", "-j", ".rodata", str(elf), str(dst)])
+                    return dst.read_bytes() if result.returncode == 0 and dst.is_file() else b""
+                base_blob = section_bytes(base_root, "base")
+                now_blob = section_bytes(ROOT, "current")
+                first = next((i for i, (a, b) in enumerate(zip(base_blob, now_blob)) if a != b), None)
+                print(f"I1 .rodata sizes: base={len(base_blob)} candidate={len(now_blob)}", flush=True)
+                print(f"I1 .rodata first differing offset: {first}", flush=True)
+                if first is not None:
+                    lo, hi = max(0, first - 16), first + 48
+                    print("I1 .rodata base bytes:", base_blob[lo:hi].hex(), flush=True)
+                    print("I1 .rodata candidate bytes:", now_blob[lo:hi].hex(), flush=True)
+                elif len(base_blob) != len(now_blob):
+                    print("I1 .rodata common prefix is identical; section length differs.", flush=True)
             report("default .text and .data identical to current main base",
                    "PASS" if sec_now[".text"] == sec_base[".text"] and sec_now[".data"] == sec_base[".data"] else "FAIL",
                    ".text " + sec_now[".text"][:12])
