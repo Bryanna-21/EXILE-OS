@@ -1,5 +1,5 @@
 use super::{
-    controller::{ControllerBackend, ControllerKind, RoutePlan, RouteRequest, kind_for},
+    controller::{ControllerBackend, ControllerKind, RouteRequest, kind_for},
     descriptor::InterruptDescriptor,
     destination::CpuMap,
     error::{I2Error, Result},
@@ -8,13 +8,12 @@ use super::{
     policy::{HardwareAuthorization, HardwareGate, hw_op_for},
     registration::{HandlerToken, owner_for},
     route::{RouteHandle, RouteRecord, RouteState},
-    source::InterruptSource,
     vector_allocator::VectorAllocator,
 };
 use crate::i1::types::HolderId;
 use crate::{
     e2::device_id::DeviceId,
-    irq::{IrqTable, Owner},
+    irq::IrqTable,
 };
 #[derive(Debug, Clone, Copy)]
 pub struct ManagerConfig {
@@ -69,6 +68,7 @@ impl<'a> InterruptManager<'a> {
         holder: HolderId,
         d: InterruptDescriptor,
     ) -> Result<RouteHandle> {
+        super::policy::authorize_planning()?;
         if let Some(dev) = d.device() {
             if !dir.knows(dev) {
                 return Err(I2Error::DeviceUnknown);
