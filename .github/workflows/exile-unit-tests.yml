@@ -3,7 +3,7 @@ name: Exile Host Unit Tests
 on:
   workflow_dispatch:
   push:
-    branches: [main, "ci/**", "delivery/euk-k2-final-validation-2026-12-12"]
+    branches: [main, "ci/**", "delivery/euk-k2-final-validation-2026-12-12", "delivery/euk-i2-interrupt-management-rebuild-2026-12-16"]
     paths:
       - "Meta/Exile/build/**"
       - "Meta/Exile/validation/**"
@@ -86,3 +86,8 @@ jobs:
           python3 ExileKernel/scripts/audit.py
           python3 ExileKernel/scripts/test_h2.py
           python3 ExileKernel/scripts/test_f5.py
+      - name: Audit and test EUK I2 interrupt management
+        run: |
+          python3 ExileKernel/scripts/audit_i2.py --write-manifest
+          python3 ExileKernel/scripts/test_i2.py
+          python3 ExileKernel/scripts/test_i2_integration.py
