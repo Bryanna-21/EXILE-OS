@@ -174,6 +174,11 @@ def main():
          "K5 metadata-substitution regression test is missing")
     need("receipt.key_id()" in update and "digest_artifact" in update,
          "staged update verification must recompute the complete authenticated statement")
+    need("CleanupRequired" in update and "discard_after_failure" in update,
+         "failed inactive-slot cleanup must remain explicit and retryable")
+    need("failed_stage_cleanup_is_explicit_and_can_be_retried" in update
+         and "failed_verification_cleanup_is_not_misreported_as_aborted" in update,
+         "K5 update cleanup failure/retry regression tests are missing")
     need("DURABLE_BACKEND_IMPLEMENTED: bool = false" in storage, "durable backend must not be overclaimed")
     need("CommitUncertain" in update and "verify_inactive" in update, "update commit ambiguity and staged-image binding must be explicit")
     need("euk_k5" not in (kernel[kernel.find("fn kernel_main"):] if "fn kernel_main" in kernel else ""), "K5 must not be boot invoked")
