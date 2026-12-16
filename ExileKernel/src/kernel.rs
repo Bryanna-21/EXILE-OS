@@ -1133,6 +1133,7 @@ mod smp_boot {
     use super::*;
     use crate::apic::Mode;
     use crate::smp::ticket_lock::TicketLock;
+    use crate::smp::local_apic::ApicAccess;
     use crate::smp::{MAX_CPUS, cpu_local, fpu, local_apic, startup, timer, topology};
     use core::fmt::Write;
 
