@@ -40,7 +40,7 @@ impl<P: crate::pic::PortIo> super::controller::ControllerBackend for PicBackend<
             .base()
             .checked_add(irq)
             .ok_or(super::error::I2Error::InvalidSource)?;
-        if vector != r.vector {
+        if vector != r.vector.raw() {
             return Err(super::error::I2Error::InvalidDescriptor);
         }
         Ok(super::controller::RoutePlan::Pic { irq, vector })
