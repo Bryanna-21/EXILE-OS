@@ -81,6 +81,9 @@ impl<'a> InterruptManager<'a> {
             return Err(I2Error::DuplicateRoute);
         }
         let kind = kind_for(&src, self.config.io_apic_present);
+        if matches!(src, super::source::InterruptSource::Gsi { .. }) && !self.config.io_apic_present {
+            return Err(I2Error::Unsupported);
+        }
         if backend.kind() != kind {
             return Err(I2Error::Unsupported);
         }
@@ -310,6 +313,11 @@ impl<'a> InterruptManager<'a> {
                 }
                 if !super::audit::Audit::state_is_valid(record.state) {
                     out.record(super::audit::Finding::InvalidState);
+                }
+                if record.state == RouteState::Active
+                    && owner_for(i as u16, slot.generation).ok().and_then(|owner| self.irqs.owner_of(record.vector).map(|actual| actual == owner)) != Some(true)
+                {
+                    out.record(super::audit::Finding::EmptyLiveSlot);
                 }
                 if self.slots[..i]
                     .iter()
