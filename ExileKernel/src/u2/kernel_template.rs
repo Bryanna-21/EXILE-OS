@@ -149,8 +149,8 @@ pub fn build_kernel_space<
         map_large_uncached(
             txn,
             pml4,
-            crate::apic::LOCAL_APIC_MMIO_VIRT_BASE,
-            crate::apic::LOCAL_APIC_MMIO_PHYS_BASE,
+            crate::smp::local_apic::U2_LOCAL_APIC_MMIO_VIRT_BASE,
+            crate::smp::local_apic::U2_LOCAL_APIC_MMIO_PHYS_BASE,
             PERMS_DATA,
         )?;
         installed.pages_2m += 1;
