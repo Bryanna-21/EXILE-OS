@@ -13,7 +13,7 @@ on:
       - "ExileKernel/docs/K6_INTEGRATION_ARCHITECTURE.md"
       - ".github/workflows/euk-k6-integration.yml"
   push:
-    branches: [euk/k6-final-kernel-integration, delivery/euk-final-build-completion-2026-12-17]
+    branches: [euk/k6-final-kernel-integration]
   workflow_dispatch:
 permissions:
   contents: read
