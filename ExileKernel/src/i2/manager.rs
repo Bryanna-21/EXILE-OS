@@ -246,13 +246,19 @@ impl<'a> InterruptManager<'a> {
     }
     pub fn audit(&self) -> super::audit::Audit {
         let n = self.slots.iter().filter(|s| s.record.is_some()).count();
-        let a = self
-            .slots
-            .iter()
-            .filter_map(|s| s.record.as_ref())
-            .filter(|r| r.state == RouteState::Active)
-            .count();
-        super::audit::Audit::clean(n, a)
+        let a = self.slots.iter().filter_map(|s| s.record.as_ref())
+            .filter(|r| r.state == RouteState::Active).count();
+        let mut out = super::audit::Audit::clean(n, a);
+        for (i, slot) in self.slots.iter().enumerate() {
+            if let Some(record) = slot.record {
+                if slot.generation == 0 { out.record(super::audit::Finding::InvalidGeneration); }
+                if !super::audit::Audit::state_is_valid(record.state) { out.record(super::audit::Finding::InvalidState); }
+                if self.slots[..i].iter().filter_map(|s| s.record.as_ref()).any(|old| old.vector == record.vector) {
+                    out.record(super::audit::Finding::DuplicateVector);
+                }
+            }
+        }
+        out
     }
     pub fn routes(&self) -> impl Iterator<Item = &RouteRecord> {
         self.slots.iter().filter_map(|s| s.record.as_ref())
