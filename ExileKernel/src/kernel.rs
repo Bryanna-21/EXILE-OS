@@ -411,7 +411,6 @@ fn trap_dispatch_body(frame: &mut frame::TrapFrame) {
     }
 
     crate::k3_handle_user_fault!(frame);
-
     if !traps::enter_trap() {
         fail("nested trap");
     }
