@@ -90,7 +90,19 @@ def main():
         cwd=REPO, capture_output=True, text=True, check=True,
     )
     changed = set(diff.stdout.splitlines())
-    if "ExileKernel/J5_MANIFEST.json" in changed:
+    head = (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")
+            or subprocess.run(["git", "branch", "--show-current"], cwd=REPO,
+                              capture_output=True, text=True).stdout.strip())
+    validation_overlay = {
+        ".github/workflows/euk-j5.yml",
+        "ExileKernel/J5_MANIFEST.json",
+        "ExileKernel/scripts/audit_j5.py",
+        "ExileKernel/scripts/audit_j5_j4_bridge.py",
+    }
+    if head == "delivery/euk-j5-validation-completion":
+        need(changed == validation_overlay,
+             "current-main validation overlay scope mismatch: " + repr(sorted(changed ^ validation_overlay)))
+    elif "ExileKernel/J5_MANIFEST.json" in changed:
         need(changed == EXPECTED,
              "changed-path scope mismatch: " + repr(sorted(changed ^ EXPECTED)))
     else:
