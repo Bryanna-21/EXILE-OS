@@ -2,6 +2,7 @@ use super::{
     destination::Destination,
     error::{I2Error, Result},
     policy::HardwareAuthorization,
+    route::Vector,
     source::InterruptSource,
     trigger::LineMode,
 };
@@ -29,7 +30,7 @@ pub struct RouteRequest {
     pub source: InterruptSource,
     pub mode: LineMode,
     pub destination: Destination,
-    pub vector: u8,
+    pub vector: Vector,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RoutePlan {
