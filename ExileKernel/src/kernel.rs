@@ -410,16 +410,19 @@ fn trap_dispatch_body(frame: &mut frame::TrapFrame) {
         }
     }
 
-    if !traps::enter_trap() {
-        fail("nested trap");
-    }
-
     let cr2 = if frame.vector == 14 {
         unsafe { traps::read_cr2() }
     } else {
         0
     };
+    // K3 may switch away from a thread suspended inside an earlier syscall trap.
+    // Classify and contain a ring-3 fault before the global fatal-trap re-entry guard:
+    // the suspended thread owns that guard until its syscall continuation resumes.
     crate::k3_handle_user_fault!(frame, cr2);
+
+    if !traps::enter_trap() {
+        fail("nested trap");
+    }
     let report = unsafe { traps::trap_report() };
     let action = traps::handle(frame, cr2, report);
     serial(report.as_str());
