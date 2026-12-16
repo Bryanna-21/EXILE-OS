@@ -222,6 +222,8 @@ fn recovery_attempts_are_bounded_by_integer_width() {
 fn g3_gate_permits_planning_but_not_programming() {
     assert!(policy::G3Gate.permit(policy::HwOp::PlanInterrupt));
     assert!(!policy::G3Gate.permit(policy::HwOp::ApicMmio));
+    assert!(!policy::G3Gate.permit(policy::HwOp::PicProgram));
+    assert!(!policy::G3Gate.permit(policy::HwOp::MessageProgram));
     assert_eq!(policy::authorize_planning(), Ok(()));
 }
 #[test]
