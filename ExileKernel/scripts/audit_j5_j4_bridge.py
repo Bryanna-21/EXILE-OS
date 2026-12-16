@@ -98,6 +98,7 @@ def main():
         "ExileKernel/J5_MANIFEST.json",
         "ExileKernel/scripts/audit_j5.py",
         "ExileKernel/scripts/audit_j5_j4_bridge.py",
+        "ExileKernel/scripts/audit_guardian_f6.py",
     }
     if head == "delivery/euk-j5-validation-completion":
         need(changed == validation_overlay,
