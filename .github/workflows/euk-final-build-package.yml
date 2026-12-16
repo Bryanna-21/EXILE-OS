@@ -54,10 +54,10 @@ jobs:
           This package contains every changed repository file under source/, the complete binary-safe unified patch under patches/EXILE-OS.patch, and a changed-file inventory.
 
           To apply the patch, start from the recorded base commit (or an equivalent clean checkout):
-          `git checkout main`
-          `git pull --ff-only origin main`
-          `git checkout -b delivery/euk-final-build-completion-2026-12-17`
-          `git apply patches/EXILE-OS.patch`
+          git checkout main
+          git pull --ff-only origin main
+          git checkout -b delivery/euk-final-build-completion-2026-12-17
+          git apply patches/EXILE-OS.patch
 
           If you check out the delivery branch directly, do not apply the patch again.
 
