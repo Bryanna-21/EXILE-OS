@@ -89,11 +89,8 @@ pub fn kind_for(source: &InterruptSource, io_apic_present: bool) -> ControllerKi
     match source {
         InterruptSource::Legacy { .. } => ControllerKind::Pic,
         InterruptSource::Gsi { .. } => {
-            if io_apic_present {
-                ControllerKind::IoApic
-            } else {
-                ControllerKind::Pic
-            }
+            let _ = io_apic_present;
+            ControllerKind::IoApic
         }
         InterruptSource::Msi { .. } => ControllerKind::Msi,
         InterruptSource::Msix { .. } => ControllerKind::Msix,
