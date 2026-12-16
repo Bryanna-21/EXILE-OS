@@ -140,7 +140,17 @@ pub fn build_kernel_space<
     plan: &MappingPlan<N>,
     win: &IdentityWindow,
 ) -> Result<KernelSpace, Error> {
-    let (pml4, installed) = build_template(txn, plan)?;
+    let (pml4, mut installed) = build_template(txn, plan)?;
+    // D5 process roots inherit only PML4 slots 256..512. Keep the privileged APIC
+    // registers in that shared kernel half so K4 shootdowns remain usable under CR3.
+    map_large_uncached(
+        txn,
+        pml4,
+        crate::apic::LOCAL_APIC_MMIO_VIRT_BASE,
+        crate::apic::LOCAL_APIC_MMIO_PHYS_BASE,
+        PERMS_DATA,
+    )?;
+    installed.pages_2m += 1;
     let window = add_identity_window(txn, pml4, win)?;
     Ok(KernelSpace {
         pml4,
