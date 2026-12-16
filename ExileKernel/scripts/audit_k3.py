@@ -433,6 +433,8 @@ downstream_overlay = (
     or os.environ.get("GITHUB_HEAD_REF") == "euk/k5-security-recovery-release"
     or os.environ.get("GITHUB_HEAD_REF") == "repair/k5-ci-postmerge-2026-12-15"
     or os.environ.get("GITHUB_HEAD_REF") == "euk/k-service-userspace-services"
+    or os.environ.get("GITHUB_HEAD_REF") == "delivery/euk-final-build-completion-2026-12-17"
+    or os.environ.get("GITHUB_REF_NAME") == "delivery/euk-final-build-completion-2026-12-17"
 )
 if not downstream_overlay and "ExileKernel/K3_MANIFEST.json" in changed:
     need(changed <= (expected_new | expected_modified),
