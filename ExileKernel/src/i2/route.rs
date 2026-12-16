@@ -3,6 +3,7 @@ use super::{controller::RoutePlan,descriptor::InterruptDescriptor,destination::D
 pub enum RouteState { Planned, Active, Failed, Removed }
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
 pub struct RouteHandle { pub(crate) slot:u16,pub(crate) generation:u32 }
+#[derive(Debug,Clone,Copy)]
 pub struct RouteRecord { pub(crate) descriptor:InterruptDescriptor,pub(crate) vector:u8,pub(crate) destination:Destination,pub(crate) plan:RoutePlan,pub(crate) state:RouteState }
 impl RouteRecord {
  pub const fn descriptor(&self)->&InterruptDescriptor{&self.descriptor}
