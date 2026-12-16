@@ -240,7 +240,7 @@ fn manager_creates_a_planned_route_without_hardware_activation() {
             controller::ControllerKind::IoApic
         }
         fn capabilities(&self) -> controller::Capabilities {
-            controller::Capabilities::ROUTE
+            controller::Capabilities::ROUTE.union(controller::Capabilities::AFFINITY)
         }
         fn plan(&self, r: &controller::RouteRequest) -> error::Result<controller::RoutePlan> {
             Ok(controller::RoutePlan::IoApic {
@@ -309,7 +309,7 @@ fn manager_hardware_activation_is_denied_by_production_gate() {
             controller::ControllerKind::IoApic
         }
         fn capabilities(&self) -> controller::Capabilities {
-            controller::Capabilities::ROUTE
+            controller::Capabilities::ROUTE.union(controller::Capabilities::AFFINITY)
         }
         fn plan(&self, r: &controller::RouteRequest) -> error::Result<controller::RoutePlan> {
             Ok(controller::RoutePlan::IoApic {
@@ -377,7 +377,7 @@ impl controller::ControllerBackend for TestBackend {
         controller::ControllerKind::IoApic
     }
     fn capabilities(&self) -> controller::Capabilities {
-        controller::Capabilities::ROUTE
+        controller::Capabilities::ROUTE.union(controller::Capabilities::AFFINITY)
     }
     fn plan(&self, request: &controller::RouteRequest) -> error::Result<controller::RoutePlan> {
         let source_gsi = match request.source {
@@ -685,7 +685,7 @@ fn failed_controller_activation_is_audited_and_recoverable() {
             controller::ControllerKind::IoApic
         }
         fn capabilities(&self) -> controller::Capabilities {
-            controller::Capabilities::ROUTE
+            controller::Capabilities::ROUTE.union(controller::Capabilities::AFFINITY)
         }
         fn plan(&self, r: &controller::RouteRequest) -> error::Result<controller::RoutePlan> {
             Ok(controller::RoutePlan::IoApic {
