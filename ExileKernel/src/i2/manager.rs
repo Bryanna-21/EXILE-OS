@@ -237,6 +237,25 @@ impl<'a> InterruptManager<'a> {
             .map_err(|_| I2Error::RouteBusy)?;
         Ok(())
     }
+    pub fn update_affinity(&mut self, h: &RouteHandle, backend: &dyn ControllerBackend, affinity: super::affinity::Affinity) -> Result<()> {
+        super::policy::authorize_planning()?;
+        let (descriptor, vector, state) = {
+            let route = self.route(h)?;
+            (route.descriptor, route.vector, route.state)
+        };
+        if state != RouteState::Planned { return Err(I2Error::InvalidTransition); }
+        let destination = self.cpus.select(affinity)?;
+        let updated = descriptor.with_affinity(affinity);
+        let source = *updated.source();
+        let kind = kind_for(&source, self.config.io_apic_present);
+        if backend.kind() != kind { return Err(I2Error::Unsupported); }
+        let plan = backend.plan(&RouteRequest { source, mode: updated.mode(), destination, vector })?;
+        let route = self.route_mut(h)?;
+        route.descriptor = updated;
+        route.destination = destination;
+        route.plan = plan;
+        Ok(())
+    }
     pub fn device_removable(&self, d: DeviceId) -> Result<bool> {
         Ok(!self
             .slots
