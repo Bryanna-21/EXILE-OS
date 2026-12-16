@@ -109,7 +109,7 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_a5/", "ExileKer
 
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/u2/kernel_template.rs", "ExileKernel/src/u2/mapping_apply.rs", "ExileKernel/src/u2/verification.rs")
 
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/smp/local_apic.rs", "ExileKernel/src/smp/startup.rs")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/smp/local_apic.rs", "ExileKernel/src/smp/startup.rs") + ("ExileKernel/K6_MANIFEST.json",)
 
 # K-SERVICE is a separately gated downstream service overlay.
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/euk-k-service.yml", "ExileKernel/K_SERVICE_MANIFEST.json", "ExileKernel/scripts/audit_k_service.py", "ExileKernel/scripts/test_k_service.py", "ExileKernel/src/k_service/")
