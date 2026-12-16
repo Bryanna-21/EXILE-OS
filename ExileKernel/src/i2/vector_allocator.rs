@@ -49,7 +49,7 @@ impl VectorAllocator {
         Ok(())
     }
     pub fn is_used(&self, v: u8) -> bool {
-        v >= FIRST && v <= LAST && (v - FIRST) as usize < self.limit && self.used[(v - FIRST) as usize]
+        v >= FIRST && v <= LAST && ((v - FIRST) as usize) < self.limit && self.used[(v - FIRST) as usize]
     }
 }
 impl Default for VectorAllocator {
