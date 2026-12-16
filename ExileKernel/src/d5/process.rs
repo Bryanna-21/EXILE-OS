@@ -1756,4 +1756,74 @@ mod tests {
             env.sched.check_invariants().unwrap();
         }
     }
+
+    /// Several processes remain live together, then terminate/reap in an interleaved
+    /// order. Each process owns multiple scheduler threads and TLS records. This catches
+    /// slot-generation, PID, frame, thread and TLS accounting drift across repeated waves.
+    #[test]
+    fn concurrent_multi_process_exit_reap_cycles_preserve_accounting() {
+        let mut env = Env::new(512);
+        let mut t = ProcessTable::<8>::new();
+        let kernel = env.fx.kernel;
+        let r = root(&mut env, &mut t);
+        let baseline_frames = env.fx.frames.in_use();
+        let baseline_threads = env.sched.live_threads();
+        let mut last_pid = t.pid(r).unwrap().0;
+
+        for round in 0..64u64 {
+            let mut children = Vec::new();
+            let mut pids = Vec::new();
+
+            // Keep four independent address spaces alive at once, with two scheduler
+            // threads and separately owned TLS records per process.
+            for child_index in 0..4u64 {
+                let (child, _) = t
+                    .spawn_elf(&mut env, Some(r), Limits::DEFAULT, kernel, &tiny_elf())
+                    .unwrap();
+                let pid = t.pid(child).unwrap();
+                assert!(pid.0 > last_pid, "PID reused at round {round}");
+                last_pid = pid.0;
+                pids.push(pid);
+
+                for thread_index in 0..2u64 {
+                    let thread = env.spawn(7);
+                    let tls_key = round * 100 + child_index * 10 + thread_index + 1;
+                    t.add_thread(child, thread, Some(tls_key), TlsContext::default())
+                        .unwrap();
+                }
+                children.push(child);
+            }
+
+            // Select a real process-owned thread. Exiting that process must defer its
+            // current-thread reclamation until the scheduler switches away from its stack.
+            let current = env.run();
+            let owner = t.owner_of(current).expect("scheduled thread has no process owner");
+            assert!(children.contains(&owner), "scheduler selected a non-child process");
+
+            for &child in &children {
+                t.exit(&mut env, child, ExitStatus::Code(round as i32))
+                    .unwrap();
+            }
+
+            env.sched.terminate_current(0).unwrap();
+            t.thread_exited(&mut env, owner, current, 0).unwrap();
+            env.run(); // switch to idle and complete the outgoing stack transition
+
+            for (index, child) in children.iter().copied().enumerate() {
+                t.collect(&mut env, child).unwrap();
+                assert_eq!(t.state(child), Ok(ProcState::Zombie), "round {round}");
+                let (pid, status) = t.wait_child(r, child).unwrap();
+                assert_eq!(pid, pids[index], "round {round}");
+                assert_eq!(status, ExitStatus::Code(round as i32), "round {round}");
+            }
+
+            assert_eq!(t.usage(r).unwrap().children, 0, "child accounting at round {round}");
+            assert_eq!(t.live(), 1, "process slots at round {round}");
+            assert_eq!(env.fx.frames.in_use(), baseline_frames, "frame leak at round {round}");
+            assert_eq!(env.sched.live_threads(), baseline_threads, "thread leak at round {round}");
+            assert_eq!(env.freed_tls.len(), ((round + 1) * 8) as usize, "TLS leak at round {round}");
+            env.sched.check_invariants().unwrap();
+        }
+    }
+
 }
