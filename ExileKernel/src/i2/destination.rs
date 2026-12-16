@@ -32,6 +32,12 @@ impl CpuMap {
         self.count += 1;
         Ok(())
     }
+    pub fn set_online(&mut self, logical: u8, online: bool) -> Result<()> {
+        let cpu = self.cpus.get_mut(logical as usize).ok_or(I2Error::InvalidCpu)?;
+        let cpu = cpu.as_mut().ok_or(I2Error::InvalidCpu)?;
+        cpu.online = online;
+        Ok(())
+    }
     pub fn select(&self, a: Affinity) -> Result<Destination> {
         for (i, c) in self.cpus.iter().enumerate() {
             if let Some(c) = c {
