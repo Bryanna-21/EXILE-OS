@@ -70,7 +70,7 @@ impl<C: PciConfig> ControllerBackend for MsiBackend<C> {
             return Err(I2Error::InvalidMode);
         }
         let dest = r.destination.apic_id;
-        let msg = build_message(r.vector, dest, |id| id == dest).map_err(map)?;
+        let msg = build_message(r.vector.raw(), dest, |id| id == dest).map_err(map)?;
         Ok(RoutePlan::Msi {
             device,
             address: msg.address,
