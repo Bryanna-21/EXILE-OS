@@ -679,24 +679,52 @@ fn planned_route_affinity_can_move_to_an_online_cpu() {
 fn failed_controller_activation_is_audited_and_recoverable() {
     struct FailBackend;
     impl controller::ControllerBackend for FailBackend {
-        fn kind(&self) -> controller::ControllerKind { controller::ControllerKind::IoApic }
-        fn capabilities(&self) -> controller::Capabilities { controller::Capabilities::ROUTE }
-        fn plan(&self, r: &controller::RouteRequest) -> error::Result<controller::RoutePlan> {
-            Ok(controller::RoutePlan::IoApic { gsi: 3, lo: r.vector.raw() as u32, hi: 1 })
+        fn kind(&self) -> controller::ControllerKind {
+            controller::ControllerKind::IoApic
         }
-        fn apply(&mut self, _: &controller::RoutePlan, _: &policy::HardwareAuthorization) -> error::Result<()> {
+        fn capabilities(&self) -> controller::Capabilities {
+            controller::Capabilities::ROUTE
+        }
+        fn plan(&self, r: &controller::RouteRequest) -> error::Result<controller::RoutePlan> {
+            Ok(controller::RoutePlan::IoApic {
+                gsi: 3,
+                lo: r.vector.raw() as u32,
+                hi: 1,
+            })
+        }
+        fn apply(
+            &mut self,
+            _: &controller::RoutePlan,
+            _: &policy::HardwareAuthorization,
+        ) -> error::Result<()> {
             Err(error::I2Error::ControllerFault)
         }
-        fn clear(&mut self, _: &controller::RoutePlan, _: &policy::HardwareAuthorization) -> error::Result<()> { Ok(()) }
+        fn clear(
+            &mut self,
+            _: &controller::RoutePlan,
+            _: &policy::HardwareAuthorization,
+        ) -> error::Result<()> {
+            Ok(())
+        }
     }
     let irqs = IrqTable::new();
     let mut manager = test_manager(&irqs, 4);
-    let route = manager.create_route(&TestDir, &FailBackend, holder(), test_descriptor(3)).unwrap();
+    let route = manager
+        .create_route(&TestDir, &FailBackend, holder(), test_descriptor(3))
+        .unwrap();
     let token = manager.register_route_handler(&route, hit, 0).unwrap();
-    assert_eq!(manager.activate_route(&route, &mut FailBackend, &Permit), Err(error::I2Error::ControllerFault));
-    assert_eq!(manager.route(&route).unwrap().state(), route::RouteState::Failed);
+    assert_eq!(
+        manager.activate_route(&route, &mut FailBackend, &Permit),
+        Err(error::I2Error::ControllerFault)
+    );
+    assert_eq!(
+        manager.route(&route).unwrap().state(),
+        route::RouteState::Failed
+    );
     assert!(!manager.audit().is_clean());
     manager.remove_handler(&token, holder()).unwrap();
-    manager.remove_route(&route, &mut FailBackend, &Permit).unwrap();
+    manager
+        .remove_route(&route, &mut FailBackend, &Permit)
+        .unwrap();
     assert!(manager.audit().is_clean());
 }
