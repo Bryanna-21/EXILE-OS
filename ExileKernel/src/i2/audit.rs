@@ -34,7 +34,7 @@ impl Audit {
     pub fn state_is_valid(s: RouteState) -> bool {
         matches!(
             s,
-            RouteState::Planned | RouteState::Active | RouteState::Failed | RouteState::Removed
+            RouteState::Planned | RouteState::Active
         )
     }
 }
