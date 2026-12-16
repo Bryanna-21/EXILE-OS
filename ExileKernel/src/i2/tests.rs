@@ -3,7 +3,6 @@ use super::*;
 use crate::e2::device_id::{BusKind, DeviceId};
 use crate::i1::types::HolderId;
 use crate::irq::{HandlerResult, IrqTable};
-use core::sync::atomic::{AtomicUsize, Ordering};
 
 fn dev() -> DeviceId {
     DeviceId::new(BusKind::Pci, 0, 1, 1).unwrap()
