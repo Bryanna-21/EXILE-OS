@@ -296,7 +296,7 @@ impl<'a> InterruptManager<'a> {
         }
         let capabilities = backend.capabilities();
         if !capabilities.contains(super::controller::Capabilities::ROUTE)
-            || (matches!(src, super::source::InterruptSource::Gsi { .. })
+            || (matches!(source, super::source::InterruptSource::Gsi { .. } | super::source::InterruptSource::Msi { .. } | super::source::InterruptSource::Msix { .. })
                 && !capabilities.contains(super::controller::Capabilities::AFFINITY))
             || (matches!(source, super::source::InterruptSource::Msi { .. } | super::source::InterruptSource::Msix { .. })
                 && !capabilities.contains(super::controller::Capabilities::MESSAGE))
