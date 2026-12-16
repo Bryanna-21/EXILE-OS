@@ -38,6 +38,9 @@ def main():
             continue
         if head==VALIDATION_BRANCH and rel==".github/workflows/euk-j5.yml":
             continue
+        if head==VALIDATION_BRANCH and rel=="ExileKernel/scripts/test_j5_integration.py":
+            need((REPO/rel).is_file(),"missing current-main J5 integration test")
+            continue
         if head==K5_BRANCH and rel in k5_modified: continue
         if head==VALIDATION_BRANCH and rel in m["modified_files"]: continue
         if head==K2_BRANCH and rel=="ExileKernel/scripts/audit_j5.py": continue
