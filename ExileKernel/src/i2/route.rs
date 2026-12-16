@@ -11,6 +11,10 @@ pub struct RouteHandle {
     pub(crate) slot: u16,
     pub(crate) generation: u32,
 }
+impl RouteHandle {
+    pub const fn slot(self) -> u16 { self.slot }
+    pub const fn generation(self) -> u32 { self.generation }
+}
 #[derive(Debug, Clone, Copy)]
 pub struct RouteRecord {
     pub(crate) descriptor: InterruptDescriptor,
