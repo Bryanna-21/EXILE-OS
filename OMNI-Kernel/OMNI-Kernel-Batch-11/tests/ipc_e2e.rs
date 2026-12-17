@@ -742,7 +742,10 @@ fn ipc_15_unbounded_receive_wakes_when_cancelled() {
     });
     thread!(w, 2, {
         call(i, 0x1F2, [2, 0, 0, 0, 0, 0]);
-        push(&l2, call(i, SYS_CANCEL_SIGNAL, [cancel.0 as u64, 0, 0, 0, 0, 0]));
+        push(
+            &l2,
+            call(i, SYS_CANCEL_SIGNAL, [cancel.0 as u64, 0, 0, 0, 0, 0]),
+        );
     });
     let mut ticks = 0;
     w.k.sched.run(|s| {
