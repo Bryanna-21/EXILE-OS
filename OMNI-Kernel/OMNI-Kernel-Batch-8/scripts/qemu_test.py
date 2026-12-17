@@ -34,6 +34,7 @@ CASES = {
     "trap-fault": ("trap-fault", FAIL_STATUS),
     "magic-fault": ("magic-fault", FAIL_STATUS),
     "cpu-fault": ("cpu-fault", FAIL_STATUS),
+    "native-init": ("native-init", PASS_STATUS),
 }
 QEMU_ARGS = ["-machine", "pc", "-accel", "tcg", "-cpu", "qemu64", "-m", "128M", "-boot", "d",
              "-display", "none", "-serial", "stdio", "-monitor", "none", "-no-reboot",
@@ -150,7 +151,32 @@ def run_case(name, qemu, grub, out, timeout):
     stage = os.path.join(work, "iso-root")
     os.makedirs(os.path.join(stage, "boot", "grub"), exist_ok=True)
     shutil.copy(elf, os.path.join(stage, "boot", "omni8.elf"))
-    shutil.copy(os.path.join(ROOT, "boot", "grub.cfg"), os.path.join(stage, "boot", "grub", "grub.cfg"))
+    grub_cfg = open(os.path.join(ROOT, "boot", "grub.cfg")).read()
+    if name == "native-init":
+        fixture = os.path.join(ROOT, "tests", "fixtures")
+        init_obj = os.path.join(work, "omni-init.o")
+        init_elf = os.path.join(work, "omni-init.elf")
+        assemble = subprocess.run(
+            ["gcc", "-m64", "-c", "-ffreestanding", "-fno-pie",
+             os.path.join(fixture, "omni-init.S"), "-o", init_obj],
+            capture_output=True, text=True,
+        )
+        if assemble.returncode != 0:
+            return "FAIL", f"init fixture assembly failed:\\n{assemble.stderr[-2000:]}"
+        link = subprocess.run(
+            ["ld", "-nostdlib", "-static", "--build-id=none", "-z", "max-page-size=4096",
+             "-T", os.path.join(fixture, "omni-init.ld"), "-o", init_elf, init_obj],
+            capture_output=True, text=True,
+        )
+        if link.returncode != 0:
+            return "FAIL", f"init fixture link failed:\\n{link.stderr[-2000:]}"
+        shutil.copy(init_elf, os.path.join(stage, "boot", "omni-init.elf"))
+        grub_cfg = grub_cfg.replace(
+            "    boot",
+            "    module /boot/omni-init.elf omni-init\\n    boot",
+        )
+    with open(os.path.join(stage, "boot", "grub", "grub.cfg"), "w") as config:
+        config.write(grub_cfg)
     iso = os.path.join(work, "omni8.iso")
     mk = subprocess.run([grub, "-o", iso, stage], capture_output=True, text=True)
     if mk.returncode != 0:
