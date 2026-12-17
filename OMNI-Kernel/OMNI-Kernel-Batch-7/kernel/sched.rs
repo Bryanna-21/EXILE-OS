@@ -600,7 +600,13 @@ impl Sched {
                 generation,
             };
             g.current = Some(id);
-            return Some(Pick { id, rsp, space, hook, thread_hook });
+            return Some(Pick {
+                id,
+                rsp,
+                space,
+                hook,
+                thread_hook,
+            });
         }
         None
     }
