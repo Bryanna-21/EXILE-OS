@@ -1797,8 +1797,13 @@ mod tests {
             // Select a real process-owned thread. Exiting that process must defer its
             // current-thread reclamation until the scheduler switches away from its stack.
             let current = env.run();
-            let owner = t.owner_of(current).expect("scheduled thread has no process owner");
-            assert!(children.contains(&owner), "scheduler selected a non-child process");
+            let owner = t
+                .owner_of(current)
+                .expect("scheduled thread has no process owner");
+            assert!(
+                children.contains(&owner),
+                "scheduler selected a non-child process"
+            );
 
             for &child in &children {
                 t.exit(&mut env, child, ExitStatus::Code(round as i32))
@@ -1817,13 +1822,28 @@ mod tests {
                 assert_eq!(status, ExitStatus::Code(round as i32), "round {round}");
             }
 
-            assert_eq!(t.usage(r).unwrap().children, 0, "child accounting at round {round}");
+            assert_eq!(
+                t.usage(r).unwrap().children,
+                0,
+                "child accounting at round {round}"
+            );
             assert_eq!(t.live(), 1, "process slots at round {round}");
-            assert_eq!(env.fx.frames.in_use(), baseline_frames, "frame leak at round {round}");
-            assert_eq!(env.sched.live_threads(), baseline_threads, "thread leak at round {round}");
-            assert_eq!(env.freed_tls.len(), ((round + 1) * 8) as usize, "TLS leak at round {round}");
+            assert_eq!(
+                env.fx.frames.in_use(),
+                baseline_frames,
+                "frame leak at round {round}"
+            );
+            assert_eq!(
+                env.sched.live_threads(),
+                baseline_threads,
+                "thread leak at round {round}"
+            );
+            assert_eq!(
+                env.freed_tls.len(),
+                ((round + 1) * 8) as usize,
+                "TLS leak at round {round}"
+            );
             env.sched.check_invariants().unwrap();
         }
     }
-
 }
