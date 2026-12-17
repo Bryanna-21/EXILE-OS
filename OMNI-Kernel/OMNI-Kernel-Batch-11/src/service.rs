@@ -34,7 +34,10 @@ impl ServiceName {
             }
             bytes[i] = byte;
         }
-        Ok(Self { bytes, len: input.len() as u8 })
+        Ok(Self {
+            bytes,
+            len: input.len() as u8,
+        })
     }
 }
 
@@ -57,11 +60,15 @@ pub struct ServiceDirectory {
 
 impl ServiceDirectory {
     pub const fn new() -> Self {
-        Self { entries: [EMPTY_SERVICE; MAX_SERVICES] }
+        Self {
+            entries: [EMPTY_SERVICE; MAX_SERVICES],
+        }
     }
 
     fn find(&self, name: ServiceName) -> Option<usize> {
-        self.entries.iter().position(|entry| entry.is_some_and(|s| s.name == name))
+        self.entries
+            .iter()
+            .position(|entry| entry.is_some_and(|s| s.name == name))
     }
 
     /// Register a unique service name against an owned channel endpoint.
@@ -80,7 +87,11 @@ impl ServiceDirectory {
             return Err(status::BUSY);
         }
         state.resolve(owner, listener, ObjectType::Channel, Rights::ADMIN)?;
-        let slot = self.entries.iter().position(Option::is_none).ok_or(status::QUOTA_EXCEEDED)?;
+        let slot = self
+            .entries
+            .iter()
+            .position(Option::is_none)
+            .ok_or(status::QUOTA_EXCEEDED)?;
         self.entries[slot] = Some(Service {
             name,
             owner,
@@ -109,23 +120,42 @@ impl ServiceDirectory {
             return Err(status::WOULD_BLOCK);
         }
         // A released or revoked listener makes the registration stale.
-        state.resolve(service.owner, service.listener, ObjectType::Channel, Rights::ADMIN)?;
-        if state.table_mut(client).ok_or(status::QUOTA_EXCEEDED)?.free_slots() < 2
-            || state.table_mut(service.owner).ok_or(status::QUOTA_EXCEEDED)?.free_slots() < 1
+        state.resolve(
+            service.owner,
+            service.listener,
+            ObjectType::Channel,
+            Rights::ADMIN,
+        )?;
+        if state
+            .table_mut(client)
+            .ok_or(status::QUOTA_EXCEEDED)?
+            .free_slots()
+            < 2
+            || state
+                .table_mut(service.owner)
+                .ok_or(status::QUOTA_EXCEEDED)?
+                .free_slots()
+                < 1
         {
             return Err(status::QUOTA_EXCEEDED);
         }
 
         let (client_end, server_end) = state.create_pair(client)?;
-        let server_cap = state.table_mut(client)
+        let server_cap = state
+            .table_mut(client)
             .and_then(|table| table.remove(server_end))
             .ok_or(status::INTERNAL)?;
-        let server_handle = match state.table_mut(service.owner).and_then(|table| table.insert(server_cap)) {
+        let server_handle = match state
+            .table_mut(service.owner)
+            .and_then(|table| table.insert(server_cap))
+        {
             Some(handle) => handle,
             None => {
                 // Capacity was preflighted while holding the caller's state lock. This is a
                 // defensive rollback for future changes to the capability-table implementation.
-                state.table_mut(client).and_then(|table| table.remove(client_end));
+                state
+                    .table_mut(client)
+                    .and_then(|table| table.remove(client_end));
                 return Err(status::QUOTA_EXCEEDED);
             }
         };
