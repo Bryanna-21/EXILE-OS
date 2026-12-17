@@ -152,3 +152,6 @@ allowed += ("Meta/CMake/Superbuild/CMakeLists.txt",)
 
 # K3 dispatcher stack switching is an explicitly reviewed downstream overlay.
 allowed += ("ExileKernel/src/dispatch.rs", "ExileKernel/src/stacks.rs", "ExileKernel/src/ioapic.rs", "ExileKernel/src/k2_ioapic.rs")
+
+# K4 scheduler adapter is limited to never-run kernel-thread placement/migration.
+allowed += ("ExileKernel/src/k4/per_cpu_scheduler.rs", "ExileKernel/scripts/boot_test.py")

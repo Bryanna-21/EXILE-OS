@@ -89,7 +89,7 @@ for machine in ['pc','q35']:
 # The default (non --smp) cases above are unchanged. x2APIC is requested separately: TCG has no
 # x2APIC, so the SMP image must REFUSE cleanly (exit 35, no hang) rather than run.
 case=base/'smp'; case.mkdir(exist_ok=True)
-subprocess.run(['python3',r/'scripts/build.py','--output',case,'--test-exit','--smp'],check=True)
+subprocess.run(['python3',r/'scripts/build.py','--output',case,'--test-exit','--smp','--k4'],check=True)
 stage=case/'iso-root'; (stage/'boot/grub').mkdir(parents=True,exist_ok=True)
 shutil.copyfile(case/'euk.elf',stage/'boot/euk.elf')
 (stage/'boot/grub/grub.cfg').write_text('set timeout=0\nset default=0\nmenuentry "EUK SMP" {\n multiboot /boot/euk.elf\n boot\n}\n')

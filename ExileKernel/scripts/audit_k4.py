@@ -213,6 +213,21 @@ def main():
          and "EUK: K4 remote TLB shootdown acknowledged before address-space reclaim" in k3_qemu,
          "K4 remote-reclamation QEMU profile/evidence is missing")
 
+    scheduler_adapter = read(SRC / "k4/per_cpu_scheduler.rs")
+    need("crate::dispatch::{Cluster, ClusterError, GHandle}" in scheduler_adapter
+         and "pub fn create_balanced" in scheduler_adapter
+         and "pub fn rebalance_unstarted" in scheduler_adapter
+         and "pub fn migrate_unstarted" in scheduler_adapter
+         and "pub fn wake_owned" in scheduler_adapter
+         and "never-run Ready threads" in scheduler_adapter,
+         "K4 per-CPU adapter must use the existing dispatcher, placement, balancing, migration and remote-wake owners")
+    need("crate::k4::per_cpu_scheduler::rebalance_unstarted" in kernel
+         and "crate::k4::per_cpu_scheduler::create_balanced" in kernel
+         and "crate::k4::per_cpu_scheduler::wake_owned" in kernel,
+         "K4 adapter is not exercised by the SMP scheduler runtime")
+    need("'--smp','--k4'" in boot_test,
+         "1/2/4-vCPU QEMU regression must compile and exercise the K4 scheduler adapter")
+
     for name in ("i1", "j1", "j2", "j3", "j4"):
         need((SRC / name / "mod.rs").is_file(), "existing device/IRQ owner missing: " + name)
 

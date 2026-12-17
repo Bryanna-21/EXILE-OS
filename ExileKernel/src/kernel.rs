@@ -1815,7 +1815,13 @@ mod smp_boot {
             let t0 = timer::now_tsc();
             let limit = timer::us_to_tsc(5_000_000).unwrap_or(u64::MAX);
             while WAITER_WOKE.load(Ordering::SeqCst) == 0 {
-                if let Ok(crate::sched::WakeOutcome::Woken) = CLUSTER.wake(target) {
+                let wake_result = {
+                    #[cfg(euk_k4_smp)]
+                    { crate::k4::per_cpu_scheduler::wake_owned(&CLUSTER, target) }
+                    #[cfg(not(euk_k4_smp))]
+                    { CLUSTER.wake(target) }
+                };
+                if let Ok(crate::sched::WakeOutcome::Woken) = wake_result {
                     if remote {
                         WAKE_REMOTE.fetch_add(1, Ordering::SeqCst);
                     }
@@ -1961,14 +1967,29 @@ mod smp_boot {
                 chk(CLUSTER.create_on(0, ThreadParams { entry: entry(worker), arg: w as u64, priority: prio }), "create worker");
             }
             // ... then never-run threads are migrated until the load is balanced.
+            #[cfg(euk_k4_smp)]
+            let mask = crate::k4::per_cpu_scheduler::online_mask() & ((1u64 << CPUS) - 1);
+            #[cfg(not(euk_k4_smp))]
             let mask = (1u64 << n) - 1;
-            let mut moved = 0;
-            for _ in 0..64 {
-                if !chk(CLUSTER.rebalance(mask), "rebalance") {
-                    break;
-                }
-                moved += 1;
+            if mask.count_ones() as usize != n {
+                die("scheduler online mask does not match started CPUs");
             }
+            #[cfg(euk_k4_smp)]
+            let moved = chk(
+                crate::k4::per_cpu_scheduler::rebalance_unstarted(&CLUSTER, mask, 64),
+                "K4 rebalance",
+            );
+            #[cfg(not(euk_k4_smp))]
+            let moved = {
+                let mut count = 0;
+                for _ in 0..64 {
+                    if !chk(CLUSTER.rebalance(mask), "rebalance") {
+                        break;
+                    }
+                    count += 1;
+                }
+                count
+            };
             let loads: [usize; CPUS] = core::array::from_fn(|c| CLUSTER.load(c).unwrap_or(0));
             slog!("EUK: SMP sched placement moved={} loads={:?}", moved, &loads[..n]);
             if moved != 2 * n - 2 || loads[..n].iter().any(|&l| l != 2) {
@@ -1978,7 +1999,17 @@ mod smp_boot {
             if n >= 2 {
                 let g = chk(CLUSTER.create_on(1, ThreadParams { entry: entry(waiter), arg: WAITER_ARG, priority: prio }), "create waiter");
                 *WAITER.lock() = Some(g);
-                chk(CLUSTER.create_on(0, ThreadParams { entry: entry(waker), arg: WAKER_ARG, priority: prio }), "create waker");
+                let waker_params = ThreadParams { entry: entry(waker), arg: WAKER_ARG, priority: prio };
+                #[cfg(euk_k4_smp)]
+                let waker_handle = chk(
+                    crate::k4::per_cpu_scheduler::create_balanced(&CLUSTER, mask, waker_params),
+                    "K4 balanced waker placement",
+                );
+                #[cfg(not(euk_k4_smp))]
+                let waker_handle = chk(CLUSTER.create_on(0, waker_params), "create waker");
+                if waker_handle.cpu != 0 {
+                    die("least-loaded placement tie-break did not select CPU 0");
+                }
                 total += 2;
             }
             TOTAL.store(total, Ordering::Release);
