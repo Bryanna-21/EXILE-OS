@@ -250,9 +250,7 @@ pub fn module_at<F: Fn(u64) -> Option<u32>>(
         return Err(MbError::Modules);
     }
     let table = u32_at(info, 24) as u64;
-    let table_bytes = 16u64
-        .checked_mul(count as u64)
-        .ok_or(MbError::Modules)?;
+    let table_bytes = 16u64.checked_mul(count as u64).ok_or(MbError::Modules)?;
     let table_end = table.checked_add(table_bytes).ok_or(MbError::Modules)?;
     if table < PAGE || table_end > limit {
         return Err(MbError::Modules);
