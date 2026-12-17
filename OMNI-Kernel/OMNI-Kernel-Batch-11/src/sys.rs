@@ -373,7 +373,11 @@ impl<'k> IpcKernel<'k> {
         if buf_cap < max_payload {
             return Err(status::INVALID_ARGUMENT);
         }
-        let cancel_handle = if cancel == 0 { None } else { Some(Handle(cancel)) };
+        let cancel_handle = if cancel == 0 {
+            None
+        } else {
+            Some(Handle(cancel))
+        };
         if timeout == WAIT_FOREVER || (timeout != 0 && timeout > MAX_WAIT_TICKS) {
             return Err(status::INVALID_ARGUMENT);
         }
@@ -388,7 +392,10 @@ impl<'k> IpcKernel<'k> {
             let mut st = self.state.lock();
             let (oi, _) = st.resolve(space, ep, ObjectType::Channel, Rights::READ)?;
             let cancel_oi = if let Some(h) = cancel_handle {
-                Some(st.resolve(space, h, ObjectType::Cancellation, Rights::WAIT)?.0)
+                Some(
+                    st.resolve(space, h, ObjectType::Cancellation, Rights::WAIT)?
+                        .0,
+                )
             } else {
                 None
             };
