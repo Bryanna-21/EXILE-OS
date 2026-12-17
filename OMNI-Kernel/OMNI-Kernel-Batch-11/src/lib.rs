@@ -1,17 +1,16 @@
-//! OMNI-Kernel Batch 11 (experimental, `no_std`): enforced capabilities and channel IPC.
+//! OMNI-Kernel Batch 11 (experimental, `no_std`): capabilities, IPC and service lifecycle policy.
 //!
 //! Before this batch the Rust kernel (Batches 7 to 10) had no capabilities and no IPC; they existed
 //! only as Zig models (Batches 2 to 5). This crate implements a conformant SUBSET in Rust:
-//!  * `caps` per-space handle tables: 32-bit handles (generation << 16 | index), rights, retirement of
-//!    exhausted slots; every operation checks rights, a handle never confers authority by itself;
-//!  * `ipc`  channel ends with bounded queues, blocking receive with timeout, move/copy capability
-//!    transfer, object lifetime by reachability (cycles are collected), cleanup on space exit;
-//!  * `sys`  IPC and service-directory syscalls 0x100..=0x10B on top of the Batch 10 ABI layer.
+//!  * `caps` per-space handle tables with rights checks and generation-safe handles;
+//!  * `ipc` channel endpoints, bounded queues, cancellation, deadlines and capability transfer;
+//!  * `service` a capability-backed directory and connection broker;
+//!  * `supervisor` bounded manifest validation, dependency ordering, health deadlines, restart
+//!    backoff and reverse-dependency graceful shutdown policy.
 //!
-//! Deviations from the Zig model are listed in docs/IPC_DESIGN.md. Hosted regressions cover the full
-//! crate. The opt-in Batch 8 ring-3 boot path links this crate and exercises endpoint creation, send,
-//! receive, response validation, and invalid-pointer rejection under QEMU `pc` and `q35`. This does not
-//! establish SMP safety, multi-process isolation, or hardware validation beyond those QEMU machines.
+//! The supervisor module is a policy engine, not a process spawner. Its returned actions must be
+//! executed by the native init runtime through the real process, scheduler and IPC interfaces.
+//! Hosted state-machine tests do not claim ring-3 supervision or hardware acceptance.
 
 #![no_std]
 #![deny(unsafe_op_in_unsafe_fn)]
@@ -24,4 +23,5 @@ pub mod caps;
 pub mod ipc;
 pub mod service;
 pub mod status;
+pub mod supervisor;
 pub mod sys;
