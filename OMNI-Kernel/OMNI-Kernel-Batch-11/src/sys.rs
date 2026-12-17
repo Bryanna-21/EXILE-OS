@@ -6,9 +6,10 @@
 //! structures are copied into kernel memory and decoded field by field; lengths are bounded before use;
 //! output buffers are probed before anything irreversible happens; every capability use is checked.
 //!
-//! Implemented: one-shot cancellation objects (0x104, 0x105), blocking receive with cancellation and
-//! finite tick deadlines, channel wake-up and peer-closure wake-up. Remaining deviations: blocking send (a full queue returns WOULD_BLOCK) and partial descriptor delivery
-//! (receive is all-or-nothing). Timeouts are scheduler ticks, not nanoseconds.
+//! Implemented: one-shot cancellation objects (0x104, 0x105), blocking send and receive with
+//! cancellation, finite tick deadlines and unbounded waits, channel wake-up and peer-closure wake-up.
+//! Remaining deviation: partial descriptor delivery (receive is all-or-nothing). Timeouts are scheduler
+//! ticks, not nanoseconds.
 
 use crate::caps::{Handle, ObjectType, Rights};
 use crate::ipc::{ABI_VERSION_WIRE, Desc, MAX_DESC, MAX_MSG_BYTES, Mode, State, WIRE_HEADER};
