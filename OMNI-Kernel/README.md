@@ -33,7 +33,7 @@ The entry point requires `rustc`, `gcc`, `ld`, and the `x86_64-unknown-none` Rus
 
 ## Current verification
 
-[OMNI Migration Validation — GitHub Actions run #51](https://github.com/Bryanna-21/EXILE-OS/actions/runs/50003170192) passed at code commit `b563290feaf1c99f6966220271eaaebab768bb1a` on branch `migration/omni-batch11-cross-space-followup-2026-12-17`.
+Check the [OMNI Migration Validation workflow history for this branch](https://github.com/Bryanna-21/EXILE-OS/actions/workflows/omni-migration-validation.yml?query=branch%3Amigration%2Fomni-batch11-cross-space-followup-2026-12-17) for the latest result. The most recent completed run at the time of this update passed all three jobs.
 
 Verified:
 - Zig hosted regressions for Batches 2–6.
