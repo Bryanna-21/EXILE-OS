@@ -98,6 +98,7 @@ struct Object {
     head: usize,
     len: usize,
     waiters: [Option<ThreadId>; MAX_WAITERS],
+    send_waiters: [Option<ThreadId>; MAX_WAITERS],
 }
 
 impl Object {
@@ -113,6 +114,7 @@ impl Object {
         head: 0,
         len: 0,
         waiters: [None; MAX_WAITERS],
+        send_waiters: [None; MAX_WAITERS],
     };
 }
 
@@ -220,6 +222,8 @@ impl State {
             o.head = 0;
             o.len = 0;
             o.waiters = [None; MAX_WAITERS];
+        o.send_waiters = [None; MAX_WAITERS];
+            o.send_waiters = [None; MAX_WAITERS];
         }
         let mk = |st: &State, i: usize| Cap {
             obj: i as u8,
@@ -494,6 +498,51 @@ impl State {
         }
     }
 
+    /// Register a blocked sender waiting for queue capacity.
+    pub fn add_send_waiter(&mut self, oi: usize, id: ThreadId, sched: &Sched) -> bool {
+        let w = &mut self.objects[oi].send_waiters;
+        for slot in w.iter_mut() {
+            if let Some(t) = *slot
+                && sched.space_of(t).is_none()
+            {
+                *slot = None;
+            }
+        }
+        match w.iter_mut().find(|s| s.is_none()) {
+            Some(s) => {
+                *s = Some(id);
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn remove_send_waiter(&mut self, oi: usize, id: ThreadId) {
+        for s in self.objects[oi].send_waiters.iter_mut() {
+            if *s == Some(id) {
+                *s = None;
+            }
+        }
+    }
+
+    pub fn wake_send_one(&mut self, oi: usize, sched: &Sched) {
+        for s in self.objects[oi].send_waiters.iter_mut() {
+            if let Some(id) = s.take()
+                && sched.wake(id).is_ok()
+            {
+                return;
+            }
+        }
+    }
+
+    fn wake_send_all(&mut self, oi: usize, sched: &Sched) {
+        for s in self.objects[oi].send_waiters.iter_mut() {
+            if let Some(id) = s.take() {
+                let _ = sched.wake(id);
+            }
+        }
+    }
+
     pub fn wake_one(&mut self, oi: usize, sched: &Sched) {
         for s in self.objects[oi].waiters.iter_mut() {
             if let Some(id) = s.take()
@@ -523,6 +572,7 @@ impl State {
             return;
         }
         self.wake_all(i, sched, true);
+        self.wake_send_all(i, sched);
         let is_channel = self.objects[i].otype == ObjectType::Channel;
         let peer = self.objects[i].peer as usize;
         let o = &mut self.objects[i];
@@ -536,6 +586,7 @@ impl State {
         if is_channel && self.objects[peer].live {
             self.objects[peer].peer_dead = true;
             self.wake_all(peer, sched, false); // receivers re-check and see PEER_DEAD
+            self.wake_send_all(peer, sched); // senders re-check and see PEER_DEAD
         }
     }
 
