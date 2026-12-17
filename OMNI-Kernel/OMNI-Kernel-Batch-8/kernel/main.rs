@@ -1373,7 +1373,6 @@ mod ring3 {
     }
 }
 
-
 // ---- opt-in native initrd ELF execution --------------------------------------------------
 
 #[cfg(omni8_native_init)]
@@ -1597,7 +1596,13 @@ mod native_init_stage {
             fail("init: kernel mappings");
         }
         let mut sink = PhysicalProcessSink::new(mapper, INIT_SPACE);
-        let loaded = match process::load_process(bytes, USER_WINDOW, STACK_TOP, STACK_PAGES, &mut sink) {
+        let loaded = match process::load_process(
+            bytes,
+            USER_WINDOW,
+            STACK_TOP,
+            STACK_PAGES,
+            &mut sink,
+        ) {
             Ok(loaded) => loaded,
             Err(_) => fail("init: transactional ELF load"),
         };
