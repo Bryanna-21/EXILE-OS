@@ -1045,8 +1045,8 @@ mod ring3 {
             .syscall_stack_top(thread)
             .unwrap_or_else(|| fail("thread syscall stack"));
         unsafe {
-            PERCPU.get().kernel_rsp = rsp;
-            let tss = TSS.get().as_mut().map(|t| t.0.set_rsp0(rsp));
+            PERCPU.get().kernel_rsp = rsp as u64;
+            let tss = TSS.get().as_mut().map(|t| t.0.set_rsp0(rsp as u64));
             if !matches!(tss, Some(Ok(()))) {
                 fail("thread tss rsp0");
             }
