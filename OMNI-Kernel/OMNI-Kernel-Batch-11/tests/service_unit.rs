@@ -68,14 +68,8 @@ fn service_registration_enforces_name_owner_and_uniqueness() {
         directory.connect(&mut state, 3, b"echo"),
         Err(status::ACCESS_DENIED)
     );
-    assert_eq!(
-        directory.accept(2, b"echo"),
-        Err(status::ACCESS_DENIED)
-    );
-    assert_eq!(
-        directory.accept(3, b"missing"),
-        Err(status::INVALID_HANDLE)
-    );
+    assert_eq!(directory.accept(2, b"echo"), Err(status::ACCESS_DENIED));
+    assert_eq!(directory.accept(3, b"missing"), Err(status::INVALID_HANDLE));
 }
 
 #[test]
@@ -112,13 +106,17 @@ fn unregister_releases_unaccepted_connections_and_owner_exit_removes_names() {
     assert_eq!(state.table(3).unwrap().len(), before + 2);
     assert_eq!(directory.pending(3, b"echo"), Ok(2));
 
-    directory.unregister(&mut state, 3, b"echo", &w.k.sched).unwrap();
+    directory
+        .unregister(&mut state, 3, b"echo", &w.k.sched)
+        .unwrap();
     assert_eq!(directory.registered(), 0);
     assert_eq!(directory.accept(3, b"echo"), Err(status::INVALID_HANDLE));
     assert_eq!(state.table(3).unwrap().len(), before);
 
     let listener = state.create_pair(3).unwrap().1;
-    directory.register(&mut state, 3, listener, b"echo").unwrap();
+    directory
+        .register(&mut state, 3, listener, b"echo")
+        .unwrap();
     directory.owner_exited(3);
     state.cleanup_space(3, &w.k.sched);
     assert_eq!(directory.registered(), 0);
