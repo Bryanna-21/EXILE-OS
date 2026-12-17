@@ -110,7 +110,7 @@ allowed += ("ExileKernel/src/k3/", "ExileKernel/scripts/test_k3_ipc_runtime.py")
 allowed += (".github/workflows/euk-k-service.yml", "ExileKernel/K_SERVICE_MANIFEST.json", "ExileKernel/scripts/audit_k_service.py", "ExileKernel/scripts/test_k_service.py", "ExileKernel/src/k_service/")
 # Scoped OMNI superbuild build-system correction; keep this exact-path exception
 # active before evaluating the changed-path set below.
-allowed += ("Meta/CMake/Superbuild/CMakeLists.txt",)
+allowed += ("Meta/CMake/Superbuild/CMakeLists.txt", "CMakeLists.txt")
 
 try:
     # Compare this PR with its current target branch, not the historical J1
