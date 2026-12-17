@@ -1,4 +1,4 @@
-# Expected serial transcript, variant "ring3" (built with --test-exit). Exit status must be 33.
+# Expected serial transcript, variant "native-init" (built with --test-exit). Exit status must be 33.
 # "~" lines are regular expressions; other lines are literal. Matching is exact and in order,
 # Address-space roots are resolved through the runtime registry.
 # except that lines beginning "OMNI8 INFO:" are ignored (they carry machine-dependent numbers).
