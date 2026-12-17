@@ -106,14 +106,7 @@ struct MappedUserBacking;
 
 impl MappedUserBacking {
     fn validated_root(space: u16, addr: u64, len: usize, write: bool) -> Option<u64> {
-        let root = match space {
-            1 => USER_ROOT.load(Ordering::Acquire),
-            2 => USER_ROOT_2.load(Ordering::Acquire),
-            _ => 0,
-        };
-        if root == 0 {
-            return None;
-        }
+        let root = address_space_root(space)?;
         let end = addr.checked_add(len as u64)?;
         let mut cur = addr;
         while cur < end {
@@ -632,8 +625,6 @@ const USER_STACK_TOP: u64 = USER_STACK_BASE + PAGE_SIZE;
 const UNMAPPED_PROBE: u64 = 0x5000_0000;
 
 static KERNEL_ROOT: AtomicU64 = AtomicU64::new(0);
-static USER_ROOT: AtomicU64 = AtomicU64::new(0);
-static USER_ROOT_2: AtomicU64 = AtomicU64::new(0);
 
 /// The kernel half of every address space: low memory read/write (not the null page), the
 /// image mapped by section (text RX, rodata R, data+bss RW), then all RAM below `ram_top`
@@ -1027,12 +1018,8 @@ mod ring3 {
     static IRET: Global<[u64; 5]> = Global::new([0; 5]);
 
     fn space_hook(space: u16) {
-        let root = match space {
-            0 => KERNEL_ROOT.load(Ordering::SeqCst),
-            1 => USER_ROOT.load(Ordering::SeqCst),
-            2 => USER_ROOT_2.load(Ordering::SeqCst),
-            _ => fail("unknown scheduled address space"),
-        };
+        let root = address_space_root(space)
+            .unwrap_or_else(|| fail("unknown or unregistered scheduled address space"));
         write_cr3(root);
     }
 
@@ -1137,9 +1124,13 @@ mod ring3 {
             }
             m.root()
         };
-        USER_ROOT.store(root1, Ordering::SeqCst);
-        USER_ROOT_2.store(root2, Ordering::SeqCst);
-        out!("OMNI8 RING3: two user address spaces built\n");
+        if !register_address_space(1, root1) || !register_address_space(2, root2) {
+            fail("address-space root registration");
+        }
+        if address_space_root(1) != Some(root1) || address_space_root(2) != Some(root2) {
+            fail("address-space root registry lookup");
+        }
+        out!("OMNI8 RING3: two user address spaces registered\n");
 
         // SAFETY: single CPU; tables are 'static.
         unsafe {
@@ -1225,6 +1216,12 @@ mod ring3 {
             if !spaces.destroy(1) || !spaces.destroy(2) {
                 fail("user address-space metadata cleanup");
             }
+        }
+        if !unregister_address_space(1, root1) || !unregister_address_space(2, root2) {
+            fail("address-space root unregister");
+        }
+        if address_space_root(1).is_some() || address_space_root(2).is_some() {
+            fail("stale address-space root remained registered");
         }
         if exit != RunExit::AllDone {
             fail("ring3 run did not complete");
