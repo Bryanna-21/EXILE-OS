@@ -30,6 +30,7 @@ on:
       - omni/elf64-initrd-module-validation-2026-12-17
       # Exercise ELF PT_LOAD validation and page-population tests on hosted Rust.
       # Keep page-sink allocation and BSS-zeroing regressions in the same gate.
+      # Include ELF allocation failure and zero-fill checks in CI.
       # ELF64 validation and the boot-path work that follows.
     paths:
       - "OMNI-Kernel/**"
