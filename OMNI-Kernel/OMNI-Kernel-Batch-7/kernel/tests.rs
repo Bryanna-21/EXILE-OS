@@ -1100,11 +1100,7 @@ fn sys_12_entry_stub_bytes() {
         "no SWAPGS across scheduler context switches"
     );
     assert!(find(b, &[0xFC]).is_some(), "cld before calling Rust");
-    assert_eq!(
-        &b[b.len() - 3..],
-        &[0x48, 0x0F, 0x07],
-        "ends with SYSRETQ"
-    );
+    assert_eq!(&b[b.len() - 3..], &[0x48, 0x0F, 0x07], "ends with SYSRETQ");
 }
 
 #[test]
