@@ -162,7 +162,7 @@ def run_case(name, qemu, grub, out, timeout):
             capture_output=True, text=True,
         )
         if assemble.returncode != 0:
-            return "FAIL", f"init fixture assembly failed:\\n{assemble.stderr[-2000:]}"
+            return "FAIL", f"init fixture assembly failed:\n{assemble.stderr[-2000:]}"
         link = subprocess.run(
             ["ld", "-nostdlib", "-static", "--build-id=none", "-z", "max-page-size=4096",
              "-T", os.path.join(fixture, "omni-init.ld"), "-o", init_elf, init_obj],
@@ -173,7 +173,7 @@ def run_case(name, qemu, grub, out, timeout):
         shutil.copy(init_elf, os.path.join(stage, "boot", "omni-init.elf"))
         grub_cfg = grub_cfg.replace(
             "    boot",
-            "    module /boot/omni-init.elf omni-init\\n    boot",
+            "    module /boot/omni-init.elf omni-init\n    boot",
         )
     with open(os.path.join(stage, "boot", "grub", "grub.cfg"), "w") as config:
         config.write(grub_cfg)
