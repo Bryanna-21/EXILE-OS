@@ -169,7 +169,7 @@ def run_case(name, qemu, grub, out, timeout):
             capture_output=True, text=True,
         )
         if link.returncode != 0:
-            return "FAIL", f"init fixture link failed:\\n{link.stderr[-2000:]}"
+            return "FAIL", f"init fixture link failed:\n{link.stderr[-2000:]}"
         shutil.copy(init_elf, os.path.join(stage, "boot", "omni-init.elf"))
         grub_cfg = grub_cfg.replace(
             "    boot",
