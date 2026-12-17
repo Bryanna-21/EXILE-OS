@@ -261,7 +261,11 @@ pub fn module_at<F: Fn(u64) -> Option<u32>>(
     let start = read_u32(base).ok_or(MbError::Modules)? as u64;
     let end = read_u32(base + 4).ok_or(MbError::Modules)? as u64;
     let string = read_u32(base + 8).ok_or(MbError::Modules)? as u64;
-    if start < PAGE || start >= end || end > limit || (string != 0 && (string < PAGE || string >= limit)) {
+    if start < PAGE
+        || start >= end
+        || end > limit
+        || (string != 0 && (string < PAGE || string >= limit))
+    {
         return Err(MbError::Modules);
     }
     Ok(Module { start, end, string })
