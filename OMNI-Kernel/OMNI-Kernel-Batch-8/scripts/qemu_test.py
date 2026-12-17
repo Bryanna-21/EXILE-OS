@@ -173,9 +173,20 @@ def run_case(name, qemu, grub, out, timeout):
     problems += compare(serial, open(os.path.join(EXPECT_DIR, name + ".txt")).read())
     if not problems:
         return "PASS", f"exit status {status}"
-    # Include the serial tail in CI output so unexpected kernel faults retain their
-    # CR2/RIP/error-code diagnostics even when the temporary artifact directory expires.
-    return "FAIL", "; ".join(problems) + "\nserial tail:\n" + serial[-6000:]
+    # Include serial and instruction diagnostics in CI output so kernel faults remain
+    # actionable after the runner's temporary artifact directory expires.
+    detail = "; ".join(problems) + "\nserial tail:\n" + serial[-6000:]
+    rip_match = re.search(r"rip=0x([0-9a-fA-F]+)", serial)
+    if rip_match and shutil.which("objdump"):
+        rip = int(rip_match.group(1), 16)
+        dis = subprocess.run(
+            ["objdump", "-d", f"--start-address={max(0, rip - 24):#x}",
+             f"--stop-address={rip + 24:#x}", elf],
+            capture_output=True, text=True,
+        )
+        if dis.returncode == 0:
+            detail += "\nnearby disassembly:\n" + dis.stdout[-3000:]
+    return "FAIL", detail
 
 
 def main():
