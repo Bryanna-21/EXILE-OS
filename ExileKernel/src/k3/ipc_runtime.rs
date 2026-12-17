@@ -165,6 +165,14 @@ impl K3IpcRuntime {
         }
     }
 
+    /// Authorizes exactly the replacement owner selected by the K-SERVICE restart transaction.
+    pub fn authorize_service_restart(&mut self, name: &[u8], new_owner: Owner) -> Result<(), Error> {
+        self.services
+            .as_mut()
+            .ok_or(Error::BadState)?
+            .authorize_restart(name, new_owner)
+    }
+
     /// Creates a channel and grants exactly one endpoint handle to each process.
     pub fn create_pair<const N: usize, const S: usize>(
         &mut self,
@@ -710,5 +718,66 @@ mod tests {
         }
 
         rig.check();
+    }
+}
+
+
+#[cfg(euk_k_service)]
+impl<'a, const N: usize, const S: usize>
+    crate::k_service::ServiceIpcBackend<Env<'a, N, S>> for K3IpcRuntime
+{
+    type Error = Error;
+
+    fn register_process(&mut self, pid: Pid) -> Result<(), Self::Error> {
+        K3IpcRuntime::register_process(self, pid).map(|_| ())
+    }
+
+    fn grant_service_directory(
+        &mut self,
+        pid: Pid,
+        rights: Rights,
+    ) -> Result<Handle, Self::Error> {
+        K3IpcRuntime::grant_service_directory(self, pid, rights)
+    }
+
+    fn create_service_listener(
+        &mut self,
+        env: &mut Env<'a, N, S>,
+        pid: Pid,
+    ) -> Result<Handle, Self::Error> {
+        K3IpcRuntime::create_service_listener(self, env, pid)
+    }
+
+    fn register_listener_service(
+        &mut self,
+        pid: Pid,
+        directory: Handle,
+        name: &[u8],
+        listener: Handle,
+        policy: RestartPolicy,
+        access: Access,
+        limits: ServiceLimits,
+    ) -> Result<(ServiceId, Handle), Self::Error> {
+        K3IpcRuntime::register_listener_service(
+            self, pid, directory, name, listener, policy, access, limits,
+        )
+    }
+
+    fn authorize_service_restart(
+        &mut self,
+        name: &[u8],
+        owner: Owner,
+    ) -> Result<(), Self::Error> {
+        K3IpcRuntime::authorize_service_restart(self, name, owner)
+    }
+
+    fn service_process_exited(
+        &mut self,
+        env: &mut Env<'a, N, S>,
+        pid: Pid,
+        failed: bool,
+        handler: &mut dyn RestartHandler,
+    ) -> Result<(), Self::Error> {
+        K3IpcRuntime::service_process_exited(self, env, pid, failed, handler).map(|_| ())
     }
 }
