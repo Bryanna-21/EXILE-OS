@@ -30,4 +30,5 @@ OMNI8 IPC: timeout and peer closure ok
 OMNI8 IPC: user capability transfer/use ok
 OMNI8 IPC: invalid-pointer denial ok
 OMNI8 IPC: capability cleanup ok
+OMNI8 SERVICE: init registration/connect/accept ok
 OMNI8 TEST PASS

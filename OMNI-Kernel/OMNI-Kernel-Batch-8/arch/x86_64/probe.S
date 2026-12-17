@@ -252,7 +252,118 @@ omni8_user_blob_start:
     testq %rax, %rax
     jnz .Lipc_fail
 
-    movl $19, 3300(%r12)
+    /* Register the init-owned echo service, accept one private connection, and receive it. */
+    movl $20, 3300(%r12)
+    movl $0x6f686365, 2600(%r12) /* "echo" */
+    leaq 2640(%r12), %rdi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x100, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lipc_fail
+    movl 2640(%r12), %r15d /* service listener endpoint */
+    movl $21, 3300(%r12)
+    movl 8(%r13), %edi     /* boot-minted service authority */
+    movl %r15d, %esi
+    leaq 2600(%r12), %rdx
+    movl $4, %r10d
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x108, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lipc_fail
+    movl $22, 3300(%r12)
+
+.Lipc_service_accept:
+    movl $23, 3300(%r12)
+    leaq 2600(%r12), %rdi
+    movl $4, %esi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x10B, %eax
+    syscall
+    testq %rax, %rax
+    jns .Lipc_service_accepted
+    cmpq $-7, %rax /* WOULD_BLOCK */
+    jne .Lipc_fail
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lipc_service_accept
+
+.Lipc_service_accepted:
+    movl $24, 3300(%r12)
+    movl %eax, %r15d
+    leaq 1900(%r12), %rax
+    movq %rax, 1600(%r12)
+    movl $992, 1608(%r12)
+    leaq 1700(%r12), %rax
+    movq %rax, 1616(%r12)
+    movq $500, 1624(%r12)
+    movl $25, 3300(%r12)
+    movl %r15d, %edi
+    leaq 1600(%r12), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x103, %eax
+    syscall
+    testq %rax, %rax
+    jz .Lipc_service_recv_ok
+    cmpq $-2, %rax
+    je .Lipc_service_recv_invalid
+    cmpq $-3, %rax
+    je .Lipc_service_recv_denied
+    cmpq $-7, %rax
+    je .Lipc_service_recv_blocked
+    cmpq $-8, %rax
+    je .Lipc_service_recv_timeout
+    cmpq $-10, %rax
+    je .Lipc_service_recv_peer_dead
+    movl $37, 3300(%r12)
+    jmp .Lipc_fail
+.Lipc_service_recv_invalid:
+    movl $32, 3300(%r12)
+    jmp .Lipc_fail
+.Lipc_service_recv_denied:
+    movl $33, 3300(%r12)
+    jmp .Lipc_fail
+.Lipc_service_recv_blocked:
+    movl $34, 3300(%r12)
+    jmp .Lipc_fail
+.Lipc_service_recv_timeout:
+    movl $35, 3300(%r12)
+    jmp .Lipc_fail
+.Lipc_service_recv_peer_dead:
+    movl $36, 3300(%r12)
+    jmp .Lipc_fail
+.Lipc_service_recv_ok:
+    movl $26, 3300(%r12)
+    cmpl $4, 1700(%r12)
+    jne .Lipc_fail
+    movl $27, 3300(%r12)
+    cmpl $0x676e6970, 1900(%r12) /* "ping" */
+    jne .Lipc_fail
+    movl $28, 3300(%r12)
+    leaq 2600(%r12), %rdi
+    movl $4, %esi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x109, %eax
+    movl $29, 3300(%r12)
+    syscall
+    testq %rax, %rax
+    jnz .Lipc_fail
+    movl $30, 3300(%r12)
     int $0x81
     movq $1, %rdi
     movl $0x1F1, %eax
@@ -431,6 +542,56 @@ omni8_user_blob_start:
     syscall
     cmpq $-32, %rax
     jne .Lipc_fail
+
+    /* Connect to init's echo service and send a request through the private channel. */
+    movl $0x6f686365, 2600(%r12) /* "echo" */
+.Lipc_service_connect:
+    leaq 2600(%r12), %rdi
+    movl $4, %esi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x10A, %eax
+    syscall
+    testq %rax, %rax
+    jns .Lipc_service_connected
+    cmpq $-2, %rax /* service not registered yet */
+    je .Lipc_service_connect_wait
+    cmpq $-7, %rax /* bounded accept queue full */
+    jne .Lipc_fail
+.Lipc_service_connect_wait:
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lipc_service_connect
+
+.Lipc_service_connected:
+    movl %eax, %r15d
+    movl $36, 2700(%r12)
+    movw $1, 2704(%r12)
+    movw $1, 2706(%r12)
+    movw $1, 2712(%r12)
+    movq $0xBEEF, 2716(%r12)
+    movl $4, 2724(%r12)
+    movl $0, 2728(%r12)
+    movl $0x676e6970, 2732(%r12) /* "ping" */
+    leaq 2700(%r12), %rax
+    movq %rax, 2780(%r12)
+    movl $36, 2788(%r12)
+    movl $0, 2792(%r12)
+    movq $0, 2796(%r12)
+    movq $0, 2804(%r12)
+    movl $0, 2812(%r12)
+    movl %r15d, %edi
+    leaq 2780(%r12), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x102, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lipc_fail
 
     addq $3584, %rsp
     int $0x81

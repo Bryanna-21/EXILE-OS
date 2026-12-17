@@ -178,6 +178,70 @@ macro_rules! thread {
 }
 
 #[test]
+fn ipc_26_ring3_service_register_connect_accept_and_private_channel() {
+    let (w, i) = setup(&[2, 3]);
+    const SERVICE_NAME: u64 = BASE + 0x1B00;
+    const SERVICE: &[u8] = b"echo";
+    let (authority, listener) = {
+        let mut state = i.state.lock();
+        let authority = state.create_service_authority(3).unwrap();
+        let listener = state.create_pair(3).unwrap().0;
+        (authority, listener)
+    };
+    let log = log();
+    let (service_log, client_log) = (log.clone(), log.clone());
+
+    thread!(w, 3, {
+        poke(i, 3, SERVICE_NAME, SERVICE);
+        push(
+            &service_log,
+            call(
+                i,
+                SYS_SERVICE_REGISTER,
+                [authority.0 as u64, listener.0 as u64, SERVICE_NAME, 4, 0, 0],
+            ),
+        );
+        call(i, 0x1F2, [4, 0, 0, 0, 0, 0]);
+        let server = call(i, SYS_SERVICE_ACCEPT, [SERVICE_NAME, 4, 0, 0, 0, 0]);
+        push(&service_log, server);
+        if server > 0 {
+            let (result, payload, _) = recv(i, 3, server as u32, 0);
+            push(&service_log, result);
+            push(&service_log, payload.len() as i64);
+        }
+        push(
+            &service_log,
+            call(i, SYS_SERVICE_UNREGISTER, [SERVICE_NAME, 4, 0, 0, 0, 0]),
+        );
+    });
+    thread!(w, 2, {
+        call(i, 0x1F2, [1, 0, 0, 0, 0, 0]);
+        poke(i, 2, SERVICE_NAME, SERVICE);
+        let client = call(i, SYS_SERVICE_CONNECT, [SERVICE_NAME, 4, 0, 0, 0, 0]);
+        push(&client_log, client);
+        if client > 0 {
+            push(&client_log, send(i, 2, client as u32, 1, 44, b"ping", &[]));
+        }
+    });
+
+    let mut ticks = 0;
+    w.k.sched.run(|s| {
+        s.tick();
+        ticks += 1;
+        ticks < 100
+    });
+    let got = snap(&log);
+    assert!(got.contains(&0), "{got:?}");
+    assert!(got.contains(&4), "{got:?}");
+    assert_eq!(got.iter().filter(|&&v| v == 0).count(), 4, "{got:?}");
+    assert!(got.iter().filter(|&&v| v > 0).count() >= 3, "{got:?}");
+    i.cleanup_space(2);
+    i.cleanup_space(3);
+    assert_eq!(i.services.lock().registered(), 0);
+    assert_eq!(i.state.lock().live_objects(), 0);
+}
+
+#[test]
 fn ipc_01_message_round_trip_between_two_spaces_with_a_transferred_endpoint() {
     let (w, i) = setup(&[2, 3]);
     let l = log();
@@ -350,7 +414,7 @@ fn ipc_03_malformed_arguments_get_defined_errors() {
             &l1,
             call(i, SYS_ENDPOINT_STATS, [0x7777, STATS, 0, 0, 0, 0]),
         );
-        push(&l1, call(i, 0x108, [0; 6]));
+        push(&l1, call(i, 0x10C, [0; 6]));
     });
     w.k.sched.run(|_| false);
     use status::*;
