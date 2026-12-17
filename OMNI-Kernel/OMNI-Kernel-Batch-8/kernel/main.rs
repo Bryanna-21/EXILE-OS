@@ -1017,8 +1017,11 @@ mod ring3 {
     use omni_kernel7::sched::RunExit;
     use omni_kernel7::syscall::{PerCpu, install_kernel};
 
-    // Writable backing is required because SYSCALL switches RSP to this stack on CPL3 entry.
+    // TSS RSP0 for interrupt-gate entries, plus isolated syscall stacks for each
+    // address space in this two-process boot integration test.
     static SYSCALL_STACK: Global<Stack> = Global::new(Stack::new());
+    static SYSCALL_THREAD_STACKS: Global<[Stack; 2]> =
+        Global::new([Stack::new(), Stack::new()]);
     static PERCPU: Global<PerCpu> = Global::new(PerCpu {
         kernel_rsp: 0,
         user_rsp: 0,
@@ -1026,12 +1029,24 @@ mod ring3 {
     static IRET: Global<[u64; 5]> = Global::new([0; 5]);
 
     fn space_hook(space: u16) {
-        let root = match space {
-            0 => KERNEL_ROOT.load(Ordering::SeqCst),
-            1 => USER_ROOT.load(Ordering::SeqCst),
-            2 => USER_ROOT_2.load(Ordering::SeqCst),
-            _ => fail("unknown scheduled address space"),
+        let (root, syscall_rsp) = unsafe {
+            match space {
+                0 => (KERNEL_ROOT.load(Ordering::SeqCst), SYSCALL_STACK.get().top()),
+                1 => (
+                    USER_ROOT.load(Ordering::SeqCst),
+                    SYSCALL_THREAD_STACKS.get()[0].top(),
+                ),
+                2 => (
+                    USER_ROOT_2.load(Ordering::SeqCst),
+                    SYSCALL_THREAD_STACKS.get()[1].top(),
+                ),
+                _ => fail("unknown scheduled address space"),
+            }
         };
+        // A syscall may yield or exit before its entry stub returns. Give each concurrently
+        // runnable address space a separate kernel syscall stack so another process cannot
+        // overwrite the suspended syscall frame.
+        unsafe { PERCPU.get().kernel_rsp = syscall_rsp; }
         write_cr3(root);
     }
 
