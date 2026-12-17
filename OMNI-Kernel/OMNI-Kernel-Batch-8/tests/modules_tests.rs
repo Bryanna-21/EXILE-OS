@@ -28,7 +28,7 @@ fn read_name(address: u64) -> Option<u8> {
     match address {
         0x4000..=0x4003 => Some(*b"init".get((address - 0x4000) as usize)?),
         0x4004 => Some(0),
-        0x4100..=0x4107 => Some(*b"service".get((address - 0x4100) as usize)?),
+        0x4100..=0x4106 => Some(*b"service".get((address - 0x4100) as usize)?),
         0x4107 => Some(0),
         _ => None,
     }
@@ -37,15 +37,16 @@ fn read_name(address: u64) -> Option<u8> {
 #[test]
 fn module_01_finds_exact_named_init_payload() {
     let bytes = info(1, 0x1000);
-    let found = modules::find_named(
-        &bytes,
-        0x8000,
-        b"init",
-        |a| read_word(a, 1),
-        read_name,
-    )
-    .unwrap();
-    assert_eq!(found, Module { start: 0x2000, end: 0x3000, name_addr: 0x4000 });
+    let found = modules::find_named(&bytes, 0x8000, b"init", |a| read_word(a, 1), read_name)
+        .unwrap();
+    assert_eq!(
+        found,
+        Module {
+            start: 0x2000,
+            end: 0x3000,
+            name_addr: 0x4000
+        }
+    );
     assert_eq!(found.len(), 0x1000);
     assert!(!found.is_empty());
 }
