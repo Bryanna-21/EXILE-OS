@@ -1664,7 +1664,7 @@ mod native_init_stage {
         if IPC.services.lock().registered() != 1 {
             fail("init: ring-3 service registration missing");
         }
-        out!("OMNI8 INIT: PID 1 registered its service from ring 3\\n");
+        out!("OMNI8 INIT: PID 1 registered its service from ring 3\n");
         IPC.cleanup_space(INIT_SPACE);
         if IPC.services.lock().registered() != 0 || IPC.state.lock().live_objects() != 0 {
             fail("init: service/capability cleanup");
@@ -1676,7 +1676,7 @@ mod native_init_stage {
         if address_space_root(INIT_SPACE).is_some() {
             fail("init: address-space root leaked");
         }
-        out!("OMNI8 INIT: PID 1 exited and resources reclaimed\\n");
+        out!("OMNI8 INIT: PID 1 exited and resources reclaimed\n");
     }
 }
 
