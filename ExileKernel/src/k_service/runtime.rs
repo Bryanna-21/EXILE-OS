@@ -397,6 +397,7 @@ pub fn launch_registered_restart<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::ServiceState;
     use crate::d6::{
         capability::Rights,
         handle::Handle,
@@ -606,7 +607,7 @@ mod tests {
         services.mark_running(id, Pid(11)).unwrap();
         let mut processes = ProcessTable::<4>::new();
         processes.set_state(ProcHandle(2), ProcState::Zombie);
-        let request = services.process_reaped(&processes, id, ExitKind::Crash, 10).unwrap().unwrap();
+        let request = services.process_reaped(id, &processes, ExitKind::Crash, 10).unwrap().unwrap();
         let mut process_env = FakeProcessEnv;
         let mut threads = FakeThreads;
         let mut ipc = FakeIpc::new();
