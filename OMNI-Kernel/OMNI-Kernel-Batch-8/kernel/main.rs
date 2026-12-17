@@ -23,9 +23,9 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use omni_kernel7::sched::Sched;
 use omni_kernel7::syscall::Kernel;
 use omni_kernel7::uaccess::{Perm as UserPerm, UserBacking};
-#[cfg(omni8_ring3)]
+#[cfg(any(omni8_ring3, omni8_native_init))]
 use omni_kernel7::syscall::{install_syscall_hook, SyscallFrame};
-#[cfg(omni8_ring3)]
+#[cfg(any(omni8_ring3, omni8_native_init))]
 use omni10::abi::AbiMode;
 #[cfg(any(omni8_ring3, omni8_native_init))]
 use omni11::sys::IpcKernel;
@@ -231,7 +231,7 @@ impl UserBacking for MappedUserBacking {
 static USER_BACKING: MappedUserBacking = MappedUserBacking;
 static KERNEL: Kernel = Kernel::new(&USER_BACKING, false);
 #[cfg(any(omni8_ring3, omni8_native_init))]
-static IPC: IpcKernel<'static>; = IpcKernel::new(&KERNEL, &USER_BACKING);
+static IPC: IpcKernel<'static> = IpcKernel::new(&KERNEL, &USER_BACKING);
 
 #[cfg(any(omni8_ring3, omni8_native_init))]
 unsafe extern "C" fn omni8_ipc_syscall_dispatch(frame: *mut SyscallFrame) {
