@@ -18,6 +18,7 @@ pub mod desc;
 pub mod elf;
 pub mod frames;
 pub mod idt;
+pub mod modules;
 pub mod multiboot;
 pub mod paging;
 pub mod preempt;
