@@ -1,32 +1,30 @@
 # OMNI Kernel Integration Tree
 
-This directory is the migration workspace for consolidating the independently developed OMNI kernel foundations.
+This directory preserves the OMNI kernel programme as a single integration workspace. Original experiment directories remain unchanged.
 
-## Preserved source snapshots
+## Consolidated batches
 
-- `OMNI-Kernel-Batch-7/`: Rust `no_std` scheduler/context-switch and syscall foundations.
-- `OMNI-Kernel-Batch-8/`: x86-64 Multiboot image, descriptor tables, paging, timer, interrupt and optional ring-3 experiments.
+- Batch 2: architecture-neutral core abstractions (Zig, hosted tests).
+- Batch 3: capability lifecycle and revocation models (Zig, hosted tests).
+- Batch 4: IPC channels and capability transfer (Zig, hosted tests).
+- Batch 5: kernel-facing IPC/syscall contracts (Zig, hosted tests).
+- Batch 6: scheduler, context-switch and syscall boundary models (Zig, hosted tests).
+- Batch 7: Rust no_std scheduler and syscall foundations.
+- Batch 8: x86-64 boot/image and low-level architecture prototype.
+- Batch 9: hosted Rust integration of Batches 7 and 8.
+- Batch 10: transactional mapping, IRQ-safe locking and syscall ABI layer.
+- Batch 11: capability enforcement and channel IPC over the Rust foundations.
 
-The source files and batch manifests are copied byte-for-byte from their original experiment directories. The original experiment directories remain untouched. Batch manifests therefore continue to describe the copied source contents.
+## Dependency layout
 
-## Build entry point
+All batch directories are siblings so existing relative Cargo and Zig paths resolve without rewriting their original manifests. The copied files retain their original Git blob contents. The source experiment directories under `Meta/Experiments` are unchanged.
 
-From `OMNI-Kernel/OMNI-Kernel-Batch-8`, run:
+## Important limitations
 
-```sh
-scripts/build.sh
-```
+The Zig Batches 2–6 are hosted models and test harnesses, not a bootable kernel. Rust Batches 9–11 are hosted integration crates; their manifests and reports do not establish a hardware or QEMU boot. Batch 8 is the only current low-level x86-64 image candidate, and its own evidence does not establish a successful QEMU boot.
 
-The existing Batch 8 script resolves Batch 7 as a sibling directory, which this layout preserves. It produces an ELF image using the documented host-target fallback unless an explicit bare-metal target is supplied.
+Batch 10's recorded verification report contains a missing-file failure for `scripts/gen_manifest.py`; Batch 11 has no batch manifest in the source tree. These are retained as-is rather than silently repaired or presented as validated.
 
-## Validation status — deliberately conservative
+## Current status
 
-- Batch 7 hosted tests are not proof of bare-metal execution.
-- Batch 8's own manifest records that the image has not been booted and QEMU tests were not run.
-- This consolidation is not a claim of a successful OMNI boot.
-- The Batch 8 prototype is not yet the production kernel and has not replaced `ExileKernel/`.
-- Serenity's root CMake and legacy `Kernel/` build path remain active until an independent OMNI boot path is verified.
-
-## Migration rule
-
-Do not delete or disable the legacy kernel, Exile boot integration, or existing ExileKernel runtime until the consolidated OMNI image has reproducible bare-metal-target build evidence, actual QEMU boot evidence, regression coverage, and an explicitly reviewed boot handoff.
+This is source consolidation, not production integration. No batch is declared production-ready. `ExileKernel/`, the legacy Serenity `Kernel/`, the root Serenity CMake build path, and Exile boot integration remain untouched until a reproducible independent OMNI boot path and regression evidence exist.
