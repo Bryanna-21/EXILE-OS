@@ -12,6 +12,7 @@ on:
       - omni/userland-capability-transfer-2026-12-17
       - validation/omni-userland-capability-transfer-2026-12-17
       - validation/omni-address-space-registry-2026-12-17
+      - omni/blocking-ipc-receive-wakeup-2026-12-17
     paths:
       - "OMNI-Kernel/**"
       - ".github/workflows/omni-migration-validation.yml"
