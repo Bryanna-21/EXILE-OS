@@ -20,7 +20,7 @@ use crate::status;
 use crate::sync::SpinLock;
 use crate::uaccess::{Spaces, USER_TOP, UserBacking};
 use core::arch::global_asm;
-use core::sync::atomic::{AtomicPtr, Ordering};
+use core::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 
 global_asm!(
     include_str!("arch/x86_64/syscall_entry.S"),
@@ -212,6 +212,17 @@ impl Kernel {
 }
 
 static KERNEL: AtomicPtr<Kernel> = AtomicPtr::new(core::ptr::null_mut());
+
+/// Optional architecture-owned dispatcher layered above the base syscall table.
+/// The dispatcher receives the exact saved frame and forwards unhandled calls to
+/// the base kernel through the appropriate ABI adapter.
+pub type SyscallDispatcher = unsafe extern "C" fn(*mut SyscallFrame);
+static SYSCALL_DISPATCHER: AtomicUsize = AtomicUsize::new(0);
+
+/// Install an optional syscall dispatcher before entering user mode.
+pub fn install_syscall_dispatcher(dispatcher: SyscallDispatcher) {
+    SYSCALL_DISPATCHER.store(dispatcher as usize, Ordering::Release);
+}
 
 /// Optional outer dispatcher for kernel extensions such as Batch 11 IPC.
 /// The hook owns routing for all syscall numbers and must delegate unknown calls itself.
