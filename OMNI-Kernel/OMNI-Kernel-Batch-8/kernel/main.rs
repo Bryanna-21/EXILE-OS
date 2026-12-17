@@ -815,6 +815,37 @@ fn selftest_frames() {
     out!("OMNI8 FRAMES: alloc/free ok\n");
 }
 
+fn selftest_page_table_reclamation() {
+    // SAFETY: single CPU, main flow only; this temporary root is never loaded into CR3.
+    let frames = unsafe { FRAMES.get() };
+    let before = frames.free_frames();
+    let leaf = frames.alloc().unwrap_or_else(|| fail("reclaim leaf allocation"));
+    let result = {
+        let mut mem = Identity;
+        let mut mapper = match Mapper::new(&mut mem, frames, USER_WINDOW) {
+            Ok(mapper) => mapper,
+            Err(_) => fail("reclaim temporary root"),
+        };
+        if mapper.map_4k(USER_WINDOW.start, leaf, Perms::USER_RW).is_err() {
+            fail("reclaim user map");
+        }
+        if mapper.translate(USER_WINDOW.start).map(|t| t.phys) != Some(leaf) {
+            fail("reclaim translation");
+        }
+        if mapper.unmap_4k(USER_WINDOW.start) != Ok(leaf) {
+            fail("reclaim unmap");
+        }
+        mapper.destroy_tables()
+    };
+    if result.is_err() {
+        fail("reclaim page tables");
+    }
+    if frames.free(leaf).is_err() || frames.free_frames() != before {
+        fail("reclaim frame accounting");
+    }
+    out!("OMNI8 PAGING: page-table reclamation ok\\n");
+}
+
 // ---- expected-fault self tests -----------------------------------------------------------
 
 fn run_probe(name: &str, vector: u64, error: Option<u64>, cr2: Option<u64>, body: impl FnOnce()) {
@@ -1365,6 +1396,7 @@ pub extern "C" fn omni8_main(magic: u32, info: u32) -> ! {
     }
     init_paging(ram_top);
     selftest_frames();
+    selftest_page_table_reclamation();
     selftest_traps();
     selftest_sched();
     selftest_timer();
