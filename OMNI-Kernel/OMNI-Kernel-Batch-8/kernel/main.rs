@@ -1134,8 +1134,9 @@ mod ring3 {
             pc.kernel_rsp = syscall_stack_top;
             pc.user_rsp = 0;
             msr::init_syscall(pc as *mut PerCpu);
-            if msr::rdmsr(msr::IA32_GS_BASE) != 0
-                || msr::rdmsr(msr::IA32_KERNEL_GS_BASE) != (pc as *mut PerCpu) as u64
+            let per_cpu = (pc as *mut PerCpu) as u64;
+            if msr::rdmsr(msr::IA32_GS_BASE) != per_cpu
+                || msr::rdmsr(msr::IA32_KERNEL_GS_BASE) != per_cpu
             {
                 fail("syscall GS base configuration");
             }
