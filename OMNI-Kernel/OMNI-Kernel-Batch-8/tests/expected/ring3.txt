@@ -22,6 +22,6 @@ OMNI8 SCHED: order ok switches=12
 OMNI8 TIMER: ticks ok
 OMNI8 RING3: user address space built
 OMNI8 RING3: cpl3 int81 seen, syscall exit code=1
-OMNI8 IPC: ring3 create/send/receive ok
+OMNI8 IPC: roundtrip and invalid-pointer denial ok
 OMNI8 IPC: capability cleanup ok
 OMNI8 TEST PASS
