@@ -218,10 +218,8 @@ pub fn parse(bytes: &[u8], user_start: u64, user_end: u64) -> Result<ElfImage, E
         let page_end = page_ceil(memory_end)?;
         for existing in &image.segments[..image.segment_count] {
             let existing_start = page_floor(existing.virtual_address);
-            let existing_end = page_ceil(checked_end(
-                existing.virtual_address,
-                existing.memory_size,
-            )?)?;
+            let existing_end =
+                page_ceil(checked_end(existing.virtual_address, existing.memory_size)?)?;
             if page_start < existing_end && existing_start < page_end {
                 return Err(ElfError::SegmentOverlap);
             }
