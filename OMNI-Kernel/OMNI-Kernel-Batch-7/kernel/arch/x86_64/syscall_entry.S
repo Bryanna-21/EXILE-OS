@@ -3,7 +3,10 @@
 # NEVER EXECUTED in Batch 7: it needs ring 0, a GDT/TSS and MSR setup that ExileKernel does
 # not have yet. It is assembled, and its bytes and frame layout are checked by tests.
 #
-# Per-CPU block, addressed through %gs after swapgs (KERNEL_GS_BASE points at it):
+# Per-CPU block, addressed through %gs at both CPLs. GS_BASE is pinned to this
+# supervisor-only mapping; user mode cannot read or write it. This avoids a SWAPGS
+# pairing hazard when a syscall yields/exits and the scheduler switches before SYSRET.
+# User GS/TLS is intentionally not supported until context-switch GS handling is added.
 #   gs:0  kernel_rsp   top of this CPU's kernel stack, 16-byte aligned
 #   gs:8  user_rsp     scratch for the user stack pointer
 #
@@ -16,7 +19,6 @@
     .globl omni_syscall_entry
     .type omni_syscall_entry, @function
 omni_syscall_entry:
-    swapgs
     movq %rsp, %gs:8
     movq %gs:0, %rsp
     pushq %gs:8
@@ -54,7 +56,6 @@ omni_syscall_entry:
     popq %rdi
     popq %rax
     popq %rsp
-    swapgs
     sysretq
     .globl omni_syscall_entry_end
 omni_syscall_entry_end:
