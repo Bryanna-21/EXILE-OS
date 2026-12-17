@@ -37,8 +37,8 @@ fn read_name(address: u64) -> Option<u8> {
 #[test]
 fn module_01_finds_exact_named_init_payload() {
     let bytes = info(1, 0x1000);
-    let found = modules::find_named(&bytes, 0x8000, b"init", |a| read_word(a, 1), read_name)
-        .unwrap();
+    let found =
+        modules::find_named(&bytes, 0x8000, b"init", |a| read_word(a, 1), read_name).unwrap();
     assert_eq!(
         found,
         Module {
@@ -73,7 +73,9 @@ fn module_02_rejects_missing_duplicate_and_unterminated_names() {
     };
     assert!(modules::find_named(&two, 0x8000, b"init", duplicate_words, read_name).is_err());
 
-    assert!(modules::find_named(&one, 0x8000, b"init", |a| read_word(a, 1), |_| Some(b'x')).is_err());
+    assert!(
+        modules::find_named(&one, 0x8000, b"init", |a| read_word(a, 1), |_| Some(b'x')).is_err()
+    );
 }
 
 #[test]
@@ -83,9 +85,29 @@ fn module_03_rejects_invalid_descriptor_table_and_overlapping_payloads() {
         b[0..4].copy_from_slice(&0u32.to_le_bytes());
         b
     };
-    assert!(modules::find_named(&missing_flag, 0x8000, b"init", |a| read_word(a, 1), read_name).is_err());
-    assert!(modules::find_named(&info(0, 0x1000), 0x8000, b"init", |a| read_word(a, 1), read_name).is_err());
-    assert!(modules::find_named(&info(1, 0x7ff8), 0x8000, b"init", |_| Some(0), read_name).is_err());
+    assert!(
+        modules::find_named(
+            &missing_flag,
+            0x8000,
+            b"init",
+            |a| read_word(a, 1),
+            read_name
+        )
+        .is_err()
+    );
+    assert!(
+        modules::find_named(
+            &info(0, 0x1000),
+            0x8000,
+            b"init",
+            |a| read_word(a, 1),
+            read_name
+        )
+        .is_err()
+    );
+    assert!(
+        modules::find_named(&info(1, 0x7ff8), 0x8000, b"init", |_| Some(0), read_name).is_err()
+    );
 
     let two = info(2, 0x1000);
     let overlap = |address: u64| match address {
