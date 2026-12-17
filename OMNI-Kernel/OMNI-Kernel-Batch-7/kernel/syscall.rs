@@ -213,6 +213,17 @@ impl Kernel {
 
 static KERNEL: AtomicPtr<Kernel> = AtomicPtr::new(core::ptr::null_mut());
 
+/// Optional outer dispatcher for kernel extensions such as Batch 11 IPC.
+/// The hook owns routing for all syscall numbers and must delegate unknown calls itself.
+pub type SyscallHook = unsafe extern "C" fn(*mut SyscallFrame);
+static SYSCALL_HOOK: AtomicPtr<()> = AtomicPtr::new(core::ptr::null_mut());
+
+/// Install or clear the syscall extension dispatcher before entering user mode.
+pub fn install_syscall_hook(hook: Option<SyscallHook>) {
+    let ptr = hook.map_or(core::ptr::null_mut(), |f| f as *const () as *mut ());
+    SYSCALL_HOOK.store(ptr, Ordering::Release);
+}
+
 /// Make `k` the kernel the SYSCALL stub dispatches into.
 pub fn install_kernel(k: &'static Kernel) {
     KERNEL.store(k as *const Kernel as *mut Kernel, Ordering::Release);
@@ -229,6 +240,14 @@ pub unsafe extern "C" fn omni_syscall_common(frame: *mut SyscallFrame) {
     }
     // SAFETY: caller contract.
     let f = unsafe { &mut *frame };
+    let hook = SYSCALL_HOOK.load(Ordering::Acquire);
+    if !hook.is_null() {
+        // SAFETY: install_syscall_hook stores only a SyscallHook function pointer.
+        let dispatch: SyscallHook = unsafe { core::mem::transmute(hook) };
+        // SAFETY: the entry stub supplied the exclusively owned frame.
+        unsafe { dispatch(frame) };
+        return;
+    }
     let k = KERNEL.load(Ordering::Acquire);
     if k.is_null() {
         f.rax = status::NO_SYS as u64;
