@@ -13,7 +13,7 @@ use crate::dispatch::{Cluster, ClusterError, GHandle};
 use crate::kthread::{StackMemory, ThreadParams};
 use crate::sched::WakeOutcome;
 use crate::smp::cpu_local;
-pub use crate::smp::{preempt, timer, CpuId};
+pub use crate::smp::{CpuId, preempt, timer};
 pub use crate::smp::cpu_local::CpuLocal;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
