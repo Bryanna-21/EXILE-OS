@@ -143,3 +143,6 @@ print(f"J1 audit PASS: {len(MODULES)-1} production modules plus tests; boundarie
 
 # K3 dispatcher stack switching is an explicitly reviewed downstream overlay.
 allowed += ("ExileKernel/src/dispatch.rs", "ExileKernel/src/stacks.rs", "ExileKernel/src/ioapic.rs", "ExileKernel/src/k2_ioapic.rs")
+
+# K4 scheduler adapter is limited to never-run kernel-thread placement/migration.
+allowed += ("ExileKernel/src/k4/per_cpu_scheduler.rs", "ExileKernel/scripts/boot_test.py")
