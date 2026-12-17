@@ -620,7 +620,14 @@ fn ipc_09_cancellation_signal_wakes_blocked_receive_and_is_sticky() {
             ),
         );
         // Signalling an already-signalled object is deliberately idempotent.
-        push(&l1, call(i, SYS_CANCEL_SIGNAL, [cancel_sender.0 as u64, 0, 0, 0, 0, 0]));
+        push(
+            &l1,
+            call(
+                i,
+                SYS_CANCEL_SIGNAL,
+                [cancel_sender.0 as u64, 0, 0, 0, 0, 0],
+            ),
+        );
     });
     let mut n = 0;
     w.k.sched.run(|s| {
