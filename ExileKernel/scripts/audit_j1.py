@@ -137,8 +137,8 @@ try:
     allowed += (".github/workflows/euk-k7-certification.yml", "ExileKernel/K7_MANIFEST.json", "ExileKernel/scripts/audit_k7.py", "ExileKernel/scripts/test_k7.py", "ExileKernel/docs/K7_CERTIFICATION.md")
     # K4 scheduler adapter is limited to never-run kernel-thread placement/migration.
     allowed += ("ExileKernel/src/k4/per_cpu_scheduler.rs", "ExileKernel/scripts/boot_test.py")
-# K4 reschedule-IPI completion publication is a narrowly scoped SMP runtime fix.
-allowed += ("ExileKernel/src/smp/ipi.rs",)
+    # K4 reschedule-IPI completion publication is a narrowly scoped SMP runtime fix.
+    allowed += ("ExileKernel/src/smp/ipi.rs",)
     for name in changed + untracked:
         require(name.startswith(allowed), f"unauthorized changed path: {name}")
         require(not name.startswith("Kernel/"), f"protected Kernel path modified: {name}")
