@@ -6,6 +6,7 @@ use omni_kernel7::sched::SpaceId;
 use omni_kernel7::syscall::SyscallFrame;
 use omni10::abi::AbiMode;
 use omni11::caps::*;
+use omni11::ipc::{Desc, Mode, State};
 use omni11::status;
 use omni11::sys::*;
 
