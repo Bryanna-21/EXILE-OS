@@ -239,7 +239,6 @@ fn process_05_aborts_when_sink_refuses_commit() {
     assert!(sink.0.pages.is_empty());
 }
 
-
 struct TestScheduler {
     reject: bool,
     calls: usize,
@@ -259,7 +258,11 @@ impl process::ProcessScheduler for TestScheduler {
         assert_ne!(space, 0);
         assert_eq!(entry, USER_START + 0x200);
         assert_eq!(stack_pointer, STACK_TOP);
-        if self.reject { Err("scheduler full") } else { Ok(77) }
+        if self.reject {
+            Err("scheduler full")
+        } else {
+            Ok(77)
+        }
     }
 }
 
@@ -267,10 +270,13 @@ impl process::ProcessScheduler for TestScheduler {
 fn process_06_launch_commits_image_before_scheduler_registration() {
     let bytes = executable(&[text()]);
     let mut sink = Sink::new();
-    let mut scheduler = TestScheduler { reject: false, calls: 0 };
-    let launched = process::launch_process(
-        &bytes, window(), STACK_TOP, 2, 9, &mut sink, &mut scheduler,
-    ).unwrap();
+    let mut scheduler = TestScheduler {
+        reject: false,
+        calls: 0,
+    };
+    let launched =
+        process::launch_process(&bytes, window(), STACK_TOP, 2, 9, &mut sink, &mut scheduler)
+            .unwrap();
 
     assert_eq!(launched.thread, 77);
     assert_eq!(launched.image.entry, USER_START + 0x200);
@@ -282,10 +288,19 @@ fn process_06_launch_commits_image_before_scheduler_registration() {
 fn process_07_scheduler_refusal_rolls_back_committed_address_space() {
     let bytes = executable(&[text()]);
     let mut sink = Sink::new();
-    let mut scheduler = TestScheduler { reject: true, calls: 0 };
+    let mut scheduler = TestScheduler {
+        reject: true,
+        calls: 0,
+    };
     assert_eq!(
         process::launch_process(
-            &bytes, window(), STACK_TOP, 2, 10, &mut sink, &mut scheduler,
+            &bytes,
+            window(),
+            STACK_TOP,
+            2,
+            10,
+            &mut sink,
+            &mut scheduler,
         ),
         Err(process::LaunchError::Schedule("scheduler full")),
     );
@@ -297,10 +312,19 @@ fn process_07_scheduler_refusal_rolls_back_committed_address_space() {
 #[test]
 fn process_08_invalid_image_never_reaches_scheduler() {
     let mut sink = Sink::new();
-    let mut scheduler = TestScheduler { reject: false, calls: 0 };
+    let mut scheduler = TestScheduler {
+        reject: false,
+        calls: 0,
+    };
     assert!(matches!(
         process::launch_process(
-            b"not an ELF", window(), STACK_TOP, 2, 11, &mut sink, &mut scheduler,
+            b"not an ELF",
+            window(),
+            STACK_TOP,
+            2,
+            11,
+            &mut sink,
+            &mut scheduler,
         ),
         Err(process::LaunchError::Load(_)),
     ));
