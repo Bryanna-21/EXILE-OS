@@ -59,7 +59,7 @@
     "no_std_x86_64_unknown_none_build": "passed; K3 user-execution workflow 49905221604.",
     "QEMU_ring3_process": "passed; final-completion branch workflow 49905221604 at commit 6b2ee34d0d116628d6acecef4c7bf11bcc74bde7; pc and q35 both passed the BSP and two-vCPU K3/K4 profiles with D5 process isolation/reclamation, D6 live IPC, per-thread kernel stacks, process-local fault containment and acknowledged remote TLB shootdown before reclaim.",
     "physical_hardware": "not claimed",
-    "QEMU_invalid_syscall": "pending current-main pc/q35 runtime revalidation",
+    "QEMU_invalid_syscall": "passed current-main PC/Q35 ring-3 validation in workflow 49934806639; both process fixtures check unknown syscall -> -ENOSYS.",
     "process_owned_ipc_host_tests": "passed; K3 user-execution workflow 49905221604.",
     "host_process_ipc_tests": "passed; K3 user-execution workflow 49905221604.",
     "no_std_compile": "passed; K3 user-execution workflow 49905221604.",
@@ -73,13 +73,14 @@
     "live_negative_capability_authorization": "passed; final-completion branch workflow 49905221604 at commit 6b2ee34d0d116628d6acecef4c7bf11bcc74bde7; pc and q35 both passed the BSP and two-vCPU K3/K4 profiles with D5 process isolation/reclamation, D6 live IPC, per-thread kernel stacks, process-local fault containment and acknowledged remote TLB shootdown before reclaim.",
     "syscall_abi_compatibility": "IpcSendHandle=7 is additive; IpcSend=5 and IpcReceive=6 remain unchanged. Fixture passes nonzero R10 to legacy IpcSend and expects default-endpoint behavior.",
     "ipc_timeout_timer_hook": "passed; final-completion branch workflow 49905221604 at commit 6b2ee34d0d116628d6acecef4c7bf11bcc74bde7; pc and q35 both passed the BSP and two-vCPU K3/K4 profiles with D5 process isolation/reclamation, D6 live IPC, per-thread kernel stacks, process-local fault containment and acknowledged remote TLB shootdown before reclaim.",
-    "validation_run": "passed; K3 user-execution workflow 49905221604; full host/no_std and pc/q35 1-vCPU plus 2-vCPU QEMU profiles completed.",
+    "validation_run": "passed current-main K3 workflow 49934806639 at commit 198bdd250626a46b1d333c57c1221ef4a90d37ac; host/no_std and pc/q35 BSP plus two-vCPU K3/K4 QEMU profiles.",
     "smp_cross_cpu_reclaim_qemu": "passed; final-completion branch workflow 49905221604 at commit 6b2ee34d0d116628d6acecef4c7bf11bcc74bde7; pc and q35 both passed the BSP and two-vCPU K3/K4 profiles with D5 process isolation/reclamation, D6 live IPC, per-thread kernel stacks, process-local fault containment and acknowledged remote TLB shootdown before reclaim.",
     "thread_to_address_space_map": "passed; final-completion branch workflow 49905221604 at commit 6b2ee34d0d116628d6acecef4c7bf11bcc74bde7; pc and q35 both passed the BSP and two-vCPU K3/K4 profiles with D5 process isolation/reclamation, D6 live IPC, per-thread kernel stacks, process-local fault containment and acknowledged remote TLB shootdown before reclaim.",
     "live_ipc_cancellation": "passed; final-completion branch workflow 49905221604 at commit 6b2ee34d0d116628d6acecef4c7bf11bcc74bde7; pc and q35 both passed the BSP and two-vCPU K3/K4 profiles with D5 process isolation/reclamation, D6 live IPC, per-thread kernel stacks, process-local fault containment and acknowledged remote TLB shootdown before reclaim.",
     "live_capability_revocation": "passed; final-completion branch workflow 49905221604 at commit 6b2ee34d0d116628d6acecef4c7bf11bcc74bde7; pc and q35 both passed the BSP and two-vCPU K3/K4 profiles with D5 process isolation/reclamation, D6 live IPC, per-thread kernel stacks, process-local fault containment and acknowledged remote TLB shootdown before reclaim.",
-    "process_teardown_stress": "Focused host IPC and pc/q35 ring-3 process teardown regressions passed; exhaustive multi-process stress remains outstanding.",
-    "negative_rights_matrix": "passed; final-completion branch workflow 49905221604 at commit 6b2ee34d0d116628d6acecef4c7bf11bcc74bde7; pc and q35 both passed the BSP and two-vCPU K3/K4 profiles with D5 process isolation/reclamation, D6 live IPC, per-thread kernel stacks, process-local fault containment and acknowledged remote TLB shootdown before reclaim."
+    "process_teardown_stress": "passed current-main host stress in workflow 49934806639: 64 rounds, four simultaneous child processes, two scheduler threads and TLS records per child; 256 process and 512 scheduler-thread lifecycles with stable frame/thread/TLS/PID accounting. AP process scheduling/migration and AP process stress remain outstanding.",
+    "negative_rights_matrix": "passed; final-completion branch workflow 49905221604 at commit 6b2ee34d0d116628d6acecef4c7bf11bcc74bde7; pc and q35 both passed the BSP and two-vCPU K3/K4 profiles with D5 process isolation/reclamation, D6 live IPC, per-thread kernel stacks, process-local fault containment and acknowledged remote TLB shootdown before reclaim.",
+    "ap_process_scheduling_migration": "not accepted; K3 runtime remains single-BSP. K4 must provide actual per-CPU scheduler execution before this claim can change."
   },
   "exit_evidence_not_yet_met": [
     "K4 per_cpu_scheduler runqueues and migration are not implemented; K3 AP process execution, cross-CPU termination and CPU migration remain blocked by this predecessor",
@@ -97,5 +98,29 @@
     "The opt-in PIT IRQ0 timeout path is wired to the existing C3/D3/D6 owners; live expiry and wake behavior remain pending pc/q35 QEMU acceptance."
   ],
   "candidate_commit": "current validation branch head",
-  "validation_run": "pending"
+  "validation_run": "pending",
+  "current_main_validation": {
+    "branch": "delivery/euk-k3-process-runtime-completion",
+    "base_commit": "1b0f985cfae19c6f206646b68dc1d49373ff9faf",
+    "status": "passed",
+    "scope": "Current-main K3 host process/IPC stress, unknown-syscall ENOSYS QEMU coverage, and existing pc/q35 BSP plus two-vCPU K3/K4 cross-CPU teardown profiles.",
+    "validation": {
+      "source_audit": "passed; current-main K3 architecture, D5 ownership, K4 CR3 residency/shootdown and protected-scope checks.",
+      "concurrent_multi_process_exit_reap_stress": "passed; 64 rounds × 4 simultaneously live child processes × 2 scheduler threads each; 256 child-process lifecycles and 512 scheduler-thread lifecycles. PID monotonicity, TLS release, process slot reuse, scheduler invariants, frame accounting and thread accounting remained stable.",
+      "remote_cpu_residency_and_tlb_timeout": "passed; existing D5 remote-CPU residency and timeout/retry tests retained and executed.",
+      "unknown_syscall_enosys": "passed; ring-3 fixture issued unknown syscall in both processes and checked -ENOSYS (-38). K3 handler explicitly maps UNKNOWN_SYSCALL to SyscallError::NoSys.",
+      "k3_host_ipc_and_no_std": "passed; K3/D5/D6 process-owned IPC host suites and no_std integration compile.",
+      "qemu_k3_bsp_pc": "passed; one-vCPU PC ring-3 profile.",
+      "qemu_k3_bsp_q35": "passed; one-vCPU Q35 ring-3 profile.",
+      "qemu_k3_k4_smp_pc": "passed; two-vCPU PC K3/K4 profile; remote TLB acknowledgement precedes process address-space reclamation.",
+      "qemu_k3_k4_smp_q35": "passed; two-vCPU Q35 K3/K4 profile; remote TLB acknowledgement precedes process address-space reclamation."
+    },
+    "limitations": [
+      "K3 user-process execution remains single-BSP; AP user-process scheduling and migration are not implemented or claimed.",
+      "Two-vCPU QEMU evidence validates remote TLB teardown while the user-process fixture executes on the BSP; it does not prove AP user-process execution.",
+      "Physical hardware acceptance is not performed."
+    ],
+    "commit": "198bdd250626a46b1d333c57c1221ef4a90d37ac",
+    "workflow_run": 49934806639
+  }
 }
