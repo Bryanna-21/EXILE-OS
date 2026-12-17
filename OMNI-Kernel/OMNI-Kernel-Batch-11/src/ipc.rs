@@ -40,6 +40,7 @@ pub struct Desc {
 struct Inflight {
     obj: u8,
     obj_gen: u16,
+    otype: ObjectType,
     rights: Rights,
 }
 
@@ -65,6 +66,7 @@ impl Msg {
         descs: [Inflight {
             obj: 0,
             obj_gen: 0,
+            otype: ObjectType::Channel,
             rights: Rights::NONE,
         }; MAX_DESC],
     };
@@ -234,7 +236,12 @@ impl State {
 
     /// Create a one-shot cancellation object in the caller's capability table.
     pub fn create_cancel(&mut self, space: SpaceId) -> Result<Handle, i64> {
-        if self.table_mut(space).ok_or(status::QUOTA_EXCEEDED)?.free_slots() == 0 {
+        if self
+            .table_mut(space)
+            .ok_or(status::QUOTA_EXCEEDED)?
+            .free_slots()
+            == 0
+        {
             return Err(status::QUOTA_EXCEEDED);
         }
         let i = (0..MAX_OBJECTS)
@@ -252,7 +259,10 @@ impl State {
             obj: i as u8,
             obj_gen: o.generation,
             otype: ObjectType::Cancellation,
-            rights: Rights::WAIT.union(Rights::SIGNAL).union(Rights::TRANSFER).union(Rights::DUPLICATE),
+            rights: Rights::WAIT
+                .union(Rights::SIGNAL)
+                .union(Rights::TRANSFER)
+                .union(Rights::DUPLICATE),
         };
         self.table_mut(space)
             .and_then(|t| t.insert(cap))
@@ -382,6 +392,7 @@ impl State {
             inflight[i] = Inflight {
                 obj: obj as u8,
                 obj_gen: cap.obj_gen,
+                otype: cap.otype,
                 rights,
             };
         }
@@ -443,7 +454,7 @@ impl State {
                     .insert(Cap {
                         obj: d.obj,
                         obj_gen: d.obj_gen,
-                        otype: ObjectType::Channel,
+                        otype: d.otype,
                         rights: d.rights,
                     })
                     .unwrap_or(Handle::INVALID);
