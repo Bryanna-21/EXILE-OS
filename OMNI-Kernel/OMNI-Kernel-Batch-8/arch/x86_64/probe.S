@@ -190,9 +190,9 @@ omni8_user_blob_start:
     leaq 1200(%r12), %rax
     movq %rax, 192(%r12)
 
-    /* Retry WOULD_BLOCK while yielding to the sender. */
-    movl $10, %r15d
-.Lipc_recv_retry:
+    /* A finite blocking wait. The receiver is scheduled before the sender, so
+     * the queue is empty here; SYS_RECV must block and be woken by SYS_SEND. */
+    movq $500, 200(%r12)       /* timeout_ns field is scheduler ticks in this ABI */
     movl %r14d, %edi
     leaq 176(%r12), %rsi
     xorq %rdx, %rdx
@@ -202,12 +202,7 @@ omni8_user_blob_start:
     movl $0x103, %eax
     syscall
     testq %rax, %rax
-    jz .Lipc_verify
-    movl $0x1F0, %eax
-    syscall
-    decl %r15d
-    jnz .Lipc_recv_retry
-    jmp .Lipc_fail
+    jnz .Lipc_fail
 
 .Lipc_verify:
     /* Verify the bootstrap message and its one delivered capability slot. */
