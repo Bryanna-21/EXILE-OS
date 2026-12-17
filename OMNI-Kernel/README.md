@@ -46,4 +46,4 @@ The source snapshots were copied from the tracked repository tree, not reconstru
 - Zig hosted tests for Batches 2–6 using Zig 0.15.2.
 - Batch 8's actual QEMU boot-test matrix, requiring QEMU and GRUB tools.
 
-A green repository-repair workflow is not a substitute for this validation workflow. A green QEMU job is required before claiming x86-64 boot success. The host-target fallback is not equivalent to a verified `x86_64-unknown-none` build.
+A green repository-repair workflow is not a substitute for this validation workflow. A green QEMU job is required before claiming x86-64 boot success. The migration workflow builds with `x86_64-unknown-none` and boots all seven expected pass/fault cases on QEMU pc; q35 is also tested by the workflow. The host-target fallback is not equivalent to a verified `x86_64-unknown-none` build.
