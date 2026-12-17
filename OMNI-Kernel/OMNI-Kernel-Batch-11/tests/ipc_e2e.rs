@@ -130,6 +130,23 @@ fn send(
     call(ik, SYS_SEND, [h as u64, SARGS, 0, 0, 0, 0])
 }
 
+fn send_wait(
+    ik: &IpcKernel,
+    sp: SpaceId,
+    h: u32,
+    rid: u64,
+    payload: &[u8],
+    timeout: u64,
+    cancel: u32,
+) -> i64 {
+    let m = header(1, 1, rid, payload, 0);
+    poke(ik, sp, MSG, &m);
+    let mut args = send_args(m.len(), 0, timeout);
+    args[32..36].copy_from_slice(&cancel.to_le_bytes());
+    poke(ik, sp, SARGS, &args);
+    call(ik, SYS_SEND, [h as u64, SARGS, 0, 0, 0, 0])
+}
+
 fn recv(ik: &IpcKernel, sp: SpaceId, h: u32, timeout: u64) -> (i64, Vec<u8>, Vec<u8>) {
     poke(ik, sp, RARGS, &recv_args(timeout));
     let r = call(ik, SYS_RECV, [h as u64, RARGS, 0, 0, 0, 0]);
@@ -963,5 +980,139 @@ fn ipc_20_one_cancellation_signal_wakes_multiple_blocked_receivers() {
     assert_eq!(got.iter().filter(|&&r| r == 0).count(), 1, "{got:?}");
     i.cleanup_space(2);
     i.cleanup_space(3);
+    assert_eq!(i.state.lock().live_objects(), 0);
+}
+
+
+#[test]
+fn ipc_21_blocking_send_wakes_when_receiver_frees_queue_capacity() {
+    let (w, i) = setup(&[2]);
+    let (send_ep, recv_ep) = seed_pair(i, 2, 2);
+    let l = log();
+    let (l1, l2) = (l.clone(), l.clone());
+    thread!(w, 2, {
+        for n in 0..4 {
+            push(&l1, send(i, 2, send_ep, 1, n, b"x", &[]));
+        }
+        push(
+            &l1,
+            send_wait(i, 2, send_ep, 99, b"last", 50, 0),
+        );
+    });
+    thread!(w, 2, {
+        call(i, 0x1F2, [2, 0, 0, 0, 0, 0]);
+        let (r, payload, _) = recv(i, 2, recv_ep, 0);
+        push(&l2, r);
+        push(&l2, payload.len() as i64);
+        call(i, 0x1F0, [0; 6]); // let the blocked sender fill the freed slot
+        for _ in 0..4 {
+            push(&l2, recv(i, 2, recv_ep, 0).0);
+        }
+    });
+    let mut ticks = 0;
+    w.k.sched.run(|s| {
+        s.tick();
+        ticks += 1;
+        ticks < 100
+    });
+    let got = snap(&l);
+    assert_eq!(got.iter().filter(|&&v| v == 0).count(), 10, "{got:?}");
+    i.cleanup_space(2);
+    assert_eq!(i.state.lock().live_objects(), 0);
+}
+
+#[test]
+fn ipc_22_blocking_send_times_out_when_queue_stays_full() {
+    let (w, i) = setup(&[2]);
+    let (send_ep, _recv_ep) = seed_pair(i, 2, 2);
+    let l = log();
+    let l1 = l.clone();
+    thread!(w, 2, {
+        for n in 0..4 {
+            push(&l1, send(i, 2, send_ep, 1, n, b"x", &[]));
+        }
+        push(&l1, send_wait(i, 2, send_ep, 99, b"blocked", 3, 0));
+    });
+    let mut ticks = 0;
+    w.k.sched.run(|s| {
+        s.tick();
+        ticks += 1;
+        ticks < 100
+    });
+    let got = snap(&l);
+    assert_eq!(got[..4], [0, 0, 0, 0], "{got:?}");
+    assert_eq!(got[4], status::TIMED_OUT, "{got:?}");
+    i.cleanup_space(2);
+    assert_eq!(i.state.lock().live_objects(), 0);
+}
+
+#[test]
+fn ipc_23_cancellation_wakes_an_unbounded_blocked_sender() {
+    let (w, i) = setup(&[2]);
+    let (send_ep, _recv_ep) = seed_pair(i, 2, 2);
+    let cancel = i.state.lock().create_cancel(2).unwrap();
+    let l = log();
+    let (l1, l2) = (l.clone(), l.clone());
+    thread!(w, 2, {
+        for n in 0..4 {
+            push(&l1, send(i, 2, send_ep, 1, n, b"x", &[]));
+        }
+        push(
+            &l1,
+            send_wait(i, 2, send_ep, 99, b"blocked", WAIT_FOREVER, cancel.0),
+        );
+    });
+    thread!(w, 2, {
+        call(i, 0x1F2, [2, 0, 0, 0, 0, 0]);
+        push(
+            &l2,
+            call(i, SYS_CANCEL_SIGNAL, [cancel.0 as u64, 0, 0, 0, 0, 0]),
+        );
+    });
+    let mut ticks = 0;
+    w.k.sched.run(|s| {
+        s.tick();
+        ticks += 1;
+        ticks < 100
+    });
+    let got = snap(&l);
+    assert!(got.contains(&status::CANCELLED), "{got:?}");
+    assert_eq!(got.iter().filter(|&&v| v == 0).count(), 5, "{got:?}");
+    i.cleanup_space(2);
+    assert_eq!(i.state.lock().live_objects(), 0);
+}
+
+#[test]
+fn ipc_24_peer_closure_wakes_an_unbounded_blocked_sender() {
+    let (w, i) = setup(&[2]);
+    let (send_ep, recv_ep) = seed_pair(i, 2, 2);
+    let l = log();
+    let (l1, l2) = (l.clone(), l.clone());
+    thread!(w, 2, {
+        for n in 0..4 {
+            push(&l1, send(i, 2, send_ep, 1, n, b"x", &[]));
+        }
+        push(
+            &l1,
+            send_wait(i, 2, send_ep, 99, b"blocked", WAIT_FOREVER, 0),
+        );
+    });
+    thread!(w, 2, {
+        call(i, 0x1F2, [2, 0, 0, 0, 0, 0]);
+        push(
+            &l2,
+            call(i, SYS_ENDPOINT_CLOSE, [recv_ep as u64, 0, 0, 0, 0, 0]),
+        );
+    });
+    let mut ticks = 0;
+    w.k.sched.run(|s| {
+        s.tick();
+        ticks += 1;
+        ticks < 100
+    });
+    let got = snap(&l);
+    assert!(got.contains(&status::PEER_DEAD), "{got:?}");
+    assert_eq!(got.iter().filter(|&&v| v == 0).count(), 5, "{got:?}");
+    i.cleanup_space(2);
     assert_eq!(i.state.lock().live_objects(), 0);
 }
