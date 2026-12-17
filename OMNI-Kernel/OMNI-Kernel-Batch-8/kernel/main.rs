@@ -467,6 +467,10 @@ pub unsafe extern "C" fn omni8_trap_dispatch(f: *mut TrapFrame) {
     let v = f.vector;
     if v == TIMER_VECTOR as u64 {
         TICKS.tick();
+        // IPC receive deadlines use scheduler ticks. The scheduler lock masks interrupts, so
+        // this interrupt-side tick cannot recurse while a scheduler critical section is held.
+        #[cfg(omni8_ring3)]
+        KERNEL.sched.tick();
         // Lock-free time-slice accounting only: the interrupted thread may hold the scheduler lock.
         PREEMPT.on_tick();
         outb(timer::PIC1_CMD, timer::PIC_EOI);
