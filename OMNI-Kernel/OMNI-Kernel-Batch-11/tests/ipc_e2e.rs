@@ -292,7 +292,7 @@ fn ipc_03_malformed_arguments_get_defined_errors() {
             &l1,
             call(i, SYS_ENDPOINT_CLOSE, [(1u64 << 32) | a64, 0, 0, 0, 0, 0]),
         );
-        // cancellation objects are not implemented
+        // cancellation object creation and invalid-handle rejection
         push(&l1, call(i, SYS_CANCEL_CREATE, [0; 6]));
         push(&l1, call(i, SYS_CANCEL_SIGNAL, [0; 6]));
         // bad user pointers
@@ -342,8 +342,8 @@ fn ipc_03_malformed_arguments_get_defined_errors() {
         vec![
             INVALID_ARGUMENT,
             INVALID_ARGUMENT,
-            NOT_SUPPORTED,
-            NOT_SUPPORTED,
+            0x1_0002,       // cancellation capability created successfully
+            INVALID_HANDLE, // zero is not a valid cancellation handle
             FAULT,
             FAULT,
             FAULT,
@@ -582,4 +582,71 @@ fn ipc_08_ipc_numbers_pass_through_to_the_base_syscalls() {
     assert_eq!(g[0], 2);
     assert_eq!(g[1], 0x1_0000);
     assert_eq!(g[2], status::NO_SYS);
+}
+
+#[test]
+fn ipc_09_cancellation_signal_wakes_blocked_receive_and_is_sticky() {
+    let (w, i) = setup(&[2, 3]);
+    let (_send_ep, recv_ep) = seed_pair(i, 2, 3);
+    // Seed a cancellation capability into each space; the syscall under test is signal,
+    // while ipc_03 verifies that SYS_CANCEL_CREATE allocates and returns a real handle.
+    let cancel_sender = i.state.lock().create_cancel(2).unwrap();
+    let cancel_receiver = {
+        let mut st = i.state.lock();
+        let cap = *st.table(2).and_then(|t| t.get(cancel_sender)).unwrap();
+        st.table_mut(3).and_then(|t| t.insert(cap)).unwrap()
+    };
+    let l = log();
+    let (l1, l2) = (l.clone(), l.clone());
+    thread!(w, 3, {
+        let mut ra = recv_args(1000);
+        ra[32..36].copy_from_slice(&cancel_receiver.0.to_le_bytes());
+        poke(i, 3, RARGS, &ra);
+        push(&l2, call(i, SYS_RECV, [recv_ep as u64, RARGS, 0, 0, 0, 0]));
+        // A signalled cancellation object remains signalled for later waits.
+        let mut again = recv_args(0);
+        again[32..36].copy_from_slice(&cancel_receiver.0.to_le_bytes());
+        poke(i, 3, RARGS, &again);
+        push(&l2, call(i, SYS_RECV, [recv_ep as u64, RARGS, 0, 0, 0, 0]));
+    });
+    thread!(w, 2, {
+        call(i, 0x1F2, [3, 0, 0, 0, 0, 0]); // receiver blocks before cancellation
+        push(
+            &l1,
+            call(
+                i,
+                SYS_CANCEL_SIGNAL,
+                [cancel_sender.0 as u64, 0, 0, 0, 0, 0],
+            ),
+        );
+        // Signalling an already-signalled object is deliberately idempotent.
+        push(
+            &l1,
+            call(
+                i,
+                SYS_CANCEL_SIGNAL,
+                [cancel_sender.0 as u64, 0, 0, 0, 0, 0],
+            ),
+        );
+    });
+    let mut n = 0;
+    w.k.sched.run(|s| {
+        s.tick();
+        n += 1;
+        n < 100
+    });
+    let got = snap(&l);
+    assert_eq!(
+        got.iter().filter(|&&v| v == status::CANCELLED).count(),
+        2,
+        "both receives observe cancellation: {got:?}"
+    );
+    assert_eq!(
+        got.iter().filter(|&&v| v == 0).count(),
+        2,
+        "both signal calls succeed: {got:?}"
+    );
+    i.cleanup_space(2);
+    i.cleanup_space(3);
+    assert_eq!(i.state.lock().live_objects(), 0);
 }
