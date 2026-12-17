@@ -1,5 +1,8 @@
 //! Multiboot module discovery tests.
 
+// Keep the Batch 8 MSRV at Rust 1.88.
+#![allow(clippy::manual_is_multiple_of)]
+
 use omni8::modules::{self, Module};
 use omni8::multiboot::INFO_BYTES;
 
