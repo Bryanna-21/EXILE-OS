@@ -148,6 +148,29 @@ omni8_user_blob_start:
     cmpq $0x1234, 1208(%r12)
     jne 9f
 
+    /* Read-only code and unmapped addresses must be rejected before backing access. */
+    movq $0x40000000, %rdi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x100, %eax
+    syscall
+    cmpq $-32, %rax
+    jne 9f
+
+    movq $0x40012000, %rdi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x100, %eax
+    syscall
+    cmpq $-32, %rax
+    jne 9f
+
     addq $3584, %rsp
     int $0x81
     movq $1, %rdi
