@@ -124,6 +124,15 @@ fn elf_03_rejects_bad_identity_and_machine() {
         Err(ElfError::IdentVersion)
     );
     let mut bad = good.clone();
+    bad[8] = 1;
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::IdentVersion)
+    );
+    let mut bad = good.clone();
+    put32(&mut bad, 48, 1);
+    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::Flags));
+    let mut bad = good.clone();
     put16(&mut bad, 16, 3);
     assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::Type));
     let mut bad = good.clone();
@@ -281,5 +290,27 @@ fn elf_07_rejects_overlapping_pages_unsupported_types_and_bad_entry() {
     assert_eq!(
         elf::parse(&bad, USER_START, USER_END),
         Err(ElfError::NoLoadSegments)
+    );
+}
+
+
+#[test]
+fn elf_08_rejects_executable_stack_and_partial_page_escape() {
+    let stack = Segment {
+        kind: 0x6474_e551,
+        flags: 7,
+        offset: 0,
+        vaddr: 0,
+        filesz: 0,
+        memsz: 0,
+        align: 16,
+    };
+    let bad = executable(USER_START + 0x200, &[text_segment(), stack], 0x204);
+    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::SegmentFlags));
+
+    let image = executable(USER_START + 0x200, &[text_segment()], 0x204);
+    assert_eq!(
+        elf::parse(&image, USER_START + 1, USER_END),
+        Err(ElfError::SegmentAddress)
     );
 }
