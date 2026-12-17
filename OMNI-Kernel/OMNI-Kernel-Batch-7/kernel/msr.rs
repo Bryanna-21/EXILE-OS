@@ -11,6 +11,7 @@ pub const IA32_EFER: u32 = 0xC000_0080;
 pub const IA32_STAR: u32 = 0xC000_0081;
 pub const IA32_LSTAR: u32 = 0xC000_0082;
 pub const IA32_FMASK: u32 = 0xC000_0084;
+pub const IA32_GS_BASE: u32 = 0xC000_0101;
 pub const IA32_KERNEL_GS_BASE: u32 = 0xC000_0102;
 pub const EFER_SCE: u64 = 1;
 
@@ -98,6 +99,10 @@ pub unsafe fn init_syscall(percpu: *mut crate::syscall::PerCpu) {
             crate::syscall::omni_syscall_entry as *const () as usize as u64,
         );
         wrmsr(IA32_FMASK, FMASK);
+        // Pin GS to the supervisor-only per-CPU block at every CPL. The syscall entry
+        // stub deliberately does not SWAPGS, because scheduler switches can happen inside
+        // a syscall before its SYSRET epilogue. User GS/TLS needs explicit context handling.
+        wrmsr(IA32_GS_BASE, percpu as u64);
         wrmsr(IA32_KERNEL_GS_BASE, percpu as u64);
     }
 }

@@ -106,10 +106,11 @@ struct MappedUserBacking;
 
 impl MappedUserBacking {
     fn validated_root(space: u16, addr: u64, len: usize, write: bool) -> Option<u64> {
-        if space != 1 {
-            return None;
-        }
-        let root = USER_ROOT.load(Ordering::Acquire);
+        let root = match space {
+            1 => USER_ROOT.load(Ordering::Acquire),
+            2 => USER_ROOT_2.load(Ordering::Acquire),
+            _ => 0,
+        };
         if root == 0 {
             return None;
         }
@@ -141,7 +142,9 @@ impl UserBacking for MappedUserBacking {
                 Some(v) => v,
                 None => return false,
             };
-            let Some(t) = translate(&Identity, root, va) else { return false };
+            let Some(t) = translate(&Identity, root, va) else {
+                return false;
+            };
             let n = core::cmp::min(
                 (PAGE_SIZE - (va & (PAGE_SIZE - 1))) as usize,
                 out.len() - copied,
@@ -197,7 +200,9 @@ static IPC: IpcKernel<'static> = IpcKernel::new(&KERNEL, &USER_BACKING);
 
 #[cfg(omni8_ring3)]
 unsafe extern "C" fn omni8_ipc_syscall_dispatch(frame: *mut SyscallFrame) {
-    if frame.is_null() { return; }
+    if frame.is_null() {
+        return;
+    }
     // SAFETY: the SYSCALL entry stub passes its exclusively owned saved frame.
     IPC.syscall(AbiMode::Omni, unsafe { &mut *frame });
 }
@@ -628,6 +633,7 @@ const UNMAPPED_PROBE: u64 = 0x5000_0000;
 
 static KERNEL_ROOT: AtomicU64 = AtomicU64::new(0);
 static USER_ROOT: AtomicU64 = AtomicU64::new(0);
+static USER_ROOT_2: AtomicU64 = AtomicU64::new(0);
 
 /// The kernel half of every address space: low memory read/write (not the null page), the
 /// image mapped by section (text RX, rodata R, data+bss RW), then all RAM below `ram_top`
@@ -1011,7 +1017,8 @@ mod ring3 {
     use omni_kernel7::sched::RunExit;
     use omni_kernel7::syscall::{PerCpu, install_kernel};
 
-    // Writable backing is required because SYSCALL switches RSP to this stack on CPL3 entry.
+    // Bootstrap stack before the scheduler starts. Once a user thread is selected,
+    // its scheduler-owned stack supplies the isolated lower-half syscall/interrupt stack.
     static SYSCALL_STACK: Global<Stack> = Global::new(Stack::new());
     static PERCPU: Global<PerCpu> = Global::new(PerCpu {
         kernel_rsp: 0,
@@ -1020,12 +1027,30 @@ mod ring3 {
     static IRET: Global<[u64; 5]> = Global::new([0; 5]);
 
     fn space_hook(space: u16) {
-        let root = if space == 0 {
-            KERNEL_ROOT.load(Ordering::SeqCst)
-        } else {
-            USER_ROOT.load(Ordering::SeqCst)
+        let root = match space {
+            0 => KERNEL_ROOT.load(Ordering::SeqCst),
+            1 => USER_ROOT.load(Ordering::SeqCst),
+            2 => USER_ROOT_2.load(Ordering::SeqCst),
+            _ => fail("unknown scheduled address space"),
         };
         write_cr3(root);
+    }
+
+    fn thread_hook(thread: omni_kernel7::sched::ThreadId, _space: u16) {
+        // The scheduler validates and saves each thread's RSP inside its own stack.
+        // Keep the syscall/TSS stack in that same allocation (lower half), otherwise
+        // yielding from a syscall makes the saved RSP fail scheduler stack validation.
+        let rsp = KERNEL
+            .sched
+            .syscall_stack_top(thread)
+            .unwrap_or_else(|| fail("thread syscall stack"));
+        unsafe {
+            PERCPU.get().kernel_rsp = rsp as u64;
+            let tss = TSS.get().as_mut().map(|t| t.0.set_rsp0(rsp as u64));
+            if !matches!(tss, Some(Ok(()))) {
+                fail("thread tss rsp0");
+            }
+        }
     }
 
     extern "C" fn user_thread(_: usize) {
@@ -1056,39 +1081,65 @@ mod ring3 {
         }
         // SAFETY: single CPU, main flow only.
         let frames = unsafe { FRAMES.get() };
-        let (code, stack) = match (frames.alloc(), frames.alloc()) {
-            (Some(c), Some(s)) => (c, s),
+        let (code, stack1, stack2) = match (frames.alloc(), frames.alloc(), frames.alloc()) {
+            (Some(c), Some(s1), Some(s2)) => (c, s1, s2),
             _ => fail("user frames"),
         };
-        // SAFETY: both frames are identity mapped RW; the blob lies in rodata.
+        // SAFETY: these frames are identity mapped RW; the blob lies in rodata.
         unsafe {
             core::ptr::write_bytes(code as *mut u8, 0, PAGE_SIZE as usize);
-            core::ptr::write_bytes(stack as *mut u8, 0, PAGE_SIZE as usize);
+            core::ptr::write_bytes(stack1 as *mut u8, 0, PAGE_SIZE as usize);
+            core::ptr::write_bytes(stack2 as *mut u8, 0, PAGE_SIZE as usize);
             core::ptr::copy_nonoverlapping(blob_s as *const u8, code as *mut u8, blob_len);
         }
         let mut mem = Identity;
-        let mut m = match Mapper::new(&mut mem, frames, USER_WINDOW) {
-            Ok(m) => m,
-            Err(_) => fail("user root"),
+        let root1 = {
+            let mut m = match Mapper::new(&mut mem, frames, USER_WINDOW) {
+                Ok(m) => m,
+                Err(_) => fail("user root 1"),
+            };
+            if build_kernel_map(&mut m, ram_top).is_err()
+                || m.map_4k(USER_CODE, code, Perms::USER_RX).is_err()
+                || m.map_4k(USER_STACK_BASE, stack1, Perms::USER_RW).is_err()
+            {
+                fail("user mappings 1");
+            }
+            match (
+                m.translate(USER_CODE),
+                m.translate(USER_STACK_BASE),
+                m.translate(sym!(__text_start)),
+            ) {
+                (Some(c), Some(s), Some(k))
+                    if c.user && c.exec && !c.write && s.user && s.write && !s.exec && !k.user => {}
+                _ => fail("user mapping permissions 1"),
+            }
+            m.root()
         };
-        if build_kernel_map(&mut m, ram_top).is_err()
-            || m.map_4k(USER_CODE, code, Perms::USER_RX).is_err()
-            || m.map_4k(USER_STACK_BASE, stack, Perms::USER_RW).is_err()
-        {
-            fail("user mappings");
-        }
-        // W^X check on what was just built
-        match (
-            m.translate(USER_CODE),
-            m.translate(USER_STACK_BASE),
-            m.translate(sym!(__text_start)),
-        ) {
-            (Some(c), Some(s), Some(k))
-                if c.user && c.exec && !c.write && s.user && s.write && !s.exec && !k.user => {}
-            _ => fail("user mapping permissions"),
-        }
-        USER_ROOT.store(m.root(), Ordering::SeqCst);
-        out!("OMNI8 RING3: user address space built\n");
+        let root2 = {
+            let mut m = match Mapper::new(&mut mem, frames, USER_WINDOW) {
+                Ok(m) => m,
+                Err(_) => fail("user root 2"),
+            };
+            if build_kernel_map(&mut m, ram_top).is_err()
+                || m.map_4k(USER_CODE, code, Perms::USER_RX).is_err()
+                || m.map_4k(USER_STACK_BASE, stack2, Perms::USER_RW).is_err()
+            {
+                fail("user mappings 2");
+            }
+            match (
+                m.translate(USER_CODE),
+                m.translate(USER_STACK_BASE),
+                m.translate(sym!(__text_start)),
+            ) {
+                (Some(c), Some(s), Some(k))
+                    if c.user && c.exec && !c.write && s.user && s.write && !s.exec && !k.user => {}
+                _ => fail("user mapping permissions 2"),
+            }
+            m.root()
+        };
+        USER_ROOT.store(root1, Ordering::SeqCst);
+        USER_ROOT_2.store(root2, Ordering::SeqCst);
+        out!("OMNI8 RING3: two user address spaces built\n");
 
         // SAFETY: single CPU; tables are 'static.
         unsafe {
@@ -1101,41 +1152,86 @@ mod ring3 {
             pc.kernel_rsp = syscall_stack_top;
             pc.user_rsp = 0;
             msr::init_syscall(pc as *mut PerCpu);
+            let per_cpu = (pc as *mut PerCpu) as u64;
+            if msr::rdmsr(msr::IA32_GS_BASE) != per_cpu
+                || msr::rdmsr(msr::IA32_KERNEL_GS_BASE) != per_cpu
+            {
+                fail("syscall GS base configuration");
+            }
         }
         install_kernel(&KERNEL);
         {
             let mut spaces = KERNEL.spaces.lock();
-            if spaces.create(1).is_err() { fail("user address-space metadata creation"); }
-            let space = match spaces.get_mut(1) {
-                Some(s) => s,
-                None => fail("user address-space metadata lookup"),
-            };
-            if space.map(USER_CODE, PAGE_SIZE, UserPerm::R).is_err()
-                || space.map(USER_STACK_BASE, PAGE_SIZE, UserPerm::RW).is_err()
-            {
-                fail("user address-space metadata mapping");
+            for id in [1, 2] {
+                if spaces.create(id).is_err() {
+                    fail("user address-space metadata creation");
+                }
+                let space = match spaces.get_mut(id) {
+                    Some(s) => s,
+                    None => fail("user address-space metadata lookup"),
+                };
+                if space.map(USER_CODE, PAGE_SIZE, UserPerm::R).is_err()
+                    || space.map(USER_STACK_BASE, PAGE_SIZE, UserPerm::RW).is_err()
+                {
+                    fail("user address-space metadata mapping");
+                }
             }
+        }
+        // Bootstrap a connected endpoint pair into independent capability tables.
+        let (send_handle, recv_handle) = {
+            let mut state = IPC.state.lock();
+            let (send, receive) = match state.create_pair(1) {
+                Ok(pair) => pair,
+                Err(_) => fail("bootstrap IPC channel creation"),
+            };
+            let cap = match state.table_mut(1).and_then(|table| table.remove(receive)) {
+                Some(cap) => cap,
+                None => fail("bootstrap IPC capability extraction"),
+            };
+            let receive_in_space2 = match state.table_mut(2).and_then(|table| table.insert(cap)) {
+                Some(handle) => handle,
+                None => fail("bootstrap IPC capability installation"),
+            };
+            (send.0, receive_in_space2.0)
+        };
+        // Each process has its own stack frame and private endpoint handle.
+        unsafe {
+            core::ptr::write_volatile(stack1 as *mut u32, send_handle);
+            core::ptr::write_volatile((stack2 + 4) as *mut u32, recv_handle);
         }
         install_syscall_hook(Some(omni8_ipc_syscall_dispatch));
         KERNEL.sched.set_space_hook(Some(space_hook));
-        let tid = match KERNEL.sched.spawn(1, user_thread, 0) {
+        KERNEL.sched.set_thread_hook(Some(thread_hook));
+        let sender = match KERNEL.sched.spawn(1, user_thread, 0) {
             Ok(t) => t,
-            Err(_) => fail("spawn user thread"),
+            Err(_) => fail("spawn IPC sender"),
+        };
+        let receiver = match KERNEL.sched.spawn(2, user_thread, 0) {
+            Ok(t) => t,
+            Err(_) => fail("spawn IPC receiver"),
         };
         let exit = KERNEL.sched.run(|_| false);
         write_cr3(KERNEL_ROOT.load(Ordering::SeqCst));
         KERNEL.sched.set_space_hook(None);
+        KERNEL.sched.set_thread_hook(None);
         install_syscall_hook(None);
         IPC.cleanup_space(1);
-        if !KERNEL.spaces.lock().destroy(1) {
-            fail("user address-space metadata cleanup");
+        IPC.cleanup_space(2);
+        if IPC.state.lock().live_objects() != 0 {
+            fail("IPC objects leaked after space cleanup");
+        }
+        {
+            let mut spaces = KERNEL.spaces.lock();
+            if !spaces.destroy(1) || !spaces.destroy(2) {
+                fail("user address-space metadata cleanup");
+            }
         }
         if exit != RunExit::AllDone {
             fail("ring3 run did not complete");
         }
         #[cfg(omni8_user_fault)]
         {
-            let _ = tid;
+            let _ = (sender, receiver);
             fail("ring3 fault program returned instead of faulting");
         }
         #[cfg(not(omni8_user_fault))]
@@ -1143,11 +1239,19 @@ mod ring3 {
             if !USER_INT_SEEN.load(Ordering::SeqCst) {
                 fail("ring3 int 0x81 was not observed from CPL 3");
             }
-            if KERNEL.sched.exit_code_of(tid) != Some(1) {
-                fail("ring3 exit code");
+            let sender_exit = KERNEL.sched.exit_code_of(sender).unwrap_or(-999);
+            let receiver_exit = KERNEL.sched.exit_code_of(receiver).unwrap_or(-999);
+            out!(
+                "OMNI8 INFO: sender_exit={} receiver_exit={}\n",
+                sender_exit,
+                receiver_exit
+            );
+            if sender_exit != 1 || receiver_exit != 2 {
+                fail("cross-space IPC process exit codes");
             }
-            out!("OMNI8 RING3: cpl3 int81 seen, syscall exit code=1\n");
-            out!("OMNI8 IPC: ring3 create/send/receive ok\n");
+            out!("OMNI8 RING3: cpl3 syscalls from two spaces ok\n");
+            out!("OMNI8 IPC: cross-space send/receive ok\n");
+            out!("OMNI8 IPC: invalid-pointer denial ok\n");
             out!("OMNI8 IPC: capability cleanup ok\n");
         }
     }

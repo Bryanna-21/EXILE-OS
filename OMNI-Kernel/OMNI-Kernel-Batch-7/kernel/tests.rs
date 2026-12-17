@@ -313,6 +313,38 @@ fn ctx_02_validate_saved_rsp_bounds() {
 }
 
 #[test]
+fn ctx_09_syscall_stack_top_is_reserved_inside_the_thread_stack() {
+    extern "C" fn empty_entry(_: usize) {}
+    let s = Sched::new();
+    let id = s.spawn(KERNEL_SPACE, empty_entry, 0).unwrap();
+    let base = s.test_stack_base(id) as usize;
+    let syscall_top = s.syscall_stack_top(id).unwrap();
+    // The normal trampoline starts near the top; syscall entry uses the lower half.
+    assert_eq!(syscall_top, base + STACK_SIZE / 2);
+    assert_eq!(syscall_top & 0xF, 0);
+    let saved = unsafe { s.test_peek_saved(id) };
+    assert!(saved > syscall_top && saved < base + STACK_SIZE);
+}
+
+static THREAD_HOOK_CALLS: AtomicUsize = AtomicUsize::new(0);
+
+fn count_thread_hook(_id: ThreadId, _space: SpaceId) {
+    THREAD_HOOK_CALLS.fetch_add(1, Ordering::SeqCst);
+}
+
+#[test]
+fn sch_18_thread_hook_runs_for_every_thread_pick_in_the_same_space() {
+    extern "C" fn empty_entry(_: usize) {}
+    THREAD_HOOK_CALLS.store(0, Ordering::SeqCst);
+    let s = Sched::new();
+    s.set_thread_hook(Some(count_thread_hook));
+    s.spawn(7, empty_entry, 0).unwrap();
+    s.spawn(7, empty_entry, 0).unwrap();
+    assert_eq!(s.run(|_| false), RunExit::AllDone);
+    assert_eq!(THREAD_HOOK_CALLS.load(Ordering::SeqCst), 2);
+}
+
+#[test]
 fn ctx_03_callee_saved_registers_and_flags_survive_interleaving() {
     let s = sched();
     let l = log();
@@ -1084,23 +1116,23 @@ fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
 fn sys_12_entry_stub_bytes() {
     let b = entry_stub_bytes();
     assert!(b.len() > 64 && b.len() < 256, "len {}", b.len());
-    assert_eq!(&b[0..3], &[0x0F, 0x01, 0xF8], "swapgs first");
     assert_eq!(
         find(b, &[0x65, 0x48, 0x89, 0x24, 0x25, 8, 0, 0, 0]),
-        Some(3),
-        "mov %rsp,%gs:8"
+        Some(0),
+        "pinned per-CPU GS: save user rsp first"
     );
     assert_eq!(
         find(b, &[0x65, 0x48, 0x8B, 0x24, 0x25, 0, 0, 0, 0]),
-        Some(12),
+        Some(9),
         "mov %gs:0,%rsp"
     );
-    assert!(find(b, &[0xFC]).is_some(), "cld before calling Rust");
     assert_eq!(
-        &b[b.len() - 6..],
-        &[0x0F, 0x01, 0xF8, 0x48, 0x0F, 0x07],
-        "ends swapgs; sysretq"
+        find(b, &[0x0F, 0x01, 0xF8]),
+        None,
+        "no SWAPGS across scheduler context switches"
     );
+    assert!(find(b, &[0xFC]).is_some(), "cld before calling Rust");
+    assert_eq!(&b[b.len() - 3..], &[0x48, 0x0F, 0x07], "ends with SYSRETQ");
 }
 
 #[test]

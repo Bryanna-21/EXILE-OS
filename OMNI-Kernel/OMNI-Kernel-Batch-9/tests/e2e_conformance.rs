@@ -89,10 +89,21 @@ fn cf_03_register_frame_sizes_are_pinned() {
 }
 
 #[test]
-fn cf_04_entry_stub_contains_the_privileged_instructions_it_claims() {
+fn cf_04_entry_stub_uses_pinned_percpu_gs_and_sysretq() {
     let s = entry_stub_bytes();
     let has = |pat: &[u8]| s.windows(pat.len()).any(|w| w == pat);
-    assert!(has(&[0x0F, 0x01, 0xF8]), "swapgs");
+    assert!(
+        has(&[0x65, 0x48, 0x89, 0x24, 0x25, 8, 0, 0, 0]),
+        "save user rsp through pinned GS"
+    );
+    assert!(
+        has(&[0x65, 0x48, 0x8B, 0x24, 0x25, 0, 0, 0, 0]),
+        "load kernel rsp through pinned GS"
+    );
+    assert!(
+        !has(&[0x0F, 0x01, 0xF8]),
+        "no SWAPGS across scheduler switches"
+    );
     assert!(has(&[0x48, 0x0F, 0x07]), "sysretq");
     assert!(
         !has(&[0x48, 0xCF]),

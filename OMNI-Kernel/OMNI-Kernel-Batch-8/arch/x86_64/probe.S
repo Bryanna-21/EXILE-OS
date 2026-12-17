@@ -73,20 +73,21 @@ omni8_enter_user:
     .globl omni8_user_blob_start
     .globl omni8_user_blob_end
 omni8_user_blob_start:
+    /* Identify this process through the scheduler-owned address-space id. */
+    movl $0x1F4, %eax
+    syscall
     subq $3584, %rsp
     movq %rsp, %r12
+    movabsq $0x40010000, %r13
+    cmpq $1, %rax
+    je .Lipc_sender
+    cmpq $2, %rax
+    je .Lipc_receiver
+    jmp .Lipc_fail
 
-    /* Batch 11 SYS_ENDPOINT_CREATE(0x100): output pair at [rsp]. */
-    movq %r12, %rdi
-    xorq %rsi, %rsi
-    xorq %rdx, %rdx
-    xorq %r10, %r10
-    xorq %r8, %r8
-    xorq %r9, %r9
-    movl $0x100, %eax
-    syscall
-    testq %rax, %rax
-    jnz 9f
+.Lipc_sender:
+    /* Endpoint 0 was provisioned only in address space 1. */
+    movl 0(%r13), %r14d
 
     /* Wire header (32 bytes) + payload "ipc" at [rsp+64]. */
     movl $35, 64(%r12)
@@ -105,8 +106,8 @@ omni8_user_blob_start:
     movq %rax, 112(%r12)
     movl $35, 120(%r12)
 
-    /* Batch 11 SYS_SEND(0x102): endpoint 0, args pointer. */
-    movl 0(%r12), %edi
+    /* Batch 11 SYS_SEND(0x102). */
+    movl %r14d, %edi
     leaq 112(%r12), %rsi
     xorq %rdx, %rdx
     xorq %r10, %r10
@@ -115,7 +116,20 @@ omni8_user_blob_start:
     movl $0x102, %eax
     syscall
     testq %rax, %rax
-    jnz 9f
+    jnz .Lipc_fail
+
+    /* Let the receiver in address space 2 run. */
+    movl $0x1F0, %eax
+    syscall
+    int $0x81
+    movq $1, %rdi
+    movl $0x1F1, %eax
+    syscall
+    ud2
+
+.Lipc_receiver:
+    /* Endpoint 1 exists only in address space 2. */
+    movl 4(%r13), %r14d
 
     /* RECV_ARGS at [rsp+176], result at +1200, payload buffer at +1400. */
     leaq 1400(%r12), %rax
@@ -124,8 +138,10 @@ omni8_user_blob_start:
     leaq 1200(%r12), %rax
     movq %rax, 192(%r12)
 
-    /* Batch 11 SYS_RECV(0x103): endpoint 1, args pointer. */
-    movl 4(%r12), %edi
+    /* Retry WOULD_BLOCK while yielding to the sender. */
+    movl $10, %r15d
+.Lipc_recv_retry:
+    movl %r14d, %edi
     leaq 176(%r12), %rsi
     xorq %rdx, %rdx
     xorq %r10, %r10
@@ -134,19 +150,25 @@ omni8_user_blob_start:
     movl $0x103, %eax
     syscall
     testq %rax, %rax
-    jnz 9f
+    jz .Lipc_verify
+    movl $0x1F0, %eax
+    syscall
+    decl %r15d
+    jnz .Lipc_recv_retry
+    jmp .Lipc_fail
 
+.Lipc_verify:
     /* Verify payload, operation, kind, and request id returned by the kernel. */
     cmpl $0x00637069, 1400(%r12)
-    jne 9f
+    jne .Lipc_fail
     cmpl $3, 1200(%r12)
-    jne 9f
+    jne .Lipc_fail
     cmpw $1, 1204(%r12)
-    jne 9f
+    jne .Lipc_fail
     cmpw $1, 1206(%r12)
-    jne 9f
+    jne .Lipc_fail
     cmpq $0x1234, 1208(%r12)
-    jne 9f
+    jne .Lipc_fail
 
     /* Read-only code and unmapped addresses must be rejected before backing access. */
     movq $0x40000000, %rdi
@@ -158,7 +180,7 @@ omni8_user_blob_start:
     movl $0x100, %eax
     syscall
     cmpq $-32, %rax
-    jne 9f
+    jne .Lipc_fail
 
     movq $0x40012000, %rdi
     xorq %rsi, %rsi
@@ -169,16 +191,16 @@ omni8_user_blob_start:
     movl $0x100, %eax
     syscall
     cmpq $-32, %rax
-    jne 9f
+    jne .Lipc_fail
 
     addq $3584, %rsp
     int $0x81
-    movq $1, %rdi
+    movq $2, %rdi
     movl $0x1F1, %eax
     syscall
     ud2
 
-9:
+.Lipc_fail:
     addq $3584, %rsp
     movq $99, %rdi
     movl $0x1F1, %eax

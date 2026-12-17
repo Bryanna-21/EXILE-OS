@@ -8,8 +8,10 @@
 //!    transfer, object lifetime by reachability (cycles are collected), cleanup on space exit;
 //!  * `sys`  syscalls 0x100..=0x107 with the Batch 5 argument layouts, on top of the Batch 10 ABI layer.
 //!
-//! Deviations from the Zig model are listed in docs/IPC_DESIGN.md. HOSTED TESTS ONLY: nothing ran under
-//! QEMU or on hardware, and the scheduler is still cooperative and uniprocessor.
+//! Deviations from the Zig model are listed in docs/IPC_DESIGN.md. Hosted regressions cover the full
+//! crate. The opt-in Batch 8 ring-3 boot path links this crate and exercises endpoint creation, send,
+//! receive, response validation, and invalid-pointer rejection under QEMU `pc` and `q35`. This does not
+//! establish SMP safety, multi-process isolation, or hardware validation beyond those QEMU machines.
 
 #![no_std]
 #![deny(unsafe_op_in_unsafe_fn)]
