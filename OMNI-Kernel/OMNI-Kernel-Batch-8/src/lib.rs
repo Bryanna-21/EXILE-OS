@@ -22,6 +22,7 @@ pub mod modules;
 pub mod multiboot;
 pub mod paging;
 pub mod preempt;
+pub mod process;
 pub mod report;
 pub mod selftest;
 pub mod timer;
