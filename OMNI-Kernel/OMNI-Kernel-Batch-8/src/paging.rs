@@ -398,9 +398,6 @@ fn reclaim_table<M: PhysMem, A: FrameSource>(
         }
         let child = entry & ADDR_MASK;
         reclaim_table(mem, frames, child, level - 1)?;
-        if !frames.free_frame(child) {
-            return Err(MapError::FreeFrame);
-        }
     }
     if !frames.free_frame(table) {
         return Err(MapError::FreeFrame);
