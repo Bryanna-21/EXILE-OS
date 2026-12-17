@@ -20,7 +20,7 @@ use crate::d6::{
     },
 };
 use crate::process::{
-    ExitStatus, Limits, Pid, ProcHandle, ProcessEnv, ProcessError, ProcessTable,
+    Error as ProcessError, ExitStatus, Limits, Pid, ProcHandle, ProcessEnv, ProcessTable,
 };
 
 /// D6 operations required by the generic service launcher. K3IpcRuntime is the production
@@ -63,7 +63,7 @@ pub trait ServiceIpcBackend<E> {
     ) -> Result<(), Self::Error>;
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum ServiceRuntimeError<TE, IE> {
     Service(ServiceError),
     Spawn(SpawnError<TE>),
