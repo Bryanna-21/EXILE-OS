@@ -362,7 +362,7 @@ fn elf_10_loads_each_page_with_its_own_permissions() {
         memsz: 0x300,
         align: 0x1000,
     };
-    let mut bytes = executable(USER_START + 0x200, &[text_segment(), data], 0x1208);
+    let mut bytes = executable(USER_START + 0x200, &[data, text_segment()], 0x1208);
     bytes[0x200..0x204].copy_from_slice(b"CODE");
     bytes[0x1200..0x1208].copy_from_slice(b"DATA1234");
     let parsed = elf::parse(&bytes, USER_START, USER_END).unwrap();
