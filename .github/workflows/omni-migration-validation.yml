@@ -63,6 +63,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.91.1
       - name: Install bare-metal Rust target
         run: rustup target add x86_64-unknown-none
+      - name: Smoke-test independent OMNI build entry point
+        run: bash OMNI-Kernel/build.sh --out "$RUNNER_TEMP/omni-entry-build"
       - name: Install boot-test dependencies
         run: |
           sudo apt-get update
