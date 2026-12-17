@@ -392,3 +392,235 @@ pub fn launch_registered_restart<
         management,
     })
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::d6::{
+        capability::Rights,
+        handle::Handle,
+        ipc_wait::Env,
+        service::{Access, RestartHandler, RestartPolicy as D6RestartPolicy, ServiceLimits},
+    };
+    use crate::process::{Error as ProcessError, Limits, ProcHandle, ProcState};
+    use crate::thread::Handle as ThreadHandle;
+
+    struct FakeProcessEnv;
+    impl ProcessEnv for FakeProcessEnv {}
+
+    struct FakeThreads;
+    impl ServiceThreadFactory for FakeThreads {
+        type Error = ();
+        fn create_service_thread(&mut self, _: ServiceId) -> Result<ThreadHandle, Self::Error> {
+            Ok(ThreadHandle(44))
+        }
+        fn discard_unowned_thread(&mut self, _: ThreadHandle) {}
+    }
+
+    struct FailingThreads;
+    impl ServiceThreadFactory for FailingThreads {
+        type Error = ();
+        fn create_service_thread(&mut self, _: ServiceId) -> Result<ThreadHandle, Self::Error> {
+            Err(())
+        }
+        fn discard_unowned_thread(&mut self, _: ThreadHandle) {}
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum IpcFailure {
+        RegisterProcess,
+        GrantDirectory,
+        Listener,
+        RegisterService,
+        AuthorizeRestart,
+    }
+
+    struct FakeIpc {
+        fail: Option<IpcFailure>,
+        process_exits: u8,
+        restart_authorizations: u8,
+        registrations: u8,
+    }
+
+    impl FakeIpc {
+        fn new() -> Self {
+            Self {
+                fail: None,
+                process_exits: 0,
+                restart_authorizations: 0,
+                registrations: 0,
+            }
+        }
+        fn check(&self, at: IpcFailure) -> Result<(), IpcFailure> {
+            if self.fail == Some(at) { Err(at) } else { Ok(()) }
+        }
+    }
+
+    impl ServiceIpcBackend<Env<'static, 2, 2>> for FakeIpc {
+        type Error = IpcFailure;
+
+        fn register_process(&mut self, _: Pid) -> Result<(), Self::Error> {
+            self.check(IpcFailure::RegisterProcess)
+        }
+        fn grant_service_directory(&mut self, _: Pid, rights: Rights) -> Result<Handle, Self::Error> {
+            assert_eq!(rights, Rights::REGISTER);
+            self.check(IpcFailure::GrantDirectory)?;
+            Ok(Handle(1))
+        }
+        fn create_service_listener(
+            &mut self,
+            _: &mut Env<'static, 2, 2>,
+            _: Pid,
+        ) -> Result<Handle, Self::Error> {
+            self.check(IpcFailure::Listener)?;
+            Ok(Handle(2))
+        }
+        fn register_listener_service(
+            &mut self,
+            _: Pid,
+            directory: Handle,
+            _: &[u8],
+            listener: Handle,
+            _: D6RestartPolicy,
+            _: Access,
+            _: ServiceLimits,
+        ) -> Result<(D6ServiceId, Handle), Self::Error> {
+            assert_eq!(directory, Handle(1));
+            assert_eq!(listener, Handle(2));
+            self.check(IpcFailure::RegisterService)?;
+            self.registrations += 1;
+            Ok((D6ServiceId(9), Handle(3)))
+        }
+        fn authorize_service_restart(&mut self, _: &[u8], _: Owner) -> Result<(), Self::Error> {
+            self.check(IpcFailure::AuthorizeRestart)?;
+            self.restart_authorizations += 1;
+            Ok(())
+        }
+        fn service_process_exited(
+            &mut self,
+            _: &mut Env<'static, 2, 2>,
+            _: Pid,
+            _: bool,
+            _: &mut dyn RestartHandler,
+        ) -> Result<(), Self::Error> {
+            self.process_exits += 1;
+            Ok(())
+        }
+    }
+
+    fn policy() -> RestartPolicy {
+        RestartPolicy::OnFailure {
+            max_restarts: 2,
+            initial_backoff: 1,
+            max_backoff: 8,
+        }
+    }
+
+    #[test]
+    fn generic_elf_service_is_published_only_after_d5_and_d6_succeed() {
+        let mut services = ServiceTable::<4>::new();
+        let mut processes = ProcessTable::<4>::new();
+        let mut process_env = FakeProcessEnv;
+        let mut threads = FakeThreads;
+        let mut ipc = FakeIpc::new();
+        let mut ipc_env = Env::<'static, 2, 2>::new();
+        let managed = launch_registered_service(
+            &mut services, &mut processes, &mut process_env, &mut threads,
+            &mut ipc, &mut ipc_env, b"echo", None, Limits, 0x1000,
+            b"ELF64", 0, policy(), Access::Open, ServiceLimits::DEFAULT,
+        ).unwrap();
+        assert_eq!(managed.id, managed.spawned.service);
+        assert_eq!(managed.d6_service, D6ServiceId(9));
+        assert_eq!(managed.directory, Handle(1));
+        assert_eq!(managed.listener, Handle(2));
+        assert_eq!(managed.management, Handle(3));
+        assert_eq!(services.state(managed.id), Ok(ServiceState::Running));
+        assert_eq!(processes.spawn_calls, 1);
+        assert_eq!(processes.exit_calls, 0);
+        assert_eq!(ipc.registrations, 1);
+        assert_eq!(services.check_invariants(), Ok(()));
+    }
+
+    #[test]
+    fn d6_registration_failure_rolls_back_both_owners() {
+        let mut services = ServiceTable::<4>::new();
+        let mut processes = ProcessTable::<4>::new();
+        let mut process_env = FakeProcessEnv;
+        let mut threads = FakeThreads;
+        let mut ipc = FakeIpc::new();
+        ipc.fail = Some(IpcFailure::RegisterService);
+        let mut ipc_env = Env::<'static, 2, 2>::new();
+        let result = launch_registered_service(
+            &mut services, &mut processes, &mut process_env, &mut threads,
+            &mut ipc, &mut ipc_env, b"echo", None, Limits, 0x1000,
+            b"ELF64", 0, policy(), Access::Open, ServiceLimits::DEFAULT,
+        );
+        assert!(matches!(result, Err(ServiceRuntimeError::Ipc(IpcFailure::RegisterService))));
+        assert_eq!(processes.exit_calls, 1);
+        assert_eq!(ipc.process_exits, 1);
+        assert_eq!(services.state(ServiceId { slot: 0, generation: 0 }), Ok(ServiceState::Stopping));
+        assert_eq!(services.check_invariants(), Ok(()));
+    }
+
+    #[test]
+    fn d5_thread_failure_releases_unpublished_service_reservation() {
+        let mut services = ServiceTable::<4>::new();
+        let mut processes = ProcessTable::<4>::new();
+        let mut process_env = FakeProcessEnv;
+        let mut threads = FailingThreads;
+        let mut ipc = FakeIpc::new();
+        let mut ipc_env = Env::<'static, 2, 2>::new();
+        let result = launch_registered_service(
+            &mut services, &mut processes, &mut process_env, &mut threads,
+            &mut ipc, &mut ipc_env, b"echo", None, Limits, 0x1000,
+            b"ELF64", 0, policy(), Access::Open, ServiceLimits::DEFAULT,
+        );
+        assert!(matches!(result, Err(ServiceRuntimeError::Spawn(SpawnError::Thread(())))));
+        assert_eq!(processes.exit_calls, 1);
+        assert_eq!(services.live(), 0);
+        assert_eq!(services.check_invariants(), Ok(()));
+    }
+
+    #[test]
+    fn d6_restart_bridge_uses_kservice_bounded_restart_policy() {
+        let mut services = ServiceTable::<4>::new();
+        let id = services.register(b"echo", ProcHandle(2), Pid(11), policy()).unwrap();
+        services.mark_running(id, Pid(11)).unwrap();
+        let name = ServiceName::new(b"echo").unwrap();
+        let mut bridge = D6RestartBridge::new(&services, ExitKind::Crash);
+        assert!(bridge.request_restart(&name, 1));
+        assert!(bridge.request_restart(&name, 2));
+        assert!(!bridge.request_restart(&name, 3));
+        let mut never = ServiceTable::<4>::new();
+        let never_id = never.register(b"one", ProcHandle(3), Pid(12), RestartPolicy::Never).unwrap();
+        never.mark_running(never_id, Pid(12)).unwrap();
+        let mut no_restart = D6RestartBridge::new(&never, ExitKind::Crash);
+        assert!(!no_restart.request_restart(&ServiceName::new(b"one").unwrap(), 1));
+    }
+
+    #[test]
+    fn restart_rebinds_d6_owner_without_changing_service_identity() {
+        let mut services = ServiceTable::<4>::new();
+        let id = services.register(b"echo", ProcHandle(2), Pid(11), policy()).unwrap();
+        services.mark_running(id, Pid(11)).unwrap();
+        let mut processes = ProcessTable::<4>::new();
+        processes.set_state(ProcHandle(2), ProcState::Zombie);
+        let request = services.process_reaped(&processes, id, ExitKind::Crash, 10).unwrap().unwrap();
+        let mut process_env = FakeProcessEnv;
+        let mut threads = FakeThreads;
+        let mut ipc = FakeIpc::new();
+        let mut ipc_env = Env::<'static, 2, 2>::new();
+        let managed = launch_registered_restart(
+            &mut services, &mut processes, &mut process_env, &mut threads,
+            &mut ipc, &mut ipc_env, request, request.not_before, D6ServiceId(9),
+            None, Limits, 0x1000, b"ELF64", 0, Access::Open, ServiceLimits::DEFAULT,
+        ).unwrap();
+        assert_eq!(managed.id, id);
+        assert_eq!(managed.d6_service, D6ServiceId(9));
+        assert_eq!(ipc.restart_authorizations, 1);
+        assert_eq!(services.state(id), Ok(ServiceState::Running));
+        assert_eq!(services.pid(id), Ok(managed.spawned.pid));
+        assert_eq!(services.check_invariants(), Ok(()));
+    }
+}
