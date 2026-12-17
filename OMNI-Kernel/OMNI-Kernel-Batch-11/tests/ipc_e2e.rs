@@ -414,7 +414,7 @@ fn ipc_03_malformed_arguments_get_defined_errors() {
             &l1,
             call(i, SYS_ENDPOINT_STATS, [0x7777, STATS, 0, 0, 0, 0]),
         );
-        push(&l1, call(i, 0x108, [0; 6]));
+        push(&l1, call(i, 0x10C, [0; 6]));
     });
     w.k.sched.run(|_| false);
     use status::*;
