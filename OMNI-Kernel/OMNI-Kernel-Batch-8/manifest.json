@@ -153,8 +153,8 @@
     },
     {
       "path": "src/elf.rs",
-      "sha256": "6315ebaf61e92a759782ac51f040611544fece951f0a6e7d9ceb885565b3ac5c",
-      "bytes": 10895
+      "sha256": "dbb785f592d4420208f4765b3b7dcce290b57616d21dd8d9930d96d2ca9f459c",
+      "bytes": 10947
     },
     {
       "path": "src/frames.rs",
@@ -213,8 +213,8 @@
     },
     {
       "path": "tests/elf_tests.rs",
-      "sha256": "e1c8dfe0f850eedd59acd636a9bd4dcd0fbc86170521cce08868258324bb39f0",
-      "bytes": 12004
+      "sha256": "4ac0c2e1ee1350a6881cb5d829721a7bb47667cc049fce2ca8efce4b66cb14da",
+      "bytes": 12047
     },
     {
       "path": "tests/expected/base.txt",
