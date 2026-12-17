@@ -316,7 +316,35 @@ omni8_user_blob_start:
     movl $0x103, %eax
     syscall
     testq %rax, %rax
-    jnz .Lipc_fail
+    jz .Lipc_service_recv_ok
+    cmpq $-2, %rax
+    je .Lipc_service_recv_invalid
+    cmpq $-3, %rax
+    je .Lipc_service_recv_denied
+    cmpq $-7, %rax
+    je .Lipc_service_recv_blocked
+    cmpq $-8, %rax
+    je .Lipc_service_recv_timeout
+    cmpq $-10, %rax
+    je .Lipc_service_recv_peer_dead
+    movl $37, 3300(%r12)
+    jmp .Lipc_fail
+.Lipc_service_recv_invalid:
+    movl $32, 3300(%r12)
+    jmp .Lipc_fail
+.Lipc_service_recv_denied:
+    movl $33, 3300(%r12)
+    jmp .Lipc_fail
+.Lipc_service_recv_blocked:
+    movl $34, 3300(%r12)
+    jmp .Lipc_fail
+.Lipc_service_recv_timeout:
+    movl $35, 3300(%r12)
+    jmp .Lipc_fail
+.Lipc_service_recv_peer_dead:
+    movl $36, 3300(%r12)
+    jmp .Lipc_fail
+.Lipc_service_recv_ok:
     movl $26, 3300(%r12)
     cmpl $4, 2800(%r12)
     jne .Lipc_fail
