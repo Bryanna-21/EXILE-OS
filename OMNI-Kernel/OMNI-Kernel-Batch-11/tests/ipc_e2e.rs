@@ -323,7 +323,7 @@ fn ipc_03_malformed_arguments_get_defined_errors() {
         poke(i, 2, MSG, &m);
         poke(i, 2, SARGS, &send_args(32, 1, 0));
         push(&l1, call(i, SYS_SEND, [a64, SARGS, 0, 0, 0, 0]));
-        // blocking send is not supported
+        // A finite send deadline is accepted when the queue already has room.
         poke(i, 2, SARGS, &send_args(32, 0, 5));
         push(&l1, call(i, SYS_SEND, [a64, SARGS, 0, 0, 0, 0]));
         // Over-long finite waits remain invalid; WAIT_FOREVER is exercised by blocking tests.
@@ -351,7 +351,7 @@ fn ipc_03_malformed_arguments_get_defined_errors() {
             INVALID_ARGUMENT,
             INVALID_ARGUMENT,
             INVALID_ARGUMENT,
-            NOT_SUPPORTED,
+            0,
             INVALID_ARGUMENT,
             INVALID_HANDLE,
             NO_SYS
