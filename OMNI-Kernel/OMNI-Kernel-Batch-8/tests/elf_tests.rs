@@ -317,7 +317,6 @@ fn elf_08_rejects_executable_stack_and_partial_page_escape() {
     );
 }
 
-
 struct TestSink {
     pages: Vec<(u64, u32, [u8; 4096])>,
     fail_at: Option<u64>,
@@ -342,7 +341,10 @@ fn elf_09_load_copies_file_bytes_and_zeros_bss() {
         pages: Vec::new(),
         fail_at: None,
     };
-    assert_eq!(elf::load(&bytes, &parsed, &mut sink), Ok(USER_START + 0x200));
+    assert_eq!(
+        elf::load(&bytes, &parsed, &mut sink),
+        Ok(USER_START + 0x200)
+    );
     assert_eq!(sink.pages.len(), 1);
     assert_eq!(sink.pages[0].0, USER_START);
     assert_eq!(sink.pages[0].1, 5);
@@ -389,5 +391,8 @@ fn elf_11_loader_reports_page_allocation_failure() {
         pages: Vec::new(),
         fail_at: Some(USER_START),
     };
-    assert_eq!(elf::load(&bytes, &parsed, &mut sink), Err(ElfError::OutOfMemory));
+    assert_eq!(
+        elf::load(&bytes, &parsed, &mut sink),
+        Err(ElfError::OutOfMemory)
+    );
 }
