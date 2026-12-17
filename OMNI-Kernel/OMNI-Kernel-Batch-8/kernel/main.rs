@@ -1125,6 +1125,11 @@ mod ring3 {
         let exit = KERNEL.sched.run(|_| false);
         write_cr3(KERNEL_ROOT.load(Ordering::SeqCst));
         KERNEL.sched.set_space_hook(None);
+        install_syscall_hook(None);
+        IPC.cleanup_space(1);
+        if !KERNEL.spaces.lock().destroy(1) {
+            fail("user address-space metadata cleanup");
+        }
         if exit != RunExit::AllDone {
             fail("ring3 run did not complete");
         }
@@ -1143,6 +1148,7 @@ mod ring3 {
             }
             out!("OMNI8 RING3: cpl3 int81 seen, syscall exit code=1\n");
             out!("OMNI8 IPC: ring3 create/send/receive ok\n");
+            out!("OMNI8 IPC: capability cleanup ok\n");
         }
     }
 }
