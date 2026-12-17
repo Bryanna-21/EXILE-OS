@@ -211,7 +211,48 @@ omni8_user_blob_start:
     syscall
     testq %rax, %rax
     jnz .Lipc_fail
+
+    /* Run the receiver so it enters its finite timeout wait. */
+    xorq %rdi, %rdi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
     movl $17, 3300(%r12)
+    movl $0x1F0, %eax
+    syscall
+
+    /* Keep a runnable thread while PIT ticks expire the receiver's deadline.
+     * The scheduler is cooperative, so the next yield lets the receiver consume it. */
+    movl $100000000, %r14d
+.Lipc_timeout_spin:
+    pause
+    decl %r14d
+    jnz .Lipc_timeout_spin
+    xorq %rdi, %rdi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x1F0, %eax
+    syscall
+
+    /* Close the retained endpoint; the receiver's next wait must report PEER_DEAD. */
+    movl %r15d, %edi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $18, 3300(%r12)
+    movl $0x101, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lipc_fail
+
+    movl $19, 3300(%r12)
     int $0x81
     movq $1, %rdi
     movl $0x1F1, %eax
@@ -336,7 +377,37 @@ omni8_user_blob_start:
     syscall
     cmpq $-9, %rax            /* status::CANCELLED */
     jne .Lipc_fail
-    movl $24, 3300(%r12)
+
+    /* A finite receive without cancellation must expire on its scheduler-tick deadline. */
+    movq $3, 2072(%r12)
+    movl $0, 2080(%r12)
+    movl $25, 3300(%r12)
+    movl 1228(%r12), %edi
+    leaq 2048(%r12), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x103, %eax
+    syscall
+    cmpq $-8, %rax            /* status::TIMED_OUT */
+    jne .Lipc_fail
+
+    /* The sender closes its peer endpoint after the timeout; this blocked receive
+     * must wake with PEER_DEAD rather than waiting for its longer deadline. */
+    movq $100, 2072(%r12)
+    movl $26, 3300(%r12)
+    movl 1228(%r12), %edi
+    leaq 2048(%r12), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x103, %eax
+    syscall
+    cmpq $-10, %rax           /* status::PEER_DEAD */
+    jne .Lipc_fail
+    movl $27, 3300(%r12)
 
     /* Read-only code and unmapped addresses must be rejected before backing access. */
     movq $0x40000000, %rdi

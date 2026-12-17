@@ -1311,6 +1311,7 @@ mod ring3 {
             out!("OMNI8 IPC: cross-space send/receive ok\n");
             out!("OMNI8 IPC: blocking receive/wakeup ok\n");
             out!("OMNI8 IPC: cancellation-aware receive ok\n");
+            out!("OMNI8 IPC: timeout and peer closure ok\n");
             out!("OMNI8 IPC: user capability transfer/use ok\n");
             out!("OMNI8 IPC: invalid-pointer denial ok\n");
             out!("OMNI8 IPC: capability cleanup ok\n");
