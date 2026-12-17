@@ -69,5 +69,28 @@
   },
   "guarded_integration_paths": [
     "ExileKernel/src/kernel.rs"
-  ]
+  ],
+  "current_main_validation": {
+    "branch": "delivery/euk-k2-integrated-acceptance",
+    "base_commit": "1b0f985cfae19c6f206646b68dc1d49373ff9faf",
+    "status": "passed",
+    "evidence_policy": "This run validates the integrated current-main source. Host tests, no_std compilation, native build and QEMU PC/q35 evidence are recorded separately. QEMU is not physical-hardware acceptance.",
+    "commit": "a50c146a12c5dc2844190297f5edd2c23b7efa48",
+    "workflow_run": 49933364818,
+    "validation": {
+      "source_audit": "passed; 13 manifested files; opt-in boundaries retained",
+      "qemu_pc": "passed; traps, PIC/PIT IRQ, APIC/HPET/IOAPIC, scheduler and combined profile",
+      "qemu_q35": "passed; traps, PIC/PIT IRQ, APIC/HPET/IOAPIC, scheduler and combined profile",
+      "ioapic_runtime": "passed; MADT-derived ISA timer route and IOAPIC delivery",
+      "irq_return_preemption": "passed on pc and q35",
+      "fpu_context_acceptance": "passed on pc and q35; x87 and MXCSR isolation",
+      "native_build_and_formatting": "passed",
+      "physical_hardware": "not performed"
+    },
+    "limitations": [
+      "QEMU pc/q35 evidence is not physical-hardware evidence.",
+      "K2 runtime acceptance is BSP-only; per-CPU timer behavior and SMP scheduling belong to K4.",
+      "This acceptance does not certify K3, K4 device ownership, K-SERVICE, K5, K6 or K7."
+    ]
+  }
 }
