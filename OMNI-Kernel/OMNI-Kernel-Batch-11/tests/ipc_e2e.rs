@@ -6,6 +6,7 @@ use omni_kernel7::sched::SpaceId;
 use omni_kernel7::syscall::SyscallFrame;
 use omni10::abi::AbiMode;
 use omni11::caps::*;
+use omni11::ipc::{Desc, Mode, State};
 use omni11::status;
 use omni11::sys::*;
 
@@ -649,4 +650,53 @@ fn ipc_09_cancellation_signal_wakes_blocked_receive_and_is_sticky() {
     i.cleanup_space(2);
     i.cleanup_space(3);
     assert_eq!(i.state.lock().live_objects(), 0);
+}
+
+#[test]
+fn ipc_10_transferred_cancellation_capability_preserves_its_object_type() {
+    let mut st = State::new();
+    let (send_ep, recv_ep) = st.create_pair(2).unwrap();
+    let recv_cap = st.table_mut(2).unwrap().remove(recv_ep).unwrap();
+    let receiver_ep = st.table_mut(3).unwrap().insert(recv_cap).unwrap();
+    let cancel = st.create_cancel(2).unwrap();
+
+    let (send_object, _) = st
+        .resolve(2, send_ep, ObjectType::Channel, Rights::WRITE)
+        .unwrap();
+    let destination = st.peer_of(send_object).unwrap();
+    let (_, cancel_cap) = st
+        .resolve(2, cancel, ObjectType::Cancellation, Rights::TRANSFER)
+        .unwrap();
+    let desc = Desc {
+        handle: cancel,
+        otype: ObjectType::Cancellation,
+        mode: Mode::Move,
+        rights: cancel_cap.rights,
+    };
+
+    st.validate_descs(2, &[desc], destination).unwrap();
+    st.commit_send(2, destination, b"", 1, 1, 1, &[desc])
+        .unwrap();
+    let mut payload = [0u8; 1024];
+    let received = st
+        .take(3, destination, &mut payload)
+        .unwrap()
+        .expect("queued capability must be delivered");
+    let transferred = received.handles[0];
+
+    assert!(st.table(2).unwrap().get(cancel).is_none());
+    assert_eq!(
+        st.resolve(3, transferred, ObjectType::Cancellation, Rights::WAIT)
+            .unwrap()
+            .0,
+        st.resolve(3, transferred, ObjectType::Cancellation, Rights::SIGNAL)
+            .unwrap()
+            .0
+    );
+    assert_eq!(
+        st.resolve(3, transferred, ObjectType::Channel, Rights::READ)
+            .unwrap_err(),
+        status::INVALID_HANDLE
+    );
+    assert!(st.table(3).unwrap().get(receiver_ep).is_some());
 }
