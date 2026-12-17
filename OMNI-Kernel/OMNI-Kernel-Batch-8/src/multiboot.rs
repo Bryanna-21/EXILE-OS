@@ -214,6 +214,62 @@ pub const INFO_BYTES: usize = 88;
 /// length; this many bytes after each pointer are reserved so the allocator never reuses them.
 pub const STRING_RESERVE: u64 = 4096;
 pub const MAX_MODULES: u32 = 16;
+pub const FLAG_MODULES: u32 = 1 << 3;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Module {
+    pub start: u64,
+    pub end: u64,
+    pub string: u64,
+}
+
+/// Return the number of loader-provided modules. Missing module flags means zero modules.
+pub fn module_count(info: &[u8]) -> Result<u32, MbError> {
+    if info.len() < INFO_BYTES {
+        return Err(MbError::InfoTruncated);
+    }
+    if u32_at(info, 0) & FLAG_MODULES == 0 {
+        return Ok(0);
+    }
+    let count = u32_at(info, 20);
+    if count > MAX_MODULES {
+        return Err(MbError::Modules);
+    }
+    Ok(count)
+}
+
+/// Read and validate one Multiboot module descriptor against the boot identity-map ceiling.
+pub fn module_at<F: Fn(u64) -> Option<u32>>(
+    info: &[u8],
+    index: u32,
+    limit: u64,
+    read_u32: F,
+) -> Result<Module, MbError> {
+    let count = module_count(info)?;
+    if index >= count {
+        return Err(MbError::Modules);
+    }
+    let table = u32_at(info, 24) as u64;
+    let table_bytes = 16u64.checked_mul(count as u64).ok_or(MbError::Modules)?;
+    let table_end = table.checked_add(table_bytes).ok_or(MbError::Modules)?;
+    if table < PAGE || table_end > limit {
+        return Err(MbError::Modules);
+    }
+    let base = table
+        .checked_add(16 * index as u64)
+        .ok_or(MbError::Modules)?;
+    let start = read_u32(base).ok_or(MbError::Modules)? as u64;
+    let end = read_u32(base + 4).ok_or(MbError::Modules)? as u64;
+    let string = read_u32(base + 8).ok_or(MbError::Modules)? as u64;
+    if start < PAGE
+        || start >= end
+        || end > limit
+        || (string != 0 && (string < PAGE || string >= limit))
+    {
+        return Err(MbError::Modules);
+    }
+    Ok(Module { start, end, string })
+}
 
 fn push_range(out: &mut [(u64, u64)], n: &mut usize, start: u64, len: u64) -> Result<(), MbError> {
     let end = start.checked_add(len).ok_or(MbError::Overflow)?;
