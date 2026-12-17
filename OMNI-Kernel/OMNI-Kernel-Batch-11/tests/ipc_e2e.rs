@@ -1142,7 +1142,7 @@ fn ipc_25_descriptor_delivery_is_atomic_when_receiver_table_is_full() {
         push(&l1, send(i, 2, send_ep, 7, 77, b"atomic", &[d]));
     });
     thread!(w, 3, {
-        push(&l2, recv(i, 3, recv_ep, 0).0);
+        push(&l3, recv(i, 3, recv_ep, 0).0);
     });
     let mut ticks = 0;
     w.k.sched.run(|s| {
@@ -1167,12 +1167,13 @@ fn ipc_25_descriptor_delivery_is_atomic_when_receiver_table_is_full() {
     }
 
     let l2 = log();
+    let l3 = l2.clone();
     thread!(w, 3, {
         let (r, payload, result) = recv(i, 3, recv_ep, 0);
-        push(&l2, r);
-        push(&l2, payload.len() as i64);
+        push(&l3, r);
+        push(&l3, payload.len() as i64);
         push(
-            &l2,
+            &l3,
             u32::from_le_bytes(result[20..24].try_into().unwrap()) as i64,
         );
         push(
