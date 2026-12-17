@@ -282,13 +282,7 @@ impl<'k> IpcKernel<'k> {
         Ok(0)
     }
 
-    fn send(
-        &self,
-        caller: ThreadId,
-        space: SpaceId,
-        ep: Handle,
-        args_ptr: u64,
-    ) -> R<i64> {
+    fn send(&self, caller: ThreadId, space: SpaceId, ep: Handle, args_ptr: u64) -> R<i64> {
         let k = self.abi.kernel;
         let mut ab = [0u8; SEND_ARGS_SIZE];
         self.copy_in(space, args_ptr, &mut ab)?;
