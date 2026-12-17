@@ -23,6 +23,7 @@ on:
       - omni/default-ring3-boot-path-2026-12-17
       - omni/ring3-timeout-peer-closure-2026-12-17
       - omni/ipc-unbounded-receive-2026-12-17
+      - omni/ipc-cancellation-races-peer-closure-2026-12-17
     paths:
       - "OMNI-Kernel/**"
       - ".github/workflows/omni-migration-validation.yml"
