@@ -135,6 +135,8 @@ try:
     allowed += (".github/workflows/euk-k6-integration.yml", "ExileKernel/K6_MANIFEST.json", "ExileKernel/docs/K6_INTEGRATION_ARCHITECTURE.md", "ExileKernel/scripts/audit_k6.py", "ExileKernel/scripts/test_k6.py", "ExileKernel/src/k6/")
     allowed = allowed + (".github/workflows/euk-k5-release-readiness.yml", "ExileKernel/K5_MANIFEST.json", "ExileKernel/scripts/audit_k5.py", "ExileKernel/scripts/test_k5.py", "ExileKernel/scripts/test_k5_security_boundary.py")
     allowed += (".github/workflows/euk-k7-certification.yml", "ExileKernel/K7_MANIFEST.json", "ExileKernel/scripts/audit_k7.py", "ExileKernel/scripts/test_k7.py", "ExileKernel/docs/K7_CERTIFICATION.md")
+    # K4 scheduler adapter is limited to never-run kernel-thread placement/migration.
+    allowed += ("ExileKernel/src/k4/per_cpu_scheduler.rs", "ExileKernel/scripts/boot_test.py")
     for name in changed + untracked:
         require(name.startswith(allowed), f"unauthorized changed path: {name}")
         require(not name.startswith("Kernel/"), f"protected Kernel path modified: {name}")
@@ -153,5 +155,4 @@ allowed += ("Meta/CMake/Superbuild/CMakeLists.txt",)
 # K3 dispatcher stack switching is an explicitly reviewed downstream overlay.
 allowed += ("ExileKernel/src/dispatch.rs", "ExileKernel/src/stacks.rs", "ExileKernel/src/ioapic.rs", "ExileKernel/src/k2_ioapic.rs")
 
-# K4 scheduler adapter is limited to never-run kernel-thread placement/migration.
-allowed += ("ExileKernel/src/k4/per_cpu_scheduler.rs", "ExileKernel/scripts/boot_test.py")
+

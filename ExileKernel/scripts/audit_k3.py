@@ -74,6 +74,8 @@ downstream_overlay = (
     or os.environ.get("GITHUB_REF_NAME") == "delivery/euk-final-build-completion-2026-12-17"
     or os.environ.get("GITHUB_HEAD_REF") == "delivery/euk-k3-current-main-validation-2026-12-17"
     or os.environ.get("GITHUB_REF_NAME") == "delivery/euk-k3-current-main-validation-2026-12-17"
+    or os.environ.get("GITHUB_HEAD_REF") == "delivery/euk-k4-current-main-scheduler-integration-2026-12-17"
+    or os.environ.get("GITHUB_REF_NAME") == "delivery/euk-k4-current-main-scheduler-integration-2026-12-17"
 )
 main_baseline = pr_base_sha()
 if not downstream_overlay:
