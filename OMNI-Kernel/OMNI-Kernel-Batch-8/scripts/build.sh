@@ -16,6 +16,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 B7="$ROOT/../OMNI-Kernel-Batch-7"
+B10="$ROOT/../OMNI-Kernel-Batch-10"
+B11="$ROOT/../OMNI-Kernel-Batch-11"
 VARIANT=base
 TEST_EXIT=0
 PROFILE=release
@@ -32,6 +34,8 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ -d "$B7/kernel" ] || { echo "build.sh: Batch 7 sources not found next to Batch 8" >&2; exit 2; }
+[ -f "$B10/src/lib.rs" ] || { echo "build.sh: Batch 10 ABI sources not found" >&2; exit 2; }
+[ -f "$B11/src/lib.rs" ] || { echo "build.sh: Batch 11 IPC sources not found" >&2; exit 2; }
 [ -n "$OUT" ] || OUT="$(mktemp -d "${TMPDIR:-/tmp}/omni8-build.XXXXXX")"
 mkdir -p "$OUT"
 
@@ -73,11 +77,15 @@ if [ -z "$TARGET" ]; then
 fi
 
 run rustc "${COMMON[@]}" --crate-type rlib --crate-name omni_kernel7 "$B7/kernel/lib.rs" --out-dir "$OUT"
+run rustc "${COMMON[@]}" --crate-type rlib --crate-name omni10 --extern "omni_kernel7=$OUT/libomni_kernel7.rlib" \
+    "$B10/src/lib.rs" --out-dir "$OUT"
+run rustc "${COMMON[@]}" --crate-type rlib --crate-name omni11 --extern "omni_kernel7=$OUT/libomni_kernel7.rlib" \
+    --extern "omni10=$OUT/libomni10.rlib" "$B11/src/lib.rs" --out-dir "$OUT"
 run rustc "${COMMON[@]}" --crate-type rlib --crate-name omni8 --extern "omni_kernel7=$OUT/libomni_kernel7.rlib" \
     "$ROOT/src/lib.rs" --out-dir "$OUT"
 run rustc "${COMMON[@]}" "${CHECKCFG[@]}" "${RUSTCFG[@]}" --crate-type staticlib --crate-name omni8_kernel \
     --extern "omni_kernel7=$OUT/libomni_kernel7.rlib" --extern "omni8=$OUT/libomni8.rlib" \
-    "$ROOT/kernel/main.rs" --out-dir "$OUT"
+    --extern "omni11=$OUT/libomni11.rlib" "$ROOT/kernel/main.rs" --out-dir "$OUT"
 
 for s in boot isr probe; do
     run gcc -m64 -c -ffreestanding -fno-pie -mno-red-zone -Wa,--noexecstack "${ASMDEF[@]}" \
