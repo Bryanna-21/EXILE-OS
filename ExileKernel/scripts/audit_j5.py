@@ -75,7 +75,7 @@ def main():
     if head==VALIDATION_BRANCH:
         expected={"ExileKernel/scripts/audit_j5.py"}
     if head==CURRENT_VALIDATION_BRANCH:
-        expected={"ExileKernel/scripts/audit_j5.py",".github/workflows/euk-j5.yml","ExileKernel/J5_MANIFEST.json"}
+        expected={"ExileKernel/scripts/audit_j5.py",".github/workflows/euk-j5.yml","ExileKernel/J5_MANIFEST.json","ExileKernel/scripts/audit_j5_j4_bridge.py"}
     if head in (K1_BRANCH,K2_BRANCH):
         expected.update({".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_INTEGRATION_AUDIT.md","ExileKernel/docs/K1_SUBSYSTEM_MATRIX.json","ExileKernel/docs/K1_DEPENDENCY_REGISTER.json","ExileKernel/scripts/audit_k1.py"})
     if head==K2_BRANCH:
