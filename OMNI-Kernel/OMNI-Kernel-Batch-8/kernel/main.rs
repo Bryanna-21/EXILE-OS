@@ -1622,7 +1622,7 @@ mod native_init_stage {
             fail("init: committed root mismatch");
         }
         out!(
-            "OMNI8 INFO: init_space={} root={:#x} entry_phys={:#x}\\n",
+            "OMNI8 INFO: init_space={} root={:#x} entry_phys={:#x}\n",
             INIT_SPACE,
             registered_root,
             entry_mapping.phys
