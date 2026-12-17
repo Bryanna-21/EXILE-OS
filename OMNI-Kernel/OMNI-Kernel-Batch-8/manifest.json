@@ -213,8 +213,8 @@
     },
     {
       "path": "tests/elf_tests.rs",
-      "sha256": "a2b9f5ee4144bdeb63188d9ceb643d201b5a65d0a3b1433110855dc29f542fd8",
-      "bytes": 9378
+      "sha256": "be6e3f7333b340f12f73ba09b502a434939261df9a2c87ba0419bb4d8fcb9180",
+      "bytes": 9400
     },
     {
       "path": "tests/expected/base.txt",
