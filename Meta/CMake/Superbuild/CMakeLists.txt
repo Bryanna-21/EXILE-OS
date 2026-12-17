@@ -109,14 +109,14 @@ list(APPEND exile_options
     "-DEXILE_ENABLE_LEGACY_SERENITY_BUILD:BOOL=${EXILE_ENABLE_LEGACY_SERENITY_BUILD}")
 
 # The OMNI-only top-level project intentionally defines no install rules.
-# Keep ExternalProject from invoking CMake's nonexistent install target in
-# the default build; preserve the normal install step for explicit legacy builds.
+# ExternalProject still creates an install step when INSTALL_COMMAND is empty
+# and may fall back to the generated build tool's nonexistent "install" target.
+# Give the default OMNI path an explicit successful no-op; legacy builds retain
+# the normal CMake install command.
 set(exile_install_step "")
-set(exile_step_targets configure)
-if(EXILE_ENABLE_LEGACY_SERENITY_BUILD)
-  list(APPEND exile_step_targets install)
-else()
-  set(exile_install_step INSTALL_COMMAND "")
+set(exile_step_targets configure install)
+if(NOT EXILE_ENABLE_LEGACY_SERENITY_BUILD)
+  set(exile_install_step INSTALL_COMMAND "${CMAKE_COMMAND}" -E true)
 endif()
 
 ExternalProject_Add(
