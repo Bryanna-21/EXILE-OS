@@ -98,7 +98,7 @@ pub trait FrameSource {
 
     /// Return a previously allocated page-table frame to the allocator.
     /// Implementations without reclamation support must return false.
-    fn free_frame(&mut self, _phys: u64) -> bool {
+    fn release_table_frame(&mut self, _phys: u64) -> bool {
         false
     }
 }
@@ -399,7 +399,7 @@ fn reclaim_table<M: PhysMem, A: FrameSource>(
         let child = entry & ADDR_MASK;
         reclaim_table(mem, frames, child, level - 1)?;
     }
-    if !frames.free_frame(table) {
+    if !frames.release_table_frame(table) {
         return Err(MapError::FreeFrame);
     }
     Ok(())
