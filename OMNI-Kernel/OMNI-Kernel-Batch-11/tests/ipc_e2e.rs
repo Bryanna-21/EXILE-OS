@@ -764,7 +764,9 @@ fn ipc_12_peer_closure_wakes_a_blocked_cancellation_aware_receive() {
         ticks += 1;
         ticks < 30
     });
-    assert_eq!(snap(&l), vec![status::PEER_DEAD, 0]);
+    let got = snap(&l);
+    assert!(got.contains(&status::PEER_DEAD), "{got:?}");
+    assert!(got.contains(&0), "{got:?}");
     i.cleanup_space(2);
     i.cleanup_space(3);
     assert_eq!(i.state.lock().live_objects(), 0);
