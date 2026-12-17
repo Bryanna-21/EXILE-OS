@@ -352,3 +352,74 @@ fn mb_10_reserved_ranges_negative_cases() {
         Err(MbError::Overflow)
     );
 }
+
+#[test]
+fn mb_11_module_descriptor_is_validated_and_bounded() {
+    let mut info = full_info(FLAG_MODULES);
+    put(&mut info, 20, 1);
+    put(&mut info, 24, 0xC_0000);
+    let read = |address: u64| match address {
+        0xC_0000 => Some(0x20_0000),
+        0xC_0004 => Some(0x20_4000),
+        0xC_0008 => Some(0xD_0000),
+        _ => None,
+    };
+    assert_eq!(module_count(&info), Ok(1));
+    assert_eq!(
+        module_at(&info, 0, 1 << 30, read),
+        Ok(Module {
+            start: 0x20_0000,
+            end: 0x20_4000,
+            string: 0xD_0000,
+        })
+    );
+    assert_eq!(module_at(&info, 1, 1 << 30, read), Err(MbError::Modules));
+
+    let no_modules = full_info(0);
+    assert_eq!(module_count(&no_modules), Ok(0));
+    assert_eq!(
+        module_at(&no_modules, 0, 1 << 30, read),
+        Err(MbError::Modules)
+    );
+
+    let mut too_many = full_info(FLAG_MODULES);
+    put(&mut too_many, 20, MAX_MODULES + 1);
+    assert_eq!(module_count(&too_many), Err(MbError::Modules));
+
+    let mut table_outside = info.clone();
+    put(&mut table_outside, 24, 0x3FFF_FFF8);
+    assert_eq!(
+        module_at(&table_outside, 0, 1 << 30, read),
+        Err(MbError::Modules)
+    );
+
+    let bad_start = |address: u64| match address {
+        0xC_0000 => Some(0x800),
+        0xC_0004 => Some(0x2000),
+        0xC_0008 => Some(0),
+        _ => None,
+    };
+    assert_eq!(
+        module_at(&info, 0, 1 << 30, bad_start),
+        Err(MbError::Modules)
+    );
+
+    let bad_end = |address: u64| match address {
+        0xC_0000 => Some(0x20_0000),
+        0xC_0004 => Some(0x10_0000),
+        0xC_0008 => Some(0),
+        _ => None,
+    };
+    assert_eq!(module_at(&info, 0, 1 << 30, bad_end), Err(MbError::Modules));
+
+    let string_outside = |address: u64| match address {
+        0xC_0000 => Some(0x20_0000),
+        0xC_0004 => Some(0x20_4000),
+        0xC_0008 => Some(1 << 30),
+        _ => None,
+    };
+    assert_eq!(
+        module_at(&info, 0, 1 << 30, string_outside),
+        Err(MbError::Modules)
+    );
+}
