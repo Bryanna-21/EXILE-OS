@@ -7,7 +7,7 @@
 use crate::caps::{Handle, ObjectType, Rights};
 use crate::ipc::State;
 use crate::status;
-use omni_kernel7::sched::SpaceId;
+use omni_kernel7::sched::{Sched, SpaceId};
 
 pub const MAX_SERVICES: usize = 8;
 pub const MAX_SERVICE_NAME: usize = 32;
@@ -162,6 +162,7 @@ impl ServiceDirectory {
         state: &mut State,
         owner: SpaceId,
         name: &[u8],
+        sched: &Sched,
     ) -> Result<(), i64> {
         let name = ServiceName::parse(name)?;
         let slot = self.find(name).ok_or(status::INVALID_HANDLE)?;
@@ -176,6 +177,7 @@ impl ServiceDirectory {
             }
         }
         self.entries[slot] = None;
+        state.gc(sched);
         Ok(())
     }
 
