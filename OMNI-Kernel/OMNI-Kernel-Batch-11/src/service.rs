@@ -88,7 +88,8 @@ impl ServiceDirectory {
             return Err(status::BUSY);
         }
         state.resolve(owner, authority, ObjectType::ServiceEndpoint, Rights::ADMIN)?;
-        let (listener_object, _) = state.resolve(owner, listener, ObjectType::Channel, Rights::ADMIN)?;
+        let (listener_object, _) =
+            state.resolve(owner, listener, ObjectType::Channel, Rights::ADMIN)?;
         if state.is_peer_dead(listener_object) {
             return Err(status::PEER_DEAD);
         }
