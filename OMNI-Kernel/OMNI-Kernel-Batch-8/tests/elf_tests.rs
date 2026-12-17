@@ -124,6 +124,15 @@ fn elf_03_rejects_bad_identity_and_machine() {
         Err(ElfError::IdentVersion)
     );
     let mut bad = good.clone();
+    bad[8] = 1;
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::IdentVersion)
+    );
+    let mut bad = good.clone();
+    put32(&mut bad, 48, 1);
+    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::Flags));
+    let mut bad = good.clone();
     put16(&mut bad, 16, 3);
     assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::Type));
     let mut bad = good.clone();
@@ -281,5 +290,109 @@ fn elf_07_rejects_overlapping_pages_unsupported_types_and_bad_entry() {
     assert_eq!(
         elf::parse(&bad, USER_START, USER_END),
         Err(ElfError::NoLoadSegments)
+    );
+}
+
+#[test]
+fn elf_08_rejects_executable_stack_and_partial_page_escape() {
+    let stack = Segment {
+        kind: 0x6474_e551,
+        flags: 7,
+        offset: 0,
+        vaddr: 0,
+        filesz: 0,
+        memsz: 0,
+        align: 16,
+    };
+    let bad = executable(USER_START + 0x200, &[text_segment(), stack], 0x204);
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::SegmentFlags)
+    );
+
+    let image = executable(USER_START + 0x200, &[text_segment()], 0x204);
+    assert_eq!(
+        elf::parse(&image, USER_START + 1, USER_END),
+        Err(ElfError::SegmentAddress)
+    );
+}
+
+struct TestSink {
+    pages: Vec<(u64, u32, [u8; 4096])>,
+    fail_at: Option<u64>,
+}
+
+impl elf::PageSink for TestSink {
+    fn map_page(&mut self, virtual_page: u64, flags: u32) -> Option<&mut [u8; 4096]> {
+        if self.fail_at == Some(virtual_page) {
+            return None;
+        }
+        self.pages.push((virtual_page, flags, [0xA5; 4096]));
+        Some(&mut self.pages.last_mut()?.2)
+    }
+}
+
+#[test]
+fn elf_09_load_copies_file_bytes_and_zeros_bss() {
+    let mut bytes = executable(USER_START + 0x200, &[text_segment()], 0x204);
+    bytes[0x200..0x204].copy_from_slice(b"CODE");
+    let parsed = elf::parse(&bytes, USER_START, USER_END).unwrap();
+    let mut sink = TestSink {
+        pages: Vec::new(),
+        fail_at: None,
+    };
+    assert_eq!(
+        elf::load(&bytes, &parsed, &mut sink),
+        Ok(USER_START + 0x200)
+    );
+    assert_eq!(sink.pages.len(), 1);
+    assert_eq!(sink.pages[0].0, USER_START);
+    assert_eq!(sink.pages[0].1, 5);
+    assert_eq!(&sink.pages[0].2[0x200..0x204], b"CODE");
+    assert!(sink.pages[0].2[..0x200].iter().all(|byte| *byte == 0));
+    assert!(sink.pages[0].2[0x204..].iter().all(|byte| *byte == 0));
+}
+
+#[test]
+fn elf_10_loads_each_page_with_its_own_permissions() {
+    let data = Segment {
+        kind: 1,
+        flags: 6,
+        offset: 0x1200,
+        vaddr: USER_START + 0x1200,
+        filesz: 8,
+        memsz: 0x300,
+        align: 0x1000,
+    };
+    let mut bytes = executable(USER_START + 0x200, &[data, text_segment()], 0x1208);
+    bytes[0x200..0x204].copy_from_slice(b"CODE");
+    bytes[0x1200..0x1208].copy_from_slice(b"DATA1234");
+    let parsed = elf::parse(&bytes, USER_START, USER_END).unwrap();
+    let mut sink = TestSink {
+        pages: Vec::new(),
+        fail_at: None,
+    };
+    elf::load(&bytes, &parsed, &mut sink).unwrap();
+    assert_eq!(sink.pages.len(), 2);
+    assert_eq!(sink.pages[0].0, USER_START);
+    assert_eq!(sink.pages[0].1, 5);
+    assert_eq!(&sink.pages[0].2[0x200..0x204], b"CODE");
+    assert_eq!(sink.pages[1].0, USER_START + 0x1000);
+    assert_eq!(sink.pages[1].1, 6);
+    assert_eq!(&sink.pages[1].2[0x200..0x208], b"DATA1234");
+    assert!(sink.pages[1].2[0x208..].iter().all(|byte| *byte == 0));
+}
+
+#[test]
+fn elf_11_loader_reports_page_allocation_failure() {
+    let bytes = executable(USER_START + 0x200, &[text_segment()], 0x204);
+    let parsed = elf::parse(&bytes, USER_START, USER_END).unwrap();
+    let mut sink = TestSink {
+        pages: Vec::new(),
+        fail_at: Some(USER_START),
+    };
+    assert_eq!(
+        elf::load(&bytes, &parsed, &mut sink),
+        Err(ElfError::OutOfMemory)
     );
 }

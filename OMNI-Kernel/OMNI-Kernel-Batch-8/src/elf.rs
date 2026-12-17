@@ -19,7 +19,7 @@ const PT_GNU_STACK: u32 = 0x6474_e551;
 const PF_X: u32 = 1;
 const PF_W: u32 = 2;
 const PF_R: u32 = 4;
-const PAGE_SIZE: u64 = 4096;
+pub const PAGE_SIZE: u64 = 4096;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ElfError {
@@ -31,6 +31,7 @@ pub enum ElfError {
     Type,
     Machine,
     Version,
+    Flags,
     HeaderSize,
     ProgramHeaderSize,
     TooManyHeaders,
@@ -46,6 +47,7 @@ pub enum ElfError {
     NoLoadSegments,
     EntryNotExecutable,
     AddressOverflow,
+    OutOfMemory,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -125,7 +127,7 @@ pub fn parse(bytes: &[u8], user_start: u64, user_end: u64) -> Result<ElfImage, E
     if bytes[5] != 1 {
         return Err(ElfError::Endian);
     }
-    if bytes[6] != 1 || bytes[7] != 0 {
+    if bytes[6] != 1 || bytes[7] != 0 || bytes[8..16].iter().any(|&b| b != 0) {
         return Err(ElfError::IdentVersion);
     }
     if u16_at(bytes, 16) != ET_EXEC {
@@ -136,6 +138,9 @@ pub fn parse(bytes: &[u8], user_start: u64, user_end: u64) -> Result<ElfImage, E
     }
     if u32_at(bytes, 20) != EV_CURRENT {
         return Err(ElfError::Version);
+    }
+    if u32_at(bytes, 48) != 0 {
+        return Err(ElfError::Flags);
     }
     let entry = u64_at(bytes, 24);
     let phoff = u64_at(bytes, 32);
@@ -155,7 +160,7 @@ pub fn parse(bytes: &[u8], user_start: u64, user_end: u64) -> Result<ElfImage, E
     let table_end = phoff
         .checked_add(table_bytes)
         .ok_or(ElfError::ProgramHeaderBounds)?;
-    if phoff < ELF_HEADER_BYTES as u64 || table_end > bytes.len() as u64 {
+    if phoff < ELF_HEADER_BYTES as u64 || phoff % 8 != 0 || table_end > bytes.len() as u64 {
         return Err(ElfError::ProgramHeaderBounds);
     }
     if user_start >= user_end {
@@ -174,7 +179,13 @@ pub fn parse(bytes: &[u8], user_start: u64, user_end: u64) -> Result<ElfImage, E
     for index in 0..phnum {
         let offset = phoff as usize + index * PROGRAM_HEADER_BYTES;
         let kind = u32_at(bytes, offset);
-        if kind == PT_NULL || kind == PT_NOTE || kind == PT_PHDR || kind == PT_GNU_STACK {
+        if kind == PT_NULL || kind == PT_NOTE || kind == PT_PHDR {
+            continue;
+        }
+        if kind == PT_GNU_STACK {
+            if u32_at(bytes, offset + 4) & PF_X != 0 {
+                return Err(ElfError::SegmentFlags);
+            }
             continue;
         }
         if kind != PT_LOAD {
@@ -216,6 +227,9 @@ pub fn parse(bytes: &[u8], user_start: u64, user_end: u64) -> Result<ElfImage, E
         }
         let page_start = page_floor(virtual_address);
         let page_end = page_ceil(memory_end)?;
+        if page_start < user_start || page_end > user_end {
+            return Err(ElfError::SegmentAddress);
+        }
         for existing in &image.segments[..image.segment_count] {
             let existing_start = page_floor(existing.virtual_address);
             let existing_end =
@@ -246,5 +260,62 @@ pub fn parse(bytes: &[u8], user_start: u64, user_end: u64) -> Result<ElfImage, E
     if !entry_executable {
         return Err(ElfError::EntryNotExecutable);
     }
+    // Normalize program-header order so page mappings are always requested in VA order.
+    for index in 1..image.segment_count {
+        let segment = image.segments[index];
+        let mut cursor = index;
+        while cursor > 0 && image.segments[cursor - 1].virtual_address > segment.virtual_address {
+            image.segments[cursor] = image.segments[cursor - 1];
+            cursor -= 1;
+        }
+        image.segments[cursor] = segment;
+    }
     Ok(image)
+}
+
+/// A page mapper supplied by the kernel's frame allocator and address-space builder.
+pub trait PageSink {
+    /// Return a writable, zeroable page for this virtual page and ELF permission mask.
+    fn map_page(&mut self, virtual_page: u64, flags: u32) -> Option<&mut [u8; PAGE_SIZE as usize]>;
+}
+
+/// Populate every validated PT_LOAD page, zeroing BSS and preserving segment permissions.
+///
+/// Page mappings are requested in ascending virtual-address order. A missing frame or mapping
+/// is reported as OutOfMemory; callers must discard the partially built address space on error.
+pub fn load(bytes: &[u8], image: &ElfImage, sink: &mut impl PageSink) -> Result<u64, ElfError> {
+    for segment in &image.segments[..image.segment_count] {
+        let memory_end = checked_end(segment.virtual_address, segment.memory_size)?;
+        let file_end = checked_end(segment.virtual_address, segment.file_size)?;
+        let mut page = page_floor(segment.virtual_address);
+        let page_end = page_ceil(memory_end)?;
+        while page < page_end {
+            let target = sink
+                .map_page(page, segment.flags)
+                .ok_or(ElfError::OutOfMemory)?;
+            target.fill(0);
+            let copy_start = page.max(segment.virtual_address);
+            let copy_end = (page + PAGE_SIZE).min(file_end);
+            if copy_start < copy_end {
+                let source_start = segment
+                    .file_offset
+                    .checked_add(copy_start - segment.virtual_address)
+                    .ok_or(ElfError::SegmentFileBounds)?
+                    as usize;
+                let source_end = source_start
+                    .checked_add((copy_end - copy_start) as usize)
+                    .ok_or(ElfError::SegmentFileBounds)?;
+                let destination_start = (copy_start - page) as usize;
+                let destination_end = destination_start + (copy_end - copy_start) as usize;
+                let source = bytes
+                    .get(source_start..source_end)
+                    .ok_or(ElfError::SegmentFileBounds)?;
+                target[destination_start..destination_end].copy_from_slice(source);
+            }
+            page = page
+                .checked_add(PAGE_SIZE)
+                .ok_or(ElfError::AddressOverflow)?;
+        }
+    }
+    Ok(image.entry)
 }
