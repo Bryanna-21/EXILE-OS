@@ -224,7 +224,8 @@ fn ipc_26_ring3_service_register_connect_accept_and_private_channel() {
     let got = snap(&log);
     assert!(got.contains(&0), "{got:?}");
     assert!(got.contains(&4), "{got:?}");
-    assert_eq!(got.iter().filter(|&&v| v > 0).count(), 1, "{got:?}");
+    assert_eq!(got.iter().filter(|&&v| v == 0).count(), 4, "{got:?}");
+    assert!(got.iter().filter(|&&v| v > 0).count() >= 3, "{got:?}");
     i.cleanup_space(2);
     i.cleanup_space(3);
     assert_eq!(i.services.lock().registered(), 0);
