@@ -69,6 +69,11 @@ required=(
   docs/PRIVILEGE-TRANSITION.md docs/SCHEDULER.md docs/TIMER.md docs/SYSCALL.md
   docs/SECURITY.md docs/TEST-PLAN.md
   ../OMNI-Kernel-Batch-7/Cargo.toml ../OMNI-Kernel-Batch-7/kernel/lib.rs
+  ../OMNI-Kernel-Batch-7/kernel/syscall.rs
+  ../OMNI-Kernel-Batch-10/Cargo.toml ../OMNI-Kernel-Batch-10/src/lib.rs
+  ../OMNI-Kernel-Batch-10/src/txmap.rs
+  ../OMNI-Kernel-Batch-11/Cargo.toml ../OMNI-Kernel-Batch-11/src/lib.rs
+  ../OMNI-Kernel-Batch-11/src/sys.rs
   ../OMNI-Kernel-Batch-6/build.zig ../OMNI-Kernel-Batch-6/src/tests.zig
 )
 missing=0
@@ -261,8 +266,8 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-t
   else bad "protected paths modified:"; echo "$dirty"; fi
   if [ -n "${OMNI_BASE_REF:-}" ]; then
     if git -C "$REPO" rev-parse --verify -q "$OMNI_BASE_REF^{commit}" >/dev/null; then
-      outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" HEAD | grep -v '^Meta/Experiments/OMNI-Kernel-Batch-8/' || true)"
-      if [ -z "$outside" ]; then ok "diff against $OMNI_BASE_REF touches only Meta/Experiments/OMNI-Kernel-Batch-8/"
+      outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" HEAD | grep -v '^OMNI-Kernel/' || true)"
+      if [ -z "$outside" ]; then ok "diff against $OMNI_BASE_REF touches only the consolidated OMNI-Kernel/ tree"
       else bad "diff against $OMNI_BASE_REF touches other paths:"; echo "$outside"; fi
     else bad "OMNI_BASE_REF '$OMNI_BASE_REF' is not a commit"; fi
   else
