@@ -13,7 +13,7 @@
 
 use crate::caps::{Handle, ObjectType, Rights};
 use crate::ipc::{ABI_VERSION_WIRE, Desc, MAX_DESC, MAX_MSG_BYTES, Mode, State, WIRE_HEADER};
-use crate::service::{ServiceDirectory, MAX_SERVICE_NAME};
+use crate::service::{MAX_SERVICE_NAME, ServiceDirectory};
 use crate::status;
 use omni_kernel7::sched::{Reason, SchedError, SpaceId, ThreadId};
 use omni_kernel7::sync::SpinLock;
