@@ -240,7 +240,7 @@ omni8_user_blob_start:
     syscall
     testq %rax, %rax
     jnz .Lipc_fail
-    cmpl $2, 1520(%r12)         /* sender + receiver hold the two channel ends */
+    cmpl $1, 1520(%r12)         /* receiver owns the transferred endpoint */
     jne .Lipc_fail
 
     /* Receive a message sent through the transferred endpoint. */
