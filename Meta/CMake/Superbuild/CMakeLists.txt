@@ -112,7 +112,10 @@ list(APPEND exile_options
 # Keep ExternalProject from invoking CMake's nonexistent install target in
 # the default build; preserve the normal install step for explicit legacy builds.
 set(exile_install_step "")
-if(NOT EXILE_ENABLE_LEGACY_SERENITY_BUILD)
+set(exile_step_targets configure)
+if(EXILE_ENABLE_LEGACY_SERENITY_BUILD)
+  list(APPEND exile_step_targets install)
+else()
   set(exile_install_step INSTALL_COMMAND "")
 endif()
 
@@ -132,7 +135,7 @@ ExternalProject_Add(
     BUILD_ALWAYS YES
     # Host tools must be built and installed before the OS can be built
     DEPENDS lagom-install
-    STEP_TARGETS configure install
+    STEP_TARGETS ${exile_step_targets}
     ${exile_install_step}
     ${console_access}
 )
