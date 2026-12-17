@@ -1234,9 +1234,14 @@ mod ring3 {
             if !USER_INT_SEEN.load(Ordering::SeqCst) {
                 fail("ring3 int 0x81 was not observed from CPL 3");
             }
-            if KERNEL.sched.exit_code_of(sender) != Some(1)
-                || KERNEL.sched.exit_code_of(receiver) != Some(2)
-            {
+            let sender_exit = KERNEL.sched.exit_code_of(sender).unwrap_or(-999);
+            let receiver_exit = KERNEL.sched.exit_code_of(receiver).unwrap_or(-999);
+            out!(
+                "OMNI8 INFO: sender_exit={} receiver_exit={}\n",
+                sender_exit,
+                receiver_exit
+            );
+            if sender_exit != 1 || receiver_exit != 2 {
                 fail("cross-space IPC process exit codes");
             }
             out!("OMNI8 RING3: cpl3 syscalls from two spaces ok\n");
