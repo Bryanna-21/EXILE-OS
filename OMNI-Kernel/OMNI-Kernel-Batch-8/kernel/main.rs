@@ -843,7 +843,7 @@ fn selftest_page_table_reclamation() {
     if frames.free(leaf).is_err() || frames.free_frames() != before {
         fail("reclaim frame accounting");
     }
-    out!("OMNI8 PAGING: page-table reclamation ok\\n");
+    out!("OMNI8 PAGING: page-table reclamation ok\n");
 }
 
 // ---- expected-fault self tests -----------------------------------------------------------
