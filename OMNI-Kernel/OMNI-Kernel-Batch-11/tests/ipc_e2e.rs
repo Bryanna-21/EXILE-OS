@@ -292,7 +292,7 @@ fn ipc_03_malformed_arguments_get_defined_errors() {
             &l1,
             call(i, SYS_ENDPOINT_CLOSE, [(1u64 << 32) | a64, 0, 0, 0, 0, 0]),
         );
-        // cancellation objects are not implemented
+        // cancellation object creation and invalid-handle rejection
         push(&l1, call(i, SYS_CANCEL_CREATE, [0; 6]));
         push(&l1, call(i, SYS_CANCEL_SIGNAL, [0; 6]));
         // bad user pointers
