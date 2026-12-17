@@ -192,7 +192,7 @@ impl<'k> IpcKernel<'k> {
             SYS_ENDPOINT_STATS => self.endpoint_stats(space, &a),
             SYS_SEND => {
                 require_zero(&a, 2)?;
-                self.send(space, handle_arg(a[0])?, a[1])
+                self.send(caller, space, handle_arg(a[0])?, a[1])
             }
             SYS_RECV => {
                 require_zero(&a, 2)?;
@@ -281,7 +281,13 @@ impl<'k> IpcKernel<'k> {
         Ok(0)
     }
 
-    fn send(&self, space: SpaceId, ep: Handle, args_ptr: u64) -> R<i64> {
+    fn send(
+        &self,
+        caller: ThreadId,
+        space: SpaceId,
+        ep: Handle,
+        args_ptr: u64,
+    ) -> R<i64> {
         let k = self.abi.kernel;
         let mut ab = [0u8; SEND_ARGS_SIZE];
         self.copy_in(space, args_ptr, &mut ab)?;
@@ -299,9 +305,10 @@ impl<'k> IpcKernel<'k> {
         if !(WIRE_HEADER..=MAX_MSG_BYTES).contains(&msg_len) || desc_count > MAX_DESC {
             return Err(status::INVALID_ARGUMENT);
         }
-        if timeout != 0 || cancel != 0 {
-            return Err(status::NOT_SUPPORTED);
+        if timeout != WAIT_FOREVER && timeout != 0 && timeout > MAX_WAIT_TICKS {
+            return Err(status::INVALID_ARGUMENT);
         }
+        let cancel_handle = (cancel != 0).then_some(Handle(cancel));
         let mut buf = [0u8; MAX_MSG_BYTES];
         self.copy_in(space, msg_ptr, &mut buf[..msg_len])?;
         let (op, kind, request_id, handle_count) = decode_header(&buf[..msg_len])?;
@@ -339,16 +346,64 @@ impl<'k> IpcKernel<'k> {
             }
         }
         let descs = &descs[..desc_count];
-        let mut st = self.state.lock();
-        let (oi, _) = st.resolve(space, ep, ObjectType::Channel, Rights::WRITE)?;
-        let dst = st.peer_of(oi).ok_or(status::PEER_DEAD)?;
-        st.validate_descs(space, descs, dst)?;
-        if st.queue_len(dst) >= crate::ipc::QUEUE_DEPTH {
-            return Err(status::WOULD_BLOCK);
+        let deadline = (timeout != 0 && timeout != WAIT_FOREVER)
+            .then(|| k.sched.ticks().saturating_add(timeout));
+        let mut expired = false;
+        loop {
+            let mut st = self.state.lock();
+            let (oi, _) = st.resolve(space, ep, ObjectType::Channel, Rights::WRITE)?;
+            let dst = st.peer_of(oi).ok_or(status::PEER_DEAD)?;
+            let cancel_oi = if let Some(h) = cancel_handle {
+                Some(
+                    st.resolve(space, h, ObjectType::Cancellation, Rights::WAIT)?
+                        .0,
+                )
+            } else {
+                None
+            };
+            if cancel_oi.is_some_and(|ci| st.is_cancelled(ci)) {
+                return Err(status::CANCELLED);
+            }
+            st.validate_descs(space, descs, dst)?;
+            if st.queue_len(dst) < crate::ipc::QUEUE_DEPTH {
+                st.commit_send(space, dst, &buf[..msg_len], op, kind, request_id, descs)?;
+                st.wake_one(dst, &k.sched);
+                return Ok(0);
+            }
+            if timeout == 0 {
+                return Err(status::WOULD_BLOCK);
+            }
+            if expired {
+                return Err(status::TIMED_OUT);
+            }
+            // Queue inspection, ticket snapshot and registration are atomic under the IPC lock.
+            let ticket = k.sched.prepare_block().map_err(|_| status::INVALID_STATE)?;
+            if !st.add_send_waiter(dst, caller, &k.sched) {
+                return Err(status::BUSY);
+            }
+            if let Some(ci) = cancel_oi
+                && !st.add_waiter(ci, caller, &k.sched)
+            {
+                st.remove_send_waiter(dst, caller);
+                return Err(status::BUSY);
+            }
+            drop(st);
+            let r = k.sched.block(ticket, deadline);
+            let mut st = self.state.lock();
+            st.remove_send_waiter(dst, caller);
+            if let Some(ci) = cancel_oi {
+                st.remove_waiter(ci, caller);
+            }
+            drop(st);
+            match r {
+                Ok(Reason::Timeout) => expired = true,
+                Ok(Reason::Woken) | Ok(Reason::None) => {}
+                Ok(Reason::Cancelled) | Ok(Reason::Killed) => return Err(status::CANCELLED),
+                Err(SchedError::Stale) | Err(SchedError::InvalidState) | Err(SchedError::Full) => {
+                    return Err(status::INVALID_STATE);
+                }
+            }
         }
-        st.commit_send(space, dst, &buf[..msg_len], op, kind, request_id, descs)?;
-        st.wake_one(dst, &k.sched);
-        Ok(0)
     }
 
     fn recv(&self, caller: ThreadId, space: SpaceId, ep: Handle, args_ptr: u64) -> R<i64> {
@@ -403,6 +458,7 @@ impl<'k> IpcKernel<'k> {
                 return Err(status::CANCELLED);
             }
             if let Some(x) = st.take(space, oi, &mut payload)? {
+                st.wake_send_one(oi, &k.sched);
                 break x;
             }
             if st.is_peer_dead(oi) {
