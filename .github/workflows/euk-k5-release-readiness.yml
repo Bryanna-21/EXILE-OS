@@ -72,7 +72,7 @@ jobs:
           fetch-depth: 0
       - name: Restore archived documentation for predecessor audits
         uses: ./.github/actions/restore-archived-docs
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install NASM for the freestanding kernel build
