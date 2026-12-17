@@ -1382,7 +1382,7 @@ mod native_init_stage {
     use omni_kernel7::sched::RunExit;
     use omni_kernel7::syscall::{PerCpu, install_kernel};
 
-    const INIT_SPACE: u16 = 1;
+    const INIT_SPACE: u16 = 3;
     const MAX_PROCESS_PAGES: usize = 256;
     const STACK_PAGES: u64 = 2;
     const STACK_TOP: u64 = USER_WINDOW.end - PAGE_SIZE;
@@ -1606,6 +1606,27 @@ mod native_init_stage {
             Ok(loaded) => loaded,
             Err(_) => fail("init: transactional ELF load"),
         };
+        let mapper = sink
+            .mapper
+            .as_ref()
+            .unwrap_or_else(|| fail("init: committed mapper missing"));
+        let entry_mapping = mapper
+            .translate(loaded.entry)
+            .unwrap_or_else(|| fail("init: ELF entry mapping missing"));
+        if !entry_mapping.user || !entry_mapping.exec {
+            fail("init: ELF entry permissions");
+        }
+        let registered_root = address_space_root(INIT_SPACE)
+            .unwrap_or_else(|| fail("init: committed root missing"));
+        if registered_root != mapper.root() {
+            fail("init: committed root mismatch");
+        }
+        out!(
+            "OMNI8 INFO: init_space={} root={:#x} entry_phys={:#x}\\n",
+            INIT_SPACE,
+            registered_root,
+            entry_mapping.phys
+        );
         out!("OMNI8 INIT: ELF64 image loaded into physical user pages\n");
         install_space_metadata(&image, loaded);
         let authority = IPC
