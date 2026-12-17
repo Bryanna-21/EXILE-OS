@@ -73,7 +73,6 @@ omni8_enter_user:
     .globl omni8_user_blob_start
     .globl omni8_user_blob_end
 omni8_user_blob_start:
-    movl $90, %ebx              /* diagnostic stage: identity syscall */
     /* Identify this process through the scheduler-owned address-space id. */
     movl $0x1F4, %eax
     syscall
@@ -87,7 +86,6 @@ omni8_user_blob_start:
     jmp .Lipc_fail
 
 .Lipc_sender:
-    movl $11, %ebx              /* sender: endpoint setup */
     /* Endpoint 0 was provisioned only in address space 1. */
     movl 0(%r13), %r14d
 
@@ -99,7 +97,6 @@ omni8_user_blob_start:
     xorq %r10, %r10
     xorq %r8, %r8
     xorq %r9, %r9
-    movl $12, %ebx              /* sender: create transferable channel */
     movl $0x100, %eax
     syscall
     testq %rax, %rax
@@ -140,7 +137,6 @@ omni8_user_blob_start:
     xorq %r10, %r10
     xorq %r8, %r8
     xorq %r9, %r9
-    movl $13, %ebx              /* sender: transfer capability */
     movl $0x102, %eax
     syscall
     testq %rax, %rax
@@ -149,7 +145,7 @@ omni8_user_blob_start:
     /* Send a second message through the retained end. The receiver can only
      * receive it if the transferred capability was installed and usable. */
     movl $35, 448(%r12)
-    movw $2, 452(%r12)
+    movw $1, 452(%r12) /* ABI_VERSION_WIRE */
     movw $1, 454(%r12)
     movw $1, 460(%r12)
     movq $0x5678, 464(%r12)
@@ -169,7 +165,6 @@ omni8_user_blob_start:
     xorq %r10, %r10
     xorq %r8, %r8
     xorq %r9, %r9
-    movl $14, %ebx              /* sender: send through retained endpoint */
     movl $0x102, %eax
     syscall
     testq %rax, %rax
@@ -185,7 +180,6 @@ omni8_user_blob_start:
     ud2
 
 .Lipc_receiver:
-    movl $21, %ebx              /* receiver: bootstrap receive */
     /* Endpoint 1 exists only in address space 2. */
     movl 4(%r13), %r14d
 
@@ -199,7 +193,6 @@ omni8_user_blob_start:
     /* Retry WOULD_BLOCK while yielding to the sender. */
     movl $10, %r15d
 .Lipc_recv_retry:
-    movl $22, %ebx              /* receiver: wait for bootstrap message */
     movl %r14d, %edi
     leaq 176(%r12), %rsi
     xorq %rdx, %rdx
@@ -236,7 +229,6 @@ omni8_user_blob_start:
     testl %r15d, %r15d
     jz .Lipc_fail
 
-    movl $23, %ebx              /* receiver: capability delivered */
     /* Use the received capability with SYS_ENDPOINT_STATS. */
     movl %r15d, %edi
     leaq 1500(%r12), %rsi
@@ -251,7 +243,6 @@ omni8_user_blob_start:
     cmpl $2, 1520(%r12)         /* sender + receiver hold the two channel ends */
     jne .Lipc_fail
 
-    movl $24, %ebx              /* receiver: inspect transferred capability */
     /* Receive a message sent through the transferred endpoint. */
     leaq 1900(%r12), %rax
     movq %rax, 1600(%r12)
@@ -260,7 +251,6 @@ omni8_user_blob_start:
     movq %rax, 1616(%r12)
     movl $10, %r15d
 .Lipc_cap_recv_retry:
-    movl $25, %ebx              /* receiver: use transferred endpoint */
     movl 1228(%r12), %edi
     leaq 1600(%r12), %rsi
     xorq %rdx, %rdx
@@ -284,7 +274,6 @@ omni8_user_blob_start:
     cmpq $0x5678, 1708(%r12)
     jne .Lipc_fail
 
-    movl $26, %ebx              /* receiver: transferred message verified */
     /* Read-only code and unmapped addresses must be rejected before backing access. */
     movq $0x40000000, %rdi
     xorq %rsi, %rsi
@@ -297,7 +286,6 @@ omni8_user_blob_start:
     cmpq $-32, %rax
     jne .Lipc_fail
 
-    movl $27, %ebx              /* receiver: invalid-pointer probes */
     movq $0x40012000, %rdi
     xorq %rsi, %rsi
     xorq %rdx, %rdx
@@ -318,7 +306,7 @@ omni8_user_blob_start:
 
 .Lipc_fail:
     addq $3584, %rsp
-    movq %rbx, %rdi
+    movq $99, %rdi
     movl $0x1F1, %eax
     syscall
     ud2
