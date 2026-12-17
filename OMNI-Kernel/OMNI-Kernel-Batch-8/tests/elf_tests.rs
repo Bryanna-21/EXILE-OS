@@ -305,7 +305,10 @@ fn elf_08_rejects_executable_stack_and_partial_page_escape() {
         align: 16,
     };
     let bad = executable(USER_START + 0x200, &[text_segment(), stack], 0x204);
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::SegmentFlags));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::SegmentFlags)
+    );
 
     let image = executable(USER_START + 0x200, &[text_segment()], 0x204);
     assert_eq!(
