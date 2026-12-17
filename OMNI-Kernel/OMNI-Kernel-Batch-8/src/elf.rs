@@ -263,9 +263,7 @@ pub fn parse(bytes: &[u8], user_start: u64, user_end: u64) -> Result<ElfImage, E
     for index in 1..image.segment_count {
         let segment = image.segments[index];
         let mut cursor = index;
-        while cursor > 0
-            && image.segments[cursor - 1].virtual_address > segment.virtual_address
-        {
+        while cursor > 0 && image.segments[cursor - 1].virtual_address > segment.virtual_address {
             image.segments[cursor] = image.segments[cursor - 1];
             cursor -= 1;
         }
@@ -273,7 +271,6 @@ pub fn parse(bytes: &[u8], user_start: u64, user_end: u64) -> Result<ElfImage, E
     }
     Ok(image)
 }
-
 
 /// A page mapper supplied by the kernel's frame allocator and address-space builder.
 pub trait PageSink {
@@ -285,18 +282,16 @@ pub trait PageSink {
 ///
 /// Page mappings are requested in ascending virtual-address order. A missing frame or mapping
 /// is reported as OutOfMemory; callers must discard the partially built address space on error.
-pub fn load(
-    bytes: &[u8],
-    image: &ElfImage,
-    sink: &mut impl PageSink,
-) -> Result<u64, ElfError> {
+pub fn load(bytes: &[u8], image: &ElfImage, sink: &mut impl PageSink) -> Result<u64, ElfError> {
     for segment in &image.segments[..image.segment_count] {
         let memory_end = checked_end(segment.virtual_address, segment.memory_size)?;
         let file_end = checked_end(segment.virtual_address, segment.file_size)?;
         let mut page = page_floor(segment.virtual_address);
         let page_end = page_ceil(memory_end)?;
         while page < page_end {
-            let target = sink.map_page(page, segment.flags).ok_or(ElfError::OutOfMemory)?;
+            let target = sink
+                .map_page(page, segment.flags)
+                .ok_or(ElfError::OutOfMemory)?;
             target.fill(0);
             let copy_start = page.max(segment.virtual_address);
             let copy_end = (page + PAGE_SIZE).min(file_end);
@@ -304,7 +299,8 @@ pub fn load(
                 let source_start = segment
                     .file_offset
                     .checked_add(copy_start - segment.virtual_address)
-                    .ok_or(ElfError::SegmentFileBounds)? as usize;
+                    .ok_or(ElfError::SegmentFileBounds)?
+                    as usize;
                 let source_end = source_start
                     .checked_add((copy_end - copy_start) as usize)
                     .ok_or(ElfError::SegmentFileBounds)?;
@@ -315,7 +311,9 @@ pub fn load(
                     .ok_or(ElfError::SegmentFileBounds)?;
                 target[destination_start..destination_end].copy_from_slice(source);
             }
-            page = page.checked_add(PAGE_SIZE).ok_or(ElfError::AddressOverflow)?;
+            page = page
+                .checked_add(PAGE_SIZE)
+                .ok_or(ElfError::AddressOverflow)?;
         }
     }
     Ok(image.entry)
