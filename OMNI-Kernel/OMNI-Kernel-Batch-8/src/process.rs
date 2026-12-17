@@ -5,7 +5,7 @@
 //! non-executable user stack, and publish only after every page is ready. A failed load is
 //! discarded through the sink's abort hook; it must never be scheduled.
 
-use crate::elf::{self, ElfError, PageSink, PAGE_SIZE};
+use crate::elf::{self, ElfError, PAGE_SIZE, PageSink};
 use crate::paging::UserWindow;
 
 pub const MAX_STACK_PAGES: u64 = 16;
@@ -67,7 +67,9 @@ pub fn load_process(
 
         let mut page = stack_start;
         while page < stack_top {
-            let stack = sink.map_page(page, PF_R | PF_W).ok_or(ElfError::OutOfMemory)?;
+            let stack = sink
+                .map_page(page, PF_R | PF_W)
+                .ok_or(ElfError::OutOfMemory)?;
             stack.fill(0);
             page = page
                 .checked_add(PAGE_SIZE)
