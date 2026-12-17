@@ -102,26 +102,19 @@ fn unregister_releases_unaccepted_connections_and_owner_exit_removes_names() {
     let mut directory = ServiceDirectory::new();
     registered_service(&mut state, &mut directory);
 
+    let before = state.table(3).unwrap().len();
     directory.connect(&mut state, 2, b"echo").unwrap();
     directory.connect(&mut state, 2, b"echo").unwrap();
-    let pending = [
-        directory.accept(3, b"echo").unwrap().unwrap(),
-        directory.accept(3, b"echo").unwrap().unwrap(),
-    ];
-    assert_eq!(directory.pending(3, b"echo"), Ok(0));
-    // Register a fresh service and leave a pending connection to exercise unregister cleanup.
+    assert_eq!(state.table(3).unwrap().len(), before + 2);
+    assert_eq!(directory.pending(3, b"echo"), Ok(2));
+
     directory.unregister(&mut state, 3, b"echo").unwrap();
     assert_eq!(directory.registered(), 0);
+    assert_eq!(directory.accept(3, b"echo"), Err(status::INVALID_HANDLE));
+    assert_eq!(state.table(3).unwrap().len(), before);
+
     let listener = state.create_pair(3).unwrap().1;
     directory.register(&mut state, 3, listener, b"echo").unwrap();
-    directory.connect(&mut state, 2, b"echo").unwrap();
-    let pending_handle = directory.entries_pending_for_test(3, b"echo");
-    let _ = pending_handle;
-    directory.unregister(&mut state, 3, b"echo").unwrap();
-    assert_eq!(directory.registered(), 0);
-    assert!(state.table(3).and_then(|table| table.get(pending[0])).is_some());
-
-    registered_service(&mut state, &mut directory);
     directory.owner_exited(3);
     assert_eq!(directory.registered(), 0);
 }
