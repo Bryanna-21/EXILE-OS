@@ -28,3 +28,22 @@ Batch 10's recorded verification report contains a missing-file failure for `scr
 ## Current status
 
 This is source consolidation, not production integration. No batch is declared production-ready. `ExileKernel/`, the legacy Serenity `Kernel/`, the root Serenity CMake build path, and Exile boot integration remain untouched until a reproducible independent OMNI boot path and regression evidence exist.
+
+## Repository completeness audit
+
+The source snapshots were copied from the tracked repository tree, not reconstructed from package manifests. The following gaps remain visible:
+
+- Batches 2–6 have manifests that list README/report/documentation and other files not present in their committed source directories. Their Zig source and test files are present, but the full original delivery bundles are not.
+- Batch 9's manifest lists a README and several documents that are absent from its committed directory.
+- Batch 10's verification report records a missing required-file failure; its committed directory does not contain all files required by its own verification script.
+- Batch 11 has no committed `manifest.json` or full documentation set, although its verification script requires several documentation files.
+- These omissions are not silently synthesized. The original manifests and scripts are preserved so the gaps remain auditable.
+
+## Validation workflow
+
+`.github/workflows/omni-migration-validation.yml` runs:
+- Rust formatting, clippy, and debug/release hosted tests for Batches 7–11.
+- Zig hosted tests for Batches 2–6 using Zig 0.15.2.
+- Batch 8's actual QEMU boot-test matrix, requiring QEMU and GRUB tools.
+
+A green repository-repair workflow is not a substitute for this validation workflow. A green QEMU job is required before claiming x86-64 boot success. The host-target fallback is not equivalent to a verified `x86_64-unknown-none` build.
