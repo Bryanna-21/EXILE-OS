@@ -100,8 +100,11 @@ def main():
         "ExileKernel/scripts/audit_j5_j4_bridge.py",
         "ExileKernel/scripts/audit_guardian_f6.py",
     }
-    if head == "delivery/euk-j5-validation-completion":
-        need(changed == validation_overlay,
+    if head in ("delivery/euk-j5-validation-completion", "delivery/euk-j5-current-main-validation-2026-12-17"):
+        expected_overlay = validation_overlay
+        if head == "delivery/euk-j5-current-main-validation-2026-12-17":
+            expected_overlay = {".github/workflows/euk-j5.yml", "ExileKernel/J5_MANIFEST.json", "ExileKernel/scripts/audit_j5.py", "ExileKernel/scripts/audit_j5_j4_bridge.py"}
+        need(changed == expected_overlay,
              "current-main validation overlay scope mismatch: " + repr(sorted(changed ^ validation_overlay)))
     elif "ExileKernel/J5_MANIFEST.json" in changed:
         need(changed == EXPECTED,
