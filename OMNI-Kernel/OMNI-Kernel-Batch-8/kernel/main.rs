@@ -1017,11 +1017,9 @@ mod ring3 {
     use omni_kernel7::sched::RunExit;
     use omni_kernel7::syscall::{PerCpu, install_kernel};
 
-    // TSS RSP0 for interrupt-gate entries, plus isolated syscall stacks for each
-    // address space in this two-process boot integration test.
+    // Bootstrap stack before the scheduler starts. Once a user thread is selected,
+    // its scheduler-owned stack supplies the isolated lower-half syscall/interrupt stack.
     static SYSCALL_STACK: Global<Stack> = Global::new(Stack::new());
-    static SYSCALL_THREAD_STACKS: Global<[Stack; 2]> =
-        Global::new([Stack::new(), Stack::new()]);
     static PERCPU: Global<PerCpu> = Global::new(PerCpu {
         kernel_rsp: 0,
         user_rsp: 0,
@@ -1029,25 +1027,30 @@ mod ring3 {
     static IRET: Global<[u64; 5]> = Global::new([0; 5]);
 
     fn space_hook(space: u16) {
-        let (root, syscall_rsp) = unsafe {
-            match space {
-                0 => (KERNEL_ROOT.load(Ordering::SeqCst), SYSCALL_STACK.get().top()),
-                1 => (
-                    USER_ROOT.load(Ordering::SeqCst),
-                    SYSCALL_THREAD_STACKS.get()[0].top(),
-                ),
-                2 => (
-                    USER_ROOT_2.load(Ordering::SeqCst),
-                    SYSCALL_THREAD_STACKS.get()[1].top(),
-                ),
-                _ => fail("unknown scheduled address space"),
-            }
+        let root = match space {
+            0 => KERNEL_ROOT.load(Ordering::SeqCst),
+            1 => USER_ROOT.load(Ordering::SeqCst),
+            2 => USER_ROOT_2.load(Ordering::SeqCst),
+            _ => fail("unknown scheduled address space"),
         };
-        // A syscall may yield or exit before its entry stub returns. Give each concurrently
-        // runnable address space a separate kernel syscall stack so another process cannot
-        // overwrite the suspended syscall frame.
-        unsafe { PERCPU.get().kernel_rsp = syscall_rsp; }
         write_cr3(root);
+    }
+
+    fn thread_hook(thread: omni_kernel7::sched::ThreadId, _space: u16) {
+        // The scheduler validates and saves each thread's RSP inside its own stack.
+        // Keep the syscall/TSS stack in that same allocation (lower half), otherwise
+        // yielding from a syscall makes the saved RSP fail scheduler stack validation.
+        let rsp = KERNEL
+            .sched
+            .syscall_stack_top(thread)
+            .unwrap_or_else(|| fail("thread syscall stack"));
+        unsafe {
+            PERCPU.get().kernel_rsp = rsp;
+            let tss = TSS.get().as_mut().map(|t| t.0.set_rsp0(rsp));
+            if !matches!(tss, Some(Ok(()))) {
+                fail("thread tss rsp0");
+            }
+        }
     }
 
     extern "C" fn user_thread(_: usize) {
@@ -1198,6 +1201,7 @@ mod ring3 {
         }
         install_syscall_hook(Some(omni8_ipc_syscall_dispatch));
         KERNEL.sched.set_space_hook(Some(space_hook));
+        KERNEL.sched.set_thread_hook(Some(thread_hook));
         let sender = match KERNEL.sched.spawn(1, user_thread, 0) {
             Ok(t) => t,
             Err(_) => fail("spawn IPC sender"),
@@ -1209,6 +1213,7 @@ mod ring3 {
         let exit = KERNEL.sched.run(|_| false);
         write_cr3(KERNEL_ROOT.load(Ordering::SeqCst));
         KERNEL.sched.set_space_hook(None);
+        KERNEL.sched.set_thread_hook(None);
         install_syscall_hook(None);
         IPC.cleanup_space(1);
         IPC.cleanup_space(2);
