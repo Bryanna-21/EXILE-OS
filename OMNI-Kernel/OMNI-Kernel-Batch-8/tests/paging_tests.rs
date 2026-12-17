@@ -351,7 +351,10 @@ fn pg_14_destroy_tables_reclaims_only_page_table_frames() {
         m.destroy_tables().unwrap();
     }
     assert_eq!(e.frames.free_frames(), before - 1);
-    assert!(!e.frames.is_free(leaf), "leaf ownership remains with caller");
+    assert!(
+        !e.frames.is_free(leaf),
+        "leaf ownership remains with caller"
+    );
     e.frames.free(leaf).unwrap();
     assert_eq!(e.frames.free_frames(), before);
 }
