@@ -25,6 +25,9 @@ else()
         USES_TERMINAL
         VERBATIM
     )
+    # Keep the legacy build/install interface callable by existing tooling. OMNI has
+    # no staged OS payload yet, so its install phase is intentionally a successful no-op.
+    install(CODE "message(STATUS \\\"OMNI-only build has no installable OS image yet\\\")")
     return()
 endif()
 

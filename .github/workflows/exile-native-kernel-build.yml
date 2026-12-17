@@ -67,6 +67,11 @@ jobs:
           path: Toolchain/Local/x86_64
           key: ${{ runner.os }}-exile-gcc-x86_64-${{ hashFiles('Toolchain/BuildGNU.sh', 'Toolchain/Patches/binutils/*.patch', 'Toolchain/Patches/gcc/*.patch') }}
 
+      - name: Install pinned Rust toolchain and OMNI bare-metal target
+        uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          targets: x86_64-unknown-none
+
       - name: Build the complete native OS target
         shell: bash
         run: |

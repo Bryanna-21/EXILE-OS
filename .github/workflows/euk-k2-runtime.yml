@@ -36,7 +36,7 @@ on:
       - "ExileKernel/docs/K2_COMPLETION_STATUS.md"
       - ".github/workflows/euk-k2-runtime.yml"
   push:
-    branches: ["euk/k2-runtime-acceptance-completion", "delivery/euk-k2-memory-ownership-protection-2026-12-12", "delivery/euk-k2-final-validation-2026-12-12", "cleanup/remove-remaining-project-docs-2026-12-12", "delivery/euk-remaining-roadmap-implementation-2026-12-13", "repair/pr-192-k2-memory-acceptance-mainline-2026-12-13", "delivery/euk-final-build-completion-2026-12-17"]
+    branches: ["euk/k2-runtime-acceptance-completion", "delivery/euk-k2-memory-ownership-protection-2026-12-12", "delivery/euk-k2-final-validation-2026-12-12", "cleanup/remove-remaining-project-docs-2026-12-12", "delivery/euk-remaining-roadmap-implementation-2026-12-13", "repair/pr-192-k2-memory-acceptance-mainline-2026-12-13", "delivery/euk-final-build-completion-2026-12-17", "delivery/euk-k2-current-main-acceptance-2026-12-17"]
     paths:
       - "ExileKernel/src/k2_sched_demo.rs"
       - "ExileKernel/src/d3_demo.rs"

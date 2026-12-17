@@ -73,8 +73,10 @@ def main():
         raise SystemExit("QEMU and grub-mkrescue are required; this workflow must not silently skip")
     with tempfile.TemporaryDirectory(prefix="euk-k2-mem-") as td:
         work = Path(td)
-        iso, log = image(work, "default", [])
-        boot(iso, log, 33, ["EUK BOOT_OK"])
+        iso, _ = image(work, "default", [])
+        for machine in ("pc", "q35"):
+            log = work / f"default-{machine}.log"
+            boot(iso, log, 33, ["EUK BOOT_OK"], machine=machine)
 
         # Exercise E3's real page-table backend and H1 allocator on physical QEMU
         # frames. The root remains inactive and TLB invalidations are recorded only.

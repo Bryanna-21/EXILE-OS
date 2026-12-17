@@ -62,6 +62,36 @@ jobs:
             gawk gperf bison flex m4 patch xz-utils pkg-config \
             grub-pc-bin grub-efi-amd64-bin xorriso mtools ovmf llvm-18-dev libclang-18-dev
 
+      - name: Install pinned Rust toolchain and OMNI bare-metal target
+        uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          targets: x86_64-unknown-none
+
+      - name: Prefetch verified GNU toolchain sources from resilient mirrors
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p Toolchain/Tarballs
+          fetch_verified() {
+            local path="$1" file="$2" expected="$3"
+            local url
+            for base in "https://mirrors.kernel.org/gnu" "https://ftpmirror.gnu.org/gnu" "https://ftp.gnu.org/gnu"; do
+              url="${base}/${path}"
+              echo "Fetching ${url}"
+              if curl --fail --location --connect-timeout 20 --max-time 900 --retry 3 --retry-all-errors --retry-delay 2 "${url}" --output "${file}"; then
+                if echo "${expected}  ${file}" | sha256sum --check --status; then
+                  return 0
+                fi
+                echo "Checksum mismatch from ${url}; trying next mirror." >&2
+                rm -f "${file}"
+              fi
+            done
+            echo "Unable to fetch verified source: ${path}" >&2
+            return 1
+          }
+          fetch_verified "binutils/binutils-2.46.0.tar.xz" "Toolchain/Tarballs/binutils-2.46.0.tar.xz" "d75a94f4d73e7a4086f7513e67e439e8fcdcbb726ffe63f4661744e6256b2cf2"
+          fetch_verified "gcc/gcc-16.2.0/gcc-16.2.0.tar.xz" "Toolchain/Tarballs/gcc-16.2.0.tar.xz" "e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e"
+
       - name: Restore full OS build and cross-toolchain cache
         uses: actions/cache@v6
         with:

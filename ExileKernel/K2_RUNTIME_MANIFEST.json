@@ -65,7 +65,11 @@
     "physical_hardware": "NOT ACCEPTED: no physical x86-64 hardware evidence is recorded",
     "irq_return_preemption": "passed on pc and q35 in final-completion branch workflow 49905214942; common IRQ dispatch reached the scheduler preemption point after controller EOI and before IRET.",
     "per_cpu_timer_runtime": "NOT ACCEPTED: K2 QEMU acceptance is BSP-only; multi-CPU timer delivery and per-CPU runtime behavior remain under K4/SMP validation",
-    "final_completion_branch_regression": "passed; workflow 49905214942. K2 runtime is BSP-only; multi-CPU timer delivery remains outside this K2 acceptance claim."
+    "final_completion_branch_regression": "passed; workflow 49905214942. K2 runtime is BSP-only; multi-CPU timer delivery remains outside this K2 acceptance claim.",
+    "current_main_trap_irq_scheduler_matrix": "passed; workflow 50059817908 on commit 18254755cc4c0bf081ed651d0edba9e865bb0569; base main a5827712537e7afb0e243c93be449f7d36d1439b. pc/q35 traps-only, PIC/PIT IRQ, APIC/IOAPIC/HPET timer delivery, timer-driven IRQ-return preemption, x87/MXCSR isolation and combined K2 runtime.",
+    "current_main_pc_q35": "passed; all trap, IRQ, scheduler and combined profiles exited with expected debug marker on both pc and q35; workflow 50059817908.",
+    "current_main_fpu_isolation": "passed; x87 and MXCSR isolation markers verified across timer-driven IRQ-return preemption on pc and q35; workflow 50059817908.",
+    "current_main_opt_in_boundary": "passed; runtime audit and workflow checks preserve K2 behind explicit opt-in flags; default boot remains unchanged."
   },
   "guarded_integration_paths": [
     "ExileKernel/src/kernel.rs"

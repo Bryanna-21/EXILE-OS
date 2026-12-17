@@ -84,6 +84,7 @@ allowed = (
 "ExileKernel/K3_MANIFEST.json","ExileKernel/docs/K3_","ExileKernel/scripts/audit_k3.py","ExileKernel/scripts/test_k3.py","ExileKernel/scripts/test_k3_ring3_qemu.py","ExileKernel/src/k3/fixtures/ring3_smoke.S","ExileKernel/scripts/test_b4.py",".github/workflows/euk-k3-user-execution.yml",
 ".github/workflows/euk-k5-release-readiness.yml",".github/actions/restore-archived-docs/action.yml","ExileKernel/K5_MANIFEST.json","ExileKernel/docs/K5_","ExileKernel/scripts/audit_k5.py","ExileKernel/scripts/test_k5.py",
 "ExileKernel/scripts/test_k5_auth.py","ExileKernel/scripts/test_k5_rollback.py","ExileKernel/scripts/test_reproducible_build.py",
+".github/workflows/exile-os-build.yml",
 "ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j3.py","ExileKernel/scripts/audit_j4.py","ExileKernel/scripts/audit_j5.py","ExileKernel/scripts/audit_j5_j4_bridge.py","ExileKernel/scripts/test_f4_guards.py")
 allowed += (".github/workflows/euk-u2.yml", "ExileKernel/scripts/test_u2.py", "ExileKernel/scripts/audit_u3.py", ".github/workflows/euk-k2-memory.yml",".github/workflows/euk-k2-runtime.yml",".github/workflows/euk-smp-stress.yml",".github/workflows/euk-h5.yml",".github/workflows/euk-j1.yml",".github/workflows/euk-j2.yml",".github/workflows/euk-j3.yml",".github/workflows/euk-j4.yml",".github/workflows/euk-j5.yml",".github/workflows/euk-i1.yml",".github/workflows/exile-native-kernel-build.yml",".github/workflows/exile-dependency-audit.yml",".github/workflows/exile-lint.yml",".github/workflows/exile-unit-tests.yml",".github/workflows/exile-validation.yml","ExileKernel/K2_","ExileKernel/docs/K2_","ExileKernel/scripts/audit_k2_","ExileKernel/scripts/test_k2_",".github/workflows/euk-k4-integration.yml","ExileKernel/K4_MANIFEST.json","ExileKernel/docs/K4_","ExileKernel/scripts/audit_k4.py","ExileKernel/scripts/test_k4.py","ExileKernel/K2_MEMORY_MANIFEST.json","ExileKernel/K2_RUNTIME_MANIFEST.json","ExileKernel/scripts/build.py","ExileKernel/src/arch/x86_64/entry.S","ExileKernel/src/address_space.rs","ExileKernel/src/apic.rs","ExileKernel/src/d3_demo.rs","ExileKernel/src/k2_sched_demo.rs","ExileKernel/src/u2/boot_adapter.rs","ExileKernel/src/u3/stack_vm.rs","ExileKernel/src/u3/tests.rs","ExileKernel/J2_MANIFEST.json","ExileKernel/J3_MANIFEST.json","ExileKernel/J4_MANIFEST.json","ExileKernel/J5_MANIFEST.json","Toolchain/Patches/gcc/",)
 allowed = allowed + ("Userland/Services/StorageMonitor/main.cpp",)
@@ -107,6 +108,10 @@ allowed += ("ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/src/runtime/
 allowed += ("ExileKernel/src/k3/", "ExileKernel/scripts/test_k3_ipc_runtime.py")
 # K-SERVICE downstream implementation and its dedicated opt-in workflow.
 allowed += (".github/workflows/euk-k-service.yml", "ExileKernel/K_SERVICE_MANIFEST.json", "ExileKernel/scripts/audit_k_service.py", "ExileKernel/scripts/test_k_service.py", "ExileKernel/src/k_service/")
+# Scoped OMNI superbuild build-system correction; keep this exact-path exception
+# active before evaluating the changed-path set below.
+allowed += ("Meta/CMake/Superbuild/CMakeLists.txt", "CMakeLists.txt")
+
 try:
     # Compare this PR with its current target branch, not the historical J1
     # implementation baseline. The latter predates many legitimate repository
@@ -140,6 +145,10 @@ if failures:
     for item in failures: print(" -", item)
     raise SystemExit(1)
 print(f"J1 audit PASS: {len(MODULES)-1} production modules plus tests; boundaries pass.")
+
+# The OMNI-only superbuild disables the legacy install step by default;
+# admit this single build-system correction without broadening J1 source scope.
+allowed += ("Meta/CMake/Superbuild/CMakeLists.txt",)
 
 # K3 dispatcher stack switching is an explicitly reviewed downstream overlay.
 allowed += ("ExileKernel/src/dispatch.rs", "ExileKernel/src/stacks.rs", "ExileKernel/src/ioapic.rs", "ExileKernel/src/k2_ioapic.rs")

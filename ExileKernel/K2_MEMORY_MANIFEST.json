@@ -64,7 +64,16 @@
     "active_root_qemu": "PASS: workflow run 49232804819, commit 2ad2b5fe6504769a916b91db80b835afcdb406fc; both pc and q35 exited 33 and emitted U2 active-state plus E3 live map/unmap success markers.",
     "active_root_qemu_scope": "This proves the opt-in active-root E3 mapping path only. It does not accept full K2 trap/scheduler integration, FPU/TLS, SMP shootdowns, or physical hardware.",
     "current_main_rerun": "passed on final-completion branch commit bc0146af63a29282ad0192c96e3956a25207aced, based on main 534b034b0d7e4a3e01c77949d8725c9c3663c18a; workflow 49905093895 completed host tests, no_std checks, default boot, inactive-root VM, active-root pc/q35 and U2/U3 fault matrix.",
-    "final_completion_branch_regression": "passed; workflow 49905093895; active-root E3 QEMU remains BSP-only and does not imply SMP shootdown or physical-hardware acceptance."
+    "final_completion_branch_regression": "passed; workflow 49905093895; active-root E3 QEMU remains BSP-only and does not imply SMP shootdown or physical-hardware acceptance.",
+    "current_main_source_audit": "passed; current-main workflow 50059889063; commit c68704b547a808a5279da86f70b28c6f40334de3; base main a5827712537e7afb0e243c93be449f7d36d1439b.",
+    "current_main_h2_ownership_tests": "passed; current-main workflow 50059889063.",
+    "current_main_e3_host_and_no_std": "passed; E3 mapping/W^X/rollback/reclamation host tests and warnings-denied no_std compile; current-main workflow 50059889063.",
+    "current_main_u2_u3_host": "passed; current-main workflow 50059889063.",
+    "current_main_default_boot_pc": "passed; QEMU pc; debug exit 33 and EUK BOOT_OK; current-main workflow 50059889063.",
+    "current_main_default_boot_q35": "passed; QEMU q35; debug exit 33 and EUK BOOT_OK; current-main workflow 50059889063.",
+    "current_main_active_e3_root": "passed; QEMU pc and q35; U2 active-state and E3 live map/unmap markers; current-main workflow 50059889063.",
+    "current_main_u2_u3_fault_matrix": "passed; text, rodata, data-exec and U2/U3 stack-guard probes; current-main workflow 50059889063.",
+    "current_main_workflow": "passed; workflow 50059889063 on commit c68704b547a808a5279da86f70b28c6f40334de3, based on main a5827712537e7afb0e243c93be449f7d36d1439b. QEMU pc/q35 default boot, active E3 root, U2/U3 faults; host/no_std and ownership audits. BSP-only; no SMP shootdown or physical-hardware acceptance."
   },
   "limitations": [
     "No process-owned address-space or ring-3 admission.",

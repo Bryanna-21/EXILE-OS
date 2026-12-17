@@ -23,12 +23,14 @@
   },
   "predecessor_acceptance": {
     "K2-MEM": {
-      "accepted": false,
-      "status": "Active-root E3 QEMU evidence exists; full lifecycle requires integrated current-main rerun."
+      "accepted": true,
+      "status": "Current-main host/no_std, H2 ownership, U2/U3 protection and E3 mapping tests passed; default pc/q35 boot and active E3 root pc/q35 passed; BSP-only with no SMP shootdown or physical-hardware claim.",
+      "evidence": "Workflow 50059889063, tested commit c68704b547a808a5279da86f70b28c6f40334de3, base main a5827712537e7afb0e243c93be449f7d36d1439b; ExileKernel/K2_MEMORY_MANIFEST.json validation.current_main_*."
     },
     "K2-TRAP-SCHED": {
-      "accepted": false,
-      "status": "Combined IRQ-return/IOAPIC runtime needs fresh pc/q35 acceptance."
+      "accepted": true,
+      "status": "Current-main pc/q35 trap, PIC/PIT IRQ, APIC/IOAPIC/HPET timer delivery, IRQ-return scheduler preemption and x87/MXCSR context isolation matrix passed; opt-in only, BSP runtime, not physical hardware.",
+      "evidence": "Workflow 50059817908, tested commit 18254755cc4c0bf081ed651d0edba9e865bb0569, base main a5827712537e7afb0e243c93be449f7d36d1439b; ExileKernel/K2_RUNTIME_MANIFEST.json validation.current_main_*."
     },
     "K3": {
       "accepted": false,
@@ -63,7 +65,6 @@
     "physical_hardware": "not performed"
   },
   "blockers": [
-    "K2 full trap/scheduler acceptance",
     "K3 runtime/ABI and SMP-safe lifecycle acceptance",
     "K4 cross-CPU teardown and AP offline/recovery",
     "K4 MMIO/IRQ/DMA and IOMMU/trusted-device policy",

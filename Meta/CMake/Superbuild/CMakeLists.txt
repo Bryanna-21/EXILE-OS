@@ -53,6 +53,9 @@ endif()
 
 include(ExternalProject)
 
+option(EXILE_ENABLE_LEGACY_SERENITY_BUILD
+    "Enable the retired SerenityOS C/C++ kernel and userland build" OFF)
+
 # Collect options for Lagom build
 set(lagom_options "")
 macro(exile_option name)
@@ -102,6 +105,19 @@ macro(exile_option name)
     list(APPEND exile_options "-D${name}:${type}=${${name}}")
 endmacro()
 include("${EXILE_SOURCE_DIR}/Meta/CMake/exile_options.cmake")
+list(APPEND exile_options
+    "-DEXILE_ENABLE_LEGACY_SERENITY_BUILD:BOOL=${EXILE_ENABLE_LEGACY_SERENITY_BUILD}")
+
+# The OMNI-only top-level project intentionally defines no install rules.
+# ExternalProject still creates an install step when INSTALL_COMMAND is empty
+# and may fall back to the generated build tool's nonexistent "install" target.
+# Give the default OMNI path an explicit successful no-op; legacy builds retain
+# the normal CMake install command.
+set(exile_install_step "")
+set(exile_step_targets configure install)
+if(NOT EXILE_ENABLE_LEGACY_SERENITY_BUILD)
+  set(exile_install_step INSTALL_COMMAND "${CMAKE_COMMAND}" -E true)
+endif()
 
 ExternalProject_Add(
     exile
@@ -119,6 +135,7 @@ ExternalProject_Add(
     BUILD_ALWAYS YES
     # Host tools must be built and installed before the OS can be built
     DEPENDS lagom-install
-    STEP_TARGETS configure install
+    STEP_TARGETS ${exile_step_targets}
+    ${exile_install_step}
     ${console_access}
 )
