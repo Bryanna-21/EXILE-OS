@@ -18,7 +18,7 @@ jobs:
     name: Rust hosted regression (Batches 7–11)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.91.1
         with:
           components: rustfmt, clippy
@@ -44,7 +44,7 @@ jobs:
     name: Zig hosted regression (Batches 2–6)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.15.2
@@ -60,7 +60,7 @@ jobs:
     name: x86-64 OMNI boot tests (QEMU)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.91.1
       - name: Install bare-metal Rust target
         run: rustup target add x86_64-unknown-none

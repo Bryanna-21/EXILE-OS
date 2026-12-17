@@ -4,7 +4,7 @@ runs:
   using: composite
   steps:
     - name: Check out documentation archive
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         repository: Bryanna-21/EXILE-OS-DOCUMENTATION
         ref: migration/exile-os-live-docs-2026-12-12
