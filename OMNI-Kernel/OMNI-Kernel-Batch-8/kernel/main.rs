@@ -141,7 +141,9 @@ impl UserBacking for MappedUserBacking {
                 Some(v) => v,
                 None => return false,
             };
-            let Some(t) = translate(&Identity, root, va) else { return false };
+            let Some(t) = translate(&Identity, root, va) else {
+                return false;
+            };
             let n = core::cmp::min(
                 (PAGE_SIZE - (va & (PAGE_SIZE - 1))) as usize,
                 out.len() - copied,
@@ -197,7 +199,9 @@ static IPC: IpcKernel<'static> = IpcKernel::new(&KERNEL, &USER_BACKING);
 
 #[cfg(omni8_ring3)]
 unsafe extern "C" fn omni8_ipc_syscall_dispatch(frame: *mut SyscallFrame) {
-    if frame.is_null() { return; }
+    if frame.is_null() {
+        return;
+    }
     // SAFETY: the SYSCALL entry stub passes its exclusively owned saved frame.
     IPC.syscall(AbiMode::Omni, unsafe { &mut *frame });
 }
@@ -1105,7 +1109,9 @@ mod ring3 {
         install_kernel(&KERNEL);
         {
             let mut spaces = KERNEL.spaces.lock();
-            if spaces.create(1).is_err() { fail("user address-space metadata creation"); }
+            if spaces.create(1).is_err() {
+                fail("user address-space metadata creation");
+            }
             let space = match spaces.get_mut(1) {
                 Some(s) => s,
                 None => fail("user address-space metadata lookup"),
