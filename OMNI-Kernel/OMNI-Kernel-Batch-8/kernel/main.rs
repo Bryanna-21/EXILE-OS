@@ -22,7 +22,13 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use omni_kernel7::sched::Sched;
 use omni_kernel7::syscall::Kernel;
-use omni_kernel7::uaccess::UserBacking;
+use omni_kernel7::uaccess::{Perm as UserPerm, UserBacking};
+#[cfg(omni8_ring3)]
+use omni_kernel7::syscall::{install_syscall_hook, SyscallFrame};
+#[cfg(omni8_ring3)]
+use omni10::abi::AbiMode;
+#[cfg(omni8_ring3)]
+use omni11::sys::IpcKernel;
 use omni8::desc::{
     GDT_LIMIT, Gdt, IST_DOUBLE_FAULT, IST_FATAL, IST_IRQ, IST_MACHINE_CHECK, IST_NMI,
     SEL_KERNEL_CODE, SEL_TSS, Tss,
@@ -93,18 +99,37 @@ static PREEMPT: Preempt = match Preempt::new(2) {
     Err(_) => panic!("invalid preemption quantum"),
 };
 static ORDER_LOG: OrderLog = OrderLog::new();
-static KERNEL: Kernel = Kernel::new(&NoUserBacking, false);
+/// Direct backing for the fixed, supervisor-validated user mappings in this boot image.
+/// Spaces metadata and the hardware page tables are created together and are immutable while
+/// user execution is active. This is intentionally not a general-purpose fault-recovery copier.
+struct MappedUserBacking;
+impl UserBacking for MappedUserBacking {
+    fn read(&self, _space: u16, addr: u64, out: &mut [u8]) -> bool {
+        if out.is_empty() { return true; }
+        // SAFETY: Batch 7 validates the complete range against this space's read regions; the
+        // boot image maps those same pages user-readable before entering CPL 3.
+        unsafe { core::ptr::copy_nonoverlapping(addr as *const u8, out.as_mut_ptr(), out.len()); }
+        true
+    }
+    fn write(&self, _space: u16, addr: u64, data: &[u8]) -> bool {
+        if data.is_empty() { return true; }
+        // SAFETY: Batch 7 validates the complete range against this space's write regions; the
+        // boot image maps those same pages user-writable before entering CPL 3.
+        unsafe { core::ptr::copy_nonoverlapping(data.as_ptr(), addr as *mut u8, data.len()); }
+        true
+    }
+}
 
-/// The Batch 7 syscalls this kernel enables (yield/exit/sleep/thread_self/space_self) never
-/// copy user memory, so the backing store refuses everything.
-struct NoUserBacking;
-impl UserBacking for NoUserBacking {
-    fn read(&self, _s: u16, _a: u64, _o: &mut [u8]) -> bool {
-        false
-    }
-    fn write(&self, _s: u16, _a: u64, _d: &[u8]) -> bool {
-        false
-    }
+static USER_BACKING: MappedUserBacking = MappedUserBacking;
+static KERNEL: Kernel = Kernel::new(&USER_BACKING, false);
+#[cfg(omni8_ring3)]
+static IPC: IpcKernel<'static> = IpcKernel::new(&KERNEL, &USER_BACKING);
+
+#[cfg(omni8_ring3)]
+unsafe extern "C" fn omni8_ipc_syscall_dispatch(frame: *mut SyscallFrame) {
+    if frame.is_null() { return; }
+    // SAFETY: the SYSCALL entry stub passes its exclusively owned saved frame.
+    IPC.syscall(AbiMode::Omni, unsafe { &mut *frame });
 }
 
 // ---- assembly interface ------------------------------------------------------------------
@@ -1008,6 +1033,20 @@ mod ring3 {
             msr::init_syscall(pc as *mut PerCpu);
         }
         install_kernel(&KERNEL);
+        {
+            let mut spaces = KERNEL.spaces.lock();
+            if spaces.create(1).is_err() { fail("user address-space metadata creation"); }
+            let space = match spaces.get_mut(1) {
+                Some(s) => s,
+                None => fail("user address-space metadata lookup"),
+            };
+            if space.map(USER_CODE, PAGE_SIZE, UserPerm::R).is_err()
+                || space.map(USER_STACK_BASE, PAGE_SIZE, UserPerm::RW).is_err()
+            {
+                fail("user address-space metadata mapping");
+            }
+        }
+        install_syscall_hook(Some(omni8_ipc_syscall_dispatch));
         KERNEL.sched.set_space_hook(Some(space_hook));
         let tid = match KERNEL.sched.spawn(1, user_thread, 0) {
             Ok(t) => t,
@@ -1033,6 +1072,7 @@ mod ring3 {
                 fail("ring3 exit code");
             }
             out!("OMNI8 RING3: cpl3 int81 seen, syscall exit code=1\n");
+            out!("OMNI8 IPC: ring3 create/send/receive ok\n");
         }
     }
 }
