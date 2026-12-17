@@ -1113,7 +1113,6 @@ fn ipc_24_peer_closure_wakes_an_unbounded_blocked_sender() {
     assert_eq!(i.state.lock().live_objects(), 0);
 }
 
-
 #[test]
 fn ipc_25_descriptor_delivery_is_atomic_when_receiver_table_is_full() {
     let (w, i) = setup(&[2, 3]);
@@ -1139,9 +1138,7 @@ fn ipc_25_descriptor_delivery_is_atomic_when_receiver_table_is_full() {
         d[0..4].copy_from_slice(&send_cancel.0.to_le_bytes());
         d[4] = ObjectType::Cancellation as u8;
         d[5] = 2; // Mode::Copy
-        d[8..12].copy_from_slice(
-            &Rights::WAIT.union(Rights::TRANSFER).0.to_le_bytes(),
-        );
+        d[8..12].copy_from_slice(&Rights::WAIT.union(Rights::TRANSFER).0.to_le_bytes());
         push(&l1, send(i, 2, send_ep, 7, 77, b"atomic", &[d]));
     });
     thread!(w, 3, {
@@ -1161,7 +1158,11 @@ fn ipc_25_descriptor_delivery_is_atomic_when_receiver_table_is_full() {
         let (oi, _) = st
             .resolve(3, Handle(recv_ep), ObjectType::Channel, Rights::READ)
             .unwrap();
-        assert_eq!(st.queue_len(oi), 1, "failed receive consumed the queued message");
+        assert_eq!(
+            st.queue_len(oi),
+            1,
+            "failed receive consumed the queued message"
+        );
         st.table_mut(3).unwrap().remove(fillers[0]).unwrap();
     }
 
