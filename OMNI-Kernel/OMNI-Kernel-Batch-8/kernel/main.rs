@@ -1227,10 +1227,17 @@ mod ring3 {
             };
             (send.0, receive_in_space2.0)
         };
+        // The initial process receives the only boot-minted service-registration authority.
+        let service_authority = IPC
+            .state
+            .lock()
+            .create_service_authority(1)
+            .unwrap_or_else(|_| fail("init service authority creation"));
         // Each process has its own stack frame and private endpoint handle.
         unsafe {
             core::ptr::write_volatile(stack1 as *mut u32, send_handle);
             core::ptr::write_volatile((stack2 + 4) as *mut u32, recv_handle);
+            core::ptr::write_volatile((stack1 + 8) as *mut u32, service_authority.0);
         }
         install_syscall_hook(Some(omni8_ipc_syscall_dispatch));
         KERNEL.sched.set_space_hook(Some(space_hook));
