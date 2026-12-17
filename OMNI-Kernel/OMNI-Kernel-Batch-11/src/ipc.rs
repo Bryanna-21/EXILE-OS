@@ -222,7 +222,6 @@ impl State {
             o.head = 0;
             o.len = 0;
             o.waiters = [None; MAX_WAITERS];
-        o.send_waiters = [None; MAX_WAITERS];
             o.send_waiters = [None; MAX_WAITERS];
         }
         let mk = |st: &State, i: usize| Cap {
@@ -259,6 +258,7 @@ impl State {
         o.head = 0;
         o.len = 0;
         o.waiters = [None; MAX_WAITERS];
+        o.send_waiters = [None; MAX_WAITERS];
         let cap = Cap {
             obj: i as u8,
             obj_gen: o.generation,
