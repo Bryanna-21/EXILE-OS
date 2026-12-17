@@ -763,7 +763,7 @@ fn ipc_15_unbounded_receive_wakes_when_cancelled() {
 #[test]
 fn ipc_16_unbounded_receive_wakes_when_peer_closes() {
     let (w, i) = setup(&[2]);
-    let (send_ep, recv_ep) = new_pair(i, 2);
+    let (send_ep, recv_ep) = seed_pair(i, 2, 2);
     let l = log();
     let (l1, l2) = (l.clone(), l.clone());
     thread!(w, 2, {
