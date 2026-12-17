@@ -65,8 +65,8 @@ omni8_enter_user:
 
 /* Ring-3 integration program, copied into the user window.
  * Exercises the real Batch 11 syscall path:
- *   create a channel pair, send a three-byte message, receive it, verify the result,
- *   then exercise the DPL-3 interrupt and the existing exit syscall.
+ *   create a channel pair, transfer a channel and cancellation capability, exercise
+ *   blocking and cancellation-aware receive, then use the DPL-3 interrupt and exit syscall.
  * All argument and message structures live on the mapped user stack.
  */
     .section .rodata
@@ -142,23 +142,36 @@ omni8_user_blob_start:
     testq %rax, %rax
     jnz .Lipc_fail
 
-    /* Send a second message through the retained end. The receiver can only
-     * receive it if the transferred capability was installed and usable. */
+    /* Create a cancellation object. Keep the SIGNAL capability here and copy a
+     * WAIT|TRANSFER capability into the second message for the receiver. */
+    movl $0x104, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lipc_fail
+    movl %eax, %ebp
+
+    /* Send a second message through the retained end, carrying the cancellation
+     * capability. The receiver can use it to interrupt its next blocking receive. */
     movl $35, 448(%r12)
     movw $1, 452(%r12) /* ABI_VERSION_WIRE */
     movw $1, 454(%r12)
     movw $1, 460(%r12)
     movq $0x5678, 464(%r12)
     movl $3, 472(%r12)
-    movl $0, 476(%r12)
+    movl $1, 476(%r12)          /* one cancellation capability descriptor */
     movb $0x75, 480(%r12)
     movb $0x73, 481(%r12)
     movb $0x65, 482(%r12)
+    movl %ebp, 512(%r12)
+    movb $4, 516(%r12)          /* ObjectType::Cancellation */
+    movb $2, 517(%r12)          /* Mode::Copy: retain SIGNAL in the sender */
+    movl $0x30, 520(%r12)       /* WAIT|TRANSFER */
     leaq 448(%r12), %rax
     movq %rax, 400(%r12)
     movl $35, 408(%r12)
-    movl $0, 412(%r12)
-    movq $0, 416(%r12)
+    movl $1, 412(%r12)
+    leaq 512(%r12), %rax
+    movq %rax, 416(%r12)
     movl %r15d, %edi
     leaq 400(%r12), %rsi
     xorq %rdx, %rdx
@@ -170,9 +183,21 @@ omni8_user_blob_start:
     testq %rax, %rax
     jnz .Lipc_fail
 
-    /* Let the receiver in address space 2 run. */
+    /* Let the receiver consume the message and block on cancellation-aware receive. */
     movl $0x1F0, %eax
     syscall
+
+    /* Signal the object after the receiver has had a chance to block. */
+    movl %ebp, %edi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x105, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lipc_fail
     int $0x81
     movq $1, %rdi
     movl $0x1F1, %eax
@@ -267,6 +292,31 @@ omni8_user_blob_start:
     cmpl $3, 1700(%r12)
     jne .Lipc_fail
     cmpq $0x5678, 1708(%r12)
+    jne .Lipc_fail
+    cmpl $1, 1720(%r12)         /* one cancellation descriptor */
+    jne .Lipc_fail
+    cmpl $1, 1724(%r12)         /* SLOT_DELIVERED */
+    jne .Lipc_fail
+    movl 1728(%r12), %ebx       /* receiver-side WAIT capability */
+
+    /* Cancellation-aware receive must block on the empty channel and resume
+     * with CANCELLED after the sender signals the copied cancellation object. */
+    leaq 2240(%r12), %rax
+    movq %rax, 2048(%r12)
+    movl $992, 2056(%r12)
+    leaq 2112(%r12), %rax
+    movq %rax, 2064(%r12)
+    movq $500, 2072(%r12)
+    movl %ebx, 2080(%r12)
+    movl 1228(%r12), %edi
+    leaq 2048(%r12), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x103, %eax
+    syscall
+    cmpq $-9, %rax            /* status::CANCELLED */
     jne .Lipc_fail
 
     /* Read-only code and unmapped addresses must be rejected before backing access. */
