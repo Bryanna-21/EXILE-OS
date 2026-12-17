@@ -395,7 +395,7 @@ fn mb_11_module_descriptor_is_validated_and_bounded() {
     );
 
     let bad_start = |address: u64| match address {
-        0xC_0000 => Some(0x1000),
+        0xC_0000 => Some(0x800),
         0xC_0004 => Some(0x2000),
         0xC_0008 => Some(0),
         _ => None,
