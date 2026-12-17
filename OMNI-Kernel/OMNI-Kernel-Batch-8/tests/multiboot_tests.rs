@@ -353,7 +353,6 @@ fn mb_10_reserved_ranges_negative_cases() {
     );
 }
 
-
 #[test]
 fn mb_11_module_descriptor_is_validated_and_bounded() {
     let mut info = full_info(FLAG_MODULES);
@@ -411,10 +410,7 @@ fn mb_11_module_descriptor_is_validated_and_bounded() {
         0xC_0008 => Some(0),
         _ => None,
     };
-    assert_eq!(
-        module_at(&info, 0, 1 << 30, bad_end),
-        Err(MbError::Modules)
-    );
+    assert_eq!(module_at(&info, 0, 1 << 30, bad_end), Err(MbError::Modules));
 
     let string_outside = |address: u64| match address {
         0xC_0000 => Some(0x20_0000),
