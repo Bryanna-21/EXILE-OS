@@ -258,10 +258,10 @@ impl Supervisor {
             .iter()
             .flatten()
             .find(|entry| {
-                matches!(entry.state, ServiceState::Pending)
-                    || (entry.state == ServiceState::Backoff && now >= entry.restart_at)
+                (matches!(entry.state, ServiceState::Pending)
+                    || (entry.state == ServiceState::Backoff && now >= entry.restart_at))
+                    && self.dependencies_running(entry)
             })
-            .filter(|entry| self.dependencies_running(entry))
             .map(|entry| entry.name)
     }
 
