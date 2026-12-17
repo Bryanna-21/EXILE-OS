@@ -22,5 +22,6 @@ extern crate std;
 
 pub mod caps;
 pub mod ipc;
+pub mod service;
 pub mod status;
 pub mod sys;
