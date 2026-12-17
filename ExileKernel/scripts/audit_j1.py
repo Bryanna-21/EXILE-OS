@@ -141,5 +141,9 @@ if failures:
     raise SystemExit(1)
 print(f"J1 audit PASS: {len(MODULES)-1} production modules plus tests; boundaries pass.")
 
+# The OMNI-only superbuild disables the legacy install step by default;
+# admit this single build-system correction without broadening J1 source scope.
+allowed += ("Meta/CMake/Superbuild/CMakeLists.txt",)
+
 # K3 dispatcher stack switching is an explicitly reviewed downstream overlay.
 allowed += ("ExileKernel/src/dispatch.rs", "ExileKernel/src/stacks.rs", "ExileKernel/src/ioapic.rs", "ExileKernel/src/k2_ioapic.rs")
