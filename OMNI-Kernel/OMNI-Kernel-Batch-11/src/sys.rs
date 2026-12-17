@@ -199,7 +199,20 @@ impl<'k> IpcKernel<'k> {
                 require_zero(&a, 2)?;
                 self.recv(caller, space, handle_arg(a[0])?, a[1])
             }
-            SYS_CANCEL_CREATE | SYS_CANCEL_SIGNAL => Err(status::NOT_SUPPORTED),
+            SYS_CANCEL_CREATE => {
+                require_zero(&a, 0)?;
+                let handle = self.state.lock().create_cancel(space)?;
+                Ok(handle.0 as i64)
+            }
+            SYS_CANCEL_SIGNAL => {
+                require_zero(&a, 1)?;
+                let h = handle_arg(a[0])?;
+                let k = self.abi.kernel;
+                let mut st = self.state.lock();
+                let (oi, _) = st.resolve(space, h, ObjectType::Cancellation, Rights::SIGNAL)?;
+                st.signal_cancel(oi, &k.sched);
+                Ok(0)
+            }
             _ => Err(status::NO_SYS),
         }
     }
@@ -360,9 +373,7 @@ impl<'k> IpcKernel<'k> {
         if buf_cap < max_payload {
             return Err(status::INVALID_ARGUMENT);
         }
-        if cancel != 0 {
-            return Err(status::NOT_SUPPORTED);
-        }
+        let cancel_handle = if cancel == 0 { None } else { Some(Handle(cancel)) };
         if timeout == WAIT_FOREVER || (timeout != 0 && timeout > MAX_WAIT_TICKS) {
             return Err(status::INVALID_ARGUMENT);
         }
@@ -376,6 +387,14 @@ impl<'k> IpcKernel<'k> {
         let msg = loop {
             let mut st = self.state.lock();
             let (oi, _) = st.resolve(space, ep, ObjectType::Channel, Rights::READ)?;
+            let cancel_oi = if let Some(h) = cancel_handle {
+                Some(st.resolve(space, h, ObjectType::Cancellation, Rights::WAIT)?.0)
+            } else {
+                None
+            };
+            if cancel_oi.is_some_and(|ci| st.is_cancelled(ci)) {
+                return Err(status::CANCELLED);
+            }
             if let Some(x) = st.take(space, oi, &mut payload)? {
                 break x;
             }
@@ -394,9 +413,20 @@ impl<'k> IpcKernel<'k> {
             if !st.add_waiter(oi, caller, &k.sched) {
                 return Err(status::BUSY);
             }
+            if let Some(ci) = cancel_oi {
+                if !st.add_waiter(ci, caller, &k.sched) {
+                    st.remove_waiter(oi, caller);
+                    return Err(status::BUSY);
+                }
+            }
             drop(st);
             let r = k.sched.block(ticket, deadline);
-            self.state.lock().remove_waiter(oi, caller);
+            let mut st = self.state.lock();
+            st.remove_waiter(oi, caller);
+            if let Some(ci) = cancel_oi {
+                st.remove_waiter(ci, caller);
+            }
+            drop(st);
             match r {
                 Ok(Reason::Timeout) => expired = true,
                 Ok(Reason::Woken) | Ok(Reason::None) => {}
