@@ -2,7 +2,31 @@ cmake_minimum_required(VERSION 3.25)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/Meta/CMake")
 
-project(ExileOS C CXX ASM)
+option(EXILE_ENABLE_LEGACY_SERENITY_BUILD
+    "Enable the retired SerenityOS C/C++ kernel and userland build" OFF)
+
+if(EXILE_ENABLE_LEGACY_SERENITY_BUILD)
+    project(ExileOS C CXX ASM)
+else()
+    # OMNI is the default kernel build. Keep the legacy CMake graph available only
+    # behind an explicit opt-in while its userland and boot dependencies are retired.
+    project(ExileOS NONE)
+    message(STATUS "Building the independent OMNI kernel (default).")
+    message(STATUS "The legacy SerenityOS build is disabled; opt in with -DEXILE_ENABLE_LEGACY_SERENITY_BUILD=ON.")
+
+    add_custom_target(omni-kernel ALL
+        COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/OMNI-Kernel/build.sh"
+            --out "${CMAKE_BINARY_DIR}/omni"
+        BYPRODUCTS
+            "${CMAKE_BINARY_DIR}/omni/kernel.elf"
+            "${CMAKE_BINARY_DIR}/omni/kernel32.elf"
+            "${CMAKE_BINARY_DIR}/omni/build-info.txt"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        USES_TERMINAL
+        VERBATIM
+    )
+    return()
+endif()
 
 if(NOT "${CMAKE_BUILD_TYPE}" STREQUAL "")
   message(FATAL_ERROR
