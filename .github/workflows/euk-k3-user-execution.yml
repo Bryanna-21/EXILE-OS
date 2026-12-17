@@ -31,6 +31,7 @@ on:
       - delivery/euk-k3-user-execution-integration-2026-12-12
       - delivery/euk-remaining-roadmap-implementation-2026-12-13
       - delivery/euk-final-build-completion-2026-12-17
+      - delivery/euk-k3-current-main-validation-2026-12-17
     paths:
       - "ExileKernel/src/k3/**"
       - "ExileKernel/src/d5/**"
