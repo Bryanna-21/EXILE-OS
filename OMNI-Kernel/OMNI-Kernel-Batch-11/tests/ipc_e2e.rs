@@ -651,11 +651,10 @@ fn ipc_09_cancellation_signal_wakes_blocked_receive_and_is_sticky() {
     assert_eq!(i.state.lock().live_objects(), 0);
 }
 
-
 #[test]
 fn ipc_10_cancellation_wins_when_signalled_before_receive_deadline() {
     let (w, i) = setup(&[2, 3]);
-    let (send_ep, recv_ep) = seed_pair(i, 2, 3);
+    let (_send_ep, recv_ep) = seed_pair(i, 2, 3);
     let cancel_sender = i.state.lock().create_cancel(2).unwrap();
     let cancel_receiver = {
         let mut st = i.state.lock();
@@ -672,7 +671,14 @@ fn ipc_10_cancellation_wins_when_signalled_before_receive_deadline() {
     });
     thread!(w, 2, {
         call(i, 0x1F2, [2, 0, 0, 0, 0, 0]);
-        push(&l1, call(i, SYS_CANCEL_SIGNAL, [cancel_sender.0 as u64, 0, 0, 0, 0, 0]));
+        push(
+            &l1,
+            call(
+                i,
+                SYS_CANCEL_SIGNAL,
+                [cancel_sender.0 as u64, 0, 0, 0, 0, 0],
+            ),
+        );
     });
     let mut ticks = 0;
     w.k.sched.run(|s| {
@@ -684,7 +690,6 @@ fn ipc_10_cancellation_wins_when_signalled_before_receive_deadline() {
     i.cleanup_space(2);
     i.cleanup_space(3);
     assert_eq!(i.state.lock().live_objects(), 0);
-    let _ = send_ep;
 }
 
 #[test]
@@ -741,7 +746,10 @@ fn ipc_12_peer_closure_wakes_a_blocked_cancellation_aware_receive() {
     });
     thread!(w, 2, {
         call(i, 0x1F2, [2, 0, 0, 0, 0, 0]);
-        push(&l1, call(i, SYS_HANDLE_RELEASE, [send_ep as u64, 0, 0, 0, 0, 0]));
+        push(
+            &l1,
+            call(i, SYS_HANDLE_RELEASE, [send_ep as u64, 0, 0, 0, 0, 0]),
+        );
     });
     let mut ticks = 0;
     w.k.sched.run(|s| {
@@ -790,7 +798,11 @@ fn ipc_13_one_cancellation_signal_wakes_multiple_blocked_receivers() {
         ticks < 40
     });
     let got = snap(&l);
-    assert_eq!(got.iter().filter(|&&r| r == status::CANCELLED).count(), 2, "{got:?}");
+    assert_eq!(
+        got.iter().filter(|&&r| r == status::CANCELLED).count(),
+        2,
+        "{got:?}"
+    );
     assert_eq!(got.iter().filter(|&&r| r == 0).count(), 1, "{got:?}");
     i.cleanup_space(2);
     i.cleanup_space(3);
