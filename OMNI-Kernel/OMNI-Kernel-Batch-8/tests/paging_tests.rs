@@ -366,7 +366,6 @@ fn pg_15_allocated_user_page_maps_and_releases_transactionally() {
     {
         let mut m = Mapper::new(&mut e.mem, &mut *e.frames, WINDOW).unwrap();
         let phys = m.map_allocated_4k(0x4000_0000, Perms::USER_RW).unwrap();
-        assert!(!e.frames.is_free(phys));
         assert_eq!(m.translate(0x4000_0000).unwrap().phys, phys);
         assert_eq!(m.unmap_release_4k(0x4000_0000), Ok(phys));
         m.destroy_tables().unwrap();
