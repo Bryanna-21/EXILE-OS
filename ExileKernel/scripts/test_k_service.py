@@ -51,6 +51,19 @@ mod d6 {
         pub struct Owner(pub u64);
         impl Owner { pub fn from_pid(pid: Pid) -> Result<Self, ()> { if pid.0 == 0 { Err(()) } else { Ok(Self(pid.0)) } } }
     }
+    pub mod capability {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct Rights(pub u32);
+        impl Rights { pub const REGISTER: Self = Self(1); }
+    }
+    pub mod handle {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct Handle(pub u32);
+    }
+    pub mod ipc_wait {
+        pub struct Env<'a, const N: usize, const S: usize>(core::marker::PhantomData<&'a ()>);
+        impl<'a, const N: usize, const S: usize> Env<'a, N, S> { pub fn new() -> Self { Self(core::marker::PhantomData) } }
+    }
     pub mod service {
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         pub struct ServiceName { bytes: [u8; 16], len: u8 }
@@ -61,6 +74,18 @@ mod d6 {
                 Ok(Self { bytes, len: s.len() as u8 })
             }
             pub fn as_bytes(&self) -> &[u8] { &self.bytes[..self.len as usize] }
+        }
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct ServiceId(pub u32);
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum RestartPolicy { Never, OnFailure { max: u8 }, Always { max: u8 } }
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum Access { Open }
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct ServiceLimits;
+        impl ServiceLimits { pub const DEFAULT: Self = Self; }
+        pub trait RestartHandler {
+            fn request_restart(&mut self, name: &ServiceName, attempt: u8) -> bool;
         }
     }
 }
