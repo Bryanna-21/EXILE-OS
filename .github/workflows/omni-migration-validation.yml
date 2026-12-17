@@ -1,4 +1,5 @@
 name: OMNI Migration Validation
+# Runs on the OMNI address-space registry integration branch.
 
 on:
   workflow_dispatch:
@@ -7,6 +8,7 @@ on:
       - migration/serenity-to-omni-immediate-2026-12-17
       - migration/omni-batch11-cross-space-followup-2026-12-17
       - validation/omni-cross-space-merge-verification-2026-12-17
+      - omni/address-space-registry-ipc-runtime-2026-12-17
     paths:
       - "OMNI-Kernel/**"
       - ".github/workflows/omni-migration-validation.yml"

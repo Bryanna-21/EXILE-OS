@@ -99,21 +99,52 @@ static PREEMPT: Preempt = match Preempt::new(2) {
     Err(_) => panic!("invalid preemption quantum"),
 };
 static ORDER_LOG: OrderLog = OrderLog::new();
-/// Physical-memory user copy backend for the one ring-3 address space in this boot test.
-/// It translates every user page through the active address-space root; it never dereferences
-/// a user virtual address from ring 0. The page tables are immutable during this single-CPU test.
+/// Fixed-capacity address-space root registry for the early single-CPU boot path.
+/// Space 0 is the kernel root; user spaces occupy IDs 1..MAX_ADDRESS_SPACES-1.
+/// A zero root means the slot is not registered. Roots are published only after the
+/// page tables have been completely built and validated.
+const MAX_ADDRESS_SPACES: usize = 16;
+static ADDRESS_SPACE_ROOTS: [AtomicU64; MAX_ADDRESS_SPACES] =
+    [const { AtomicU64::new(0) }; MAX_ADDRESS_SPACES];
+
+fn register_address_space(space: u16, root: u64) -> bool {
+    let Some(slot) = ADDRESS_SPACE_ROOTS.get(space as usize) else {
+        return false;
+    };
+    if space == 0 || root == 0 || root >= CEILING || root & (PAGE_SIZE - 1) != 0 {
+        return false;
+    }
+    slot.compare_exchange(0, root, Ordering::AcqRel, Ordering::Acquire).is_ok()
+}
+
+fn address_space_root(space: u16) -> Option<u64> {
+    if space == 0 {
+        let root = KERNEL_ROOT.load(Ordering::Acquire);
+        return (root != 0).then_some(root);
+    }
+    ADDRESS_SPACE_ROOTS
+        .get(space as usize)
+        .map(|slot| slot.load(Ordering::Acquire))
+        .filter(|root| *root != 0)
+}
+
+fn unregister_address_space(space: u16, expected_root: u64) -> bool {
+    if space == 0 || expected_root == 0 {
+        return false;
+    }
+    ADDRESS_SPACE_ROOTS.get(space as usize).is_some_and(|slot| {
+        slot.compare_exchange(expected_root, 0, Ordering::AcqRel, Ordering::Acquire).is_ok()
+    })
+}
+
+/// Physical-memory user copy backend. It resolves every SpaceId through registered roots
+/// and never dereferences a user virtual address from ring 0. Page tables remain immutable
+/// during this single-CPU boot test.
 struct MappedUserBacking;
 
 impl MappedUserBacking {
     fn validated_root(space: u16, addr: u64, len: usize, write: bool) -> Option<u64> {
-        let root = match space {
-            1 => USER_ROOT.load(Ordering::Acquire),
-            2 => USER_ROOT_2.load(Ordering::Acquire),
-            _ => 0,
-        };
-        if root == 0 {
-            return None;
-        }
+        let root = address_space_root(space)?;
         let end = addr.checked_add(len as u64)?;
         let mut cur = addr;
         while cur < end {
@@ -632,8 +663,6 @@ const USER_STACK_TOP: u64 = USER_STACK_BASE + PAGE_SIZE;
 const UNMAPPED_PROBE: u64 = 0x5000_0000;
 
 static KERNEL_ROOT: AtomicU64 = AtomicU64::new(0);
-static USER_ROOT: AtomicU64 = AtomicU64::new(0);
-static USER_ROOT_2: AtomicU64 = AtomicU64::new(0);
 
 /// The kernel half of every address space: low memory read/write (not the null page), the
 /// image mapped by section (text RX, rodata R, data+bss RW), then all RAM below `ram_top`
@@ -1027,12 +1056,8 @@ mod ring3 {
     static IRET: Global<[u64; 5]> = Global::new([0; 5]);
 
     fn space_hook(space: u16) {
-        let root = match space {
-            0 => KERNEL_ROOT.load(Ordering::SeqCst),
-            1 => USER_ROOT.load(Ordering::SeqCst),
-            2 => USER_ROOT_2.load(Ordering::SeqCst),
-            _ => fail("unknown scheduled address space"),
-        };
+        let root = address_space_root(space)
+            .unwrap_or_else(|| fail("unknown or unregistered scheduled address space"));
         write_cr3(root);
     }
 
@@ -1137,9 +1162,13 @@ mod ring3 {
             }
             m.root()
         };
-        USER_ROOT.store(root1, Ordering::SeqCst);
-        USER_ROOT_2.store(root2, Ordering::SeqCst);
-        out!("OMNI8 RING3: two user address spaces built\n");
+        if !register_address_space(1, root1) || !register_address_space(2, root2) {
+            fail("address-space root registration");
+        }
+        if address_space_root(1) != Some(root1) || address_space_root(2) != Some(root2) {
+            fail("address-space root registry lookup");
+        }
+        out!("OMNI8 RING3: two user address spaces registered\n");
 
         // SAFETY: single CPU; tables are 'static.
         unsafe {
@@ -1225,6 +1254,12 @@ mod ring3 {
             if !spaces.destroy(1) || !spaces.destroy(2) {
                 fail("user address-space metadata cleanup");
             }
+        }
+        if !unregister_address_space(1, root1) || !unregister_address_space(2, root2) {
+            fail("address-space root unregister");
+        }
+        if address_space_root(1).is_some() || address_space_root(2).is_some() {
+            fail("stale address-space root remained registered");
         }
         if exit != RunExit::AllDone {
             fail("ring3 run did not complete");
