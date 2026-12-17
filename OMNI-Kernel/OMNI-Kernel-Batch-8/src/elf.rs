@@ -47,6 +47,7 @@ pub enum ElfError {
     NoLoadSegments,
     EntryNotExecutable,
     AddressOverflow,
+    OutOfMemory,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
