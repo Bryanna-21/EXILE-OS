@@ -60,8 +60,13 @@ def main():
     # Red zone: nothing may be addressed below rsp.
     rz = re.findall(r"^\s+[0-9a-f]+:\s+.*-0x[0-9a-f]+\(%rsp\)", text, re.M)
     check("no red-zone addressing (negative %rsp offsets)", not rz, f"{len(rz)} hits")
-    check("SYSCALL entry stub (Batch 7) uses swapgs and sysretq",
-          "swapgs" in text and "sysretq" in text)
+    syscall_entry = function_body(text, "omni_syscall_entry")
+    check("SYSCALL entry uses pinned per-CPU GS and sysretq",
+          syscall_entry is not None
+          and "mov %rsp,%gs:0x8" in syscall_entry
+          and "mov %gs:0x0,%rsp" in syscall_entry
+          and "sysretq" in syscall_entry
+          and "swapgs" not in syscall_entry)
     check("context switch routine present", "<omni_ctx_switch>:" in text or re.search(r"<omni_[a-z_]*switch[a-z_]*>:", text) is not None)
 
     nop = function_body(text, "omni8_probe_nop")
