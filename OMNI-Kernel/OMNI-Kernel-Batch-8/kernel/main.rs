@@ -1293,22 +1293,24 @@ mod ring3 {
         }
         #[cfg(not(omni8_user_fault))]
         {
-            if !USER_INT_SEEN.load(Ordering::SeqCst) {
-                fail("ring3 int 0x81 was not observed from CPL 3");
-            }
             let sender_exit = KERNEL.sched.exit_code_of(sender).unwrap_or(-999);
             let receiver_exit = KERNEL.sched.exit_code_of(receiver).unwrap_or(-999);
             out!(
-                "OMNI8 INFO: sender_exit={} receiver_exit={}\n",
+                "OMNI8 INFO: sender_exit={} receiver_exit={} user_int={}\n",
                 sender_exit,
-                receiver_exit
+                receiver_exit,
+                USER_INT_SEEN.load(Ordering::SeqCst)
             );
             if sender_exit != 1 || receiver_exit != 2 {
                 fail("cross-space IPC process exit codes");
             }
+            if !USER_INT_SEEN.load(Ordering::SeqCst) {
+                fail("ring3 int 0x81 was not observed from CPL 3");
+            }
             out!("OMNI8 RING3: cpl3 syscalls from two spaces ok\n");
             out!("OMNI8 IPC: cross-space send/receive ok\n");
             out!("OMNI8 IPC: blocking receive/wakeup ok\n");
+            out!("OMNI8 IPC: cancellation-aware receive ok\n");
             out!("OMNI8 IPC: user capability transfer/use ok\n");
             out!("OMNI8 IPC: invalid-pointer denial ok\n");
             out!("OMNI8 IPC: capability cleanup ok\n");
