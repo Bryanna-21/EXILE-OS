@@ -100,7 +100,10 @@ fn cf_04_entry_stub_uses_pinned_percpu_gs_and_sysretq() {
         has(&[0x65, 0x48, 0x8B, 0x24, 0x25, 0, 0, 0, 0]),
         "load kernel rsp through pinned GS"
     );
-    assert!(!has(&[0x0F, 0x01, 0xF8]), "no SWAPGS across scheduler switches");
+    assert!(
+        !has(&[0x0F, 0x01, 0xF8]),
+        "no SWAPGS across scheduler switches"
+    );
     assert!(has(&[0x48, 0x0F, 0x07]), "sysretq");
     assert!(
         !has(&[0x48, 0xCF]),
