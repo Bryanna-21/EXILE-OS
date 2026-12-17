@@ -342,7 +342,7 @@ fn ipc_03_malformed_arguments_get_defined_errors() {
         vec![
             INVALID_ARGUMENT,
             INVALID_ARGUMENT,
-            0x1_0002, // cancellation capability created successfully
+            0x1_0002,       // cancellation capability created successfully
             INVALID_HANDLE, // zero is not a valid cancellation handle
             FAULT,
             FAULT,
@@ -609,14 +609,40 @@ fn ipc_09_cancellation_signal_wakes_blocked_receive_and_is_sticky() {
     });
     thread!(w, 2, {
         call(i, 0x1F2, [3, 0, 0, 0, 0, 0]); // receiver blocks before cancellation
-        push(&l1, call(i, SYS_CANCEL_SIGNAL, [cancel_sender.0 as u64, 0, 0, 0, 0, 0]));
-        push(&l1, call(i, SYS_CANCEL_SIGNAL, [cancel_sender.0 as u64, 0, 0, 0, 0, 0]));
+        push(
+            &l1,
+            call(
+                i,
+                SYS_CANCEL_SIGNAL,
+                [cancel_sender.0 as u64, 0, 0, 0, 0, 0],
+            ),
+        );
+        push(
+            &l1,
+            call(
+                i,
+                SYS_CANCEL_SIGNAL,
+                [cancel_sender.0 as u64, 0, 0, 0, 0, 0],
+            ),
+        );
     });
     let mut n = 0;
-    w.k.sched.run(|s| { s.tick(); n += 1; n < 100 });
+    w.k.sched.run(|s| {
+        s.tick();
+        n += 1;
+        n < 100
+    });
     let got = snap(&l);
-    assert_eq!(got.iter().filter(|&&v| v == status::CANCELLED).count(), 2, "both receives observe cancellation: {got:?}");
-    assert_eq!(got.iter().filter(|&&v| v == 0).count(), 2, "both signal calls succeed: {got:?}");
+    assert_eq!(
+        got.iter().filter(|&&v| v == status::CANCELLED).count(),
+        2,
+        "both receives observe cancellation: {got:?}"
+    );
+    assert_eq!(
+        got.iter().filter(|&&v| v == 0).count(),
+        2,
+        "both signal calls succeed: {got:?}"
+    );
     i.cleanup_space(2);
     i.cleanup_space(3);
     assert_eq!(i.state.lock().live_objects(), 0);
