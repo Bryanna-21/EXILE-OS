@@ -6,7 +6,7 @@
 //!    exhausted slots; every operation checks rights, a handle never confers authority by itself;
 //!  * `ipc`  channel ends with bounded queues, blocking receive with timeout, move/copy capability
 //!    transfer, object lifetime by reachability (cycles are collected), cleanup on space exit;
-//!  * `sys`  syscalls 0x100..=0x107 with the Batch 5 argument layouts, on top of the Batch 10 ABI layer.
+//!  * `sys`  IPC and service-directory syscalls 0x100..=0x10B on top of the Batch 10 ABI layer.
 //!
 //! Deviations from the Zig model are listed in docs/IPC_DESIGN.md. Hosted regressions cover the full
 //! crate. The opt-in Batch 8 ring-3 boot path links this crate and exercises endpoint creation, send,
