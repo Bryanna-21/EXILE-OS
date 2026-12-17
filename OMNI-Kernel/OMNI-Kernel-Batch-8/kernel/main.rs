@@ -453,6 +453,8 @@ static OBS_ERROR: AtomicU64 = AtomicU64::new(0);
 static OBS_CR2: AtomicU64 = AtomicU64::new(0);
 static OBS_USER: AtomicBool = AtomicBool::new(false);
 static USER_INT_SEEN: AtomicBool = AtomicBool::new(false);
+static USER_INT_COUNT: AtomicU64 = AtomicU64::new(0);
+static USER_INT_CS: AtomicU64 = AtomicU64::new(0);
 static SPURIOUS: AtomicU64 = AtomicU64::new(0);
 
 /// Called by `isr_common` with the saved register frame. Returning resumes the interrupted
@@ -481,8 +483,12 @@ pub unsafe extern "C" fn omni8_trap_dispatch(f: *mut TrapFrame) {
         outb(timer::PIC1_CMD, timer::PIC_EOI);
         return;
     }
-    if v == VECTOR_USER_TEST as u64 && f.from_user() {
-        USER_INT_SEEN.store(true, Ordering::SeqCst);
+    if v == VECTOR_USER_TEST as u64 {
+        USER_INT_COUNT.fetch_add(1, Ordering::SeqCst);
+        USER_INT_CS.store(f.cs, Ordering::SeqCst);
+        if f.from_user() {
+            USER_INT_SEEN.store(true, Ordering::SeqCst);
+        }
         return;
     }
     if v == EXPECT_VECTOR.load(Ordering::SeqCst) && !f.from_user() {
@@ -1271,6 +1277,14 @@ mod ring3 {
         }
         #[cfg(not(omni8_user_fault))]
         {
+            let user_int_count = USER_INT_COUNT.load(Ordering::SeqCst);
+            let user_int_cs = USER_INT_CS.load(Ordering::SeqCst);
+            out!(
+                "OMNI8 DEBUG: user_int_count={} user_int_cs={:#x} user_int_seen={}\n",
+                user_int_count,
+                user_int_cs,
+                USER_INT_SEEN.load(Ordering::SeqCst)
+            );
             if !USER_INT_SEEN.load(Ordering::SeqCst) {
                 fail("ring3 int 0x81 was not observed from CPL 3");
             }
