@@ -228,7 +228,12 @@ impl<'k> IpcKernel<'k> {
         }
     }
 
-    fn copy_service_name(&self, space: SpaceId, ptr: u64, len: u64) -> R<([u8; MAX_SERVICE_NAME], usize)> {
+    fn copy_service_name(
+        &self,
+        space: SpaceId,
+        ptr: u64,
+        len: u64,
+    ) -> R<([u8; MAX_SERVICE_NAME], usize)> {
         if len == 0 || len > MAX_SERVICE_NAME as u64 {
             return Err(status::INVALID_ARGUMENT);
         }
