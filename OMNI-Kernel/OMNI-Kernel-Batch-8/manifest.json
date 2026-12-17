@@ -43,8 +43,8 @@
     },
     {
       "path": "arch/x86_64/probe.S",
-      "sha256": "3e4982ea82b23a47b0eed379d3c4035b22e134b1b781653a6f9de66150557eaa",
-      "bytes": 2961
+      "sha256": "cbfc7d31ee4fa9762d6cb74e54319eec3facc72751d66a7913fb1c4eecb8c32d",
+      "bytes": 8752
     },
     {
       "path": "boot/grub.cfg",
@@ -108,8 +108,8 @@
     },
     {
       "path": "kernel/main.rs",
-      "sha256": "31eb88b10a0425253c7ed32636c3bb4c6e7f19e2810e90900e9bf4182f3623f7",
-      "bytes": 37014
+      "sha256": "1eef8c13125b38bdfe01fea985cc8842858be397f2b9c97ed2bc060ba7a38df4",
+      "bytes": 48838
     },
     {
       "path": "link/linker.ld",
@@ -233,8 +233,8 @@
     },
     {
       "path": "tests/expected/ring3.txt",
-      "sha256": "5f395357efdd7f83e973dfb5f92f58f5794a8cd9eca525b79a7c1d4e26a5e0dd",
-      "bytes": 952
+      "sha256": "9157eb4934270f12a35c49d1bf608cc6d800b9ac55e4e49f1216404f49726846",
+      "bytes": 1213
     },
     {
       "path": "tests/expected/trap-fault.txt",

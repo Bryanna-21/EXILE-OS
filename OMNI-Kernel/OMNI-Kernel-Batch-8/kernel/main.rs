@@ -467,6 +467,10 @@ pub unsafe extern "C" fn omni8_trap_dispatch(f: *mut TrapFrame) {
     let v = f.vector;
     if v == TIMER_VECTOR as u64 {
         TICKS.tick();
+        // IPC receive deadlines use scheduler ticks. The scheduler lock masks interrupts, so
+        // this interrupt-side tick cannot recurse while a scheduler critical section is held.
+        #[cfg(omni8_ring3)]
+        KERNEL.sched.tick();
         // Lock-free time-slice accounting only: the interrupted thread may hold the scheduler lock.
         PREEMPT.on_tick();
         outb(timer::PIC1_CMD, timer::PIC_EOI);
@@ -1231,15 +1235,33 @@ mod ring3 {
         install_syscall_hook(Some(omni8_ipc_syscall_dispatch));
         KERNEL.sched.set_space_hook(Some(space_hook));
         KERNEL.sched.set_thread_hook(Some(thread_hook));
-        let sender = match KERNEL.sched.spawn(1, user_thread, 0) {
-            Ok(t) => t,
-            Err(_) => fail("spawn IPC sender"),
-        };
+        // Run the receiver first: its first SYS_RECV must observe an empty queue and block.
         let receiver = match KERNEL.sched.spawn(2, user_thread, 0) {
             Ok(t) => t,
             Err(_) => fail("spawn IPC receiver"),
         };
+        let sender = match KERNEL.sched.spawn(1, user_thread, 0) {
+            Ok(t) => t,
+            Err(_) => fail("spawn IPC sender"),
+        };
+        // Keep PIT ticks active so the finite receive deadline is meaningful. The IRQ handler
+        // only updates atomics; scheduling remains cooperative and SYS_SEND performs the wake.
+        let pic = match timer::pic_sequence(0x20, 0x28, 0xFE, 0xFF) {
+            Ok(s) => s,
+            Err(_) => fail("IPC wait: PIC sequence"),
+        };
+        let pit = match timer::pit_sequence(100) {
+            Ok(s) => s,
+            Err(_) => fail("IPC wait: PIT sequence"),
+        };
+        for (p, v) in pic.iter().chain(pit.iter()) {
+            outb(*p, *v);
+        }
+        unsafe { asm!("sti", options(nomem, nostack)) };
         let exit = KERNEL.sched.run(|_| false);
+        unsafe { asm!("cli", options(nomem, nostack)) };
+        outb(timer::PIC1_DATA, 0xFF);
+        outb(timer::PIC2_DATA, 0xFF);
         write_cr3(KERNEL_ROOT.load(Ordering::SeqCst));
         KERNEL.sched.set_space_hook(None);
         KERNEL.sched.set_thread_hook(None);
@@ -1286,6 +1308,7 @@ mod ring3 {
             }
             out!("OMNI8 RING3: cpl3 syscalls from two spaces ok\n");
             out!("OMNI8 IPC: cross-space send/receive ok\n");
+            out!("OMNI8 IPC: blocking receive/wakeup ok\n");
             out!("OMNI8 IPC: user capability transfer/use ok\n");
             out!("OMNI8 IPC: invalid-pointer denial ok\n");
             out!("OMNI8 IPC: capability cleanup ok\n");
