@@ -381,6 +381,7 @@ impl State {
         let mut inflight = [Inflight {
             obj: 0,
             obj_gen: 0,
+            otype: ObjectType::Channel,
             rights: Rights::NONE,
         }; MAX_DESC];
         for (i, d) in descs.iter().enumerate() {
