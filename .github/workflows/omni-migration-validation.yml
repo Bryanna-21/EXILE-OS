@@ -32,6 +32,7 @@ on:
       - omni/native-init-loader-runtime-2026-12-17
       - omni/native-init-physical-loader-2026-12-17
       - omni/native-init-elf-runtime-2026-12-17
+      - omni/b13-persistent-pid1-supervision-2026-12-17
       # Exercise ELF PT_LOAD validation and page-population tests on hosted Rust.
       # Keep page-sink allocation and BSS-zeroing regressions in the same gate.
       # Include ELF allocation failure and zero-fill checks in CI.
