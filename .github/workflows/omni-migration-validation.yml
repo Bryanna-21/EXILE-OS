@@ -67,9 +67,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc binutils qemu-system-x86 grub-pc-bin grub-common xorriso mtools
-      - name: Run real QEMU boot tests
+      - name: Run real QEMU pc boot tests
         working-directory: OMNI-Kernel/OMNI-Kernel-Batch-8
         env:
           OMNI8_QEMU: qemu-system-x86_64
           OMNI8_TARGET: x86_64-unknown-none
         run: python3 scripts/qemu_test.py
+      - name: Run real QEMU q35 boot tests
+        working-directory: OMNI-Kernel/OMNI-Kernel-Batch-11
+        env:
+          OMNI8_QEMU: qemu-system-x86_64
+          OMNI8_TARGET: x86_64-unknown-none
+        run: python3 scripts/qemu_x86_q35.py
