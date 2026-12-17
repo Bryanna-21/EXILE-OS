@@ -1,27 +1,27 @@
 # OMNI Kernel Integration Tree
 
-This directory is the migration workspace for consolidating the independently developed OMNI kernel foundations. Original `Meta/Experiments/OMNI-Kernel-Batch-*` directories remain untouched.
+This directory contains the consolidated OMNI kernel batch projects and the independent x86-64 boot-test path. The batch projects remain separate crates/builds; their co-location does not yet make the entire operating system a unified kernel.
 
-## Preserved source snapshots
+## Source inventory
 
-All tracked source files from Batches 2–11 are copied byte-for-byte. The original experiment directories remain untouched.
+The integration tree contains 178 tracked files across Batches 2–11. The requested Batches 2–6 and 9–11 subset contains 122 files:
 
-| Batch | Tracked files copied | Main focus |
+| Batch | Files | Main focus |
 |---|---:|---|
-| 2 | 12 | Zig core interfaces, capabilities, IPC, memory and resources |
-| 3 | 16 | Zig allocator, lifecycle, concurrency and revocation tests |
-| 4 | 13 | Zig IPC endpoints, capabilities and wait/stress tests |
-| 5 | 16 | Zig IPC, syscall, accounting and wait-queue foundations |
-| 6 | 20 | Zig architecture/context/entry/scheduler foundations |
-| 7 | 15 | Rust scheduler/context-switch and syscall foundations |
-| 8 | 41 | x86-64 Multiboot image, descriptor tables, paging, timer, interrupts and ring-3 experiments |
-| 9 | 12 | Rust ABI and end-to-end conformance tests |
-| 10 | 15 | Rust ABI, IRQ lock and transactional map foundations |
-| 11 | 18 | Rust capabilities/IPC plus experimental architecture scripts |
+| 2 | 12 | Zig core interfaces and capability/IPC foundations |
+| 3 | 16 | Zig lifecycle, allocator, concurrency and revocation |
+| 4 | 13 | Zig IPC endpoints and capability transfer |
+| 5 | 16 | Zig syscall, user-memory and wait foundations |
+| 6 | 20 | Zig scheduler, context and architecture models |
+| 7 | 15 | Rust scheduler, context switch and syscall entry |
+| 8 | 41 | x86-64 boot image, paging, traps, timer and ring-3 |
+| 9 | 12 | Rust ABI and end-to-end conformance |
+| 10 | 15 | Rust ABI, IRQ locking and transactional map |
+| 11 | 18 | Rust capability and IPC implementation |
 
-The Zig batches and Rust batches remain separate build/test projects. Their presence together does not make them one unified kernel.
+Original `Meta/Experiments/OMNI-Kernel-Batch-*` source trees remain unchanged. The integration copies intentionally differ in five Batch 7 files, eight Batch 8 files, and one Batch 9 test file. Other manifest-listed source files checked for Batches 2–10 match their original Git blobs. Batch 11 has no tracked package manifest, so its original package checksums are not yet independently verifiable.
 
-## Independent x86-64 build and boot evidence
+## Independent x86-64 build
 
 Run from the repository root:
 
@@ -29,26 +29,25 @@ Run from the repository root:
 OMNI-Kernel/build.sh --out build/omni
 ```
 
-The entry point requires `rustc`, `gcc`, `ld`, and the `x86_64-unknown-none` Rust target. It builds the Batch 8 x86-64 image with Batch 7 as its kernel library dependency. It does not invoke the Serenity CMake build.
+The entry point requires `rustc`, `gcc`, `ld`, and the `x86_64-unknown-none` Rust target. It invokes the Batch 8 build pipeline without using the Serenity CMake toolchain. The opt-in `ring3` build links Batch 7, Batch 10, and Batch 11 into the boot image.
 
-The `OMNI Migration Validation` GitHub Actions workflow passed on the migration branch at commit `4e3a1d19206d577e0b22e78225e6b068651e1872`:
+## Current verification
 
+[OMNI Migration Validation — GitHub Actions run #51](https://github.com/Bryanna-21/EXILE-OS/actions/runs/50003170192) passed at code commit `b563290feaf1c99f6966220271eaaebab768bb1a` on branch `migration/omni-batch11-cross-space-followup-2026-12-17`.
+
+Verified:
 - Zig hosted regressions for Batches 2–6.
-- Rust formatting, Clippy, and debug/release hosted tests for Batches 7–11.
-- The independent root build-entry smoke test.
-- Actual QEMU boot tests on `pc` and `q35`.
+- Rust formatting, Clippy, and hosted debug/release regressions for Batches 7–11.
+- Independent OMNI build-entry smoke test.
+- Actual QEMU `pc` and `q35` boot suites.
+- The `ring3` QEMU case exercises two user address spaces, CPL3 syscalls, cross-space IPC send/receive, invalid-pointer denial, and capability cleanup.
 
-Important scope distinction: both QEMU jobs execute the Batch 8 image. The q35 runner reuses the Batch 8 QEMU test harness with the machine type changed to q35. These results establish boot evidence for the Batch 7+8 x86-64 image, not for Batch 11's capabilities/IPC syscalls or for a fully integrated all-batch kernel.
+This is QEMU evidence for the opt-in Batch 8 + Batch 11 integration path. It is not SMP, physical-hardware, ARM64, or complete-OS validation.
 
-## Outstanding integration and integrity gates
+## Migration boundary
 
-- Batch 11 capability/IPC code builds and passes hosted tests but is not linked into the Batch 8 boot image.
-- Batch 9 and 10 are Rust integration foundations; hosted regression does not establish ring-0 execution.
-- The batch manifests contain entries for documentation files absent from the tracked source snapshots. Batch 11 has no tracked `manifest.json`; its verifier also expects additional documentation files that are absent. Preserve the original manifests rather than silently regenerating or weakening them.
-- Batch 11's AArch64 boot source is not evidence of a built or booted ARM64 kernel.
-- The root `CMakeLists.txt` still requires `CMAKE_SYSTEM_NAME=SerenityOS`; legacy `Kernel/` and Exile boot integration remain.
-- `ExileKernel/` remains a separate independent Rust kernel and has not been replaced.
+The repository-root `CMakeLists.txt` still requires `CMAKE_SYSTEM_NAME=SerenityOS`. The legacy `Kernel/` build, Exile boot integration, and separate `ExileKernel/` remain. OMNI does not yet replace the complete filesystem, device/driver, service-manager, and userspace environment.
 
-## Migration rule
+Do not delete `Kernel/`, remove the root CMake build, or change the default boot path yet. A replacement top-level system build and boot path must first cover the functionality still supplied by the legacy system, then pass clean-checkout builds and repeatable QEMU regression.
 
-Do not delete or disable the legacy kernel, Exile boot integration, or existing ExileKernel runtime until Batch 11 and the remaining kernel services are integrated behind a reviewed boot path, the resulting image has repeatable x86-64 QEMU regression evidence, and the Serenity build dependency has been removed and audited.
+The canonical migration audit, including source/documentation integrity findings and the remaining acceptance gates, is maintained in [EXILE-OS-DOCUMENTATION](https://github.com/Bryanna-21/EXILE-OS-DOCUMENTATION/blob/migration/omni-batch11-cross-space-followup-2026-12-17/Documentation/OMNI-Kernel/MIGRATION-STATUS-2026-12-17.md).
