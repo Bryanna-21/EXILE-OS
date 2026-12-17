@@ -1,5 +1,5 @@
 name: OMNI Migration Validation
-# Runs OMNI hosted, bare-metal QEMU, and IPC cancellation regression validation.
+# Runs OMNI hosted, bare-metal QEMU, and cancellation-aware IPC regression validation (current source).
 
 on:
   workflow_dispatch:
