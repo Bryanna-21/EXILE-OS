@@ -11,7 +11,7 @@ jobs:
   guardian-f5:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
       - run: python3 ExileKernel/scripts/audit_guardian_f5.py
       - run: python3 ExileKernel/scripts/test_guardian_f5.py
       - run: python3 -m compileall -q ExileKernel/scripts
