@@ -721,12 +721,14 @@ fn init_memory(info_ptr: u64) -> u64 {
         Ok(n) => n,
         Err(_) => fail("multiboot map"),
     };
-    let mut reserved = [(0u64, 0u64); 33];
+    // 16 modules may contribute one image and one name range each, in addition to
+    // the Multiboot info, map, command line, loader name and module table.
+    let mut reserved = [(0u64, 0u64); 65];
     let nres = match multiboot::reserved_ranges(
         info_ptr,
         info_bytes,
         read_phys_u32,
-        &mut reserved[..32],
+        &mut reserved[..64],
     ) {
         Ok(n) => n,
         Err(_) => fail("multiboot reserved ranges"),
