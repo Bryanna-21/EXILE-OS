@@ -89,6 +89,27 @@ omni8_user_blob_start:
     /* Endpoint 0 was provisioned only in address space 1. */
     movl 0(%r13), %r14d
 
+    /* Create a second channel pair in user space. One end stays here; the
+     * other is transferred to address space 2 in the bootstrap message. */
+    leaq 256(%r12), %rdi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x100, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lipc_fail
+    movl 256(%r12), %r15d       /* retained peer endpoint */
+    movl 260(%r12), %eax        /* endpoint to move to receiver */
+
+    /* One MOVE descriptor: Channel, full default rights (0x1bb). */
+    movl %eax, 320(%r12)
+    movb $1, 324(%r12)          /* ObjectType::Channel */
+    movb $1, 325(%r12)          /* Mode::Move */
+    movl $0x1bb, 328(%r12)      /* READ|WRITE|DUPLICATE|TRANSFER|WAIT|ADMIN|INSPECT */
+
     /* Wire header (32 bytes) + payload "ipc" at [rsp+64]. */
     movl $35, 64(%r12)
     movw $1, 68(%r12)
@@ -96,7 +117,7 @@ omni8_user_blob_start:
     movw $1, 76(%r12)
     movq $0x1234, 80(%r12)
     movl $3, 88(%r12)
-    movl $0, 92(%r12)
+    movl $1, 92(%r12)           /* one capability descriptor */
     movb $0x69, 96(%r12)
     movb $0x70, 97(%r12)
     movb $0x63, 98(%r12)
@@ -105,10 +126,41 @@ omni8_user_blob_start:
     leaq 64(%r12), %rax
     movq %rax, 112(%r12)
     movl $35, 120(%r12)
+    movl $1, 124(%r12)
+    leaq 320(%r12), %rax
+    movq %rax, 128(%r12)
 
-    /* Batch 11 SYS_SEND(0x102). */
+    /* Batch 11 SYS_SEND(0x102): move the descriptor across spaces. */
     movl %r14d, %edi
     leaq 112(%r12), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x102, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lipc_fail
+
+    /* Send a second message through the retained end. The receiver can only
+     * receive it if the transferred capability was installed and usable. */
+    movl $35, 448(%r12)
+    movw $1, 452(%r12) /* ABI_VERSION_WIRE */
+    movw $1, 454(%r12)
+    movw $1, 460(%r12)
+    movq $0x5678, 464(%r12)
+    movl $3, 472(%r12)
+    movl $0, 476(%r12)
+    movb $0x75, 480(%r12)
+    movb $0x73, 481(%r12)
+    movb $0x65, 482(%r12)
+    leaq 448(%r12), %rax
+    movq %rax, 400(%r12)
+    movl $35, 408(%r12)
+    movl $0, 412(%r12)
+    movq $0, 416(%r12)
+    movl %r15d, %edi
+    leaq 400(%r12), %rsi
     xorq %rdx, %rdx
     xorq %r10, %r10
     xorq %r8, %r8
@@ -158,7 +210,7 @@ omni8_user_blob_start:
     jmp .Lipc_fail
 
 .Lipc_verify:
-    /* Verify payload, operation, kind, and request id returned by the kernel. */
+    /* Verify the bootstrap message and its one delivered capability slot. */
     cmpl $0x00637069, 1400(%r12)
     jne .Lipc_fail
     cmpl $3, 1200(%r12)
@@ -168,6 +220,58 @@ omni8_user_blob_start:
     cmpw $1, 1206(%r12)
     jne .Lipc_fail
     cmpq $0x1234, 1208(%r12)
+    jne .Lipc_fail
+    cmpl $1, 1220(%r12)         /* descriptor count */
+    jne .Lipc_fail
+    cmpl $1, 1224(%r12)         /* SLOT_DELIVERED */
+    jne .Lipc_fail
+    movl 1228(%r12), %r15d      /* newly installed receiver-side handle */
+    testl %r15d, %r15d
+    jz .Lipc_fail
+
+    /* Use the received capability with SYS_ENDPOINT_STATS. */
+    movl %r15d, %edi
+    leaq 1500(%r12), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x106, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lipc_fail
+    cmpl $1, 1520(%r12)         /* receiver owns the transferred endpoint */
+    jne .Lipc_fail
+
+    /* Receive a message sent through the transferred endpoint. */
+    leaq 1900(%r12), %rax
+    movq %rax, 1600(%r12)
+    movl $992, 1608(%r12)
+    leaq 1700(%r12), %rax
+    movq %rax, 1616(%r12)
+    movl $10, %r15d
+.Lipc_cap_recv_retry:
+    movl 1228(%r12), %edi
+    leaq 1600(%r12), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x103, %eax
+    syscall
+    testq %rax, %rax
+    jz .Lipc_cap_verify
+    movl $0x1F0, %eax
+    syscall
+    decl %r15d
+    jnz .Lipc_cap_recv_retry
+    jmp .Lipc_fail
+.Lipc_cap_verify:
+    cmpl $0x00657375, 1900(%r12) /* "use" */
+    jne .Lipc_fail
+    cmpl $3, 1700(%r12)
+    jne .Lipc_fail
+    cmpq $0x5678, 1708(%r12)
     jne .Lipc_fail
 
     /* Read-only code and unmapped addresses must be rejected before backing access. */
