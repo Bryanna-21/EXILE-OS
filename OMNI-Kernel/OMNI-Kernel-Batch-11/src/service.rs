@@ -86,7 +86,10 @@ impl ServiceDirectory {
         if self.find(name).is_some() {
             return Err(status::BUSY);
         }
-        state.resolve(owner, listener, ObjectType::Channel, Rights::ADMIN)?;
+        let (listener_object, _) = state.resolve(owner, listener, ObjectType::Channel, Rights::ADMIN)?;
+        if state.is_peer_dead(listener_object) {
+            return Err(status::PEER_DEAD);
+        }
         let slot = self
             .entries
             .iter()
@@ -120,12 +123,15 @@ impl ServiceDirectory {
             return Err(status::WOULD_BLOCK);
         }
         // A released or revoked listener makes the registration stale.
-        state.resolve(
+        let (listener_object, _) = state.resolve(
             service.owner,
             service.listener,
             ObjectType::Channel,
             Rights::ADMIN,
         )?;
+        if state.is_peer_dead(listener_object) {
+            return Err(status::PEER_DEAD);
+        }
         if state
             .table_mut(client)
             .ok_or(status::QUOTA_EXCEEDED)?
