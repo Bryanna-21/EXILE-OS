@@ -153,6 +153,7 @@ struct Inner {
     live: usize,
     loaded_space: SpaceId,
     space_hook: Option<fn(SpaceId)>,
+    thread_hook: Option<fn(ThreadId, SpaceId)>,
     in_run: bool,
     stats: Stats,
     exit_log: [(u32, i64); MAX_THREADS],
@@ -173,6 +174,7 @@ impl Inner {
             live: 0,
             loaded_space: KERNEL_SPACE,
             space_hook: None,
+            thread_hook: None,
             in_run: false,
             stats: Stats {
                 spawned: 0,
@@ -256,7 +258,9 @@ impl Inner {
 struct Pick {
     id: ThreadId,
     rsp: usize,
+    space: SpaceId,
     hook: Option<fn(SpaceId)>,
+    thread_hook: Option<fn(ThreadId, SpaceId)>,
 }
 
 pub struct Sched {
@@ -299,6 +303,17 @@ impl Sched {
         debug_assert!(idx < MAX_THREADS);
         // SAFETY: in-bounds index into the stack array.
         unsafe { (self.stacks.get() as *mut Stack).add(idx) as *mut u8 }
+    }
+
+    /// Return the reserved lower-half syscall stack top for a live thread.
+    ///
+    /// The ordinary thread trampoline uses the upper half of its scheduler-owned stack.
+    /// Syscall entry switches to this lower-half region, keeping suspended syscall frames
+    /// inside the same stack range validated by the scheduler.
+    pub fn syscall_stack_top(&self, id: ThreadId) -> Option<usize> {
+        let g = self.inner.lock();
+        let idx = g.resolve(id)?;
+        Some(self.stack_base(idx) as usize + STACK_SIZE / 2)
     }
 
     pub fn spawn(
@@ -385,6 +400,12 @@ impl Sched {
     }
     pub fn set_space_hook(&self, hook: Option<fn(SpaceId)>) {
         self.inner.lock().space_hook = hook;
+    }
+
+    /// Install a callback run for every selected thread, including same-space switches.
+    /// This is the correct place to select per-thread kernel syscall-stack state.
+    pub fn set_thread_hook(&self, hook: Option<fn(ThreadId, SpaceId)>) {
+        self.inner.lock().thread_hook = hook;
     }
 
     // ---- thread-side operations ------------------------------------------------------
@@ -570,6 +591,7 @@ impl Sched {
             } else {
                 None
             };
+            let thread_hook = g.thread_hook;
             g.slots[i].state = St::Running;
             g.slots[i].started = true;
             g.stats.switches += 1;
@@ -578,7 +600,7 @@ impl Sched {
                 generation,
             };
             g.current = Some(id);
-            return Some(Pick { id, rsp, hook });
+            return Some(Pick { id, rsp, space, hook, thread_hook });
         }
         None
     }
@@ -641,6 +663,9 @@ impl Sched {
                 Some(p) => {
                     if let Some(h) = p.hook {
                         h(self.inner.lock().loaded_space);
+                    }
+                    if let Some(h) = p.thread_hook {
+                        h(p.id, p.space);
                     }
                     // SAFETY: `p.rsp` passed `validate_saved_rsp` and the canary check, and
                     // the thread is not running (it was Runnable).
