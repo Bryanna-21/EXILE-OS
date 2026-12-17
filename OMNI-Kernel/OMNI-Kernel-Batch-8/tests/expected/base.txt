@@ -10,6 +10,7 @@ OMNI8 TSS: loaded
 OMNI8 IDT: loaded
 OMNI8 PAGING: wx tables active
 OMNI8 FRAMES: alloc/free ok
+OMNI8 PAGING: page-table reclamation ok
 OMNI8 TRAP: breakpoint ok
 OMNI8 TRAP: undefined-opcode ok
 OMNI8 TRAP: divide-error ok
