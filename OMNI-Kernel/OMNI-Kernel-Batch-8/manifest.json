@@ -2,35 +2,10 @@
   "manifest_schema_version": "1.0",
   "package_name": "OMNI-Kernel-Batch-8",
   "batch_id": "batch-8",
-  "batch_scope": "x86-64 bare-metal kernel image (Multiboot v1), GDT/TSS/IDT, W^X paging, frame allocator, timer test, scheduler scenario on Batch 7, optional ring-3/SYSCALL stage, hosted tests, QEMU scripts. Built and statically checked; never booted; QEMU tests NOT RUN; host-target toolchain fallback; no asynchronous preemption (safe-point preemption in the preempt variant, hosted-tested only), no SMP, no ARM64; not integrated into ExileKernel/ or Kernel/.",
+  "batch_scope": "x86-64 bare-metal kernel image (Multiboot v1), GDT/TSS/IDT, W^X paging, frame allocator, timer test, scheduler scenario on Batch 7, optional ring-3/SYSCALL stage, hosted tests, QEMU pc/q35 CI boot validation. Adds bounded static ELF64 executable validation and Multiboot module descriptor validation; ELF initrd loading is not yet wired into the boot path. No asynchronous preemption, no SMP, no ARM64; not integrated into ExileKernel/ or Kernel/.",
   "checksum_algorithm": "SHA-256",
   "checksum_statement": "Checksums and byte sizes cover the exact bytes of each listed file; manifest.json does not list itself.",
   "files": [
-    {
-      "path": "Cargo.lock",
-      "sha256": "b64c7c89549ae447235b1281b467cfcead68bf434c323501a4b779df2caeb01c",
-      "bytes": 263
-    },
-    {
-      "path": "Cargo.toml",
-      "sha256": "aa30bef041e14c5ba283f7eda40796a1d0c8eafdbf3bc084709c33ee3df9283b",
-      "bytes": 399
-    },
-    {
-      "path": "EXILE-OS-STATUS.md",
-      "sha256": "62c4401d83453085faa98f55aed4d58f6f3ad469260dac03e70c23fc1e24a1dd",
-      "bytes": 990
-    },
-    {
-      "path": "README.md",
-      "sha256": "d7f4c98694948327ffdf2db9e05d9f3c678c374598af5a8609507715a223ebd1",
-      "bytes": 3123
-    },
-    {
-      "path": "REPORT.md",
-      "sha256": "765697351d8c7b31837662d5b37438499d64960c96d8ad3dbf832d083dc2f7c1",
-      "bytes": 4737
-    },
     {
       "path": "arch/x86_64/boot.S",
       "sha256": "909fe45740e9ab0f04ad98e658cb9c00065da49b902717634286e2a3599dd52a",
@@ -50,6 +25,16 @@
       "path": "boot/grub.cfg",
       "sha256": "cdfa23248daa761cf4bd860163a3c23dd586a28c38284da23fcb996c2f8aa638",
       "bytes": 106
+    },
+    {
+      "path": "Cargo.lock",
+      "sha256": "b64c7c89549ae447235b1281b467cfcead68bf434c323501a4b779df2caeb01c",
+      "bytes": 263
+    },
+    {
+      "path": "Cargo.toml",
+      "sha256": "aa30bef041e14c5ba283f7eda40796a1d0c8eafdbf3bc084709c33ee3df9283b",
+      "bytes": 399
     },
     {
       "path": "docs/AUDIT.md",
@@ -107,14 +92,29 @@
       "bytes": 1010
     },
     {
+      "path": "EXILE-OS-STATUS.md",
+      "sha256": "62c4401d83453085faa98f55aed4d58f6f3ad469260dac03e70c23fc1e24a1dd",
+      "bytes": 990
+    },
+    {
       "path": "kernel/main.rs",
-      "sha256": "1eef8c13125b38bdfe01fea985cc8842858be397f2b9c97ed2bc060ba7a38df4",
-      "bytes": 48838
+      "sha256": "80c83be82c621887b6faf271fe645a0fe2a8837f39c6b6d8e677729b4f6982ea",
+      "bytes": 49632
     },
     {
       "path": "link/linker.ld",
       "sha256": "440a87dd8eed69a24fcbee1e3d429cf4ff9f1758788d611ab6cafbcf40c9c089",
       "bytes": 1165
+    },
+    {
+      "path": "README.md",
+      "sha256": "d7f4c98694948327ffdf2db9e05d9f3c678c374598af5a8609507715a223ebd1",
+      "bytes": 3123
+    },
+    {
+      "path": "REPORT.md",
+      "sha256": "765697351d8c7b31837662d5b37438499d64960c96d8ad3dbf832d083dc2f7c1",
+      "bytes": 4737
     },
     {
       "path": "scripts/build.sh",
@@ -152,6 +152,11 @@
       "bytes": 7026
     },
     {
+      "path": "src/elf.rs",
+      "sha256": "665f414afe4f50877961c05e1096b10e444f69eca4cfb3f10c100073f4f0b072",
+      "bytes": 7733
+    },
+    {
       "path": "src/frames.rs",
       "sha256": "b1806250a0c73b9a9e8712190e0ea724797ec4d8ecda02070c828dbcc03a864b",
       "bytes": 4804
@@ -163,13 +168,13 @@
     },
     {
       "path": "src/lib.rs",
-      "sha256": "8c902cf92e33c6eb6eb7cf02f57290b6934167a1c918490bc4c3eed4a7331f6a",
-      "bytes": 1047
+      "sha256": "f5cf0e2f7980205fcbf2f2f7551b8b9f10b082c5e41d6f37ad3e34707b5d8236",
+      "bytes": 1060
     },
     {
       "path": "src/multiboot.rs",
-      "sha256": "7ff69002eec45aa7e27b673161587bd9fccea756e160b531e0f68ebd5b43b8ec",
-      "bytes": 8955
+      "sha256": "88d47171b87efee1437a4bbaae153eb90879402aad346c422e48c41f9df7340b",
+      "bytes": 10691
     },
     {
       "path": "src/paging.rs",
@@ -205,6 +210,11 @@
       "path": "tests/desc_tests.rs",
       "sha256": "67ea895d1848191dca3e666fd294a9c88bb46f54aceb4056354a8493e687071d",
       "bytes": 5306
+    },
+    {
+      "path": "tests/elf_tests.rs",
+      "sha256": "f16d03fc155b0f3d718dcabb6d006e1b82ac67f28c476d8f6d4b84f1bfb8a2a3",
+      "bytes": 8508
     },
     {
       "path": "tests/expected/base.txt",
@@ -253,8 +263,8 @@
     },
     {
       "path": "tests/multiboot_tests.rs",
-      "sha256": "2dc50969dea3a2f938721417620b09b09935abb06270f0fa5085665150e46810",
-      "bytes": 9873
+      "sha256": "5559be2e7de0e6cae1437d59341b21d744cc09b50cc6126eea23a0eab9a27994",
+      "bytes": 11906
     },
     {
       "path": "tests/paging_tests.rs",
