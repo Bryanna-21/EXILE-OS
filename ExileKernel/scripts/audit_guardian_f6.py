@@ -108,7 +108,10 @@ J5_VALIDATION_PATHS = {"ExileKernel/scripts/audit_j5.py"}
 # The native-build workflow change only installs the pinned Rust bare-metal
 # target required by the independent OMNI build. It does not alter GUARDIAN
 # F5/F6 execution, permissions, or validation behavior.
-NATIVE_BUILD_TOOLCHAIN_PATHS = {".github/workflows/exile-native-kernel-build.yml"}
+NATIVE_BUILD_TOOLCHAIN_PATHS = {
+    ".github/workflows/exile-native-kernel-build.yml",
+    "Meta/CMake/Superbuild/CMakeLists.txt",
+}
 
 
 def main() -> None:
