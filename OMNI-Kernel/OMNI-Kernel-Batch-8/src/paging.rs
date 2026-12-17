@@ -84,6 +84,7 @@ pub enum MapError {
     HugeConflict,
     NotMapped,
     Overflow,
+    FreeFrame,
 }
 
 pub trait PhysMem {
@@ -94,6 +95,12 @@ pub trait PhysMem {
 
 pub trait FrameSource {
     fn alloc_frame(&mut self) -> Option<u64>;
+
+    /// Return a previously allocated page-table frame to the allocator.
+    /// Implementations without reclamation support must return false.
+    fn release_table_frame(&mut self, _phys: u64) -> bool {
+        false
+    }
 }
 
 /// Half-open virtual range `[start, end)` reserved for user mappings.
@@ -367,6 +374,35 @@ impl<'a, M: PhysMem, A: FrameSource> Mapper<'a, M, A> {
     pub fn translate(&self, virt: u64) -> Option<Translation> {
         translate(&*self.mem, self.root, virt)
     }
+
+    /// Reclaim every page-table frame owned by this mapper, including its root.
+    ///
+    /// Leaf frames are deliberately not freed: they may be kernel identity mappings or
+    /// caller-owned user pages. The caller must first unmap and reclaim any owned leaf frames,
+    /// and must ensure this address space is not active on any CPU.
+    pub fn destroy_tables(self) -> Result<(), MapError> {
+        reclaim_table(self.mem, self.frames, self.root, 4)
+    }
+}
+
+fn reclaim_table<M: PhysMem, A: FrameSource>(
+    mem: &mut M,
+    frames: &mut A,
+    table: u64,
+    level: u8,
+) -> Result<(), MapError> {
+    for index in 0..ENTRIES {
+        let entry = mem.read_u64(table + index as u64 * 8);
+        if entry & PRESENT == 0 || level == 1 || entry & HUGE != 0 {
+            continue;
+        }
+        let child = entry & ADDR_MASK;
+        reclaim_table(mem, frames, child, level - 1)?;
+    }
+    if !frames.release_table_frame(table) {
+        return Err(MapError::FreeFrame);
+    }
+    Ok(())
 }
 
 /// Software page walk: what would the MMU do for `virt` under `root`?

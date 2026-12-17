@@ -339,6 +339,27 @@ fn pg_12_allocator_frames_are_what_the_tables_use() {
 }
 
 #[test]
+fn pg_14_destroy_tables_reclaims_only_page_table_frames() {
+    let mut e = env();
+    let before = e.frames.free_frames();
+    let leaf = e.frames.alloc().unwrap();
+    {
+        let mut m = Mapper::new(&mut e.mem, &mut *e.frames, WINDOW).unwrap();
+        m.map_4k(0x4000_0000, leaf, Perms::USER_RW).unwrap();
+        assert_eq!(m.translate(0x4000_0000).unwrap().phys, leaf);
+        assert_eq!(m.unmap_4k(0x4000_0000), Ok(leaf));
+        m.destroy_tables().unwrap();
+    }
+    assert_eq!(e.frames.free_frames(), before - 1);
+    assert!(
+        !e.frames.is_free(leaf),
+        "leaf ownership remains with caller"
+    );
+    e.frames.free(leaf).unwrap();
+    assert_eq!(e.frames.free_frames(), before);
+}
+
+#[test]
 fn pg_13_from_root_rejects_bad_roots() {
     let mut e = env();
     assert!(Mapper::from_root(&mut e.mem, &mut *e.frames, 0, WINDOW).is_err());
