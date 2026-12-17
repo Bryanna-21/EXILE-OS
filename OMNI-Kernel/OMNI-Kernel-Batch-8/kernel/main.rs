@@ -1296,7 +1296,7 @@ mod ring3 {
             let sender_exit = KERNEL.sched.exit_code_of(sender).unwrap_or(-999);
             let receiver_exit = KERNEL.sched.exit_code_of(receiver).unwrap_or(-999);
             out!(
-                "OMNI8 INFO: sender_exit={} receiver_exit={} user_int={}\\n",
+                "OMNI8 INFO: sender_exit={} receiver_exit={} user_int={}\n",
                 sender_exit,
                 receiver_exit,
                 USER_INT_SEEN.load(Ordering::SeqCst)
