@@ -702,7 +702,7 @@ fn ipc_10_transferred_cancellation_capability_preserves_its_object_type() {
 #[test]
 fn ipc_14_unbounded_receive_wakes_when_a_message_arrives() {
     let (w, i) = setup(&[2]);
-    let (send_ep, recv_ep) = new_pair(i, 2);
+    let (send_ep, recv_ep) = seed_pair(i, 2, 2);
     let l = log();
     let (l1, l2) = (l.clone(), l.clone());
     thread!(w, 2, {
@@ -730,7 +730,7 @@ fn ipc_14_unbounded_receive_wakes_when_a_message_arrives() {
 #[test]
 fn ipc_15_unbounded_receive_wakes_when_cancelled() {
     let (w, i) = setup(&[2]);
-    let (_send_ep, recv_ep) = new_pair(i, 2);
+    let (_send_ep, recv_ep) = seed_pair(i, 2, 2);
     let cancel = i.state.lock().create_cancel(2).unwrap();
     let l = log();
     let (l1, l2) = (l.clone(), l.clone());
