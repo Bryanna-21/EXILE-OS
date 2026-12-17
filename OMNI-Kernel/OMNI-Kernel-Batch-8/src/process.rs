@@ -97,7 +97,6 @@ pub fn load_process(
     }
 }
 
-
 /// Scheduler-facing half of native process publication.
 ///
 /// Implementations must make `spawn` atomic: on error, no runnable thread may remain
@@ -143,8 +142,8 @@ pub fn launch_process<S: ProcessSink, R: ProcessScheduler>(
     sink: &mut S,
     scheduler: &mut R,
 ) -> Result<LaunchedProcess<R::Thread>, LaunchError<R::Error>> {
-    let image = load_process(bytes, window, stack_top, stack_pages, sink)
-        .map_err(LaunchError::Load)?;
+    let image =
+        load_process(bytes, window, stack_top, stack_pages, sink).map_err(LaunchError::Load)?;
     match scheduler.spawn(space, image.entry, image.stack_pointer) {
         Ok(thread) => Ok(LaunchedProcess { image, thread }),
         Err(error) => {
