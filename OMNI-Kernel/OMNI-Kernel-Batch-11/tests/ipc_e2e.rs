@@ -791,3 +791,177 @@ fn ipc_16_unbounded_receive_wakes_when_peer_closes() {
     i.cleanup_space(3);
     assert_eq!(i.state.lock().live_objects(), 0);
 }
+
+#[test]
+fn ipc_17_cancellation_wins_when_signalled_before_receive_deadline() {
+    let (w, i) = setup(&[2, 3]);
+    let (_send_ep, recv_ep) = seed_pair(i, 2, 3);
+    let cancel_sender = i.state.lock().create_cancel(2).unwrap();
+    let cancel_receiver = {
+        let mut st = i.state.lock();
+        let cap = *st.table(2).and_then(|t| t.get(cancel_sender)).unwrap();
+        st.table_mut(3).and_then(|t| t.insert(cap)).unwrap()
+    };
+    let l = log();
+    let (l1, l2) = (l.clone(), l.clone());
+    thread!(w, 3, {
+        let mut ra = recv_args(5);
+        ra[32..36].copy_from_slice(&cancel_receiver.0.to_le_bytes());
+        poke(i, 3, RARGS, &ra);
+        push(&l2, call(i, SYS_RECV, [recv_ep as u64, RARGS, 0, 0, 0, 0]));
+    });
+    thread!(w, 2, {
+        call(i, 0x1F2, [2, 0, 0, 0, 0, 0]);
+        push(
+            &l1,
+            call(
+                i,
+                SYS_CANCEL_SIGNAL,
+                [cancel_sender.0 as u64, 0, 0, 0, 0, 0],
+            ),
+        );
+    });
+    let mut ticks = 0;
+    w.k.sched.run(|s| {
+        s.tick();
+        ticks += 1;
+        ticks < 30
+    });
+    assert_eq!(snap(&l), vec![0, status::CANCELLED]);
+    i.cleanup_space(2);
+    i.cleanup_space(3);
+    assert_eq!(i.state.lock().live_objects(), 0);
+}
+
+#[test]
+fn ipc_18_timeout_wins_when_cancellation_is_signalled_after_deadline() {
+    let (w, i) = setup(&[2, 3]);
+    let (_send_ep, recv_ep) = seed_pair(i, 2, 3);
+    let cancel_sender = i.state.lock().create_cancel(2).unwrap();
+    let cancel_receiver = {
+        let mut st = i.state.lock();
+        let cap = *st.table(2).and_then(|t| t.get(cancel_sender)).unwrap();
+        st.table_mut(3).and_then(|t| t.insert(cap)).unwrap()
+    };
+    let l = log();
+    let (l1, l2) = (l.clone(), l.clone());
+    thread!(w, 3, {
+        let mut ra = recv_args(3);
+        ra[32..36].copy_from_slice(&cancel_receiver.0.to_le_bytes());
+        poke(i, 3, RARGS, &ra);
+        push(&l2, call(i, SYS_RECV, [recv_ep as u64, RARGS, 0, 0, 0, 0]));
+    });
+    thread!(w, 2, {
+        call(i, 0x1F2, [6, 0, 0, 0, 0, 0]);
+        push(
+            &l1,
+            call(
+                i,
+                SYS_CANCEL_SIGNAL,
+                [cancel_sender.0 as u64, 0, 0, 0, 0, 0],
+            ),
+        );
+    });
+    let mut ticks = 0;
+    w.k.sched.run(|s| {
+        s.tick();
+        ticks += 1;
+        ticks < 30
+    });
+    assert_eq!(snap(&l), vec![status::TIMED_OUT, 0]);
+    i.cleanup_space(2);
+    i.cleanup_space(3);
+    assert_eq!(i.state.lock().live_objects(), 0);
+}
+
+#[test]
+fn ipc_19_peer_closure_wakes_a_blocked_cancellation_aware_receive() {
+    let (w, i) = setup(&[2, 3]);
+    let (send_ep, recv_ep) = seed_pair(i, 2, 3);
+    let cancel_sender = i.state.lock().create_cancel(2).unwrap();
+    let cancel_receiver = {
+        let mut st = i.state.lock();
+        let cap = *st.table(2).and_then(|t| t.get(cancel_sender)).unwrap();
+        st.table_mut(3).and_then(|t| t.insert(cap)).unwrap()
+    };
+    let l = log();
+    let (l1, l2) = (l.clone(), l.clone());
+    thread!(w, 3, {
+        let mut ra = recv_args(100);
+        ra[32..36].copy_from_slice(&cancel_receiver.0.to_le_bytes());
+        poke(i, 3, RARGS, &ra);
+        push(&l2, call(i, SYS_RECV, [recv_ep as u64, RARGS, 0, 0, 0, 0]));
+    });
+    thread!(w, 2, {
+        call(i, 0x1F2, [2, 0, 0, 0, 0, 0]);
+        push(
+            &l1,
+            call(i, SYS_HANDLE_RELEASE, [send_ep as u64, 0, 0, 0, 0, 0]),
+        );
+    });
+    let mut ticks = 0;
+    w.k.sched.run(|s| {
+        s.tick();
+        ticks += 1;
+        ticks < 30
+    });
+    let got = snap(&l);
+    assert!(got.contains(&status::PEER_DEAD), "{got:?}");
+    assert!(got.contains(&0), "{got:?}");
+    i.cleanup_space(2);
+    i.cleanup_space(3);
+    assert_eq!(i.state.lock().live_objects(), 0);
+}
+
+#[test]
+fn ipc_20_one_cancellation_signal_wakes_multiple_blocked_receivers() {
+    let (w, i) = setup(&[2, 3]);
+    let (_send_ep, recv_ep) = seed_pair(i, 2, 3);
+    let cancel_sender = i.state.lock().create_cancel(2).unwrap();
+    let cancel_receiver = {
+        let mut st = i.state.lock();
+        let cap = *st.table(2).and_then(|t| t.get(cancel_sender)).unwrap();
+        st.table_mut(3).and_then(|t| t.insert(cap)).unwrap()
+    };
+    let l = log();
+    let (l1, l2, l3) = (l.clone(), l.clone(), l.clone());
+    thread!(w, 3, {
+        let mut ra = recv_args(100);
+        ra[32..36].copy_from_slice(&cancel_receiver.0.to_le_bytes());
+        poke(i, 3, RARGS, &ra);
+        push(&l2, call(i, SYS_RECV, [recv_ep as u64, RARGS, 0, 0, 0, 0]));
+    });
+    thread!(w, 3, {
+        let mut ra = recv_args(100);
+        ra[32..36].copy_from_slice(&cancel_receiver.0.to_le_bytes());
+        poke(i, 3, RARGS, &ra);
+        push(&l3, call(i, SYS_RECV, [recv_ep as u64, RARGS, 0, 0, 0, 0]));
+    });
+    thread!(w, 2, {
+        call(i, 0x1F2, [3, 0, 0, 0, 0, 0]);
+        push(
+            &l1,
+            call(
+                i,
+                SYS_CANCEL_SIGNAL,
+                [cancel_sender.0 as u64, 0, 0, 0, 0, 0],
+            ),
+        );
+    });
+    let mut ticks = 0;
+    w.k.sched.run(|s| {
+        s.tick();
+        ticks += 1;
+        ticks < 40
+    });
+    let got = snap(&l);
+    assert_eq!(
+        got.iter().filter(|&&r| r == status::CANCELLED).count(),
+        2,
+        "{got:?}"
+    );
+    assert_eq!(got.iter().filter(|&&r| r == 0).count(), 1, "{got:?}");
+    i.cleanup_space(2);
+    i.cleanup_space(3);
+    assert_eq!(i.state.lock().live_objects(), 0);
+}
