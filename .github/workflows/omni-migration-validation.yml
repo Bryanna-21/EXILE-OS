@@ -20,6 +20,7 @@ on:
       - omni/ring3-cancellation-receive-qemu-2026-12-17
       - omni/default-ring3-boot-path-2026-12-17-mainline
       - omni/cmake-default-build-2026-12-17
+      - omni/ring3-timeout-peer-closure-2026-12-17
     paths:
       - "OMNI-Kernel/**"
       - ".github/workflows/omni-migration-validation.yml"
