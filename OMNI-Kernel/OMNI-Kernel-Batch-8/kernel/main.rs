@@ -27,12 +27,16 @@ use omni_kernel7::uaccess::{Perm as UserPerm, UserBacking};
 use omni_kernel7::syscall::{install_syscall_hook, SyscallFrame};
 #[cfg(omni8_ring3)]
 use omni10::abi::AbiMode;
-#[cfg(omni8_ring3)]
+#[cfg(any(omni8_ring3, omni8_native_init))]
 use omni11::sys::IpcKernel;
 use omni8::desc::{
     GDT_LIMIT, Gdt, IST_DOUBLE_FAULT, IST_FATAL, IST_IRQ, IST_MACHINE_CHECK, IST_NMI,
     SEL_KERNEL_CODE, SEL_TSS, Tss,
 };
+#[cfg(omni8_native_init)]
+use omni8::elf::PageSink;
+#[cfg(omni8_native_init)]
+use omni8::process::{self, ProcessSink};
 use omni8::frames::{CEILING, FRAME_SIZE, FrameAllocator};
 use omni8::idt::{
     IDT_LIMIT, Idt, IdtEntry, TIMER_VECTOR, TrapFrame, VECTOR_USER_TEST, ist_for_vector,
@@ -226,10 +230,10 @@ impl UserBacking for MappedUserBacking {
 
 static USER_BACKING: MappedUserBacking = MappedUserBacking;
 static KERNEL: Kernel = Kernel::new(&USER_BACKING, false);
-#[cfg(omni8_ring3)]
-static IPC: IpcKernel<'static> = IpcKernel::new(&KERNEL, &USER_BACKING);
+#[cfg(any(omni8_ring3, omni8_native_init))]
+static IPC: IpcKernel<'static>; = IpcKernel::new(&KERNEL, &USER_BACKING);
 
-#[cfg(omni8_ring3)]
+#[cfg(any(omni8_ring3, omni8_native_init))]
 unsafe extern "C" fn omni8_ipc_syscall_dispatch(frame: *mut SyscallFrame) {
     if frame.is_null() {
         return;
@@ -693,6 +697,15 @@ fn read_phys_u32(addr: u64) -> Option<u32> {
     }
     // SAFETY: inside the boot identity map (first GiB) and 4-aligned.
     Some(unsafe { core::ptr::read_volatile(addr as *const u32) })
+}
+
+#[cfg(omni8_native_init)]
+fn read_phys_u8(addr: u64) -> Option<u8> {
+    if addr < PAGE_SIZE || addr >= CEILING {
+        return None;
+    }
+    // SAFETY: inside the boot identity map (first GiB).
+    Some(unsafe { core::ptr::read_volatile(addr as *const u8) })
 }
 
 /// Returns the highest usable RAM address (2 MiB aligned, below the 1 GiB ceiling).
@@ -1360,6 +1373,313 @@ mod ring3 {
     }
 }
 
+
+// ---- opt-in native initrd ELF execution --------------------------------------------------
+
+#[cfg(omni8_native_init)]
+mod native_init_stage {
+    use super::*;
+    use omni_kernel7::msr;
+    use omni_kernel7::sched::RunExit;
+    use omni_kernel7::syscall::{PerCpu, install_kernel};
+
+    const INIT_SPACE: u16 = 3;
+    const MAX_PROCESS_PAGES: usize = 256;
+    const STACK_PAGES: u64 = 2;
+    const STACK_TOP: u64 = USER_WINDOW.end - PAGE_SIZE;
+
+    static SYSCALL_STACK: Global<Stack> = Global::new(Stack::new());
+    static PERCPU: Global<PerCpu> = Global::new(PerCpu {
+        kernel_rsp: 0,
+        user_rsp: 0,
+    });
+    static INIT_STATE: Global<(u64, u64)> = Global::new((0, 0));
+    static IRET: Global<[u64; 5]> = Global::new([0; 5]);
+
+    struct PhysicalProcessSink<'a> {
+        mapper: Option<Mapper<'a, Identity, FrameAllocator>>,
+        pages: [(u64, u64); MAX_PROCESS_PAGES],
+        count: usize,
+        space: u16,
+        published: bool,
+    }
+
+    impl<'a> PhysicalProcessSink<'a> {
+        fn new(mapper: Mapper<'a, Identity, FrameAllocator>, space: u16) -> Self {
+            Self {
+                mapper: Some(mapper),
+                pages: [(0, 0); MAX_PROCESS_PAGES],
+                count: 0,
+                space,
+                published: false,
+            }
+        }
+
+        fn abort_transaction(&mut self) {
+            let Some(mut mapper) = self.mapper.take() else {
+                return;
+            };
+            if self.published {
+                let root = mapper.root();
+                if !unregister_address_space(self.space, root) {
+                    fail("init: unregister address space");
+                }
+                self.published = false;
+            }
+            for (virt, _) in self.pages[..self.count].iter().copied() {
+                if mapper.unmap_release_4k(virt).is_err() {
+                    fail("init: release user page");
+                }
+            }
+            if mapper.destroy_tables().is_err() {
+                fail("init: reclaim page tables");
+            }
+            self.count = 0;
+        }
+    }
+
+    impl PageSink for PhysicalProcessSink<'_> {
+        fn map_page(
+            &mut self,
+            virtual_page: u64,
+            flags: u32,
+        ) -> Option<&mut [u8; PAGE_SIZE as usize]> {
+            if self.count == MAX_PROCESS_PAGES {
+                return None;
+            }
+            let perms = Perms {
+                write: flags & 2 != 0,
+                exec: flags & 1 != 0,
+                user: true,
+            };
+            let mapper = self.mapper.as_mut()?;
+            let phys = mapper.map_allocated_4k(virtual_page, perms).ok()?;
+            self.pages[self.count] = (virtual_page, phys);
+            self.count += 1;
+            // SAFETY: the allocator returns RAM below ram_top, which the kernel identity map
+            // covers. The frame is exclusively owned by this unpublished process transaction.
+            Some(unsafe { &mut *(phys as *mut [u8; PAGE_SIZE as usize]) })
+        }
+    }
+
+    impl ProcessSink for PhysicalProcessSink<'_> {
+        fn begin(&mut self) -> bool {
+            self.mapper.is_some() && !self.published
+        }
+
+        fn commit(&mut self, _entry: u64, _stack_pointer: u64) -> bool {
+            let Some(mapper) = self.mapper.as_ref() else {
+                return false;
+            };
+            if register_address_space(self.space, mapper.root()) {
+                self.published = true;
+                true
+            } else {
+                false
+            }
+        }
+
+        fn abort(&mut self) {
+            self.abort_transaction();
+        }
+    }
+
+    fn space_hook(space: u16) {
+        let root = address_space_root(space)
+            .unwrap_or_else(|| fail("init: unknown address space"));
+        write_cr3(root);
+    }
+
+    fn thread_hook(thread: omni_kernel7::sched::ThreadId, _space: u16) {
+        let rsp = KERNEL
+            .sched
+            .syscall_stack_top(thread)
+            .unwrap_or_else(|| fail("init: syscall stack"));
+        unsafe {
+            PERCPU.get().kernel_rsp = rsp as u64;
+            let tss = TSS.get().as_mut().map(|t| t.0.set_rsp0(rsp as u64));
+            if !matches!(tss, Some(Ok(()))) {
+                fail("init: TSS rsp0");
+            }
+        }
+    }
+
+    extern "C" fn init_thread(_: usize) {
+        let (entry, stack) = unsafe { *INIT_STATE.get() };
+        let frame = match omni8::usermode::iret_frame(entry, stack, USER_WINDOW) {
+            Ok(frame) => frame,
+            Err(_) => fail("init: iret frame"),
+        };
+        let ptr = unsafe {
+            *IRET.get() = frame;
+            IRET.get().as_ptr()
+        };
+        // SAFETY: ELF PT_LOAD and stack pages were mapped user-accessible before publication.
+        unsafe { omni8_enter_user(ptr) }
+    }
+
+    fn install_space_metadata(
+        image: &omni8::elf::ElfImage,
+        loaded: omni8::process::ProcessImage,
+    ) {
+        let mut spaces = KERNEL.spaces.lock();
+        if spaces.create(INIT_SPACE).is_err() {
+            fail("init: create user metadata");
+        }
+        let space = spaces
+            .get_mut(INIT_SPACE)
+            .unwrap_or_else(|| fail("init: user metadata lookup"));
+        for segment in &image.segments[..image.segment_count] {
+            let start = segment.virtual_address & !(PAGE_SIZE - 1);
+            let end = match segment
+                .virtual_address
+                .checked_add(segment.memory_size)
+                .and_then(|value| value.checked_add(PAGE_SIZE - 1))
+            {
+                Some(value) => value & !(PAGE_SIZE - 1),
+                None => fail("init: segment metadata overflow"),
+            };
+            let perm = if segment.flags & 2 != 0 {
+                UserPerm::RW
+            } else {
+                UserPerm::R
+            };
+            if space.map(start, end - start, perm).is_err() {
+                fail("init: map ELF metadata");
+            }
+        }
+        let stack_len = loaded.stack_pages * PAGE_SIZE;
+        if space
+            .map(loaded.stack_start, stack_len, UserPerm::RW)
+            .is_err()
+        {
+            fail("init: map stack metadata");
+        }
+    }
+
+    pub fn run(ram_top: u64, info_ptr: u64) {
+        if info_ptr < PAGE_SIZE || info_ptr + INFO_BYTES as u64 > CEILING {
+            fail("init: multiboot info bounds");
+        }
+        let info = unsafe { core::slice::from_raw_parts(info_ptr as *const u8, INFO_BYTES) };
+        let module = match omni8::modules::find_named(
+            info,
+            ram_top,
+            b"omni-init",
+            read_phys_u32,
+            read_phys_u8,
+        ) {
+            Ok(module) => module,
+            Err(_) => fail("init: omni-init module missing or invalid"),
+        };
+        let module_len = match usize::try_from(module.len()) {
+            Ok(len) if len != 0 => len,
+            _ => fail("init: module length"),
+        };
+        // SAFETY: module descriptor and range were validated against the boot identity map.
+        let bytes = unsafe { core::slice::from_raw_parts(module.start as *const u8, module_len) };
+        let image = match omni8::elf::parse(bytes, USER_WINDOW.start, USER_WINDOW.end) {
+            Ok(image) => image,
+            Err(_) => fail("init: ELF64 validation"),
+        };
+
+        let frames = unsafe { FRAMES.get() };
+        let mut mem = Identity;
+        let mut mapper = match Mapper::new(&mut mem, frames, USER_WINDOW) {
+            Ok(mapper) => mapper,
+            Err(_) => fail("init: address-space root"),
+        };
+        if build_kernel_map(&mut mapper, ram_top).is_err() {
+            if mapper.destroy_tables().is_err() {
+                fail("init: rollback kernel map");
+            }
+            fail("init: kernel mappings");
+        }
+        let mut sink = PhysicalProcessSink::new(mapper, INIT_SPACE);
+        let loaded = match process::load_process(bytes, USER_WINDOW, STACK_TOP, STACK_PAGES, &mut sink) {
+            Ok(loaded) => loaded,
+            Err(_) => fail("init: transactional ELF load"),
+        };
+        install_space_metadata(&image, loaded);
+        let authority = IPC
+            .state
+            .lock()
+            .create_service_authority(INIT_SPACE)
+            .unwrap_or_else(|_| fail("init: service authority"));
+        if !USER_BACKING.write(INIT_SPACE, STACK_TOP - 4, &authority.0.to_le_bytes()) {
+            fail("init: pass service authority");
+        }
+        unsafe {
+            *INIT_STATE.get() = (loaded.entry, loaded.stack_pointer);
+            let syscall_stack_top = SYSCALL_STACK.get().top();
+            let tss = TSS.get().as_mut().map(|t| t.0.set_rsp0(syscall_stack_top));
+            if !matches!(tss, Some(Ok(()))) {
+                fail("init: initial TSS rsp0");
+            }
+            let pc = PERCPU.get();
+            pc.kernel_rsp = syscall_stack_top;
+            pc.user_rsp = 0;
+            msr::init_syscall(pc as *mut PerCpu);
+            let per_cpu = (pc as *mut PerCpu) as u64;
+            if msr::rdmsr(msr::IA32_GS_BASE) != per_cpu
+                || msr::rdmsr(msr::IA32_KERNEL_GS_BASE) != per_cpu
+            {
+                fail("init: syscall GS base");
+            }
+        }
+        install_kernel(&KERNEL);
+        install_syscall_hook(Some(omni8_ipc_syscall_dispatch));
+        KERNEL.sched.set_space_hook(Some(space_hook));
+        KERNEL.sched.set_thread_hook(Some(thread_hook));
+        let thread = KERNEL
+            .sched
+            .spawn(INIT_SPACE, init_thread, 0)
+            .unwrap_or_else(|_| fail("init: spawn PID 1"));
+        let pic = match timer::pic_sequence(0x20, 0x28, 0xFE, 0xFF) {
+            Ok(sequence) => sequence,
+            Err(_) => fail("init: PIC sequence"),
+        };
+        let pit = match timer::pit_sequence(100) {
+            Ok(sequence) => sequence,
+            Err(_) => fail("init: PIT sequence"),
+        };
+        for (port, value) in pic.iter().chain(pit.iter()) {
+            outb(*port, *value);
+        }
+        unsafe { asm!("sti", options(nomem, nostack)) };
+        let exit = KERNEL.sched.run(|_| false);
+        unsafe { asm!("cli", options(nomem, nostack)) };
+        outb(timer::PIC1_DATA, 0xFF);
+        outb(timer::PIC2_DATA, 0xFF);
+        write_cr3(KERNEL_ROOT.load(Ordering::SeqCst));
+        KERNEL.sched.set_space_hook(None);
+        KERNEL.sched.set_thread_hook(None);
+        install_syscall_hook(None);
+        if exit != RunExit::AllDone {
+            fail("init: PID 1 did not exit cleanly");
+        }
+        if KERNEL.sched.exit_code_of(thread) != Some(42) {
+            fail("init: PID 1 exit status mismatch");
+        }
+        if IPC.services.lock().registered() != 1 {
+            fail("init: ring-3 service registration missing");
+        }
+        out!("OMNI8 INIT: PID 1 registered its service from ring 3\\n");
+        IPC.cleanup_space(INIT_SPACE);
+        if IPC.services.lock().registered() != 0 || IPC.state.lock().live_objects() != 0 {
+            fail("init: service/capability cleanup");
+        }
+        if !KERNEL.spaces.lock().destroy(INIT_SPACE) {
+            fail("init: destroy user metadata");
+        }
+        sink.abort();
+        if address_space_root(INIT_SPACE).is_some() {
+            fail("init: address-space root leaked");
+        }
+        out!("OMNI8 INIT: PID 1 exited and resources reclaimed\\n");
+    }
+}
+
 // ---- entry -------------------------------------------------------------------------------
 
 /// Called from boot.S in 64-bit mode on the boot stack.
@@ -1404,6 +1724,8 @@ pub extern "C" fn omni8_main(magic: u32, info: u32) -> ! {
     preempt_stage::run();
     #[cfg(omni8_ring3)]
     ring3::run(ram_top);
+    #[cfg(omni8_native_init)]
+    native_init_stage::run(ram_top, info as u64);
     #[cfg(not(omni8_ring3))]
     let _ = ram_top;
     finish(true)
