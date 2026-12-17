@@ -15,6 +15,7 @@
 extern crate std;
 
 pub mod desc;
+pub mod elf;
 pub mod frames;
 pub mod idt;
 pub mod multiboot;
