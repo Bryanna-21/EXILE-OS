@@ -63,7 +63,10 @@ impl ServiceName {
             }
             bytes[index] = byte;
         }
-        Ok(Self { bytes, len: input.len() as u8 })
+        Ok(Self {
+            bytes,
+            len: input.len() as u8,
+        })
     }
 
     pub fn as_bytes(&self) -> &[u8] {
@@ -107,18 +110,28 @@ pub struct Supervisor {
 
 impl Supervisor {
     pub const fn new() -> Self {
-        Self { entries: [EMPTY_ENTRY; MAX_SERVICES], shutting_down: false }
+        Self {
+            entries: [EMPTY_ENTRY; MAX_SERVICES],
+            shutting_down: false,
+        }
     }
 
     fn index(&self, name: ServiceName) -> Result<usize, Error> {
-        self.entries.iter().position(|entry| entry.is_some_and(|entry| entry.name == name))
+        self.entries
+            .iter()
+            .position(|entry| entry.is_some_and(|entry| entry.name == name))
             .ok_or(Error::UnknownService)
     }
 
     /// Install one manifest. Dependencies may be declared before or after their providers.
     pub fn add(&mut self, manifest: ServiceManifest<'_>) -> Result<(), Error> {
         let name = ServiceName::parse(manifest.name)?;
-        if self.entries.iter().flatten().any(|entry| entry.name == name) {
+        if self
+            .entries
+            .iter()
+            .flatten()
+            .any(|entry| entry.name == name)
+        {
             return Err(Error::Duplicate);
         }
         if manifest.dependencies.len() > MAX_DEPENDENCIES {
@@ -127,7 +140,12 @@ impl Supervisor {
         if manifest.health_timeout_ticks == 0 || manifest.shutdown_timeout_ticks == 0 {
             return Err(Error::InvalidState);
         }
-        if let RestartPolicy::OnFailure { initial_backoff, max_backoff, .. } = manifest.restart {
+        if let RestartPolicy::OnFailure {
+            initial_backoff,
+            max_backoff,
+            ..
+        } = manifest.restart
+        {
             if initial_backoff == 0 || max_backoff < initial_backoff {
                 return Err(Error::InvalidState);
             }
@@ -140,7 +158,11 @@ impl Supervisor {
             }
             dependencies[index] = Some(dependency);
         }
-        let slot = self.entries.iter().position(Option::is_none).ok_or(Error::Capacity)?;
+        let slot = self
+            .entries
+            .iter()
+            .position(Option::is_none)
+            .ok_or(Error::Capacity)?;
         self.entries[slot] = Some(Entry {
             name,
             dependencies,
@@ -164,8 +186,15 @@ impl Supervisor {
         let mut order = [None; MAX_SERVICES];
         let mut emitted = [false; MAX_SERVICES];
         for entry in self.entries.iter().flatten() {
-            for dependency in entry.dependencies.iter().take(entry.dependency_count as usize).flatten() {
-                if !self.entries.iter().any(|candidate| candidate.is_some_and(|candidate| candidate.name == *dependency)) {
+            for dependency in entry
+                .dependencies
+                .iter()
+                .take(entry.dependency_count as usize)
+                .flatten()
+            {
+                if !self.entries.iter().any(|candidate| {
+                    candidate.is_some_and(|candidate| candidate.name == *dependency)
+                }) {
                     return Err(Error::MissingDependency);
                 }
             }
@@ -175,11 +204,18 @@ impl Supervisor {
             let mut progress = false;
             for (index, candidate) in self.entries.iter().enumerate() {
                 let Some(candidate) = candidate else { continue };
-                if emitted[index] { continue; }
-                let ready = candidate.dependencies.iter().take(candidate.dependency_count as usize)
-                    .flatten().all(|dependency| {
+                if emitted[index] {
+                    continue;
+                }
+                let ready = candidate
+                    .dependencies
+                    .iter()
+                    .take(candidate.dependency_count as usize)
+                    .flatten()
+                    .all(|dependency| {
                         self.entries.iter().enumerate().any(|(dep_index, entry)| {
-                            emitted[dep_index] && entry.is_some_and(|entry| entry.name == *dependency)
+                            emitted[dep_index]
+                                && entry.is_some_and(|entry| entry.name == *dependency)
                         })
                     });
                 if ready {
@@ -190,27 +226,44 @@ impl Supervisor {
                     break;
                 }
             }
-            if !progress { return Err(Error::DependencyCycle); }
+            if !progress {
+                return Err(Error::DependencyCycle);
+            }
         }
         Ok(order)
     }
 
     fn dependencies_running(&self, entry: &Entry) -> bool {
-        entry.dependencies.iter().take(entry.dependency_count as usize).flatten().all(|dependency| {
-            self.entries.iter().flatten().any(|candidate| {
-                candidate.name == *dependency
-                    && matches!(candidate.state, ServiceState::Running | ServiceState::Healthy)
+        entry
+            .dependencies
+            .iter()
+            .take(entry.dependency_count as usize)
+            .flatten()
+            .all(|dependency| {
+                self.entries.iter().flatten().any(|candidate| {
+                    candidate.name == *dependency
+                        && matches!(
+                            candidate.state,
+                            ServiceState::Running | ServiceState::Healthy
+                        )
+                })
             })
-        })
     }
 
     /// Return the next dependency-ready service whose restart deadline has elapsed.
     pub fn next_startable(&self, now: u64) -> Option<ServiceName> {
-        if self.shutting_down { return None; }
-        self.entries.iter().flatten().find(|entry| {
-            matches!(entry.state, ServiceState::Pending)
-                || (entry.state == ServiceState::Backoff && now >= entry.restart_at)
-        }).filter(|entry| self.dependencies_running(entry)).map(|entry| entry.name)
+        if self.shutting_down {
+            return None;
+        }
+        self.entries
+            .iter()
+            .flatten()
+            .find(|entry| {
+                matches!(entry.state, ServiceState::Pending)
+                    || (entry.state == ServiceState::Backoff && now >= entry.restart_at)
+            })
+            .filter(|entry| self.dependencies_running(entry))
+            .map(|entry| entry.name)
     }
 
     pub fn mark_started(&mut self, name: &[u8], pid: u32, now: u64) -> Result<(), Error> {
@@ -231,7 +284,8 @@ impl Supervisor {
         let name = ServiceName::parse(name)?;
         let index = self.index(name)?;
         let entry = self.entries[index].as_mut().ok_or(Error::UnknownService)?;
-        if entry.pid != pid || !matches!(entry.state, ServiceState::Running | ServiceState::Healthy) {
+        if entry.pid != pid || !matches!(entry.state, ServiceState::Running | ServiceState::Healthy)
+        {
             return Err(Error::StaleProcess);
         }
         entry.last_heartbeat = now;
@@ -242,19 +296,33 @@ impl Supervisor {
     /// Return the first service whose startup or heartbeat health deadline has expired.
     pub fn health_timeout(&self, now: u64) -> Option<(ServiceName, u32)> {
         self.entries.iter().flatten().find_map(|entry| {
-            let since = if entry.state == ServiceState::Starting { entry.started_at } else { entry.last_heartbeat };
-            (matches!(entry.state, ServiceState::Running | ServiceState::Healthy | ServiceState::Starting)
-                && now.saturating_sub(since) >= entry.health_timeout)
+            let since = if entry.state == ServiceState::Starting {
+                entry.started_at
+            } else {
+                entry.last_heartbeat
+            };
+            (matches!(
+                entry.state,
+                ServiceState::Running | ServiceState::Healthy | ServiceState::Starting
+            ) && now.saturating_sub(since) >= entry.health_timeout)
                 .then_some((entry.name, entry.pid))
         })
     }
 
     /// Record process exit. Failed services receive bounded exponential restart backoff.
-    pub fn process_exited(&mut self, name: &[u8], pid: u32, clean: bool, now: u64) -> Result<ServiceState, Error> {
+    pub fn process_exited(
+        &mut self,
+        name: &[u8],
+        pid: u32,
+        clean: bool,
+        now: u64,
+    ) -> Result<ServiceState, Error> {
         let name = ServiceName::parse(name)?;
         let index = self.index(name)?;
         let entry = self.entries[index].as_mut().ok_or(Error::UnknownService)?;
-        if entry.pid != pid || pid == 0 { return Err(Error::StaleProcess); }
+        if entry.pid != pid || pid == 0 {
+            return Err(Error::StaleProcess);
+        }
         entry.pid = 0;
         if clean || self.shutting_down {
             entry.state = ServiceState::Stopped;
@@ -262,12 +330,19 @@ impl Supervisor {
         }
         match entry.restart {
             RestartPolicy::Never => entry.state = ServiceState::Failed,
-            RestartPolicy::OnFailure { max_restarts, initial_backoff, max_backoff } => {
+            RestartPolicy::OnFailure {
+                max_restarts,
+                initial_backoff,
+                max_backoff,
+            } => {
                 if entry.restart_count >= max_restarts {
                     entry.state = ServiceState::Failed;
                 } else {
                     let shift = u32::from(entry.restart_count.min(63));
-                    let delay = initial_backoff.checked_shl(shift).unwrap_or(u64::MAX).min(max_backoff);
+                    let delay = initial_backoff
+                        .checked_shl(shift)
+                        .unwrap_or(u64::MAX)
+                        .min(max_backoff);
                     entry.restart_count = entry.restart_count.saturating_add(1);
                     entry.restart_at = now.saturating_add(delay);
                     entry.state = ServiceState::Backoff;
@@ -279,7 +354,9 @@ impl Supervisor {
 
     pub fn state(&self, name: &[u8]) -> Result<ServiceState, Error> {
         let name = ServiceName::parse(name)?;
-        Ok(self.entries[self.index(name)?].ok_or(Error::UnknownService)?.state)
+        Ok(self.entries[self.index(name)?]
+            .ok_or(Error::UnknownService)?
+            .state)
     }
 
     /// Stop pending/backoff services and prevent further launches or restart attempts.
@@ -297,10 +374,16 @@ impl Supervisor {
         self.begin_shutdown();
         let selected = self.entries.iter().enumerate().find_map(|(index, entry)| {
             let entry = entry.as_ref()?;
-            if !matches!(entry.state, ServiceState::Running | ServiceState::Healthy) { return None; }
+            if !matches!(entry.state, ServiceState::Running | ServiceState::Healthy) {
+                return None;
+            }
             let has_running_dependent = self.entries.iter().flatten().any(|other| {
                 matches!(other.state, ServiceState::Running | ServiceState::Healthy)
-                    && other.dependencies.iter().take(other.dependency_count as usize).flatten()
+                    && other
+                        .dependencies
+                        .iter()
+                        .take(other.dependency_count as usize)
+                        .flatten()
                         .any(|dependency| *dependency == entry.name)
             });
             (!has_running_dependent).then_some(index)
@@ -325,20 +408,27 @@ impl Supervisor {
 
     /// Return a process that exceeded its graceful-shutdown deadline and must be force-stopped.
     pub fn shutdown_timeout(&self, now: u64) -> Option<(ServiceName, u32)> {
-        self.entries.iter().flatten().find(|entry| {
-            entry.state == ServiceState::Stopping && now >= entry.stop_deadline
-        }).map(|entry| (entry.name, entry.pid))
+        self.entries
+            .iter()
+            .flatten()
+            .find(|entry| entry.state == ServiceState::Stopping && now >= entry.stop_deadline)
+            .map(|entry| (entry.name, entry.pid))
     }
 
     pub fn shutdown_complete(&self) -> bool {
         self.entries.iter().flatten().all(|entry| {
-            matches!(entry.state, ServiceState::Pending | ServiceState::Stopped | ServiceState::Failed)
+            matches!(
+                entry.state,
+                ServiceState::Pending | ServiceState::Stopped | ServiceState::Failed
+            )
         })
     }
 }
 
 impl Default for Supervisor {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 #[cfg(test)]
@@ -347,7 +437,13 @@ mod tests {
 
     const NEVER: RestartPolicy = RestartPolicy::Never;
     const fn manifest<'a>(name: &'a [u8], dependencies: &'a [&'a [u8]]) -> ServiceManifest<'a> {
-        ServiceManifest { name, dependencies, restart: NEVER, health_timeout_ticks: 10, shutdown_timeout_ticks: 5 }
+        ServiceManifest {
+            name,
+            dependencies,
+            restart: NEVER,
+            health_timeout_ticks: 10,
+            shutdown_timeout_ticks: 5,
+        }
     }
 
     #[test]
@@ -382,25 +478,45 @@ mod tests {
         assert_eq!(supervisor.health_timeout(11).unwrap().1, 7);
         supervisor.heartbeat(b"svc", 7, 9).unwrap();
         assert_eq!(supervisor.health_timeout(18), None);
-        assert_eq!(supervisor.heartbeat(b"svc", 8, 10), Err(Error::StaleProcess));
+        assert_eq!(
+            supervisor.heartbeat(b"svc", 8, 10),
+            Err(Error::StaleProcess)
+        );
     }
 
     #[test]
     fn restart_backoff_is_bounded_and_exhausts_budget() {
         let mut supervisor = Supervisor::new();
-        supervisor.add(ServiceManifest {
-            name: b"svc", dependencies: &[],
-            restart: RestartPolicy::OnFailure { max_restarts: 2, initial_backoff: 3, max_backoff: 5 },
-            health_timeout_ticks: 10, shutdown_timeout_ticks: 5,
-        }).unwrap();
+        supervisor
+            .add(ServiceManifest {
+                name: b"svc",
+                dependencies: &[],
+                restart: RestartPolicy::OnFailure {
+                    max_restarts: 2,
+                    initial_backoff: 3,
+                    max_backoff: 5,
+                },
+                health_timeout_ticks: 10,
+                shutdown_timeout_ticks: 5,
+            })
+            .unwrap();
         supervisor.mark_started(b"svc", 1, 0).unwrap();
-        assert_eq!(supervisor.process_exited(b"svc", 1, false, 10), Ok(ServiceState::Backoff));
+        assert_eq!(
+            supervisor.process_exited(b"svc", 1, false, 10),
+            Ok(ServiceState::Backoff)
+        );
         assert_eq!(supervisor.next_startable(12), None);
         assert_eq!(supervisor.next_startable(13).unwrap().as_bytes(), b"svc");
         supervisor.mark_started(b"svc", 2, 13).unwrap();
-        assert_eq!(supervisor.process_exited(b"svc", 2, false, 20), Ok(ServiceState::Backoff));
+        assert_eq!(
+            supervisor.process_exited(b"svc", 2, false, 20),
+            Ok(ServiceState::Backoff)
+        );
         supervisor.mark_started(b"svc", 3, 25).unwrap();
-        assert_eq!(supervisor.process_exited(b"svc", 3, false, 30), Ok(ServiceState::Failed));
+        assert_eq!(
+            supervisor.process_exited(b"svc", 3, false, 30),
+            Ok(ServiceState::Failed)
+        );
     }
 
     #[test]
@@ -425,16 +541,27 @@ mod tests {
     #[test]
     fn shutdown_cancels_pending_restarts_and_suppresses_respawn() {
         let mut supervisor = Supervisor::new();
-        supervisor.add(ServiceManifest {
-            name: b"svc", dependencies: &[],
-            restart: RestartPolicy::OnFailure { max_restarts: 3, initial_backoff: 2, max_backoff: 8 },
-            health_timeout_ticks: 10, shutdown_timeout_ticks: 5,
-        }).unwrap();
+        supervisor
+            .add(ServiceManifest {
+                name: b"svc",
+                dependencies: &[],
+                restart: RestartPolicy::OnFailure {
+                    max_restarts: 3,
+                    initial_backoff: 2,
+                    max_backoff: 8,
+                },
+                health_timeout_ticks: 10,
+                shutdown_timeout_ticks: 5,
+            })
+            .unwrap();
         supervisor.add(manifest(b"unused", &[])).unwrap();
         supervisor.mark_started(b"svc", 4, 0).unwrap();
         supervisor.begin_shutdown();
         assert_eq!(supervisor.state(b"unused"), Ok(ServiceState::Stopped));
-        assert_eq!(supervisor.process_exited(b"svc", 4, false, 1), Ok(ServiceState::Stopped));
+        assert_eq!(
+            supervisor.process_exited(b"svc", 4, false, 1),
+            Ok(ServiceState::Stopped)
+        );
         assert_eq!(supervisor.next_startable(u64::MAX), None);
         assert!(supervisor.shutdown_complete());
     }
@@ -444,10 +571,19 @@ mod tests {
         let mut supervisor = Supervisor::new();
         supervisor.add(manifest(b"svc", &[])).unwrap();
         assert_eq!(supervisor.add(manifest(b"svc", &[])), Err(Error::Duplicate));
-        assert_eq!(supervisor.add(ServiceManifest {
-            name: b"bad", dependencies: &[],
-            restart: RestartPolicy::OnFailure { max_restarts: 2, initial_backoff: 0, max_backoff: 1 },
-            health_timeout_ticks: 10, shutdown_timeout_ticks: 5,
-        }), Err(Error::InvalidState));
+        assert_eq!(
+            supervisor.add(ServiceManifest {
+                name: b"bad",
+                dependencies: &[],
+                restart: RestartPolicy::OnFailure {
+                    max_restarts: 2,
+                    initial_backoff: 0,
+                    max_backoff: 1
+                },
+                health_timeout_ticks: 10,
+                shutdown_timeout_ticks: 5,
+            }),
+            Err(Error::InvalidState)
+        );
     }
 }
