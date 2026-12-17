@@ -14,6 +14,7 @@ on:
       - validation/omni-userland-capability-transfer-2026-12-17
       - validation/omni-address-space-registry-2026-12-17
       - omni/blocking-ipc-receive-wakeup-2026-12-17
+      - omni/ipc-cancellation-aware-receive-2026-12-17-mainline
       - omni/ipc-cancellation-aware-receive-2026-12-17
     paths:
       - "OMNI-Kernel/**"
