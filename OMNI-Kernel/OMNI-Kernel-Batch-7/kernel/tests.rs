@@ -313,6 +313,38 @@ fn ctx_02_validate_saved_rsp_bounds() {
 }
 
 #[test]
+fn ctx_09_syscall_stack_top_is_reserved_inside_the_thread_stack() {
+    extern "C" fn empty_entry(_: usize) {}
+    let s = Sched::new();
+    let id = s.spawn(KERNEL_SPACE, empty_entry, 0).unwrap();
+    let base = s.test_stack_base(id) as usize;
+    let syscall_top = s.syscall_stack_top(id).unwrap();
+    // The normal trampoline starts near the top; syscall entry uses the lower half.
+    assert_eq!(syscall_top, base + STACK_SIZE / 2);
+    assert_eq!(syscall_top & 0xF, 0);
+    let saved = unsafe { s.test_peek_saved(id) };
+    assert!(saved > syscall_top && saved < base + STACK_SIZE);
+}
+
+static THREAD_HOOK_CALLS: AtomicUsize = AtomicUsize::new(0);
+
+fn count_thread_hook(_id: ThreadId, _space: SpaceId) {
+    THREAD_HOOK_CALLS.fetch_add(1, Ordering::SeqCst);
+}
+
+#[test]
+fn sch_18_thread_hook_runs_for_every_thread_pick_in_the_same_space() {
+    extern "C" fn empty_entry(_: usize) {}
+    THREAD_HOOK_CALLS.store(0, Ordering::SeqCst);
+    let s = Sched::new();
+    s.set_thread_hook(Some(count_thread_hook));
+    s.spawn(7, empty_entry, 0).unwrap();
+    s.spawn(7, empty_entry, 0).unwrap();
+    assert_eq!(s.run(|_| false), RunExit::AllDone);
+    assert_eq!(THREAD_HOOK_CALLS.load(Ordering::SeqCst), 2);
+}
+
+#[test]
 fn ctx_03_callee_saved_registers_and_flags_survive_interleaving() {
     let s = sched();
     let l = log();
