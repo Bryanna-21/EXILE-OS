@@ -63,20 +63,101 @@ omni8_enter_user:
     iretq
     .size omni8_enter_user, .-omni8_enter_user
 
-/* Ring-3 test program, copied into the user window. Position independent.
- *   1. syscall SYS_SPACE_SELF (0x1F4): result is the caller's address-space id
- *   2. int $0x81: software interrupt through the DPL-3 gate (kernel records ring 3)
- *   3. syscall SYS_EXIT (0x1F1) with the id from step 1 as the exit code
+/* Ring-3 integration program, copied into the user window.
+ * Exercises the real Batch 11 syscall path:
+ *   create a channel pair, send a three-byte message, receive it, verify the result,
+ *   then exercise the DPL-3 interrupt and the existing exit syscall.
+ * All argument and message structures live on the mapped user stack.
  */
     .section .rodata
     .globl omni8_user_blob_start
     .globl omni8_user_blob_end
 omni8_user_blob_start:
-    movl $0x1F4, %eax
+    subq $3584, %rsp
+    movq %rsp, %r12
+
+    /* Batch 11 SYS_ENDPOINT_CREATE(0x100): output pair at [rsp]. */
+    movq %r12, %rdi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x100, %eax
     syscall
-    movq %rax, %rbx
+    testq %rax, %rax
+    jnz 9f
+
+    /* Wire header (32 bytes) + payload "ipc" at [rsp+64]. */
+    movl $35, 64(%r12)
+    movw $1, 68(%r12)
+    movw $1, 70(%r12)
+    movw $1, 76(%r12)
+    movq $0x1234, 80(%r12)
+    movl $3, 88(%r12)
+    movl $0, 92(%r12)
+    movb $0x69, 96(%r12)
+    movb $0x70, 97(%r12)
+    movb $0x63, 98(%r12)
+
+    /* SEND_ARGS at [rsp+112]. */
+    leaq 64(%r12), %rax
+    movq %rax, 112(%r12)
+    movl $35, 120(%r12)
+
+    /* Batch 11 SYS_SEND(0x102): endpoint 0, args pointer. */
+    movl 0(%r12), %edi
+    leaq 112(%r12), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x102, %eax
+    syscall
+    testq %rax, %rax
+    jnz 9f
+
+    /* RECV_ARGS at [rsp+176], result at +1200, payload buffer at +1400. */
+    leaq 1400(%r12), %rax
+    movq %rax, 176(%r12)
+    movl $992, 184(%r12)
+    leaq 1200(%r12), %rax
+    movq %rax, 192(%r12)
+
+    /* Batch 11 SYS_RECV(0x103): endpoint 1, args pointer. */
+    movl 4(%r12), %edi
+    leaq 176(%r12), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x103, %eax
+    syscall
+    testq %rax, %rax
+    jnz 9f
+
+    /* Verify payload, operation, kind, and request id returned by the kernel. */
+    cmpl $0x00637069, 1400(%r12)
+    jne 9f
+    cmpl $3, 1200(%r12)
+    jne 9f
+    cmpw $1, 1204(%r12)
+    jne 9f
+    cmpw $1, 1206(%r12)
+    jne 9f
+    cmpq $0x1234, 1208(%r12)
+    jne 9f
+
+    addq $3584, %rsp
     int $0x81
-    movq %rbx, %rdi
+    movq $1, %rdi
+    movl $0x1F1, %eax
+    syscall
+    ud2
+
+9:
+    addq $3584, %rsp
+    movq $99, %rdi
     movl $0x1F1, %eax
     syscall
     ud2
