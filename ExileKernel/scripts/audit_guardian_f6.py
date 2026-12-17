@@ -111,6 +111,7 @@ J5_VALIDATION_PATHS = {"ExileKernel/scripts/audit_j5.py"}
 NATIVE_BUILD_TOOLCHAIN_PATHS = {
     ".github/workflows/exile-native-kernel-build.yml",
     "Meta/CMake/Superbuild/CMakeLists.txt",
+    "CMakeLists.txt",
     ".github/workflows/exile-os-build.yml",
 }
 
