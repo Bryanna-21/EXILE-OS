@@ -699,7 +699,6 @@ fn ipc_10_transferred_cancellation_capability_preserves_its_object_type() {
     assert!(st.table(3).unwrap().get(receiver_ep).is_some());
 }
 
-
 #[test]
 fn ipc_14_unbounded_receive_wakes_when_a_message_arrives() {
     let (w, i) = setup(&[2]);
@@ -743,14 +742,7 @@ fn ipc_15_unbounded_receive_wakes_when_cancelled() {
     });
     thread!(w, 2, {
         call(i, 0x1F2, [2, 0, 0, 0, 0, 0]);
-        push(
-            &l2,
-            call(
-                i,
-                SYS_CANCEL_SIGNAL,
-                [cancel.0 as u64, 0, 0, 0, 0, 0],
-            ),
-        );
+        push(&l2, call(i, SYS_CANCEL_SIGNAL, [cancel.0 as u64, 0, 0, 0, 0, 0]));
     });
     let mut ticks = 0;
     w.k.sched.run(|s| {
