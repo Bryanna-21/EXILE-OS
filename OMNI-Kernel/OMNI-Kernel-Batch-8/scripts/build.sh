@@ -85,7 +85,7 @@ run rustc "${COMMON[@]}" --crate-type rlib --crate-name omni8 --extern "omni_ker
     "$ROOT/src/lib.rs" --out-dir "$OUT"
 run rustc "${COMMON[@]}" "${CHECKCFG[@]}" "${RUSTCFG[@]}" --crate-type staticlib --crate-name omni8_kernel \
     --extern "omni_kernel7=$OUT/libomni_kernel7.rlib" --extern "omni8=$OUT/libomni8.rlib" \
-    --extern "omni11=$OUT/libomni11.rlib" "$ROOT/kernel/main.rs" --out-dir "$OUT"
+    --extern "omni10=$OUT/libomni10.rlib" --extern "omni11=$OUT/libomni11.rlib" "$ROOT/kernel/main.rs" --out-dir "$OUT"
 
 for s in boot isr probe; do
     run gcc -m64 -c -ffreestanding -fno-pie -mno-red-zone -Wa,--noexecstack "${ASMDEF[@]}" \
