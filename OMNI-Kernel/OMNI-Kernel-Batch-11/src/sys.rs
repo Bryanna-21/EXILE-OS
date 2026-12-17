@@ -239,12 +239,13 @@ impl<'k> IpcKernel<'k> {
     }
 
     fn service_register(&self, space: SpaceId, a: &[u64; 6]) -> R<i64> {
-        require_zero(a, 3)?;
-        let listener = handle_arg(a[0])?;
-        let (name, len) = self.copy_service_name(space, a[1], a[2])?;
+        require_zero(a, 4)?;
+        let authority = handle_arg(a[0])?;
+        let listener = handle_arg(a[1])?;
+        let (name, len) = self.copy_service_name(space, a[2], a[3])?;
         let mut services = self.services.lock();
         let mut state = self.state.lock();
-        services.register(&mut state, space, listener, &name[..len])?;
+        services.register(&mut state, space, authority, listener, &name[..len])?;
         Ok(0)
     }
 
