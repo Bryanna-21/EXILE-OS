@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use omni8::elf::{ElfError, PageSink, PAGE_SIZE};
+use omni8::elf::{ElfError, PAGE_SIZE, PageSink};
 use omni8::paging::UserWindow;
 use omni8::process::{self, ProcessSink};
 
