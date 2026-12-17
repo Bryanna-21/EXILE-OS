@@ -19,7 +19,7 @@ const PT_GNU_STACK: u32 = 0x6474_e551;
 const PF_X: u32 = 1;
 const PF_W: u32 = 2;
 const PF_R: u32 = 4;
-const PAGE_SIZE: u64 = 4096;
+pub const PAGE_SIZE: u64 = 4096;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ElfError {
@@ -258,6 +258,18 @@ pub fn parse(bytes: &[u8], user_start: u64, user_end: u64) -> Result<ElfImage, E
     }
     if !entry_executable {
         return Err(ElfError::EntryNotExecutable);
+    }
+    // Normalize program-header order so page mappings are always requested in VA order.
+    for index in 1..image.segment_count {
+        let segment = image.segments[index];
+        let mut cursor = index;
+        while cursor > 0
+            && image.segments[cursor - 1].virtual_address > segment.virtual_address
+        {
+            image.segments[cursor] = image.segments[cursor - 1];
+            cursor -= 1;
+        }
+        image.segments[cursor] = segment;
     }
     Ok(image)
 }
