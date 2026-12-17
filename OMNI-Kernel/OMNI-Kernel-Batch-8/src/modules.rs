@@ -75,7 +75,7 @@ where
         let start = read(0).ok_or(MbError::Modules)?;
         let end = read(4).ok_or(MbError::Modules)?;
         let name_addr = read(8).ok_or(MbError::Modules)?;
-        if start < PAGE || start >= end || end > limit || name_addr < PAGE || read(12).is_none() {
+        if start < PAGE || start >= end || end > limit || name_addr < PAGE || name_addr >= limit || read(12).is_none() {
             return Err(MbError::Modules);
         }
         if ranges[..index].iter().any(|&(s, e)| start < e && s < end) {
@@ -89,6 +89,9 @@ where
             let address = name_addr
                 .checked_add(offset as u64)
                 .ok_or(MbError::Overflow)?;
+            if address >= limit {
+                return Err(MbError::Modules);
+            }
             let byte = read_u8(address).ok_or(MbError::Modules)?;
             if byte == 0 {
                 terminated = true;
