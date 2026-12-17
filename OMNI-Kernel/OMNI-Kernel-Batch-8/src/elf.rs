@@ -31,6 +31,7 @@ pub enum ElfError {
     Type,
     Machine,
     Version,
+    Flags,
     HeaderSize,
     ProgramHeaderSize,
     TooManyHeaders,
@@ -125,7 +126,7 @@ pub fn parse(bytes: &[u8], user_start: u64, user_end: u64) -> Result<ElfImage, E
     if bytes[5] != 1 {
         return Err(ElfError::Endian);
     }
-    if bytes[6] != 1 || bytes[7] != 0 {
+    if bytes[6] != 1 || bytes[7] != 0 || bytes[8..16].iter().any(|&b| b != 0) {
         return Err(ElfError::IdentVersion);
     }
     if u16_at(bytes, 16) != ET_EXEC {
@@ -136,6 +137,9 @@ pub fn parse(bytes: &[u8], user_start: u64, user_end: u64) -> Result<ElfImage, E
     }
     if u32_at(bytes, 20) != EV_CURRENT {
         return Err(ElfError::Version);
+    }
+    if u32_at(bytes, 48) != 0 {
+        return Err(ElfError::Flags);
     }
     let entry = u64_at(bytes, 24);
     let phoff = u64_at(bytes, 32);
@@ -155,7 +159,7 @@ pub fn parse(bytes: &[u8], user_start: u64, user_end: u64) -> Result<ElfImage, E
     let table_end = phoff
         .checked_add(table_bytes)
         .ok_or(ElfError::ProgramHeaderBounds)?;
-    if phoff < ELF_HEADER_BYTES as u64 || table_end > bytes.len() as u64 {
+    if phoff < ELF_HEADER_BYTES as u64 || phoff % 8 != 0 || table_end > bytes.len() as u64 {
         return Err(ElfError::ProgramHeaderBounds);
     }
     if user_start >= user_end {
@@ -174,7 +178,13 @@ pub fn parse(bytes: &[u8], user_start: u64, user_end: u64) -> Result<ElfImage, E
     for index in 0..phnum {
         let offset = phoff as usize + index * PROGRAM_HEADER_BYTES;
         let kind = u32_at(bytes, offset);
-        if kind == PT_NULL || kind == PT_NOTE || kind == PT_PHDR || kind == PT_GNU_STACK {
+        if kind == PT_NULL || kind == PT_NOTE || kind == PT_PHDR {
+            continue;
+        }
+        if kind == PT_GNU_STACK {
+            if u32_at(bytes, offset + 4) & PF_X != 0 {
+                return Err(ElfError::SegmentFlags);
+            }
             continue;
         }
         if kind != PT_LOAD {
@@ -216,6 +226,9 @@ pub fn parse(bytes: &[u8], user_start: u64, user_end: u64) -> Result<ElfImage, E
         }
         let page_start = page_floor(virtual_address);
         let page_end = page_ceil(memory_end)?;
+        if page_start < user_start || page_end > user_end {
+            return Err(ElfError::SegmentAddress);
+        }
         for existing in &image.segments[..image.segment_count] {
             let existing_start = page_floor(existing.virtual_address);
             let existing_end =
