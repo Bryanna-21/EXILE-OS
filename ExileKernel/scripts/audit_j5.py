@@ -93,7 +93,7 @@ def main():
     kernel=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--","ExileKernel/src/kernel.rs"],check=False)
     need(kernel.returncode==0,"kernel.rs changed; J5 must remain nested under J4")
     head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
-    need(head in (BRANCH,K1_BRANCH,K2_BRANCH,K5_BRANCH,VALIDATION_BRANCH),"wrong branch "+head)
+    need(head in (BRANCH,K1_BRANCH,K2_BRANCH,K5_BRANCH,VALIDATION_BRANCH,CURRENT_VALIDATION_BRANCH),"wrong branch "+head)
     merge_base=subprocess.run(["git","-C",str(REPO),"merge-base","HEAD",BASE],check=True,capture_output=True,text=True).stdout.strip()
     need(merge_base==BASE,"verified baseline is not an ancestor")
     j5=(ROOT/"src/j5/mod.rs").read_text(encoding="utf-8")
