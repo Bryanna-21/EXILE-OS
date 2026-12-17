@@ -8,10 +8,13 @@ use omni11::status;
 mod common;
 use common::*;
 
-fn registered_service(state: &mut State, directory: &mut ServiceDirectory) -> Handle {
+fn registered_service(state: &mut State, directory: &mut ServiceDirectory) -> (Handle, Handle) {
+    let authority = state.create_service_authority(3).unwrap();
     let (_, listener) = state.create_pair(3).unwrap();
-    directory.register(state, 3, listener, b"echo").unwrap();
-    listener
+    directory
+        .register(state, 3, authority, listener, b"echo")
+        .unwrap();
+    (authority, listener)
 }
 
 #[test]
@@ -54,14 +57,14 @@ fn service_connect_creates_private_channel_and_accept_transfers_server_end() {
 fn service_registration_enforces_name_owner_and_uniqueness() {
     let mut state = State::new();
     let mut directory = ServiceDirectory::new();
-    let listener = registered_service(&mut state, &mut directory);
+    let (authority, listener) = registered_service(&mut state, &mut directory);
 
     assert_eq!(
-        directory.register(&mut state, 3, listener, b"echo"),
+        directory.register(&mut state, 3, authority, listener, b"echo"),
         Err(status::BUSY)
     );
     assert_eq!(
-        directory.register(&mut state, 3, listener, b"BadName"),
+        directory.register(&mut state, 3, authority, listener, b"BadName"),
         Err(status::INVALID_ARGUMENT)
     );
     assert_eq!(
@@ -113,9 +116,10 @@ fn unregister_releases_unaccepted_connections_and_owner_exit_removes_names() {
     assert_eq!(directory.accept(3, b"echo"), Err(status::INVALID_HANDLE));
     assert_eq!(state.table(3).unwrap().len(), before);
 
+    let authority = state.create_service_authority(3).unwrap();
     let listener = state.create_pair(3).unwrap().1;
     directory
-        .register(&mut state, 3, listener, b"echo")
+        .register(&mut state, 3, authority, listener, b"echo")
         .unwrap();
     directory.owner_exited(3);
     state.cleanup_space(3, &w.k.sched);
