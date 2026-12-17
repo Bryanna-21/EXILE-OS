@@ -16,6 +16,7 @@ on:
       - omni/blocking-ipc-receive-wakeup-2026-12-17
       - omni/ipc-cancellation-aware-receive-2026-12-17-mainline
       - omni/ipc-cancellation-aware-receive-2026-12-17
+      - omni/ring3-cancellation-receive-2026-12-17-mainline
     paths:
       - "OMNI-Kernel/**"
       - ".github/workflows/omni-migration-validation.yml"
