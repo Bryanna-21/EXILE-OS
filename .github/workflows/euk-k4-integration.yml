@@ -20,6 +20,7 @@ on:
       - delivery/euk-k4-smp-device-integration-2026-12-12
       - delivery/euk-remaining-roadmap-implementation-2026-12-13
       - delivery/euk-final-build-completion-2026-12-17
+      - delivery/euk-k4-current-main-scheduler-integration-2026-12-17
     paths:
       - "ExileKernel/K4_MANIFEST.json"
       - "ExileKernel/docs/K4_*"
