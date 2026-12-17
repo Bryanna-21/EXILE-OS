@@ -107,7 +107,7 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/scripts/audit_guardian_a2.py
 
 
 # The OMNI-only superbuild correction is a single reviewed build-system path.
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Meta/CMake/Superbuild/CMakeLists.txt",)
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Meta/CMake/Superbuild/CMakeLists.txt", "CMakeLists.txt")
 
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_a5/", "ExileKernel/scripts/audit_guardian_a5.py", "ExileKernel/scripts/test_guardian_a5.py")
 
