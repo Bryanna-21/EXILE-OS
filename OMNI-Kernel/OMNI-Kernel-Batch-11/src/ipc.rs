@@ -40,6 +40,7 @@ pub struct Desc {
 struct Inflight {
     obj: u8,
     obj_gen: u16,
+    otype: ObjectType,
     rights: Rights,
 }
 
@@ -65,6 +66,7 @@ impl Msg {
         descs: [Inflight {
             obj: 0,
             obj_gen: 0,
+            otype: ObjectType::Channel,
             rights: Rights::NONE,
         }; MAX_DESC],
     };
@@ -380,6 +382,7 @@ impl State {
         let mut inflight = [Inflight {
             obj: 0,
             obj_gen: 0,
+            otype: ObjectType::Channel,
             rights: Rights::NONE,
         }; MAX_DESC];
         for (i, d) in descs.iter().enumerate() {
@@ -391,6 +394,7 @@ impl State {
             inflight[i] = Inflight {
                 obj: obj as u8,
                 obj_gen: cap.obj_gen,
+                otype: cap.otype,
                 rights,
             };
         }
@@ -452,7 +456,7 @@ impl State {
                     .insert(Cap {
                         obj: d.obj,
                         obj_gen: d.obj_gen,
-                        otype: ObjectType::Channel,
+                        otype: d.otype,
                         rights: d.rights,
                     })
                     .unwrap_or(Handle::INVALID);
