@@ -9,6 +9,7 @@ on:
       - migration/omni-batch11-cross-space-followup-2026-12-17
       - validation/omni-cross-space-merge-verification-2026-12-17
       - omni/address-space-registry-ipc-runtime-2026-12-17
+      - omni/userland-capability-transfer-2026-12-17
     paths:
       - "OMNI-Kernel/**"
       - ".github/workflows/omni-migration-validation.yml"
