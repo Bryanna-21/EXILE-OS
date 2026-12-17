@@ -1382,7 +1382,7 @@ mod native_init_stage {
     use omni_kernel7::sched::RunExit;
     use omni_kernel7::syscall::{PerCpu, install_kernel};
 
-    const INIT_SPACE: u16 = 3;
+    const INIT_SPACE: u16 = 1;
     const MAX_PROCESS_PAGES: usize = 256;
     const STACK_PAGES: u64 = 2;
     const STACK_TOP: u64 = USER_WINDOW.end - PAGE_SIZE;
