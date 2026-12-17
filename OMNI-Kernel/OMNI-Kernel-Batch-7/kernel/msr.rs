@@ -99,9 +99,10 @@ pub unsafe fn init_syscall(percpu: *mut crate::syscall::PerCpu) {
             crate::syscall::omni_syscall_entry as *const () as usize as u64,
         );
         wrmsr(IA32_FMASK, FMASK);
-        // User mode starts with a neutral GS base; SYSCALL's first SWAPGS installs
-        // the kernel per-CPU block and the return SWAPGS restores the user value.
-        wrmsr(IA32_GS_BASE, 0);
+        // Pin GS to the supervisor-only per-CPU block at every CPL. The syscall entry
+        // stub deliberately does not SWAPGS, because scheduler switches can happen inside
+        // a syscall before its SYSRET epilogue. User GS/TLS needs explicit context handling.
+        wrmsr(IA32_GS_BASE, percpu as u64);
         wrmsr(IA32_KERNEL_GS_BASE, percpu as u64);
     }
 }
