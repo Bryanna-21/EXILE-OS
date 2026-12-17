@@ -300,7 +300,9 @@ impl State {
             obj: i as u8,
             obj_gen: object.generation,
             otype: ObjectType::ServiceEndpoint,
-            rights: Rights::ADMIN.union(Rights::TRANSFER).union(Rights::DUPLICATE),
+            rights: Rights::ADMIN
+                .union(Rights::TRANSFER)
+                .union(Rights::DUPLICATE),
         };
         self.table_mut(space)
             .and_then(|table| table.insert(cap))
