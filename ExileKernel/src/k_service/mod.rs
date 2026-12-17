@@ -134,6 +134,13 @@ pub struct RestartRequest {
 }
 
 #[derive(Clone, Copy)]
+struct Reservation {
+    id: ServiceId,
+    name: ServiceName,
+    policy: RestartPolicy,
+}
+
+#[derive(Clone, Copy)]
 struct Record {
     id: ServiceId,
     name: ServiceName,
@@ -149,6 +156,7 @@ struct Record {
 
 pub struct ServiceTable<const N: usize> {
     slots: [Option<Record>; N],
+    reservations: [Option<Reservation>; N],
     generations: [u32; N],
 }
 impl<const N: usize> Default for ServiceTable<N> {
@@ -160,11 +168,12 @@ impl<const N: usize> ServiceTable<N> {
     pub const fn new() -> Self {
         Self {
             slots: [None; N],
+            reservations: [None; N],
             generations: [0; N],
         }
     }
     pub fn live(&self) -> usize {
-        self.slots.iter().flatten().count()
+        self.slots.iter().flatten().count() + self.reservations.iter().flatten().count()
     }
     fn get(&self, id: ServiceId) -> Result<&Record, ServiceError> {
         let record = self
@@ -188,11 +197,12 @@ impl<const N: usize> ServiceTable<N> {
         }
         Ok(record)
     }
-    pub fn register(
+    /// Reserve a generation-checked service identity before allocating its D5 process and
+    /// scheduler thread. This breaks the service-id/thread-factory dependency cycle without
+    /// publishing a partially initialized service record.
+    pub fn reserve(
         &mut self,
         name: &[u8],
-        process: ProcHandle,
-        pid: Pid,
         policy: RestartPolicy,
     ) -> Result<ServiceId, ServiceError> {
         if N > u16::MAX as usize {
@@ -202,39 +212,89 @@ impl<const N: usize> ServiceTable<N> {
         if !policy.valid() {
             return Err(ServiceError::InvalidPolicy);
         }
-        if self.slots.iter().flatten().any(|r| r.name == name) {
+        if self.slots.iter().flatten().any(|r| r.name == name)
+            || self.reservations.iter().flatten().any(|r| r.name == name)
+        {
             return Err(ServiceError::NameTaken);
         }
-        if self
-            .slots
-            .iter()
-            .flatten()
-            .any(|r| r.process == process || r.pid == pid)
-        {
-            return Err(ServiceError::ProcessTaken);
-        }
-        let slot = self
-            .slots
-            .iter()
-            .position(Option::is_none)
+        let slot = (0..N)
+            .find(|&i| self.slots[i].is_none() && self.reservations[i].is_none())
             .ok_or(ServiceError::Full)?;
-        let owner = Owner::from_pid(pid).map_err(|_| ServiceError::InvalidOwner)?;
         let id = ServiceId {
             slot: slot as u16,
             generation: self.generations[slot],
         };
-        self.slots[slot] = Some(Record {
+        self.reservations[slot] = Some(Reservation { id, name, policy });
+        Ok(id)
+    }
+
+    /// Bind a reservation only after D5 has created a process and attached its initial thread.
+    pub fn bind_reservation(
+        &mut self,
+        id: ServiceId,
+        process: ProcHandle,
+        pid: Pid,
+    ) -> Result<(), ServiceError> {
+        let reservation = self
+            .reservations
+            .get(id.slot())
+            .and_then(Option::as_ref)
+            .copied()
+            .ok_or(ServiceError::Stale)?;
+        if reservation.id != id || self.generations[id.slot()] != id.generation {
+            return Err(ServiceError::Stale);
+        }
+        if self.slots.iter().flatten().any(|r| r.process == process || r.pid == pid) {
+            return Err(ServiceError::ProcessTaken);
+        }
+        let owner = Owner::from_pid(pid).map_err(|_| ServiceError::InvalidOwner)?;
+        self.slots[id.slot()] = Some(Record {
             id,
-            name,
+            name: reservation.name,
             process,
             pid,
             owner,
             state: ServiceState::Starting,
-            policy,
+            policy: reservation.policy,
             restarts: 0,
             restart_at: 0,
             last_exit: None,
         });
+        self.reservations[id.slot()] = None;
+        Ok(())
+    }
+
+    /// Release a reservation when D5 startup failed before a process record was published.
+    pub fn abort_reservation(&mut self, id: ServiceId) -> Result<(), ServiceError> {
+        let reservation = self
+            .reservations
+            .get(id.slot())
+            .and_then(Option::as_ref)
+            .ok_or(ServiceError::Stale)?;
+        if reservation.id != id || self.generations[id.slot()] != id.generation {
+            return Err(ServiceError::Stale);
+        }
+        let next = self.generations[id.slot()]
+            .checked_add(1)
+            .ok_or(ServiceError::GenerationExhausted)?;
+        self.reservations[id.slot()] = None;
+        self.generations[id.slot()] = next;
+        Ok(())
+    }
+
+    /// Convenience path for callers that already have a D5 process identity.
+    pub fn register(
+        &mut self,
+        name: &[u8],
+        process: ProcHandle,
+        pid: Pid,
+        policy: RestartPolicy,
+    ) -> Result<ServiceId, ServiceError> {
+        let id = self.reserve(name, policy)?;
+        if let Err(error) = self.bind_reservation(id, process, pid) {
+            self.abort_reservation(id)?;
+            return Err(error);
+        }
         Ok(id)
     }
     pub fn mark_running(&mut self, id: ServiceId, pid: Pid) -> Result<(), ServiceError> {
@@ -263,6 +323,20 @@ impl<const N: usize> ServiceTable<N> {
     }
     pub fn owner(&self, id: ServiceId) -> Result<Owner, ServiceError> {
         Ok(self.get(id)?.owner)
+    }
+    /// D6 consults this bounded policy bridge before it reserves a service name for restart.
+    /// D5 reaping is still verified separately by `process_reaped` before a replacement is spawned.
+    pub fn restart_permitted(&self, name: &[u8], kind: ExitKind, attempt: u8) -> bool {
+        let Ok(name) = ServiceName::new(name) else { return false };
+        self.slots
+            .iter()
+            .flatten()
+            .find(|record| record.name == name)
+            .is_some_and(|record| {
+                matches!(record.state, ServiceState::Running | ServiceState::Stopping)
+                    && record.restarts.checked_add(1) == Some(attempt)
+                    && record.policy.permits(kind, attempt)
+            })
     }
     pub fn service_for_process(&self, pid: Pid) -> Option<ServiceId> {
         self.slots
@@ -398,6 +472,22 @@ impl<const N: usize> ServiceTable<N> {
         Ok(())
     }
     pub fn check_invariants(&self) -> Result<(), ServiceError> {
+        for (i, reservation) in self.reservations.iter().enumerate() {
+            if let Some(reservation) = reservation {
+                if reservation.id.slot() != i
+                    || reservation.id.generation != self.generations[i]
+                    || !reservation.policy.valid()
+                {
+                    return Err(ServiceError::Corrupt);
+                }
+                if self.slots.iter().flatten().any(|record| record.name == reservation.name)
+                    || self.reservations.iter().flatten()
+                        .filter(|other| other.name == reservation.name).count() != 1
+                {
+                    return Err(ServiceError::DuplicateName);
+                }
+            }
+        }
         for (i, r) in self.slots.iter().enumerate() {
             let Some(r) = r else { continue };
             if r.id.slot() != i || r.id.generation != self.generations[i] {
