@@ -762,15 +762,17 @@ fn ipc_15_unbounded_receive_wakes_when_cancelled() {
 
 #[test]
 fn ipc_16_unbounded_receive_wakes_when_peer_closes() {
-    let (w, i) = setup(&[2]);
-    let (send_ep, recv_ep) = seed_pair(i, 2, 2);
+    // Keep the two channel ends in distinct spaces: closing the sender's end must
+    // revoke that endpoint and wake the receiver in the peer space.
+    let (w, i) = setup(&[2, 3]);
+    let (send_ep, recv_ep) = seed_pair(i, 2, 3);
     let l = log();
     let (l1, l2) = (l.clone(), l.clone());
-    thread!(w, 2, {
-        push(&l1, recv(i, 2, recv_ep, WAIT_FOREVER).0);
+    thread!(w, 3, {
+        push(&l1, recv(i, 3, recv_ep, WAIT_FOREVER).0);
     });
     thread!(w, 2, {
-        call(i, 0x1F2, [2, 0, 0, 0, 0, 0]);
+        call(i, 0x1F2, [3, 0, 0, 0, 0, 0]);
         push(
             &l2,
             call(i, SYS_ENDPOINT_CLOSE, [send_ep as u64, 0, 0, 0, 0, 0]),
@@ -786,5 +788,6 @@ fn ipc_16_unbounded_receive_wakes_when_peer_closes() {
     assert!(got.contains(&status::PEER_DEAD), "{got:?}");
     assert!(got.contains(&0), "{got:?}");
     i.cleanup_space(2);
+    i.cleanup_space(3);
     assert_eq!(i.state.lock().live_objects(), 0);
 }
