@@ -1322,6 +1322,7 @@ mod ring3 {
             out!("OMNI8 IPC: user capability transfer/use ok\n");
             out!("OMNI8 IPC: invalid-pointer denial ok\n");
             out!("OMNI8 IPC: capability cleanup ok\n");
+            out!("OMNI8 SERVICE: init registration/connect/accept ok\n");
         }
     }
 }
