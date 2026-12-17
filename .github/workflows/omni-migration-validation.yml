@@ -61,6 +61,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.91.1
+      - name: Install bare-metal Rust target
+        run: rustup target add x86_64-unknown-none
       - name: Install boot-test dependencies
         run: |
           sudo apt-get update
@@ -69,4 +71,5 @@ jobs:
         working-directory: OMNI-Kernel/OMNI-Kernel-Batch-8
         env:
           OMNI8_QEMU: qemu-system-x86_64
+          OMNI8_TARGET: x86_64-unknown-none
         run: python3 scripts/qemu_test.py
