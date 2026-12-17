@@ -79,6 +79,7 @@ impl ServiceDirectory {
         &mut self,
         state: &mut State,
         owner: SpaceId,
+        authority: Handle,
         listener: Handle,
         name: &[u8],
     ) -> Result<(), i64> {
@@ -86,6 +87,7 @@ impl ServiceDirectory {
         if self.find(name).is_some() {
             return Err(status::BUSY);
         }
+        state.resolve(owner, authority, ObjectType::ServiceEndpoint, Rights::ADMIN)?;
         let (listener_object, _) = state.resolve(owner, listener, ObjectType::Channel, Rights::ADMIN)?;
         if state.is_peer_dead(listener_object) {
             return Err(status::PEER_DEAD);
