@@ -1572,6 +1572,7 @@ mod native_init_stage {
             Ok(module) => module,
             Err(_) => fail("init: omni-init module missing or invalid"),
         };
+        out!("OMNI8 INITRD: omni-init discovered\n");
         let module_len = match usize::try_from(module.len()) {
             Ok(len) if len != 0 => len,
             _ => fail("init: module length"),
@@ -1600,6 +1601,7 @@ mod native_init_stage {
             Ok(loaded) => loaded,
             Err(_) => fail("init: transactional ELF load"),
         };
+        out!("OMNI8 INIT: ELF64 image loaded into physical user pages\n");
         install_space_metadata(&image, loaded);
         let authority = IPC
             .state
