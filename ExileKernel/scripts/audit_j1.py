@@ -154,5 +154,3 @@ allowed += ("Meta/CMake/Superbuild/CMakeLists.txt",)
 
 # K3 dispatcher stack switching is an explicitly reviewed downstream overlay.
 allowed += ("ExileKernel/src/dispatch.rs", "ExileKernel/src/stacks.rs", "ExileKernel/src/ioapic.rs", "ExileKernel/src/k2_ioapic.rs")
-
-

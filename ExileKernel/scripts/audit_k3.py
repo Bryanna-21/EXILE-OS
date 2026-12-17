@@ -195,7 +195,7 @@ need('"--k3-runtime", "--k4", "--smp"' in k3_qemu
 k4_scheduler = (ROOT / "src/k4/per_cpu_scheduler.rs").read_text(encoding="utf-8")
 need("Migration is deliberately limited to Ready threads that have never run." in k4_scheduler
      and "AP process scheduling" in k4_scheduler
-     and "Started/running thread migration" in k4_scheduler,
+     and "A started thread" in k4_scheduler,
      "K3 must preserve the boundary: K4 only migrates never-run kernel threads, not AP user processes or live threads")
 switch = (ROOT / "src/k3/cr3_switch.rs").read_text(encoding="utf-8")
 need("kernel upper-half" in switch and "activate_cr3_value" in switch and
