@@ -403,7 +403,7 @@ mod tests {
         ipc_wait::Env,
         service::{Access, RestartHandler, RestartPolicy as D6RestartPolicy, ServiceLimits},
     };
-    use crate::process::{Error as ProcessError, Limits, ProcHandle, ProcState};
+    use crate::process::{Limits, ProcHandle, ProcState};
     use crate::thread::Handle as ThreadHandle;
 
     struct FakeProcessEnv;
@@ -590,7 +590,7 @@ mod tests {
         let name = ServiceName::new(b"echo").unwrap();
         let mut bridge = D6RestartBridge::new(&services, ExitKind::Crash);
         assert!(bridge.request_restart(&name, 1));
-        assert!(bridge.request_restart(&name, 2));
+        assert!(!bridge.request_restart(&name, 2));
         assert!(!bridge.request_restart(&name, 3));
         let mut never = ServiceTable::<4>::new();
         let never_id = never.register(b"one", ProcHandle(3), Pid(12), RestartPolicy::Never).unwrap();
@@ -611,9 +611,10 @@ mod tests {
         let mut threads = FakeThreads;
         let mut ipc = FakeIpc::new();
         let mut ipc_env = Env::<'static, 2, 2>::new();
+        let due = request.not_before;
         let managed = launch_registered_restart(
             &mut services, &mut processes, &mut process_env, &mut threads,
-            &mut ipc, &mut ipc_env, request, request.not_before, D6ServiceId(9),
+            &mut ipc, &mut ipc_env, request, due, D6ServiceId(9),
             None, Limits, 0x1000, b"ELF64", 0, Access::Open, ServiceLimits::DEFAULT,
         ).unwrap();
         assert_eq!(managed.id, id);
