@@ -4,7 +4,7 @@
 //! them directly: callers provide checked physical-memory readers. Names are compared as exact
 //! byte strings and duplicate requested modules are rejected.
 
-use crate::multiboot::{MbError, MAX_MODULES, PAGE};
+use crate::multiboot::{MAX_MODULES, MbError, PAGE};
 
 pub const MODULE_DESCRIPTOR_BYTES: u64 = 16;
 pub const MODULE_NAME_MAX: usize = 64;
@@ -55,7 +55,11 @@ where
         return Err(MbError::Modules);
     }
     let table_end = table
-        .checked_add(MODULE_DESCRIPTOR_BYTES.checked_mul(count as u64).ok_or(MbError::Overflow)?)
+        .checked_add(
+            MODULE_DESCRIPTOR_BYTES
+                .checked_mul(count as u64)
+                .ok_or(MbError::Overflow)?,
+        )
         .ok_or(MbError::Overflow)?;
     if table_end > limit {
         return Err(MbError::Modules);
@@ -82,7 +86,9 @@ where
         let mut name = [0u8; MODULE_NAME_MAX];
         let mut terminated = false;
         for (offset, slot) in name.iter_mut().enumerate() {
-            let address = name_addr.checked_add(offset as u64).ok_or(MbError::Overflow)?;
+            let address = name_addr
+                .checked_add(offset as u64)
+                .ok_or(MbError::Overflow)?;
             let byte = read_u8(address).ok_or(MbError::Modules)?;
             if byte == 0 {
                 terminated = true;
@@ -98,7 +104,11 @@ where
             if found.is_some() {
                 return Err(MbError::Modules);
             }
-            found = Some(Module { start, end, name_addr });
+            found = Some(Module {
+                start,
+                end,
+                name_addr,
+            });
         }
     }
     found.ok_or(MbError::Modules)
