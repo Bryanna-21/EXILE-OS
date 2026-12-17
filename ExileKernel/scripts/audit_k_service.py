@@ -13,6 +13,7 @@ def need(condition, message):
 
 module = (ROOT / "src/k_service/mod.rs").read_text(encoding="utf-8")
 spawn = (ROOT / "src/k_service/spawn.rs").read_text(encoding="utf-8")
+runtime = (ROOT / "src/k_service/runtime.rs").read_text(encoding="utf-8")
 build = (ROOT / "scripts/build.py").read_text(encoding="utf-8")
 kernel = (ROOT / "src/kernel.rs").read_text(encoding="utf-8")
 manifest = json.loads((ROOT / "K_SERVICE_MANIFEST.json").read_text(encoding="utf-8"))
@@ -36,6 +37,19 @@ def in_spawn(*needles):
 
 need("ProcessTable" in module and "ProcHandle" in module and "Pid" in module,
      "service identity must bind to D5 process identities")
+need("pub fn reserve(" in module and "pub fn bind_reservation(" in module
+     and "pub fn abort_reservation(" in module and "pub fn restart_permitted(" in module,
+     "service identity must be reserved before thread creation and safely retired on failed launch")
+need("pub fn launch_registered_service" in runtime
+     and "pub fn launch_registered_restart" in runtime
+     and "pub struct D6RestartBridge" in runtime
+     and "pub trait ServiceIpcBackend" in runtime
+     and "rollback_start(" in runtime
+     and "authorize_service_restart" in runtime
+     and "service_process_exited" in runtime,
+     "generic service startup/restart must transactionally compose D5 ELF launch with D6 process, directory, listener and restart ownership")
+need("mod runtime;" in module and "pub use runtime" in module,
+     "generic D5/D6 service runtime must be part of the K-SERVICE module")
 need(in_spawn("ProcessTable<P>", ".spawn_elf(env", ".add_thread(process, thread",
               ".prepare_launch(process, thread"),
      "service launch must load an ELF, attach a real scheduler thread and prepare its ring-3 frame through D5")
@@ -70,8 +84,9 @@ need("passed on pc and q35" in manifest["validation"]["ring3_echo_service"]
      and "static two-process" in manifest["validation"]["ring3_echo_service"],
      "manifest must record pc/q35 evidence while limiting it to the static ring-3 EchoService fixture")
 need("passed for the static ring-3 fixture" in manifest["validation"]["capability_policy_runtime"]
-     and manifest["validation"]["supervised_restart_runtime"].startswith("not implemented"),
-     "manifest must distinguish fixture capability evidence from missing generic restart runtime")
+     and "D5/D6 generic" in manifest["validation"]["supervised_restart_runtime"]
+     and "not wired into K3" in manifest["validation"]["supervised_restart_runtime"],
+     "manifest must distinguish generic kernel-side launch/restart tests from missing K3 runtime wiring")
 k3_ipc = (ROOT / "src/k3/ipc_runtime.rs").read_text(encoding="utf-8")
 k3_runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
 ring3_fixture = (ROOT / "src/k3/fixtures/ring3_smoke.S").read_text(encoding="utf-8")
@@ -80,6 +95,9 @@ need("ServiceManager" in k3_ipc and "initialize_service_directory" in k3_ipc
      and "register_listener_service" in k3_ipc and "connect_service" in k3_ipc
      and "accept_service" in k3_ipc and "service_process_exited" in k3_ipc,
      "K3 must compose the existing D6 service registry and connection broker")
+need("ServiceIpcBackend" in k3_ipc and "authorize_service_restart" in k3_ipc
+     and "ServiceIpcBackend<Env<'a, N, S>> for K3IpcRuntime" in k3_ipc,
+     "K3IpcRuntime must implement the production D6 adapter for generic K-SERVICE startup and restart")
 k3_host_runner = (ROOT / "scripts/test_k3_ipc_runtime.py").read_text(encoding="utf-8")
 need("audit_k_service.py" in k3_host_runner and "test_k_service.py" in k3_host_runner
      and '"--k-service"' in k3_host_runner,
