@@ -20,6 +20,7 @@ on:
       - omni/ring3-cancellation-receive-qemu-2026-12-17
       - omni/default-ring3-boot-path-2026-12-17-mainline
       - omni/cmake-default-build-2026-12-17
+      - omni/default-ring3-boot-path-2026-12-17
     paths:
       - "OMNI-Kernel/**"
       - ".github/workflows/omni-migration-validation.yml"
@@ -83,6 +84,10 @@ jobs:
           cmake -S . -B "$RUNNER_TEMP/omni-cmake-default"
           cmake --build "$RUNNER_TEMP/omni-cmake-default" --parallel 2
           grep -q '^variant=ring3 ' "$RUNNER_TEMP/omni-cmake-default/omni/build-info.txt"
+      - name: Smoke-test independent OMNI default ring-3 build entry point
+        run: |
+          bash OMNI-Kernel/build.sh --out "$RUNNER_TEMP/omni-entry-build"
+          grep -q '^variant=ring3 ' "$RUNNER_TEMP/omni-entry-build/build-info.txt"
       - name: Install boot-test dependencies
         run: |
           sudo apt-get update
