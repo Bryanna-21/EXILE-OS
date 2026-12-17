@@ -317,11 +317,13 @@ omni8_user_blob_start:
     syscall
     testq %rax, %rax
     jnz .Lipc_fail
+    movl $26, 3300(%r12)
     cmpl $4, 2800(%r12)
     jne .Lipc_fail
+    movl $27, 3300(%r12)
     cmpl $0x676e6970, 2900(%r12) /* "ping" */
     jne .Lipc_fail
-    movl $26, 3300(%r12)
+    movl $28, 3300(%r12)
     leaq 2600(%r12), %rdi
     movl $4, %esi
     xorq %rdx, %rdx
@@ -329,11 +331,11 @@ omni8_user_blob_start:
     xorq %r8, %r8
     xorq %r9, %r9
     movl $0x109, %eax
-    movl $27, 3300(%r12)
+    movl $29, 3300(%r12)
     syscall
     testq %rax, %rax
     jnz .Lipc_fail
-    movl $28, 3300(%r12)
+    movl $30, 3300(%r12)
     int $0x81
     movq $1, %rdi
     movl $0x1F1, %eax
