@@ -96,3 +96,59 @@ pub fn load_process(
         }
     }
 }
+
+/// Scheduler-facing half of native process publication.
+///
+/// Implementations must make `spawn` atomic: on error, no runnable thread may remain
+/// registered. The address space is already committed when this method is called; the
+/// launcher invokes `ProcessSink::abort` if scheduler registration is refused.
+pub trait ProcessScheduler {
+    type Thread;
+    type Error;
+
+    fn spawn(
+        &mut self,
+        space: u16,
+        entry: u64,
+        stack_pointer: u64,
+    ) -> Result<Self::Thread, Self::Error>;
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum LaunchError<E> {
+    Load(ElfError),
+    Schedule(E),
+}
+
+/// A process image that has both committed memory and an initial scheduler thread.
+#[derive(Debug, PartialEq, Eq)]
+pub struct LaunchedProcess<T> {
+    pub image: ProcessImage,
+    pub thread: T,
+}
+
+/// Construct an ELF process and register its first thread as one recoverable operation.
+///
+/// The process remains unpublished to the scheduler until the complete ELF image and stack
+/// have been committed by the sink. If the scheduler rejects the initial thread, the sink
+/// must reclaim the committed address space through `abort`. This function does not assign
+/// PIDs or implement process-tree policy; those belong to the caller's process manager.
+pub fn launch_process<S: ProcessSink, R: ProcessScheduler>(
+    bytes: &[u8],
+    window: UserWindow,
+    stack_top: u64,
+    stack_pages: u64,
+    space: u16,
+    sink: &mut S,
+    scheduler: &mut R,
+) -> Result<LaunchedProcess<R::Thread>, LaunchError<R::Error>> {
+    let image =
+        load_process(bytes, window, stack_top, stack_pages, sink).map_err(LaunchError::Load)?;
+    match scheduler.spawn(space, image.entry, image.stack_pointer) {
+        Ok(thread) => Ok(LaunchedProcess { image, thread }),
+        Err(error) => {
+            sink.abort();
+            Err(LaunchError::Schedule(error))
+        }
+    }
+}
