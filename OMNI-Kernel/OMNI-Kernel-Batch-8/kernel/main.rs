@@ -39,7 +39,7 @@ use omni8::idt::{
 };
 use omni8::multiboot::{self, INFO_BYTES, Region};
 use omni8::paging::{
-    FrameSource, HUGE_SIZE, MapError, Mapper, PAGE_SIZE, Perms, PhysMem, UserWindow,
+    FrameSource, HUGE_SIZE, MapError, Mapper, PAGE_SIZE, Perms, PhysMem, UserWindow, translate,
 };
 use omni8::preempt::Preempt;
 use omni8::selftest::{self, Expectation, Observation, OrderLog};
@@ -99,23 +99,93 @@ static PREEMPT: Preempt = match Preempt::new(2) {
     Err(_) => panic!("invalid preemption quantum"),
 };
 static ORDER_LOG: OrderLog = OrderLog::new();
-/// Direct backing for the fixed, supervisor-validated user mappings in this boot image.
-/// Spaces metadata and the hardware page tables are created together and are immutable while
-/// user execution is active. This is intentionally not a general-purpose fault-recovery copier.
+/// Physical-memory user copy backend for the one ring-3 address space in this boot test.
+/// It translates every user page through the active address-space root; it never dereferences
+/// a user virtual address from ring 0. The page tables are immutable during this single-CPU test.
 struct MappedUserBacking;
+
+impl MappedUserBacking {
+    fn validated_root(space: u16, addr: u64, len: usize, write: bool) -> Option<u64> {
+        if space != 1 {
+            return None;
+        }
+        let root = USER_ROOT.load(Ordering::Acquire);
+        if root == 0 {
+            return None;
+        }
+        let end = addr.checked_add(len as u64)?;
+        let mut cur = addr;
+        while cur < end {
+            let t = translate(&Identity, root, cur)?;
+            if !t.user || (write && !t.write) || t.phys >= CEILING {
+                return None;
+            }
+            let n = core::cmp::min(PAGE_SIZE - (cur & (PAGE_SIZE - 1)), end - cur);
+            if t.phys.checked_add(n).is_none_or(|p| p > CEILING) {
+                return None;
+            }
+            cur += n;
+        }
+        Some(root)
+    }
+}
+
 impl UserBacking for MappedUserBacking {
-    fn read(&self, _space: u16, addr: u64, out: &mut [u8]) -> bool {
-        if out.is_empty() { return true; }
-        // SAFETY: Batch 7 validates the complete range against this space's read regions; the
-        // boot image maps those same pages user-readable before entering CPL 3.
-        unsafe { core::ptr::copy_nonoverlapping(addr as *const u8, out.as_mut_ptr(), out.len()); }
+    fn read(&self, space: u16, addr: u64, out: &mut [u8]) -> bool {
+        let Some(root) = Self::validated_root(space, addr, out.len(), false) else {
+            return false;
+        };
+        let mut copied = 0usize;
+        while copied < out.len() {
+            let va = match addr.checked_add(copied as u64) {
+                Some(v) => v,
+                None => return false,
+            };
+            let Some(t) = translate(&Identity, root, va) else { return false };
+            let n = core::cmp::min(
+                (PAGE_SIZE - (va & (PAGE_SIZE - 1))) as usize,
+                out.len() - copied,
+            );
+            // SAFETY: the complete range was prevalidated page-by-page as present and USER;
+            // the resulting physical addresses are in the kernel's identity-mapped RAM window.
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    t.phys as *const u8,
+                    out.as_mut_ptr().add(copied),
+                    n,
+                );
+            }
+            copied += n;
+        }
         true
     }
-    fn write(&self, _space: u16, addr: u64, data: &[u8]) -> bool {
-        if data.is_empty() { return true; }
-        // SAFETY: Batch 7 validates the complete range against this space's write regions; the
-        // boot image maps those same pages user-writable before entering CPL 3.
-        unsafe { core::ptr::copy_nonoverlapping(data.as_ptr(), addr as *mut u8, data.len()); }
+
+    fn write(&self, space: u16, addr: u64, data: &[u8]) -> bool {
+        let Some(root) = Self::validated_root(space, addr, data.len(), true) else {
+            return false;
+        };
+        let mut copied = 0usize;
+        while copied < data.len() {
+            let va = match addr.checked_add(copied as u64) {
+                Some(v) => v,
+                None => return false,
+            };
+            let Some(t) = translate(&Identity, root, va) else { return false };
+            let n = core::cmp::min(
+                (PAGE_SIZE - (va & (PAGE_SIZE - 1))) as usize,
+                data.len() - copied,
+            );
+            // SAFETY: the complete range was prevalidated page-by-page as present, USER and
+            // writable; the physical range is in the kernel's identity-mapped RAM window.
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    data.as_ptr().add(copied),
+                    t.phys as *mut u8,
+                    n,
+                );
+            }
+            copied += n;
+        }
         true
     }
 }
