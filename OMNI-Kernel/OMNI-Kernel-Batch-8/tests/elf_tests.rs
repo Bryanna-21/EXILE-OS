@@ -251,7 +251,10 @@ fn elf_06_rejects_invalid_addresses_alignment_and_wx() {
     let mut segment = text_segment();
     segment.flags = 7;
     let bad = executable(segment.vaddr, &[segment], 0x204);
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::SegmentFlags));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::SegmentFlags)
+    );
 }
 
 #[test]
