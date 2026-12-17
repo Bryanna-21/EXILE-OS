@@ -12,6 +12,7 @@ on:
     paths:
       - "ExileKernel/src/**"
       - "ExileKernel/scripts/test.py"
+      - "ExileKernel/scripts/boot_test.py"
       - "ExileKernel/scripts/build.py"
       - ".github/workflows/euk-smp-stress.yml"
   pull_request:
