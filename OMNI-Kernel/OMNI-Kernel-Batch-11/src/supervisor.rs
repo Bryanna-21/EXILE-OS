@@ -145,10 +145,9 @@ impl Supervisor {
             max_backoff,
             ..
         } = manifest.restart
+            && (initial_backoff == 0 || max_backoff < initial_backoff)
         {
-            if initial_backoff == 0 || max_backoff < initial_backoff {
-                return Err(Error::InvalidState);
-            }
+            return Err(Error::InvalidState);
         }
         let mut dependencies = [None; MAX_DEPENDENCIES];
         for (index, dependency) in manifest.dependencies.iter().enumerate() {
