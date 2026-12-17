@@ -1,5 +1,5 @@
 name: OMNI Migration Validation
-# Runs on the OMNI address-space registry integration branch.
+# Runs OMNI hosted, bare-metal QEMU, and IPC cancellation regression validation.
 
 on:
   workflow_dispatch:
