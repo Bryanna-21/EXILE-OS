@@ -1,0 +1,83 @@
+name: OMNI Migration Validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - migration/serenity-to-omni-immediate-2026-12-17
+    paths:
+      - "OMNI-Kernel/**"
+      - ".github/workflows/omni-migration-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  rust-hosted:
+    name: Rust hosted regression (Batches 7–11)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          components: rustfmt, clippy
+      - name: Verify formatting and lint
+        shell: bash
+        run: |
+          set -euo pipefail
+          for b in 7 8 9 10 11; do
+            d="OMNI-Kernel/OMNI-Kernel-Batch-$b"
+            cargo fmt --manifest-path "$d/Cargo.toml" -- --check
+            cargo clippy --manifest-path "$d/Cargo.toml" --offline --all-targets -- -D warnings
+          done
+      - name: Run hosted regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          for b in 7 8 9 10 11; do
+            cargo test --manifest-path "OMNI-Kernel/OMNI-Kernel-Batch-$b/Cargo.toml" --offline --locked
+            cargo test --manifest-path "OMNI-Kernel/OMNI-Kernel-Batch-$b/Cargo.toml" --offline --locked --release
+          done
+
+  zig-hosted:
+    name: Zig hosted regression (Batches 2–6)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.2
+      - name: Run Zig regression suites
+        shell: bash
+        run: |
+          set -euo pipefail
+          for b in 2 3 4 5 6; do
+            (cd "OMNI-Kernel/OMNI-Kernel-Batch-$b" && zig build test --summary all)
+          done
+
+  x86-64-qemu:
+    name: x86-64 OMNI boot tests (QEMU)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.91.1
+      - name: Install bare-metal Rust target
+        run: rustup target add x86_64-unknown-none
+      - name: Smoke-test independent OMNI build entry point
+        run: bash OMNI-Kernel/build.sh --out "$RUNNER_TEMP/omni-entry-build"
+      - name: Install boot-test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc binutils qemu-system-x86 grub-pc-bin grub-common xorriso mtools
+      - name: Run real QEMU pc boot tests
+        working-directory: OMNI-Kernel/OMNI-Kernel-Batch-8
+        env:
+          OMNI8_QEMU: qemu-system-x86_64
+          OMNI8_TARGET: x86_64-unknown-none
+        run: python3 scripts/qemu_test.py
+      - name: Run real QEMU q35 boot tests
+        working-directory: OMNI-Kernel/OMNI-Kernel-Batch-11
+        env:
+          OMNI8_QEMU: qemu-system-x86_64
+          OMNI8_TARGET: x86_64-unknown-none
+        run: python3 scripts/qemu_x86_q35.py
