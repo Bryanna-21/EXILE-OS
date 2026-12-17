@@ -587,41 +587,34 @@ fn ipc_08_ipc_numbers_pass_through_to_the_base_syscalls() {
 
 #[test]
 fn ipc_09_cancellation_signal_wakes_blocked_receive_and_is_sticky() {
-    use std::sync::atomic::{AtomicU32, Ordering};
-    static CANCEL_IN_RECEIVER: AtomicU32 = AtomicU32::new(0);
-
     let (w, i) = setup(&[2, 3]);
-    // Exercise the real create syscall, then duplicate the capability into the receiver's
-    // table as a test-only inheritance operation. Both handles refer to the same object.
+    let (_send_ep, recv_ep) = seed_pair(i, 2, 3);
+    // Seed a cancellation capability into each space; the syscall under test is signal,
+    // while ipc_03 verifies that SYS_CANCEL_CREATE allocates and returns a real handle.
+    let cancel_sender = i.state.lock().create_cancel(2).unwrap();
+    let cancel_receiver = {
+        let mut st = i.state.lock();
+        let cap = *st.table(2).and_then(|t| t.get(cancel_sender)).unwrap();
+        st.table_mut(3).and_then(|t| t.insert(cap)).unwrap()
+    };
     let l = log();
     let (l1, l2) = (l.clone(), l.clone());
-    thread!(w, 2, {
-        let h = call(i, SYS_CANCEL_CREATE, [0; 6]);
-        push(&l1, h);
-        assert!(h > 0);
-        let receiver_handle = {
-            let mut st = i.state.lock();
-            let cap = *st.table(2).and_then(|t| t.get(Handle(h as u32))).unwrap();
-            st.table_mut(3).and_then(|t| t.insert(cap)).unwrap()
-        };
-        CANCEL_IN_RECEIVER.store(receiver_handle.0, Ordering::SeqCst);
-        call(i, 0x1F2, [3, 0, 0, 0, 0, 0]); // let the receiver block first
-        push(&l1, call(i, SYS_CANCEL_SIGNAL, [h as u64, 0, 0, 0, 0, 0]));
-        // Signalling an already-signalled object is deliberately idempotent.
-        push(&l1, call(i, SYS_CANCEL_SIGNAL, [h as u64, 0, 0, 0, 0, 0]));
-    });
     thread!(w, 3, {
         let mut ra = recv_args(1000);
-        let cancel = CANCEL_IN_RECEIVER.load(Ordering::SeqCst);
-        assert_ne!(cancel, 0);
-        ra[32..36].copy_from_slice(&cancel.to_le_bytes());
+        ra[32..36].copy_from_slice(&cancel_receiver.0.to_le_bytes());
         poke(i, 3, RARGS, &ra);
-        push(&l2, call(i, SYS_RECV, [0x0001_0001, RARGS, 0, 0, 0, 0]));
+        push(&l2, call(i, SYS_RECV, [recv_ep as u64, RARGS, 0, 0, 0, 0]));
         // A signalled cancellation object remains signalled for later waits.
         let mut again = recv_args(0);
-        again[32..36].copy_from_slice(&cancel.to_le_bytes());
+        again[32..36].copy_from_slice(&cancel_receiver.0.to_le_bytes());
         poke(i, 3, RARGS, &again);
-        push(&l2, call(i, SYS_RECV, [0x0001_0001, RARGS, 0, 0, 0, 0]));
+        push(&l2, call(i, SYS_RECV, [recv_ep as u64, RARGS, 0, 0, 0, 0]));
+    });
+    thread!(w, 2, {
+        call(i, 0x1F2, [3, 0, 0, 0, 0, 0]); // receiver blocks before cancellation
+        push(&l1, call(i, SYS_CANCEL_SIGNAL, [cancel_sender.0 as u64, 0, 0, 0, 0, 0]));
+        // Signalling an already-signalled object is deliberately idempotent.
+        push(&l1, call(i, SYS_CANCEL_SIGNAL, [cancel_sender.0 as u64, 0, 0, 0, 0, 0]));
     });
     let mut n = 0;
     w.k.sched.run(|s| {
@@ -630,9 +623,8 @@ fn ipc_09_cancellation_signal_wakes_blocked_receive_and_is_sticky() {
         n < 100
     });
     let got = snap(&l);
-    assert!(got.contains(&status::CANCELLED), "blocked and subsequent receives must cancel: {got:?}");
+    assert_eq!(got.iter().filter(|&&v| v == status::CANCELLED).count(), 2, "both receives observe cancellation: {got:?}");
     assert_eq!(got.iter().filter(|&&v| v == 0).count(), 2, "both signal calls succeed: {got:?}");
-    assert!(got.iter().any(|&v| v > 0), "cancel_create returns a capability handle: {got:?}");
     i.cleanup_space(2);
     i.cleanup_space(3);
     assert_eq!(i.state.lock().live_objects(), 0);
