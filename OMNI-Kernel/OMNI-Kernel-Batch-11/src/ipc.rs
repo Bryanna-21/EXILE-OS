@@ -273,6 +273,40 @@ impl State {
             .ok_or(status::QUOTA_EXCEEDED)
     }
 
+    /// Create a kernel-minted service-registration authority for a trusted service process.
+    /// There is deliberately no user syscall for minting this capability.
+    pub fn create_service_authority(&mut self, space: SpaceId) -> Result<Handle, i64> {
+        if self
+            .table_mut(space)
+            .ok_or(status::QUOTA_EXCEEDED)?
+            .free_slots()
+            == 0
+        {
+            return Err(status::QUOTA_EXCEEDED);
+        }
+        let i = (0..MAX_OBJECTS)
+            .find(|&i| !self.objects[i].live && !self.objects[i].retired)
+            .ok_or(status::QUOTA_EXCEEDED)?;
+        let object = &mut self.objects[i];
+        object.live = true;
+        object.otype = ObjectType::ServiceEndpoint;
+        object.cancelled = false;
+        object.peer_dead = false;
+        object.head = 0;
+        object.len = 0;
+        object.waiters = [None; MAX_WAITERS];
+        object.send_waiters = [None; MAX_WAITERS];
+        let cap = Cap {
+            obj: i as u8,
+            obj_gen: object.generation,
+            otype: ObjectType::ServiceEndpoint,
+            rights: Rights::ADMIN.union(Rights::TRANSFER).union(Rights::DUPLICATE),
+        };
+        self.table_mut(space)
+            .and_then(|table| table.insert(cap))
+            .ok_or(status::QUOTA_EXCEEDED)
+    }
+
     /// Signal once; all receivers registered on this object resume with CANCELLED.
     pub fn signal_cancel(&mut self, oi: usize, sched: &Sched) {
         if !self.objects[oi].cancelled {
