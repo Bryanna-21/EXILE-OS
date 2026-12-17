@@ -6,10 +6,10 @@
 //! structures are copied into kernel memory and decoded field by field; lengths are bounded before use;
 //! output buffers are probed before anything irreversible happens; every capability use is checked.
 //!
-//! Not implemented (documented deviations, docs/IPC_DESIGN.md): cancellation objects (0x104, 0x105 return
-//! NOT_SUPPORTED), blocking send (a full queue returns WOULD_BLOCK), partial delivery of descriptors
-//! (receive is all-or-nothing), unbounded waits (INVALID_ARGUMENT, as in the model when no cancel handle
-//! exists). Timeouts are scheduler ticks, not nanoseconds.
+//! Implemented: one-shot cancellation objects (0x104, 0x105), blocking receive with cancellation and
+//! finite tick deadlines, channel wake-up and peer-closure wake-up. Remaining deviations: blocking send
+//! (a full queue returns WOULD_BLOCK), partial delivery of descriptors (receive is all-or-nothing), and
+//! unbounded waits (INVALID_ARGUMENT). Timeouts are scheduler ticks, not nanoseconds.
 
 use crate::caps::{Handle, ObjectType, Rights};
 use crate::ipc::{ABI_VERSION_WIRE, Desc, MAX_DESC, MAX_MSG_BYTES, Mode, State, WIRE_HEADER};
