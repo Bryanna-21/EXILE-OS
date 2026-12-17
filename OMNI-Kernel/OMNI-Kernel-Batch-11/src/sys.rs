@@ -7,9 +7,8 @@
 //! output buffers are probed before anything irreversible happens; every capability use is checked.
 //!
 //! Implemented: one-shot cancellation objects (0x104, 0x105), blocking receive with cancellation and
-//! finite tick deadlines, channel wake-up and peer-closure wake-up. Remaining deviations: blocking send
-//! (a full queue returns WOULD_BLOCK), partial delivery of descriptors (receive is all-or-nothing), and
-//! unbounded waits (INVALID_ARGUMENT). Timeouts are scheduler ticks, not nanoseconds.
+//! finite tick deadlines, channel wake-up and peer-closure wake-up. Remaining deviations: blocking send (a full queue returns WOULD_BLOCK) and partial descriptor delivery
+//! (receive is all-or-nothing). Timeouts are scheduler ticks, not nanoseconds.
 
 use crate::caps::{Handle, ObjectType, Rights};
 use crate::ipc::{ABI_VERSION_WIRE, Desc, MAX_DESC, MAX_MSG_BYTES, Mode, State, WIRE_HEADER};
@@ -378,13 +377,14 @@ impl<'k> IpcKernel<'k> {
         } else {
             Some(Handle(cancel))
         };
-        if timeout == WAIT_FOREVER || (timeout != 0 && timeout > MAX_WAIT_TICKS) {
+        if timeout != WAIT_FOREVER && timeout != 0 && timeout > MAX_WAIT_TICKS {
             return Err(status::INVALID_ARGUMENT);
         }
         // Probe before consuming anything.
         self.probe_write(space, buf_ptr, max_payload as u64)?;
         self.probe_write(space, result_ptr, RECV_RESULT_SIZE as u64)?;
-        let deadline = (timeout != 0).then(|| k.sched.ticks().saturating_add(timeout));
+        let deadline = (timeout != 0 && timeout != WAIT_FOREVER)
+            .then(|| k.sched.ticks().saturating_add(timeout));
 
         let mut expired = false;
         let mut payload = [0u8; MAX_MSG_BYTES];
