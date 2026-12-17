@@ -153,8 +153,8 @@
     },
     {
       "path": "src/elf.rs",
-      "sha256": "dbb785f592d4420208f4765b3b7dcce290b57616d21dd8d9930d96d2ca9f459c",
-      "bytes": 10947
+      "sha256": "ad35c5dbd58a818660625e97ad7f1883a2c27503163f92a265719200e54e1fe1",
+      "bytes": 10964
     },
     {
       "path": "src/frames.rs",
