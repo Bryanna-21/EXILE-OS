@@ -43,6 +43,7 @@ ALLOWED_PREFIXES = (
     "ExileKernel/K4_MANIFEST.json", "ExileKernel/docs/K4_",
     "ExileKernel/scripts/audit_k4.py", "ExileKernel/scripts/test_k4.py",
     ".github/workflows/exile-validation.yml",
+    ".github/workflows/exile-os-build.yml",
     "ExileKernel/scripts/test_b4.py", "ExileKernel/scripts/audit_j1.py",
     "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/audit_j4.py",
     ".github/workflows/euk-k3-user-execution.yml",
