@@ -3,6 +3,11 @@ name: OMNI Migration Validation
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "OMNI-Kernel/**"
+      - ".github/workflows/omni-migration-validation.yml"
   push:
     branches:
       - migration/serenity-to-omni-immediate-2026-12-17
