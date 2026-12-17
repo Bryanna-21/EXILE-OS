@@ -234,7 +234,12 @@ impl State {
 
     /// Create a one-shot cancellation object in the caller's capability table.
     pub fn create_cancel(&mut self, space: SpaceId) -> Result<Handle, i64> {
-        if self.table_mut(space).ok_or(status::QUOTA_EXCEEDED)?.free_slots() == 0 {
+        if self
+            .table_mut(space)
+            .ok_or(status::QUOTA_EXCEEDED)?
+            .free_slots()
+            == 0
+        {
             return Err(status::QUOTA_EXCEEDED);
         }
         let i = (0..MAX_OBJECTS)
@@ -253,7 +258,10 @@ impl State {
             obj: i as u8,
             obj_gen: o.generation,
             otype: ObjectType::Cancellation,
-            rights: Rights::WAIT.union(Rights::SIGNAL).union(Rights::TRANSFER).union(Rights::DUPLICATE),
+            rights: Rights::WAIT
+                .union(Rights::SIGNAL)
+                .union(Rights::TRANSFER)
+                .union(Rights::DUPLICATE),
         };
         self.table_mut(space)
             .and_then(|t| t.insert(cap))
