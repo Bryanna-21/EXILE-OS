@@ -182,7 +182,12 @@ fn ipc_26_ring3_service_register_connect_accept_and_private_channel() {
     let (w, i) = setup(&[2, 3]);
     const SERVICE_NAME: u64 = BASE + 0x1B00;
     const SERVICE: &[u8] = b"echo";
-    let listener = i.state.lock().create_pair(3).unwrap().0;
+    let (authority, listener) = {
+        let mut state = i.state.lock();
+        let authority = state.create_service_authority(3).unwrap();
+        let listener = state.create_pair(3).unwrap().0;
+        (authority, listener)
+    };
     let log = log();
     let (service_log, client_log) = (log.clone(), log.clone());
 
@@ -190,7 +195,11 @@ fn ipc_26_ring3_service_register_connect_accept_and_private_channel() {
         poke(i, 3, SERVICE_NAME, SERVICE);
         push(
             &service_log,
-            call(i, SYS_SERVICE_REGISTER, [listener.0 as u64, SERVICE_NAME, 4, 0, 0, 0]),
+            call(
+                i,
+                SYS_SERVICE_REGISTER,
+                [authority.0 as u64, listener.0 as u64, SERVICE_NAME, 4, 0, 0],
+            ),
         );
         call(i, 0x1F2, [4, 0, 0, 0, 0, 0]);
         let server = call(i, SYS_SERVICE_ACCEPT, [SERVICE_NAME, 4, 0, 0, 0, 0]);
