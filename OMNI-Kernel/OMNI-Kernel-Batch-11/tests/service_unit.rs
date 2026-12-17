@@ -68,6 +68,10 @@ fn service_registration_enforces_name_owner_and_uniqueness() {
         Err(status::INVALID_ARGUMENT)
     );
     assert_eq!(
+        directory.register(&mut state, 3, listener, listener, b"other"),
+        Err(status::INVALID_HANDLE)
+    );
+    assert_eq!(
         directory.connect(&mut state, 3, b"echo"),
         Err(status::ACCESS_DENIED)
     );
