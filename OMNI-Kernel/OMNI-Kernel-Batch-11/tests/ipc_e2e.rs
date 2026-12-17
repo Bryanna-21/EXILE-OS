@@ -712,7 +712,14 @@ fn ipc_11_timeout_wins_when_cancellation_is_signalled_after_deadline() {
     });
     thread!(w, 2, {
         call(i, 0x1F2, [6, 0, 0, 0, 0, 0]);
-        push(&l1, call(i, SYS_CANCEL_SIGNAL, [cancel_sender.0 as u64, 0, 0, 0, 0, 0]));
+        push(
+            &l1,
+            call(
+                i,
+                SYS_CANCEL_SIGNAL,
+                [cancel_sender.0 as u64, 0, 0, 0, 0, 0],
+            ),
+        );
     });
     let mut ticks = 0;
     w.k.sched.run(|s| {
@@ -789,7 +796,14 @@ fn ipc_13_one_cancellation_signal_wakes_multiple_blocked_receivers() {
     });
     thread!(w, 2, {
         call(i, 0x1F2, [3, 0, 0, 0, 0, 0]);
-        push(&l1, call(i, SYS_CANCEL_SIGNAL, [cancel_sender.0 as u64, 0, 0, 0, 0, 0]));
+        push(
+            &l1,
+            call(
+                i,
+                SYS_CANCEL_SIGNAL,
+                [cancel_sender.0 as u64, 0, 0, 0, 0, 0],
+            ),
+        );
     });
     let mut ticks = 0;
     w.k.sched.run(|s| {
