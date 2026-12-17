@@ -71,7 +71,7 @@ where
         let base = table
             .checked_add(MODULE_DESCRIPTOR_BYTES * index as u64)
             .ok_or(MbError::Overflow)?;
-        let read = |offset: u64| read_u32(base.checked_add(offset)? as u64).map(u64::from);
+        let read = |offset: u64| read_u32(base.checked_add(offset)?).map(u64::from);
         let start = read(0).ok_or(MbError::Modules)?;
         let end = read(4).ok_or(MbError::Modules)?;
         let name_addr = read(8).ok_or(MbError::Modules)?;
