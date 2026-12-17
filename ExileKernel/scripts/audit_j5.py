@@ -8,6 +8,7 @@ REPO=ROOT.parent
 BASE="b85e58a1e12a423cbedba2cf207f6fbfd13efcb6"
 BRANCH="delivery/euk-j5-firmware-interrupt-topology-2026-12-12"
 VALIDATION_BRANCH="delivery/euk-j5-validation-completion"
+CURRENT_VALIDATION_BRANCH="delivery/euk-j5-current-main-validation-2026-12-17"
 K1_BRANCH="delivery/euk-k1-integration-audit-2026-12-12"
 K2_BRANCH="delivery/euk-k2-final-validation-2026-12-12"
 K5_BRANCH="delivery/euk-k5-release-readiness-2026-12-12"
@@ -16,7 +17,7 @@ def need(ok, message):
     if not ok: raise SystemExit("J5 audit failed: "+message)
 def main():
     head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
-    if head not in (BRANCH,K1_BRANCH,K2_BRANCH,K5_BRANCH,VALIDATION_BRANCH):
+    if head not in (BRANCH,K1_BRANCH,K2_BRANCH,K5_BRANCH,VALIDATION_BRANCH,CURRENT_VALIDATION_BRANCH):
         print(f"J5 audit skipped: unrelated milestone branch {head!r}; J5/K1 inventories are not this PR's scope.")
         return
     m=json.loads((ROOT/"J5_MANIFEST.json").read_text(encoding="utf-8"))
@@ -36,19 +37,19 @@ def main():
             unchanged=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--",rel],check=False)
             need(unchanged.returncode==0,"K5 changed inherited J5 workflow")
             continue
-        if head==VALIDATION_BRANCH and rel==".github/workflows/euk-j5.yml":
+        if head in (VALIDATION_BRANCH,CURRENT_VALIDATION_BRANCH) and rel==".github/workflows/euk-j5.yml":
             continue
-        if head==VALIDATION_BRANCH and rel=="ExileKernel/scripts/test_j5_integration.py":
+        if head in (VALIDATION_BRANCH,CURRENT_VALIDATION_BRANCH) and rel=="ExileKernel/scripts/test_j5_integration.py":
             need((REPO/rel).is_file(),"missing current-main J5 integration test")
             continue
         if head==K5_BRANCH and rel in k5_modified: continue
-        if head==VALIDATION_BRANCH and rel in m["modified_files"]: continue
+        if head in (VALIDATION_BRANCH,CURRENT_VALIDATION_BRANCH) and rel in m["modified_files"]: continue
         if head==K2_BRANCH and rel=="ExileKernel/scripts/audit_j5.py": continue
         p=REPO/rel; need(p.is_file(),"missing "+rel); raw=p.read_bytes()
         need(len(raw)==meta["bytes"],"byte count mismatch "+rel)
         need(hashlib.sha256(raw).hexdigest()==meta["sha256"],"SHA-256 mismatch "+rel)
     for rel,meta in m["modified_files"].items():
-        if head in (K5_BRANCH,VALIDATION_BRANCH) and rel==".github/workflows/euk-j4.yml":
+        if head in (K5_BRANCH,VALIDATION_BRANCH,CURRENT_VALIDATION_BRANCH) and rel==".github/workflows/euk-j4.yml":
             unchanged=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--",rel],check=False)
             need(unchanged.returncode==0,"K5 changed inherited J4 workflow")
             continue
@@ -57,7 +58,7 @@ def main():
             need(blob==m["baseline_blob_shas"][rel],"baseline blob mismatch "+rel)
             continue
         if head==K2_BRANCH and rel=="ExileKernel/scripts/audit_j4.py": continue
-        if head==VALIDATION_BRANCH:
+        if head in (VALIDATION_BRANCH,CURRENT_VALIDATION_BRANCH):
             blob=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{BASE}:{rel}"],check=True,capture_output=True,text=True).stdout.strip()
             need(blob==m["baseline_blob_shas"][rel],"baseline blob mismatch "+rel)
             continue
@@ -72,7 +73,9 @@ def main():
     if head==K5_BRANCH:
         expected=set(k5_manifest.get("new_paths",[])+k5_manifest.get("modified_paths",[]))
     if head==VALIDATION_BRANCH:
-        expected={".github/workflows/euk-j5.yml","ExileKernel/J5_MANIFEST.json","ExileKernel/scripts/audit_j5.py","ExileKernel/scripts/audit_j5_j4_bridge.py","ExileKernel/scripts/audit_guardian_f6.py"}
+        expected={"ExileKernel/scripts/audit_j5.py"}
+    if head==CURRENT_VALIDATION_BRANCH:
+        expected={"ExileKernel/scripts/audit_j5.py",".github/workflows/euk-j5.yml","ExileKernel/J5_MANIFEST.json","ExileKernel/scripts/audit_j5_j4_bridge.py"}
     if head in (K1_BRANCH,K2_BRANCH):
         expected.update({".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_INTEGRATION_AUDIT.md","ExileKernel/docs/K1_SUBSYSTEM_MATRIX.json","ExileKernel/docs/K1_DEPENDENCY_REGISTER.json","ExileKernel/scripts/audit_k1.py"})
     if head==K2_BRANCH:
@@ -90,7 +93,7 @@ def main():
     kernel=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--","ExileKernel/src/kernel.rs"],check=False)
     need(kernel.returncode==0,"kernel.rs changed; J5 must remain nested under J4")
     head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
-    need(head in (BRANCH,K1_BRANCH,K2_BRANCH,K5_BRANCH,VALIDATION_BRANCH),"wrong branch "+head)
+    need(head in (BRANCH,K1_BRANCH,K2_BRANCH,K5_BRANCH,VALIDATION_BRANCH,CURRENT_VALIDATION_BRANCH),"wrong branch "+head)
     merge_base=subprocess.run(["git","-C",str(REPO),"merge-base","HEAD",BASE],check=True,capture_output=True,text=True).stdout.strip()
     need(merge_base==BASE,"verified baseline is not an ancestor")
     j5=(ROOT/"src/j5/mod.rs").read_text(encoding="utf-8")

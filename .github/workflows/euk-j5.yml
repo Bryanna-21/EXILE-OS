@@ -2,7 +2,7 @@ name: EUK J5 Firmware Interrupt-Topology Discovery
 on:
   workflow_dispatch:
   push:
-    branches: ["delivery/euk-j5-firmware-interrupt-topology-2026-12-12", "delivery/euk-j5-validation-completion", "delivery/euk-k2-final-validation-2026-12-12", "delivery/euk-remaining-roadmap-implementation-2026-12-13"]
+    branches: ["delivery/euk-j5-firmware-interrupt-topology-2026-12-12", "delivery/euk-j5-validation-completion", "delivery/euk-j5-current-main-validation-2026-12-17", "delivery/euk-k2-final-validation-2026-12-12", "delivery/euk-remaining-roadmap-implementation-2026-12-13"]
     paths:
       - "ExileKernel/src/j5/**"
       - "ExileKernel/src/j4/mod.rs"

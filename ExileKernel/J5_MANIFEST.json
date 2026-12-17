@@ -148,16 +148,19 @@
     "firmware_candidates_operational": false
   },
   "validation": {
-    "rust_format": "passed; current-main validation workflow 49932545823; commit 50e18188383244109b6dacdd1e9f38fa0b470939.",
-    "python_syntax": "passed; current-main validation workflow 49932545823.",
-    "j5_and_actual_madt_tests": "passed; 54 Rust host tests, including actual parsed MADT normalization and malformed/duplicate topology cases; workflow 49932545823.",
-    "j4_j5_bridge_host_tests": "passed; 2 bridge tests; workflow 49932545823.",
-    "no_std_compile": "passed; warnings-denied J5 and J4/J5 bridge no_std compilation; workflow 49932545823.",
-    "default_kernel_build": "passed; default build retained J4/J5 disabled; workflow 49932545823.",
-    "opt_in_j5_kernel_build": "passed; --j5 dependency chain built; workflow 49932545823.",
-    "predecessor_regressions": "passed; J1-J4, I1/G3, H-series, and predecessor audit steps; workflow 49932545823.",
-    "native_x86_64_build": "passed; default and opt-in native x86-64 builds; workflow 49932545823.",
-    "latest_head_workflow": "passed; workflow 49932545823 on current-main validation branch commit 50e18188383244109b6dacdd1e9f38fa0b470939; base main 1b0f985cfae19c6f206646b68dc1d49373ff9faf."
+    "rust_format": "passed; current-main validation workflow 50059337025; commit 8d52a5c0ff7ac690db5aa73cc1ab66fc1bbfb3c0.",
+    "python_syntax": "passed; current-main validation workflow 50059337025.",
+    "j5_and_actual_madt_tests": "passed; 54 Rust host tests, including actual parsed MADT normalization and malformed/duplicate topology cases; workflow 50059337025.",
+    "j4_j5_bridge_host_tests": "passed; 2 bridge tests; workflow 50059337025.",
+    "no_std_compile": "passed; warnings-denied J5 and J4/J5 bridge no_std compilation; workflow 50059337025.",
+    "default_kernel_build": "passed; default build retained J4/J5 disabled; workflow 50059337025.",
+    "opt_in_j5_kernel_build": "passed; --j5 dependency chain built; workflow 50059337025.",
+    "predecessor_regressions": "passed; J1-J4, I1/G3, H-series, and predecessor audit steps; workflow 50059337025.",
+    "native_x86_64_build": "passed; default and opt-in native x86-64 builds; workflow 50059337025.",
+    "latest_head_workflow": "passed; workflow 50059337025 on current-main validation branch commit 8d52a5c0ff7ac690db5aa73cc1ab66fc1bbfb3c0; base main a5827712537e7afb0e243c93be449f7d36d1439b. All J5 MADT, bridge, no_std, default/opt-in native build, J1-J4, I1/G3, H-series and predecessor-audit steps passed.",
+    "current_main_validated_commit": "8d52a5c0ff7ac690db5aa73cc1ab66fc1bbfb3c0",
+    "current_main_base_commit": "a5827712537e7afb0e243c93be449f7d36d1439b",
+    "current_main_workflow_run": 50059337025
   },
   "future_work": "No J6+ milestone specified. Future opportunities are proposals only in J5_ARCHITECTURE.md.",
   "j4_firmware_bridge": {
