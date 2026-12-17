@@ -101,7 +101,10 @@ fn elf_02_accepts_separate_rx_and_rw_pages() {
 #[test]
 fn elf_03_rejects_bad_identity_and_machine() {
     let good = executable(USER_START + 0x200, &[text_segment()], 0x204);
-    assert_eq!(elf::parse(&good[..20], USER_START, USER_END), Err(ElfError::Truncated));
+    assert_eq!(
+        elf::parse(&good[..20], USER_START, USER_END),
+        Err(ElfError::Truncated)
+    );
     let mut bad = good.clone();
     bad[0] = 0;
     assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::Magic));
@@ -110,19 +113,31 @@ fn elf_03_rejects_bad_identity_and_machine() {
     assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::Class));
     let mut bad = good.clone();
     bad[5] = 2;
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::Endian));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::Endian)
+    );
     let mut bad = good.clone();
     bad[6] = 0;
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::IdentVersion));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::IdentVersion)
+    );
     let mut bad = good.clone();
     put16(&mut bad, 16, 3);
     assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::Type));
     let mut bad = good.clone();
     put16(&mut bad, 18, 3);
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::Machine));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::Machine)
+    );
     let mut bad = good;
     put32(&mut bad, 20, 2);
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::Version));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::Version)
+    );
 }
 
 #[test]
@@ -130,19 +145,34 @@ fn elf_04_rejects_header_and_program_table_bounds() {
     let good = executable(USER_START + 0x200, &[text_segment()], 0x204);
     let mut bad = good.clone();
     put16(&mut bad, 52, 63);
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::HeaderSize));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::HeaderSize)
+    );
     let mut bad = good.clone();
     put16(&mut bad, 54, 32);
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::ProgramHeaderSize));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::ProgramHeaderSize)
+    );
     let mut bad = good.clone();
     put64(&mut bad, 32, u64::MAX - 8);
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::ProgramHeaderBounds));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::ProgramHeaderBounds)
+    );
     let mut bad = good.clone();
     put16(&mut bad, 56, 33);
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::TooManyHeaders));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::TooManyHeaders)
+    );
     let mut bad = good;
     put16(&mut bad, 56, 0);
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::TooManyHeaders));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::TooManyHeaders)
+    );
 }
 
 #[test]
@@ -150,23 +180,35 @@ fn elf_05_rejects_segment_bounds_and_memory_errors() {
     let mut segment = text_segment();
     segment.offset = u64::MAX - 1;
     let bad = executable(USER_START + 0x200, &[segment], 0x204);
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::SegmentFileBounds));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::SegmentFileBounds)
+    );
 
     let mut segment = text_segment();
     segment.filesz = segment.memsz + 1;
     let bad = executable(USER_START + 0x200, &[segment], 0x204);
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::SegmentMemorySize));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::SegmentMemorySize)
+    );
 
     let mut segment = text_segment();
     segment.memsz = 0;
     segment.filesz = 0;
     let bad = executable(USER_START + 0x200, &[segment], 0x204);
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::SegmentMemorySize));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::SegmentMemorySize)
+    );
 
     let mut segment = text_segment();
     segment.filesz = 0x100;
     let bad = executable(USER_START + 0x200, &[segment], 0x204);
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::SegmentFileBounds));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::SegmentFileBounds)
+    );
 }
 
 #[test]
@@ -175,23 +217,35 @@ fn elf_06_rejects_invalid_addresses_alignment_and_wx() {
     segment.vaddr = USER_END - 0x80;
     segment.memsz = 0x100;
     let bad = executable(segment.vaddr, &[segment], 0x204);
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::SegmentAddress));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::SegmentAddress)
+    );
 
     let mut segment = text_segment();
     segment.vaddr = USER_START + 0x200;
     segment.offset = 0x300;
     let bad = executable(segment.vaddr, &[segment], 0x304);
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::SegmentAlignment));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::SegmentAlignment)
+    );
 
     let mut segment = text_segment();
     segment.align = 3;
     let bad = executable(segment.vaddr, &[segment], 0x204);
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::SegmentAlignment));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::SegmentAlignment)
+    );
 
     let mut segment = text_segment();
     segment.flags = 7;
     let bad = executable(segment.vaddr, &[segment], 0x204);
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::SegmentFlags));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::SegmentFlags)
+    );
 }
 
 #[test]
@@ -200,20 +254,32 @@ fn elf_07_rejects_overlapping_pages_unsupported_types_and_bad_entry() {
     second.offset = 0x300;
     second.vaddr = USER_START + 0x300;
     let bad = executable(USER_START + 0x200, &[text_segment(), second], 0x304);
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::SegmentOverlap));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::SegmentOverlap)
+    );
 
     let mut unsupported = text_segment();
     unsupported.kind = 2;
     let bad = executable(USER_START + 0x200, &[unsupported], 0x204);
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::SegmentType));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::SegmentType)
+    );
 
     let mut nonexec = text_segment();
     nonexec.flags = 4;
     let bad = executable(USER_START + 0x200, &[nonexec], 0x204);
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::EntryNotExecutable));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::EntryNotExecutable)
+    );
 
     let mut no_load = text_segment();
     no_load.kind = 0;
     let bad = executable(USER_START + 0x200, &[no_load], 0x204);
-    assert_eq!(elf::parse(&bad, USER_START, USER_END), Err(ElfError::NoLoadSegments));
+    assert_eq!(
+        elf::parse(&bad, USER_START, USER_END),
+        Err(ElfError::NoLoadSegments)
+    );
 }
