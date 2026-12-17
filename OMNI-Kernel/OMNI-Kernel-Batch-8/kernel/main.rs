@@ -1147,7 +1147,7 @@ mod ring3 {
                 fail("ring3 exit code");
             }
             out!("OMNI8 RING3: cpl3 int81 seen, syscall exit code=1\n");
-            out!("OMNI8 IPC: ring3 create/send/receive ok\n");
+            out!("OMNI8 IPC: roundtrip and invalid-pointer denial ok\n");
             out!("OMNI8 IPC: capability cleanup ok\n");
         }
     }
