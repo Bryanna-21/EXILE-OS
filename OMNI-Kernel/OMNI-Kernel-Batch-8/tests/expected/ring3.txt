@@ -24,6 +24,7 @@ OMNI8 TIMER: ticks ok
 OMNI8 RING3: two user address spaces registered
 OMNI8 RING3: cpl3 syscalls from two spaces ok
 OMNI8 IPC: cross-space send/receive ok
+OMNI8 IPC: user capability transfer/use ok
 OMNI8 IPC: invalid-pointer denial ok
 OMNI8 IPC: capability cleanup ok
 OMNI8 TEST PASS
