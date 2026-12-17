@@ -1271,6 +1271,14 @@ mod ring3 {
         }
         #[cfg(not(omni8_user_fault))]
         {
+            let sender_exit = KERNEL.sched.exit_code_of(sender).unwrap_or(-999);
+            let receiver_exit = KERNEL.sched.exit_code_of(receiver).unwrap_or(-999);
+            out!(
+                "OMNI8 DEBUG: sender_exit={} receiver_exit={} user_int={}\\n",
+                sender_exit,
+                receiver_exit,
+                USER_INT_SEEN.load(Ordering::SeqCst)
+            );
             if !USER_INT_SEEN.load(Ordering::SeqCst) {
                 fail("ring3 int 0x81 was not observed from CPL 3");
             }
