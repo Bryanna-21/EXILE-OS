@@ -98,7 +98,7 @@ pub trait FrameSource {
 
     /// Return a previously allocated page-table frame to the allocator.
     /// Implementations without reclamation support must return false.
-    fn release_table_frame(&mut self, _phys: u64) -> bool {
+    fn release_frame(&mut self, _phys: u64) -> bool {
         false
     }
 }
@@ -251,6 +251,29 @@ impl<'a, M: PhysMem, A: FrameSource> Mapper<'a, M, A> {
         Ok(Some(frame))
     }
 
+    /// Allocate, zero and map one owned user page. On mapping failure the new frame is released.
+    /// Any page-table frames allocated before the failure remain owned by this mapper and must
+    /// be reclaimed with `destroy_tables` when the surrounding transaction aborts.
+    pub fn map_allocated_4k(&mut self, virt: u64, perms: Perms) -> Result<u64, MapError> {
+        let phys = self.frames.alloc_frame().ok_or(MapError::NoFrame)?;
+        self.mem.zero_frame(phys);
+        if let Err(error) = self.map_4k(virt, phys, perms) {
+            let _ = self.frames.release_frame(phys);
+            return Err(error);
+        }
+        Ok(phys)
+    }
+
+    /// Unmap a caller-owned leaf and return its physical frame to the allocator.
+    /// The address space must not be active on a CPU; no TLB shootdown is performed.
+    pub fn unmap_release_4k(&mut self, virt: u64) -> Result<u64, MapError> {
+        let phys = self.unmap_4k(virt)?;
+        if !self.frames.release_frame(phys) {
+            return Err(MapError::FreeFrame);
+        }
+        Ok(phys)
+    }
+
     pub fn map_4k(&mut self, virt: u64, phys: u64, perms: Perms) -> Result<(), MapError> {
         self.check_common(virt, phys, PAGE_SIZE, perms)?;
         let ix = indexes(virt);
@@ -399,7 +422,7 @@ fn reclaim_table<M: PhysMem, A: FrameSource>(
         let child = entry & ADDR_MASK;
         reclaim_table(mem, frames, child, level - 1)?;
     }
-    if !frames.release_table_frame(table) {
+    if !frames.release_frame(table) {
         return Err(MapError::FreeFrame);
     }
     Ok(())

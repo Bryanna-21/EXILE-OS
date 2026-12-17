@@ -157,7 +157,7 @@ impl FrameSource for FrameAllocator {
         self.alloc()
     }
 
-    fn release_table_frame(&mut self, phys: u64) -> bool {
+    fn release_frame(&mut self, phys: u64) -> bool {
         self.free(phys).is_ok()
     }
 }

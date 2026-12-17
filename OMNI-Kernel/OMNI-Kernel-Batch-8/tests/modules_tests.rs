@@ -79,6 +79,33 @@ fn module_02_rejects_missing_duplicate_and_unterminated_names() {
     assert!(
         modules::find_named(&one, 0x8000, b"init", |a| read_word(a, 1), |_| Some(b'x')).is_err()
     );
+
+    assert!(
+        modules::find_named(
+            &one,
+            0x8000,
+            b"init",
+            |a| {
+                if a == 0x1008 {
+                    Some(0x8000)
+                } else {
+                    read_word(a, 1)
+                }
+            },
+            read_name
+        )
+        .is_err()
+    );
+    assert!(
+        modules::find_named(
+            &one,
+            0x8000,
+            b"init",
+            |a| read_word(a, 1),
+            |a| if a == 0x7fff { Some(b'i') } else { None }
+        )
+        .is_err()
+    );
 }
 
 #[test]

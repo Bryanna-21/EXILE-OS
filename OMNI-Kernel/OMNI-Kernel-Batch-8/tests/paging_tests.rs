@@ -360,6 +360,20 @@ fn pg_14_destroy_tables_reclaims_only_page_table_frames() {
 }
 
 #[test]
+fn pg_15_allocated_user_page_maps_and_releases_transactionally() {
+    let mut e = env();
+    let before = e.frames.free_frames();
+    {
+        let mut m = Mapper::new(&mut e.mem, &mut *e.frames, WINDOW).unwrap();
+        let phys = m.map_allocated_4k(0x4000_0000, Perms::USER_RW).unwrap();
+        assert_eq!(m.translate(0x4000_0000).unwrap().phys, phys);
+        assert_eq!(m.unmap_release_4k(0x4000_0000), Ok(phys));
+        m.destroy_tables().unwrap();
+    }
+    assert_eq!(e.frames.free_frames(), before);
+}
+
+#[test]
 fn pg_13_from_root_rejects_bad_roots() {
     let mut e = env();
     assert!(Mapper::from_root(&mut e.mem, &mut *e.frames, 0, WINDOW).is_err());
