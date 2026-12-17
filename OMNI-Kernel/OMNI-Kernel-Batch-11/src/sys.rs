@@ -1,4 +1,4 @@
-//! Syscalls 0x100..=0x107 (Batch 5 numbers and argument layouts) for the Rust kernel.
+//! IPC and service-directory syscalls 0x100..=0x10B for the Rust kernel.
 //!
 //! `IpcKernel` wraps the Batch 10 `AbiKernel`: numbers outside 0x100..=0x107 are passed through
 //! untouched. Every call: the caller thread and space come from the scheduler, never from arguments;
