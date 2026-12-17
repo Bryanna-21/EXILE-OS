@@ -256,7 +256,7 @@ impl Supervisor {
         let entry = self.entries[index].as_mut().ok_or(Error::UnknownService)?;
         if entry.pid != pid || pid == 0 { return Err(Error::StaleProcess); }
         entry.pid = 0;
-        if clean {
+        if clean || self.shutting_down {
             entry.state = ServiceState::Stopped;
             return Ok(entry.state);
         }
@@ -282,9 +282,19 @@ impl Supervisor {
         Ok(self.entries[self.index(name)?].ok_or(Error::UnknownService)?.state)
     }
 
+    /// Stop pending/backoff services and prevent further launches or restart attempts.
+    pub fn begin_shutdown(&mut self) {
+        self.shutting_down = true;
+        for entry in self.entries.iter_mut().flatten() {
+            if matches!(entry.state, ServiceState::Pending | ServiceState::Backoff) {
+                entry.state = ServiceState::Stopped;
+            }
+        }
+    }
+
     /// Begin reverse-dependency shutdown. The caller sends the returned stop request over IPC.
     pub fn next_stop(&mut self, now: u64) -> Option<(ServiceName, u32, u64)> {
-        self.shutting_down = true;
+        self.begin_shutdown();
         let selected = self.entries.iter().enumerate().find_map(|(index, entry)| {
             let entry = entry.as_ref()?;
             if !matches!(entry.state, ServiceState::Running | ServiceState::Healthy) { return None; }
@@ -409,6 +419,23 @@ mod tests {
         let (name, _, _) = supervisor.next_stop(16).unwrap();
         assert_eq!(name.as_bytes(), b"network");
         supervisor.stop_acknowledged(b"network", 1).unwrap();
+        assert!(supervisor.shutdown_complete());
+    }
+
+    #[test]
+    fn shutdown_cancels_pending_restarts_and_suppresses_respawn() {
+        let mut supervisor = Supervisor::new();
+        supervisor.add(ServiceManifest {
+            name: b"svc", dependencies: &[],
+            restart: RestartPolicy::OnFailure { max_restarts: 3, initial_backoff: 2, max_backoff: 8 },
+            health_timeout_ticks: 10, shutdown_timeout_ticks: 5,
+        }).unwrap();
+        supervisor.add(manifest(b"unused", &[])).unwrap();
+        supervisor.mark_started(b"svc", 4, 0).unwrap();
+        supervisor.begin_shutdown();
+        assert_eq!(supervisor.state(b"unused"), Ok(ServiceState::Stopped));
+        assert_eq!(supervisor.process_exited(b"svc", 4, false, 1), Ok(ServiceState::Stopped));
+        assert_eq!(supervisor.next_startable(u64::MAX), None);
         assert!(supervisor.shutdown_complete());
     }
 
