@@ -13,8 +13,8 @@ All tracked source files from Batches 2–11 are copied byte-for-byte. The origi
 | 4 | 13 | Zig IPC endpoints, capabilities and wait/stress tests |
 | 5 | 16 | Zig IPC, syscall, accounting and wait-queue foundations |
 | 6 | 20 | Zig architecture/context/entry/scheduler foundations |
-| 7 | 19 | Rust scheduler/context-switch and syscall foundations |
-| 8 | 50 | x86-64 Multiboot image, descriptor tables, paging, timer, interrupts and ring-3 experiments |
+| 7 | 15 | Rust scheduler/context-switch and syscall foundations |
+| 8 | 41 | x86-64 Multiboot image, descriptor tables, paging, timer, interrupts and ring-3 experiments |
 | 9 | 12 | Rust ABI and end-to-end conformance tests |
 | 10 | 15 | Rust ABI, IRQ lock and transactional map foundations |
 | 11 | 18 | Rust capabilities/IPC plus experimental architecture scripts |
