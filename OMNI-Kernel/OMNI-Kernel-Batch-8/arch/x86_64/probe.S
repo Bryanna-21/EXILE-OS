@@ -212,18 +212,32 @@ omni8_user_blob_start:
     testq %rax, %rax
     jnz .Lipc_fail
 
-    /* Give the receiver enough ticks to observe TIMED_OUT and block again. */
-    movq $10, %rdi
+    /* Run the receiver so it enters its finite timeout wait. */
+    xorq %rdi, %rdi
     xorq %rsi, %rsi
     xorq %rdx, %rdx
     xorq %r10, %r10
     xorq %r8, %r8
     xorq %r9, %r9
     movl $17, 3300(%r12)
-    movl $0x1F2, %eax
+    movl $0x1F0, %eax
     syscall
-    testq %rax, %rax
-    jnz .Lipc_fail
+
+    /* Keep a runnable thread while PIT ticks expire the receiver's deadline.
+     * The scheduler is cooperative, so the next yield lets the receiver consume it. */
+    movl $100000000, %r14d
+.Lipc_timeout_spin:
+    pause
+    decl %r14d
+    jnz .Lipc_timeout_spin
+    xorq %rdi, %rdi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x1F0, %eax
+    syscall
 
     /* Close the retained endpoint; the receiver's next wait must report PEER_DEAD. */
     movl %r15d, %edi
