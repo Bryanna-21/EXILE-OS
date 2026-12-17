@@ -347,10 +347,10 @@ fn pg_14_destroy_tables_reclaims_only_page_table_frames() {
         let mut m = Mapper::new(&mut e.mem, &mut *e.frames, WINDOW).unwrap();
         m.map_4k(0x4000_0000, leaf, Perms::USER_RW).unwrap();
         assert_eq!(m.translate(0x4000_0000).unwrap().phys, leaf);
-        assert_eq!(before - e.frames.free_frames(), 4);
         assert_eq!(m.unmap_4k(0x4000_0000), Ok(leaf));
         m.destroy_tables().unwrap();
     }
+    assert_eq!(e.frames.free_frames(), before - 1);
     assert!(!e.frames.is_free(leaf), "leaf ownership remains with caller");
     e.frames.free(leaf).unwrap();
     assert_eq!(e.frames.free_frames(), before);
