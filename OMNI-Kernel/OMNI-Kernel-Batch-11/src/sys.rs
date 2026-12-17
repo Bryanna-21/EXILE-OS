@@ -13,6 +13,7 @@
 
 use crate::caps::{Handle, ObjectType, Rights};
 use crate::ipc::{ABI_VERSION_WIRE, Desc, MAX_DESC, MAX_MSG_BYTES, Mode, State, WIRE_HEADER};
+use crate::service::{ServiceDirectory, MAX_SERVICE_NAME};
 use crate::status;
 use omni_kernel7::sched::{Reason, SchedError, SpaceId, ThreadId};
 use omni_kernel7::sync::SpinLock;
@@ -28,6 +29,10 @@ pub const SYS_CANCEL_CREATE: u64 = 0x104;
 pub const SYS_CANCEL_SIGNAL: u64 = 0x105;
 pub const SYS_ENDPOINT_STATS: u64 = 0x106;
 pub const SYS_HANDLE_RELEASE: u64 = 0x107;
+pub const SYS_SERVICE_REGISTER: u64 = 0x108;
+pub const SYS_SERVICE_UNREGISTER: u64 = 0x109;
+pub const SYS_SERVICE_CONNECT: u64 = 0x10A;
+pub const SYS_SERVICE_ACCEPT: u64 = 0x10B;
 
 pub const SEND_ARGS_SIZE: usize = 48;
 pub const DESC_SIZE: usize = 16;
@@ -111,6 +116,7 @@ pub struct IpcKernel<'k> {
     pub abi: AbiKernel<'k>,
     backing: &'static dyn UserBacking,
     pub state: SpinLock<State>,
+    pub services: SpinLock<ServiceDirectory>,
 }
 
 impl<'k> IpcKernel<'k> {
@@ -120,12 +126,13 @@ impl<'k> IpcKernel<'k> {
             abi: AbiKernel::new(kernel),
             backing,
             state: SpinLock::new(State::new()),
+            services: SpinLock::new(ServiceDirectory::new()),
         }
     }
 
     /// Syscall entry. IPC numbers are handled here; everything else goes to the Batch 10 layer.
     pub fn syscall(&self, mode: AbiMode, f: &mut SyscallFrame) {
-        if !(SYS_ENDPOINT_CREATE..=SYS_HANDLE_RELEASE).contains(&f.rax) {
+        if !(SYS_ENDPOINT_CREATE..=SYS_SERVICE_ACCEPT).contains(&f.rax) {
             self.abi.syscall(mode, f);
             return;
         }
@@ -204,6 +211,10 @@ impl<'k> IpcKernel<'k> {
                 let handle = self.state.lock().create_cancel(space)?;
                 Ok(handle.0 as i64)
             }
+            SYS_SERVICE_REGISTER => self.service_register(space, &a),
+            SYS_SERVICE_UNREGISTER => self.service_unregister(space, &a),
+            SYS_SERVICE_CONNECT => self.service_connect(space, &a),
+            SYS_SERVICE_ACCEPT => self.service_accept(space, &a),
             SYS_CANCEL_SIGNAL => {
                 require_zero(&a, 1)?;
                 let h = handle_arg(a[0])?;
@@ -215,6 +226,54 @@ impl<'k> IpcKernel<'k> {
             }
             _ => Err(status::NO_SYS),
         }
+    }
+
+    fn copy_service_name(&self, space: SpaceId, ptr: u64, len: u64) -> R<([u8; MAX_SERVICE_NAME], usize)> {
+        if len == 0 || len > MAX_SERVICE_NAME as u64 {
+            return Err(status::INVALID_ARGUMENT);
+        }
+        let mut name = [0u8; MAX_SERVICE_NAME];
+        let n = len as usize;
+        self.copy_in(space, ptr, &mut name[..n])?;
+        Ok((name, n))
+    }
+
+    fn service_register(&self, space: SpaceId, a: &[u64; 6]) -> R<i64> {
+        require_zero(a, 3)?;
+        let listener = handle_arg(a[0])?;
+        let (name, len) = self.copy_service_name(space, a[1], a[2])?;
+        let mut services = self.services.lock();
+        let mut state = self.state.lock();
+        services.register(&mut state, space, listener, &name[..len])?;
+        Ok(0)
+    }
+
+    fn service_unregister(&self, space: SpaceId, a: &[u64; 6]) -> R<i64> {
+        require_zero(a, 2)?;
+        let (name, len) = self.copy_service_name(space, a[0], a[1])?;
+        let mut services = self.services.lock();
+        let mut state = self.state.lock();
+        services.unregister(&mut state, space, &name[..len], &self.abi.kernel.sched)?;
+        Ok(0)
+    }
+
+    fn service_connect(&self, space: SpaceId, a: &[u64; 6]) -> R<i64> {
+        require_zero(a, 2)?;
+        let (name, len) = self.copy_service_name(space, a[0], a[1])?;
+        let mut services = self.services.lock();
+        let mut state = self.state.lock();
+        let handle = services.connect(&mut state, space, &name[..len])?;
+        Ok(handle.0 as i64)
+    }
+
+    fn service_accept(&self, space: SpaceId, a: &[u64; 6]) -> R<i64> {
+        require_zero(a, 2)?;
+        let (name, len) = self.copy_service_name(space, a[0], a[1])?;
+        self.services
+            .lock()
+            .accept(space, &name[..len])?
+            .map(|handle| handle.0 as i64)
+            .ok_or(status::WOULD_BLOCK)
     }
 
     // ---- user memory ---------------------------------------------------------------
@@ -536,6 +595,7 @@ impl<'k> IpcKernel<'k> {
     /// Release every capability of `space` (idempotent). Must be called when a space is destroyed.
     pub fn cleanup_space(&self, space: SpaceId) {
         let k = self.abi.kernel;
+        self.services.lock().owner_exited(space);
         self.state.lock().cleanup_space(space, &k.sched);
     }
 
