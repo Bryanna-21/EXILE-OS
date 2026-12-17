@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - migration/serenity-to-omni-immediate-2026-12-17
+      - migration/omni-batch11-cross-space-followup-2026-12-17
     paths:
       - "OMNI-Kernel/**"
       - ".github/workflows/omni-migration-validation.yml"
