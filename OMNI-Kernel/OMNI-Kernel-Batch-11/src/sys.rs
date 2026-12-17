@@ -420,11 +420,11 @@ impl<'k> IpcKernel<'k> {
             if !st.add_waiter(oi, caller, &k.sched) {
                 return Err(status::BUSY);
             }
-            if let Some(ci) = cancel_oi {
-                if !st.add_waiter(ci, caller, &k.sched) {
-                    st.remove_waiter(oi, caller);
-                    return Err(status::BUSY);
-                }
+            if let Some(ci) = cancel_oi
+                && !st.add_waiter(ci, caller, &k.sched)
+            {
+                st.remove_waiter(oi, caller);
+                return Err(status::BUSY);
             }
             drop(st);
             let r = k.sched.block(ticket, deadline);
