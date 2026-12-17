@@ -99,9 +99,47 @@ static PREEMPT: Preempt = match Preempt::new(2) {
     Err(_) => panic!("invalid preemption quantum"),
 };
 static ORDER_LOG: OrderLog = OrderLog::new();
-/// Physical-memory user copy backend for the one ring-3 address space in this boot test.
-/// It translates every user page through the active address-space root; it never dereferences
-/// a user virtual address from ring 0. The page tables are immutable during this single-CPU test.
+/// Fixed-capacity address-space root registry for the early single-CPU boot path.
+/// Space 0 is the kernel root; user spaces occupy IDs 1..MAX_ADDRESS_SPACES-1.
+/// A zero root means the slot is not registered. Roots are published only after the
+/// page tables have been completely built and validated.
+const MAX_ADDRESS_SPACES: usize = 16;
+static ADDRESS_SPACE_ROOTS: [AtomicU64; MAX_ADDRESS_SPACES] =
+    [const { AtomicU64::new(0) }; MAX_ADDRESS_SPACES];
+
+fn register_address_space(space: u16, root: u64) -> bool {
+    let Some(slot) = ADDRESS_SPACE_ROOTS.get(space as usize) else {
+        return false;
+    };
+    if space == 0 || root == 0 || root >= CEILING || root & (PAGE_SIZE - 1) != 0 {
+        return false;
+    }
+    slot.compare_exchange(0, root, Ordering::AcqRel, Ordering::Acquire).is_ok()
+}
+
+fn address_space_root(space: u16) -> Option<u64> {
+    if space == 0 {
+        let root = KERNEL_ROOT.load(Ordering::Acquire);
+        return (root != 0).then_some(root);
+    }
+    ADDRESS_SPACE_ROOTS
+        .get(space as usize)
+        .map(|slot| slot.load(Ordering::Acquire))
+        .filter(|root| *root != 0)
+}
+
+fn unregister_address_space(space: u16, expected_root: u64) -> bool {
+    if space == 0 || expected_root == 0 {
+        return false;
+    }
+    ADDRESS_SPACE_ROOTS.get(space as usize).is_some_and(|slot| {
+        slot.compare_exchange(expected_root, 0, Ordering::AcqRel, Ordering::Acquire).is_ok()
+    })
+}
+
+/// Physical-memory user copy backend. It resolves every SpaceId through registered roots
+/// and never dereferences a user virtual address from ring 0. Page tables remain immutable
+/// during this single-CPU boot test.
 struct MappedUserBacking;
 
 impl MappedUserBacking {
