@@ -1084,22 +1084,26 @@ fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
 fn sys_12_entry_stub_bytes() {
     let b = entry_stub_bytes();
     assert!(b.len() > 64 && b.len() < 256, "len {}", b.len());
-    assert_eq!(&b[0..3], &[0x0F, 0x01, 0xF8], "swapgs first");
     assert_eq!(
         find(b, &[0x65, 0x48, 0x89, 0x24, 0x25, 8, 0, 0, 0]),
-        Some(3),
-        "mov %rsp,%gs:8"
+        Some(0),
+        "pinned per-CPU GS: save user rsp first"
     );
     assert_eq!(
         find(b, &[0x65, 0x48, 0x8B, 0x24, 0x25, 0, 0, 0, 0]),
-        Some(12),
+        Some(9),
         "mov %gs:0,%rsp"
+    );
+    assert_eq!(
+        find(b, &[0x0F, 0x01, 0xF8]),
+        None,
+        "no SWAPGS across scheduler context switches"
     );
     assert!(find(b, &[0xFC]).is_some(), "cld before calling Rust");
     assert_eq!(
-        &b[b.len() - 6..],
-        &[0x0F, 0x01, 0xF8, 0x48, 0x0F, 0x07],
-        "ends swapgs; sysretq"
+        &b[b.len() - 3..],
+        &[0x48, 0x0F, 0x07],
+        "ends with SYSRETQ"
     );
 }
 
