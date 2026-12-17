@@ -6,7 +6,7 @@
   "development_branch": "euk/k-service-userspace-services",
   "status": "implementation-foundation-not-acceptance",
   "architecture": "D5-backed ELF service process launch and bounded generation-safe supervisor state; D6 remains the authoritative capability/IPC/service-directory implementation.",
-  "new_file_count": 7,
+  "new_file_count": 8,
   "new_paths": [
     "ExileKernel/src/k_service/mod.rs",
     "ExileKernel/src/k_service/spawn.rs",
@@ -14,7 +14,8 @@
     "ExileKernel/scripts/audit_k_service.py",
     "ExileKernel/K_SERVICE_MANIFEST.json",
     ".github/workflows/euk-k-service.yml",
-    "ExileKernel/src/k_service/capability.rs"
+    "ExileKernel/src/k_service/capability.rs",
+    "ExileKernel/src/k_service/runtime.rs"
   ],
   "modified_paths": [
     "ExileKernel/src/kernel.rs",
@@ -47,7 +48,10 @@
     "K3 runtime now registers the second independent ring-3 process as the D6 `echo` service, grants the client LOOKUP and service REGISTER directory capabilities, and obtains the client/server channel through D6 connect/accept.",
     "The ring-3 EchoService fixture receives the client's request, echoes the payload into a Response message, sends it through its process-owned D6 endpoint, and then deliberately faults to exercise service crash notification and D6 cleanup.",
     "Transactional service capability plans grant resource-specific D6 handles charged to the receiving process quota; partial startup failure revokes all prior grants, and teardown revokes each grant subtree.",
-    "Due-restart executor composes the bounded supervisor request with the D5 ELF loader, a real scheduler-thread factory, and generation-safe service identity rebinding; production K3 runtime invocation remains pending."
+    "Due-restart executor composes the bounded supervisor request with the D5 ELF loader, a real scheduler-thread factory, and generation-safe service identity rebinding; production K3 runtime invocation remains pending.",
+    "Generation-safe service identity reservation before D5 thread creation, with bind-after-spawn and reservation retirement on failed launch.",
+    "Generic kernel-side launch_registered_service transaction: D5 ELF process/thread creation, D6 process registration, REGISTER directory grant, listener creation and D6 service publication; failure rolls back D6 and D5 ownership.",
+    "D6RestartBridge delegates bounded restart permission to K-SERVICE policy; launch_registered_restart authorizes a replacement D6 owner and requires the original D6 service identity to be preserved."
   ],
   "validation": {
     "host_supervisor_tests": "passed; K-SERVICE workflow 49905239100.",
@@ -57,21 +61,23 @@
     "ring3_echo_service": "passed on pc and q35 in K-SERVICE workflow 49905239100; evidence is the current static two-process ring-3 EchoService fixture, not generic arbitrary-service startup.",
     "capability_policy_runtime": "passed for the static ring-3 fixture on pc and q35 in workflow 49905239100; general user ABI and arbitrary-service policy remain unimplemented.",
     "service_registry_and_ipc_runtime": "passed for the static ring-3 fixture on pc and q35 in workflow 49905239100; general service ABI and dynamic process topology remain unimplemented.",
-    "supervised_restart_runtime": "not implemented for production: bounded restart policy exists, but no concrete generic D5 process/thread respawner is wired.",
+    "supervised_restart_runtime": "D5/D6 generic launch/restart transaction implemented; host failure-injection tests cover successful ELF publication, D6 registration rollback, D5 thread-creation rollback, bounded restart policy, replacement owner authorization and D6 service-identity preservation. Production K3 process-exit/reap loop wiring and ring-3 restart QEMU evidence remain pending.",
     "qemu_pc": "passed static ring-3 EchoService fixture on pc in workflow 49905239100; no generic-service or restart acceptance claimed.",
     "qemu_q35": "passed static ring-3 EchoService fixture on q35 in workflow 49905239100; no generic-service or restart acceptance claimed.",
-    "physical_hardware": "not performed"
+    "physical_hardware": "not performed",
+    "generic_service_startup": "implemented as a kernel-side API using generic ELF bytes and the D5 process/thread factory; D6 process, directory, listener and service registry publication is transactional. K3 runtime has not yet wired this API into a general service image catalog or user ABI.",
+    "generic_service_restart": "implemented as a kernel-side D5/D6 restart transaction with D6RestartBridge and stable D6 service identity; K3 production reaper/respawn orchestration and repeated crash/restart QEMU acceptance remain pending."
   },
   "blockers": [
     "K3 runtime still embeds the EchoService ELF as a static test image and hard-codes a two-process/two-thread topology; it does not yet call the generic spawn_elf_service API for arbitrary service images.",
     "K3 syscall handler has no user ABI for service-directory lookup/connect/accept or generic request/response service IPC.",
     "K3IpcRuntime composes D6 ServiceManager for the static fixture, but no general user-service syscall ABI or independently launched service topology exists.",
-    "D6 ServiceManager's RestartHandler is an interface; the K-SERVICE restart scheduler is not yet connected to a concrete production D5 process/thread spawner.",
     "The D6 EchoService helper remains a kernel-polled host-test helper; the separate static ring-3 fixture now has pc/q35 evidence but does not prove generic service startup or supervision.",
-    "K4 per_cpu_scheduler.rs currently states that per-CPU runqueues and scheduler migration remain unimplemented; AP user-service scheduling is not claimed."
+    "K4 now integrates dispatcher-owned per-CPU kernel-thread scheduling and never-run Ready-thread rebalancing; AP user-process scheduling/migration and offline/recovery are still not implemented.",
+    "Generic D5/D6 launch and restart transaction is implemented and host-tested, but K3's production process-exit/reap loop does not yet invoke D6RestartBridge, process_reaped and launch_registered_restart."
   ],
   "exit_criteria_not_met": [
-    "Use the generic spawn_elf_service helper from production K3 service startup to launch arbitrary service ELF images rather than the current static two-process fixture.",
+    "Wire launch_registered_service and launch_registered_restart into the production K3 service supervisor/reaper loop with persistent service image descriptors.",
     "Expose capability-controlled service directory lookup/connect/accept to independently launched user-space clients and servers.",
     "Connect bounded K-SERVICE restart scheduling to a concrete D5 ProcessTable + K4 scheduler respawner; restart a crashed EchoService with a fresh PID, address space, listener, IPC channel and capabilities.",
     "Demonstrate repeated service crash/restart limits and resource cleanup on pc and q35 QEMU.",
