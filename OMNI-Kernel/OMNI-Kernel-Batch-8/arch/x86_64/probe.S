@@ -86,6 +86,7 @@ omni8_user_blob_start:
     jmp .Lipc_fail
 
 .Lipc_sender:
+    movl $10, 3300(%r12)       /* diagnostic stage */
     /* Endpoint 0 was provisioned only in address space 1. */
     movl 0(%r13), %r14d
 
@@ -150,11 +151,13 @@ omni8_user_blob_start:
     xorq %r10, %r10
     xorq %r8, %r8
     xorq %r9, %r9
+    movl $11, 3300(%r12)
     movl $0x104, %eax
     syscall
     testq %rax, %rax
     jnz .Lipc_fail
     movl %eax, %ebp
+    movl $12, 3300(%r12)
 
     /* Send a second message through the retained end, carrying the cancellation
      * capability. The receiver can use it to interrupt its next blocking receive. */
@@ -178,6 +181,7 @@ omni8_user_blob_start:
     movl $1, 412(%r12)
     leaq 512(%r12), %rax
     movq %rax, 416(%r12)
+    movl $13, 3300(%r12)
     movl %r15d, %edi
     leaq 400(%r12), %rsi
     xorq %rdx, %rdx
@@ -188,8 +192,10 @@ omni8_user_blob_start:
     syscall
     testq %rax, %rax
     jnz .Lipc_fail
+    movl $14, 3300(%r12)
 
     /* Let the receiver consume the message and block on cancellation-aware receive. */
+    movl $15, 3300(%r12)
     movl $0x1F0, %eax
     syscall
 
@@ -200,10 +206,12 @@ omni8_user_blob_start:
     xorq %r10, %r10
     xorq %r8, %r8
     xorq %r9, %r9
+    movl $16, 3300(%r12)
     movl $0x105, %eax
     syscall
     testq %rax, %rax
     jnz .Lipc_fail
+    movl $17, 3300(%r12)
     int $0x81
     movq $1, %rdi
     movl $0x1F1, %eax
@@ -211,6 +219,7 @@ omni8_user_blob_start:
     ud2
 
 .Lipc_receiver:
+    movl $20, 3300(%r12)       /* diagnostic stage */
     /* Endpoint 1 exists only in address space 2. */
     movl 4(%r13), %r14d
 
@@ -230,6 +239,7 @@ omni8_user_blob_start:
     xorq %r10, %r10
     xorq %r8, %r8
     xorq %r9, %r9
+    movl $21, 3300(%r12)
     movl $0x103, %eax
     syscall
     testq %rax, %rax
@@ -275,6 +285,7 @@ omni8_user_blob_start:
     movl $992, 1608(%r12)
     leaq 1700(%r12), %rax
     movq %rax, 1616(%r12)
+    movl $22, 3300(%r12)
     movl $10, %r15d
 .Lipc_cap_recv_retry:
     movl 1228(%r12), %edi
@@ -314,6 +325,7 @@ omni8_user_blob_start:
     movq %rax, 2064(%r12)
     movq $500, 2072(%r12)
     movl %ebx, 2080(%r12)
+    movl $23, 3300(%r12)
     movl 1228(%r12), %edi
     leaq 2048(%r12), %rsi
     xorq %rdx, %rdx
@@ -324,6 +336,7 @@ omni8_user_blob_start:
     syscall
     cmpq $-9, %rax            /* status::CANCELLED */
     jne .Lipc_fail
+    movl $24, 3300(%r12)
 
     /* Read-only code and unmapped addresses must be rejected before backing access. */
     movq $0x40000000, %rdi
@@ -356,8 +369,8 @@ omni8_user_blob_start:
     ud2
 
 .Lipc_fail:
+    movl 3300(%r12), %edi
     addq $3584, %rsp
-    movq $99, %rdi
     movl $0x1F1, %eax
     syscall
     ud2
