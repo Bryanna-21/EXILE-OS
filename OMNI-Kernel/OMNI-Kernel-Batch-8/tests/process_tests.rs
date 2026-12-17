@@ -67,7 +67,7 @@ fn text() -> Segment { Segment { flags:5, offset:0x200, vaddr:USER_START+0x200, 
 
 #[test]
 fn process_01_loads_elf_bss_and_non_executable_stack_transactionally() {
-    let mut data=Segment { flags:6, offset:0x1200, vaddr:USER_START+0x1200, filesz:4, memsz:0x180 };
+    let data=Segment { flags:6, offset:0x1200, vaddr:USER_START+0x1200, filesz:4, memsz:0x180 };
     let bytes=executable(&[text(),data]);
     let mut sink=Sink::new();
     let loaded=process::load_process(&bytes,UserWindow{start:USER_START,end:USER_END},STACK_TOP,2,&mut sink).unwrap();
@@ -98,7 +98,7 @@ fn process_02_rejects_bad_stack_and_aborts_without_publication() {
 fn process_03_rejects_stack_image_overlap() {
     let bytes=executable(&[text()]);
     let mut sink=Sink::new();
-    let top=USER_START+2*PAGE_SIZE;
+    let top=USER_START+PAGE_SIZE;
     assert_eq!(process::load_process(&bytes,UserWindow{start:USER_START,end:USER_END},top,1,&mut sink),Err(ElfError::SegmentOverlap));
     assert!(sink.aborted && !sink.committed);
 }
