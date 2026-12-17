@@ -50,7 +50,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.91.1
       - name: Install freestanding target
         run: rustup target add x86_64-unknown-none
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Audit K4 dependency, ownership and runtime gates
