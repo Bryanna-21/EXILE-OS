@@ -171,7 +171,11 @@ def run_case(name, qemu, grub, out, timeout):
     elif status != want_status:
         problems.append(f"exit status {status}, expected {want_status}")
     problems += compare(serial, open(os.path.join(EXPECT_DIR, name + ".txt")).read())
-    return ("PASS", f"exit status {status}") if not problems else ("FAIL", "; ".join(problems))
+    if not problems:
+        return "PASS", f"exit status {status}"
+    # Include the serial tail in CI output so unexpected kernel faults retain their
+    # CR2/RIP/error-code diagnostics even when the temporary artifact directory expires.
+    return "FAIL", "; ".join(problems) + "\nserial tail:\n" + serial[-6000:]
 
 
 def main():
