@@ -8,9 +8,11 @@ on:
       - "repair/euk-u3-h3-integration-2026-12-07"
       - "ci/**"
       - "delivery/euk-k2-final-validation-2026-12-12"
+      - delivery/euk-k4-current-main-scheduler-integration-2026-12-17
     paths:
       - "ExileKernel/src/**"
       - "ExileKernel/scripts/test.py"
+      - "ExileKernel/scripts/boot_test.py"
       - "ExileKernel/scripts/build.py"
       - ".github/workflows/euk-smp-stress.yml"
   pull_request:

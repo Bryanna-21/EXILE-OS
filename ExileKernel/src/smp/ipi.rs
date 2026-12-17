@@ -423,8 +423,7 @@ pub enum Action {
 /// context: [`dispatch`] does those.
 pub fn handle(kind: IpiKind) -> Action {
     let cpu = cpu_local::current();
-    cpu.ipi_handled[kind.counter_index()].fetch_add(1, Ordering::Relaxed);
-    match kind {
+    let action = match kind {
         IpiKind::Reschedule => {
             preempt::set_need_resched();
             Action::Resume
@@ -445,7 +444,11 @@ pub fn handle(kind: IpiKind) -> Action {
             ONLINE_IPIS_SEEN.fetch_add(1, Ordering::AcqRel);
             Action::Resume
         }
-    }
+    };
+    // Publish completion only after the handler's effects are visible. In particular, an
+    // observer acquiring ipi_handled[Reschedule] must also observe need_resched being set.
+    cpu.ipi_handled[kind.counter_index()].fetch_add(1, Ordering::Release);
+    action
 }
 
 /// Entry from `euk_trap_dispatch` for vectors that [`route`] claims. Returns false if the vector
