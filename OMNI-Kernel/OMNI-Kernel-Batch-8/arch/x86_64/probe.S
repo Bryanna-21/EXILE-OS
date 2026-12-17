@@ -154,8 +154,8 @@ omni8_user_blob_start:
     movl $11, 3300(%r12)
     movl $0x104, %eax
     syscall
-    testq %rax, %rax
-    jnz .Lipc_fail
+    testl %eax, %eax
+    jz .Lipc_fail
     movl %eax, %ebp
     movl $12, 3300(%r12)
 
