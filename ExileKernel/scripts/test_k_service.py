@@ -27,6 +27,7 @@ mod process {
     pub enum ProcState { Creating, Running, Exiting, Zombie }
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Error { Test }
+    pub type ProcessError = Error;
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum ExitStatus { Code(i32) }
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +87,10 @@ mod d6 {
         impl ServiceLimits { pub const DEFAULT: Self = Self; }
         pub trait RestartHandler {
             fn request_restart(&mut self, name: &ServiceName, attempt: u8) -> bool;
+        }
+        pub struct NoRestart;
+        impl RestartHandler for NoRestart {
+            fn request_restart(&mut self, _: &ServiceName, _: u8) -> bool { false }
         }
     }
 }
