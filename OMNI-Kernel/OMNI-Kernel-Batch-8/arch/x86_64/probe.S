@@ -300,15 +300,15 @@ omni8_user_blob_start:
 .Lipc_service_accepted:
     movl $24, 3300(%r12)
     movl %eax, %r15d
-    leaq 2900(%r12), %rax
-    movq %rax, 2700(%r12)
-    movl $992, 2708(%r12)
-    leaq 2800(%r12), %rax
-    movq %rax, 2716(%r12)
-    movq $500, 2724(%r12)
+    leaq 1900(%r12), %rax
+    movq %rax, 1600(%r12)
+    movl $992, 1608(%r12)
+    leaq 1700(%r12), %rax
+    movq %rax, 1616(%r12)
+    movq $500, 1624(%r12)
     movl $25, 3300(%r12)
     movl %r15d, %edi
-    leaq 2700(%r12), %rsi
+    leaq 1600(%r12), %rsi
     xorq %rdx, %rdx
     xorq %r10, %r10
     xorq %r8, %r8
@@ -346,10 +346,10 @@ omni8_user_blob_start:
     jmp .Lipc_fail
 .Lipc_service_recv_ok:
     movl $26, 3300(%r12)
-    cmpl $4, 2800(%r12)
+    cmpl $4, 1700(%r12)
     jne .Lipc_fail
     movl $27, 3300(%r12)
-    cmpl $0x676e6970, 2900(%r12) /* "ping" */
+    cmpl $0x676e6970, 1900(%r12) /* "ping" */
     jne .Lipc_fail
     movl $28, 3300(%r12)
     leaq 2600(%r12), %rdi
