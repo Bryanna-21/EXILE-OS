@@ -3,7 +3,7 @@ name = "omni-kernel-batch11"
 version = "0.11.0"
 edition = "2024"
 rust-version = "1.88"
-description = "Experimental OMNI-Kernel Batch 11: enforced capabilities and channel IPC for the Rust kernel (Batch 7 scheduler), syscalls 0x100..0x107. Hosted tests only."
+description = "Experimental OMNI-Kernel Batch 11: enforced capabilities and channel IPC for the Rust kernel (Batch 7 scheduler), syscalls 0x100..0x107. Hosted tests plus Batch 8 ring-3 QEMU integration."
 publish = false
 
 [lib]
