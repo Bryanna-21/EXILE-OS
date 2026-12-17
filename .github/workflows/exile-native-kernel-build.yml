@@ -62,7 +62,7 @@ jobs:
             pkg-config nasm python3 llvm-18-dev libclang-18-dev
 
       - name: Restore pinned x86-64 cross-toolchain
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: Toolchain/Local/x86_64
           key: ${{ runner.os }}-exile-gcc-x86_64-${{ hashFiles('Toolchain/BuildGNU.sh', 'Toolchain/Patches/binutils/*.patch', 'Toolchain/Patches/gcc/*.patch') }}

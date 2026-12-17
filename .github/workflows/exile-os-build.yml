@@ -63,7 +63,7 @@ jobs:
             grub-pc-bin grub-efi-amd64-bin xorriso mtools ovmf llvm-18-dev libclang-18-dev
 
       - name: Restore full OS build and cross-toolchain cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             Toolchain/Local
