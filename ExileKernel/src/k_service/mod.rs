@@ -8,6 +8,7 @@
 #[cfg(not(test))]
 mod capability;
 mod spawn;
+mod runtime;
 
 #[cfg(not(test))]
 pub use capability::{
@@ -17,6 +18,10 @@ pub use capability::{
 pub use spawn::{
     RestartLaunchError, ServiceThreadFactory, SpawnError, SpawnedService, launch_due_restart,
     spawn_elf_service,
+};
+pub use runtime::{
+    D6RestartBridge, ManagedService, ServiceIpcBackend, ServiceRuntimeError,
+    launch_registered_restart, launch_registered_service,
 };
 
 use crate::d6::object::Owner;
@@ -320,6 +325,9 @@ impl<const N: usize> ServiceTable<N> {
     }
     pub fn pid(&self, id: ServiceId) -> Result<Pid, ServiceError> {
         Ok(self.get(id)?.pid)
+    }
+    pub fn policy(&self, id: ServiceId) -> Result<RestartPolicy, ServiceError> {
+        Ok(self.get(id)?.policy)
     }
     pub fn owner(&self, id: ServiceId) -> Result<Owner, ServiceError> {
         Ok(self.get(id)?.owner)
