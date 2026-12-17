@@ -983,7 +983,6 @@ fn ipc_20_one_cancellation_signal_wakes_multiple_blocked_receivers() {
     assert_eq!(i.state.lock().live_objects(), 0);
 }
 
-
 #[test]
 fn ipc_21_blocking_send_wakes_when_receiver_frees_queue_capacity() {
     let (w, i) = setup(&[2]);
@@ -994,10 +993,7 @@ fn ipc_21_blocking_send_wakes_when_receiver_frees_queue_capacity() {
         for n in 0..4 {
             push(&l1, send(i, 2, send_ep, 1, n, b"x", &[]));
         }
-        push(
-            &l1,
-            send_wait(i, 2, send_ep, 99, b"last", 50, 0),
-        );
+        push(&l1, send_wait(i, 2, send_ep, 99, b"last", 50, 0));
     });
     thread!(w, 2, {
         call(i, 0x1F2, [2, 0, 0, 0, 0, 0]);
