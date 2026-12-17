@@ -90,6 +90,8 @@ struct Object {
     generation: u16,
     peer: u8,
     peer_dead: bool,
+    otype: ObjectType,
+    cancelled: bool,
     q: [Msg; QUEUE_DEPTH],
     head: usize,
     len: usize,
@@ -103,6 +105,8 @@ impl Object {
         generation: 1,
         peer: 0,
         peer_dead: false,
+        otype: ObjectType::Channel,
+        cancelled: false,
         q: [Msg::EMPTY; QUEUE_DEPTH],
         head: 0,
         len: 0,
@@ -177,7 +181,7 @@ impl State {
         if !o.live || o.generation != cap.obj_gen {
             return Err(status::INVALID_HANDLE);
         }
-        if cap.otype != otype {
+        if cap.otype != otype || o.otype != otype {
             return Err(status::INVALID_HANDLE);
         }
         if !cap.rights.contains(need) {
@@ -209,6 +213,8 @@ impl State {
             o.live = true;
             o.peer = other as u8;
             o.peer_dead = false;
+            o.otype = ObjectType::Channel;
+            o.cancelled = false;
             o.head = 0;
             o.len = 0;
             o.waiters = [None; MAX_WAITERS];
@@ -224,6 +230,45 @@ impl State {
         let ha = t.insert(ca).ok_or(status::INTERNAL)?;
         let hb = t.insert(cb).ok_or(status::INTERNAL)?;
         Ok((ha, hb))
+    }
+
+    /// Create a one-shot cancellation object in the caller's capability table.
+    pub fn create_cancel(&mut self, space: SpaceId) -> Result<Handle, i64> {
+        if self.table_mut(space).ok_or(status::QUOTA_EXCEEDED)?.free_slots() == 0 {
+            return Err(status::QUOTA_EXCEEDED);
+        }
+        let i = (0..MAX_OBJECTS)
+            .find(|&i| !self.objects[i].live && !self.objects[i].retired)
+            .ok_or(status::QUOTA_EXCEEDED)?;
+        let o = &mut self.objects[i];
+        o.live = true;
+        o.otype = ObjectType::Cancellation;
+        o.cancelled = false;
+        o.peer_dead = false;
+        o.head = 0;
+        o.len = 0;
+        o.waiters = [None; MAX_WAITERS];
+        let cap = Cap {
+            obj: i as u8,
+            obj_gen: o.generation,
+            otype: ObjectType::Cancellation,
+            rights: Rights::WAIT.union(Rights::SIGNAL).union(Rights::TRANSFER).union(Rights::DUPLICATE),
+        };
+        self.table_mut(space)
+            .and_then(|t| t.insert(cap))
+            .ok_or(status::QUOTA_EXCEEDED)
+    }
+
+    /// Signal once; all receivers registered on this object resume with CANCELLED.
+    pub fn signal_cancel(&mut self, oi: usize, sched: &Sched) {
+        if !self.objects[oi].cancelled {
+            self.objects[oi].cancelled = true;
+            self.wake_all(oi, sched, true);
+        }
+    }
+
+    pub fn is_cancelled(&self, oi: usize) -> bool {
+        self.objects[oi].cancelled
     }
 
     pub fn peer_of(&self, oi: usize) -> Option<usize> {
@@ -466,6 +511,7 @@ impl State {
             return;
         }
         self.wake_all(i, sched, true);
+        let is_channel = self.objects[i].otype == ObjectType::Channel;
         let peer = self.objects[i].peer as usize;
         let o = &mut self.objects[i];
         o.live = false;
@@ -475,7 +521,7 @@ impl State {
             Some(g) => o.generation = g,
             None => o.retired = true,
         }
-        if self.objects[peer].live {
+        if is_channel && self.objects[peer].live {
             self.objects[peer].peer_dead = true;
             self.wake_all(peer, sched, false); // receivers re-check and see PEER_DEAD
         }
