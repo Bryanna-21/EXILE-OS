@@ -512,26 +512,56 @@ class Orchestrator:
                     self.finish(s, PASS if ok else FAIL, f"{passed} tests passed; audit rc={rc2}")
 
     def stage_static(self):
-        s = self.stage("static.kernel-syntax", "Kernel/ syntax + type check with host clang (static only; no build)", "static")
+        s = self.stage("static.kernel-syntax", "Native kernel source static validation (static only; no boot)", "static")
         if self.skip_unselected(s):
             return
         mode = self.opts.kernel_syntax
-        script = os.path.join(self.repo, EXP, "OMNI-Kernel-Batch-11", "scripts", "kernel_syntax_check.sh")
         if mode == "skip":
             self.finish(s, NOT_RUN, "disabled with --kernel-syntax skip")
             return
+
+        # The historical checker parses Serenity C++ translation units under Kernel/.
+        # After that tree is retired, type-check the maintained Rust OMNI batches instead.
+        if not os.path.isdir(os.path.join(self.repo, "Kernel")):
+            cargo = (self.tools.get("cargo") or {}).get("path") or shutil.which("cargo")
+            if not cargo:
+                self.finish(s, BLOCKED, "cargo not found for native Rust static validation")
+                return
+            checked = []
+            failures = []
+            for batch in CARGO_BATCHES:
+                directory = os.path.join(self.repo, EXP, f"OMNI-Kernel-Batch-{batch}")
+                if not os.path.isdir(directory):
+                    failures.append(f"Batch {batch}: directory missing")
+                    continue
+                rc, output = self.run(
+                    s, [cargo, "check", "--offline", "--all-targets"],
+                    cwd=directory, env={"CARGO_TARGET_DIR": os.path.join(self.work, "static-cargo-target")},
+                    timeout=900, log_name=f"static.batch{batch}.cargo-check")
+                if rc == 0:
+                    checked.append(batch)
+                else:
+                    failures.append(f"Batch {batch}: cargo check failed (rc={rc})")
+            s["data"] = {"validated_batches": checked, "failures": failures, "mode": "native-rust"}
+            self.finish(s, FAIL if failures else PASS,
+                        "; ".join(failures) if failures else
+                        f"cargo check --offline --all-targets passed for OMNI Batches {', '.join(map(str, checked))}; legacy C++ checker retired")
+            return
+
+        script = os.path.join(self.repo, EXP, "OMNI-Kernel-Batch-11", "scripts", "kernel_syntax_check.sh")
         if not shutil.which("clang") and not shutil.which("clang++"):
             self.finish(s, BLOCKED, "clang not found")
             return
         argv = ["bash", script, self.repo] + ([] if mode == "full" else SCHEDULER_TUS)
-        rc, text = self.run(s, argv, timeout=3000 if mode == "full" else 600)
-        m = re.search(r"(\d+) passed, (\d+) failed, (\d+) not checked", text)
+        rc, output = self.run(s, argv, timeout=3000 if mode == "full" else 600)
+        m = re.search(r"(\\d+) passed, (\\d+) failed, (\\d+) not checked", output)
         if not m:
             self.finish(s, FAIL, f"could not parse the checker output (rc={rc})")
             return
-        p, f, nc = map(int, m.groups())
-        s["data"] = {"passed": p, "failed": f, "not_checked": nc, "mode": mode}
-        self.finish(s, PASS if rc == 0 and f == 0 and p > 0 else FAIL, f"{p} passed, {f} failed, {nc} not checked ({mode}); static only")
+        passed, failed, not_checked = map(int, m.groups())
+        s["data"] = {"passed": passed, "failed": failed, "not_checked": not_checked, "mode": mode}
+        self.finish(s, PASS if rc == 0 and failed == 0 and passed > 0 else FAIL,
+                    f"{passed} passed, {failed} failed, {not_checked} not checked ({mode}); static only")
 
     def build_variant(self, variant, dest, s):
         script = os.path.join(self.repo, B8, "scripts", "build.sh")
