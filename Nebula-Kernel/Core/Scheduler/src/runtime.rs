@@ -239,7 +239,7 @@ impl<const N: usize> SchedulerRuntime<N> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::thread::{Priority, State};
+    use crate::thread::State;
 
     fn priority(level: u8) -> Priority {
         Priority::new(level).unwrap()
