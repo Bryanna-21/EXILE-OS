@@ -45,12 +45,6 @@ OMNI8 PROCESS: spawned PID 4 in address space 4
 OMNI8 SUPERVISOR: started omni-service PID 4
 OMNI8 SUPERVISOR: health deadline expired; terminating PID 4
 OMNI8 SUPERVISOR: omni-service PID 4 exited status -128 state Failed
-OMNI8 SUPERVISOR: started omni-service PID 2
-OMNI8 SUPERVISOR: omni-service PID 2 exited status 7 state Backoff
-OMNI8 SUPERVISOR: started omni-service PID 3
-OMNI8 SUPERVISOR: omni-service PID 3 exited status 7 state Backoff
-OMNI8 SUPERVISOR: started omni-service PID 4
-OMNI8 SUPERVISOR: omni-service PID 4 exited status 7 state Failed
 OMNI8 SUPERVISOR: restart budget exhausted
 OMNI8 INIT: PID 1 registered its service from ring 3
 OMNI8 INIT: PID 1 persisted while awaiting IPC
