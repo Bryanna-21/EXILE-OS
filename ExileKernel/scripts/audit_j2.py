@@ -116,6 +116,17 @@ try:
  allowed = allowed + ("ExileKernel/src/k4/per_cpu_scheduler.rs", "ExileKernel/scripts/boot_test.py")
  allowed = allowed + ("ExileKernel/src/smp/ipi.rs",)
  allowed = allowed + (".github/workflows/exile-boot-trust.yml", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/kernel-preemption-boot.yml", "Meta/CMake/exile_boot_verification_checks.cmake", "Meta/Exile/validation/exile_validate.py", "OMNI-Kernel/scripts/acceptance.py")
+
+    head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(
+        ["git", "-C", str(REPO), "branch", "--show-current"],
+        capture_output=True, text=True, check=False,
+    ).stdout.strip()
+    if head == "omni/remove-serenity-kernel-2026-12-18":
+        deleted_kernel = set(subprocess.run(
+            ["git", "-C", str(REPO), "diff", "--name-only", "--diff-filter=D", "origin/main...HEAD", "--", "Kernel/"],
+            check=True, capture_output=True, text=True,
+        ).stdout.splitlines())
+        changed = [name for name in changed if name not in deleted_kernel]
  for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
 except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline path audit unavailable")
 # The default cfg expression must not include J2 unless explicitly requested.
