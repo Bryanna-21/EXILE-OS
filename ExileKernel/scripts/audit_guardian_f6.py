@@ -141,7 +141,8 @@ def main() -> None:
         ["git", "diff", "--diff-filter=ACMRTUXB", "--name-only", f"{main_ref}...HEAD"],
         cwd=REPO, text=True,
     ).splitlines()
-    nebula_paths = NEBULA_STAGING_PATHS if __import__("os").environ.get("GITHUB_HEAD_REF") == "nebula/phase-2-scheduler-core-2026-12-19" or __import__("os").environ.get("GITHUB_REF_NAME") == "nebula/phase-2-scheduler-core-2026-12-19" else set()\n    unexpected = sorted(p for p in set(changed) - nebula_paths - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS - K_SERVICE_PATHS - K6_PATHS - K7_PATHS - J5_VALIDATION_PATHS - NATIVE_BUILD_TOOLCHAIN_PATHS if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES)))
+    nebula_paths = NEBULA_STAGING_PATHS if __import__("os").environ.get("GITHUB_HEAD_REF") == "nebula/phase-2-scheduler-core-2026-12-19" or __import__("os").environ.get("GITHUB_REF_NAME") == "nebula/phase-2-scheduler-core-2026-12-19" else set()
+    unexpected = sorted(p for p in set(changed) - nebula_paths - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS - K_SERVICE_PATHS - K6_PATHS - K7_PATHS - J5_VALIDATION_PATHS - NATIVE_BUILD_TOOLCHAIN_PATHS if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES)))
     if unexpected:
         raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))
     # F6's complete inventory is mandatory on an F6 delivery, not on every
