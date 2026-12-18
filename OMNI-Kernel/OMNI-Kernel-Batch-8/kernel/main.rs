@@ -1105,26 +1105,6 @@ mod ring3 {
     });
     static IRET: Global<[u64; 5]> = Global::new([0; 5]);
 
-    /// Adapts the real kernel scheduler to the transactional ELF launcher.
-    /// The scheduler's spawn operation is atomic on failure: Sched::spawn reserves a slot
-    /// only after finding capacity, and does not publish a partially initialized thread.
-    struct InitScheduler;
-
-    impl ProcessScheduler for InitScheduler {
-        type Thread = omni_kernel7::sched::ThreadId;
-        type Error = omni_kernel7::sched::SchedError;
-
-        fn spawn(
-            &mut self,
-            space: u16,
-            entry: u64,
-            stack_pointer: u64,
-        ) -> Result<Self::Thread, Self::Error> {
-            unsafe { *INIT_STATE.get() = (entry, stack_pointer) };
-            KERNEL.sched.spawn(space, init_thread, 0)
-        }
-    }
-
     fn space_hook(space: u16) {
         let root = address_space_root(space)
             .unwrap_or_else(|| fail("unknown or unregistered scheduled address space"));
@@ -1414,6 +1394,26 @@ mod native_init_stage {
     });
     static INIT_STATE: Global<(u64, u64)> = Global::new((0, 0));
     static IRET: Global<[u64; 5]> = Global::new([0; 5]);
+
+    /// Adapts the real kernel scheduler to the transactional ELF launcher.
+    /// The scheduler's spawn operation is atomic on failure: Sched::spawn reserves a slot
+    /// only after finding capacity, and does not publish a partially initialized thread.
+    struct InitScheduler;
+
+    impl ProcessScheduler for InitScheduler {
+        type Thread = omni_kernel7::sched::ThreadId;
+        type Error = omni_kernel7::sched::SchedError;
+
+        fn spawn(
+            &mut self,
+            space: u16,
+            entry: u64,
+            stack_pointer: u64,
+        ) -> Result<Self::Thread, Self::Error> {
+            unsafe { *INIT_STATE.get() = (entry, stack_pointer) };
+            KERNEL.sched.spawn(space, init_thread, 0)
+        }
+    }
 
     struct PhysicalProcessSink<'a> {
         mapper: Option<Mapper<'a, Identity, FrameAllocator>>,
