@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "phase": "3-trap-syscall-process-ipc-contracts",
+  "kernel_name": "Nebula Kernel",
+  "repository_baseline": "3ff4d66ed7ff266c0f9b9ad25188638fa27faf90",
+  "status": "source-reviewed; no runtime migration performed",
+  "reviewed_sources": [
+    {"path":"ExileKernel/src/traps.rs","sha":"2788dbb28a8b3e228fd54506367e9de09bf89f92"},
+    {"path":"ExileKernel/src/syscall.rs","sha":"298601c308bf969bf7061bf7ca8cf660704812f0"},
+    {"path":"ExileKernel/src/d5/usermode.rs","sha":"2369f9d1dc8f138e3c4341e2032a17975e1eaf51"},
+    {"path":"ExileKernel/src/d5/process.rs","sha":"ee50a5ec26189513900d0c1e34c42fd87716f4ab"},
+    {"path":"ExileKernel/src/k3/syscall_boundary.rs","sha":"6c11a806d712b609a51c66b648cc665d28142c7f"},
+    {"path":"ExileKernel/src/k3/ipc_runtime.rs","sha":"0f87ad36df74c3fad3b07b63ddfe94f0b1f575ae"},
+    {"path":"ExileKernel/src/d6/ipc.rs","sha":"84f4ce9fb2e809e1308fc2c8ac7cb8760b7367e4"},
+    {"path":"ExileKernel/src/d6/capability.rs","sha":"32ad27bf4a6d0093a87a3e4eacb5d9af4d00598c"},
+    {"path":"ExileKernel/src/d6/ipc_transfer.rs","sha":"65aab08f16fef922dffc3a194e6f070318c36b3a"},
+    {"path":"ExileKernel/src/d6/ipc_wait.rs","sha":"8c543be3b4657a7a2b77b8a43f7a6170e4aced60"},
+    {"path":"OMNI-Kernel/OMNI-Kernel-Batch-7/kernel/syscall.rs","sha":"85228b08b589c2943c19205ead88e0edf4e9261d"},
+    {"path":"OMNI-Kernel/OMNI-Kernel-Batch-8/src/idt.rs","sha":"4badbcbca9cf0d4aa88d9e85cfa36ccb2f62acf0"},
+    {"path":"OMNI-Kernel/OMNI-Kernel-Batch-8/src/process.rs","sha":"53dcc8627f76fa5479d5c0612a9c2a34c3c3d633"},
+    {"path":"OMNI-Kernel/OMNI-Kernel-Batch-8/src/process_table.rs","sha":"ea015d68651566551cd1d199731eb74b2f7e3c4c"},
+    {"path":"OMNI-Kernel/OMNI-Kernel-Batch-8/kernel/main.rs","sha":"a6dd7b9af03cd239bb9e741315cdffa273b5c3e3"},
+    {"path":"OMNI-Kernel/OMNI-Kernel-Batch-11/src/ipc.rs","sha":"5e4b9f73f182ac217e4996bde052a62109c50c83"},
+    {"path":"OMNI-Kernel/OMNI-Kernel-Batch-11/src/caps.rs","sha":"61ad6cbd1a914c2359e6e1ee42288b08b69e3cfd"},
+    {"path":"OMNI-Kernel/OMNI-Kernel-Batch-11/src/sys.rs","sha":"f9a41481ff262bfc6b5f13257a228eebf30e3ac2"}
+  ],
+  "trap_and_interrupt": {
+    "exile": {
+      "architecture": "256-vector IDT construction, exception classification/reporting, explicit IST/TSS installation order",
+      "evidence_boundary": "Host tests cover construction/reporting and execute assembly stubs; privileged lidt/init_bsp paths require emulator validation",
+      "limitations": ["Do not assume the default boot path loads the IDT or enables hardware interrupt operation"]
+    },
+    "omni": {
+      "architecture": "Batch 8 owns its 256-entry IDT/trap-frame model, IST selection, and x86-64 ISR assembly integration",
+      "evidence_boundary": "Batch 8 boot image is explicitly single-CPU; its source comments distinguish authored code from actual QEMU execution evidence"
+    },
+    "required_unification": [
+      "One canonical TrapFrame with compile-time offsets checked against the selected assembly stubs",
+      "One vector/error-code classification table and explicit IST policy",
+      "One exception/IRQ ownership and EOI policy, including PIC/APIC transition",
+      "Per-CPU IDT/TSS/IST lifecycle and safe initialization ordering",
+      "Keep host stub tests, no_std compilation, QEMU privileged-instruction tests, and hardware acceptance distinct"
+    ],
+    "direction": "Retain EUK trap lifecycle and reporting as the richer candidate pending runtime proof; selectively reuse OMNI's tested frame/ISR checks only after exact ABI comparison. No trap implementation is selected for deletion."
+  },
+  "syscall": {
+    "omni": {
+      "entry": "Batch 7 SYSCALL assembly and fixed SyscallFrame; Batch 8 actively imports Batch 7 syscall Kernel for its ring-3 path",
+      "abi": "RAX number/result; arguments RDI, RSI, RDX, R10, R8, R9; RCX/R11 are hardware-clobbered return state",
+      "security": ["Full-width syscall number validation", "caller identity from scheduler, not user registers", "user RIP/RSP return validation", "RFLAGS sanitization", "killed/invalid-frame thread does not return"],
+      "ipc": "Batch 11 exposes syscall numbers 0x100..0x10B and wraps Batch 10 ABI; native IPC/service syscalls are wired through Batch 8 when its relevant build variant is enabled"
+    },
+    "exile": {
+      "entry": "D5 usermode documents SYSCALL/SYSRET entry, per-thread syscall stack and GS convention; bare-metal entry/MSR operations are explicitly outside host execution",
+      "abi": "RAX number/result; arguments RDI, RSI, RDX, R10, R8, R9; negative errno-style results",
+      "security": ["Canonical user RIP/RSP and selector checks", "user-memory permission validation and bounce-buffer copies", "fault classification", "K3 re-exports D5 syscall boundary"],
+      "limits": ["Architecture-neutral syscall registry is not itself an x86 entry implementation", "D5 syscall entry remains single-BSP until per-CPU K4 state is integrated"]
+    },
+    "required_unification": [
+      "Freeze one syscall number space and versioned ABI; explicitly resolve current OMNI 0x1F0 identity/scheduler and 0x100 IPC ranges against EUK Sysno",
+      "One shared syscall frame and assembly offset contract",
+      "One user-return validation and flags policy; no weaker checks",
+      "One per-CPU entry stack/GS/TSS ownership model",
+      "Preserve caller identity derivation from kernel process/thread state",
+      "Document errno/status translation without ambiguous truncation"
+    ],
+    "direction": "Use the EUK D5/K3 user-entry and validation architecture as the candidate boundary, while preserving OMNI's active syscall frame hardening and ring-3 runtime behavior through explicit ABI conformance. Do not change syscall numbers or entry assembly in this phase."
+  },
+  "process_and_ipc": {
+    "omni": {
+      "process": "Batch 8 validates and transactionally loads ELF images; its fixed-capacity process table uses u32 PID records and tracks parent, address-space ID, scheduler thread, exit state, resource reclamation and wait state",
+      "ipc": "Batch 11 has bounded channel queues, per-space capability tables, generation-bearing handles, rights checks, cancellation, deadlines, blocking send/receive, and service-directory syscalls",
+      "limits": ["Batch 8 process identity and Batch 7 ThreadId are distinct authorities", "Batch 11 IPC object/handle limits and wire ABI differ from EUK D6", "Do not infer SMP-safe process teardown from the single-CPU runtime"]
+    },
+    "exile": {
+      "process": "D5 models process-owned address spaces, threads, resource limits, events, zombie/wait lifecycle and delayed reclamation after switch completion",
+      "ipc": "D6 owns object/capability/handle/channel/endpoint/wait tables; capability generations, rights-subset derivation, revocation, atomic transfer staging/delivery, FIFO queues and scheduler-integrated blocking",
+      "integration": "K3 IPC facade derives D6 Owner from kernel-owned D5 PID; K3 runtime wraps D6 and service manager",
+      "limits": ["D5 process implementation documents single-CPU serialization", "K3 runtime and K4 per-CPU process lifecycle require runtime acceptance before production claims"]
+    },
+    "required_unification": [
+      "One process identity and generation/reuse policy, with explicit PID/ThreadId separation",
+      "One owner for process-to-address-space and process-to-thread membership",
+      "One capability handle format, rights model, transfer/revocation and stale-handle policy",
+      "One IPC wire format, bounded queue/backpressure, cancellation/deadline semantics and lock order",
+      "One atomic process publication and teardown transaction; never expose a runnable thread before memory/process state commits",
+      "One service registration/lookup/accept/restart contract"
+    ],
+    "direction": "Use EUK D5/D6/K3 as the canonical process/capability/IPC architecture candidate because it already composes process-owned address spaces with capability IPC and scheduler waits. Preserve OMNI's active ELF-load transaction, bounded queue behavior, cancellation/deadline tests and service syscall coverage where they are stronger. No source migration or deletion is authorized by this finding."
+  },
+  "decisions_not_authorized": [
+    "No trap-frame or syscall ABI rewrite",
+    "No syscall number renumbering",
+    "No process table or capability table deletion",
+    "No default boot-path change",
+    "No source directory rename or deletion",
+    "No claim of QEMU or physical-hardware acceptance"
+  ],
+  "next_safe_slice": {
+    "name": "cross-kernel ABI and lifecycle conformance tests",
+    "scope": "Add host-side, source-backed conformance checks for trap-frame offsets, syscall argument/return semantics, process publication/teardown invariants, capability transfer/revocation and wake/cancel/timeout behavior; do not add a third production implementation",
+    "acceptance": [
+      "Tests must execute the real existing host-testable logic where possible, not mocks standing in for kernel behavior",
+      "Assembly frame offsets must be checked against Rust repr(C) structures",
+      "Any unexecutable privileged path remains explicitly unaccepted",
+      "Existing EUK audits and OMNI verification scripts remain unchanged and must still pass",
+      "No ABI changes are made until the conformance suite identifies and documents exact compatibility gaps"
+    ],
+    "stop_conditions": [
+      "A conformance test would need weaker existing assertions",
+      "A mismatch is hidden by lossy PID, handle, syscall-number or error-code conversion",
+      "A test substitutes simulated hardware for QEMU/hardware evidence"
+    ]
+  }
+}
