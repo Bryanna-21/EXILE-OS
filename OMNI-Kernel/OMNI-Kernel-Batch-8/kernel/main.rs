@@ -1868,7 +1868,7 @@ mod native_init_stage {
         let mut mem = Identity;
         let mapper = Mapper::from_root(&mut mem, frames, resources.root, USER_WINDOW)
             .unwrap_or_else(|_| fail("B17: reopen address space for teardown"));
-        if mapper.destroy_user_space().is_err() {
+        if mapper.destroy_owned_user_space().is_err() {
             fail("B17: reclaim process user pages and page tables");
         }
     }
