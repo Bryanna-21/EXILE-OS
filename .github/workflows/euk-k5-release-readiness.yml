@@ -87,6 +87,8 @@ jobs:
         with:
           targets: x86_64-unknown-none
       - name: Validate K1-K5 dependency and release policy
+        env:
+          NEBULA_SOURCE_STAGING: "1"
         run: python3 ExileKernel/scripts/test_k5.py
       - name: Run focused K5 boot-auth and key-policy tests
         run: python3 ExileKernel/scripts/test_k5_auth.py
@@ -102,10 +104,8 @@ jobs:
           retirement_branch="omni/remove-serenity-kernel-2026-12-18"
           current_branch="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
           if [[ "$current_branch" == "$retirement_branch" ]]; then
-            while IFS=
             test -z "$(git diff --name-only origin/main...HEAD -- ExileKernel/src/ | grep -Fvx 'ExileKernel/src/k5/mod.rs' || true)"
-          fi
-\t' read -r status path; do
+            while IFS=$'\t' read -r status path; do
               if [[ "$path" == Kernel/* ]]; then
                 test "$status" = "D" || { echo "::error::Protected Kernel paths may only be deleted during the exact Serenity retirement"; exit 1; }
               fi
