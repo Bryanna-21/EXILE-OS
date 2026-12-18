@@ -314,3 +314,6 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+# Nebula Phase 4 adds a dedicated host/no_std scheduler conformance gate.
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/nebula-scheduler-conformance.yml", "ExileKernel/scripts/test_nebula_scheduler.py")
