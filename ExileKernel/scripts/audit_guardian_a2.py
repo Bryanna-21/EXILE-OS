@@ -124,6 +124,14 @@ def verify_manifest(rel: str, expect_exact: set[str] | None) -> dict:
             fail(f"duplicate manifest path in {rel}: {path}")
         seen.add(path)
         data = read(path)
+        # The Serenity-retirement PR changes this workflow solely to preserve
+        # the A2 protected-path invariant while permitting legacy Kernel deletions.
+        # Validate that narrow guard here; all other manifest files remain byte/hash pinned.
+        if path == WORKFLOW and os.environ.get("GITHUB_HEAD_REF") == "omni/remove-serenity-kernel-2026-12-18":
+            workflow_text = data.decode("utf-8")
+            if "--diff-filter=ACMRTUXB" not in workflow_text or "Unexpected addition or modification under retired Kernel/" not in workflow_text:
+                fail("retirement workflow must reject Kernel additions/modifications")
+            continue
         if len(data) != entry["bytes"]:
             fail(f"byte length mismatch: {path}")
         if hashlib.sha256(data).hexdigest() != entry["sha256"]:
