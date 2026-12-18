@@ -125,10 +125,10 @@ try:
   ).stdout.splitlines())
   changed = [name for name in changed if name not in deleted_kernel]
  if NEBULA_SOURCE_STAGING:
- # The Nebula PR is a source-preserving relocation of both audited trees.
- # Permit only the two staged source roots and their consolidation register/workflow.
- allowed += ("Nebula-Kernel/Source/EUK/", "Nebula-Kernel/Source/OMNI/", "Nebula-Kernel/CONSOLIDATION.json", ".github/workflows/nebula-consolidation.yml")
-for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
+  # The Nebula PR is a source-preserving relocation of both audited trees.
+  # Permit only the two staged source roots and their consolidation register/workflow.
+  allowed += ("Nebula-Kernel/Source/EUK/", "Nebula-Kernel/Source/OMNI/", "Nebula-Kernel/CONSOLIDATION.json", ".github/workflows/nebula-consolidation.yml")
+ for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
 except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline path audit unavailable")
 # The default cfg expression must not include J2 unless explicitly requested.
 need("(['--cfg','euk_j2'] if a.j2 else [])" in b,"J2 cfg must be opt-in")
