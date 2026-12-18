@@ -179,7 +179,7 @@ need("fn address_space_active(&self, cr3: u64)" in k3_runtime_source
      "K3 ProcessEnv must connect D5 reclamation to K4 active-CR3 and shootdown owners")
 need('"--k3-runtime", "--k4", "--smp"' in (ROOT / "scripts/test_k3.py").read_text(encoding="utf-8"),
      "K3/K4 SMP combined no_std build coverage missing")
-k3_workflow = (ROOT.parent / ".github/workflows/euk-k3-user-execution.yml").read_text(encoding="utf-8")
+k3_workflow = (REPO / ".github/workflows/euk-k3-user-execution.yml").read_text(encoding="utf-8")
 need("Install NASM for the combined K3/K4/SMP compile" in k3_workflow
      and "packages.microsoft.com" in k3_workflow
      and "sudo mv" in k3_workflow,
