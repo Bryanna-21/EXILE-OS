@@ -1717,8 +1717,16 @@ mod native_init_stage {
             &mut scheduler,
         ) {
             Ok(launched) => launched,
-            Err(process::LaunchError::Load(_)) => fail("init: transactional ELF load"),
-            Err(process::LaunchError::Schedule(_)) => fail("init: scheduler rejected PID 1"),
+            Err(process::LaunchError::Load(_)) => {
+                unsafe {
+                    PROCESS_TABLE.get().cancel_reservation(pid)
+                        .unwrap_or_else(|_| fail("init: rollback PID 1 reservation"));
+                }
+                fail("init: transactional ELF load");
+            }
+            Err(process::LaunchError::Schedule(_)) => {
+                fail("init: scheduler rejected PID 1");
+            }
         };
         let loaded = launched.image;
         let thread = launched.thread;
