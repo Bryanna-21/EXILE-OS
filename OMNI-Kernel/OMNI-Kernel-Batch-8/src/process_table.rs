@@ -215,6 +215,15 @@ impl ProcessTable {
         }
     }
 
+    pub fn mark_runnable(&mut self, thread: u32) -> Result<(), ProcessError> {
+        let record = self.by_thread_mut(thread).ok_or(ProcessError::NotFound)?;
+        if record.state != ProcessState::Running {
+            return Err(ProcessError::InvalidState);
+        }
+        record.state = ProcessState::Runnable;
+        Ok(())
+    }
+
     pub fn mark_blocked(&mut self, thread: u32) -> Result<(), ProcessError> {
         let record = self.by_thread_mut(thread).ok_or(ProcessError::NotFound)?;
         if record.state != ProcessState::Running {
