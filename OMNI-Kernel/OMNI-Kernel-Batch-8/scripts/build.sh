@@ -8,7 +8,7 @@
 # assembly stubs using GNU ld and a custom linker script. When a bare-metal target is
 # available, pass --target x86_64-unknown-none and the same flags apply.
 #
-# usage: build.sh [--variant base|ring3|preempt|ring3-fault|trap-fault|magic-fault|cpu-fault|native-init]
+# usage: build.sh [--variant base|ring3|preempt|ring3-fault|trap-fault|magic-fault|cpu-fault|native-init|native-spawn]
 #                 [--test-exit] [--profile release|debug] [--out DIR] [--target TRIPLE]
 # Output: DIR/kernel.elf (ELF64), DIR/kernel32.elf (ELF32 copy for qemu -kernel),
 #         DIR/build-info.txt
