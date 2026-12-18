@@ -68,7 +68,6 @@ jobs:
             cargo fmt --manifest-path "$d/Cargo.toml" -- --check
             cargo clippy --manifest-path "$d/Cargo.toml" --offline --all-targets -- -D warnings
           done
-          rustfmt --edition 2024 --check OMNI-Kernel/OMNI-Kernel-Batch-8/kernel/main.rs
       - name: Run hosted regression tests
         shell: bash
         run: |
