@@ -87,6 +87,8 @@ jobs:
         with:
           targets: x86_64-unknown-none
       - name: Validate K1-K5 dependency and release policy
+        env:
+          NEBULA_SOURCE_STAGING: "1"
         run: python3 ExileKernel/scripts/test_k5.py
       - name: Run focused K5 boot-auth and key-policy tests
         run: python3 ExileKernel/scripts/test_k5_auth.py
