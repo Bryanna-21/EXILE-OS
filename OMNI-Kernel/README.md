@@ -21,34 +21,41 @@ All tracked source files from Batches 2–11 are copied byte-for-byte. The origi
 
 The Zig batches and Rust batches remain separate build/test projects. Their presence together does not make them one unified kernel.
 
-## Independent x86-64 build and boot evidence
+## Independent x86-64 build and boot
 
-Run from the repository root:
+The default repository CMake configuration selects the independent OMNI kernel. The legacy Serenity C/C++ build is disabled by default and remains available only through the explicit `-DEXILE_ENABLE_LEGACY_SERENITY_BUILD=ON` opt-in.
+
+The standalone build entry point is:
 
 ```sh
 OMNI-Kernel/build.sh --out build/omni
 ```
 
-The entry point requires `rustc`, `gcc`, `ld`, and the `x86_64-unknown-none` Rust target. It builds the Batch 8 x86-64 image with Batch 7 as its kernel library dependency. It does not invoke the Serenity CMake build.
+It requires `rustc`, `gcc`, `ld`, and the `x86_64-unknown-none` Rust target. It builds the Batch 8 x86-64 image with Batch 7 as its kernel library dependency and links the Batch 10/11 integration libraries used by the native runtime. It does not invoke the Serenity CMake graph.
 
-The `OMNI Migration Validation` GitHub Actions workflow passed on the migration branch at commit `4e3a1d19206d577e0b22e78225e6b068651e1872`:
+## B19 independent acceptance
 
-- Zig hosted regressions for Batches 2–6.
-- Rust formatting, Clippy, and debug/release hosted tests for Batches 7–11.
-- The independent root build-entry smoke test.
-- Actual QEMU boot tests on `pc` and `q35`.
+Run the fail-closed acceptance gate from the repository root:
 
-Important scope distinction: both QEMU jobs execute the Batch 8 image. The q35 runner reuses the Batch 8 QEMU test harness with the machine type changed to q35. These results establish boot evidence for the Batch 7+8 x86-64 image, not for Batch 11's capabilities/IPC syscalls or for a fully integrated all-batch kernel.
+```sh
+rustup target add x86_64-unknown-none
+python3 OMNI-Kernel/scripts/acceptance.py --out build/omni-b19
+```
 
-## Outstanding integration and integrity gates
+B19 verifies the default CMake build and standalone OMNI build entry points, checks both outputs are little-endian ELF64 x86-64 images, and boots the complete Batch 8 acceptance matrix on both QEMU `pc` and `q35`. The matrix includes native-init, native-spawn, and B18 native-supervision. Missing QEMU/GRUB tools or a case that does not actually boot is a failure, not a skip. See [B19 acceptance details](docs/B19-ACCEPTANCE.md).
 
-- Batch 11 capability/IPC code builds and passes hosted tests but is not linked into the Batch 8 boot image.
-- Batch 9 and 10 are Rust integration foundations; hosted regression does not establish ring-0 execution.
-- The batch manifests contain entries for documentation files absent from the tracked source snapshots. Batch 11 has no tracked `manifest.json`; its verifier also expects additional documentation files that are absent. Preserve the original manifests rather than silently regenerating or weakening them.
+A B19 pass proves only this defined x86-64 build and runtime matrix. It does not establish that every batch is a unified production kernel.
+
+## Remaining integration boundaries
+
+- Batch 11's supervisor policy is connected to the Batch 8 runtime for B18 service supervision. This does not prove that the complete Batch 11 capability/IPC API surface is exposed as native syscalls.
+- Batch 9 and Batch 10 remain hosted integration foundations; their hosted regression tests do not establish ring-0 execution.
+- Some batch manifests refer to documentation files absent from the preserved source snapshots. Batch 11 has no tracked `manifest.json`, and its verifier expects additional documentation that is absent. Preserve original manifests; do not silently regenerate or weaken them.
 - Batch 11's AArch64 boot source is not evidence of a built or booted ARM64 kernel.
-- The root `CMakeLists.txt` still requires `CMAKE_SYSTEM_NAME=SerenityOS`; legacy `Kernel/` and Exile boot integration remain.
+- The OMNI CMake install phase is intentionally a no-op; no installable OS payload or complete userland image is claimed.
+- B18 currently configures one service module statically. Dynamic manifest ingestion and general multi-service runtime topology are not claimed.
 - `ExileKernel/` remains a separate independent Rust kernel and has not been replaced.
 
 ## Migration rule
 
-Do not delete or disable the legacy kernel, Exile boot integration, or existing ExileKernel runtime until Batch 11 and the remaining kernel services are integrated behind a reviewed boot path, the resulting image has repeatable x86-64 QEMU regression evidence, and the Serenity build dependency has been removed and audited.
+Do not delete or disable the legacy kernel, Exile boot integration, or existing ExileKernel runtime until the remaining services are integrated behind a reviewed boot path, the resulting image has repeatable hardware-emulation regression evidence, and the Serenity build dependency has been removed and audited. B19 acceptance alone does not authorize those changes.
