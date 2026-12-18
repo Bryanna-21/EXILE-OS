@@ -380,3 +380,23 @@ fn pg_13_from_root_rejects_bad_roots() {
     assert!(Mapper::from_root(&mut e.mem, &mut *e.frames, 0x1001, WINDOW).is_err());
     assert!(Mapper::from_root(&mut e.mem, &mut *e.frames, PHYS_LIMIT, WINDOW).is_err());
 }
+
+#[test]
+fn pg_16_destroy_owned_user_space_reclaims_user_leaves_but_preserves_supervisor_leaves() {
+    let mut e = env();
+    let before = e.frames.free_frames();
+    let user_leaf;
+    let kernel_leaf = e.frames.alloc().unwrap();
+    {
+        let mut m = Mapper::new(&mut e.mem, &mut *e.frames, WINDOW).unwrap();
+        user_leaf = m.map_allocated_4k(0x4000_0000, Perms::USER_RW).unwrap();
+        m.map_4k(0x20_0000, kernel_leaf, Perms::KERNEL_RW).unwrap();
+        assert!(m.translate(0x4000_0000).unwrap().user);
+        assert!(!m.translate(0x20_0000).unwrap().user);
+        m.destroy_owned_user_space().unwrap();
+    }
+    assert!(e.frames.is_free(user_leaf));
+    assert!(!e.frames.is_free(kernel_leaf));
+    e.frames.free(kernel_leaf).unwrap();
+    assert_eq!(e.frames.free_frames(), before);
+}

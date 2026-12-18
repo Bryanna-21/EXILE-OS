@@ -40,6 +40,9 @@ pub enum ProcessError {
     NotFound,
     HasChildren,
     ResourcesOwned,
+    NotChild,
+    NotExited,
+    AlreadyWaited,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,6 +56,7 @@ pub struct ProcessRecord {
     state: ProcessState,
     exit_status: Option<i64>,
     resources_reclaimed: bool,
+    waited: bool,
 }
 
 impl ProcessRecord {
@@ -82,6 +86,9 @@ impl ProcessRecord {
     }
     pub const fn resources_reclaimed(self) -> bool {
         self.resources_reclaimed
+    }
+    pub const fn was_waited(self) -> bool {
+        self.waited
     }
 }
 
@@ -162,6 +169,7 @@ impl ProcessTable {
             state: ProcessState::Created,
             exit_status: None,
             resources_reclaimed: false,
+            waited: false,
         });
         self.next_pid = next;
         Ok(pid)
@@ -247,6 +255,21 @@ impl ProcessTable {
         Ok(record.pid)
     }
 
+    /// Reconcile a scheduler-terminated thread that did not reach the ordinary exit syscall.
+    pub fn mark_exited_by_pid(&mut self, pid: ProcessId, status: i64) -> Result<(), ProcessError> {
+        let record = self.slot_mut(pid).ok_or(ProcessError::NotFound)?;
+        if record.state == ProcessState::Exited {
+            return if record.exit_status == Some(status) {
+                Ok(())
+            } else {
+                Err(ProcessError::InvalidState)
+            };
+        }
+        record.state = ProcessState::Exited;
+        record.exit_status = Some(status);
+        Ok(())
+    }
+
     pub fn mark_resources_reclaimed(&mut self, pid: ProcessId) -> Result<(), ProcessError> {
         let record = self.slot_mut(pid).ok_or(ProcessError::NotFound)?;
         if record.state != ProcessState::Exited {
@@ -281,6 +304,29 @@ impl ProcessTable {
             .ok_or(ProcessError::NotFound)?;
         self.slots[slot] = None;
         Ok(record)
+    }
+
+    /// Claim the single wait result for a direct child after it has exited.
+    /// The parent relationship is checked before exposing the child's status.
+    pub fn claim_wait(&mut self, parent: ProcessId, child: ProcessId) -> Result<i64, ProcessError> {
+        let record = self.slot_mut(child).ok_or(ProcessError::NotFound)?;
+        if record.parent != Some(parent) {
+            return Err(ProcessError::NotChild);
+        }
+        if record.state != ProcessState::Exited {
+            return Err(ProcessError::NotExited);
+        }
+        if record.waited {
+            return Err(ProcessError::AlreadyWaited);
+        }
+        let status = record.exit_status.ok_or(ProcessError::InvalidState)?;
+        record.waited = true;
+        Ok(status)
+    }
+
+    /// Stable copy of the bounded registry for teardown and reconciliation passes.
+    pub fn snapshot(&self) -> [Option<ProcessRecord>; MAX_PROCESSES] {
+        self.slots
     }
 
     pub fn by_pid(&self, pid: ProcessId) -> Option<ProcessRecord> {

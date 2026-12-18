@@ -214,6 +214,43 @@ pub const INFO_BYTES: usize = 88;
 /// length; this many bytes after each pointer are reserved so the allocator never reuses them.
 pub const STRING_RESERVE: u64 = 4096;
 pub const MAX_MODULES: u32 = 16;
+
+/// Highest address in the original usable-RAM map, before loader-owned ranges are removed.
+/// Reserved boot modules still need to remain mapped for the kernel to read them; only the
+/// allocator's usable ranges should exclude those reservations.
+pub fn highest_usable_end(regions: &[Region], ceiling: u64) -> u64 {
+    regions
+        .iter()
+        .filter(|region| region.kind == KIND_USABLE)
+        .map(|region| region.end.min(ceiling))
+        .max()
+        .unwrap_or(0)
+}
+
+/// Physical mapping ceiling for the kernel image and loader-owned handoff data.
+///
+/// Loader metadata and modules are reserved from allocation, but still need identity mappings
+/// after paging is enabled. Round their highest end up to the requested page-map granularity.
+pub fn mapped_ram_top(
+    regions: &[Region],
+    reserved: &[(u64, u64)],
+    ceiling: u64,
+    granularity: u64,
+) -> Option<u64> {
+    if granularity == 0 || !granularity.is_power_of_two() {
+        return None;
+    }
+    let reserved_end = reserved
+        .iter()
+        .map(|(_, end)| (*end).min(ceiling))
+        .max()
+        .unwrap_or(0);
+    let top = highest_usable_end(regions, ceiling).max(reserved_end);
+    top.min(ceiling)
+        .checked_add(granularity - 1)
+        .map(|value| value & !(granularity - 1))
+        .map(|aligned| aligned.min(ceiling))
+}
 pub const FLAG_MODULES: u32 = 1 << 3;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -331,3 +331,17 @@ fn process_08_invalid_image_never_reaches_scheduler() {
     assert!(sink.aborted && !sink.committed);
     assert_eq!(scheduler.calls, 0);
 }
+
+#[test]
+fn process_09_module_identifiers_are_bounded_and_not_paths() {
+    assert!(process::valid_module_name(b"omni-child"));
+    assert!(process::valid_module_name(b"service_2.elf"));
+    assert!(!process::valid_module_name(b""));
+    assert!(!process::valid_module_name(
+        &[b'a'; process::MAX_MODULE_NAME + 1]
+    ));
+    assert!(!process::valid_module_name(b"../omni-child"));
+    assert!(!process::valid_module_name(b"/boot/omni-child"));
+    assert!(!process::valid_module_name(b"omni child"));
+    assert!(!process::valid_module_name(b"omni-child\\0"));
+}

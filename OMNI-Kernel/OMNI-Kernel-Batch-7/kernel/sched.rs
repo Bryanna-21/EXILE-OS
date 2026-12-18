@@ -36,6 +36,16 @@ impl ThreadId {
     pub fn raw(self) -> u32 {
         ((self.generation as u32) << 16) | self.index as u32
     }
+    /// Reconstruct a thread identity from a previously recorded raw scheduler id.
+    pub fn from_raw(raw: u32) -> Option<Self> {
+        let index = raw as u16;
+        let generation = (raw >> 16) as u16;
+        if index as usize >= MAX_THREADS || generation == 0 {
+            None
+        } else {
+            Some(Self { index, generation })
+        }
+    }
     pub fn index(self) -> usize {
         self.index as usize
     }
@@ -248,7 +258,7 @@ impl Inner {
 
     fn free(&mut self, idx: usize) {
         debug_assert!(!self.slots[idx].queued);
-        let generation = self.slots[idx].generation.wrapping_add(1);
+        let generation = self.slots[idx].generation.wrapping_add(1).max(1);
         self.slots[idx] = Slot::FREE;
         self.slots[idx].generation = generation;
         self.live -= 1;
@@ -338,7 +348,7 @@ impl Sched {
             )
         };
         self.saved[idx].store(rsp, Ordering::Release);
-        let generation = g.slots[idx].generation;
+        let generation = g.slots[idx].generation.max(1);
         g.slots[idx] = Slot {
             generation,
             state: St::Runnable,
@@ -720,5 +730,32 @@ impl Sched {
 impl Sched {
     pub(crate) unsafe fn test_peek_saved(&self, id: ThreadId) -> usize {
         self.saved[id.index()].load(Ordering::Acquire)
+    }
+}
+
+#[cfg(test)]
+mod thread_id_raw_tests {
+    use super::{MAX_THREADS, ThreadId};
+
+    extern "C" fn empty_thread(_: usize) {}
+
+    #[test]
+    fn raw_thread_identity_round_trips_and_rejects_invalid_values() {
+        let id = ThreadId {
+            index: 3,
+            generation: 7,
+        };
+        assert_eq!(ThreadId::from_raw(id.raw()), Some(id));
+        assert_eq!(ThreadId::from_raw(ThreadId::NONE.raw()), None);
+        assert_eq!(ThreadId::from_raw((1 << 16) | MAX_THREADS as u32), None);
+        assert_eq!(ThreadId::from_raw(0), None);
+    }
+
+    #[test]
+    fn first_spawn_uses_a_nonzero_generation_for_process_table_binding() {
+        let sched = super::Sched::new();
+        let id = sched.spawn(super::KERNEL_SPACE, empty_thread, 0).unwrap();
+        assert_ne!(id.raw(), 0);
+        assert_eq!(ThreadId::from_raw(id.raw()), Some(id));
     }
 }

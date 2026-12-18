@@ -3,6 +3,31 @@
 .global _start
 .type _start, @function
 _start:
+    /* Spawn a separately loaded ELF module, then collect its direct-child exit status. */
+    leaq .Lchild_name(%rip), %rdi
+    movl $10, %esi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x1F9, %eax
+    syscall
+    testq %rax, %rax
+    jle .Lfail
+    movl %eax, -40(%rsp)
+    movl -40(%rsp), %edi
+    leaq -48(%rsp), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x1FA, %eax
+    syscall
+    testq %rax, %rax
+    jne .Lfail
+    cmpq $7, -48(%rsp)
+    jne .Lfail
+
     /* Create a channel pair; the first endpoint is the service listener. */
     leaq -32(%rsp), %rdi
     xorq %rsi, %rsi
@@ -75,3 +100,5 @@ _start:
 .section .rodata
 .Lservice_name:
     .ascii "init"
+.Lchild_name:
+    .ascii "omni-child"
