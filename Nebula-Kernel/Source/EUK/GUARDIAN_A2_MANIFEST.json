@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "mission": "GUARDIAN-A2",
+  "title": "Runtime Trust Enforcement and Integrity Monitoring",
+  "repository": "Bryanna-21/EXILE-OS",
+  "base_branch": "main",
+  "base_commit": "4cc3796aaeb459ed12997bbe2aea9b071076e8f8",
+  "proposed_branch": "delivery/guardian-a2-runtime-trust",
+  "notes": "Manifest excludes itself, ExileKernel/scripts/audit_guardian_a2.py, ExileKernel/scripts/audit_j1.py and ExileKernel/scripts/audit_j2.py (verified separately) to avoid self-hashing.",
+  "files": [
+    {
+      "path": ".github/workflows/guardian-a2.yml",
+      "bytes": 3723,
+      "sha256": "a687f5969fc557a0659cb4a88d699df397b99f78e5f0afdea906cc429706a06f"
+    },
+    {
+      "path": "ExileKernel/docs/GUARDIAN_A2_ARCHITECTURE.md",
+      "bytes": 9572,
+      "sha256": "9ec869595f6cc61692686502efb38445b6da127037872bd2b2f4064e2594e804"
+    },
+    {
+      "path": "ExileKernel/docs/GUARDIAN_A2_THREAT_MODEL.md",
+      "bytes": 4309,
+      "sha256": "59a0a82035ba66535e1ed244bb3d07592e24b55aa015f066357a393a5990b968"
+    },
+    {
+      "path": "ExileKernel/docs/GUARDIAN_A2_VERIFICATION.md",
+      "bytes": 5731,
+      "sha256": "5794d14535afe960014d50b38d3047b7cf145086467b3b5c03699ab4bdd0f3bf"
+    },
+    {
+      "path": "ExileKernel/scripts/test_guardian_a2.py",
+      "bytes": 3757,
+      "sha256": "d5eda263816eab0c09dd31d5af6bfff52803d4d780d62eff88f4ac3403ae2e96"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/audit.rs",
+      "bytes": 3266,
+      "sha256": "31df00b56ba8278fc05bc92a0df18a63cc5895a41164a8d6df0cfe7e428c9f1d"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/baseline.rs",
+      "bytes": 3889,
+      "sha256": "bab130f6b6c0c9f9cf3c7e8aa9cef41dd4b2ac33ed44087e30c3070d98bcaad9"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/boundary.rs",
+      "bytes": 1465,
+      "sha256": "dedb2e2d5000f4f3d67495660afcbc0467735db927b2b69eb78031338aa6ecf4"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/enforcement.rs",
+      "bytes": 925,
+      "sha256": "d3381754561581a01e4938224e1f369d2f0a1d2ee9473fd03673361ee700321e"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/error.rs",
+      "bytes": 1304,
+      "sha256": "c82001103b816953d228f6fb05ff18703d7fef6dc444b912382ac59ebeda318d"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/event.rs",
+      "bytes": 1910,
+      "sha256": "6d760ce0a4a4d9c5d6a9d83bfaefde269bdb90c0bfc7bde52072fb01c5761c5f"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/handoff.rs",
+      "bytes": 6029,
+      "sha256": "1c9c1c3958e5dd8751ba2d7dd2bbd7ab89ba8965fb4c9f105547748aa0567ebf"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/hash.rs",
+      "bytes": 2228,
+      "sha256": "133f3fa4bcf8c9a15bc57595fa4c5829903a3aca36f20df38d0886d968750645"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/host_adapter.rs",
+      "bytes": 1677,
+      "sha256": "23c1b5ece274f2d9a3f7f0c291eac4de53f40a4cafa2cf257af85311b0e21bf7"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/journal.rs",
+      "bytes": 4511,
+      "sha256": "1b377b3cc7da53c94e7250cd59b83afe5b34e187482759ac14650492b3c26f03"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/measurement.rs",
+      "bytes": 1440,
+      "sha256": "794aa91d4b906a65a9cdf0c1c8468bbb1e794a49be6d9de67e8ad5bc1b468534"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/mod.rs",
+      "bytes": 1758,
+      "sha256": "065c6bb383544ac8fb165899e954ab543cbf42f3b0dca657fbfa01458e9a3dec"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/monitor.rs",
+      "bytes": 16986,
+      "sha256": "cdce8ac15e34cebdf0809714451905271c852bd3d9b4d123da98f43d062827e2"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/permissions.rs",
+      "bytes": 1563,
+      "sha256": "12a7e01d6b629b48a1f297de1d042e84c9a18f6d4e9f69f89076812fd63a3882"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/policy.rs",
+      "bytes": 3074,
+      "sha256": "b3ecfb8e2fe1182ff774792a081dda2c68855e43e983333b417a20252af6242b"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/region.rs",
+      "bytes": 2668,
+      "sha256": "58ede777c1403b05bec9c30b2408b61b158752bd76454ad44d11640239bfb578"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/registry.rs",
+      "bytes": 2607,
+      "sha256": "119ac9293c3198c0eae98604f666c2ffe68ac505279a1dad8593e1ba37faf888"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/snapshot.rs",
+      "bytes": 4046,
+      "sha256": "b1e4a8be3524482d55fde31907e9c1098ecb6c6a75cd2afefd775fb5bf9530e0"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/tests.rs",
+      "bytes": 53334,
+      "sha256": "000d9865baa103b1faa55f8816c92dda60d43ed29f58dfbc7cef9755498d8ca5"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/transitions.rs",
+      "bytes": 1995,
+      "sha256": "7a7726073273ed1739ee2377f34a07b150c66b68b799a4fa2bd47ea2202d2d8c"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/trust_state.rs",
+      "bytes": 1705,
+      "sha256": "786dd6ef683b6726c27dc232e0488bafd28522228353997afe0c1d05e8444053"
+    },
+    {
+      "path": "ExileKernel/src/guardian_a2/types.rs",
+      "bytes": 2185,
+      "sha256": "c5f2133d1f9106ba57ee353a6e1ef55b4d9f5e1025fc865b5b703fdf5a240a46"
+    }
+  ]
+}

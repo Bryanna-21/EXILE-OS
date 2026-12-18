@@ -1,0 +1,173 @@
+{
+  "schema_version": 1,
+  "milestone": "K4-HARDWARE-AND-MULTICORE",
+  "title": "SMP execution integration and device/driver boundaries",
+  "baseline_commit": "7f6455cf9d33410ae03b79c7c5ba2061cb025304",
+  "development_branch": "delivery/euk-k4-cross-cpu-reclaim-2026-12-15",
+  "status": "smp-qemu-runtime-matrix-passed-cross-cpu-process-teardown-focused-passed; AP-offline-device-hardware-acceptance-pending",
+  "runtime_activation": "blocked",
+  "prerequisites": [
+    "K2-MEM",
+    "K2-TRAP",
+    "K2-SCHED",
+    "K3-PROC",
+    "K3-ABI"
+  ],
+  "tracks": {
+    "K4-SMP": {
+      "status": "D5 destruction holds the CR3 transition guard through all-CPU inactivity checks, acknowledged TLB shootdown and final frame release; AP process execution and AP offline/recovery remain pending",
+      "reuses": [
+        "src/smp/cpu_local.rs",
+        "src/smp/startup.rs",
+        "src/arch/x86_64/entry.S",
+        "src/smp/ipi.rs",
+        "src/smp/shootdown.rs",
+        "src/smp/ticket_lock.rs",
+        "src/smp/fpu.rs",
+        ".github/workflows/euk-smp-stress.yml"
+      ],
+      "exit_evidence": [
+        "process/thread teardown across CPUs",
+        "AP offline/recovery lifecycle and race/deadlock/timeout stress",
+        "physical hardware acceptance"
+      ],
+      "adapter_paths": [
+        "ExileKernel/src/k4/cpu_lifecycle.rs",
+        "ExileKernel/src/k4/per_cpu_scheduler.rs",
+        "ExileKernel/src/k4/irq_synchronization.rs",
+        "ExileKernel/src/k4/ipi_coordinator.rs",
+        "ExileKernel/src/k4/tlb_shootdown_runtime.rs",
+        "ExileKernel/src/k4/cross_cpu_teardown.rs"
+      ],
+      "implemented_boundaries": [
+        "AP startup remains owned by the opt-in existing SMP boot path; K4 reuses the established per-CPU state and topology APIs",
+        "Per-CPU runqueues, timer accounting, migration/rebalancing and remote wake are covered by the existing SMP QEMU matrix",
+        "IRQ-safe ticket lock and preemption controls exposed through one K4 boundary",
+        "K4 reuses the existing IPI/LAPIC owners; the opt-in SMP runtime exercises IPI delivery and acknowledgement",
+        "D5 holds the shared CR3 transition guard across per-CPU active-root checks, acknowledged remote TLB shootdown and final page-table/frame destruction",
+        "Reclamation contract requires all-CPU inactivity and remote TLB acknowledgement before freeing"
+      ]
+    },
+    "K4-DEV": {
+      "status": "I1-backed BAR MMIO mapping integrated through the existing E3 page-table mapper; hardware IRQ, DMA/IOMMU and isolated-driver acceptance remain pending",
+      "reuses": [
+        "src/i1/",
+        "src/j1/",
+        "src/j2/",
+        "src/j3/",
+        "src/j4/"
+      ],
+      "exit_evidence": [
+        "driver admission and resource capability checks",
+        "MMIO/IRQ/DMA ownership and teardown",
+        "IOMMU isolation or explicit trusted-DMA exclusion",
+        "driver fault containment and service restart"
+      ],
+      "new_paths": [
+        "ExileKernel/src/k4/mod.rs",
+        "ExileKernel/src/k4/device_admission.rs",
+        "ExileKernel/src/k4/device_capabilities.rs",
+        "ExileKernel/src/k4/mmio_ownership.rs",
+        "ExileKernel/src/k4/dma_policy.rs",
+        "ExileKernel/src/k4/driver_lifecycle.rs",
+        "ExileKernel/src/k4/driver_fault.rs"
+      ],
+      "implemented_boundaries": [
+        "I1 reservation-backed device admission proof",
+        "I1-backed BAR MMIO maps through E3 as borrowed, uncached, supervisor-only, writable and NX pages; unmap/release is explicit and retryable",
+        "Interrupt route and IOMMU evidence-gated capability bits",
+        "DMA deny-by-default policy requiring per-device IOMMU evidence",
+        "User-service evidence-gated driver lifecycle",
+        "Fault quarantine with automatic restart disabled"
+      ]
+    }
+  },
+  "new_file_count": 5,
+  "production_source_modified": true,
+  "kernel_module_graph_changed": true,
+  "default_boot_path_changed": false,
+  "qemu_multivcpu_passed": true,
+  "physical_hardware_passed": false,
+  "limitations": [
+    "This is a QEMU-validated SMP runtime foundation, not complete K4 acceptance.",
+    "D5 retains the CR3 transition guard through final address-space destruction. The K3 runtime remains BSP-scheduled, so AP process execution and AP-side teardown are not yet proven.",
+    "AP offline/recovery and physical-hardware acceptance remain pending.",
+    "K4-DEV now includes I1-backed BAR MMIO mapping through E3; hardware IRQ programming/revocation, DMA/IOMMU enforcement and isolated driver process/recovery remain outstanding.",
+    "DMA isolation is not claimed without IOMMU evidence or an explicit trusted-device policy.",
+    "The opt-in K3/K4 QEMU profile validates remote invalidation acknowledgements from online APs while K3 user processes remain BSP-scheduled; it does not prove process execution or teardown on APs.",
+    "Physical device MMIO acceptance has not been performed; current evidence is source integration and host mapping/rollback tests."
+  ],
+  "extension_paths": [
+    "ExileKernel/src/k4/mod.rs",
+    "ExileKernel/src/k4/device_admission.rs",
+    "ExileKernel/src/k4/device_capabilities.rs",
+    "ExileKernel/src/k4/mmio_ownership.rs",
+    "ExileKernel/src/k4/dma_policy.rs",
+    "ExileKernel/src/k4/driver_lifecycle.rs",
+    "ExileKernel/src/k4/driver_fault.rs"
+  ],
+  "smp_adapter_paths": [
+    "ExileKernel/src/k4/cpu_lifecycle.rs",
+    "ExileKernel/src/k4/per_cpu_scheduler.rs",
+    "ExileKernel/src/k4/irq_synchronization.rs",
+    "ExileKernel/src/k4/ipi_coordinator.rs",
+    "ExileKernel/src/k4/tlb_shootdown_runtime.rs",
+    "ExileKernel/src/k4/cross_cpu_teardown.rs"
+  ],
+  "validation_scripts": [
+    "ExileKernel/scripts/test_k4_device_boundaries.py"
+  ],
+  "validation": {
+    "device_admission_tests": "host tests prove I1 reservation identity binding and mismatched-owner rejection",
+    "device_capability_tests": "host tests prove interrupt-route and IOMMU bits require separate positive evidence",
+    "mmio_ownership_tests": "Host tests cover I1 ownership retention, BAR-only admission, kernel-high-half validation, map rollback, partial-unmap retry and explicit release.",
+    "acceptance": "K4 current-main host/device policy tests, opt-in no_std build and real 1/2/4-vCPU pc plus 2/4-vCPU q35 QEMU scheduler adapter matrix passed. Adapter uses existing dispatch::Cluster for least-loaded placement, bounded never-run Ready migration/rebalance and remote wake. AP user-process scheduling, started-thread migration, AP offline/recovery, full device/IOMMU enforcement and physical-hardware acceptance remain pending.",
+    "smp_no_std_build": "passed; current-main K4 integration workflow 50061690830; build.py --k4 and build.py --k4 --smp; cfg euk_k4/euk_k4_smp/euk_smp and ELF64 static-link checks.",
+    "smp_qemu": "passed; current-main workflow 50061801829 on commit 994c95a74ec498bc5d52f5a0c09a71c6fd257e72; QEMU pc 1/2/4-vCPU and q35 2/4-vCPU matrix with --k4 --smp; AP startup, per-CPU runqueues, K4 least-loaded placement, bounded never-run migration/rebalancing, remote wake IPI, timers, locks, TLB shootdown, FPU isolation and scheduler invariants.",
+    "physical_hardware": "not performed; QEMU only. IOMMU/DMA enforcement and real device driver activation remain blocked.",
+    "k4_audit": "passed final-completion branch K4 boundary workflow 49905229957.",
+    "k4_policy_host_tests": "passed final-completion branch K4 boundary workflow 49905229957.",
+    "k4_no_std_build": "passed final-completion branch K4 boundary workflow 49905229957.",
+    "k4_plus_smp_no_std_build": "passed GitHub Actions run 49162856486; cfg euk_k4, euk_k4_smp and euk_smp; ELF64/static-link checks passed",
+    "cross_cpu_reclamation_runtime": "passed focused pc/q35 two-vCPU K3/K4 runtime in workflow 49905221604; two acknowledged remote TLB invalidations were observed before D5 address-space/frame reclamation. This does not accept AP offline/recovery or full device lifecycle.",
+    "mmio_mapping_runtime": "K4 mapping delegates page operations to G2::MmioPageMapper; the production E3MmioMapper supplies uncached, supervisor-only, writable NX mappings of borrowed physical frames. Physical hardware validation remains pending.",
+    "per_cpu_scheduler_adapter": "passed current-main K4 QEMU matrix 50061801829. K4 adapter delegates to dispatch::Cluster; exercised online-mask selection, least-loaded thread placement, bounded rebalancing/migration of never-run Ready threads, and owner-routed remote wake. Started/running thread migration and user-process scheduling on APs are not implemented or claimed.",
+    "ap_offline_recovery": "not implemented; Stop IPI exists but there is no validated scheduler drain/offline/restart lifecycle or recovery matrix.",
+    "ap_user_process_scheduling": "not implemented; K3 process runtime remains a fixed two-process BSP fixture. K4 adapter currently schedules kernel threads through dispatch::Cluster."
+  },
+  "qemu_matrix": {
+    "runner": "ExileKernel/scripts/boot_test.py",
+    "machines": [
+      "pc/1",
+      "pc/2",
+      "pc/4",
+      "q35/2",
+      "q35/4"
+    ],
+    "required": [
+      "AP online confirmation",
+      "IPI delivery",
+      "per-CPU LAPIC timers",
+      "cross-CPU TLB shootdown acknowledgement",
+      "FPU transparency",
+      "per-CPU scheduler migration/wake"
+    ],
+    "status": "passed; run 49177236053",
+    "cross_cpu_reclamation": {
+      "profile": "build.py --k3-runtime --k4 --smp",
+      "machines": [
+        "pc/2",
+        "q35/2"
+      ],
+      "required": [
+        "two online CPUs",
+        "CR3 activation serialized against reclamation",
+        "per-CPU active-root tracking",
+        "D5 process exit/reap",
+        "full remote TLB shootdown acknowledgement before frame reclamation",
+        "transition guard remains held through final page-table and frame destruction"
+      ],
+      "status": "pending GitHub Actions"
+    }
+  }
+}

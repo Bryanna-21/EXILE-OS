@@ -1,0 +1,215 @@
+{
+    "mission":  "EUK U4 high-half trap and fault readiness",
+    "baseline_commit":  "09bc964c134ad9615a3ea88cafdeec8bf4b5aad9",
+    "schema":  1,
+    "files":  [
+                  {
+                      "path":  "ExileKernel/src/u4/mod.rs",
+                      "kind":  "new",
+                      "sha256":  "b0a944778557dad71f1376706ff3546e8654f395ba9514175d9eba1a7b4da380",
+                      "bytes":  1944,
+                      "executable":  false
+                  },
+                  {
+                      "path":  "ExileKernel/src/u4/error.rs",
+                      "kind":  "new",
+                      "sha256":  "546794714ae1f9240b52fcf9702b69de6a28a5c17f79a9f7894e6be225dbab16",
+                      "bytes":  2127,
+                      "executable":  false
+                  },
+                  {
+                      "path":  "ExileKernel/src/u4/pf_error.rs",
+                      "kind":  "new",
+                      "sha256":  "24928ef5e346f52996afc4c1a971181535b51d34f3ce5dc96ccc941ef1ea6537",
+                      "bytes":  1770,
+                      "executable":  false
+                  },
+                  {
+                      "path":  "ExileKernel/src/u4/region.rs",
+                      "kind":  "new",
+                      "sha256":  "acc1512713f998914737afe0eb8ec78132a898451e33a4b4e483104cf25ae991",
+                      "bytes":  4370,
+                      "executable":  false
+                  },
+                  {
+                      "path":  "ExileKernel/src/u4/cause.rs",
+                      "kind":  "new",
+                      "sha256":  "3691a8a9b75d9c8d07f724b3a2bd21069c0cb1e32b1303e39866acfd90a5c838",
+                      "bytes":  4326,
+                      "executable":  false
+                  },
+                  {
+                      "path":  "ExileKernel/src/u4/diagnosis.rs",
+                      "kind":  "new",
+                      "sha256":  "dc572062157c44f6595ac74652cc7081be55ed469abfb9ebd9a55e8b9dfabc94",
+                      "bytes":  1906,
+                      "executable":  false
+                  },
+                  {
+                      "path":  "ExileKernel/src/u4/report.rs",
+                      "kind":  "new",
+                      "sha256":  "52c14a3e35f274671249aca8923ff23b2df67f93b9ca26a07585371b703002b4",
+                      "bytes":  2386,
+                      "executable":  false
+                  },
+                  {
+                      "path":  "ExileKernel/src/u4/trap_memory.rs",
+                      "kind":  "new",
+                      "sha256":  "f8e358963f85d8fa29b3ff811bcbb644f70f315c7c3c6c0dc124b470763acfcf",
+                      "bytes":  2482,
+                      "executable":  false
+                  },
+                  {
+                      "path":  "ExileKernel/src/u4/live_check.rs",
+                      "kind":  "new",
+                      "sha256":  "738c7a6493ce9bbea05bff23578d6a953c84df6f52b516727e11bce2ca5b432e",
+                      "bytes":  1325,
+                      "executable":  false
+                  },
+                  {
+                      "path":  "ExileKernel/src/u4/handler_check.rs",
+                      "kind":  "new",
+                      "sha256":  "e8aed2f9f633a1ae1c4a61fb75213e3ab68f6457b910fc688581aa67112b61d1",
+                      "bytes":  1465,
+                      "executable":  false
+                  },
+                  {
+                      "path":  "ExileKernel/src/u4/bringup.rs",
+                      "kind":  "new",
+                      "sha256":  "ec86f27590c719958177c1d9faae8c311bc0587a24453b19fdcc85aa8290e575",
+                      "bytes":  1628,
+                      "executable":  false
+                  },
+                  {
+                      "path":  "ExileKernel/src/u4/runtime.rs",
+                      "kind":  "new",
+                      "sha256":  "f0faca7b2630e60455e26e9d2cf481cf6504370a91d086a317af8a82d75bcf3c",
+                      "bytes":  4660,
+                      "executable":  false
+                  },
+                  {
+                      "path":  "ExileKernel/src/u4/probes.rs",
+                      "kind":  "new",
+                      "sha256":  "9b91fb528c27198732cae6f6342f2c799079fd95e5721d63ca7284b074d40e2c",
+                      "bytes":  2386,
+                      "executable":  false
+                  },
+                  {
+                      "path":  "ExileKernel/src/u4/tests.rs",
+                      "kind":  "new",
+                      "sha256":  "b0dd295bf24176aa8f9d3e86b20fb9ab2c7cf8505ab32accf7e15e224ee5dd7c",
+                      "bytes":  19324,
+                      "executable":  false
+                  },
+                  {
+                      "path":  "ExileKernel/scripts/test_u4.py",
+                      "kind":  "new",
+                      "sha256":  "0573db7090abf8923ab2895184b1aaba03525fe9550c7405dd726c471b6077bf",
+                      "bytes":  3281,
+                      "executable":  true
+                  },
+                  {
+                      "path":  "ExileKernel/scripts/audit_u4.py",
+                      "kind":  "new",
+                      "sha256":  "fbb65d650d3a6a156ca80d89117ee4653f69b6c2038c542bf431aff7931d7a6e",
+                      "bytes":  9633,
+                      "executable":  true
+                  },
+                  {
+                      "path":  "ExileKernel/scripts/u4_qemu_test.py",
+                      "kind":  "new",
+                      "sha256":  "bd94f79d07ff8df04600e9565e48bef32c9008a2e5dde7c80fbd152ee396082c",
+                      "bytes":  6911,
+                      "executable":  true
+                  },
+                  {
+                      "path":  "ExileKernel/scripts/apply_u4.py",
+                      "kind":  "new",
+                      "sha256":  "429b0befb9ae4cada308dd9f4c65dd3497792b6fbc810a850b236213ed3ebce9",
+                      "bytes":  6710,
+                      "executable":  true
+                  },
+                  {
+                      "path":  "ExileKernel/scripts/test_apply_u4.py",
+                      "kind":  "new",
+                      "sha256":  "a76252b73e11a1b6a12a21998ee865f9ef8fd6e70634b4e57acef7f39f836224",
+                      "bytes":  6901,
+                      "executable":  true
+                  },
+                  {
+                      "path":  "ExileKernel/scripts/make_u4_manifest.py",
+                      "kind":  "new",
+                      "sha256":  "cd62d231f6a1b1569e5d61431dc1df2599b53393e682768255d8b49d6b82e37c",
+                      "bytes":  3560,
+                      "executable":  true
+                  },
+                  {
+                      "path":  "ExileKernel/docs/U4_IMPLEMENTATION_PLAN.md",
+                      "kind":  "new",
+                      "sha256":  "81fdfe16636ba7dd82abb44994dd06c3d226609657fef100bb86773706296de2",
+                      "bytes":  7818,
+                      "executable":  false
+                  },
+                  {
+                      "path":  "ExileKernel/docs/U4_IMPLEMENTATION_REPORT.md",
+                      "kind":  "new",
+                      "sha256":  "db4612fd7309a49f093198810bec7132b02014d4492423d684ae461f09c40e35",
+                      "bytes":  9810,
+                      "executable":  false
+                  },
+                  {
+                      "path":  "ExileKernel/docs/U4_HIGH_HALF_TRAPS.md",
+                      "kind":  "new",
+                      "sha256":  "75497ada356df926ce91e80322eaa92f45989bcd7c93a09456835dc9b9c03cf5",
+                      "bytes":  2900,
+                      "executable":  false
+                  },
+                  {
+                      "path":  ".github/workflows/euk-u4.yml",
+                      "kind":  "new",
+                      "sha256":  "20601c90fb42aaacad1a93d219364166bb506b4bfe28cc3810f953ae4afd5ec6",
+                      "bytes":  2789,
+                      "executable":  false
+                  },
+                  {
+                      "path":  "ExileKernel/src/kernel.rs",
+                      "kind":  "modified",
+                      "sha256":  "07a087cb04952374dbcb18ddf6817df8ec87f63d45fc33e43bf828f21dbde633",
+                      "bytes":  87539,
+                      "executable":  false,
+                      "base_sha256":  "0ece5caa171f56eef30b5e112b0fc81f1d1fb6bb2db0f164f7dd54abc7808bee"
+                  },
+                  {
+                      "path":  "ExileKernel/scripts/build.py",
+                      "kind":  "modified",
+                      "sha256":  "43aadf9729ab6d93d338446e3e7709c25a8d440aea5eef09103a98446b271633",
+                      "bytes":  9631,
+                      "executable":  true,
+                      "base_sha256":  "09ea7fa48b4f6479e13e39abeff070fb204fdacdea3f06c554cc1079d07aab67"
+                  },
+                  {
+                      "path":  "ExileKernel/src/stacks.rs",
+                      "kind":  "modified",
+                      "sha256":  "168c4e2293bcc850d7190168424550aeaf068921ff76d4b95fb7e3e752977ec7",
+                      "bytes":  15474,
+                      "executable":  false,
+                      "base_sha256":  "a731dc9abb1d65918651f966c4a5c85116216aa4ffeb4845be6156d47e50421a"
+                  },
+                  {
+                      "path":  "ExileKernel/src/traps.rs",
+                      "kind":  "modified",
+                      "sha256":  "ab6916473eeb849d12dc901842db226576dea01b2bb98b0febc890a92e99f003",
+                      "bytes":  41342,
+                      "executable":  false,
+                      "base_sha256":  "90a238f49ac66e987256c7f49752b913831a977f01afeae9c8246f321f35632e"
+                  },
+                  {
+                      "path":  "ExileKernel/src/h3/tests.rs",
+                      "kind":  "modified",
+                      "sha256":  "73988c87157524528ca240c067a38e20f747dbf0a6b1fbbe0f22888858caeab6",
+                      "bytes":  10471,
+                      "executable":  false,
+                      "base_sha256":  "cde9959ab04fb82f127a52f7a88f759e20295c69e4afcc95ad5316f1a8259782"
+                  }
+              ]
+}

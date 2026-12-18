@@ -1,0 +1,199 @@
+{
+  "mission": "EUK J5 — Firmware Interrupt-Topology Discovery and Reconciliation",
+  "repository": "Bryanna-21/EXILE-OS",
+  "baseline_commit": "b85e58a1e12a423cbedba2cf207f6fbfd13efcb6",
+  "development_branch": "delivery/euk-j5-firmware-interrupt-topology-2026-12-12",
+  "status": "implemented; current-main validation passed; hardware activation not supported",
+  "architectural_status": "proposed continuation; not a pre-existing approved J5 specification",
+  "new_file_count": 11,
+  "new_paths": [
+    ".github/workflows/euk-j5.yml",
+    "ExileKernel/src/j5/mod.rs",
+    "ExileKernel/docs/J5_ARCHITECTURE.md",
+    "ExileKernel/docs/J5_TESTING_ACCEPTANCE.md",
+    "ExileKernel/docs/J5_FILE_INVENTORY.md",
+    "ExileKernel/docs/J5_HARDWARE_BOUNDARIES.md",
+    "ExileKernel/scripts/audit_j5.py",
+    "ExileKernel/scripts/j5_common.py",
+    "ExileKernel/scripts/test_j5.py",
+    "ExileKernel/scripts/test_j5_integration.py",
+    "ExileKernel/J5_MANIFEST.json"
+  ],
+  "installed_files": {
+    ".github/workflows/euk-j5.yml": {
+      "bytes": 4364,
+      "sha256": "6dd288fd8a127b74b4d3579d5263e392d97d510c4065c6be691c3adade12e293"
+    },
+    "ExileKernel/src/j5/mod.rs": {
+      "bytes": 28245,
+      "sha256": "575643452a443eabf3f48faa14fe2ce0fa61c62b279fd753e45ea9b0edc9fb26"
+    },
+    "ExileKernel/docs/J5_ARCHITECTURE.md": {
+      "bytes": 2858,
+      "sha256": "2c5f935f9fbcfc68073617886bbef8b6bb0951e788369bfb880952f6227f8e6e"
+    },
+    "ExileKernel/docs/J5_TESTING_ACCEPTANCE.md": {
+      "bytes": 1066,
+      "sha256": "ad5cb348cf8daf3ad598d98169391e1a8bedc43b358b65a92a16a1ee1c3fa04b"
+    },
+    "ExileKernel/docs/J5_FILE_INVENTORY.md": {
+      "bytes": 706,
+      "sha256": "950e0695948cadfc4c233e35b98dda002179aa77b739b61cfe1f59718420a397"
+    },
+    "ExileKernel/docs/J5_HARDWARE_BOUNDARIES.md": {
+      "bytes": 502,
+      "sha256": "795cfbf5629682dbc706d5fe9cc084fc4b50afc08d7d8e2cd8537911b6d5f162"
+    },
+    "ExileKernel/scripts/j5_common.py": {
+      "bytes": 1819,
+      "sha256": "0e12112ea309dac0dd36048daf05591f4e3c77726238d8dc3cb0107742e8be3a"
+    },
+    "ExileKernel/scripts/test_j5.py": {
+      "bytes": 2257,
+      "sha256": "da637d81043079404f894d5d71e1d8c1e810ccbdd1528cfc76d8ab718427031d"
+    },
+    "ExileKernel/scripts/test_j5_integration.py": {
+      "bytes": 2516,
+      "sha256": "1c872cf1ed3979fb1edf595aebfbe88dfdbd1aedc807960f2f775d720bdc0204"
+    }
+  },
+  "modified_paths": [
+    ".github/workflows/euk-j4.yml",
+    "ExileKernel/J2_MANIFEST.json",
+    "ExileKernel/J3_MANIFEST.json",
+    "ExileKernel/J4_MANIFEST.json",
+    "ExileKernel/scripts/audit_j1.py",
+    "ExileKernel/scripts/audit_j2.py",
+    "ExileKernel/scripts/audit_j3.py",
+    "ExileKernel/scripts/audit_j4.py",
+    "ExileKernel/scripts/build.py",
+    "ExileKernel/src/j4/mod.rs"
+  ],
+  "modified_files": {
+    "ExileKernel/scripts/build.py": {
+      "bytes": 12782,
+      "sha256": "ddb4f5d2f14ef9bca2263a61b21d8994d0014ed663a4db7839df7ccbc3ef3fb5"
+    },
+    "ExileKernel/src/j4/mod.rs": {
+      "bytes": 1187,
+      "sha256": "a0d604e10622127bf0587f548581f113a1f67ca2c5cf18e35eecf7b92442e88d"
+    },
+    "ExileKernel/scripts/audit_j1.py": {
+      "bytes": 9243,
+      "sha256": "353eabaa6adf90fddd3022289b9841119021ab30e312a3ade75090fecad62a6a"
+    },
+    "ExileKernel/scripts/audit_j2.py": {
+      "bytes": 9308,
+      "sha256": "81cd57f7d21fbdef325e160d0ba3c08d841f70618b68bf097a68ff9c42636ae8"
+    },
+    "ExileKernel/scripts/audit_j3.py": {
+      "bytes": 11534,
+      "sha256": "28c70e9a4c90746b54d0bf09a5b02280d54be12e962c7f904552d031fb87d384"
+    },
+    "ExileKernel/J4_MANIFEST.json": {
+      "bytes": 20618,
+      "sha256": "b5a4839bada37d506b19335676362cb17132b49b433d877ddba6dbeffb7ebe4d"
+    },
+    "ExileKernel/scripts/audit_j4.py": {
+      "bytes": 12077,
+      "sha256": "17db7e927854da5c9ecebd12c3fd6a8f4c3e489519f1576c81189eec2dc531cc"
+    },
+    "ExileKernel/J3_MANIFEST.json": {
+      "bytes": 20716,
+      "sha256": "8206b24ad7f427fc2b64a4e88164cbb08c1d7dca14c80f79c60a012224e3044e"
+    },
+    "ExileKernel/J2_MANIFEST.json": {
+      "sha256": "f5ad274feca125695d1cc61a95e7f4ea12264f1338cef584e9f10d35d0c9a279",
+      "bytes": 8256
+    },
+    ".github/workflows/euk-j4.yml": {
+      "sha256": "a344a2f72c33e4d1f1ffd1becac8f15f89edf873eb0f50f4e03c9f1917062f50",
+      "bytes": 3611
+    }
+  },
+  "baseline_blob_shas": {
+    "ExileKernel/scripts/build.py": "1c61626eee394cc0528b8a7b29753cd19795205e",
+    "ExileKernel/src/j4/mod.rs": "798757878dc98137a5a8a86c920159261c6376d7",
+    "ExileKernel/scripts/audit_j1.py": "e26032db8ed7a3ff6ab1dfa37ab318e4ea529807",
+    "ExileKernel/scripts/audit_j2.py": "f40d6ae08c4e96f6e42a681c2fda400bcda6a7db",
+    "ExileKernel/scripts/audit_j3.py": "22121c96d9fe285026f32bdf3e30a207655b2e74",
+    "ExileKernel/J4_MANIFEST.json": "c26b57410ee19555d9e9478cfe975b779c9e753f",
+    "ExileKernel/scripts/audit_j4.py": "a242d3a43754c7bfe9aebed05960b7c624bd7ca6",
+    "ExileKernel/J3_MANIFEST.json": "ab0b2222dda82c1722ff5fe1f1e425d447e351a3",
+    "ExileKernel/J2_MANIFEST.json": "659221979c2000669d464e80494e3ce643388d5c",
+    ".github/workflows/euk-j4.yml": "02ef8dd55fca18513f11e7d73bb289483e8d3692"
+  },
+  "implementation": {
+    "production_rust_modules": 1,
+    "named_j5_unit_tests": 26,
+    "capacities": {
+      "processors": 64,
+      "ioapics": 8,
+      "isa_overrides": 16,
+      "nmis": 16
+    },
+    "j5_build_option": "--j5",
+    "dependency_chain": [
+      "--j4",
+      "--j3",
+      "--j2",
+      "--j1",
+      "--i1",
+      "--g3"
+    ],
+    "default_enabled": false,
+    "kernel_module_graph_changed": false,
+    "hardware_operations_supported": false,
+    "ioapic_redirection_capacity_from_madt": "unknown",
+    "firmware_candidates_operational": false
+  },
+  "validation": {
+    "rust_format": "passed; current-main validation workflow 50059337025; commit 8d52a5c0ff7ac690db5aa73cc1ab66fc1bbfb3c0.",
+    "python_syntax": "passed; current-main validation workflow 50059337025.",
+    "j5_and_actual_madt_tests": "passed; 54 Rust host tests, including actual parsed MADT normalization and malformed/duplicate topology cases; workflow 50059337025.",
+    "j4_j5_bridge_host_tests": "passed; 2 bridge tests; workflow 50059337025.",
+    "no_std_compile": "passed; warnings-denied J5 and J4/J5 bridge no_std compilation; workflow 50059337025.",
+    "default_kernel_build": "passed; default build retained J4/J5 disabled; workflow 50059337025.",
+    "opt_in_j5_kernel_build": "passed; --j5 dependency chain built; workflow 50059337025.",
+    "predecessor_regressions": "passed; J1-J4, I1/G3, H-series, and predecessor audit steps; workflow 50059337025.",
+    "native_x86_64_build": "passed; default and opt-in native x86-64 builds; workflow 50059337025.",
+    "latest_head_workflow": "passed; workflow 50059337025 on current-main validation branch commit 8d52a5c0ff7ac690db5aa73cc1ab66fc1bbfb3c0; base main a5827712537e7afb0e243c93be449f7d36d1439b. All J5 MADT, bridge, no_std, default/opt-in native build, J1-J4, I1/G3, H-series and predecessor-audit steps passed.",
+    "current_main_validated_commit": "8d52a5c0ff7ac690db5aa73cc1ab66fc1bbfb3c0",
+    "current_main_base_commit": "a5827712537e7afb0e243c93be449f7d36d1439b",
+    "current_main_workflow_run": 50059337025
+  },
+  "future_work": "No J6+ milestone specified. Future opportunities are proposals only in J5_ARCHITECTURE.md.",
+  "j4_firmware_bridge": {
+    "path": "ExileKernel/src/j4/firmware_bridge.rs",
+    "status": "read-only candidate plan",
+    "default_enabled": false,
+    "controller_registry_mutation": false,
+    "route_registry_mutation": false,
+    "hardware_operations_supported": false,
+    "verified_capabilities": false,
+    "ioapic_redirection_capacity": "unknown",
+    "source_candidates": 16,
+    "validation": "actual J4+J5 host and no_std integration test"
+  },
+  "current_main_validation": {
+    "branch": "delivery/euk-j5-validation-completion",
+    "base_commit": "1b0f985cfae19c6f206646b68dc1d49373ff9faf",
+    "purpose": "Revalidate the already integrated J5 implementation on the current main source without replaying the historical J5 implementation branch.",
+    "status": "passed",
+    "validation": {
+      "manifest_and_source_integrity": "passed; J5 audit confirms 11 new paths, 10 historical modified paths, hashes, baseline ancestry, and protected boundaries.",
+      "actual_acpi_madt_and_j5_host_tests": "passed; 54 Rust host tests.",
+      "j4_j5_bridge_host_and_no_std": "passed; 2 bridge tests and warnings-denied no_std compile.",
+      "default_and_opt_in_native_build": "passed; default isolation and --j5 dependency-chain build.",
+      "j1_j4_predecessor_regressions": "passed; J1-J4 regression scripts.",
+      "i1_g3_h_series_regressions": "passed; I1/G3 and H-series regression scripts.",
+      "current_main_ci": "passed; workflow 49932545823 at 50e18188383244109b6dacdd1e9f38fa0b470939."
+    },
+    "hardware_acceptance": "not claimed; J5 remains read-only firmware discovery",
+    "limitations": [
+      "No physical-hardware acceptance is claimed.",
+      "J5 remains read-only firmware topology discovery; it does not program controllers, publish routes, or activate interrupts.",
+      "This validation accepts J5's current integrated parsing and build boundaries only; it does not accept K2-K7 or GUARDIAN."
+    ]
+  }
+}
