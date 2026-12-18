@@ -398,6 +398,14 @@ impl<'a, M: PhysMem, A: FrameSource> Mapper<'a, M, A> {
         translate(&*self.mem, self.root, virt)
     }
 
+    /// Reclaim every page-table frame and every user-owned leaf frame in this address space.
+    ///
+    /// Kernel/supervisor leaf mappings are never freed. The address space must not be active
+    /// on any CPU; callers must perform any required TLB invalidation before teardown.
+    pub fn destroy_user_space(self) -> Result<(), MapError> {
+        reclaim_user_table(self.mem, self.frames, self.root, 4)
+    }
+
     /// Reclaim every page-table frame owned by this mapper, including its root.
     ///
     /// Leaf frames are deliberately not freed: they may be kernel identity mappings or
@@ -406,6 +414,46 @@ impl<'a, M: PhysMem, A: FrameSource> Mapper<'a, M, A> {
     pub fn destroy_tables(self) -> Result<(), MapError> {
         reclaim_table(self.mem, self.frames, self.root, 4)
     }
+}
+
+fn reclaim_user_table<M: PhysMem, A: FrameSource>(
+    mem: &mut M,
+    frames: &mut A,
+    table: u64,
+    level: u8,
+) -> Result<(), MapError> {
+    for index in 0..ENTRIES {
+        let slot = table + index as u64 * 8;
+        let entry = mem.read_u64(slot);
+        if entry & PRESENT == 0 {
+            continue;
+        }
+        if level == 1 {
+            if entry & USER != 0 && !frames.release_frame(entry & ADDR_MASK) {
+                return Err(MapError::FreeFrame);
+            }
+            continue;
+        }
+        if entry & HUGE != 0 {
+            if level != 2 {
+                return Err(MapError::HugeConflict);
+            }
+            if entry & USER != 0 {
+                let base = entry & ADDR_MASK & !(HUGE_SIZE - 1);
+                for offset in (0..HUGE_SIZE).step_by(PAGE_SIZE as usize) {
+                    if !frames.release_frame(base + offset) {
+                        return Err(MapError::FreeFrame);
+                    }
+                }
+            }
+            continue;
+        }
+        reclaim_user_table(mem, frames, entry & ADDR_MASK, level - 1)?;
+    }
+    if !frames.release_frame(table) {
+        return Err(MapError::FreeFrame);
+    }
+    Ok(())
 }
 
 fn reclaim_table<M: PhysMem, A: FrameSource>(
