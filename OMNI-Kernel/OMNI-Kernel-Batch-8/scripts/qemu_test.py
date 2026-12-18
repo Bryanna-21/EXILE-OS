@@ -160,7 +160,7 @@ def run_case(name, qemu, grub, out, timeout):
         init_elf = os.path.join(work, "omni-init.elf")
         assemble = subprocess.run(
             ["gcc", "-m64", "-c", "-ffreestanding", "-fno-pie",
-             os.path.join(fixture, "omni-init-b16.S" if name == "native-init" else "omni-init.S"), "-o", init_obj],
+             os.path.join(fixture, "omni-init-b16.S" if name == "native-init" else ("omni-init-b18.S" if name == "native-supervision" else "omni-init.S")), "-o", init_obj],
             capture_output=True, text=True,
         )
         if assemble.returncode != 0:
