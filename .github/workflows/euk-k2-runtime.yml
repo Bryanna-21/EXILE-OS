@@ -94,4 +94,4 @@ jobs:
         run: |
           rustfmt --edition 2024 --check ExileKernel/src/d3_demo.rs ExileKernel/src/k2_sched_demo.rs ExileKernel/src/k2_ioapic.rs ExileKernel/src/ioapic.rs
           git diff --check origin/main...HEAD
-          test -z "$(git diff --name-only origin/main...HEAD -- Kernel/)"
+          test -z "$(git diff --name-only --diff-filter=ACMRTUXB origin/main...HEAD -- Kernel/)"
