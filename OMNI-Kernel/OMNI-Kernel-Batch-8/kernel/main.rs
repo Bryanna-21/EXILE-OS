@@ -1494,7 +1494,7 @@ mod native_init_stage {
         }
 
         fn abort_transaction(&mut self) {
-            let Some(mut mapper) = self.mapper.take() else {
+            let Some(mapper) = self.mapper.take() else {
                 return;
             };
             if self.published {
