@@ -6,8 +6,11 @@ import ast
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
+REPO = ROOT.parents[2]
 SRC = ROOT / "src"
-DOCS = ROOT / "docs"
+# Archived milestone documentation is restored from the documentation repository
+# at its original repository-root path; it is not duplicated inside the staged source tree.
+DOCS = REPO / "ExileKernel" / "docs"
 
 
 def need(ok, message):
