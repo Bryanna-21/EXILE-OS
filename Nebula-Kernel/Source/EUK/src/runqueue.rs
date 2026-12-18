@@ -154,6 +154,8 @@ impl<const N: usize> RunQueues<N> {
 mod tests {
     use super::*;
     use std::collections::VecDeque;
+    use std::vec;
+    use std::vec::Vec;
 
     #[test]
     fn fifo_within_level() {
