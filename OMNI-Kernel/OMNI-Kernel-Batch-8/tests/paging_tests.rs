@@ -382,7 +382,7 @@ fn pg_13_from_root_rejects_bad_roots() {
 }
 
 #[test]
-fn pg_16_destroy_user_space_reclaims_user_leaves_but_preserves_supervisor_leaves() {
+fn pg_16_destroy_owned_user_space_reclaims_user_leaves_but_preserves_supervisor_leaves() {
     let mut e = env();
     let before = e.frames.free_frames();
     let user_leaf;
@@ -393,7 +393,7 @@ fn pg_16_destroy_user_space_reclaims_user_leaves_but_preserves_supervisor_leaves
         m.map_4k(0x20_0000, kernel_leaf, Perms::KERNEL_RW).unwrap();
         assert!(m.translate(0x4000_0000).unwrap().user);
         assert!(!m.translate(0x20_0000).unwrap().user);
-        m.destroy_user_space().unwrap();
+        m.destroy_owned_user_space().unwrap();
     }
     assert!(e.frames.is_free(user_leaf));
     assert!(!e.frames.is_free(kernel_leaf));
