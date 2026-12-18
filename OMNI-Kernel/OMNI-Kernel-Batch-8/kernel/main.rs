@@ -1927,14 +1927,22 @@ mod native_init_stage {
 
     fn service_sleep_tick(parent_thread: omni_kernel7::sched::ThreadId) -> bool {
         if unsafe { PROCESS_TABLE.get().mark_blocked(parent_thread.raw()) }.is_err() {
+            out!("OMNI8 SUPERVISOR: parent block transition failed\\n");
             return false;
         }
-        let slept = KERNEL.sched.sleep_ticks(1).is_ok();
-        if slept && KERNEL.sched.current() == Some(parent_thread) {
-            unsafe { PROCESS_TABLE.get().mark_running(parent_thread.raw()) }.is_ok()
-        } else {
-            false
+        if KERNEL.sched.sleep_ticks(1).is_err() {
+            out!("OMNI8 SUPERVISOR: scheduler tick wait failed\\n");
+            return false;
         }
+        if KERNEL.sched.current() != Some(parent_thread) {
+            out!("OMNI8 SUPERVISOR: parent thread did not resume\\n");
+            return false;
+        }
+        if unsafe { PROCESS_TABLE.get().mark_running(parent_thread.raw()) }.is_err() {
+            out!("OMNI8 SUPERVISOR: parent resume transition failed\\n");
+            return false;
+        }
+        true
     }
 
     /// PID 1 drives the existing B11 policy engine through the real B17 loader/scheduler.
