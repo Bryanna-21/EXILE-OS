@@ -2,7 +2,7 @@ from pathlib import Path
 import os, re, subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = ROOT.parents[2]
+REPO = ROOT.parent
 SRC = ROOT / "src/j1"
 BASE = "a57853f8dc53e0aaae5d86441e81685e29a9d7cd"
 MODULES = ["mod.rs","audit.rs","error.rs","g3_adapter.rs","generation.rs","handle.rs","i1_adapter.rs",
@@ -36,28 +36,21 @@ require("Operation::PlanInterrupt" in (SRC / "policy.rs").read_text(), "must use
 require("VectorPool" in (SRC / "g3_adapter.rs").read_text(), "must reuse G3 vector pool")
 require("DeviceTable" in (SRC / "i1_adapter.rs").read_text(), "must use I1 device identity")
 require("HARDWARE_ACTIVATION_PERMITTED: bool = false" in (SRC / "mod.rs").read_text(), "activation must remain disabled")
-# The historical SystemLog repair is checked only if this PR changes that file.
-# Comparing against the old J1 baseline would re-audit unrelated changes already
-# present on main and fail after the repair has been incorporated upstream.
+# One narrowly scoped native-build repair is carried with J1 because the
+# repository-wide x86-64 build exposed a StringView construction error.
+# Permit only the two constructor replacements; reject any other SystemLog edit.
 systemlog_path = "Userland/Services/SystemLog/main.cpp"
 try:
-    changed_paths = subprocess.run(
-        ["git", "-C", str(REPO), "diff", "--name-only", "origin/main...HEAD"],
-        check=True, capture_output=True, text=True
-    ).stdout.splitlines()
-    if systemlog_path in changed_paths:
-        diff = subprocess.run(
-            ["git", "-C", str(REPO), "diff", "--unified=0", "origin/main...HEAD", "--", systemlog_path],
-            check=True, capture_output=True, text=True
-        ).stdout
-        removed = [line[1:] for line in diff.splitlines() if line.startswith("-") and not line.startswith("---")]
-        added = [line[1:] for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++")]
-        require(removed == ["        (void)Core::System::unlink(StringView { socket_path });",
-                            "    TRY(Core::System::chmod(StringView { socket_path }, 0660));"],
-                "SystemLog repair contains unexpected deletions")
-        require(added == ["        (void)Core::System::unlink(StringView { socket_path, sizeof(socket_path) - 1 });",
-                          "    TRY(Core::System::chmod(StringView { socket_path, sizeof(socket_path) - 1 }, 0660));"],
-                "SystemLog repair contains unexpected additions")
+    diff = subprocess.run(["git", "-C", str(REPO), "diff", "--unified=0", BASE, "--", systemlog_path],
+                          check=True, capture_output=True, text=True).stdout
+    removed = [line[1:] for line in diff.splitlines() if line.startswith("-") and not line.startswith("---")]
+    added = [line[1:] for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++")]
+    require(removed == ["        (void)Core::System::unlink(StringView { socket_path });",
+                        "    TRY(Core::System::chmod(StringView { socket_path }, 0660));"],
+            "SystemLog repair contains unexpected deletions")
+    require(added == ["        (void)Core::System::unlink(StringView { socket_path, sizeof(socket_path) - 1 });",
+                      "    TRY(Core::System::chmod(StringView { socket_path, sizeof(socket_path) - 1 }, 0660));"],
+            "SystemLog repair contains unexpected additions")
 except subprocess.CalledProcessError:
     require(False, "SystemLog repair diff unavailable")
 # J2 is a separate opt-in overlay; admit only its enumerated paths here.
@@ -115,17 +108,21 @@ allowed += ("ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/src/runtime/
 allowed += ("ExileKernel/src/k3/", "ExileKernel/scripts/test_k3_ipc_runtime.py")
 # K-SERVICE downstream implementation and its dedicated opt-in workflow.
 allowed += (".github/workflows/euk-k-service.yml", "ExileKernel/K_SERVICE_MANIFEST.json", "ExileKernel/scripts/audit_k_service.py", "ExileKernel/scripts/test_k_service.py", "ExileKernel/src/k_service/")
-# Nebula Stage 1 preserves the original source blobs under the consolidated tree.
-# Admit only the two explicitly staged source subtrees; do not widen to all Nebula files.
-allowed += ("Nebula-Kernel/Source/EUK/", "Nebula-Kernel/Source/OMNI/")
+# Scoped OMNI superbuild build-system correction; keep this exact-path exception
+# active before evaluating the changed-path set below.
+allowed += ("Meta/CMake/Superbuild/CMakeLists.txt", "CMakeLists.txt")
 
-# Nebula consolidation metadata and CI workflow are explicit Stage 1 artifacts.
-allowed += (".github/workflows/nebula-consolidation.yml", "Nebula-Kernel/CONSOLIDATION.json")
-# Scheduler core is an explicitly scoped Nebula integration artifact.
-allowed += ("Nebula-Kernel/Core/Scheduler/",)
-# Scoped Nebula build-entry and superbuild routing changes; keep these exact-path
-# exceptions active before evaluating the changed-path set below.
-allowed += ("Meta/CMake/Superbuild/CMakeLists.txt", "CMakeLists.txt", "Nebula-Kernel/build.sh")
+# Nebula scheduler consolidation is a separately scoped source-staging overlay.
+if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or os.environ.get("GITHUB_HEAD_REF") == "nebula/phase-2-scheduler-core-rebased-2026-12-19" or os.environ.get("GITHUB_REF_NAME") == "nebula/phase-2-scheduler-core-rebased-2026-12-19"):
+    allowed += (
+        ".github/workflows/nebula-consolidation.yml",
+        "Nebula-Kernel/Core/Scheduler/",
+        "Nebula-Kernel/Source/EUK/scripts/audit_j1.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
+        "Nebula-Kernel/Source/EUK/src/sched.rs",
+        "Nebula-Kernel/Source/EUK/src/runqueue.rs",
+    )
 
 try:
     # Compare this PR with its current target branch, not the historical J1
@@ -139,7 +136,7 @@ try:
     untracked = subprocess.run(["git","-C",str(REPO),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
     restore_manifest = os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
     restored_docs = set(Path(restore_manifest).read_text(encoding="utf-8").splitlines()) if restore_manifest and Path(restore_manifest).is_file() else set()
-    untracked = [name for name in untracked if name not in restored_docs and name != ".zig-cache" and not name.startswith(".zig-cache/")]
+    untracked = [name for name in untracked if name not in restored_docs]
     head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")
     if head == "omni/remove-serenity-kernel-2026-12-18":
         retired_paths = {
@@ -172,6 +169,8 @@ try:
     allowed += ("ExileKernel/src/k4/per_cpu_scheduler.rs", "ExileKernel/scripts/boot_test.py")
     # K4 reschedule-IPI completion publication is a narrowly scoped SMP runtime fix.
     allowed += ("ExileKernel/src/smp/ipi.rs",)
+    # Nebula Phase 4 adds only the dedicated host/no_std scheduler conformance runner.
+    allowed += (".github/workflows/nebula-scheduler-conformance.yml", "ExileKernel/scripts/test_nebula_scheduler.py")
     for name in changed + untracked:
         require(name.startswith(allowed), f"unauthorized changed path: {name}")
         require(not name.startswith("Kernel/"), f"protected Kernel path modified: {name}")

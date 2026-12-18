@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = ROOT.parents[2]
+REPO = ROOT.parent
 MANIFEST = ROOT / "K5_MANIFEST.json"
 
 
@@ -27,9 +27,7 @@ def main():
     manifest = read_json(MANIFEST)
     k3 = read_json(ROOT / "K3_MANIFEST.json")
     k4 = read_json(ROOT / "K4_MANIFEST.json")
-    staging = __import__("os").environ.get("NEBULA_SOURCE_STAGING") == "1"
-    register_path = (REPO / "ExileKernel" / "docs" / "K1_DEPENDENCY_REGISTER.json") if staging else (ROOT / "docs" / "K1_DEPENDENCY_REGISTER.json")
-    register = read_json(register_path)
+    register = read_json(ROOT / "docs" / "K1_DEPENDENCY_REGISTER.json")
 
     need(manifest.get("schema_version") == 1, "unsupported manifest schema")
     need(manifest.get("milestone") == "K5-REL", "wrong milestone")

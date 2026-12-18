@@ -6,11 +6,8 @@ import ast
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = ROOT.parents[2]
 SRC = ROOT / "src"
-# Archived milestone documentation is restored from the documentation repository
-# at its original repository-root path; it is not duplicated inside the staged source tree.
-DOCS = REPO / "ExileKernel" / "docs"
+DOCS = ROOT / "docs"
 
 
 def need(ok, message):
@@ -19,7 +16,7 @@ def need(ok, message):
 
 
 def read(path):
-    need(path.is_file(), "missing " + str(path.relative_to(REPO)))
+    need(path.is_file(), "missing " + str(path.relative_to(ROOT.parent)))
     return path.read_text(encoding="utf-8")
 
 
@@ -234,8 +231,8 @@ def main():
     for name in ("i1", "j1", "j2", "j3", "j4"):
         need((SRC / name / "mod.rs").is_file(), "existing device/IRQ owner missing: " + name)
 
-    qemu_workflow = read(REPO / ".github" / "workflows" / "euk-smp-stress.yml")
-    k4_workflow = read(REPO / ".github" / "workflows" / "euk-k4-integration.yml")
+    qemu_workflow = read(ROOT.parent / ".github" / "workflows" / "euk-smp-stress.yml")
+    k4_workflow = read(ROOT.parent / ".github" / "workflows" / "euk-k4-integration.yml")
     need("test_k4_device_boundaries.py" in k4_workflow, "K4 device boundary tests are not wired into CI")
     need("1/2/4-vCPU" in qemu_workflow and "scripts/test.py" in qemu_workflow,
          "existing multi-vCPU QEMU regression workflow missing")

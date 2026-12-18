@@ -15,8 +15,8 @@ import struct
 import subprocess
 import sys
 
-REPO = Path(__file__).resolve().parents[4]
-OMNI = REPO / "Nebula-Kernel" / "Source" / "OMNI"
+REPO = Path(__file__).resolve().parents[2]
+OMNI = REPO / "OMNI-Kernel"
 BATCH8 = OMNI / "OMNI-Kernel-Batch-8"
 BATCH11 = OMNI / "OMNI-Kernel-Batch-11"
 TARGET = "x86_64-unknown-none"
@@ -127,7 +127,7 @@ def main() -> int:
         run("build default CMake target", [
             "cmake", "--build", str(cmake_dir), "--parallel", "2",
         ], build_env)
-        cmake_out = cmake_dir / "nebula"
+        cmake_out = cmake_dir / "omni"
         verify_build_info(cmake_out / "build-info.txt", "default CMake build")
         results.append("PASS default CMake -> OMNI ring3 ELF64")
 
