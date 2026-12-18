@@ -1637,6 +1637,290 @@ mod native_init_stage {
         }
     }
 
+    fn resource_slot_available() -> bool {
+        unsafe { PROCESS_RESOURCES.get().iter().any(Option::is_none) }
+    }
+
+    fn remember_resources(resources: ProcessResources) -> bool {
+        let slots = unsafe { PROCESS_RESOURCES.get() };
+        if slots.iter().flatten().any(|item| item.space == resources.space) {
+            return false;
+        }
+        let Some(slot) = slots.iter_mut().find(|slot| slot.is_none()) else {
+            return false;
+        };
+        *slot = Some(resources);
+        true
+    }
+
+    fn allocate_space_id() -> Option<u16> {
+        (4..MAX_ADDRESS_SPACES as u16)
+            .find(|space| address_space_root(*space).is_none())
+    }
+
+    fn spawn_syscall(frame: &SyscallFrame) -> i64 {
+        if frame.rdx != 0 || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0 {
+            return -1;
+        }
+        if frame.rsi == 0 || frame.rsi > omni8::process::MAX_MODULE_NAME as u64 {
+            return -1;
+        }
+        if !resource_slot_available() {
+            return -6;
+        }
+        let Some(thread) = KERNEL.sched.current() else {
+            return -17;
+        };
+        let Some(parent) = (unsafe { PROCESS_TABLE.get().by_thread(thread.raw()) }) else {
+            return -3;
+        };
+        if parent.state() != ProcessState::Running
+            || KERNEL.sched.space_of(thread) != Some(parent.address_space())
+        {
+            return -17;
+        }
+        let mut name = [0u8; omni8::process::MAX_MODULE_NAME];
+        {
+            let spaces = KERNEL.spaces.lock();
+            if spaces
+                .copy_from_user(
+                    &USER_BACKING,
+                    parent.address_space(),
+                    KERNEL.sched.loaded_space(),
+                    frame.rdi,
+                    &mut name[..frame.rsi as usize],
+                )
+                .is_err()
+            {
+                return -32;
+            }
+        }
+        let module_name = &name[..frame.rsi as usize];
+        if !omni8::process::valid_module_name(module_name) {
+            return -1;
+        }
+        let (info_ptr, ram_top) = unsafe { *INITRD_INFO.get() };
+        if info_ptr < PAGE_SIZE || info_ptr.checked_add(INFO_BYTES as u64).is_none_or(|end| end > CEILING) {
+            return -16;
+        }
+        // SAFETY: the boot information range was validated before PID 1 entered user mode.
+        let info = unsafe { core::slice::from_raw_parts(info_ptr as *const u8, INFO_BYTES) };
+        let module = match omni8::modules::find_named(
+            info,
+            ram_top,
+            module_name,
+            read_phys_u32,
+            read_phys_u8,
+        ) {
+            Ok(module) => module,
+            Err(_) => return -1,
+        };
+        let module_len = match usize::try_from(module.len()) {
+            Ok(length) if length != 0 => length,
+            _ => return -1,
+        };
+        // SAFETY: find_named validated the module range against ram_top and the identity map.
+        let bytes = unsafe { core::slice::from_raw_parts(module.start as *const u8, module_len) };
+        let image = match omni8::elf::parse(bytes, USER_WINDOW.start, USER_WINDOW.end) {
+            Ok(image) => image,
+            Err(_) => return -1,
+        };
+        let Some(space_id) = allocate_space_id() else {
+            return -6;
+        };
+        let pid = match unsafe {
+            PROCESS_TABLE.get().reserve_child(
+                parent.pid(),
+                space_id,
+                image.entry,
+                STACK_TOP,
+            )
+        } {
+            Ok(pid) => pid,
+            Err(_) => return -6,
+        };
+        let stack_bytes = match STACK_PAGES.checked_mul(PAGE_SIZE) {
+            Some(length) => length,
+            None => {
+                unsafe { let _ = PROCESS_TABLE.get().cancel_reservation(pid); }
+                return -1;
+            }
+        };
+        let stack_start = match STACK_TOP.checked_sub(stack_bytes) {
+            Some(start) => start,
+            None => {
+                unsafe { let _ = PROCESS_TABLE.get().cancel_reservation(pid); }
+                return -1;
+            }
+        };
+        let loaded = omni8::process::ProcessImage {
+            entry: image.entry,
+            stack_pointer: STACK_TOP,
+            stack_start,
+            stack_pages: STACK_PAGES,
+        };
+        if !install_space_metadata(space_id, &image, loaded) {
+            unsafe { let _ = PROCESS_TABLE.get().cancel_reservation(pid); }
+            return -6;
+        }
+        let frames = unsafe { FRAMES.get() };
+        let mut mem = Identity;
+        let mapper = match Mapper::new(&mut mem, frames, USER_WINDOW) {
+            Ok(mapper) => mapper,
+            Err(_) => {
+                let _ = KERNEL.spaces.lock().destroy(space_id);
+                unsafe { let _ = PROCESS_TABLE.get().cancel_reservation(pid); }
+                return -6;
+            }
+        };
+        let mut mapper = mapper;
+        if build_kernel_map(&mut mapper, ram_top).is_err() {
+            if mapper.destroy_tables().is_err() {
+                fail("B17: rollback child kernel mappings");
+            }
+            let _ = KERNEL.spaces.lock().destroy(space_id);
+            unsafe { let _ = PROCESS_TABLE.get().cancel_reservation(pid); }
+            return -6;
+        }
+        let mut sink = PhysicalProcessSink::new(mapper, space_id);
+        let mut scheduler = InitScheduler;
+        let launched = match process::launch_process(
+            bytes,
+            USER_WINDOW,
+            STACK_TOP,
+            STACK_PAGES,
+            space_id,
+            &mut sink,
+            &mut scheduler,
+        ) {
+            Ok(launched) => launched,
+            Err(process::LaunchError::Load(_)) => {
+                let _ = KERNEL.spaces.lock().destroy(space_id);
+                unsafe { let _ = PROCESS_TABLE.get().cancel_reservation(pid); }
+                return -6;
+            }
+            // InitScheduler rolls back the process reservation if scheduler publication fails.
+            Err(process::LaunchError::Schedule(_)) => {
+                let _ = KERNEL.spaces.lock().destroy(space_id);
+                return -6;
+            }
+        };
+        let resources = sink
+            .resource_snapshot()
+            .unwrap_or_else(|| fail("B17: child resource snapshot"));
+        if !remember_resources(resources) {
+            fail("B17: child resource registry full after publication");
+        }
+        if launched.thread.raw() == 0 || launched.image.entry != image.entry {
+            fail("B17: child scheduler publication mismatch");
+        }
+        out!("OMNI8 PROCESS: spawned PID {} in address space {}\\n", pid.raw(), space_id);
+        pid.raw() as i64
+    }
+
+    fn wait_syscall(frame: &SyscallFrame) -> i64 {
+        if frame.rdi == 0 || frame.rdi > u32::MAX as u64
+            || frame.rsi != 0 || frame.rdx != 0 || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0
+        {
+            return -1;
+        }
+        let Some(thread) = KERNEL.sched.current() else {
+            return -17;
+        };
+        let Some(parent) = (unsafe { PROCESS_TABLE.get().by_thread(thread.raw()) }) else {
+            return -3;
+        };
+        let Some(child_pid) = ProcessId::from_raw(frame.rdi as u32) else {
+            return -1;
+        };
+        loop {
+            let child = match unsafe { PROCESS_TABLE.get().by_pid(child_pid) } {
+                Some(child) if child.parent() == Some(parent.pid()) => child,
+                Some(_) => return -3,
+                None => return -1,
+            };
+            if child.state() == ProcessState::Exited {
+                return unsafe {
+                    PROCESS_TABLE.get().claim_wait(parent.pid(), child_pid).unwrap_or(-17)
+                };
+            }
+            if KERNEL.sched.sleep_ticks(1).is_err() {
+                return -16;
+            }
+        }
+    }
+
+    pub(super) fn process_syscall(frame: &mut SyscallFrame) {
+        frame.rax = match frame.rax {
+            SYS_PROCESS_SPAWN => spawn_syscall(frame),
+            SYS_PROCESS_WAIT => wait_syscall(frame),
+            _ => -33,
+        } as u64;
+    }
+
+    fn reclaim_child_resources(space_id: u16) {
+        let resources = {
+            let slots = unsafe { PROCESS_RESOURCES.get() };
+            let Some(item) = slots.iter().flatten().find(|item| item.space == space_id) else {
+                fail("B17: child resource record missing");
+            };
+            *item
+        };
+        IPC.cleanup_space(space_id);
+        if !KERNEL.spaces.lock().destroy(space_id) {
+            fail("B17: child user metadata missing during teardown");
+        }
+        if !unregister_address_space(space_id, resources.root) {
+            fail("B17: child address-space root unregister");
+        }
+        let frames = unsafe { FRAMES.get() };
+        let mut mem = Identity;
+        let mut mapper = Mapper::from_root(&mut mem, frames, resources.root, USER_WINDOW)
+            .unwrap_or_else(|_| fail("B17: reopen child address space for teardown"));
+        for virtual_page in resources.pages[..resources.count].iter().copied() {
+            if mapper.unmap_release_4k(virtual_page).is_err() {
+                fail("B17: release child user page");
+            }
+        }
+        if mapper.destroy_tables().is_err() {
+            fail("B17: reclaim child page tables");
+        }
+        let slots = unsafe { PROCESS_RESOURCES.get() };
+        let Some(slot) = slots.iter_mut().find(|slot| slot.is_some_and(|item| item.space == space_id)) else {
+            fail("B17: child resource record vanished");
+        };
+        *slot = None;
+    }
+
+    fn cleanup_child_processes(init_pid: ProcessId) {
+        let snapshot = unsafe { PROCESS_TABLE.get().snapshot() };
+        // Slots are allocated after their parents, so reverse order is child-before-parent.
+        for record in snapshot.iter().rev().flatten().copied() {
+            if record.pid() == init_pid {
+                continue;
+            }
+            if record.state() != ProcessState::Exited {
+                unsafe {
+                    PROCESS_TABLE.get().mark_exited_by_pid(record.pid(), ABNORMAL_EXIT_STATUS)
+                        .unwrap_or_else(|_| fail("B17: reconcile child exit"));
+                }
+            }
+            reclaim_child_resources(record.address_space());
+            unsafe {
+                PROCESS_TABLE.get().mark_resources_reclaimed(record.pid())
+                    .unwrap_or_else(|_| fail("B17: mark child resources reclaimed"));
+            }
+        }
+        for record in snapshot.iter().rev().flatten().copied() {
+            if record.pid() != init_pid {
+                unsafe {
+                    PROCESS_TABLE.get().reap(record.pid())
+                        .unwrap_or_else(|_| fail("B17: child reaping order"));
+                }
+            }
+        }
+    }
+
     fn install_space_metadata(
         space_id: u16,
         image: &omni8::elf::ElfImage,
