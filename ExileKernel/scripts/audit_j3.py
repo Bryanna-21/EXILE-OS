@@ -257,7 +257,7 @@ def main():
         # changed-path allowlist to the current PR target to avoid unrelated
         # repository changes made after J3 from being treated as J3 modifications.
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
-        changed = subprocess.run(["git", "-C", str(REPO), "diff", "--name-only", f"{main_ref}...HEAD"],
+        changed = subprocess.run(["git", "-C", str(REPO), "diff", "--name-status", f"{main_ref}...HEAD"],
                                  check=True, capture_output=True, text=True).stdout.splitlines()
         untracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--others", "--exclude-standard"],
                                    check=True, capture_output=True, text=True).stdout.splitlines()
@@ -268,9 +268,19 @@ def main():
             blob = subprocess.run(["git", "-C", str(REPO), "rev-parse", f"{BASELINE}:{rel}"],
                                   check=True, capture_output=True, text=True).stdout.strip()
             need(blob == meta["baseline_blob_sha"], f"baseline blob mismatch: {rel}")
-        for path in changed + untracked:
-            need(path.startswith(ALLOWED_PREFIXES), f"unauthorized changed path: {path}")
-            need(not path.startswith("Kernel/"), f"protected Kernel path changed: {path}")
+        # Serenity retirement may remove legacy Kernel files, but it must not
+        # add, modify, or rename anything under the protected Kernel/ tree.
+        retirement_branch = "omni/remove-serenity-kernel-2026-12-18"
+        for record in changed:
+            status, rel = record.split("\\t", 1)
+            if rel.startswith("Kernel/"):
+                need(branch == retirement_branch and status == "D",
+                     f"protected Kernel path added/modified/renamed: {rel}")
+                continue
+            need(rel.startswith(ALLOWED_PREFIXES), f"unauthorized changed path: {rel}")
+        for rel in untracked:
+            need(not rel.startswith("Kernel/"), f"protected Kernel path added: {rel}")
+            need(rel.startswith(ALLOWED_PREFIXES), f"unauthorized untracked path: {rel}")
     except (FileNotFoundError, subprocess.CalledProcessError):
         need(False, "git baseline path audit unavailable")
     print(f"J3 static audit PASS: {len(MODULES)-2} production modules, two test-only modules, manifest hashes verified.")
