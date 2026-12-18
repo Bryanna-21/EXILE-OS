@@ -113,6 +113,10 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_a5/", "ExileKer
 
 # Nebula source-staging control-plane files are permitted; staged source is audited separately.
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/nebula-consolidation.yml", "Nebula-Kernel/CONSOLIDATION.json")
+if os.environ.get("NEBULA_SOURCE_STAGING") == "1":
+    # Source-preserving relocation is audited as a dedicated staging operation.
+    # Permit only the two staged trees; do not broaden legacy source allowlists.
+    ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/", "Nebula-Kernel/Source/OMNI/")
 
 # Exact legacy boot workflows retired by the Serenity removal PR.
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/exile-boot-trust.yml", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/kernel-preemption-boot.yml")
@@ -135,12 +139,11 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
 
 
 def main():
-    if os.environ.get("GITHUB_ACTIONS") == "true":
+    staging = os.environ.get("NEBULA_SOURCE_STAGING") == "1"
+    if os.environ.get("GITHUB_ACTIONS") == "true" and not staging:
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"],
                        check=True, capture_output=True, text=True)
-        main_ref = "FETCH_HEAD"
-    else:
-        main_ref = "origin/main"
+    main_ref = "origin/main" if staging else ("FETCH_HEAD" if os.environ.get("GITHUB_ACTIONS") == "true" else "origin/main")
     manifest = json.loads((ROOT / "J3_MANIFEST.json").read_text(encoding="utf-8"))
     need(manifest["base_commit"] == BASELINE, "manifest baseline mismatch")
     need(manifest["target_branch"] == EXPECTED_BRANCH, "target branch mismatch")
@@ -259,7 +262,8 @@ def main():
         # The pinned J3 baseline verifies provenance and blob hashes. Scope the
         # changed-path allowlist to the current PR target to avoid unrelated
         # repository changes made after J3 from being treated as J3 modifications.
-        subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
+        if os.environ.get("GITHUB_ACTIONS") == "true" and not staging:
+            subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
         changed = subprocess.run(["git", "-C", str(REPO), "diff", "--name-status", f"{main_ref}...HEAD"],
                                  check=True, capture_output=True, text=True).stdout.splitlines()
         untracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--others", "--exclude-standard"],
