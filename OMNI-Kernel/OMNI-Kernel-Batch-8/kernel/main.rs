@@ -241,6 +241,13 @@ unsafe extern "C" fn omni8_ipc_syscall_dispatch(frame: *mut SyscallFrame) {
     // SAFETY: the SYSCALL entry stub passes its exclusively owned saved frame.
     #[cfg(omni8_native_init)]
     let tracked = native_init_stage::before_syscall(unsafe { &*frame });
+    #[cfg(omni8_native_init)]
+    if matches!(unsafe { (*frame).rax }, native_init_stage::SYS_PROCESS_SPAWN | native_init_stage::SYS_PROCESS_WAIT) {
+        native_init_stage::process_syscall(unsafe { &mut *frame });
+    } else {
+        IPC.syscall(AbiMode::Omni, unsafe { &mut *frame });
+    }
+    #[cfg(not(omni8_native_init))]
     IPC.syscall(AbiMode::Omni, unsafe { &mut *frame });
     #[cfg(omni8_native_init)]
     if let Some((number, thread)) = tracked {
@@ -1617,7 +1624,7 @@ mod native_init_stage {
                 PROCESS_TABLE.get().mark_runnable(thread.raw())
                     .unwrap_or_else(|_| fail("init: process yield transition"));
             },
-            SYS_SLEEP | omni11::sys::SYS_RECV => unsafe {
+            SYS_SLEEP | omni11::sys::SYS_RECV | SYS_PROCESS_WAIT => unsafe {
                 PROCESS_TABLE.get().mark_blocked(thread.raw())
                     .unwrap_or_else(|_| fail("init: process block transition"));
             },
@@ -1627,7 +1634,7 @@ mod native_init_stage {
     }
 
     pub(super) fn after_syscall(number: u64, thread: omni_kernel7::sched::ThreadId) {
-        if matches!(number, SYS_YIELD | SYS_SLEEP | omni11::sys::SYS_RECV)
+        if matches!(number, SYS_YIELD | SYS_SLEEP | omni11::sys::SYS_RECV | SYS_PROCESS_WAIT)
             && KERNEL.sched.current() == Some(thread)
         {
             unsafe {
@@ -1978,9 +1985,10 @@ mod native_init_stage {
     }
 
     pub fn run(ram_top: u64, info_ptr: u64) {
-        if info_ptr < PAGE_SIZE || info_ptr + INFO_BYTES as u64 > CEILING {
+        if info_ptr < PAGE_SIZE || info_ptr.checked_add(INFO_BYTES as u64).is_none_or(|end| end > CEILING) {
             fail("init: multiboot info bounds");
         }
+        unsafe { *INITRD_INFO.get() = (info_ptr, ram_top); }
         let info = unsafe { core::slice::from_raw_parts(info_ptr as *const u8, INFO_BYTES) };
         let module = match omni8::modules::find_named(
             info,
@@ -2071,7 +2079,9 @@ mod native_init_stage {
             entry_mapping.phys
         );
         out!("OMNI8 INIT: ELF64 image loaded into physical user pages\n");
-        install_space_metadata(&image, loaded);
+        if !install_space_metadata(INIT_SPACE, &image, loaded) {
+            fail("init: install PID 1 user metadata");
+        }
         let authority = IPC
             .state
             .lock()
@@ -2180,6 +2190,7 @@ mod native_init_stage {
         {
             fail("init: PID 1 exit status mismatch");
         }
+        cleanup_child_processes(pid);
         if IPC.services.lock().registered() != 1 {
             fail("init: ring-3 service registration missing");
         }
