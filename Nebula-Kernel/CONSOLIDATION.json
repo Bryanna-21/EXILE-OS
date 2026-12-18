@@ -2,24 +2,25 @@
   "schema_version": 1,
   "project": "Nebula Kernel",
   "goal": "Consolidate the Exile Universal Kernel and OMNI kernel work into one authoritative kernel implementation.",
-  "status": "stage-1-source-staging",
+  "status": "complete-source-consolidation-copy",
   "baseline": {
     "branch": "main",
     "commit": "c3b54f4cc05e2f57283a36d9e28ee8fd29d75b97"
   },
   "sources": {
     "exile_universal_kernel": {
-      "path": "ExileKernel/",
-      "tracked_files_at_baseline": 986,
+      "path": "Nebula-Kernel/Source/EUK/",
+      "tracked_files_at_baseline": 987,
       "implementation": "Rust no_std x86-64 kernel with a separate build.py entry point, architecture code, memory/VM, scheduling, traps, process, capability, device and security/recovery subsystems.",
       "known_limitations": [
         "The default boot path does not activate many compiled subsystems.",
         "K5 manifest explicitly says cryptographic boot authentication and anti-rollback are not implemented.",
         "K3 and K4 runtime acceptance remains incomplete."
-      ]
+      ],
+      "original_path_preserved": "ExileKernel/"
     },
     "omni_kernel": {
-      "path": "OMNI-Kernel/",
+      "path": "Nebula-Kernel/Source/OMNI/",
       "tracked_files_at_baseline": 205,
       "implementation": "Preserved Batches 2-11; Batches 7-11 contain Rust foundations and Batch 8 supplies the standalone x86-64 boot image.",
       "known_limitations": [
@@ -29,7 +30,8 @@
         "Batch 9 and Batch 10 hosted tests do not prove ring-0 execution.",
         "Batch 11 supervisor is a policy engine; its documentation limits claims about native syscall coverage.",
         "B19 acceptance does not establish that every batch is a unified production kernel."
-      ]
+      ],
+      "original_path_preserved": "OMNI-Kernel/"
     }
   },
   "initial_findings": [
@@ -64,11 +66,11 @@
     "Retire legacy kernel source trees only after parity and regression gates pass."
   ],
   "not_yet_claimed": [
-    "No subsystem migration is complete.",
-    "No kernel source tree has been deleted or renamed.",
+    "No subsystem runtime migration is complete merely because its source is now under Nebula-Kernel.",
     "No unified Nebula boot image exists yet.",
     "No new QEMU or hardware acceptance result is claimed.",
-    "No final canonical scheduler, memory manager, trap/interrupt implementation or syscall ABI has been selected."
+    "No final canonical scheduler, memory manager, trap/interrupt implementation or syscall ABI has been selected.",
+    "Original ExileKernel/ and OMNI-Kernel/ trees remain as preservation copies until Nebula build and regression validation passes."
   ],
   "runtime_comparison": {
     "boot_path": {
@@ -186,5 +188,17 @@
     "Unify subsystem modules and select one authoritative implementation where overlap exists.",
     "Verify host tests, no_std builds, existing CI audits and QEMU acceptance through the Nebula paths.",
     "Remove the original ExileKernel/ and OMNI-Kernel/ paths only after references and regressions prove migration completeness."
-  ]
+  ],
+  "source_sync": {
+    "method": "Git object tree synchronization; source blobs copied without content transformation",
+    "source_revision": "main at b2f3a46131045f96736712ad59cf1111ffee8749",
+    "euk_files": 987,
+    "omni_files": 205,
+    "total_files": 1192,
+    "euk_build_entry": "Nebula-Kernel/Source/EUK/scripts/build.py",
+    "omni_build_entry": "Nebula-Kernel/Source/OMNI/build.sh",
+    "public_build_entry": "Nebula-Kernel/build.sh",
+    "legacy_source_trees": "Preserved unchanged pending build-path and regression validation",
+    "runtime_unification": "Not claimed; scheduler, trap, memory and boot runtime still require consolidation"
+  }
 }
