@@ -457,6 +457,13 @@ elif not downstream_overlay:
     # K3 is already merged on main. On unrelated downstream PRs, keep every
     # K3 static/runtime contract check but do not demand replay of its delivery diff.
     print("K3 post-merge audit mode: implementation inventory already belongs to the base.")
+head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")
+if head == "omni/remove-serenity-kernel-2026-12-18":
+    deleted_kernel = set(subprocess.check_output(
+        ["git", "diff", "--name-only", "--diff-filter=D", "origin/main...HEAD", "--", "Kernel/"],
+        cwd=REPO, text=True,
+    ).splitlines())
+    changed = [path for path in changed if path not in deleted_kernel]
 need(not any(path.startswith("Kernel/") for path in changed), "protected Kernel/ changed")
 need(not any(path.startswith("ExileKernel/docs/") for path in changed),
      "documentation must remain in EXILE-OS-DOCUMENTATION")

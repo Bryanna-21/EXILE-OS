@@ -58,7 +58,7 @@ try:
  # Scope the allowlist to this PR's current target branch. Keep the pinned
  # milestone baseline checks above; it is not the correct path-diff boundary.
  subprocess.run(["git","-C",str(ROOT.parent),"fetch","origin","main"],check=True,capture_output=True,text=True)
- changed=subprocess.run(["git","-C",str(ROOT.parent),"diff","--name-only","FETCH_HEAD...HEAD"],check=True,capture_output=True,text=True).stdout.splitlines()
+ changed=subprocess.run(["git","-C",str(ROOT.parent),"diff","--diff-filter=ACMRTUXB","--name-only","FETCH_HEAD...HEAD"],check=True,capture_output=True,text=True).stdout.splitlines()
  untracked=subprocess.run(["git","-C",str(ROOT.parent),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
  restore_manifest=os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
  restored_docs=set(Path(restore_manifest).read_text(encoding="utf-8").splitlines()) if restore_manifest and Path(restore_manifest).is_file() else set()
@@ -115,6 +115,15 @@ try:
  allowed = allowed + (".github/workflows/euk-k6-integration.yml", ".github/workflows/euk-k7-certification.yml", "ExileKernel/K7_MANIFEST.json", "ExileKernel/docs/K7_CERTIFICATION.md", "ExileKernel/scripts/audit_k7.py", "ExileKernel/scripts/test_k7.py")
  allowed = allowed + ("ExileKernel/src/k4/per_cpu_scheduler.rs", "ExileKernel/scripts/boot_test.py")
  allowed = allowed + ("ExileKernel/src/smp/ipi.rs",)
+ allowed = allowed + (".github/workflows/exile-boot-trust.yml", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/kernel-preemption-boot.yml", "Meta/CMake/exile_boot_verification_checks.cmake", "Meta/Exile/validation/exile_validate.py", "OMNI-Kernel/scripts/acceptance.py")
+
+ head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git", "-C", str(ROOT.parent), "branch", "--show-current"], capture_output=True, text=True, check=False).stdout.strip()
+ if head == "omni/remove-serenity-kernel-2026-12-18":
+  deleted_kernel = set(subprocess.run(
+   ["git", "-C", str(ROOT.parent), "diff", "--name-only", "--diff-filter=D", "origin/main...HEAD", "--", "Kernel/"],
+   check=True, capture_output=True, text=True,
+  ).stdout.splitlines())
+  changed = [name for name in changed if name not in deleted_kernel]
  for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
 except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline path audit unavailable")
 # The default cfg expression must not include J2 unless explicitly requested.

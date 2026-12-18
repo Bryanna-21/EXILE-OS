@@ -122,8 +122,8 @@ def main() -> int:
             "cmake", "-S", str(REPO), "-B", str(cmake_dir),
         ], build_env)
         cache = (cmake_dir / "CMakeCache.txt").read_text(encoding="utf-8")
-        if "EXILE_ENABLE_LEGACY_SERENITY_BUILD:BOOL=OFF" not in cache:
-            raise AcceptanceError("default CMake configuration did not keep legacy Serenity build disabled")
+        if "EXILE_ENABLE_LEGACY_SERENITY_BUILD" in cache:
+            raise AcceptanceError("retired Serenity build option is still exposed by default CMake")
         run("build default CMake target", [
             "cmake", "--build", str(cmake_dir), "--parallel", "2",
         ], build_env)

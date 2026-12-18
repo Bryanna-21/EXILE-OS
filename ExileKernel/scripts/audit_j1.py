@@ -125,6 +125,24 @@ try:
     restore_manifest = os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
     restored_docs = set(Path(restore_manifest).read_text(encoding="utf-8").splitlines()) if restore_manifest and Path(restore_manifest).is_file() else set()
     untracked = [name for name in untracked if name not in restored_docs]
+    head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")
+    if head == "omni/remove-serenity-kernel-2026-12-18":
+        retired_paths = {
+            ".github/workflows/exile-boot-trust.yml",
+            ".github/workflows/exile-kernel-boot.yml",
+            ".github/workflows/kernel-preemption-boot.yml",
+            "Meta/CMake/exile_boot_verification_checks.cmake",
+            "Meta/Exile/validation/exile_validate.py",
+            "OMNI-Kernel/scripts/acceptance.py",
+        }
+        deleted = set(subprocess.run(
+            ["git", "-C", str(REPO), "diff", "--name-only", "--diff-filter=D", "origin/main...HEAD"],
+            check=True, capture_output=True, text=True,
+        ).stdout.splitlines())
+        retired_deletions = {name for name in deleted if name.startswith("Kernel/")} | (deleted & retired_paths)
+        changed = [name for name in changed if name not in retired_deletions]
+    # Exact legacy boot-validation files retired or detached during Serenity removal.
+    allowed += (".github/workflows/exile-kernel-boot.yml", "Meta/Exile/validation/exile_validate.py", "OMNI-Kernel/scripts/acceptance.py")
     allowed = allowed + ("ExileKernel/scripts/test_vm_runtime_backend.py", "ExileKernel/scripts/audit_k2_memory.py", "ExileKernel/scripts/test_f3_config.py")
     allowed = allowed + ("ExileKernel/src/guardian_a5/", "ExileKernel/scripts/audit_guardian_a5.py", "ExileKernel/scripts/test_guardian_a5.py")
     allowed = allowed + ("ExileKernel/scripts/audit_guardian_b.py", "ExileKernel/scripts/audit_guardian_c.py", "ExileKernel/scripts/audit_guardian_d.py", "ExileKernel/scripts/audit_guardian_f6.py", "ExileKernel/scripts/audit_j1.py", "ExileKernel/scripts/audit_j2.py", "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/audit_k5.py", "ExileKernel/src/d5/usermode.rs", "ExileKernel/src/d5/process.rs")

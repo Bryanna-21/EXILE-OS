@@ -46,7 +46,13 @@ jobs:
           base="$(git merge-base origin/main HEAD)"
           # The A2 audit separately verifies the exact test-only VM define; the
           # ordinary build must retain its original 64 KiB stack and boot behavior.
-          git diff --exit-code "$base" HEAD -- Kernel ExileKernel/src/guardian ExileKernel/GUARDIAN_A1_MANIFEST.json
+          # Retirement may delete legacy Kernel files, but may not add or modify any
+          # path under Kernel/. Keep GUARDIAN sources and the A1 manifest immutable.
+          if [[ -n "$(git diff --name-only --diff-filter=ACMRTUXB "$base" HEAD -- Kernel)" ]]; then
+            echo "Unexpected addition or modification under retired Kernel/" >&2
+            exit 1
+          fi
+          git diff --exit-code "$base" HEAD -- ExileKernel/src/guardian ExileKernel/GUARDIAN_A1_MANIFEST.json
           python3 - "$base" <<'PY'
           import pathlib, subprocess, sys
           base = sys.argv[1]

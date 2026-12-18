@@ -1,13 +1,13 @@
 name: Exile kernel boot (Batch 8 image)
 
 # Builds the bare-metal x86-64 image from Meta/Experiments/OMNI-Kernel-Batch-8, runs its hosted tests and static
-# image checks, then boots every variant under QEMU and compares the serial transcript with the expected one.
+# image checks, then boots every variant under QEMU and compares the serial transcript with the expected one. It no longer watches the retired Serenity kernel boot tree.
 # A boot is reported only if QEMU actually ran the image: scripts/qemu_test.py exits 3 (NOT RUN) otherwise, and
 # this job treats that as a failure.
 
 on:
   push:
-    paths: ['Meta/Experiments/OMNI-Kernel-Batch-*/**', 'Kernel/Boot/Exile/**', '.github/workflows/exile-kernel-boot.yml']
+    paths: ['Meta/Experiments/OMNI-Kernel-Batch-*/**', '.github/workflows/exile-kernel-boot.yml']
   pull_request:
     paths: ['Meta/Experiments/OMNI-Kernel-Batch-*/**', 'Kernel/Boot/Exile/**', '.github/workflows/exile-kernel-boot.yml']
   workflow_dispatch:

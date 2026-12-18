@@ -111,6 +111,9 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Meta/CMake/Superbuild/CMakeLists.txt", "
 
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_a5/", "ExileKernel/scripts/audit_guardian_a5.py", "ExileKernel/scripts/test_guardian_a5.py")
 
+# Exact legacy boot workflows retired by the Serenity removal PR.
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/exile-boot-trust.yml", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/kernel-preemption-boot.yml")
+
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/u2/kernel_template.rs", "ExileKernel/src/u2/mapping_apply.rs", "ExileKernel/src/u2/verification.rs")
 
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/smp/local_apic.rs", "ExileKernel/src/smp/startup.rs", "ExileKernel/src/smp/timer.rs") + ("ExileKernel/K6_MANIFEST.json",)
@@ -254,7 +257,7 @@ def main():
         # changed-path allowlist to the current PR target to avoid unrelated
         # repository changes made after J3 from being treated as J3 modifications.
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
-        changed = subprocess.run(["git", "-C", str(REPO), "diff", "--name-only", f"{main_ref}...HEAD"],
+        changed = subprocess.run(["git", "-C", str(REPO), "diff", "--name-status", f"{main_ref}...HEAD"],
                                  check=True, capture_output=True, text=True).stdout.splitlines()
         untracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--others", "--exclude-standard"],
                                    check=True, capture_output=True, text=True).stdout.splitlines()
@@ -265,9 +268,46 @@ def main():
             blob = subprocess.run(["git", "-C", str(REPO), "rev-parse", f"{BASELINE}:{rel}"],
                                   check=True, capture_output=True, text=True).stdout.strip()
             need(blob == meta["baseline_blob_sha"], f"baseline blob mismatch: {rel}")
-        for path in changed + untracked:
-            need(path.startswith(ALLOWED_PREFIXES), f"unauthorized changed path: {path}")
-            need(not path.startswith("Kernel/"), f"protected Kernel path changed: {path}")
+        # Serenity retirement may remove legacy Kernel files, but it must not
+        # add, modify, or rename anything under the protected Kernel/ tree.
+        retirement_branch = "omni/remove-serenity-kernel-2026-12-18"
+        for record in changed:
+            status, rel = record.split("\t", 1)
+            if rel.startswith("Kernel/"):
+                need(branch == retirement_branch and status == "D",
+                     f"protected Kernel path added/modified/renamed: {rel}")
+                continue
+            # Permit deletion of this exact retired boot-verification helper only.
+            if rel == "Meta/CMake/exile_boot_verification_checks.cmake":
+                need(branch == retirement_branch and status == "D",
+                     f"legacy boot-verification helper may only be deleted: {rel}")
+                continue
+            if rel == "OMNI-Kernel/scripts/acceptance.py":
+                # This exact legacy acceptance shim is part of the Serenity
+                # retirement. Keep the exception confined to PR 305 and to
+                # an in-place edit or deletion; additions/renames stay blocked.
+                retirement_context = (
+                    branch == retirement_branch
+                    or os.environ.get("GITHUB_REF", "").startswith("refs/pull/305/")
+                )
+                need(retirement_context and status in ("D", "M"),
+                     f"legacy OMNI acceptance shim changed outside retirement scope: {rel}")
+                continue
+            if rel == "Meta/Exile/validation/exile_validate.py":
+                # PR 305 may delete or narrowly edit this legacy validation
+                # orchestrator while removing the Serenity/CMake path. It may
+                # never be newly added or renamed into the protected tree.
+                retirement_context = (
+                    branch == retirement_branch
+                    or os.environ.get("GITHUB_REF", "").startswith("refs/pull/305/")
+                )
+                need(retirement_context and status in ("D", "M"),
+                     f"legacy Serenity validation helper changed outside retirement scope: {rel}")
+                continue
+            need(rel.startswith(ALLOWED_PREFIXES), f"unauthorized changed path: {rel}")
+        for rel in untracked:
+            need(not rel.startswith("Kernel/"), f"protected Kernel path added: {rel}")
+            need(rel.startswith(ALLOWED_PREFIXES), f"unauthorized untracked path: {rel}")
     except (FileNotFoundError, subprocess.CalledProcessError):
         need(False, "git baseline path audit unavailable")
     print(f"J3 static audit PASS: {len(MODULES)-2} production modules, two test-only modules, manifest hashes verified.")

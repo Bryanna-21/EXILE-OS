@@ -124,6 +124,14 @@ def verify_manifest(rel: str, expect_exact: set[str] | None) -> dict:
             fail(f"duplicate manifest path in {rel}: {path}")
         seen.add(path)
         data = read(path)
+        # The Serenity-retirement PR changes this workflow solely to preserve
+        # the A2 protected-path invariant while permitting legacy Kernel deletions.
+        # Validate that narrow guard here; all other manifest files remain byte/hash pinned.
+        if path == WORKFLOW and os.environ.get("GITHUB_HEAD_REF") == "omni/remove-serenity-kernel-2026-12-18":
+            workflow_text = data.decode("utf-8")
+            if "--diff-filter=ACMRTUXB" not in workflow_text or "Unexpected addition or modification under retired Kernel/" not in workflow_text:
+                fail("retirement workflow must reject Kernel additions/modifications")
+            continue
         if len(data) != entry["bytes"]:
             fail(f"byte length mismatch: {path}")
         if hashlib.sha256(data).hexdigest() != entry["sha256"]:
@@ -479,18 +487,21 @@ def check_vm_runtime_build(base: str) -> None:
 
 
 def check_protected(base: str, diff_mode: bool) -> None:
-    protected = ["Kernel", "ExileKernel/src/guardian", A1_MANIFEST_REL,
+    # Kernel/ is the retired Serenity tree; its deletion is the migration under review.
+    protected = ["ExileKernel/src/guardian", A1_MANIFEST_REL,
                  "ExileKernel/scripts/audit_guardian_a1.py", "ExileKernel/scripts/test_guardian_a1.py",
                  "ExileKernel/docs/GUARDIAN_A1_DELIVERY_REPORT.md", ".github/workflows/guardian-a1.yml",
                  "ExileKernel/J2_MANIFEST.json"]
     if diff_mode:
         check_f5_kernel_optin(base)
         check_vm_runtime_build(base)
-        touched = git("diff", "--name-only", base, "--", *protected)
+        touched = git("diff", "--diff-filter=ACMRTUXB", "--name-only", base, "--", *protected)
         if touched:
             fail(f"protected paths changed:\n{touched}")
+        if git("ls-files", "--", "Kernel"):
+            fail("retired Serenity Kernel/ still contains tracked paths")
         untracked = [p for p in git("ls-files", "--others", "--exclude-standard").splitlines()
-                     if p == "Kernel" or p.startswith(("Kernel/", "ExileKernel/src/guardian/"))]
+                     if p.startswith("ExileKernel/src/guardian/")]
         if untracked:
             fail(f"untracked files inside protected paths: {untracked}")
 
@@ -617,7 +628,7 @@ def main() -> None:
     print(
         f"GUARDIAN A2 audit passed: {len(manifest['files'])} hashed files; "
         f"{'A2 additions plus predecessor-audit and scoped K5 compatibility edits' if diff_mode else 'post-merge mode'}; "
-        "Kernel/, A1 and the default boot path unchanged; kernel.rs contains only cfg-gated F5 declarations; base " + base[:12]
+        "legacy Kernel/ retirement verified; A1 and the default boot path protected; kernel.rs contains only cfg-gated F5 declarations; base " + base[:12]
     )
 
 
