@@ -1412,7 +1412,7 @@ mod native_init_stage {
     use super::*;
     use omni_kernel7::msr;
     use omni_kernel7::sched::RunExit;
-    use omni_kernel7::syscall::{PerCpu, SYS_EXIT, install_kernel};
+    use omni_kernel7::syscall::{PerCpu, SYS_EXIT, SYS_SLEEP, SYS_YIELD, install_kernel};
     use omni11::caps::{ObjectType, Rights};
     use omni8::process_table::{ProcessId, ProcessState, ProcessTable};
 
@@ -1602,7 +1602,11 @@ mod native_init_stage {
                 PROCESS_TABLE.get().mark_exited(thread.raw(), frame.rdi as i64)
                     .unwrap_or_else(|_| fail("init: process exit transition"));
             },
-            omni11::sys::SYS_RECV => unsafe {
+            SYS_YIELD => unsafe {
+                PROCESS_TABLE.get().mark_runnable(thread.raw())
+                    .unwrap_or_else(|_| fail("init: process yield transition"));
+            },
+            SYS_SLEEP | omni11::sys::SYS_RECV => unsafe {
                 PROCESS_TABLE.get().mark_blocked(thread.raw())
                     .unwrap_or_else(|_| fail("init: process block transition"));
             },
@@ -1612,7 +1616,9 @@ mod native_init_stage {
     }
 
     pub(super) fn after_syscall(number: u64, thread: omni_kernel7::sched::ThreadId) {
-        if number == omni11::sys::SYS_RECV && KERNEL.sched.current() == Some(thread) {
+        if matches!(number, SYS_YIELD | SYS_SLEEP | omni11::sys::SYS_RECV)
+            && KERNEL.sched.current() == Some(thread)
+        {
             unsafe {
                 PROCESS_TABLE.get().mark_running(thread.raw())
                     .unwrap_or_else(|_| fail("init: process wake transition"));
