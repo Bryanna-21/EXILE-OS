@@ -176,7 +176,7 @@ mod d6;
 mod e2;
 #[cfg(any(euk_pci, euk_g2))]
 #[allow(dead_code)]
-#[path = "../../Meta/Exile/platform/src/hal/pci.rs"]
+#[path = "../../../../Meta/Exile/platform/src/hal/pci.rs"]
 mod hal_pci;
 #[cfg(any(euk_pci, euk_g2))]
 #[allow(dead_code)]
