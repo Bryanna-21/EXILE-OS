@@ -226,6 +226,31 @@ pub fn highest_usable_end(regions: &[Region], ceiling: u64) -> u64 {
         .max()
         .unwrap_or(0)
 }
+
+/// Physical mapping ceiling for the kernel image and loader-owned handoff data.
+///
+/// Loader metadata and modules are reserved from allocation, but still need identity mappings
+/// after paging is enabled. Round their highest end up to the requested page-map granularity.
+pub fn mapped_ram_top(
+    regions: &[Region],
+    reserved: &[(u64, u64)],
+    ceiling: u64,
+    granularity: u64,
+) -> Option<u64> {
+    if granularity == 0 || !granularity.is_power_of_two() {
+        return None;
+    }
+    let reserved_end = reserved
+        .iter()
+        .map(|(_, end)| (*end).min(ceiling))
+        .max()
+        .unwrap_or(0);
+    let top = highest_usable_end(regions, ceiling).max(reserved_end);
+    top.min(ceiling)
+        .checked_add(granularity - 1)
+        .map(|value| value & !(granularity - 1))
+        .map(|aligned| aligned.min(ceiling))
+}
 pub const FLAG_MODULES: u32 = 1 << 3;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
