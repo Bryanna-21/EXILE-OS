@@ -113,16 +113,20 @@ def main() -> int:
                 f"Rust target {TARGET} is not installed; install it with rustup target add {TARGET}"
             )
 
+        build_env = os.environ.copy()
+        build_env["OMNI_TARGET"] = TARGET
+        build_env["OMNI8_TARGET"] = TARGET
+
         cmake_dir = out / "cmake-default"
         run("configure default CMake entry point", [
             "cmake", "-S", str(REPO), "-B", str(cmake_dir),
-        ])
+        ], build_env)
         cache = (cmake_dir / "CMakeCache.txt").read_text(encoding="utf-8")
         if "EXILE_ENABLE_LEGACY_SERENITY_BUILD:BOOL=OFF" not in cache:
             raise AcceptanceError("default CMake configuration did not keep legacy Serenity build disabled")
         run("build default CMake target", [
             "cmake", "--build", str(cmake_dir), "--parallel", "2",
-        ])
+        ], build_env)
         cmake_out = cmake_dir / "omni"
         verify_build_info(cmake_out / "build-info.txt", "default CMake build")
         results.append("PASS default CMake -> OMNI ring3 ELF64")
@@ -130,12 +134,11 @@ def main() -> int:
         direct_out = out / "standalone"
         run("build through standalone OMNI entry point", [
             "bash", str(OMNI / "build.sh"), "--out", str(direct_out),
-        ])
+        ], build_env)
         verify_build_info(direct_out / "build-info.txt", "standalone OMNI build")
         results.append("PASS standalone OMNI entry -> ring3 ELF64")
 
-        env = os.environ.copy()
-        env["OMNI8_TARGET"] = TARGET
+        env = build_env
         cases = ",".join(CASES)
         run("boot all acceptance cases on QEMU pc", [
             sys.executable, str(BATCH8 / "scripts" / "qemu_test.py"),
