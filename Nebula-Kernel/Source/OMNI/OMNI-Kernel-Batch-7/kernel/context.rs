@@ -17,20 +17,11 @@ pub const STACK_SIZE: usize = 16 * 1024;
 /// Lowest 8 bytes of every stack hold this value; a changed value means overflow.
 pub const CANARY: u64 = 0x4F4D_4E49_5354_4B21;
 pub const CANARY_BYTES: usize = 8;
-/// Initial frame words follow Nebula's canonical EUK switch ABI:
-/// r15, r14, r13, r12, rbp, rbx, return address, sentinel.
-/// A suspended frame uses the first seven words; the eighth word is the
-/// initial-thread sentinel and makes the complete initial frame 16-byte sized.
+/// Words popped/returned by a switch: r15 r14 r13 r12 rbx rbp rflags ret.
 pub const FRAME_WORDS: usize = 8;
 pub const FRAME_BYTES: usize = FRAME_WORDS * 8;
-pub const WORD_R15: usize = 0;
-pub const WORD_R14: usize = 1;
-pub const WORD_R13: usize = 2;
-pub const WORD_R12: usize = 3;
-pub const WORD_RBP: usize = 4;
-pub const WORD_RBX: usize = 5;
-pub const WORD_RETURN: usize = 6;
-pub const WORD_SENTINEL: usize = 7;
+/// IF set, reserved bit 1 set, IOPL 0.
+pub const INITIAL_RFLAGS: usize = 0x202;
 /// Slack left above the initial frame.
 const TOP_SLACK: usize = 128;
 
@@ -71,14 +62,14 @@ pub unsafe fn init_stack(
     let w = rsp as *mut usize;
     // SAFETY: rsp..rsp+FRAME_BYTES is inside the region (TOP_SLACK > FRAME_BYTES).
     unsafe {
-        w.add(WORD_R15).write(hook_arg);
-        w.add(WORD_R14).write(hook as usize);
-        w.add(WORD_R13).write(arg);
-        w.add(WORD_R12).write(entry as usize);
-        w.add(WORD_RBP).write(0); // terminates frame-pointer walks
-        w.add(WORD_RBX).write(0);
-        w.add(WORD_RETURN).write(trampoline_address());
-        w.add(WORD_SENTINEL).write(0);
+        w.add(0).write(hook_arg); // r15
+        w.add(1).write(hook as usize); // r14
+        w.add(2).write(arg); // r13
+        w.add(3).write(entry as usize); // r12
+        w.add(4).write(0); // rbx
+        w.add(5).write(0); // rbp (ends frame-pointer walks)
+        w.add(6).write(INITIAL_RFLAGS); // rflags
+        w.add(7).write(trampoline_address()); // return address
     }
     rsp
 }
