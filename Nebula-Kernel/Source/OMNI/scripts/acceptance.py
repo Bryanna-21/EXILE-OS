@@ -127,7 +127,7 @@ def main() -> int:
         run("build default CMake target", [
             "cmake", "--build", str(cmake_dir), "--parallel", "2",
         ], build_env)
-        cmake_out = cmake_dir / "omni"
+        cmake_out = cmake_dir / "nebula"
         verify_build_info(cmake_out / "build-info.txt", "default CMake build")
         results.append("PASS default CMake -> OMNI ring3 ELF64")
 
