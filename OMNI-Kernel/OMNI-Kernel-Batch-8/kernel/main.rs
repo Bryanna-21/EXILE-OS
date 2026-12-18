@@ -1847,9 +1847,11 @@ mod native_init_stage {
                 None => return -1,
             };
             if child.state() == ProcessState::Exited {
-                return unsafe {
+                let status = unsafe {
                     PROCESS_TABLE.get().claim_wait(parent.pid(), child_pid).unwrap_or(-17)
                 };
+                out!("OMNI8 PROCESS: child PID {} exited with status {}\\n", child_pid.raw(), status);
+                return status;
             }
             if KERNEL.sched.sleep_ticks(1).is_err() {
                 return -16;
