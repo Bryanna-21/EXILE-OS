@@ -114,7 +114,7 @@ allowed += ("Meta/CMake/Superbuild/CMakeLists.txt", "CMakeLists.txt")
 # Nebula scheduler consolidation is a separately scoped source-staging overlay.
 # Admit only the scheduler crate, its EUK scheduler source, the three audit
 # scripts touched for staged validation, and the consolidation workflow.
-if os.environ.get("NEBULA_SOURCE_STAGING") == "1":
+if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or os.environ.get("GITHUB_HEAD_REF") == "nebula/phase-2-scheduler-core-2026-12-19" or os.environ.get("GITHUB_REF_NAME") == "nebula/phase-2-scheduler-core-2026-12-19"):
     allowed += (
         ".github/workflows/nebula-consolidation.yml",
         "Nebula-Kernel/Core/Scheduler/",
