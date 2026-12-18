@@ -1632,6 +1632,7 @@ mod native_init_stage {
         };
         let loaded = launched.image;
         let thread = launched.thread;
+        out!("OMNI8 INIT: transactional scheduler launch committed\n");
         let mapper = sink
             .mapper
             .as_ref()
