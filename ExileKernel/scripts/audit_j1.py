@@ -141,6 +141,8 @@ try:
         ).stdout.splitlines())
         retired_deletions = {name for name in deleted if name.startswith("Kernel/")} | (deleted & retired_paths)
         changed = [name for name in changed if name not in retired_deletions]
+    # Exact legacy boot-validation files retired or detached during Serenity removal.
+    allowed += (".github/workflows/exile-kernel-boot.yml", "Meta/Exile/validation/exile_validate.py", "OMNI-Kernel/scripts/acceptance.py")
     allowed = allowed + ("ExileKernel/scripts/test_vm_runtime_backend.py", "ExileKernel/scripts/audit_k2_memory.py", "ExileKernel/scripts/test_f3_config.py")
     allowed = allowed + ("ExileKernel/src/guardian_a5/", "ExileKernel/scripts/audit_guardian_a5.py", "ExileKernel/scripts/test_guardian_a5.py")
     allowed = allowed + ("ExileKernel/scripts/audit_guardian_b.py", "ExileKernel/scripts/audit_guardian_c.py", "ExileKernel/scripts/audit_guardian_d.py", "ExileKernel/scripts/audit_guardian_f6.py", "ExileKernel/scripts/audit_j1.py", "ExileKernel/scripts/audit_j2.py", "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/audit_k5.py", "ExileKernel/src/d5/usermode.rs", "ExileKernel/src/d5/process.rs")
