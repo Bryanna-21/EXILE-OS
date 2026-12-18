@@ -303,8 +303,8 @@
     },
     {
       "path": "tests/multiboot_tests.rs",
-      "sha256": "a9fa065296851a635508e49abf38917f46296fa7e50f28bbb6cf2304c3b4d006",
-      "bytes": 12598
+      "sha256": "4367cc8f8189b3610e07a207c69eeba86ae625a3bed5850019d5dd3be2b637c4",
+      "bytes": 12554
     },
     {
       "path": "tests/paging_tests.rs",
