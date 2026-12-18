@@ -15,7 +15,7 @@ import struct
 import subprocess
 import sys
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[4]
 OMNI = REPO / "Nebula-Kernel" / "Source" / "OMNI"
 BATCH8 = OMNI / "OMNI-Kernel-Batch-8"
 BATCH11 = OMNI / "OMNI-Kernel-Batch-11"
