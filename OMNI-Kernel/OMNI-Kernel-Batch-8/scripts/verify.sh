@@ -71,7 +71,7 @@ required=(
   scripts/qemu_test.py scripts/verify.sh
   docs/AUDIT.md docs/BOOT.md docs/PROCESS-SPAWN.md docs/GDT-TSS.md docs/IDT-EXCEPTIONS.md docs/MEMORY.md
   docs/PRIVILEGE-TRANSITION.md docs/SCHEDULER.md docs/TIMER.md docs/SYSCALL.md
-  docs/SECURITY.md docs/TEST-PLAN.md
+  docs/SECURITY.md docs/TEST-PLAN.md docs/SERVICE-SUPERVISION.md
   ../OMNI-Kernel-Batch-7/Cargo.toml ../OMNI-Kernel-Batch-7/kernel/lib.rs
   ../OMNI-Kernel-Batch-7/kernel/syscall.rs
   ../OMNI-Kernel-Batch-10/Cargo.toml ../OMNI-Kernel-Batch-10/src/lib.rs
