@@ -59,6 +59,11 @@ jobs:
       - name: Run EUK K5 security and release-boundary regressions from Nebula
         run: python3 Nebula-Kernel/Source/EUK/scripts/test_k5.py
 
+      - name: Run Nebula canonical scheduler-core hosted regressions
+        run: |
+          cargo test --manifest-path Nebula-Kernel/Core/Scheduler/Cargo.toml
+          cargo test --manifest-path Nebula-Kernel/Core/Scheduler/Cargo.toml --release
+
       - name: Run OMNI Rust hosted regressions (Batches 7-11) from Nebula
         shell: bash
         run: |
