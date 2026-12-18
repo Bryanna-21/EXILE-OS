@@ -171,9 +171,29 @@ def run_case(name, qemu, grub, out, timeout):
         if link.returncode != 0:
             return "FAIL", f"init fixture link failed:\n{link.stderr[-2000:]}"
         shutil.copy(init_elf, os.path.join(stage, "boot", "omni-init.elf"))
+
+        child_obj = os.path.join(work, "omni-child.o")
+        child_elf = os.path.join(work, "omni-child.elf")
+        assemble_child = subprocess.run(
+            ["gcc", "-m64", "-c", "-ffreestanding", "-fno-pie",
+             os.path.join(fixture, "omni-child.S"), "-o", child_obj],
+            capture_output=True, text=True,
+        )
+        if assemble_child.returncode != 0:
+            return "FAIL", f"child fixture assembly failed:\\n{assemble_child.stderr[-2000:]}"
+        link_child = subprocess.run(
+            ["ld", "-nostdlib", "-static", "--build-id=none", "-z", "max-page-size=4096",
+             "-T", os.path.join(fixture, "omni-child.ld"), "-o", child_elf, child_obj],
+            capture_output=True, text=True,
+        )
+        if link_child.returncode != 0:
+            return "FAIL", f"child fixture link failed:\\n{link_child.stderr[-2000:]}"
+        shutil.copy(child_elf, os.path.join(stage, "boot", "omni-child.elf"))
         grub_cfg = grub_cfg.replace(
             "    boot",
-            "    module /boot/omni-init.elf omni-init\n    boot",
+            "    module /boot/omni-init.elf omni-init\\n"
+            "    module /boot/omni-child.elf omni-child\\n"
+            "    boot",
         )
     with open(os.path.join(stage, "boot", "grub", "grub.cfg"), "w") as config:
         config.write(grub_cfg)
