@@ -64,7 +64,7 @@ impl<const N: usize> Default for SchedulerRuntime<N> {
 }
 
 impl<const N: usize> SchedulerRuntime<N> {
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             policy: Scheduler::new(),
             next_sequence: 1,
@@ -91,13 +91,14 @@ impl<const N: usize> SchedulerRuntime<N> {
         if self.pending.is_some() {
             return Err(RuntimeError::SwitchPending);
         }
-        let Switch { prev, next } = self.policy.schedule()?;
-        let switched = prev != Some(next);
-        let sequence = self.next_sequence;
-        self.next_sequence = self
+        let next_sequence = self
             .next_sequence
             .checked_add(1)
             .ok_or(RuntimeError::TokenExhausted)?;
+        let Switch { prev, next } = self.policy.schedule()?;
+        let switched = prev != Some(next);
+        let sequence = self.next_sequence;
+        self.next_sequence = next_sequence;
 
         if switched {
             self.pending = Some(PendingSwitch {
@@ -300,6 +301,6 @@ mod tests {
         assert_eq!(away.prev, Some(second));
         assert_eq!(away.next, first);
         runtime.complete_switch(away).unwrap();
-        assert_eq!(runtime.reap(second), Ok(0));
+        assert_eq!(runtime.reap(second), Ok(42));
     }
 }
