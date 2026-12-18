@@ -272,7 +272,7 @@ def main():
         # add, modify, or rename anything under the protected Kernel/ tree.
         retirement_branch = "omni/remove-serenity-kernel-2026-12-18"
         for record in changed:
-            status, rel = record.split("\\t", 1)
+            status, rel = record.split("\t", 1)
             if rel.startswith("Kernel/"):
                 need(branch == retirement_branch and status == "D",
                      f"protected Kernel path added/modified/renamed: {rel}")
