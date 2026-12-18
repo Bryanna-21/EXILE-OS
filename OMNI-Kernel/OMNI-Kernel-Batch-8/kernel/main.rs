@@ -1570,6 +1570,12 @@ mod native_init_stage {
 
     pub(super) fn before_syscall(frame: &SyscallFrame) -> Option<(u64, omni_kernel7::sched::ThreadId)> {
         let thread = KERNEL.sched.current()?;
+        // The shared IPC dispatcher also serves the earlier ring-3 regression fixture.
+        // Only native processes registered in this process table participate in B16 lifecycle
+        // accounting; untracked fixture threads must retain the original IPC behavior.
+        if unsafe { PROCESS_TABLE.get().by_thread(thread.raw()) }.is_none() {
+            return None;
+        }
         match frame.rax {
             SYS_EXIT => unsafe {
                 PROCESS_TABLE.get().mark_exited(thread.raw(), frame.rdi as i64)
