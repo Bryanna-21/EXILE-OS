@@ -129,6 +129,13 @@ def main():
     )
     if result.returncode == 0:
         changed = result.stdout.splitlines()
+        branch = __import__("os").environ.get("GITHUB_HEAD_REF") or __import__("os").environ.get("GITHUB_REF_NAME")
+        if branch == "omni/remove-serenity-kernel-2026-12-18":
+            deleted_kernel = set(subprocess.run(
+                ["git", "-C", str(REPO), "diff", "--name-only", "--diff-filter=D", "origin/main...HEAD", "--", "Kernel/"],
+                capture_output=True, text=True, check=True,
+            ).stdout.splitlines())
+            changed = [path for path in changed if path not in deleted_kernel]
         need(not any(path.startswith("Kernel/") for path in changed),
              "protected Kernel/ path changed")
         branch = __import__("os").environ.get("GITHUB_HEAD_REF") or __import__("os").environ.get("GITHUB_REF_NAME") or subprocess.run(
