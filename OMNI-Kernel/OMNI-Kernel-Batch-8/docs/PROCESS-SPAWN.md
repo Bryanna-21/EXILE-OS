@@ -11,7 +11,7 @@ The B17 calls are native OMNI extensions. They do not renumber the B7 or B11 sys
 | Number | Name | Input registers | Result |
 |---|---|---|---|
 | `0x1F9` | `SYS_PROCESS_SPAWN` | `RDI` = user pointer to module name; `RSI` = byte length; `RDX/R10/R8/R9` must be zero | Positive child PID on success; negative status on failure |
-| `0x1FA` | `SYS_PROCESS_WAIT` | `RDI` = direct child PID; `RSI/RDX/R10/R8/R9` must be zero | Child's signed exit status; negative status for wait errors |
+| `0x1FA` | `SYS_PROCESS_WAIT` | `RDI` = direct child PID; `RSI` = writable user pointer to an `i64` status output; `RDX/R10/R8/R9` must be zero | Zero on success (status written to user memory); negative status for wait errors |
 
 The module name is a length-delimited byte string of 1–64 ASCII characters. Allowed characters are letters, digits, hyphen, underscore, and period. Paths, whitespace, NUL bytes, and dot-only names are rejected. The kernel copies the name through the caller's address-space metadata and verifies the user mapping before looking it up.
 
@@ -27,7 +27,7 @@ Each process receives a distinct page-table root and address-space metadata. The
 
 The process table assigns monotonically increasing PIDs and records the direct parent, address-space ID, scheduler thread identity, entry point, stack pointer, lifecycle state, exit status, wait-claim state, and reclamation state.
 
-A parent may wait only for a direct child. A child's exit result may be claimed once. Normal `SYS_EXIT` status is recorded at the syscall boundary. If a child exits through a fault or scheduler kill, the wait path reconciles its status from the scheduler's bounded exit log using the recorded generation-tagged thread identity.
+A parent may wait only for a direct child. A child's exit result may be claimed once. The wait syscall writes the signed exit status through the caller's validated user pointer and returns zero on success, keeping negative child exit values distinct from kernel errors. Normal `SYS_EXIT` status is recorded at the syscall boundary. If a child exits through a fault or scheduler kill, the wait path reconciles its status from the scheduler's bounded exit log using the recorded generation-tagged thread identity.
 
 The runtime retains child address-space roots until scheduler execution is quiescent. Teardown then removes process-owned IPC state and user metadata, unregisters the root, frees allocator-owned user leaf frames and page tables, and reaps children before parents. The recursive user-space teardown API must only be used when every USER leaf was allocated by that mapper's frame source; supervisor/kernel leaf mappings are preserved.
 
