@@ -773,12 +773,16 @@ fn init_memory(info_ptr: u64) -> u64 {
     };
     // SAFETY: single CPU; the allocator is only used from the main flow.
     let frames = unsafe { FRAMES.get() };
-    // Keep reserved boot modules mapped even when a module occupies the highest usable-RAM
-    // addresses. The allocator still receives only the post-reservation usable subranges above.
-    let top = multiboot::highest_usable_end(&regions[..nreg], CEILING);
-    // Only physical RAM below `ram_top` gets mapped (2 MiB granularity), so only that RAM may
-    // be handed out: a frame without a mapping would fault the first time it is used.
-    let ram_top = top & !(HUGE_SIZE - 1);
+    // Keep every loader-owned handoff range mapped even when GRUB places modules or names
+    // above the highest post-reservation usable fragment. Those ranges remain excluded from
+    // the allocator; the mapping ceiling only controls identity-map coverage.
+    let ram_top = multiboot::mapped_ram_top(
+        &regions[..nreg],
+        &reserved[..nres + 1],
+        CEILING,
+        HUGE_SIZE,
+    )
+    .unwrap_or_else(|| fail("physical mapping ceiling"));
     for &(s, e) in &usable[..nuse] {
         if s < ram_top {
             frames.add_range(s, e.min(ram_top));
