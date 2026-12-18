@@ -108,6 +108,10 @@ allowed += ("ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/src/runtime/
 allowed += ("ExileKernel/src/k3/", "ExileKernel/scripts/test_k3_ipc_runtime.py")
 # K-SERVICE downstream implementation and its dedicated opt-in workflow.
 allowed += (".github/workflows/euk-k-service.yml", "ExileKernel/K_SERVICE_MANIFEST.json", "ExileKernel/scripts/audit_k_service.py", "ExileKernel/scripts/test_k_service.py", "ExileKernel/src/k_service/")
+# Nebula Stage 1 preserves the original source blobs under the consolidated tree.
+# Admit only the two explicitly staged source subtrees; do not widen to all Nebula files.
+allowed += ("Nebula-Kernel/Source/EUK/", "Nebula-Kernel/Source/OMNI/")
+
 # Scoped OMNI superbuild build-system correction; keep this exact-path exception
 # active before evaluating the changed-path set below.
 allowed += ("Meta/CMake/Superbuild/CMakeLists.txt", "CMakeLists.txt")
