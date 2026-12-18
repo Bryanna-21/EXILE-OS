@@ -83,8 +83,8 @@
     },
     {
       "path": "docs/SERVICE-SUPERVISION.md",
-      "sha256": "30eee91dbff45d1243704cbefb377494ac219d682bfc71dcb4ebca4579d6e00d",
-      "bytes": 4632
+      "sha256": "553a7f7bed96f67cb7cad795e8f236f587f9997d4c9811c4d7d76fc37d3c8320",
+      "bytes": 4735
     },
     {
       "path": "docs/SYSCALL.md",
@@ -263,8 +263,8 @@
     },
     {
       "path": "tests/expected/native-supervision.txt",
-      "sha256": "37b327210f2bf507bfb9aee7474759deb0e67575427c15aa3ceb626b35f7a166",
-      "bytes": 2377
+      "sha256": "a027500eb58b500c3d7a8b323976286a9639b1abc26d4e60ac677ab59e314f9c",
+      "bytes": 2569
     },
     {
       "path": "tests/expected/preempt.txt",
@@ -313,8 +313,8 @@
     },
     {
       "path": "tests/fixtures/omni-service.S",
-      "sha256": "268023340c12f948134abf881b327e214366fbd6b940e0d4d472f286d732d670",
-      "bytes": 532
+      "sha256": "46ff883e21159a9053a8d3bc371cbe662abc0a2b3730efaa5eabb12d049589e0",
+      "bytes": 608
     },
     {
       "path": "tests/frames_tests.rs",
