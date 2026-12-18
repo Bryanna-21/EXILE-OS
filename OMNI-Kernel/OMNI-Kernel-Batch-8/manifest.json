@@ -98,8 +98,8 @@
     },
     {
       "path": "kernel/main.rs",
-      "sha256": "f0c3effc269823fc799fd1b3efe7e174b7bc6e260bb4f3c219d2a60ee0983578",
-      "bytes": 85274
+      "sha256": "8bb18a6f7210e15252d005fc5c2c3bc96f76b60d191adff1718ee0d4e6e214d4",
+      "bytes": 84742
     },
     {
       "path": "link/linker.ld",
@@ -178,8 +178,8 @@
     },
     {
       "path": "src/paging.rs",
-      "sha256": "de2679227be2c5627eb28cd8faa5e8541ef7bd5273c55c1dbba6ca6b60c76163",
-      "bytes": 12605
+      "sha256": "e669f54c7709fde7e1941a34a2fb58e57178906862b6db0b0a9b8f3aa9c9a5f8",
+      "bytes": 16636
     },
     {
       "path": "src/preempt.rs",
@@ -298,8 +298,8 @@
     },
     {
       "path": "tests/paging_tests.rs",
-      "sha256": "b6285f783779926b7e518b3edf849ea1402898befe692bc6f004a0c5e1f5b430",
-      "bytes": 11274
+      "sha256": "bada23827c102901743ee473161fea511e1d4622fe6d2d30d8fe70cea84cac80",
+      "bytes": 13323
     },
     {
       "path": "tests/preempt_tests.rs",
