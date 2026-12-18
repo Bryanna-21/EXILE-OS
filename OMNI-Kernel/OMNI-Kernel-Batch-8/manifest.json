@@ -263,8 +263,8 @@
     },
     {
       "path": "tests/fixtures/omni-init.S",
-      "sha256": "8cd4539dbf96bab9651d7f164b95742caf526857365f9415ab0523fec1b342d3",
-      "bytes": 1568
+      "sha256": "15648b4474ccd0b9fb4f9e4591ee95fc42c96c8e0ef499548290accd69dac607",
+      "bytes": 1644
     },
     {
       "path": "tests/frames_tests.rs",
