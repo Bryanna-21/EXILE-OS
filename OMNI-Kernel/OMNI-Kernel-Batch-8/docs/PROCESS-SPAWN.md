@@ -49,4 +49,4 @@ The separate `native-init` case retains the B16 single-module persistent-init re
 - Only the existing static ELF64 load model is supported; no interpreter, dynamic linker, relocation processing, or shared libraries are added.
 - Process creation is bounded by the process table, address-space registry, scheduler slots, and page-sink capacity.
 - Child resources are reclaimed after scheduler quiescence, not immediately at the instant a child exits.
-- This is not B18 service supervision and does not establish B19 independent-system acceptance.
+- B18 adds a bounded native service-supervision runtime on top of this spawn/wait path; see `SERVICE-SUPERVISION.md`. This does not establish B19 independent-system acceptance.
