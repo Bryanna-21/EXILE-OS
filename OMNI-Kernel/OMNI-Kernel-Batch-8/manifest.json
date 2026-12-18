@@ -2,7 +2,7 @@
   "manifest_schema_version": "1.0",
   "package_name": "OMNI-Kernel-Batch-8",
   "batch_id": "batch-8",
-  "batch_scope": "x86-64 bare-metal kernel image (Multiboot v1), GDT/TSS/IDT, W^X paging, frame allocator, scheduler, bounded process table, per-thread user entry state, persistent native PID 1 with blocking IPC idle and graceful teardown; hosted lifecycle tests and QEMU pc/q35 validation. Native child spawning and service supervision remain later milestones.",
+  "batch_scope": "x86-64 bare-metal OMNI kernel with bounded process table, transactional static ELF loading, persistent PID 1, native child process spawning from validated Multiboot modules, parent-authorized single-consumer wait, per-process address spaces, deferred cleanup/reaping, and QEMU pc/q35 validation.",
   "checksum_algorithm": "SHA-256",
   "checksum_statement": "Checksums and byte sizes cover the exact bytes of each listed file; manifest.json does not list itself.",
   "files": [
@@ -98,8 +98,8 @@
     },
     {
       "path": "kernel/main.rs",
-      "sha256": "8f6d5bb661fe3cd61137898b0d8f0e70143a9c5c532b58e8d6aa26b60f5186f1",
-      "bytes": 71723
+      "sha256": "9de55436eca92084a60c9159cd580459d8e7bc211bc603d134724a9a3bd8c5b1",
+      "bytes": 85353
     },
     {
       "path": "link/linker.ld",
@@ -138,13 +138,13 @@
     },
     {
       "path": "scripts/qemu_test.py",
-      "sha256": "969a54d95787638976a117482c08a717fe34612882ecd25369355607143ff93b",
-      "bytes": 9463
+      "sha256": "fed72fecdd04a6fa4528445fc86c26227f062718bc2f3c2415f48e2eebc67bb3",
+      "bytes": 12424
     },
     {
       "path": "scripts/verify.sh",
-      "sha256": "52faf7295945e42b7080090acf290139202f0c5f6a4a98a2f3c3845ccad58c51",
-      "bytes": 14896
+      "sha256": "854efda2e5b76b5a24fd9fb57dfaf4ec7d9b413a558d3441e613da39c4efb74f",
+      "bytes": 15010
     },
     {
       "path": "src/desc.rs",
@@ -188,8 +188,13 @@
     },
     {
       "path": "src/process_table.rs",
-      "sha256": "64bc474ec3ec7aa0e31fe381a9526918c3be09af816d9b49e1066d0f8144a375",
-      "bytes": 10097
+      "sha256": "866007f8b7f40ed821f16eeb8e74089fd5b5996a32cae8413010027793bbf357",
+      "bytes": 11868
+    },
+    {
+      "path": "src/process.rs",
+      "sha256": "1edb6412e86fc8ab8451fcfc83adde089da225008abcbac6e459b644032421d1",
+      "bytes": 5688
     },
     {
       "path": "src/report.rs",
@@ -238,8 +243,8 @@
     },
     {
       "path": "tests/expected/native-init.txt",
-      "sha256": "b48aa655b395c312e19fd7071c106f316ce160a0577e45e7207973d5541c5b52",
-      "bytes": 1697
+      "sha256": "b131805e2624dc6dcf36b6fb4b34ead2ad6300c5d148ffda313e7b271427ac58",
+      "bytes": 1793
     },
     {
       "path": "tests/expected/preempt.txt",
@@ -262,9 +267,19 @@
       "bytes": 280
     },
     {
+      "path": "tests/fixtures/omni-child.ld",
+      "sha256": "93d5f07b35658ad5dece6f34d53b110e63e8ebc55229bf57e9b7b613fc243e2b",
+      "bytes": 255
+    },
+    {
+      "path": "tests/fixtures/omni-child.S",
+      "sha256": "76f1fd6e2c6d2218ddd51dc269acce07c90099894ab7c224d7e78ed60c3d633c",
+      "bytes": 355
+    },
+    {
       "path": "tests/fixtures/omni-init.S",
-      "sha256": "15648b4474ccd0b9fb4f9e4591ee95fc42c96c8e0ef499548290accd69dac607",
-      "bytes": 1644
+      "sha256": "742a198b9e8b96813fa046a769f9957186e8ee871b738547dce915cb3263f917",
+      "bytes": 2186
     },
     {
       "path": "tests/frames_tests.rs",
@@ -293,8 +308,13 @@
     },
     {
       "path": "tests/process_table_tests.rs",
-      "sha256": "202f751711221d13927c73cf3359c776052e11a369feb8df9a0b95cc22d6dcde",
-      "bytes": 5814
+      "sha256": "7f90e0fe80965b87b637a74bd2cd007f9539853e801e7c70a3e8c64775e5eee7",
+      "bytes": 7102
+    },
+    {
+      "path": "tests/process_tests.rs",
+      "sha256": "77e435be04935734d9787008d4a2bbc462e13d57e9af54e5885d3a47c7eefcce",
+      "bytes": 9596
     },
     {
       "path": "tests/selftest_tests.rs",
