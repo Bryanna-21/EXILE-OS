@@ -98,8 +98,8 @@
     },
     {
       "path": "kernel/main.rs",
-      "sha256": "9fcf6e6a809a78bcaebd757e8164bcdcc4ff5b3d072da43693cd0f40e5ca233e",
-      "bytes": 71172
+      "sha256": "dc17616aff54f193e45602f0eb21d261884ba7c4cac5c1db35808a784bec4967",
+      "bytes": 71556
     },
     {
       "path": "link/linker.ld",
