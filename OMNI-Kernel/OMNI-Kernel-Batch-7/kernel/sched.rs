@@ -36,6 +36,16 @@ impl ThreadId {
     pub fn raw(self) -> u32 {
         ((self.generation as u32) << 16) | self.index as u32
     }
+    /// Reconstruct a thread identity from a previously recorded raw scheduler id.
+    pub fn from_raw(raw: u32) -> Option<Self> {
+        let index = raw as u16;
+        let generation = (raw >> 16) as u16;
+        if index as usize >= MAX_THREADS || generation == 0 {
+            None
+        } else {
+            Some(Self { index, generation })
+        }
+    }
     pub fn index(self) -> usize {
         self.index as usize
     }
@@ -720,5 +730,22 @@ impl Sched {
 impl Sched {
     pub(crate) unsafe fn test_peek_saved(&self, id: ThreadId) -> usize {
         self.saved[id.index()].load(Ordering::Acquire)
+    }
+}
+
+#[cfg(test)]
+mod thread_id_raw_tests {
+    use super::{MAX_THREADS, ThreadId};
+
+    #[test]
+    fn raw_thread_identity_round_trips_and_rejects_invalid_values() {
+        let id = ThreadId {
+            index: 3,
+            generation: 7,
+        };
+        assert_eq!(ThreadId::from_raw(id.raw()), Some(id));
+        assert_eq!(ThreadId::from_raw(ThreadId::NONE.raw()), None);
+        assert_eq!(ThreadId::from_raw((1 << 16) | MAX_THREADS as u32), None);
+        assert_eq!(ThreadId::from_raw(0), None);
     }
 }
