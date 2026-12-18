@@ -148,8 +148,8 @@
     },
     {
       "path": "scripts/qemu_test.py",
-      "sha256": "97ffe26be55d073ef2ac7a16afbd7de301e78ab96052d35506bb854d5bb322fc",
-      "bytes": 13403
+      "sha256": "67cd6239ebfe402bf129b429dcbe8a477ba4bee5476ad51a144dc08a0ea42306",
+      "bytes": 13425
     },
     {
       "path": "scripts/verify.sh",
