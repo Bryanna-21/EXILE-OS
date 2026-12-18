@@ -773,9 +773,11 @@ fn init_memory(info_ptr: u64) -> u64 {
     };
     // SAFETY: single CPU; the allocator is only used from the main flow.
     let frames = unsafe { FRAMES.get() };
-    let top = usable[..nuse].iter().map(|r| r.1).max().unwrap_or(0);
-    // Only RAM below `ram_top` gets mapped (2 MiB granularity), so only that RAM may be
-    // handed out: a frame without a mapping would fault the first time it is used.
+    // Keep reserved boot modules mapped even when a module occupies the highest usable-RAM
+    // addresses. The allocator still receives only the post-reservation usable subranges above.
+    let top = multiboot::highest_usable_end(&regions[..nreg], CEILING);
+    // Only physical RAM below `ram_top` gets mapped (2 MiB granularity), so only that RAM may
+    // be handed out: a frame without a mapping would fault the first time it is used.
     let ram_top = top & !(HUGE_SIZE - 1);
     for &(s, e) in &usable[..nuse] {
         if s < ram_top {
