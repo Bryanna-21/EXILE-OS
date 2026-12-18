@@ -444,3 +444,18 @@ fn mb_18_mapping_ceiling_includes_ram_reserved_for_boot_modules() {
     assert_eq!(usable[..count].last().unwrap().1, 0x70_0000);
     assert_eq!(highest_usable_end(&regions, 0x1000_0000), 0x80_0000);
 }
+
+#[test]
+fn mb_19_mapping_ceiling_covers_reserved_loader_ranges_above_usable_end() {
+    let regions = [Region {
+        start: 0x10_0000,
+        end: 0x7F_0000,
+        kind: KIND_USABLE,
+    }];
+    let reserved = [(0x7F_1000, 0x7F_8000)];
+    assert_eq!(
+        mapped_ram_top(&regions, &reserved, 0x1000_0000, 0x20_0000),
+        Some(0x80_0000)
+    );
+    assert_eq!(mapped_ram_top(&regions, &reserved, 0x1000_0000, 0), None);
+}
