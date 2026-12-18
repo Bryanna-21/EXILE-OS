@@ -1797,6 +1797,10 @@ mod native_init_stage {
                 if record.state() != ProcessState::Blocked || sched.live() != 1 {
                     fail("init: PID 1 did not persist in blocked state");
                 }
+                if IPC.services.lock().registered() != 1 {
+                    fail("init: service registration missing before PID 1 wait");
+                }
+                out!("OMNI8 INIT: PID 1 registered its service from ring 3\n");
                 out!("OMNI8 INIT: PID 1 persisted while awaiting IPC\n");
                 let mut state = IPC.state.lock();
                 let (object, _) = state.resolve(
@@ -1846,7 +1850,6 @@ mod native_init_stage {
         if IPC.services.lock().registered() != 1 {
             fail("init: ring-3 service registration missing");
         }
-        out!("OMNI8 INIT: PID 1 registered its service from ring 3\n");
         IPC.cleanup_space(INIT_SPACE);
         if IPC.services.lock().registered() != 0 || IPC.state.lock().live_objects() != 0 {
             fail("init: service/capability cleanup");
