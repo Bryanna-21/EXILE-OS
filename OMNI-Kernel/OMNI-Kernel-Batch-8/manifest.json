@@ -2,7 +2,7 @@
   "manifest_schema_version": "1.0",
   "package_name": "OMNI-Kernel-Batch-8",
   "batch_id": "batch-8",
-  "batch_scope": "x86-64 bare-metal OMNI kernel with bounded process table, transactional static ELF loading, persistent PID 1, native child process spawning from validated Multiboot modules, parent-authorized single-consumer wait, per-process address spaces, deferred cleanup/reaping, and QEMU pc/q35 validation.",
+  "batch_scope": "x86-64 bare-metal OMNI kernel with bounded process table, transactional static ELF loading, persistent PID 1, native child process spawning, B18 heartbeat-authenticated service supervision, bounded restart/backoff, per-process address spaces, deferred cleanup/reaping, and QEMU pc/q35 validation.",
   "checksum_algorithm": "SHA-256",
   "checksum_statement": "Checksums and byte sizes cover the exact bytes of each listed file; manifest.json does not list itself.",
   "files": [
@@ -68,8 +68,8 @@
     },
     {
       "path": "docs/PROCESS-SPAWN.md",
-      "sha256": "0d4ddcb1a9c09216c561d6a826532e3a6af8ead9aa6af6add6b6531fa85aa180",
-      "bytes": 4689
+      "sha256": "ce23304ba9bea2e93640e5e8b5032a30598ec161ac746eb8fcc9ea763486d408",
+      "bytes": 4770
     },
     {
       "path": "docs/SCHEDULER.md",
@@ -80,6 +80,11 @@
       "path": "docs/SECURITY.md",
       "sha256": "16c167b3a397dc10dd0c18f28832ec119f4fe2d785ac2c0fa08030189b332da8",
       "bytes": 3007
+    },
+    {
+      "path": "docs/SERVICE-SUPERVISION.md",
+      "sha256": "553a7f7bed96f67cb7cad795e8f236f587f9997d4c9811c4d7d76fc37d3c8320",
+      "bytes": 4735
     },
     {
       "path": "docs/SYSCALL.md",
@@ -103,8 +108,8 @@
     },
     {
       "path": "kernel/main.rs",
-      "sha256": "edc344ce5a63b6761e4da44a44301c1dd33a51afa6b94b4bfdc747f20fc7ce80",
-      "bytes": 86579
+      "sha256": "7607a3ff7963a12afc51486d064f95b617d60b6bd05c55591450b7e96ebcb65a",
+      "bytes": 97731
     },
     {
       "path": "link/linker.ld",
@@ -123,8 +128,8 @@
     },
     {
       "path": "scripts/build.sh",
-      "sha256": "84d7d4d91b1c7b3f5f6c75d6e3e7fbd514430ecd567892e173efc8dd15356998",
-      "bytes": 5157
+      "sha256": "dd64ad6d0166b01781b5b48f386b82f86f8c134ce30642afa406cb2b9c294f70",
+      "bytes": 5288
     },
     {
       "path": "scripts/check_asm.py",
@@ -143,13 +148,13 @@
     },
     {
       "path": "scripts/qemu_test.py",
-      "sha256": "e6cda732db101f901a4e50aed3a696981488115f1110de0ee8b61837708dcd54",
-      "bytes": 13032
+      "sha256": "67cd6239ebfe402bf129b429dcbe8a477ba4bee5476ad51a144dc08a0ea42306",
+      "bytes": 13425
     },
     {
       "path": "scripts/verify.sh",
-      "sha256": "8bf464e5ddd2129023d84af2d70f31ac25d32ec69258a7fcbb8c27ba4bb8fea2",
-      "bytes": 15130
+      "sha256": "48ed57ab34387fcc856bb78ada7405d55bb99cccbf5fc0332026f208685c9604",
+      "bytes": 15257
     },
     {
       "path": "src/desc.rs",
@@ -257,6 +262,11 @@
       "bytes": 1793
     },
     {
+      "path": "tests/expected/native-supervision.txt",
+      "sha256": "32ea490854eaed072f300796c92acb73ff07eb81f80347bada43b2bb4c4cb0a0",
+      "bytes": 2234
+    },
+    {
       "path": "tests/expected/preempt.txt",
       "sha256": "b67c60b261cf47f08feaed55fb725e0246eee1401403abf9cddb80f1e388d799",
       "bytes": 905
@@ -292,9 +302,19 @@
       "bytes": 1644
     },
     {
+      "path": "tests/fixtures/omni-init-b18.S",
+      "sha256": "ee9b567e15cadd1c02268a6cb60633fec62e55a3e6426c330d017694b4713f0c",
+      "bytes": 1895
+    },
+    {
       "path": "tests/fixtures/omni-init.S",
       "sha256": "6bcfff2caebb8be37b8a452b1c85e18afcaa22a166fa909efdf70bcbd9095fcc",
       "bytes": 2232
+    },
+    {
+      "path": "tests/fixtures/omni-service.S",
+      "sha256": "46ff883e21159a9053a8d3bc371cbe662abc0a2b3730efaa5eabb12d049589e0",
+      "bytes": 608
     },
     {
       "path": "tests/frames_tests.rs",

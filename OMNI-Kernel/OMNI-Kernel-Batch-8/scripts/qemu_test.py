@@ -36,6 +36,7 @@ CASES = {
     "cpu-fault": ("cpu-fault", FAIL_STATUS),
     "native-init": ("native-init", PASS_STATUS),
     "native-spawn": ("native-spawn", PASS_STATUS),
+    "native-supervision": ("native-supervision", PASS_STATUS),
 }
 QEMU_ARGS = ["-machine", "pc", "-accel", "tcg", "-cpu", "qemu64", "-m", "128M", "-boot", "d",
              "-display", "none", "-serial", "stdio", "-monitor", "none", "-no-reboot",
@@ -153,13 +154,13 @@ def run_case(name, qemu, grub, out, timeout):
     os.makedirs(os.path.join(stage, "boot", "grub"), exist_ok=True)
     shutil.copy(elf, os.path.join(stage, "boot", "omni8.elf"))
     grub_cfg = open(os.path.join(ROOT, "boot", "grub.cfg")).read()
-    if name in ("native-init", "native-spawn"):
+    if name in ("native-init", "native-spawn", "native-supervision"):
         fixture = os.path.join(ROOT, "tests", "fixtures")
         init_obj = os.path.join(work, "omni-init.o")
         init_elf = os.path.join(work, "omni-init.elf")
         assemble = subprocess.run(
             ["gcc", "-m64", "-c", "-ffreestanding", "-fno-pie",
-             os.path.join(fixture, "omni-init-b16.S" if name == "native-init" else "omni-init.S"), "-o", init_obj],
+             os.path.join(fixture, "omni-init-b16.S" if name == "native-init" else ("omni-init-b18.S" if name == "native-supervision" else "omni-init.S")), "-o", init_obj],
             capture_output=True, text=True,
         )
         if assemble.returncode != 0:
@@ -173,12 +174,14 @@ def run_case(name, qemu, grub, out, timeout):
             return "FAIL", f"init fixture link failed:\n{link.stderr[-2000:]}"
         shutil.copy(init_elf, os.path.join(stage, "boot", "omni-init.elf"))
 
-        if name == "native-spawn":
+        if name in ("native-spawn", "native-supervision"):
+            child_source = "omni-service.S" if name == "native-supervision" else "omni-child.S"
+            child_module = "omni-service" if name == "native-supervision" else "omni-child"
             child_obj = os.path.join(work, "omni-child.o")
-            child_elf = os.path.join(work, "omni-child.elf")
+            child_elf = os.path.join(work, child_module + ".elf")
             assemble_child = subprocess.run(
                 ["gcc", "-m64", "-c", "-ffreestanding", "-fno-pie",
-                 os.path.join(fixture, "omni-child.S"), "-o", child_obj],
+                 os.path.join(fixture, child_source), "-o", child_obj],
                 capture_output=True, text=True,
             )
             if assemble_child.returncode != 0:
@@ -190,11 +193,11 @@ def run_case(name, qemu, grub, out, timeout):
             )
             if link_child.returncode != 0:
                 return "FAIL", f"child fixture link failed:\n{link_child.stderr[-2000:]}"
-            shutil.copy(child_elf, os.path.join(stage, "boot", "omni-child.elf"))
+            shutil.copy(child_elf, os.path.join(stage, "boot", child_module + ".elf"))
             grub_cfg = grub_cfg.replace(
                 "    boot",
                 "    module /boot/omni-init.elf omni-init\n"
-                "    module /boot/omni-child.elf omni-child\n"
+                f"    module /boot/{child_module}.elf {child_module}\n"
                 "    boot",
             )
         else:
@@ -202,7 +205,7 @@ def run_case(name, qemu, grub, out, timeout):
                 "    boot",
                 "    module /boot/omni-init.elf omni-init\n    boot",
             )
-    if name in ("native-init", "native-spawn") and "module /boot/omni-init.elf omni-init" not in grub_cfg:
+    if name in ("native-init", "native-spawn", "native-supervision") and "module /boot/omni-init.elf omni-init" not in grub_cfg:
         return "FAIL", "native-init module command missing from generated GRUB configuration"
     with open(os.path.join(stage, "boot", "grub", "grub.cfg"), "w") as config:
         config.write(grub_cfg)
