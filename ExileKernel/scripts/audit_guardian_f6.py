@@ -113,6 +113,9 @@ NATIVE_BUILD_TOOLCHAIN_PATHS = {
     "Meta/CMake/Superbuild/CMakeLists.txt",
     "CMakeLists.txt",
     ".github/workflows/exile-os-build.yml",
+    ".github/workflows/exile-kernel-boot.yml",
+    "Meta/Exile/validation/exile_validate.py",
+    "OMNI-Kernel/scripts/acceptance.py",
 }
 
 
