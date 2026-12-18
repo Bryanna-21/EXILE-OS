@@ -7,6 +7,7 @@ Ring-0, QEMU and physical-hardware behavior are outside this host test.
 """
 from __future__ import annotations
 
+import json
 import os
 import pathlib
 import shlex
