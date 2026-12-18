@@ -56,15 +56,33 @@ pub struct ProcessRecord {
 }
 
 impl ProcessRecord {
-    pub const fn pid(self) -> ProcessId { self.pid }
-    pub const fn parent(self) -> Option<ProcessId> { self.parent }
-    pub const fn address_space(self) -> u16 { self.space }
-    pub const fn thread_id(self) -> Option<u32> { self.thread }
-    pub const fn entry(self) -> u64 { self.entry }
-    pub const fn stack_pointer(self) -> u64 { self.stack_pointer }
-    pub const fn state(self) -> ProcessState { self.state }
-    pub const fn exit_status(self) -> Option<i64> { self.exit_status }
-    pub const fn resources_reclaimed(self) -> bool { self.resources_reclaimed }
+    pub const fn pid(self) -> ProcessId {
+        self.pid
+    }
+    pub const fn parent(self) -> Option<ProcessId> {
+        self.parent
+    }
+    pub const fn address_space(self) -> u16 {
+        self.space
+    }
+    pub const fn thread_id(self) -> Option<u32> {
+        self.thread
+    }
+    pub const fn entry(self) -> u64 {
+        self.entry
+    }
+    pub const fn stack_pointer(self) -> u64 {
+        self.stack_pointer
+    }
+    pub const fn state(self) -> ProcessState {
+        self.state
+    }
+    pub const fn exit_status(self) -> Option<i64> {
+        self.exit_status
+    }
+    pub const fn resources_reclaimed(self) -> bool {
+        self.resources_reclaimed
+    }
 }
 
 pub struct ProcessTable {
@@ -74,7 +92,10 @@ pub struct ProcessTable {
 
 impl ProcessTable {
     pub const fn new() -> Self {
-        Self { slots: [None; MAX_PROCESSES], next_pid: INIT_PID }
+        Self {
+            slots: [None; MAX_PROCESSES],
+            next_pid: INIT_PID,
+        }
     }
 
     pub fn reserve_init(
@@ -113,11 +134,23 @@ impl ProcessTable {
         if space == 0 {
             return Err(ProcessError::InvalidSpace);
         }
-        if self.slots.iter().flatten().any(|record| record.space == space) {
+        if self
+            .slots
+            .iter()
+            .flatten()
+            .any(|record| record.space == space)
+        {
             return Err(ProcessError::DuplicateSpace);
         }
-        let slot = self.slots.iter().position(Option::is_none).ok_or(ProcessError::Full)?;
-        let next = self.next_pid.checked_add(1).ok_or(ProcessError::Exhausted)?;
+        let slot = self
+            .slots
+            .iter()
+            .position(Option::is_none)
+            .ok_or(ProcessError::Full)?;
+        let next = self
+            .next_pid
+            .checked_add(1)
+            .ok_or(ProcessError::Exhausted)?;
         let pid = ProcessId(self.next_pid);
         self.slots[slot] = Some(ProcessRecord {
             pid,
@@ -135,13 +168,34 @@ impl ProcessTable {
     }
 
     pub fn bind_thread(&mut self, pid: ProcessId, thread: u32) -> Result<(), ProcessError> {
-        if thread == 0 { return Err(ProcessError::InvalidState); }
+        if thread == 0 {
+            return Err(ProcessError::InvalidState);
+        }
         let record = self.slot_mut(pid).ok_or(ProcessError::NotFound)?;
         if record.state != ProcessState::Created || record.thread.is_some() {
             return Err(ProcessError::InvalidState);
         }
         record.thread = Some(thread);
         record.state = ProcessState::Runnable;
+        Ok(())
+    }
+
+    /// Roll back an unpublished reservation after loading or scheduler registration fails.
+    /// PID values are intentionally not reused, even when their reservation is cancelled.
+    pub fn cancel_reservation(&mut self, pid: ProcessId) -> Result<(), ProcessError> {
+        let record = self.by_pid(pid).ok_or(ProcessError::NotFound)?;
+        if record.state != ProcessState::Created || record.thread.is_some() {
+            return Err(ProcessError::InvalidState);
+        }
+        if self.slots.iter().flatten().any(|child| child.parent == Some(pid)) {
+            return Err(ProcessError::HasChildren);
+        }
+        let slot = self
+            .slots
+            .iter()
+            .position(|entry| entry.is_some_and(|current| current.pid == pid))
+            .ok_or(ProcessError::NotFound)?;
+        self.slots[slot] = None;
         Ok(())
     }
 
@@ -198,25 +252,45 @@ impl ProcessTable {
         if !record.resources_reclaimed {
             return Err(ProcessError::ResourcesOwned);
         }
-        if self.slots.iter().flatten().any(|child| child.parent == Some(pid)) {
+        if self
+            .slots
+            .iter()
+            .flatten()
+            .any(|child| child.parent == Some(pid))
+        {
             return Err(ProcessError::HasChildren);
         }
-        let slot = self.slots.iter().position(|entry| entry.is_some_and(|r| r.pid == pid))
+        let slot = self
+            .slots
+            .iter()
+            .position(|entry| entry.is_some_and(|r| r.pid == pid))
             .ok_or(ProcessError::NotFound)?;
         self.slots[slot] = None;
         Ok(record)
     }
 
     pub fn by_pid(&self, pid: ProcessId) -> Option<ProcessRecord> {
-        self.slots.iter().flatten().find(|record| record.pid == pid).copied()
+        self.slots
+            .iter()
+            .flatten()
+            .find(|record| record.pid == pid)
+            .copied()
     }
 
     pub fn by_space(&self, space: u16) -> Option<ProcessRecord> {
-        self.slots.iter().flatten().find(|record| record.space == space).copied()
+        self.slots
+            .iter()
+            .flatten()
+            .find(|record| record.space == space)
+            .copied()
     }
 
     pub fn by_thread(&self, thread: u32) -> Option<ProcessRecord> {
-        self.slots.iter().flatten().find(|record| record.thread == Some(thread)).copied()
+        self.slots
+            .iter()
+            .flatten()
+            .find(|record| record.thread == Some(thread))
+            .copied()
     }
 
     pub fn process_count(&self) -> usize {
@@ -224,18 +298,30 @@ impl ProcessTable {
     }
 
     pub fn live_count(&self) -> usize {
-        self.slots.iter().flatten().filter(|record| record.state != ProcessState::Exited).count()
+        self.slots
+            .iter()
+            .flatten()
+            .filter(|record| record.state != ProcessState::Exited)
+            .count()
     }
 
     fn slot_mut(&mut self, pid: ProcessId) -> Option<&mut ProcessRecord> {
-        self.slots.iter_mut().flatten().find(|record| record.pid == pid)
+        self.slots
+            .iter_mut()
+            .flatten()
+            .find(|record| record.pid == pid)
     }
 
     fn by_thread_mut(&mut self, thread: u32) -> Option<&mut ProcessRecord> {
-        self.slots.iter_mut().flatten().find(|record| record.thread == Some(thread))
+        self.slots
+            .iter_mut()
+            .flatten()
+            .find(|record| record.thread == Some(thread))
     }
 }
 
 impl Default for ProcessTable {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
