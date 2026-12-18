@@ -2381,10 +2381,12 @@ mod native_init_stage {
         #[cfg(test_exit)]
         let start_ticks = KERNEL.sched.ticks();
         #[cfg(test_exit)]
+        let shutdown_after_ticks = if cfg!(omni8_service_supervision) { 100 } else { 3 };
+        #[cfg(test_exit)]
         let mut test_shutdown_sent = false;
         let exit = KERNEL.sched.run(|sched| {
             #[cfg(test_exit)]
-            if !test_shutdown_sent && sched.ticks().saturating_sub(start_ticks) >= 3 {
+            if !test_shutdown_sent && sched.ticks().saturating_sub(start_ticks) >= shutdown_after_ticks {
                 let record = unsafe { PROCESS_TABLE.get().by_pid(pid) }
                     .unwrap_or_else(|| fail("init: PID 1 record vanished"));
                 if record.state() != ProcessState::Blocked || sched.live() != 1 {
