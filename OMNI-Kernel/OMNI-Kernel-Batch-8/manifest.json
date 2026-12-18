@@ -98,7 +98,7 @@
     },
     {
       "path": "kernel/main.rs",
-      "sha256": "bad1b009392ba5a85cf24de08fba230472b40813a8b961306bb1f0db944e5018",
+      "sha256": "6e0b68900990337f2acfe14395fa9b5f54908d1ebf00860f3aca18fc2c948583",
       "bytes": 69595
     },
     {
@@ -168,7 +168,7 @@
     },
     {
       "path": "src/lib.rs",
-      "sha256": "5293582d47a94107a7324a25cd023835d5123694c2bb8ad48c5a38a8468cb838",
+      "sha256": "114fd690fac5374030bb555273bb923983b5868c9fd93c2a006a73d56c67ef6c",
       "bytes": 1117
     },
     {
@@ -188,7 +188,7 @@
     },
     {
       "path": "src/process_table.rs",
-      "sha256": "4a857392646e872143be676869e26c75367ca8282f7090d1c8ae0cfd899788e8",
+      "sha256": "2af37c0b3d226e30abf5b7256ebeffa1585f8dcbb9f9dbb329a4d2ceae635825",
       "bytes": 8124
     },
     {
@@ -238,7 +238,7 @@
     },
     {
       "path": "tests/expected/native-init.txt",
-      "sha256": "7567c5177b7d3267fa52d88e54d2c50236e18046e52fafff7e6f00f6aa2b017c",
+      "sha256": "b48aa655b395c312e19fd7071c106f316ce160a0577e45e7207973d5541c5b52",
       "bytes": 1697
     },
     {
@@ -263,7 +263,7 @@
     },
     {
       "path": "tests/fixtures/omni-init.S",
-      "sha256": "a4b2410274972b1bd545156c4ecf19cf5f9b560e2f6f486d92643879a2959b20",
+      "sha256": "8cd4539dbf96bab9651d7f164b95742caf526857365f9415ab0523fec1b342d3",
       "bytes": 1568
     },
     {
@@ -293,7 +293,7 @@
     },
     {
       "path": "tests/process_table_tests.rs",
-      "sha256": "e30c467d023ac4fc0e91629ae06809fcd7ac753e6a85842234e65b893cea0a55",
+      "sha256": "e98fa4284f1c7766be010f9620b864468a33746a69f8f391d472aa33d30324c1",
       "bytes": 4825
     },
     {
