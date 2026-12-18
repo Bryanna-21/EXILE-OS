@@ -1922,7 +1922,7 @@ mod native_init_stage {
         match unsafe { SERVICE_SUPERVISOR.get().heartbeat(SERVICE_NAME, process.pid().raw(), now) } {
             Ok(()) => 0,
             Err(_) => {
-                out!("OMNI8 SUPERVISOR: rejected heartbeat from PID {}\\n", process.pid().raw());
+                out!("OMNI8 SUPERVISOR: rejected heartbeat from PID {}\n", process.pid().raw());
                 -3
             },
         }
@@ -2016,12 +2016,12 @@ mod native_init_stage {
                     };
                     let raw_pid = spawn_syscall(&spawn_frame);
                     if raw_pid <= 0 {
-                        out!("OMNI8 SUPERVISOR: service spawn failed status {}\\n", raw_pid);
+                        out!("OMNI8 SUPERVISOR: service spawn failed status {}\n", raw_pid);
                         return raw_pid;
                     }
                     let pid = raw_pid as u32;
                     if unsafe { SERVICE_SUPERVISOR.get().mark_started(SERVICE_NAME, pid, now) }.is_err() {
-                        out!("OMNI8 SUPERVISOR: policy refused started PID {}\\n", pid);
+                        out!("OMNI8 SUPERVISOR: policy refused started PID {}\n", pid);
                         return -17;
                     }
                     unsafe {
@@ -2032,13 +2032,13 @@ mod native_init_stage {
                 }
             } else {
                 let Some(pid) = ProcessId::from_raw(active_pid) else {
-                    out!("OMNI8 SUPERVISOR: invalid active PID\\n");
+                    out!("OMNI8 SUPERVISOR: invalid active PID\n");
                     return -17;
                 };
                 let mut record = match unsafe { PROCESS_TABLE.get().by_pid(pid) } {
                     Some(record) => record,
                     None => {
-                        out!("OMNI8 SUPERVISOR: active process record missing PID {}\\n", active_pid);
+                        out!("OMNI8 SUPERVISOR: active process record missing PID {}\n", active_pid);
                         return -17;
                     }
                 };
@@ -2047,13 +2047,13 @@ mod native_init_stage {
                         if let Some(thread_id) = omni_kernel7::sched::ThreadId::from_raw(raw_thread) {
                             if let Some(status) = KERNEL.sched.exit_code_of(thread_id) {
                                 if unsafe { PROCESS_TABLE.get().mark_exited_by_pid(pid, status) }.is_err() {
-                                    out!("OMNI8 SUPERVISOR: exit reconciliation failed PID {}\\n", active_pid);
+                                    out!("OMNI8 SUPERVISOR: exit reconciliation failed PID {}\n", active_pid);
                                     return -17;
                                 }
                                 record = match unsafe { PROCESS_TABLE.get().by_pid(pid) } {
                                     Some(record) => record,
                                     None => {
-                                        out!("OMNI8 SUPERVISOR: reconciled process vanished PID {}\\n", active_pid);
+                                        out!("OMNI8 SUPERVISOR: reconciled process vanished PID {}\n", active_pid);
                                         return -17;
                                     }
                                 };
@@ -2066,21 +2066,21 @@ mod native_init_stage {
                     let state = match unsafe { SERVICE_SUPERVISOR.get().process_exited(SERVICE_NAME, active_pid, status == 0, now) } {
                         Ok(state) => state,
                         Err(_) => {
-                            out!("OMNI8 SUPERVISOR: policy rejected exit PID {}\\n", active_pid);
+                            out!("OMNI8 SUPERVISOR: policy rejected exit PID {}\n", active_pid);
                             return -17;
                         }
                     };
                     if unsafe { PROCESS_TABLE.get().claim_wait(parent.pid(), pid) }.is_err() {
-                        out!("OMNI8 SUPERVISOR: child wait claim failed PID {}\\n", active_pid);
+                        out!("OMNI8 SUPERVISOR: child wait claim failed PID {}\n", active_pid);
                         return -17;
                     }
                     reclaim_child_resources(record.address_space());
                     if unsafe { PROCESS_TABLE.get().mark_resources_reclaimed(pid) }.is_err() {
-                        out!("OMNI8 SUPERVISOR: resource reclamation state failed PID {}\\n", active_pid);
+                        out!("OMNI8 SUPERVISOR: resource reclamation state failed PID {}\n", active_pid);
                         return -17;
                     }
                     if unsafe { PROCESS_TABLE.get().reap(pid) }.is_err() {
-                        out!("OMNI8 SUPERVISOR: process reaping failed PID {}\\n", active_pid);
+                        out!("OMNI8 SUPERVISOR: process reaping failed PID {}\n", active_pid);
                         return -17;
                     }
                     unsafe { *SERVICE_PID.get() = 0; }
@@ -2099,7 +2099,7 @@ mod native_init_stage {
                     if let Some(raw_thread) = record.thread_id() {
                         if let Some(thread_id) = omni_kernel7::sched::ThreadId::from_raw(raw_thread) {
                             if KERNEL.sched.kill(thread_id).is_err() {
-                                out!("OMNI8 SUPERVISOR: scheduler kill failed PID {}\\n", active_pid);
+                                out!("OMNI8 SUPERVISOR: scheduler kill failed PID {}\n", active_pid);
                                 return -17;
                             }
                             unsafe { *SERVICE_KILL_REQUESTED.get() = true; }
