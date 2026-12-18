@@ -49,6 +49,12 @@ fn scheduler_binding_and_lifecycle_are_checked() {
         table.by_thread(0x0001_0001).unwrap().state(),
         ProcessState::Running
     );
+    table.mark_runnable(0x0001_0001).unwrap();
+    assert_eq!(
+        table.by_thread(0x0001_0001).unwrap().state(),
+        ProcessState::Runnable
+    );
+    table.mark_running(0x0001_0001).unwrap();
     table.mark_blocked(0x0001_0001).unwrap();
     assert_eq!(
         table.by_thread(0x0001_0001).unwrap().state(),
