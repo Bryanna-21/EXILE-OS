@@ -43,7 +43,7 @@ RUSTCFG=(); ASMDEF=()
 case "$VARIANT" in
     base) ;;
     ring3) RUSTCFG+=(--cfg omni8_ring3) ;;
-    native-init) RUSTCFG+=(--cfg omni8_ring3 --cfg omni8_native_init) ;;
+    native-init|native-spawn) RUSTCFG+=(--cfg omni8_ring3 --cfg omni8_native_init) ;;
     preempt) RUSTCFG+=(--cfg omni8_preempt) ;;
     ring3-fault) RUSTCFG+=(--cfg omni8_ring3 --cfg omni8_user_fault) ;;
     trap-fault) RUSTCFG+=(--cfg omni8_fault_trap) ;;
