@@ -108,8 +108,8 @@
     },
     {
       "path": "kernel/main.rs",
-      "sha256": "1c43859b313b934da1a466eeb949d02e7dd99e50ab4e06aeda237af7fac9c261",
-      "bytes": 97596
+      "sha256": "7607a3ff7963a12afc51486d064f95b617d60b6bd05c55591450b7e96ebcb65a",
+      "bytes": 97731
     },
     {
       "path": "link/linker.ld",
@@ -128,8 +128,8 @@
     },
     {
       "path": "scripts/build.sh",
-      "sha256": "6fe6f3aeec7bf1469e46de1f8e363aee59840a56f2db6a0913726948b8605d44",
-      "bytes": 5195
+      "sha256": "dd64ad6d0166b01781b5b48f386b82f86f8c134ce30642afa406cb2b9c294f70",
+      "bytes": 5288
     },
     {
       "path": "scripts/check_asm.py",
