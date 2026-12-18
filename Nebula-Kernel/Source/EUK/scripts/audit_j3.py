@@ -111,6 +111,9 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Meta/CMake/Superbuild/CMakeLists.txt", "
 
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_a5/", "ExileKernel/scripts/audit_guardian_a5.py", "ExileKernel/scripts/test_guardian_a5.py")
 
+# Nebula source-staging control-plane files are permitted; staged source is audited separately.
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/nebula-consolidation.yml", "Nebula-Kernel/CONSOLIDATION.json")
+
 # Exact legacy boot workflows retired by the Serenity removal PR.
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/exile-boot-trust.yml", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/kernel-preemption-boot.yml")
 
