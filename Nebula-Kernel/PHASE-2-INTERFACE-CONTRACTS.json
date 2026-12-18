@@ -1,0 +1,183 @@
+{
+  "schema_version": 1,
+  "phase": "2-interface-contract-reconciliation",
+  "kernel_name": "Nebula Kernel",
+  "repository_baseline": "9beecfe01df3bf1dee17d94e9b7f88781aff87c0",
+  "status": "source-reviewed; no runtime migration performed",
+  "reviewed_sources": [
+    {
+      "path": "ExileKernel/src/sched.rs",
+      "sha": "db49e716ed1fd541d3928633de2b09e386212a85"
+    },
+    {
+      "path": "ExileKernel/src/dispatch.rs",
+      "sha": "d68a07961a35cfb386b20496df044f487b696370"
+    },
+    {
+      "path": "ExileKernel/src/arch/x86_64/context.rs",
+      "sha": "c596ef0ec9489bb613b6c98bb7919cb65b38fab6"
+    },
+    {
+      "path": "ExileKernel/src/arch/x86_64/switch.rs",
+      "sha": "4f95395dad460d777b3b60487056e3dbcbac4045"
+    },
+    {
+      "path": "ExileKernel/src/k4/per_cpu_scheduler.rs",
+      "sha": "6c47d9b0906cd7d016e27672d1a6eeb6fb2bc25c"
+    },
+    {
+      "path": "ExileKernel/src/frame_alloc.rs",
+      "sha": "29974abde0330fdf49b87e43520917e1974021cb"
+    },
+    {
+      "path": "ExileKernel/src/runtime/frame_ownership.rs",
+      "sha": "5f42aa182b7a9947ba724b9ea5deddc5f4fc4f2d"
+    },
+    {
+      "path": "ExileKernel/src/e3/vm/space.rs",
+      "sha": "0a1daddcfdae1f7535b0851e7d632111364c5e16"
+    },
+    {
+      "path": "ExileKernel/src/e3/vm/tlb.rs",
+      "sha": "ecfeec28e694ed45722dcec927c400e5a28831db"
+    },
+    {
+      "path": "OMNI-Kernel/OMNI-Kernel-Batch-7/kernel/sched.rs",
+      "sha": "860f7e3c66b8e4687d408accada1a987bf0679ba"
+    },
+    {
+      "path": "OMNI-Kernel/OMNI-Kernel-Batch-7/kernel/context.rs",
+      "sha": "ae8516dfa76678d628cdd7dd16fa3f0cac93fd04"
+    },
+    {
+      "path": "OMNI-Kernel/OMNI-Kernel-Batch-8/src/frames.rs",
+      "sha": "975352971a645e7b3d53ba38bc617bf55f5643dc"
+    },
+    {
+      "path": "OMNI-Kernel/OMNI-Kernel-Batch-8/src/paging.rs",
+      "sha": "d8fdc6b77af7dc5bb7f4eb1a0c2258f94c812c96"
+    },
+    {
+      "path": "OMNI-Kernel/OMNI-Kernel-Batch-8/kernel/main.rs",
+      "sha": "a6dd7b9af03cd239bb9e741315cdffa273b5c3e3"
+    }
+  ],
+  "scheduler": {
+    "omni": {
+      "model": "single-CPU scheduler-context model",
+      "strengths": [
+        "active in Batch 8 runtime",
+        "generation-checked ThreadId",
+        "sequence-ticket lost-wakeup protocol",
+        "interrupt-masked scheduler lock",
+        "block/wake/timeout/kill"
+      ],
+      "limits": [
+        "explicitly uniprocessor",
+        "separate scheduler-context switch model",
+        "does not provide EUK per-CPU cluster lifecycle"
+      ]
+    },
+    "exile": {
+      "model": "per-CPU Scheduler plus dispatch::Cluster",
+      "strengths": [
+        "single authoritative ThreadTable per CPU",
+        "generation-checked handles",
+        "switch plan/assembly/switch-complete protocol",
+        "stack reclamation only after switch completion",
+        "FPU switch hooks",
+        "remote reschedule IPI hooks",
+        "never-run-only migration"
+      ],
+      "limits": [
+        "scheduler policy module itself states it is not an executable integration",
+        "K4 limits migration to never-run threads",
+        "AP process execution/offline recovery and complete runtime acceptance remain unproven"
+      ]
+    },
+    "provisional_direction": "Use Exile dispatch::Cluster as the canonical scheduler architecture candidate; preserve and map OMNI lost-wakeup/ticket semantics where they are stronger or not yet equivalently tested. Do not delete either scheduler until semantic parity and runtime tests pass.",
+    "required_contracts": [
+      "Thread identity and generation width/reuse policy",
+      "state transition table",
+      "block ticket/wake race semantics",
+      "timeout/cancel/kill ordering",
+      "priority and fairness policy",
+      "context frame and ABI",
+      "FPU/XSAVE ownership",
+      "IRQ/preemption lock ordering",
+      "per-CPU ownership and IPI semantics",
+      "stack guard/canary and deferred reclamation",
+      "AP startup/offline/recovery"
+    ]
+  },
+  "memory": {
+    "omni": {
+      "allocator": "two-bitmap fixed 1 GiB physical frame pool; raw physical-address allocation/release",
+      "paging": [
+        "4-level x86-64 mapper",
+        "PhysMem abstraction",
+        "NX and W^X enforcement",
+        "user-window isolation",
+        "4 KiB and huge-page support",
+        "page-table reclamation hook"
+      ],
+      "limits": [
+        "allocator has no generation-bearing allocation token or process ownership ledger",
+        "allocator itself is not thread-safe",
+        "TLB maintenance delegated to caller",
+        "Batch 8 runtime is single CPU"
+      ]
+    },
+    "exile": {
+      "allocator": "H1 bounded range allocator with generation/owner-bearing FrameToken and transactional inventory handoff",
+      "ownership": [
+        "H2 frame ownership/lifecycle",
+        "E3 VM FrameLease abstraction",
+        "process-scoped ProcessFrameSource adapter"
+      ],
+      "limits": [
+        "E3 TlbInvalidator explicitly provides local invalidation only",
+        "K4 remote TLB acknowledgement integration must be validated against actual active address-space users",
+        "full runtime activation and SMP reclamation remain gated"
+      ]
+    },
+    "provisional_direction": "Retain Exile H1 as the sole physical-frame allocator and H2/E3 leases as the ownership authority candidate. Treat OMNI Batch 8 paging as a source of selectively reusable mapping/permission logic, not as a second allocator or ownership system.",
+    "required_contracts": [
+      "physical inventory and reserved-range handoff",
+      "frame allocation/release token semantics",
+      "page-table frame ownership",
+      "mapping transaction rollback",
+      "W^X/NX and user/supervisor permission propagation",
+      "huge-page split/merge rules",
+      "address-space root lifetime",
+      "active/inactive root tracking",
+      "local invalidation and remote TLB shootdown acknowledgement",
+      "cross-CPU teardown and reclamation"
+    ]
+  },
+  "decisions_not_authorized": [
+    "No scheduler implementation deletion",
+    "No allocator replacement or second authoritative allocator",
+    "No page-table implementation replacement",
+    "No source directory rename or deletion",
+    "No default boot-path change",
+    "No claim of QEMU or physical-hardware acceptance"
+  ],
+  "next_safe_slice": {
+    "name": "scheduler ABI conformance harness",
+    "scope": "host-side tests and shared contract fixtures only; no production scheduler wiring changes",
+    "acceptance": [
+      "Model identical generation/stale-handle behavior",
+      "Exercise wake-before-block, wake-during-switch, repeated wake, timeout-vs-wake and kill-vs-wake races",
+      "Verify context frame offsets/alignment against both assembly implementations",
+      "Verify FPU state ownership expectations and ensure no state is silently dropped",
+      "Keep OMNI single-CPU and EUK per-CPU runtime claims separately labelled",
+      "Run existing subsystem audits unchanged"
+    ],
+    "stop_conditions": [
+      "Any mismatch in state semantics without an explicit compatibility decision",
+      "Any test requiring weakened existing assertions",
+      "Any reliance on mock behavior as hardware evidence"
+    ]
+  }
+}
