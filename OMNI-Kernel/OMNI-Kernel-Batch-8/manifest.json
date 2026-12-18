@@ -188,13 +188,13 @@
     },
     {
       "path": "src/process_table.rs",
-      "sha256": "866007f8b7f40ed821f16eeb8e74089fd5b5996a32cae8413010027793bbf357",
-      "bytes": 11868
+      "sha256": "803b9bab066c7f3c9c01eebb98927d4521160e9d04fad776297d45bede23ab8e",
+      "bytes": 11806
     },
     {
       "path": "src/process.rs",
-      "sha256": "1edb6412e86fc8ab8451fcfc83adde089da225008abcbac6e459b644032421d1",
-      "bytes": 5688
+      "sha256": "09a4a32e90c6f53fca92dab8e03fb5e44e54873ac604660fafa7c7b09a6dcb42",
+      "bytes": 5690
     },
     {
       "path": "src/report.rs",
@@ -308,13 +308,13 @@
     },
     {
       "path": "tests/process_table_tests.rs",
-      "sha256": "7f90e0fe80965b87b637a74bd2cd007f9539853e801e7c70a3e8c64775e5eee7",
-      "bytes": 7102
+      "sha256": "70ccd013ee7fc9e522c5e3329aacf5630b62d0bcd04b7194b120fbc031700a1b",
+      "bytes": 7146
     },
     {
       "path": "tests/process_tests.rs",
-      "sha256": "77e435be04935734d9787008d4a2bbc462e13d57e9af54e5885d3a47c7eefcce",
-      "bytes": 9596
+      "sha256": "d490b0bdb977f12dfdaff2cfcdd8522129ee3cbd5b8b4a56eed0d8d3ccaa23bc",
+      "bytes": 9610
     },
     {
       "path": "tests/selftest_tests.rs",
