@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "project": "Nebula Kernel",
+  "goal": "Consolidate the Exile Universal Kernel and OMNI kernel work into one authoritative kernel implementation.",
+  "status": "inventory-in-progress",
+  "baseline": {
+    "branch": "main",
+    "commit": "28859c3ad8ce480e0e794b88679cc42ab4484758"
+  },
+  "sources": {
+    "exile_universal_kernel": {
+      "path": "ExileKernel/",
+      "tracked_files_at_baseline": 986,
+      "implementation": "Rust no_std x86-64 kernel with a separate build.py entry point, architecture code, memory/VM, scheduling, traps, process, capability, device and security/recovery subsystems.",
+      "known_limitations": [
+        "The default boot path does not activate many compiled subsystems.",
+        "K5 manifest explicitly says cryptographic boot authentication and anti-rollback are not implemented.",
+        "K3 and K4 runtime acceptance remains incomplete."
+      ]
+    },
+    "omni_kernel": {
+      "path": "OMNI-Kernel/",
+      "tracked_files_at_baseline": 205,
+      "implementation": "Preserved Batches 2-11; Batches 7-11 contain Rust foundations and Batch 8 supplies the standalone x86-64 boot image.",
+      "known_limitations": [
+        "Batches 2-6 remain separate Zig projects.",
+        "Batches 7-11 remain separate Rust crates/projects, not one source-level kernel.",
+        "Batch 8 runtime is explicitly single-CPU.",
+        "Batch 9 and Batch 10 hosted tests do not prove ring-0 execution.",
+        "Batch 11 supervisor is a policy engine; its documentation limits claims about native syscall coverage.",
+        "B19 acceptance does not establish that every batch is a unified production kernel."
+      ]
+    }
+  },
+  "initial_findings": [
+    "The repository has two independent kernel implementations and separate build paths.",
+    "Root CMake currently selects OMNI Batch 8, while ExileKernel retains its own independent kernel build.",
+    "OMNI Batch 8 depends on Batch 7 and links Batch 10 and Batch 11 libraries.",
+    "The Exile kernel is substantially broader in tracked subsystem coverage; its capabilities cannot be discarded based on directory size or naming.",
+    "The two implementations have different execution and validation evidence; hosted tests, no_std compilation, QEMU boot and hardware evidence must remain separately classified."
+  ],
+  "consolidation_policy": {
+    "one_kernel": true,
+    "kernel_name": "Nebula Kernel",
+    "os_name_remains": "EXILE-OS",
+    "one_authoritative_boot_path": true,
+    "one_authoritative_scheduler": true,
+    "one_authoritative_memory_and_address_space_model": true,
+    "one_authoritative_interrupt_and_trap_model": true,
+    "one_authoritative_syscall_abi": true,
+    "preserve_security_boundaries": true,
+    "preserve_existing_tests_and_audits": true,
+    "no_mock_implementations": true,
+    "no_audit_weakening": true,
+    "no_deletion_before_capability_migration_and_regression_evidence": true,
+    "main_branch_must_remain_untouched": true
+  },
+  "required_work": [
+    "Map every Exile and OMNI subsystem to implementation, dependencies, build inclusion, runtime activation and evidence.",
+    "Select one canonical implementation per subsystem based on source review and runtime evidence, not directory ownership.",
+    "Port or adapt non-duplicated capabilities into the canonical Nebula architecture with explicit interfaces.",
+    "Unify the build graph and boot path; remove independent kernel build products only after migration.",
+    "Run preserved host tests, no_std builds, QEMU pc/q35 matrices and security/audit suites.",
+    "Retire legacy kernel source trees only after parity and regression gates pass."
+  ],
+  "not_yet_claimed": [
+    "No subsystem migration is complete.",
+    "No kernel source tree has been deleted or renamed.",
+    "No unified Nebula boot image exists yet.",
+    "No new QEMU or hardware acceptance result is claimed.",
+    "No final canonical scheduler, memory manager, trap/interrupt implementation or syscall ABI has been selected."
+  ],
+  "runtime_comparison": {
+    "boot_path": {
+      "exile_universal_kernel": "ExileKernel/src/kernel.rs::kernel_main parses Multiboot handoff, initializes physical-frame ownership and heap, then enters after_boot(); UEFI is a separate opt-in entry. The default boot path keeps interrupts disabled and does not start the scheduler.",
+      "omni": "OMNI Batch 8 is the standalone Multiboot image selected by root CMake and OMNI build.sh; its runtime links Batch 7 scheduler/syscall foundations and Batch 10/11 libraries."
+    },
+    "scheduler": {
+      "exile": "ExileKernel/src/sched.rs provides a priority/aging policy and ExileKernel/src/dispatch.rs provides a larger kernel dispatcher with stack/FPU state. kernel.rs marks D3/K3 paths opt-in; scheduler is not the default boot scheduler.",
+      "omni": "Batch 7 provides a fixed-capacity scheduler with saved stacks and context switching; Batch 8 uses it in its bootable runtime. Batch 8 kernel comments and static globals explicitly scope the current runtime to one CPU.",
+      "merge_requirement": "Do not select by file count. Reconcile state models, thread IDs/generations, stack layout, FPU state, IRQ locking, per-CPU ownership and switch ABI before selecting one scheduler."
+    },
+    "memory": {
+      "exile": "Default boot activates early physical-memory reservation, persistent frame allocator handoff, H2 ownership checks and heap initialization. E3/E4/D5 address-space layers are present; high-half and user address-space activation are profile-gated.",
+      "omni": "Batch 8 contains the bootable frame allocator and paging mapper; its runtime builds the page tables and user address spaces used by its native process path.",
+      "merge_requirement": "Reconcile physical-frame ownership, page-table formats, identity/high-half layout, mapping rollback, teardown, TLB invalidation and per-process address-space lifetime."
+    },
+    "interrupts_and_syscalls": {
+      "exile": "Trap/IDT and architecture code are present; IRQ/SMP and ring-3 K3 runtime paths are gated by explicit build options. Default boot remains BSP-only with interrupts disabled.",
+      "omni": "Batch 8 installs its own descriptor/IDT and timer interrupt path. Batch 7 syscall entry and scheduler/syscall interfaces are integrated into the Batch 8 ring-3 runtime; Batch 7's standalone syscall assembly documentation still marks that stub as not independently executed.",
+      "merge_requirement": "Choose one IDT/trap-frame ABI, interrupt controller ownership model, syscall entry mechanism, MSR policy, per-CPU syscall stack contract and fault containment path."
+    },
+    "evidence": {
+      "exile": "Large hosted/unit/audit suite plus selected QEMU profiles; K3/K4 runtime and K5 release/security acceptance remain explicitly incomplete in their manifests.",
+      "omni": "B19 acceptance is defined for Batch 8 builds and QEMU pc/q35 matrix; hosted Batch 9/10 tests are not ring-0 evidence and Batch 11's supervisor is a policy engine.",
+      "merge_requirement": "Retain test provenance and rerun the full combined matrix. Never translate hosted success into boot/hardware acceptance."
+    }
+  }
+}
