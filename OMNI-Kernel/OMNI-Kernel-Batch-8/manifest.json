@@ -67,6 +67,11 @@
       "bytes": 2278
     },
     {
+      "path": "docs/PROCESS-SPAWN.md",
+      "sha256": "af0e3945b4b37fa64dfdc86febf88d7d333fbd48a26680467d93790007da255f",
+      "bytes": 4431
+    },
+    {
       "path": "docs/SCHEDULER.md",
       "sha256": "edc8d5283168cd2f74b67995c96b9e459d199be401da65bf78c9531b30d3e94d",
       "bytes": 2528
@@ -143,8 +148,8 @@
     },
     {
       "path": "scripts/verify.sh",
-      "sha256": "65c322a8cac54f64084544695ddd0999493a833d1a6c5d6cadbc6e057396d455",
-      "bytes": 15108
+      "sha256": "8bf464e5ddd2129023d84af2d70f31ac25d32ec69258a7fcbb8c27ba4bb8fea2",
+      "bytes": 15130
     },
     {
       "path": "src/desc.rs",
