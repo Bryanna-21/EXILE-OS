@@ -261,7 +261,7 @@ mod tests {
         assert_eq!(plan.next, second);
         assert!(runtime.switch_pending());
         assert_eq!(runtime.plan_switch(), Err(RuntimeError::SwitchPending));
-        runtime.complete_switch(plan).unwrap();
+        runtime.complete_current_switch().unwrap();
         assert!(!runtime.switch_pending());
         runtime.check_invariants().unwrap();
     }
@@ -270,7 +270,7 @@ mod tests {
     fn outgoing_thread_remains_on_cpu_until_completion() {
         let (mut runtime, first, second) = ready_runtime();
         let initial = runtime.plan_switch().unwrap();
-        runtime.complete_switch(initial).unwrap();
+        runtime.complete_current_switch().unwrap();
         assert_eq!(runtime.thread(second).unwrap().state(), State::Running);
 
         runtime.set_priority(first, priority(7)).unwrap();
@@ -280,7 +280,7 @@ mod tests {
         assert!(runtime.switch_pending());
         assert_eq!(runtime.reap(second), Err(RuntimeError::SwitchPending));
         assert!(runtime.thread(second).unwrap().on_cpu());
-        runtime.complete_switch(next).unwrap();
+        runtime.complete_current_switch().unwrap();
         assert!(!runtime.thread(second).unwrap().on_cpu());
         runtime.check_invariants().unwrap();
     }
@@ -310,7 +310,7 @@ mod tests {
         assert!(!same.switched);
         assert_eq!(same.prev, Some(same.next));
         assert!(!runtime.switch_pending());
-        runtime.complete_switch(same).unwrap();
+        runtime.complete_current_switch().unwrap();
     }
 
     #[test]
@@ -323,7 +323,7 @@ mod tests {
         let away = runtime.plan_switch().unwrap();
         assert_eq!(away.prev, Some(second));
         assert_eq!(away.next, first);
-        runtime.complete_switch(away).unwrap();
+        runtime.complete_current_switch().unwrap();
         assert_eq!(runtime.reap(second), Ok(42));
     }
 }
