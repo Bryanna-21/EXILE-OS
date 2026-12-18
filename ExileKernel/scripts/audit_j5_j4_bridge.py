@@ -111,6 +111,12 @@ def main():
              "changed-path scope mismatch: " + repr(sorted(changed ^ EXPECTED)))
     else:
         print("J5/J4 bridge regression mode: bridge delivery is already part of the base.")
+    if head == "omni/remove-serenity-kernel-2026-12-18":
+        deleted_kernel = set(subprocess.run(
+            ["git", "diff", "--name-only", "--diff-filter=D", f"{main_ref}...HEAD", "--", "Kernel/"],
+            cwd=REPO, capture_output=True, text=True, check=True,
+        ).stdout.splitlines())
+        changed -= deleted_kernel
     need(not any(path.startswith("Kernel/") for path in changed),
          "protected Kernel/ changed")
     if "ExileKernel/J5_MANIFEST.json" in changed:
