@@ -2,7 +2,7 @@
   "manifest_schema_version": "1.0",
   "package_name": "OMNI-Kernel-Batch-8",
   "batch_id": "batch-8",
-  "batch_scope": "x86-64 bare-metal kernel image (Multiboot v1), GDT/TSS/IDT, W^X paging, frame allocator, timer test, scheduler scenario on Batch 7, optional ring-3/SYSCALL stage, hosted tests, QEMU pc/q35 CI boot validation. Adds bounded static ELF64 executable validation and Multiboot module descriptor validation; ELF initrd loading is not yet wired into the boot path. No asynchronous preemption, no SMP, no ARM64; not integrated into ExileKernel/ or Kernel/.",
+  "batch_scope": "x86-64 bare-metal kernel image (Multiboot v1), GDT/TSS/IDT, W^X paging, frame allocator, scheduler, bounded process table, per-thread user entry state, persistent native PID 1 with blocking IPC idle and graceful teardown; hosted lifecycle tests and QEMU pc/q35 validation. Native child spawning and service supervision remain later milestones.",
   "checksum_algorithm": "SHA-256",
   "checksum_statement": "Checksums and byte sizes cover the exact bytes of each listed file; manifest.json does not list itself.",
   "files": [
@@ -98,8 +98,8 @@
     },
     {
       "path": "kernel/main.rs",
-      "sha256": "80c83be82c621887b6faf271fe645a0fe2a8837f39c6b6d8e677729b4f6982ea",
-      "bytes": 49632
+      "sha256": "bad1b009392ba5a85cf24de08fba230472b40813a8b961306bb1f0db944e5018",
+      "bytes": 69595
     },
     {
       "path": "link/linker.ld",
@@ -168,8 +168,8 @@
     },
     {
       "path": "src/lib.rs",
-      "sha256": "f5cf0e2f7980205fcbf2f2f7551b8b9f10b082c5e41d6f37ad3e34707b5d8236",
-      "bytes": 1060
+      "sha256": "5293582d47a94107a7324a25cd023835d5123694c2bb8ad48c5a38a8468cb838",
+      "bytes": 1117
     },
     {
       "path": "src/multiboot.rs",
@@ -185,6 +185,11 @@
       "path": "src/preempt.rs",
       "sha256": "e963d816e1e57e5780e4f23cc4313a30b36e932a2ac91350cdecf5cd39573eb7",
       "bytes": 3697
+    },
+    {
+      "path": "src/process_table.rs",
+      "sha256": "4a857392646e872143be676869e26c75367ca8282f7090d1c8ae0cfd899788e8",
+      "bytes": 8124
     },
     {
       "path": "src/report.rs",
@@ -232,6 +237,11 @@
       "bytes": 160
     },
     {
+      "path": "tests/expected/native-init.txt",
+      "sha256": "7567c5177b7d3267fa52d88e54d2c50236e18046e52fafff7e6f00f6aa2b017c",
+      "bytes": 1697
+    },
+    {
       "path": "tests/expected/preempt.txt",
       "sha256": "b67c60b261cf47f08feaed55fb725e0246eee1401403abf9cddb80f1e388d799",
       "bytes": 905
@@ -250,6 +260,11 @@
       "path": "tests/expected/trap-fault.txt",
       "sha256": "3c189839f61b9e4670edeb4ce13bf95b499d6d56deae00a29d80418524105d43",
       "bytes": 280
+    },
+    {
+      "path": "tests/fixtures/omni-init.S",
+      "sha256": "a4b2410274972b1bd545156c4ecf19cf5f9b560e2f6f486d92643879a2959b20",
+      "bytes": 1568
     },
     {
       "path": "tests/frames_tests.rs",
@@ -275,6 +290,11 @@
       "path": "tests/preempt_tests.rs",
       "sha256": "897be8a9d3baa37f5136b5155c5304a78b911e9ccbadd59cb90e60bed6faebf3",
       "bytes": 1949
+    },
+    {
+      "path": "tests/process_table_tests.rs",
+      "sha256": "e30c467d023ac4fc0e91629ae06809fcd7ac753e6a85842234e65b893cea0a55",
+      "bytes": 4825
     },
     {
       "path": "tests/selftest_tests.rs",
