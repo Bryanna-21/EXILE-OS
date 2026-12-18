@@ -1712,7 +1712,7 @@ mod native_init_stage {
         let info = unsafe { core::slice::from_raw_parts(info_ptr as *const u8, INFO_BYTES) };
         let module_count = multiboot::module_count(info)
             .unwrap_or_else(|_| fail("init: Multiboot module count"));
-        out!("OMNI8 INITRD: modules={} info={:#x} map_top={:#x}\\n", module_count, info_ptr, ram_top);
+        out!("OMNI8 INITRD: modules={} info={:#x} map_top={:#x}\n", module_count, info_ptr, ram_top);
         for index in 0..module_count {
             let descriptor = multiboot::module_at(info, index, CEILING, read_phys_u32)
                 .unwrap_or_else(|_| fail("init: Multiboot module descriptor"));
@@ -1726,7 +1726,7 @@ mod native_init_stage {
                     break;
                 }
             }
-            out!("OMNI8 INITRD: module{} {:#x}..{:#x} name_ptr={:#x} name={:?}\\n",
+            out!("OMNI8 INITRD: module{} {:#x}..{:#x} name_ptr={:#x} name={:?}\n",
                 index, descriptor.start, descriptor.end, descriptor.string, &name);
         }
         let module = match omni8::modules::find_named(
