@@ -430,7 +430,7 @@ for rel in ("scripts/audit_k3.py", "scripts/test_k3.py", "scripts/test_k3_ipc_ru
 
 # Documentation is restored from EXILE-OS-DOCUMENTATION by the workflow action;
 # it is deliberately not committed to this code repository.
-need((ROOT / "docs/K3_USER_EXECUTION.md").is_file(), "archived K3 documentation was not restored")
+need((REPO / "ExileKernel/docs/K3_USER_EXECUTION.md").is_file(), "archived K3 documentation was not restored")
 
 if os.environ.get("GITHUB_ACTIONS") == "true":
     subprocess.run(["git", "fetch", "origin", "main"], cwd=REPO, check=True,
