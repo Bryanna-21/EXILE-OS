@@ -48,9 +48,9 @@ def main() -> None:
         root_rs = build / "euk_scheduler_host.rs"
         root_rs.write_text(
             "#![allow(dead_code)]\n"
-            f'#[path = {str(ROOT / "src" / "thread.rs")!r}] pub mod thread;\n'
-            f'#[path = {str(ROOT / "src" / "runqueue.rs")!r}] pub mod runqueue;\n'
-            f'#[path = {str(ROOT / "src" / "sched.rs")!r}] pub mod sched;\n',
+            f'#[path = {json.dumps(str(ROOT / "src" / "thread.rs"))}] pub mod thread;\n'
+            f'#[path = {json.dumps(str(ROOT / "src" / "runqueue.rs"))}] pub mod runqueue;\n'
+            f'#[path = {json.dumps(str(ROOT / "src" / "sched.rs"))}] pub mod sched;\n',
             encoding="utf-8",
         )
 
