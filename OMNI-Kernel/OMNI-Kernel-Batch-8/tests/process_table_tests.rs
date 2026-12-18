@@ -1,13 +1,22 @@
-use omni8::process_table::{ProcessError, ProcessId, ProcessState, ProcessTable, MAX_PROCESSES};
+use omni8::process_table::{MAX_PROCESSES, ProcessError, ProcessId, ProcessState, ProcessTable};
 
 #[test]
 fn pid1_is_unique_and_address_spaces_cannot_alias() {
     let mut table = ProcessTable::new();
     let init = table.reserve_init(3, 0x400200, 0x4fff_f000).unwrap();
     assert_eq!(init.raw(), 1);
-    assert_eq!(table.reserve_init(4, 0x400200, 0x4fff_f000), Err(ProcessError::InvalidState));
-    assert_eq!(table.reserve_child(init, 3, 0x500200, 0x5fff_f000), Err(ProcessError::DuplicateSpace));
-    assert_eq!(table.reserve_child(init, 0, 0x500200, 0x5fff_f000), Err(ProcessError::InvalidSpace));
+    assert_eq!(
+        table.reserve_init(4, 0x400200, 0x4fff_f000),
+        Err(ProcessError::InvalidState)
+    );
+    assert_eq!(
+        table.reserve_child(init, 3, 0x500200, 0x5fff_f000),
+        Err(ProcessError::DuplicateSpace)
+    );
+    assert_eq!(
+        table.reserve_child(init, 0, 0x500200, 0x5fff_f000),
+        Err(ProcessError::InvalidSpace)
+    );
 }
 
 #[test]
@@ -15,7 +24,9 @@ fn multiple_processes_have_distinct_pids_spaces_and_parentage() {
     let mut table = ProcessTable::new();
     let init = table.reserve_init(3, 0x400200, 0x4fff_f000).unwrap();
     let service = table.reserve_child(init, 4, 0x500200, 0x5fff_f000).unwrap();
-    let worker = table.reserve_child(service, 5, 0x600200, 0x6fff_f000).unwrap();
+    let worker = table
+        .reserve_child(service, 5, 0x600200, 0x6fff_f000)
+        .unwrap();
     assert_eq!((init.raw(), service.raw(), worker.raw()), (1, 2, 3));
     assert_eq!(table.by_pid(service).unwrap().parent(), Some(init));
     assert_eq!(table.by_pid(worker).unwrap().parent(), Some(service));
@@ -29,15 +40,27 @@ fn scheduler_binding_and_lifecycle_are_checked() {
     let init = table.reserve_init(3, 0x400200, 0x4fff_f000).unwrap();
     assert_eq!(table.mark_running(0x0001_0001), Err(ProcessError::NotFound));
     table.bind_thread(init, 0x0001_0001).unwrap();
-    assert_eq!(table.bind_thread(init, 0x0001_0001), Err(ProcessError::InvalidState));
+    assert_eq!(
+        table.bind_thread(init, 0x0001_0001),
+        Err(ProcessError::InvalidState)
+    );
     table.mark_running(0x0001_0001).unwrap();
-    assert_eq!(table.by_thread(0x0001_0001).unwrap().state(), ProcessState::Running);
+    assert_eq!(
+        table.by_thread(0x0001_0001).unwrap().state(),
+        ProcessState::Running
+    );
     table.mark_blocked(0x0001_0001).unwrap();
-    assert_eq!(table.by_thread(0x0001_0001).unwrap().state(), ProcessState::Blocked);
+    assert_eq!(
+        table.by_thread(0x0001_0001).unwrap().state(),
+        ProcessState::Blocked
+    );
     table.mark_running(0x0001_0001).unwrap();
     assert_eq!(table.mark_exited(0x0001_0001, 42).unwrap(), init);
     assert_eq!(table.by_pid(init).unwrap().exit_status(), Some(42));
-    assert_eq!(table.mark_running(0x0001_0001), Err(ProcessError::InvalidState));
+    assert_eq!(
+        table.mark_running(0x0001_0001),
+        Err(ProcessError::InvalidState)
+    );
 }
 
 #[test]
@@ -89,11 +112,20 @@ fn process_table_capacity_is_bounded() {
     let mut table = ProcessTable::new();
     let init = table.reserve_init(3, 0x400200, 0x4fff_f000).unwrap();
     for index in 1..MAX_PROCESSES {
-        table.reserve_child(init, (index + 3) as u16, 0x500000 + index as u64 * 0x1000, 0x5fff_f000)
+        table
+            .reserve_child(
+                init,
+                (index + 3) as u16,
+                0x500000 + index as u64 * 0x1000,
+                0x5fff_f000,
+            )
             .unwrap();
     }
     assert_eq!(table.process_count(), MAX_PROCESSES);
-    assert_eq!(table.reserve_child(init, 99, 0x900000, 0x9fff_f000), Err(ProcessError::Full));
+    assert_eq!(
+        table.reserve_child(init, 99, 0x900000, 0x9fff_f000),
+        Err(ProcessError::Full)
+    );
 }
 
 #[test]
