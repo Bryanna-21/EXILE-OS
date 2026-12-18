@@ -67,6 +67,33 @@
     "No subsystem migration is complete.",
     "No kernel source tree has been deleted or renamed.",
     "No unified Nebula boot image exists yet.",
-    "No new QEMU or hardware acceptance result is claimed."
-  ]
+    "No new QEMU or hardware acceptance result is claimed.",
+    "No final canonical scheduler, memory manager, trap/interrupt implementation or syscall ABI has been selected."
+  ],
+  "runtime_comparison": {
+    "boot_path": {
+      "exile_universal_kernel": "ExileKernel/src/kernel.rs::kernel_main parses Multiboot handoff, initializes physical-frame ownership and heap, then enters after_boot(); UEFI is a separate opt-in entry. The default boot path keeps interrupts disabled and does not start the scheduler.",
+      "omni": "OMNI Batch 8 is the standalone Multiboot image selected by root CMake and OMNI build.sh; its runtime links Batch 7 scheduler/syscall foundations and Batch 10/11 libraries."
+    },
+    "scheduler": {
+      "exile": "ExileKernel/src/sched.rs provides a priority/aging policy and ExileKernel/src/dispatch.rs provides a larger kernel dispatcher with stack/FPU state. kernel.rs marks D3/K3 paths opt-in; scheduler is not the default boot scheduler.",
+      "omni": "Batch 7 provides a fixed-capacity scheduler with saved stacks and context switching; Batch 8 uses it in its bootable runtime. Batch 8 kernel comments and static globals explicitly scope the current runtime to one CPU.",
+      "merge_requirement": "Do not select by file count. Reconcile state models, thread IDs/generations, stack layout, FPU state, IRQ locking, per-CPU ownership and switch ABI before selecting one scheduler."
+    },
+    "memory": {
+      "exile": "Default boot activates early physical-memory reservation, persistent frame allocator handoff, H2 ownership checks and heap initialization. E3/E4/D5 address-space layers are present; high-half and user address-space activation are profile-gated.",
+      "omni": "Batch 8 contains the bootable frame allocator and paging mapper; its runtime builds the page tables and user address spaces used by its native process path.",
+      "merge_requirement": "Reconcile physical-frame ownership, page-table formats, identity/high-half layout, mapping rollback, teardown, TLB invalidation and per-process address-space lifetime."
+    },
+    "interrupts_and_syscalls": {
+      "exile": "Trap/IDT and architecture code are present; IRQ/SMP and ring-3 K3 runtime paths are gated by explicit build options. Default boot remains BSP-only with interrupts disabled.",
+      "omni": "Batch 8 installs its own descriptor/IDT and timer interrupt path. Batch 7 syscall entry and scheduler/syscall interfaces are integrated into the Batch 8 ring-3 runtime; Batch 7's standalone syscall assembly documentation still marks that stub as not independently executed.",
+      "merge_requirement": "Choose one IDT/trap-frame ABI, interrupt controller ownership model, syscall entry mechanism, MSR policy, per-CPU syscall stack contract and fault containment path."
+    },
+    "evidence": {
+      "exile": "Large hosted/unit/audit suite plus selected QEMU profiles; K3/K4 runtime and K5 release/security acceptance remain explicitly incomplete in their manifests.",
+      "omni": "B19 acceptance is defined for Batch 8 builds and QEMU pc/q35 matrix; hosted Batch 9/10 tests are not ring-0 evidence and Batch 11's supervisor is a policy engine.",
+      "merge_requirement": "Retain test provenance and rerun the full combined matrix. Never translate hosted success into boot/hardware acceptance."
+    }
+  }
 }
