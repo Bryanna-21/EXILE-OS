@@ -39,6 +39,7 @@ on:
       - omni/native-init-elf-runtime-2026-12-17
       - omni/b13-persistent-pid1-supervision-2026-12-17
       - omni/b14-transactional-process-launch-2026-12-17
+      - omni/b19-independent-acceptance-2026-12-18
       # Exercise ELF PT_LOAD validation and page-population tests on hosted Rust.
       # Keep page-sink allocation and BSS-zeroing regressions in the same gate.
       # Include ELF allocation failure and zero-fill checks in CI.
@@ -94,35 +95,18 @@ jobs:
           done
 
   x86-64-qemu:
-    name: x86-64 OMNI boot tests (QEMU)
+    name: B19 independent OMNI acceptance (QEMU)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.91.1
       - name: Install bare-metal Rust target
         run: rustup target add x86_64-unknown-none
-      - name: Build the default CMake target and verify it selects OMNI ring 3
-        run: |
-          cmake -S . -B "$RUNNER_TEMP/omni-cmake-default"
-          cmake --build "$RUNNER_TEMP/omni-cmake-default" --parallel 2
-          grep -q '^variant=ring3 ' "$RUNNER_TEMP/omni-cmake-default/omni/build-info.txt"
-      - name: Smoke-test independent OMNI default ring-3 build entry point
-        run: |
-          bash OMNI-Kernel/build.sh --out "$RUNNER_TEMP/omni-entry-build"
-          grep -q '^variant=ring3 ' "$RUNNER_TEMP/omni-entry-build/build-info.txt"
-      - name: Install boot-test dependencies
+      - name: Install B19 acceptance dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc binutils qemu-system-x86 grub-pc-bin grub-common xorriso mtools
-      - name: Run real QEMU pc boot tests
-        working-directory: OMNI-Kernel/OMNI-Kernel-Batch-8
+          sudo apt-get install -y gcc binutils cmake qemu-system-x86 grub-pc-bin grub-common xorriso mtools
+      - name: Run fail-closed B19 independent build and runtime acceptance
         env:
           OMNI8_QEMU: qemu-system-x86_64
-          OMNI8_TARGET: x86_64-unknown-none
-        run: python3 scripts/qemu_test.py
-      - name: Run real QEMU q35 boot tests
-        working-directory: OMNI-Kernel/OMNI-Kernel-Batch-11
-        env:
-          OMNI8_QEMU: qemu-system-x86_64
-          OMNI8_TARGET: x86_64-unknown-none
-        run: python3 scripts/qemu_x86_q35.py
+        run: python3 OMNI-Kernel/scripts/acceptance.py --out "$RUNNER_TEMP/omni-b19-acceptance"
