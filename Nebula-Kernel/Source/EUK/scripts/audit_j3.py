@@ -5,7 +5,7 @@ from pathlib import Path
 import hashlib, json, os, re, subprocess, sys
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 SRC = ROOT / "src" / "j3"
 BASELINE = "41f3e5d72410ff125b400ba347de4e73333696f5"
 EXPECTED_BRANCH = "delivery/euk-j3-interrupt-delivery-2026-12-11"
