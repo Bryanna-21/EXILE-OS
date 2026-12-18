@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "milestone": "K7-VERIFICATION-CERTIFICATION",
+  "title": "Fail-closed predecessor, evidence and release-certification inventory",
+  "baseline_commit": "728e4b22a50b68f735fb302168a53c591e40f416",
+  "development_branch": "delivery/euk-remaining-implementation",
+  "status": "certification-infrastructure-implemented-predecessor-acceptance-blocked",
+  "release_authorized": false,
+  "activation_authorized": false,
+  "default_boot_path_changed": false,
+  "kernel_directory_changed": false,
+  "evidence_policy": {
+    "implemented": "source exists; not acceptance",
+    "compiled": "the required pinned target build completed successfully",
+    "host_tested": "the repository host test completed successfully",
+    "qemu_tested": "the named QEMU machine/profile completed and its serial/debug-exit evidence was retained",
+    "physically_hardware_tested": "a real device test record identifies hardware, firmware, test procedure and result",
+    "security_reviewed": "a named independent review record exists",
+    "release_authorized": "explicit owner approval after all mandatory evidence is accepted"
+  },
+  "predecessors": {
+    "K2-MEM": "active-root QEMU evidence exists; full current-main lifecycle acceptance remains pending",
+    "K2-TRAP-SCHED": "combined IRQ-return/IOAPIC runtime pc/q35 acceptance remains pending",
+    "K3": "per-thread kernel-stack, live negative-rights, cancellation/revocation and SMP lifecycle acceptance remain pending",
+    "K4": "cross-CPU teardown, AP offline/recovery, device/DMA enforcement and physical hardware acceptance remain pending",
+    "K-SERVICE": "independent ring-3 service, capability/IPC, restart and pc/q35 runtime acceptance remain pending",
+    "K5": "cryptographic trust-root/provider and durable anti-rollback/update/crash storage backends remain absent",
+    "K6": "integration gate is implemented but predecessor acceptance remains blocked"
+  },
+  "evidence": {
+    "host_tests": {"status": "pending", "artifact": null},
+    "python_tests": {"status": "pending", "artifact": null},
+    "no_std_build": {"status": "pending", "artifact": null},
+    "static_audits": {"status": "pending", "artifact": null},
+    "abi_verification": {"status": "pending", "artifact": null},
+    "dependency_architecture_audits": {"status": "pending", "artifact": null},
+    "qemu_pc": {"status": "pending", "artifact": null},
+    "qemu_q35": {"status": "pending", "artifact": null},
+    "smp_stress": {"status": "pending", "artifact": null},
+    "fault_injection": {"status": "pending", "artifact": null},
+    "ipc_capability_security": {"status": "pending", "artifact": null},
+    "service_supervision": {"status": "pending", "artifact": null},
+    "secure_boot_recovery": {"status": "pending", "artifact": null},
+    "reproducible_artifacts": {"status": "pending", "artifact": null},
+    "physical_hardware": {"status": "pending", "artifact": null},
+    "security_review": {"status": "pending", "artifact": null}
+  },
+  "implementation": {
+    "new_files": [
+      "ExileKernel/K7_MANIFEST.json",
+      "ExileKernel/scripts/audit_k7.py",
+      "ExileKernel/scripts/test_k7.py",
+      ".github/workflows/euk-k7-certification.yml",
+      "ExileKernel/docs/K7_CERTIFICATION.md"
+    ],
+    "modified_files": [],
+    "deleted_files": [],
+    "purpose": "Add machine-checked K7 evidence classification and a fail-closed certification inventory without changing kernel runtime, boot activation, or predecessor claims."
+  },
+  "blockers": [
+    "K2 full runtime acceptance",
+    "K3 process/IPC runtime and architecture context-switch acceptance",
+    "K4 cross-CPU lifecycle, device isolation and hardware acceptance",
+    "K-SERVICE independently executing ring-3 service and supervision acceptance",
+    "K5 production cryptographic authentication and durable anti-rollback/recovery backends",
+    "K6 predecessor acceptance and integrated pc/q35 validation",
+    "All current-main K7 evidence artifacts and independent security/hardware review"
+  ]
+}

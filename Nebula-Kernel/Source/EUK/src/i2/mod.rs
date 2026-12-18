@@ -1,0 +1,33 @@
+//! I2: device interrupt management. Dormant unless explicitly compiled with --i2.
+pub mod affinity;
+pub mod audit;
+pub mod controller;
+pub mod descriptor;
+pub mod destination;
+pub mod dispatch;
+pub mod eoi;
+pub mod error;
+pub mod generation;
+pub mod handler;
+pub mod io_apic;
+pub mod local_apic;
+pub mod manager;
+pub mod msi;
+pub mod msix;
+pub mod ownership;
+pub mod pic;
+pub mod policy;
+pub mod recovery;
+pub mod registration;
+pub mod route;
+pub mod routing_table;
+pub mod source;
+pub mod statistics;
+pub mod trigger;
+pub mod types;
+pub mod vector;
+pub mod vector_allocator;
+pub const HARDWARE_ACTIVATION_PERMITTED: bool = false;
+pub const MAX_ROUTES: usize = 128;
+#[cfg(test)]
+mod tests;

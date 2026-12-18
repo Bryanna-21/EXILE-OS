@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Scope and security-boundary audit for GUARDIAN F6 validation."""
+from __future__ import annotations
+
+import re
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+REPO = ROOT.parent
+SRC = ROOT / "src"
+
+F5_PATHS = {
+    ".github/workflows/guardian-a2.yml",
+    ".github/workflows/euk-k1-audit.yml",
+    ".github/workflows/euk-k2-runtime.yml",
+    "ExileKernel/scripts/audit_k1.py",
+    "ExileKernel/scripts/audit_k2_runtime.py",
+    ".github/workflows/guardian-f5.yml",
+    "ExileKernel/GUARDIAN_A2_MANIFEST.json",
+    "ExileKernel/docs/GUARDIAN_F5_ARCHITECTURE.md",
+    "ExileKernel/docs/GUARDIAN_F5_RELEASE_NOTES.md",
+    "ExileKernel/docs/GUARDIAN_F5_VERIFICATION.md",
+    "ExileKernel/scripts/audit_guardian_a2.py",
+    "ExileKernel/scripts/audit_guardian_b.py",
+    "ExileKernel/scripts/audit_guardian_c.py",
+    "ExileKernel/scripts/audit_guardian_d.py",
+    "ExileKernel/scripts/audit_guardian_f5.py",
+    "ExileKernel/scripts/audit_j1.py",
+    "ExileKernel/scripts/audit_j2.py",
+    "ExileKernel/scripts/audit_j3.py",
+    "ExileKernel/scripts/test_guardian_f5.py",
+    "ExileKernel/src/guardian_f/event.rs",
+    "ExileKernel/src/guardian_f/integration.rs",
+    "ExileKernel/src/guardian_f5/error.rs",
+    "ExileKernel/src/guardian_f5/gate.rs",
+    "ExileKernel/src/guardian_f5/mod.rs",
+    "ExileKernel/src/guardian_f5/tests.rs",
+    "ExileKernel/src/kernel.rs",
+    "ExileKernel/src/guardian_a3/mod.rs",
+    "ExileKernel/src/guardian_a3/authorization.rs",
+    "ExileKernel/src/guardian_a3/tests.rs",
+    "ExileKernel/scripts/audit_guardian_a3.py",
+    "ExileKernel/scripts/test_guardian_a3.py",
+    ".github/workflows/guardian-a3.yml",
+    "ExileKernel/src/guardian_a4/mod.rs",
+    "ExileKernel/src/guardian_a4/tests.rs",
+    "ExileKernel/docs/GUARDIAN_A4_EARLY_BOOT_INITIALIZATION.md",
+    "ExileKernel/scripts/audit_guardian_a4.py",
+    "ExileKernel/scripts/test_guardian_a4.py",
+    ".github/workflows/guardian-a4.yml",
+    "ExileKernel/src/guardian_a5/mod.rs",
+    "ExileKernel/scripts/audit_guardian_a5.py",
+    "ExileKernel/scripts/test_guardian_a5.py",
+    ".github/workflows/guardian-a5.yml",
+}
+F6_PATHS = {
+    ".github/workflows/guardian-f6.yml",
+    "ExileKernel/docs/GUARDIAN_F6_ARCHITECTURE.md",
+    "ExileKernel/docs/GUARDIAN_F6_RELEASE_NOTES.md",
+    "ExileKernel/docs/GUARDIAN_F6_VERIFICATION.md",
+    "ExileKernel/scripts/audit_guardian_f6.py",
+    "ExileKernel/scripts/test_guardian_f6.py",
+}
+
+PHASE1_PATHS = {
+    ".github/workflows/euk-u2.yml",
+    ".github/workflows/euk-smp-stress.yml",
+    "ExileKernel/scripts/audit_u3.py",
+    "ExileKernel/scripts/audit_vm_runtime.py",
+    "ExileKernel/scripts/build.py",
+    "ExileKernel/scripts/test_f4.py",
+    "ExileKernel/scripts/test_f4_guards.py",
+    "ExileKernel/src/runtime/address_space_activation.rs",
+    "ExileKernel/src/runtime/frame_ownership.rs",
+    "ExileKernel/src/runtime/mod.rs",
+    "ExileKernel/src/runtime/vm_runtime.rs",
+}
+K3_PATHS = {"ExileKernel/src/dispatch.rs", "ExileKernel/src/stacks.rs", "ExileKernel/scripts/audit_guardian_a2.py", "ExileKernel/scripts/audit_k1.py", "ExileKernel/scripts/audit_guardian_b.py", "ExileKernel/scripts/audit_guardian_c.py", "ExileKernel/scripts/audit_guardian_d.py", "ExileKernel/scripts/audit_guardian_f6.py", "ExileKernel/scripts/audit_j1.py", "ExileKernel/scripts/audit_j2.py", "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/audit_k5.py", "ExileKernel/src/d5/usermode.rs", "ExileKernel/I1_MANIFEST.json", "ExileKernel/scripts/audit_i1.py", "ExileKernel/scripts/test_i1_integration.py", "ExileKernel/scripts/audit_guardian_f7.py", ".github/workflows/euk-k3-user-execution.yml", "ExileKernel/K3_MANIFEST.json", "ExileKernel/scripts/audit_k3.py", "ExileKernel/scripts/test_k3.py", "ExileKernel/scripts/build.py", "ExileKernel/src/kernel.rs", "ExileKernel/scripts/test_k3_ring3_qemu.py", "ExileKernel/scripts/test_k3_ipc_runtime.py", "ExileKernel/src/k3/fixtures/ring3_smoke.S", ".github/workflows/euk-j5.yml", "ExileKernel/J4_MANIFEST.json", "ExileKernel/J5_MANIFEST.json", "ExileKernel/scripts/audit_j5_j4_bridge.py", "ExileKernel/scripts/test_j5_integration.py", "ExileKernel/scripts/test_j5_j4_bridge.py", "ExileKernel/src/j4/firmware_bridge.rs", "ExileKernel/src/j4/mod.rs"}
+K3_PREFIXES = {"ExileKernel/src/k3/"}
+K2_PREFIXES = {"ExileKernel/src/e3/vm/"}
+K5_PATHS = {".github/workflows/euk-k5-release-readiness.yml", "ExileKernel/src/k5/recovery_runtime.rs", "ExileKernel/src/k5/boot_auth.rs", "ExileKernel/src/k5/update_transaction.rs", "ExileKernel/scripts/audit_j4.py", "ExileKernel/K5_MANIFEST.json", "ExileKernel/scripts/audit_k5.py", "ExileKernel/scripts/test_k5.py", "ExileKernel/scripts/test_k5_security_boundary.py"}
+I1_PATHS = {".github/workflows/euk-i1.yml"}
+K4_PATHS = {".github/workflows/euk-k4-integration.yml", "ExileKernel/K4_MANIFEST.json", "ExileKernel/scripts/audit_k4.py", "ExileKernel/src/k4/device_admission.rs", "ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py", "ExileKernel/scripts/test_k4_device_boundaries.py", "ExileKernel/src/d5/process.rs", "ExileKernel/src/k4/cross_cpu_teardown.rs", "ExileKernel/src/k4/mmio_ownership.rs", "ExileKernel/src/smp/cpu_local.rs", "ExileKernel/src/smp/local_apic.rs", "ExileKernel/src/smp/startup.rs", "ExileKernel/src/smp/timer.rs", "ExileKernel/src/apic.rs", "ExileKernel/src/k4/per_cpu_scheduler.rs", "ExileKernel/scripts/boot_test.py", "ExileKernel/src/smp/ipi.rs"}
+K_SERVICE_PATHS = {".github/workflows/euk-k-service.yml", "ExileKernel/K_SERVICE_MANIFEST.json", "ExileKernel/scripts/audit_k_service.py", "ExileKernel/scripts/test_k_service.py", "ExileKernel/src/k_service/capability.rs", "ExileKernel/src/k_service/mod.rs", "ExileKernel/src/k_service/spawn.rs"}
+K2_PATHS = {".github/workflows/euk-k2-memory.yml", "ExileKernel/K2_MEMORY_MANIFEST.json", "ExileKernel/scripts/audit_k2_memory.py", "ExileKernel/scripts/test_k2_memory_qemu.py", "ExileKernel/scripts/test_vm_runtime_backend.py", "ExileKernel/scripts/test_f3_config.py", "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/audit_k5.py", "ExileKernel/src/arch/x86_64/entry.S", "ExileKernel/K2_RUNTIME_MANIFEST.json", "ExileKernel/scripts/test_k2_runtime_qemu.py", "ExileKernel/src/k2_sched_demo.rs", "ExileKernel/src/d3_demo.rs", "ExileKernel/src/ioapic.rs", "ExileKernel/src/k2_ioapic.rs", "ExileKernel/docs/K2_COMPLETION_STATUS.md", "ExileKernel/src/u2/boot_adapter.rs", "ExileKernel/src/vm_selftest.rs", "ExileKernel/src/u2/kernel_template.rs", "ExileKernel/src/u2/mapping_apply.rs", "ExileKernel/src/u2/verification.rs"}
+K2_PREFIXES = {"ExileKernel/src/e3/vm/", "ExileKernel/src/u2/boot_adapter.rs", "ExileKernel/src/vm_selftest.rs"}
+F7_PATHS = {
+    "ExileKernel/scripts/audit_guardian_f7.py",
+    "ExileKernel/scripts/test_guardian_f7.py",
+    ".github/workflows/guardian-f7.yml",
+}
+
+K6_PATHS = {"ExileKernel/K6_MANIFEST.json"}
+
+K7_PATHS = {
+    ".github/workflows/euk-k7-certification.yml",
+    "ExileKernel/K7_MANIFEST.json",
+    "ExileKernel/docs/K7_CERTIFICATION.md",
+    "ExileKernel/scripts/audit_k7.py",
+    "ExileKernel/scripts/test_k7.py",
+}
+
+# J5 current-main validation updates its own scope audit; allow that single
+# downstream audit file without broadening the GUARDIAN F5/F6 path inventory.
+J5_VALIDATION_PATHS = {"ExileKernel/scripts/audit_j5.py"}
+
+# The native-build workflow change only installs the pinned Rust bare-metal
+# target required by the independent OMNI build. It does not alter GUARDIAN
+# F5/F6 execution, permissions, or validation behavior.
+NATIVE_BUILD_TOOLCHAIN_PATHS = {
+    ".github/workflows/exile-native-kernel-build.yml",
+    "Meta/CMake/Superbuild/CMakeLists.txt",
+    "CMakeLists.txt",
+    ".github/workflows/exile-os-build.yml",
+    ".github/workflows/exile-kernel-boot.yml",
+    "Meta/Exile/validation/exile_validate.py",
+    "OMNI-Kernel/scripts/acceptance.py",
+}
+
+
+def main() -> None:
+    if __import__("os").environ.get("GITHUB_ACTIONS") == "true":
+        subprocess.run(["git", "fetch", "origin", "main"], cwd=REPO, check=True,
+                       capture_output=True, text=True)
+        main_ref = "FETCH_HEAD"
+    else:
+        main_ref = "origin/main"
+    changed = subprocess.check_output(
+        ["git", "diff", "--diff-filter=ACMRTUXB", "--name-only", f"{main_ref}...HEAD"],
+        cwd=REPO, text=True,
+    ).splitlines()
+    unexpected = sorted(p for p in set(changed) - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS - K_SERVICE_PATHS - K6_PATHS - K7_PATHS - J5_VALIDATION_PATHS - NATIVE_BUILD_TOOLCHAIN_PATHS if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES)))
+    if unexpected:
+        raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))
+    # F6's complete inventory is mandatory on an F6 delivery, not on every
+    # unrelated PR that updates this shared audit for a downstream phase.
+    f6_deliverables = F6_PATHS - {"ExileKernel/scripts/audit_guardian_f6.py"}
+    if set(changed) & f6_deliverables:
+        missing = sorted(f6_deliverables - set(changed))
+        if missing:
+            raise SystemExit("missing F6 deliverable(s): " + ", ".join(missing))
+
+    expected = {"error.rs", "gate.rs", "mod.rs", "tests.rs"}
+    actual = {p.name for p in (SRC / "guardian_f5").glob("*.rs")}
+    if actual != expected:
+        raise SystemExit(f"unexpected F5 source inventory: {sorted(actual)}")
+
+    a2_module = (SRC / "guardian_a2" / "mod.rs").read_text(encoding="utf-8")
+    if not re.search(r"#\[cfg\(test\)\]\s+mod host_adapter;", a2_module):
+        raise SystemExit("A2 host adapter must remain cfg(test)-only")
+
+    for module in ("guardian", "guardian_a2", "guardian_b", "guardian_c",
+                   "guardian_d", "guardian_e", "guardian_f", "guardian_f5", "guardian_a3", "guardian_a4", "guardian_a5"):
+        directory = SRC / module
+        if not directory.is_dir():
+            raise SystemExit(f"missing security module: {module}")
+        for source in directory.rglob("*.rs"):
+            if source.name == "tests.rs":
+                continue
+            if module == "guardian_a2" and source.name == "host_adapter.rs":
+                continue  # This adapter is declared under cfg(test) only.
+            text = source.read_text(encoding="utf-8")
+            code = re.sub(r"//[^\n]*|/\*[\s\S]*?\*/", "", text)
+            if re.search(r"\bunsafe\b|\b(?:std|alloc)::", code):
+                raise SystemExit(f"forbidden unsafe/std/alloc token in {source.relative_to(ROOT)}")
+
+    kernel = (SRC / "kernel.rs").read_text(encoding="utf-8")
+    if "guardian_f5::" in kernel:
+        raise SystemExit("F5 must not be invoked by the default kernel boot path")
+    if not re.search(r"#\[cfg\(euk_guardian_f5\)\][\s\S]{0,120}mod guardian_f5;", kernel):
+        raise SystemExit("F5 declaration is not explicitly cfg-gated")
+    if "guardian_f6" in kernel:
+        raise SystemExit("F6 validation must not add a production boot module")
+
+    workflow = (REPO / ".github/workflows/guardian-f6.yml").read_text(encoding="utf-8")
+    if "permissions:" not in workflow or "contents: read" not in workflow:
+        raise SystemExit("F6 workflow must use read-only repository permissions")
+    if "continue-on-error" in workflow or "|| true" in workflow:
+        raise SystemExit("F6 workflow must not mask validation failures")
+
+    print("GUARDIAN F6 scope, dependency, no_std, and boot-boundary audit passed")
+
+if __name__ == "__main__":
+    main()

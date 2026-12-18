@@ -2,10 +2,10 @@
   "schema_version": 1,
   "project": "Nebula Kernel",
   "goal": "Consolidate the Exile Universal Kernel and OMNI kernel work into one authoritative kernel implementation.",
-  "status": "phase-1-source-reconciliation",
+  "status": "stage-1-source-staging",
   "baseline": {
     "branch": "main",
-    "commit": "28859c3ad8ce480e0e794b88679cc42ab4484758"
+    "commit": "c3b54f4cc05e2f57283a36d9e28ee8fd29d75b97"
   },
   "sources": {
     "exile_universal_kernel": {
@@ -163,5 +163,28 @@
       "No source tree rename or deletion approved.",
       "No change to default boot path approved in this phase."
     ]
-  }
+  },
+  "source_staging": {
+    "commit": "7e6984b3a766e56289d089bcc4b5e76b772d508a",
+    "layout": {
+      "euk": "Nebula-Kernel/Source/EUK/",
+      "omni": "Nebula-Kernel/Source/OMNI/"
+    },
+    "tracked_files_copied_byte_for_byte": {
+      "euk": 986,
+      "omni": 205,
+      "total": 1191
+    },
+    "originals_preserved": true,
+    "build_paths_redirected": false,
+    "independent_builds_not_yet_unified": true,
+    "purpose": "Stage the existing source trees under Nebula-Kernel without rewriting implementations. This is a migration staging copy, not a claim that the original directories have already been removed or that the build graph is unified."
+  },
+  "next_actions": [
+    "Inventory all build scripts, manifests, module imports, CI workflows and path-sensitive audits that reference ExileKernel/ or OMNI-Kernel/.",
+    "Redirect the existing EUK and OMNI build/test entry points to the staged Nebula paths without changing implementation behavior.",
+    "Unify subsystem modules and select one authoritative implementation where overlap exists.",
+    "Verify host tests, no_std builds, existing CI audits and QEMU acceptance through the Nebula paths.",
+    "Remove the original ExileKernel/ and OMNI-Kernel/ paths only after references and regressions prove migration completeness."
+  ]
 }

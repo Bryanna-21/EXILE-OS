@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "milestone": "K2-TRAP+K2-SCHED",
+  "baseline_commit": "7f6455cf9d33410ae03b79c7c5ba2061cb025304",
+  "files": [
+    ".github/workflows/euk-k2-runtime.yml",
+    "ExileKernel/scripts/audit_k2_runtime.py",
+    "ExileKernel/scripts/build.py",
+    "ExileKernel/scripts/test_k2_runtime_qemu.py",
+    "ExileKernel/src/k2_ioapic.rs",
+    "ExileKernel/src/kernel.rs",
+    "ExileKernel/src/ioapic.rs",
+    "ExileKernel/src/irq.rs",
+    "ExileKernel/src/acpi/madt.rs",
+    "ExileKernel/src/apic.rs",
+    "ExileKernel/src/arch/x86_64/entry.S",
+    "ExileKernel/src/d3_demo.rs",
+    "ExileKernel/src/k2_sched_demo.rs"
+  ],
+  "protected": [
+    "Kernel/"
+  ],
+  "activation": "opt-in via build.py --k2-runtime (combined APIC/MMIO trap and scheduler) or the individual --k2-trap/--k2-sched flags",
+  "evidence": [
+    "traps-only QEMU",
+    "PIC/PIT IRQ QEMU",
+    "timer-driven context switch from the saved IRQ-return stack after controller EOI, QEMU pc/q35 pending",
+    "NX/uncached APIC/IOAPIC/HPET MMIO mapping and HPET timer QEMU",
+    "combined APIC/MMIO mapping plus timer-driven IRQ-return scheduler preemption QEMU on pc and q35",
+    "FXSAVE64/FXRSTOR64 x87 control-word and MXCSR isolation across timer-driven IRQ-return thread preemption",
+    "MADT-derived ISA IRQ0 -> IOAPIC GSI route -> real PIT interrupt delivery and local-APIC EOI, opt-in K2 QEMU on pc and q35"
+  ],
+  "regression_workflows": [
+    ".github/workflows/euk-j1.yml",
+    ".github/workflows/euk-j2.yml",
+    ".github/workflows/euk-j3.yml",
+    ".github/workflows/euk-j4.yml",
+    ".github/workflows/euk-j5.yml",
+    ".github/workflows/euk-h5.yml",
+    ".github/workflows/euk-smp-stress.yml",
+    ".github/workflows/exile-native-kernel-build.yml",
+    ".github/workflows/exile-dependency-audit.yml",
+    ".github/workflows/exile-lint.yml",
+    ".github/workflows/exile-unit-tests.yml",
+    ".github/workflows/exile-validation.yml",
+    ".github/workflows/euk-k2-memory.yml",
+    ".github/workflows/euk-k2-runtime.yml"
+  ],
+  "combined_runtime": {
+    "flag": "--k2-runtime",
+    "composed_flags": [
+      "--k2-trap",
+      "--k2-sched"
+    ],
+    "default_boot_path_changed": false,
+    "hardware_activation_claimed": false,
+    "qemu_acceptance": "PASS: final-completion branch workflow 49905214942 at commit b0b884f7856913a9bd0ab28d0ef0c90737e09a90, based on main 534b034b0d7e4a3e01c77949d8725c9c3663c18a; K2 combined trap/MMIO/IOAPIC timer/IRQ-return scheduler/FPU matrix passed on pc and q35."
+  },
+  "validation": {
+    "fpu_context_acceptance": "passed on pc and q35 in final-completion branch workflow 49905214942; x87 and MXCSR isolation markers were observed across timer-driven IRQ-return preemption.",
+    "trap_irq_scheduler_matrix": "passed on pc and q35 in final-completion branch workflow 49905214942; traps-only, PIC/PIT IRQ, APIC/HPET MMIO, scheduler and combined profiles all completed with expected debug exit.",
+    "controller_runtime": "PIC/PIT fallback remains for non-K2 profiles; opt-in K2 profile configures the BSP local APIC and MADT-derived IOAPIC route",
+    "ioapic_runtime": "passed on pc and q35 in final-completion branch workflow 49905214942; MADT-derived ISA timer route, IOAPIC delivery and local-APIC EOI success markers verified.",
+    "current_main_rerun": "passed on final-completion branch commit b0b884f7856913a9bd0ab28d0ef0c90737e09a90, based on main 534b034b0d7e4a3e01c77949d8725c9c3663c18a; workflow 49905214942 completed the K2 trap/IRQ/scheduler pc/q35 matrix.",
+    "physical_hardware": "NOT ACCEPTED: no physical x86-64 hardware evidence is recorded",
+    "irq_return_preemption": "passed on pc and q35 in final-completion branch workflow 49905214942; common IRQ dispatch reached the scheduler preemption point after controller EOI and before IRET.",
+    "per_cpu_timer_runtime": "NOT ACCEPTED: K2 QEMU acceptance is BSP-only; multi-CPU timer delivery and per-CPU runtime behavior remain under K4/SMP validation",
+    "final_completion_branch_regression": "passed; workflow 49905214942. K2 runtime is BSP-only; multi-CPU timer delivery remains outside this K2 acceptance claim.",
+    "current_main_trap_irq_scheduler_matrix": "passed; workflow 50059817908 on commit 18254755cc4c0bf081ed651d0edba9e865bb0569; base main a5827712537e7afb0e243c93be449f7d36d1439b. pc/q35 traps-only, PIC/PIT IRQ, APIC/IOAPIC/HPET timer delivery, timer-driven IRQ-return preemption, x87/MXCSR isolation and combined K2 runtime.",
+    "current_main_pc_q35": "passed; all trap, IRQ, scheduler and combined profiles exited with expected debug marker on both pc and q35; workflow 50059817908.",
+    "current_main_fpu_isolation": "passed; x87 and MXCSR isolation markers verified across timer-driven IRQ-return preemption on pc and q35; workflow 50059817908.",
+    "current_main_opt_in_boundary": "passed; runtime audit and workflow checks preserve K2 behind explicit opt-in flags; default boot remains unchanged."
+  },
+  "guarded_integration_paths": [
+    "ExileKernel/src/kernel.rs"
+  ],
+  "current_main_validation": {
+    "branch": "delivery/euk-k2-integrated-acceptance",
+    "base_commit": "1b0f985cfae19c6f206646b68dc1d49373ff9faf",
+    "status": "passed",
+    "evidence_policy": "This run validates the integrated current-main source. Host tests, no_std compilation, native build and QEMU PC/q35 evidence are recorded separately. QEMU is not physical-hardware acceptance.",
+    "commit": "a50c146a12c5dc2844190297f5edd2c23b7efa48",
+    "workflow_run": 49933364818,
+    "validation": {
+      "source_audit": "passed; 13 manifested files; opt-in boundaries retained",
+      "qemu_pc": "passed; traps, PIC/PIT IRQ, APIC/HPET/IOAPIC, scheduler and combined profile",
+      "qemu_q35": "passed; traps, PIC/PIT IRQ, APIC/HPET/IOAPIC, scheduler and combined profile",
+      "ioapic_runtime": "passed; MADT-derived ISA timer route and IOAPIC delivery",
+      "irq_return_preemption": "passed on pc and q35",
+      "fpu_context_acceptance": "passed on pc and q35; x87 and MXCSR isolation",
+      "native_build_and_formatting": "passed",
+      "physical_hardware": "not performed"
+    },
+    "limitations": [
+      "QEMU pc/q35 evidence is not physical-hardware evidence.",
+      "K2 runtime acceptance is BSP-only; per-CPU timer behavior and SMP scheduling belong to K4.",
+      "This acceptance does not certify K3, K4 device ownership, K-SERVICE, K5, K6 or K7."
+    ]
+  }
+}

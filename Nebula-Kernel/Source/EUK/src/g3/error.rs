@@ -1,0 +1,31 @@
+//! Shared, data-free errors for the no_std G3 PCI metadata layer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Error {
+    InvalidBdf,
+    InvalidOffset,
+    ConfigRead,
+    CapabilityListAbsent,
+    UnsupportedHeaderType,
+    BadCapabilityPointer,
+    CapabilityCycle,
+    CapabilityLimit,
+    DuplicateCapability,
+    MissingCapability,
+    MalformedMsi,
+    MalformedMsix,
+    InvalidBar,
+    GeometryOverflow,
+    GeometryOutsideBar,
+    GeometryOverlap,
+    VectorExhausted,
+    InvalidVector,
+    RegistryFull,
+    DuplicateDriver,
+    NoMatchingDriver,
+    AlreadyBound,
+    InvalidState,
+    ResourceConflict,
+    StaleLease,
+    PolicyDenied,
+}
+pub type Result<T> = core::result::Result<T, Error>;
