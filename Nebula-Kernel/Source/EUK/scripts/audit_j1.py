@@ -2,7 +2,7 @@ from pathlib import Path
 import os, re, subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 SRC = ROOT / "src/j1"
 BASE = "a57853f8dc53e0aaae5d86441e81685e29a9d7cd"
 MODULES = ["mod.rs","audit.rs","error.rs","g3_adapter.rs","generation.rs","handle.rs","i1_adapter.rs",
