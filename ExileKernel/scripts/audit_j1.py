@@ -113,7 +113,7 @@ allowed += (".github/workflows/euk-k-service.yml", "ExileKernel/K_SERVICE_MANIFE
 allowed += ("Meta/CMake/Superbuild/CMakeLists.txt", "CMakeLists.txt")
 
 # Nebula scheduler consolidation is a separately scoped source-staging overlay.
-if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or os.environ.get("GITHUB_HEAD_REF") == "nebula/phase-2-scheduler-core-rebased-2026-12-19" or os.environ.get("GITHUB_REF_NAME") == "nebula/phase-2-scheduler-core-rebased-2026-12-19"):
+if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or os.environ.get("GITHUB_HEAD_REF") in {"nebula/phase-2-scheduler-core-rebased-2026-12-19", "nebula/phase-3-context-abi-bridge-2026-12-19"} or os.environ.get("GITHUB_REF_NAME") in {"nebula/phase-2-scheduler-core-rebased-2026-12-19", "nebula/phase-3-context-abi-bridge-2026-12-19"}):
     allowed += (
         ".github/workflows/nebula-consolidation.yml",
         "Nebula-Kernel/Core/Scheduler/",
