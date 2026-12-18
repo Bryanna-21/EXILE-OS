@@ -1467,7 +1467,6 @@ mod native_init_stage {
 
     struct PhysicalProcessSink<'a> {
         mapper: Option<Mapper<'a, Identity, FrameAllocator>>,
-        pages: [(u64, u64); MAX_PROCESS_PAGES],
         count: usize,
         space: u16,
         published: bool,
@@ -1477,7 +1476,6 @@ mod native_init_stage {
         fn new(mapper: Mapper<'a, Identity, FrameAllocator>, space: u16) -> Self {
             Self {
                 mapper: Some(mapper),
-                pages: [(0, 0); MAX_PROCESS_PAGES],
                 count: 0,
                 space,
                 published: false,
@@ -1506,13 +1504,8 @@ mod native_init_stage {
                 }
                 self.published = false;
             }
-            for (virt, _) in self.pages[..self.count].iter().copied() {
-                if mapper.unmap_release_4k(virt).is_err() {
-                    fail("init: release user page");
-                }
-            }
-            if mapper.destroy_tables().is_err() {
-                fail("init: reclaim page tables");
+            if mapper.destroy_owned_user_space().is_err() {
+                fail("init: reclaim user pages and page tables");
             }
             self.count = 0;
         }
@@ -1534,7 +1527,6 @@ mod native_init_stage {
             };
             let mapper = self.mapper.as_mut()?;
             let phys = mapper.map_allocated_4k(virtual_page, perms).ok()?;
-            self.pages[self.count] = (virtual_page, phys);
             self.count += 1;
             // SAFETY: the allocator returns RAM below ram_top, which the kernel identity map
             // covers. The frame is exclusively owned by this unpublished process transaction.
@@ -1820,7 +1812,7 @@ mod native_init_stage {
         if launched.thread.raw() == 0 || launched.image.entry != image.entry {
             fail("B17: child scheduler publication mismatch");
         }
-        out!("OMNI8 PROCESS: spawned PID {} in address space {}\\n", pid.raw(), space_id);
+        out!("OMNI8 PROCESS: spawned PID {} in address space {}\n", pid.raw(), space_id);
         pid.raw() as i64
     }
 
