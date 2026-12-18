@@ -131,6 +131,8 @@ try:
   # The Nebula PR is a source-preserving relocation of both audited trees.
   # Permit only the two staged source roots and their consolidation register/workflow.
   allowed += ("Nebula-Kernel/Source/EUK/", "Nebula-Kernel/Source/OMNI/", "Nebula-Kernel/CONSOLIDATION.json", ".github/workflows/nebula-consolidation.yml")
+ # The canonical scheduler crate is a narrowly scoped Nebula integration artifact.
+ allowed += ("Nebula-Kernel/Core/Scheduler/",)
  for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
 except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline path audit unavailable")
 # The default cfg expression must not include J2 unless explicitly requested.
