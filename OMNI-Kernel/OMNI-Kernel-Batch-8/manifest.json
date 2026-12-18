@@ -188,8 +188,8 @@
     },
     {
       "path": "src/process_table.rs",
-      "sha256": "4326a7b7bb90ec634c1fec166ad2800e8a6ff1c98ece8fd4a1cf7d3ae20e14d5",
-      "bytes": 9696
+      "sha256": "8eb0fdefcb006fc7ae762587aad00d301de4ffd80681752bb2b3460335a4bd5b",
+      "bytes": 9756
     },
     {
       "path": "src/report.rs",
