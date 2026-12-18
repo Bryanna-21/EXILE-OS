@@ -133,3 +133,14 @@ fn process_ids_reject_zero() {
     assert_eq!(ProcessId::from_raw(0), None);
     assert_eq!(ProcessId::from_raw(1).unwrap().raw(), 1);
 }
+
+#[test]
+fn failed_unpublished_child_reservation_rolls_back_without_reusing_pid() {
+    let mut table = ProcessTable::new();
+    let init = table.reserve_init(3, 0x400200, 0x4fff_f000).unwrap();
+    let failed = table.reserve_child(init, 4, 0x500200, 0x5fff_f000).unwrap();
+    assert_eq!(table.cancel_reservation(failed), Ok(()));
+    assert_eq!(table.by_pid(failed), None);
+    let next = table.reserve_child(init, 5, 0x600200, 0x6fff_f000).unwrap();
+    assert_eq!(next.raw(), failed.raw() + 1);
+}
