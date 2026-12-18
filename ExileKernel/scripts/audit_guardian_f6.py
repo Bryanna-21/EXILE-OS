@@ -110,6 +110,7 @@ NEBULA_STAGING_PATHS = {
     "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
     "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
     "Nebula-Kernel/Source/EUK/src/sched.rs",
+    "Nebula-Kernel/Source/EUK/src/runqueue.rs",
 }
 
 # J5 current-main validation updates its own scope audit; allow that single
