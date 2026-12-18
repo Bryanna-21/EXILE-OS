@@ -22,7 +22,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use omni_kernel7::sched::Sched;
 use omni_kernel7::syscall::Kernel;
-use omni_kernel7::uaccess::{Perm as UserPerm, UserBacking};
+use omni_kernel7::uaccess::{Access, Perm as UserPerm, UserBacking};
 #[cfg(any(omni8_ring3, omni8_native_init))]
 use omni_kernel7::syscall::{install_syscall_hook, SyscallFrame};
 #[cfg(any(omni8_ring3, omni8_native_init))]
@@ -1387,12 +1387,27 @@ mod native_init_stage {
     use omni_kernel7::sched::RunExit;
     use omni_kernel7::syscall::{PerCpu, SYS_EXIT, SYS_SLEEP, SYS_YIELD, install_kernel};
     use omni11::caps::{ObjectType, Rights};
-    use omni8::process_table::{ProcessId, ProcessState, ProcessTable};
+    use omni8::process_table::{MAX_PROCESSES, ProcessId, ProcessState, ProcessTable};
 
     const INIT_SPACE: u16 = 3;
     const MAX_PROCESS_PAGES: usize = 256;
     const STACK_PAGES: u64 = 2;
     const STACK_TOP: u64 = USER_WINDOW.end - PAGE_SIZE;
+    pub const SYS_PROCESS_SPAWN: u64 = 0x1F9;
+    pub const SYS_PROCESS_WAIT: u64 = 0x1FA;
+    const ABNORMAL_EXIT_STATUS: i64 = -129;
+
+    #[derive(Clone, Copy)]
+    struct ProcessResources {
+        space: u16,
+        root: u64,
+        pages: [u64; MAX_PROCESS_PAGES],
+        count: usize,
+    }
+
+    static PROCESS_RESOURCES: Global<[Option<ProcessResources>; MAX_PROCESSES]> =
+        Global::new([None; MAX_PROCESSES]);
+    static INITRD_INFO: Global<(u64, u64)> = Global::new((0, 0));
 
     static SYSCALL_STACK: Global<Stack> = Global::new(Stack::new());
     static PERCPU: Global<PerCpu> = Global::new(PerCpu {
@@ -1456,6 +1471,23 @@ mod native_init_stage {
                 space,
                 published: false,
             }
+        }
+
+        fn resource_snapshot(&self) -> Option<ProcessResources> {
+            let mapper = self.mapper.as_ref()?;
+            if !self.published || self.count == 0 || self.count > MAX_PROCESS_PAGES {
+                return None;
+            }
+            let mut pages = [0u64; MAX_PROCESS_PAGES];
+            for (index, (virtual_page, _)) in self.pages[..self.count].iter().enumerate() {
+                pages[index] = *virtual_page;
+            }
+            Some(ProcessResources {
+                space: self.space,
+                root: mapper.root(),
+                pages,
+                count: self.count,
+            })
         }
 
         fn abort_transaction(&mut self) {
