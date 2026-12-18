@@ -2,19 +2,22 @@
 #
 # void omni_switch_context(usize *save_rsp /* rdi */, usize new_rsp /* rsi */)
 #
-# Saves the callee-saved registers in Nebula's canonical EUK order. The resulting
-# stack frame is [r15, r14, r13, r12, rbp, rbx, return-address], exactly matching
-# the first seven words of EUK's context contract. RFLAGS are deliberately NOT
-# saved here: callers must enter with interrupts disabled and restore their own
-# interrupt state after the switch. Address-space and extended-register state are
-# managed by their respective runtime layers.
+# Saves rflags and the callee-saved registers (rbx, rbp, r12-r15) on the CURRENT stack,
+# stores the resulting stack pointer in *save_rsp, loads new_rsp, restores the same set
+# from the NEW stack and returns on it. All other registers are caller-saved by the ABI
+# and are dead across the call. The saved stack pointer is always 16-byte aligned (the
+# call made rsp = 8 mod 16; seven 8-byte pushes make it 0 mod 16).
+#
+# Not saved here, by design: the address space (the scheduler loads it), FPU/SSE state
+# (every xmm register is caller-saved in this ABI, so a switch made by a call needs none).
 
     .text
     .globl omni_switch_context
     .type omni_switch_context, @function
 omni_switch_context:
-    pushq %rbx
+    pushfq
     pushq %rbp
+    pushq %rbx
     pushq %r12
     pushq %r13
     pushq %r14
@@ -25,8 +28,9 @@ omni_switch_context:
     popq %r14
     popq %r13
     popq %r12
-    popq %rbp
     popq %rbx
+    popq %rbp
+    popfq
     ret
     .size omni_switch_context, .-omni_switch_context
 
