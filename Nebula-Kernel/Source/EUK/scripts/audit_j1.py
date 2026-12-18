@@ -121,9 +121,9 @@ allowed += ("Nebula-Kernel/Source/EUK/", "Nebula-Kernel/Source/OMNI/")
 
 # Nebula consolidation metadata and CI workflow are explicit Stage 1 artifacts.
 allowed += (".github/workflows/nebula-consolidation.yml", "Nebula-Kernel/CONSOLIDATION.json")
-# Scoped OMNI superbuild build-system correction; keep this exact-path exception
-# active before evaluating the changed-path set below.
-allowed += ("Meta/CMake/Superbuild/CMakeLists.txt", "CMakeLists.txt")
+# Scoped Nebula build-entry and superbuild routing changes; keep these exact-path
+# exceptions active before evaluating the changed-path set below.
+allowed += ("Meta/CMake/Superbuild/CMakeLists.txt", "CMakeLists.txt", "Nebula-Kernel/build.sh")
 
 try:
     # Compare this PR with its current target branch, not the historical J1
@@ -137,7 +137,7 @@ try:
     untracked = subprocess.run(["git","-C",str(REPO),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
     restore_manifest = os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
     restored_docs = set(Path(restore_manifest).read_text(encoding="utf-8").splitlines()) if restore_manifest and Path(restore_manifest).is_file() else set()
-    untracked = [name for name in untracked if name not in restored_docs]
+    untracked = [name for name in untracked if name not in restored_docs and name != ".zig-cache" and not name.startswith(".zig-cache/")]
     head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")
     if head == "omni/remove-serenity-kernel-2026-12-18":
         retired_paths = {
