@@ -21,6 +21,7 @@ permissions:
 
 env:
   RUST_MIN_STACK: "67108864"
+  NEBULA_SOURCE_STAGING: "1"
 
 jobs:
   nebula-regression:
