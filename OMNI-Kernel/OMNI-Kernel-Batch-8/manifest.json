@@ -103,8 +103,8 @@
     },
     {
       "path": "kernel/main.rs",
-      "sha256": "1ce9de8347309eb71aaa7844f251b1e7801cb9a3a853151fe6a8a42294417088",
-      "bytes": 85934
+      "sha256": "6e20d1aaa4570914912905ebfee2f530d857429ce4a0e5c2c7412a1af80d2494",
+      "bytes": 85914
     },
     {
       "path": "link/linker.ld",
@@ -178,8 +178,8 @@
     },
     {
       "path": "src/multiboot.rs",
-      "sha256": "c9b04b97259df4e37fb7a44dddd2c791e35bb7a490d728caf372fa96d95c91d4",
-      "bytes": 11177
+      "sha256": "aacfba190fc5dfabaa5061c580a2697f82f89203fc90fbe1ce06e068530007e0",
+      "bytes": 12031
     },
     {
       "path": "src/paging.rs",
@@ -308,8 +308,8 @@
     },
     {
       "path": "tests/multiboot_tests.rs",
-      "sha256": "4367cc8f8189b3610e07a207c69eeba86ae625a3bed5850019d5dd3be2b637c4",
-      "bytes": 12554
+      "sha256": "cef0cbd1ad9205c20f4b714ea9b804c19e58f02927ede7dddc85416e799a4bc8",
+      "bytes": 12990
     },
     {
       "path": "tests/paging_tests.rs",
