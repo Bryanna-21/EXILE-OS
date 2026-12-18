@@ -27,6 +27,29 @@ _start:
     testq %rax, %rax
     jnz .Lfail
 
+    /* PID 1 blocks in a real receive until the kernel delivers shutdown cancellation. */
+    leaq -2048(%rsp), %rax
+    movq %rax, -112(%rsp)
+    movl $992, -104(%rsp)
+    movl $0, -100(%rsp)
+    leaq -1056(%rsp), %rax
+    movq %rax, -96(%rsp)
+    movq $-1, -88(%rsp)
+    movl -8(%rsp), %eax
+    movl %eax, -80(%rsp)
+    movl $0, -76(%rsp)
+    movq $0, -72(%rsp)
+    movl -28(%rsp), %edi
+    leaq -112(%rsp), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x103, %eax
+    syscall
+    cmpq $-9, %rax
+    jne .Lfail
+
     movl $42, %edi
     xorq %rsi, %rsi
     xorq %rdx, %rdx

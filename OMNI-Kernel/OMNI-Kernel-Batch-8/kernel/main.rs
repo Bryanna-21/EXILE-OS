@@ -239,7 +239,13 @@ unsafe extern "C" fn omni8_ipc_syscall_dispatch(frame: *mut SyscallFrame) {
         return;
     }
     // SAFETY: the SYSCALL entry stub passes its exclusively owned saved frame.
+    #[cfg(omni8_native_init)]
+    let tracked = native_init_stage::before_syscall(unsafe { &*frame });
     IPC.syscall(AbiMode::Omni, unsafe { &mut *frame });
+    #[cfg(omni8_native_init)]
+    if let Some((number, thread)) = tracked {
+        native_init_stage::after_syscall(number, thread);
+    }
 }
 
 // ---- assembly interface ------------------------------------------------------------------
@@ -1310,7 +1316,6 @@ mod ring3 {
         for (p, v) in pic.iter().chain(pit.iter()) {
             outb(*p, *v);
         }
-        unsafe { asm!("sti", options(nomem, nostack)) };
         let exit = KERNEL.sched.run(|_| false);
         unsafe { asm!("cli", options(nomem, nostack)) };
         outb(timer::PIC1_DATA, 0xFF);
@@ -1380,7 +1385,9 @@ mod native_init_stage {
     use super::*;
     use omni_kernel7::msr;
     use omni_kernel7::sched::RunExit;
-    use omni_kernel7::syscall::{PerCpu, install_kernel};
+    use omni_kernel7::syscall::{PerCpu, SYS_EXIT, SYS_SLEEP, SYS_YIELD, install_kernel};
+    use omni11::caps::{ObjectType, Rights};
+    use omni8::process_table::{ProcessId, ProcessState, ProcessTable};
 
     const INIT_SPACE: u16 = 3;
     const MAX_PROCESS_PAGES: usize = 256;
@@ -1392,8 +1399,7 @@ mod native_init_stage {
         kernel_rsp: 0,
         user_rsp: 0,
     });
-    static INIT_STATE: Global<(u64, u64)> = Global::new((0, 0));
-    static IRET: Global<[u64; 5]> = Global::new([0; 5]);
+    static PROCESS_TABLE: Global<ProcessTable> = Global::new(ProcessTable::new());
 
     /// Adapts the real kernel scheduler to the transactional ELF launcher.
     /// The scheduler's spawn operation is atomic on failure: Sched::spawn reserves a slot
@@ -1410,8 +1416,26 @@ mod native_init_stage {
             entry: u64,
             stack_pointer: u64,
         ) -> Result<Self::Thread, Self::Error> {
-            unsafe { *INIT_STATE.get() = (entry, stack_pointer) };
-            KERNEL.sched.spawn(space, init_thread, 0)
+            let process = unsafe { PROCESS_TABLE.get().by_space(space) }
+                .ok_or(omni_kernel7::sched::SchedError::InvalidState)?;
+            if process.entry() != entry || process.stack_pointer() != stack_pointer {
+                return Err(omni_kernel7::sched::SchedError::InvalidState);
+            }
+            let thread = match KERNEL.sched.spawn(space, init_thread, process.pid().raw() as usize) {
+                Ok(thread) => thread,
+                Err(error) => {
+                    if unsafe { PROCESS_TABLE.get().cancel_reservation(process.pid()) }.is_err() {
+                        return Err(omni_kernel7::sched::SchedError::InvalidState);
+                    }
+                    return Err(error);
+                }
+            };
+            if unsafe { PROCESS_TABLE.get().bind_thread(process.pid(), thread.raw()) }.is_err() {
+                let _ = KERNEL.sched.kill(thread);
+                let _ = unsafe { PROCESS_TABLE.get().cancel_reservation(process.pid()) };
+                return Err(omni_kernel7::sched::SchedError::InvalidState);
+            }
+            Ok(thread)
         }
     }
 
@@ -1510,6 +1534,10 @@ mod native_init_stage {
     }
 
     fn thread_hook(thread: omni_kernel7::sched::ThreadId, _space: u16) {
+        unsafe {
+            PROCESS_TABLE.get().mark_running(thread.raw())
+                .unwrap_or_else(|_| fail("init: process lifecycle transition"));
+        }
         let rsp = KERNEL
             .sched
             .syscall_stack_top(thread)
@@ -1523,18 +1551,58 @@ mod native_init_stage {
         }
     }
 
-    extern "C" fn init_thread(_: usize) {
-        let (entry, stack) = unsafe { *INIT_STATE.get() };
-        let frame = match omni8::usermode::iret_frame(entry, stack, USER_WINDOW) {
+    extern "C" fn init_thread(raw_pid: usize) {
+        let pid = ProcessId::from_raw(raw_pid as u32)
+            .unwrap_or_else(|| fail("init: invalid process identifier"));
+        let process = unsafe { PROCESS_TABLE.get().by_pid(pid) }
+            .unwrap_or_else(|| fail("init: process record missing"));
+        let frame = match omni8::usermode::iret_frame(
+            process.entry(),
+            process.stack_pointer(),
+            USER_WINDOW,
+        ) {
             Ok(frame) => frame,
             Err(_) => fail("init: iret frame"),
         };
-        let ptr = unsafe {
-            *IRET.get() = frame;
-            IRET.get().as_ptr()
-        };
-        // SAFETY: ELF PT_LOAD and stack pages were mapped user-accessible before publication.
-        unsafe { omni8_enter_user(ptr) }
+        // This frame lives on the scheduler-owned thread stack, never in shared global state.
+        unsafe { omni8_enter_user(frame.as_ptr()) }
+    }
+
+    pub(super) fn before_syscall(frame: &SyscallFrame) -> Option<(u64, omni_kernel7::sched::ThreadId)> {
+        let thread = KERNEL.sched.current()?;
+        // The shared IPC dispatcher also serves the earlier ring-3 regression fixture.
+        // Only native processes registered in this process table participate in B16 lifecycle
+        // accounting; untracked fixture threads must retain the original IPC behavior.
+        if unsafe { PROCESS_TABLE.get().by_thread(thread.raw()) }.is_none() {
+            return None;
+        }
+        match frame.rax {
+            SYS_EXIT => unsafe {
+                PROCESS_TABLE.get().mark_exited(thread.raw(), frame.rdi as i64)
+                    .unwrap_or_else(|_| fail("init: process exit transition"));
+            },
+            SYS_YIELD => unsafe {
+                PROCESS_TABLE.get().mark_runnable(thread.raw())
+                    .unwrap_or_else(|_| fail("init: process yield transition"));
+            },
+            SYS_SLEEP | omni11::sys::SYS_RECV => unsafe {
+                PROCESS_TABLE.get().mark_blocked(thread.raw())
+                    .unwrap_or_else(|_| fail("init: process block transition"));
+            },
+            _ => {}
+        }
+        Some((frame.rax, thread))
+    }
+
+    pub(super) fn after_syscall(number: u64, thread: omni_kernel7::sched::ThreadId) {
+        if matches!(number, SYS_YIELD | SYS_SLEEP | omni11::sys::SYS_RECV)
+            && KERNEL.sched.current() == Some(thread)
+        {
+            unsafe {
+                PROCESS_TABLE.get().mark_running(thread.raw())
+                    .unwrap_or_else(|_| fail("init: process wake transition"));
+            }
+        }
     }
 
     fn install_space_metadata(
@@ -1602,6 +1670,13 @@ mod native_init_stage {
             Ok(image) => image,
             Err(_) => fail("init: ELF64 validation"),
         };
+        let pid = unsafe {
+            PROCESS_TABLE.get().reserve_init(INIT_SPACE, image.entry, STACK_TOP)
+                .unwrap_or_else(|_| fail("init: reserve PID 1"))
+        };
+        if pid.raw() != 1 {
+            fail("init: PID 1 identity");
+        }
 
         let frames = unsafe { FRAMES.get() };
         let mut mem = Identity;
@@ -1627,8 +1702,16 @@ mod native_init_stage {
             &mut scheduler,
         ) {
             Ok(launched) => launched,
-            Err(process::LaunchError::Load(_)) => fail("init: transactional ELF load"),
-            Err(process::LaunchError::Schedule(_)) => fail("init: scheduler rejected PID 1"),
+            Err(process::LaunchError::Load(_)) => {
+                unsafe {
+                    PROCESS_TABLE.get().cancel_reservation(pid)
+                        .unwrap_or_else(|_| fail("init: rollback PID 1 reservation"));
+                }
+                fail("init: transactional ELF load");
+            }
+            Err(process::LaunchError::Schedule(_)) => {
+                fail("init: scheduler rejected PID 1");
+            }
         };
         let loaded = launched.image;
         let thread = launched.thread;
@@ -1664,6 +1747,11 @@ mod native_init_stage {
         if !USER_BACKING.write(INIT_SPACE, STACK_TOP - 4, &authority.0.to_le_bytes()) {
             fail("init: pass service authority");
         }
+        let cancel_handle = IPC.state.lock().create_cancel(INIT_SPACE)
+            .unwrap_or_else(|_| fail("init: shutdown cancellation capability"));
+        if !USER_BACKING.write(INIT_SPACE, STACK_TOP - 8, &cancel_handle.0.to_le_bytes()) {
+            fail("init: pass shutdown cancellation capability");
+        }
         unsafe {
             let syscall_stack_top = SYSCALL_STACK.get().top();
             let tss = TSS.get().as_mut().map(|t| t.0.set_rsp0(syscall_stack_top));
@@ -1697,7 +1785,37 @@ mod native_init_stage {
             outb(*port, *value);
         }
         unsafe { asm!("sti", options(nomem, nostack)) };
-        let exit = KERNEL.sched.run(|_| false);
+        #[cfg(test_exit)]
+        let start_ticks = KERNEL.sched.ticks();
+        #[cfg(test_exit)]
+        let mut test_shutdown_sent = false;
+        let exit = KERNEL.sched.run(|sched| {
+            #[cfg(test_exit)]
+            if !test_shutdown_sent && sched.ticks().saturating_sub(start_ticks) >= 3 {
+                let record = unsafe { PROCESS_TABLE.get().by_pid(pid) }
+                    .unwrap_or_else(|| fail("init: PID 1 record vanished"));
+                if record.state() != ProcessState::Blocked || sched.live() != 1 {
+                    fail("init: PID 1 did not persist in blocked state");
+                }
+                if IPC.services.lock().registered() != 1 {
+                    fail("init: service registration missing before PID 1 wait");
+                }
+                out!("OMNI8 INIT: PID 1 registered its service from ring 3\n");
+                out!("OMNI8 INIT: PID 1 persisted while awaiting IPC\n");
+                let mut state = IPC.state.lock();
+                let (object, _) = state.resolve(
+                    INIT_SPACE,
+                    cancel_handle,
+                    ObjectType::Cancellation,
+                    Rights::SIGNAL,
+                ).unwrap_or_else(|_| fail("init: resolve shutdown capability"));
+                state.signal_cancel(object, &KERNEL.sched);
+                test_shutdown_sent = true;
+            }
+            // Event-driven idle: halt until an interrupt or IPC wakeup makes work runnable.
+            unsafe { asm!("sti; hlt", options(nomem, nostack)) };
+            true
+        });
         unsafe { asm!("cli", options(nomem, nostack)) };
         outb(timer::PIC1_DATA, 0xFF);
         outb(timer::PIC2_DATA, 0xFF);
@@ -1708,13 +1826,30 @@ mod native_init_stage {
         if exit != RunExit::AllDone {
             fail("init: PID 1 did not exit cleanly");
         }
-        if KERNEL.sched.exit_code_of(thread) != Some(42) {
+        let scheduler_exit = KERNEL
+            .sched
+            .exit_code_of(thread)
+            .unwrap_or_else(|| fail("init: scheduler exit record missing"));
+        let before_reconcile = unsafe { PROCESS_TABLE.get().by_pid(pid) }
+            .unwrap_or_else(|| fail("init: exited PID 1 record missing"));
+        if before_reconcile.state() != ProcessState::Exited {
+            // Trap faults and scheduler kills bypass the ordinary SYS_EXIT syscall hook.
+            unsafe {
+                PROCESS_TABLE.get().mark_exited(thread.raw(), scheduler_exit)
+                    .unwrap_or_else(|_| fail("init: reconcile abnormal process exit"));
+            }
+        }
+        let exited = unsafe { PROCESS_TABLE.get().by_pid(pid) }
+            .unwrap_or_else(|| fail("init: reconciled PID 1 record missing"));
+        if scheduler_exit != 42
+            || exited.state() != ProcessState::Exited
+            || exited.exit_status() != Some(scheduler_exit)
+        {
             fail("init: PID 1 exit status mismatch");
         }
         if IPC.services.lock().registered() != 1 {
             fail("init: ring-3 service registration missing");
         }
-        out!("OMNI8 INIT: PID 1 registered its service from ring 3\n");
         IPC.cleanup_space(INIT_SPACE);
         if IPC.services.lock().registered() != 0 || IPC.state.lock().live_objects() != 0 {
             fail("init: service/capability cleanup");
@@ -1726,7 +1861,16 @@ mod native_init_stage {
         if address_space_root(INIT_SPACE).is_some() {
             fail("init: address-space root leaked");
         }
-        out!("OMNI8 INIT: PID 1 exited and resources reclaimed\n");
+        unsafe {
+            PROCESS_TABLE.get().mark_resources_reclaimed(pid)
+                .unwrap_or_else(|_| fail("init: mark PID 1 resources reclaimed"));
+            let reaped = PROCESS_TABLE.get().reap(pid)
+                .unwrap_or_else(|_| fail("init: reap PID 1"));
+            if reaped.exit_status() != Some(42) || PROCESS_TABLE.get().process_count() != 0 {
+                fail("init: process table cleanup");
+            }
+        }
+        out!("OMNI8 INIT: PID 1 gracefully shut down and resources reclaimed\n");
     }
 }
 

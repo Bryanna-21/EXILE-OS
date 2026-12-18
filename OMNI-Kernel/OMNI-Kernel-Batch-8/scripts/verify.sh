@@ -56,11 +56,12 @@ echo "root: $ROOT"
 required=(
   README.md REPORT.md EXILE-OS-STATUS.md manifest.json Cargo.toml Cargo.lock
   src/lib.rs src/desc.rs src/idt.rs src/multiboot.rs src/frames.rs src/paging.rs
-  src/report.rs src/selftest.rs src/timer.rs src/usermode.rs
+  src/report.rs src/selftest.rs src/timer.rs src/usermode.rs src/process.rs src/process_table.rs
   kernel/main.rs link/linker.ld boot/grub.cfg
   arch/x86_64/boot.S arch/x86_64/isr.S arch/x86_64/probe.S
   tests/desc_tests.rs tests/idt_tests.rs tests/paging_tests.rs tests/frames_tests.rs
   tests/multiboot_tests.rs tests/timer_usermode_tests.rs tests/selftest_tests.rs
+  tests/process_tests.rs tests/process_table_tests.rs
   tests/expected/base.txt tests/expected/ring3.txt tests/expected/preempt.txt tests/expected/ring3-fault.txt
   tests/expected/trap-fault.txt tests/expected/magic-fault.txt tests/expected/cpu-fault.txt
   scripts/build.sh scripts/check_image.py scripts/check_asm.py scripts/gen_isr.py
