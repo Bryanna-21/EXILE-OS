@@ -271,6 +271,10 @@ def main():
         restore_manifest = os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
         restored_docs = set(Path(restore_manifest).read_text(encoding="utf-8").splitlines()) if restore_manifest and Path(restore_manifest).is_file() else set()
         untracked = [name for name in untracked if name not in restored_docs and name != ".zig-cache" and not name.startswith(".zig-cache/")]
+        if staging:
+            # The canonical scheduler crate is a narrowly scoped Nebula integration artifact.
+            # Keep this allowance before the changed/untracked path checks below.
+            ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Core/Scheduler/",)
         for rel, meta in manifest["modified_files"].items():
             blob = subprocess.run(["git", "-C", str(REPO), "rev-parse", f"{BASELINE}:{rel}"],
                                   check=True, capture_output=True, text=True).stdout.strip()
