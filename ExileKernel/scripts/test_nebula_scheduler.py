@@ -88,12 +88,19 @@ def main() -> None:
         print("== EUK: no_std compile of the same production scheduler modules", flush=True)
         nostd_rs = build / "euk_scheduler_nostd.rs"
         nostd_rs.write_text(
-            "#![no_std]\n#![allow(dead_code)]\n"
-            f'#[path = {str(ROOT / "src" / "thread.rs")!r}] pub mod thread;\n'
-            f'#[path = {str(ROOT / "src" / "runqueue.rs")!r}] pub mod runqueue;\n'
-            f'#[path = {str(ROOT / "src" / "sched.rs")!r}] pub mod sched;\n',
+            "#![no_std]\\n#![allow(dead_code)]\\n"
+            f'#[path = {json.dumps(str(ROOT / "src" / "thread.rs"))}] pub mod thread;\\n'
+            f'#[path = {json.dumps(str(ROOT / "src" / "runqueue.rs"))}] pub mod runqueue;\\n'
+            f'#[path = {json.dumps(str(ROOT / "src" / "sched.rs"))}] pub mod sched;\\n'
+            f'#[path = {json.dumps(str(ROOT / "src" / "kstack.rs"))}] pub mod kstack;\\n'
+            f'#[path = {json.dumps(str(ROOT / "src" / "arch" / "x86_64" / "context.rs"))}] pub mod context;\\n'
+            f'#[path = {json.dumps(str(ROOT / "src" / "arch" / "x86_64" / "switch.rs"))}] pub mod switch;\\n'
+            f'#[path = {json.dumps(str(ROOT / "src" / "kthread.rs"))}] pub mod kthread;\\n'
+            f'#[path = {json.dumps(str(ROOT / "src" / "spin.rs"))}] pub mod spin;\\n'
+            f'#[path = {json.dumps(str(ROOT / "src" / "dispatch.rs"))}] pub mod dispatch;\\n',
             encoding="utf-8",
         )
+
         run(
             rustc + [
                 "--edition=2024", "--crate-type=lib", "--emit=metadata",
