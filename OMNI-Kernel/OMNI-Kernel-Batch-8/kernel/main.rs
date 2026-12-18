@@ -1408,8 +1408,6 @@ mod native_init_stage {
     struct ProcessResources {
         space: u16,
         root: u64,
-        pages: [u64; MAX_PROCESS_PAGES],
-        count: usize,
     }
 
     static PROCESS_RESOURCES: Global<[Option<ProcessResources>; MAX_PROCESSES]> =
@@ -1485,15 +1483,9 @@ mod native_init_stage {
             if !self.published || self.count == 0 || self.count > MAX_PROCESS_PAGES {
                 return None;
             }
-            let mut pages = [0u64; MAX_PROCESS_PAGES];
-            for (index, (virtual_page, _)) in self.pages[..self.count].iter().enumerate() {
-                pages[index] = *virtual_page;
-            }
             Some(ProcessResources {
                 space: self.space,
                 root: mapper.root(),
-                pages,
-                count: self.count,
             })
         }
 
@@ -1874,15 +1866,10 @@ mod native_init_stage {
         }
         let frames = unsafe { FRAMES.get() };
         let mut mem = Identity;
-        let mut mapper = Mapper::from_root(&mut mem, frames, resources.root, USER_WINDOW)
+        let mapper = Mapper::from_root(&mut mem, frames, resources.root, USER_WINDOW)
             .unwrap_or_else(|_| fail("B17: reopen address space for teardown"));
-        for virtual_page in resources.pages[..resources.count].iter().copied() {
-            if mapper.unmap_release_4k(virtual_page).is_err() {
-                fail("B17: release process user page");
-            }
-        }
-        if mapper.destroy_tables().is_err() {
-            fail("B17: reclaim process page tables");
+        if mapper.destroy_user_space().is_err() {
+            fail("B17: reclaim process user pages and page tables");
         }
     }
 
