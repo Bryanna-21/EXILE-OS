@@ -277,6 +277,11 @@ def main():
                 need(branch == retirement_branch and status == "D",
                      f"protected Kernel path added/modified/renamed: {rel}")
                 continue
+            # Permit deletion of this exact retired boot-verification helper only.
+            if rel == "Meta/CMake/exile_boot_verification_checks.cmake":
+                need(branch == retirement_branch and status == "D",
+                     f"legacy boot-verification helper may only be deleted: {rel}")
+                continue
             need(rel.startswith(ALLOWED_PREFIXES), f"unauthorized changed path: {rel}")
         for rel in untracked:
             need(not rel.startswith("Kernel/"), f"protected Kernel path added: {rel}")
