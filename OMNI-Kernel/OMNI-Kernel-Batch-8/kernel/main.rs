@@ -36,7 +36,7 @@ use omni8::desc::{
 #[cfg(omni8_native_init)]
 use omni8::elf::PageSink;
 #[cfg(omni8_native_init)]
-use omni8::process::{self, ProcessSink};
+use omni8::process::{self, ProcessScheduler, ProcessSink};
 use omni8::frames::{CEILING, FRAME_SIZE, FrameAllocator};
 use omni8::idt::{
     IDT_LIMIT, Idt, IdtEntry, TIMER_VECTOR, TrapFrame, VECTOR_USER_TEST, ist_for_vector,
@@ -1395,6 +1395,26 @@ mod native_init_stage {
     static INIT_STATE: Global<(u64, u64)> = Global::new((0, 0));
     static IRET: Global<[u64; 5]> = Global::new([0; 5]);
 
+    /// Adapts the real kernel scheduler to the transactional ELF launcher.
+    /// The scheduler's spawn operation is atomic on failure: Sched::spawn reserves a slot
+    /// only after finding capacity, and does not publish a partially initialized thread.
+    struct InitScheduler;
+
+    impl ProcessScheduler for InitScheduler {
+        type Thread = omni_kernel7::sched::ThreadId;
+        type Error = omni_kernel7::sched::SchedError;
+
+        fn spawn(
+            &mut self,
+            space: u16,
+            entry: u64,
+            stack_pointer: u64,
+        ) -> Result<Self::Thread, Self::Error> {
+            unsafe { *INIT_STATE.get() = (entry, stack_pointer) };
+            KERNEL.sched.spawn(space, init_thread, 0)
+        }
+    }
+
     struct PhysicalProcessSink<'a> {
         mapper: Option<Mapper<'a, Identity, FrameAllocator>>,
         pages: [(u64, u64); MAX_PROCESS_PAGES],
@@ -1596,16 +1616,23 @@ mod native_init_stage {
             fail("init: kernel mappings");
         }
         let mut sink = PhysicalProcessSink::new(mapper, INIT_SPACE);
-        let loaded = match process::load_process(
+        let mut scheduler = InitScheduler;
+        let launched = match process::launch_process(
             bytes,
             USER_WINDOW,
             STACK_TOP,
             STACK_PAGES,
+            INIT_SPACE,
             &mut sink,
+            &mut scheduler,
         ) {
-            Ok(loaded) => loaded,
-            Err(_) => fail("init: transactional ELF load"),
+            Ok(launched) => launched,
+            Err(process::LaunchError::Load(_)) => fail("init: transactional ELF load"),
+            Err(process::LaunchError::Schedule(_)) => fail("init: scheduler rejected PID 1"),
         };
+        let loaded = launched.image;
+        let thread = launched.thread;
+        out!("OMNI8 INIT: transactional scheduler launch committed\n");
         let mapper = sink
             .mapper
             .as_ref()
@@ -1638,7 +1665,6 @@ mod native_init_stage {
             fail("init: pass service authority");
         }
         unsafe {
-            *INIT_STATE.get() = (loaded.entry, loaded.stack_pointer);
             let syscall_stack_top = SYSCALL_STACK.get().top();
             let tss = TSS.get().as_mut().map(|t| t.0.set_rsp0(syscall_stack_top));
             if !matches!(tss, Some(Ok(()))) {
@@ -1659,10 +1685,6 @@ mod native_init_stage {
         install_syscall_hook(Some(omni8_ipc_syscall_dispatch));
         KERNEL.sched.set_space_hook(Some(space_hook));
         KERNEL.sched.set_thread_hook(Some(thread_hook));
-        let thread = KERNEL
-            .sched
-            .spawn(INIT_SPACE, init_thread, 0)
-            .unwrap_or_else(|_| fail("init: spawn PID 1"));
         let pic = match timer::pic_sequence(0x20, 0x28, 0xFE, 0xFF) {
             Ok(sequence) => sequence,
             Err(_) => fail("init: PIC sequence"),
