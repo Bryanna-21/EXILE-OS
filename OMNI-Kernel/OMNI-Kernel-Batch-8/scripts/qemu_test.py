@@ -197,7 +197,7 @@ def run_case(name, qemu, grub, out, timeout):
             grub_cfg = grub_cfg.replace(
                 "    boot",
                 "    module /boot/omni-init.elf omni-init\n"
-                "    module /boot/omni-child.elf omni-child\n"
+                f"    module /boot/{child_module}.elf {child_module}\n"
                 "    boot",
             )
         else:
