@@ -187,7 +187,12 @@ impl ProcessTable {
         if record.state != ProcessState::Created || record.thread.is_some() {
             return Err(ProcessError::InvalidState);
         }
-        if self.slots.iter().flatten().any(|child| child.parent == Some(pid)) {
+        if self
+            .slots
+            .iter()
+            .flatten()
+            .any(|child| child.parent == Some(pid))
+        {
             return Err(ProcessError::HasChildren);
         }
         let slot = self
