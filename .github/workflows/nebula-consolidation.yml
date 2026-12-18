@@ -1,0 +1,85 @@
+name: Nebula Consolidation Regression Gate
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "Nebula-Kernel/**"
+      - "CMakeLists.txt"
+      - ".github/workflows/nebula-consolidation.yml"
+  push:
+    branches:
+      - "nebula/**"
+    paths:
+      - "Nebula-Kernel/**"
+      - "CMakeLists.txt"
+      - ".github/workflows/nebula-consolidation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUST_MIN_STACK: "67108864"
+
+jobs:
+  nebula-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore archived documentation required by source audits
+        uses: ./.github/actions/restore-archived-docs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          components: rustfmt, clippy
+      - name: Install freestanding Rust target
+        run: rustup target add x86_64-unknown-none
+      - name: Install Zig
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.2
+      - name: Install QEMU and native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc binutils cmake qemu-system-x86 grub-pc-bin grub-common xorriso mtools nasm
+
+      - name: Run EUK K3 hosted regressions and no_std integration builds from Nebula
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_k3.py
+      - name: Boot EUK K3 ring-3 acceptance from Nebula
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_k3_ring3_qemu.py
+      - name: Run EUK K4 policy and compile regressions from Nebula
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_k4.py
+      - name: Run EUK K5 security and release-boundary regressions from Nebula
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_k5.py
+
+      - name: Run OMNI Rust hosted regressions (Batches 7-11) from Nebula
+        shell: bash
+        run: |
+          set -euo pipefail
+          for b in 7 8 9 10 11; do
+            d="Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-$b"
+            cargo fmt --manifest-path "$d/Cargo.toml" -- --check
+            cargo clippy --manifest-path "$d/Cargo.toml" --offline --all-targets -- -D warnings
+            cargo test --manifest-path "$d/Cargo.toml" --offline --locked
+            cargo test --manifest-path "$d/Cargo.toml" --offline --locked --release
+          done
+      - name: Run OMNI Zig hosted regressions (Batches 2-6) from Nebula
+        shell: bash
+        run: |
+          set -euo pipefail
+          for b in 2 3 4 5 6; do
+            (cd "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-$b" && zig build test --summary all)
+          done
+      - name: Run OMNI B19 build and QEMU pc/q35 acceptance from Nebula
+        env:
+          OMNI8_QEMU: qemu-system-x86_64
+        run: python3 Nebula-Kernel/Source/OMNI/scripts/acceptance.py --out "$RUNNER_TEMP/nebula-omni-b19"
+
+      - name: Verify the root CMake entry point uses the staged Nebula OMNI path
+        run: |
+          cmake -S . -B "$RUNNER_TEMP/nebula-cmake"
+          cmake --build "$RUNNER_TEMP/nebula-cmake" --parallel 2
