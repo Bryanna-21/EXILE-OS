@@ -36,21 +36,28 @@ require("Operation::PlanInterrupt" in (SRC / "policy.rs").read_text(), "must use
 require("VectorPool" in (SRC / "g3_adapter.rs").read_text(), "must reuse G3 vector pool")
 require("DeviceTable" in (SRC / "i1_adapter.rs").read_text(), "must use I1 device identity")
 require("HARDWARE_ACTIVATION_PERMITTED: bool = false" in (SRC / "mod.rs").read_text(), "activation must remain disabled")
-# One narrowly scoped native-build repair is carried with J1 because the
-# repository-wide x86-64 build exposed a StringView construction error.
-# Permit only the two constructor replacements; reject any other SystemLog edit.
+# The historical SystemLog repair is checked only if this PR changes that file.
+# Comparing against the old J1 baseline would re-audit unrelated changes already
+# present on main and fail after the repair has been incorporated upstream.
 systemlog_path = "Userland/Services/SystemLog/main.cpp"
 try:
-    diff = subprocess.run(["git", "-C", str(REPO), "diff", "--unified=0", BASE, "--", systemlog_path],
-                          check=True, capture_output=True, text=True).stdout
-    removed = [line[1:] for line in diff.splitlines() if line.startswith("-") and not line.startswith("---")]
-    added = [line[1:] for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++")]
-    require(removed == ["        (void)Core::System::unlink(StringView { socket_path });",
-                        "    TRY(Core::System::chmod(StringView { socket_path }, 0660));"],
-            "SystemLog repair contains unexpected deletions")
-    require(added == ["        (void)Core::System::unlink(StringView { socket_path, sizeof(socket_path) - 1 });",
-                      "    TRY(Core::System::chmod(StringView { socket_path, sizeof(socket_path) - 1 }, 0660));"],
-            "SystemLog repair contains unexpected additions")
+    changed_paths = subprocess.run(
+        ["git", "-C", str(REPO), "diff", "--name-only", "origin/main...HEAD"],
+        check=True, capture_output=True, text=True
+    ).stdout.splitlines()
+    if systemlog_path in changed_paths:
+        diff = subprocess.run(
+            ["git", "-C", str(REPO), "diff", "--unified=0", "origin/main...HEAD", "--", systemlog_path],
+            check=True, capture_output=True, text=True
+        ).stdout
+        removed = [line[1:] for line in diff.splitlines() if line.startswith("-") and not line.startswith("---")]
+        added = [line[1:] for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++")]
+        require(removed == ["        (void)Core::System::unlink(StringView { socket_path });",
+                            "    TRY(Core::System::chmod(StringView { socket_path }, 0660));"],
+                "SystemLog repair contains unexpected deletions")
+        require(added == ["        (void)Core::System::unlink(StringView { socket_path, sizeof(socket_path) - 1 });",
+                          "    TRY(Core::System::chmod(StringView { socket_path, sizeof(socket_path) - 1 }, 0660));"],
+                "SystemLog repair contains unexpected additions")
 except subprocess.CalledProcessError:
     require(False, "SystemLog repair diff unavailable")
 # J2 is a separate opt-in overlay; admit only its enumerated paths here.
@@ -112,6 +119,8 @@ allowed += (".github/workflows/euk-k-service.yml", "ExileKernel/K_SERVICE_MANIFE
 # Admit only the two explicitly staged source subtrees; do not widen to all Nebula files.
 allowed += ("Nebula-Kernel/Source/EUK/", "Nebula-Kernel/Source/OMNI/")
 
+# Nebula consolidation metadata and CI workflow are explicit Stage 1 artifacts.
+allowed += (".github/workflows/nebula-consolidation.yml", "Nebula-Kernel/CONSOLIDATION.json")
 # Scoped OMNI superbuild build-system correction; keep this exact-path exception
 # active before evaluating the changed-path set below.
 allowed += ("Meta/CMake/Superbuild/CMakeLists.txt", "CMakeLists.txt")
