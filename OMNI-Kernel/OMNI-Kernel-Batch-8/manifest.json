@@ -138,13 +138,13 @@
     },
     {
       "path": "scripts/qemu_test.py",
-      "sha256": "fed72fecdd04a6fa4528445fc86c26227f062718bc2f3c2415f48e2eebc67bb3",
-      "bytes": 12424
+      "sha256": "d12267e76ccfc6fce9861611ce88083e0968afe9a9bdb8d948337736a86f320c",
+      "bytes": 12836
     },
     {
       "path": "scripts/verify.sh",
-      "sha256": "854efda2e5b76b5a24fd9fb57dfaf4ec7d9b413a558d3441e613da39c4efb74f",
-      "bytes": 15010
+      "sha256": "65c322a8cac54f64084544695ddd0999493a833d1a6c5d6cadbc6e057396d455",
+      "bytes": 15108
     },
     {
       "path": "src/desc.rs",
@@ -243,6 +243,11 @@
     },
     {
       "path": "tests/expected/native-init.txt",
+      "sha256": "b48aa655b395c312e19fd7071c106f316ce160a0577e45e7207973d5541c5b52",
+      "bytes": 1697
+    },
+    {
+      "path": "tests/expected/native-spawn.txt",
       "sha256": "b131805e2624dc6dcf36b6fb4b34ead2ad6300c5d148ffda313e7b271427ac58",
       "bytes": 1793
     },
@@ -275,6 +280,11 @@
       "path": "tests/fixtures/omni-child.S",
       "sha256": "76f1fd6e2c6d2218ddd51dc269acce07c90099894ab7c224d7e78ed60c3d633c",
       "bytes": 355
+    },
+    {
+      "path": "tests/fixtures/omni-init-b16.S",
+      "sha256": "15648b4474ccd0b9fb4f9e4591ee95fc42c96c8e0ef499548290accd69dac607",
+      "bytes": 1644
     },
     {
       "path": "tests/fixtures/omni-init.S",
