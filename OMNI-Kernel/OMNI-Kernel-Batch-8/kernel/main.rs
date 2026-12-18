@@ -242,7 +242,7 @@ unsafe extern "C" fn omni8_ipc_syscall_dispatch(frame: *mut SyscallFrame) {
     #[cfg(omni8_native_init)]
     let tracked = native_init_stage::before_syscall(unsafe { &*frame });
     #[cfg(omni8_native_init)]
-    if matches!(unsafe { (*frame).rax }, native_init_stage::SYS_PROCESS_SPAWN | native_init_stage::SYS_PROCESS_WAIT) {
+    if matches!(unsafe { (*frame).rax }, native_init_stage::SYS_PROCESS_SPAWN | native_init_stage::SYS_PROCESS_WAIT | native_init_stage::SYS_SERVICE_SUPERVISE | native_init_stage::SYS_SERVICE_HEARTBEAT) {
         native_init_stage::process_syscall(unsafe { &mut *frame });
     } else {
         IPC.syscall(AbiMode::Omni, unsafe { &mut *frame });
@@ -1400,6 +1400,7 @@ mod native_init_stage {
     use omni_kernel7::sched::RunExit;
     use omni_kernel7::syscall::{PerCpu, SYS_EXIT, SYS_SLEEP, SYS_YIELD, install_kernel};
     use omni11::caps::{ObjectType, Rights};
+    use omni11::supervisor::{RestartPolicy, ServiceManifest, ServiceState, Supervisor};
     use omni8::process_table::{MAX_PROCESSES, ProcessId, ProcessState, ProcessTable};
 
     const INIT_SPACE: u16 = 3;
@@ -1408,6 +1409,14 @@ mod native_init_stage {
     const STACK_TOP: u64 = USER_WINDOW.end - PAGE_SIZE;
     pub const SYS_PROCESS_SPAWN: u64 = 0x1F9;
     pub const SYS_PROCESS_WAIT: u64 = 0x1FA;
+    pub const SYS_SERVICE_SUPERVISE: u64 = 0x1FB;
+    pub const SYS_SERVICE_HEARTBEAT: u64 = 0x1FC;
+    const SERVICE_NAME: &[u8] = b"omni-service";
+    const SERVICE_HEALTH_TIMEOUT: u64 = 20;
+    const SERVICE_SHUTDOWN_TIMEOUT: u64 = 5;
+    const SERVICE_MAX_RESTARTS: u8 = 2;
+    const SERVICE_INITIAL_BACKOFF: u64 = 2;
+    const SERVICE_MAX_BACKOFF: u64 = 4;
     const ABNORMAL_EXIT_STATUS: i64 = -129;
 
     #[derive(Clone, Copy)]
@@ -1426,6 +1435,10 @@ mod native_init_stage {
         user_rsp: 0,
     });
     static PROCESS_TABLE: Global<ProcessTable> = Global::new(ProcessTable::new());
+    static SERVICE_SUPERVISOR: Global<Supervisor> = Global::new(Supervisor::new());
+    static SERVICE_SUPERVISION_STARTED: Global<bool> = Global::new(false);
+    static SERVICE_PID: Global<u32> = Global::new(0);
+    static SERVICE_KILL_REQUESTED: Global<bool> = Global::new(false);
 
     /// Adapts the real kernel scheduler to the transactional ELF launcher.
     /// The scheduler's spawn operation is atomic on failure: Sched::spawn reserves a slot
@@ -1886,8 +1899,175 @@ mod native_init_stage {
         frame.rax = match frame.rax {
             SYS_PROCESS_SPAWN => spawn_syscall(frame),
             SYS_PROCESS_WAIT => wait_syscall(frame),
+            SYS_SERVICE_SUPERVISE => service_supervise_syscall(frame),
+            SYS_SERVICE_HEARTBEAT => service_heartbeat_syscall(frame),
             _ => -33,
         } as u64;
+    }
+
+    fn service_heartbeat_syscall(frame: &SyscallFrame) -> i64 {
+        if frame.rdi != 0 || frame.rsi != 0 || frame.rdx != 0
+            || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0
+        {
+            return -1;
+        }
+        let Some(thread) = KERNEL.sched.current() else { return -17; };
+        let Some(process) = (unsafe { PROCESS_TABLE.get().by_thread(thread.raw()) }) else {
+            return -3;
+        };
+        if process.state() != ProcessState::Running {
+            return -17;
+        }
+        let now = KERNEL.sched.ticks();
+        match unsafe { SERVICE_SUPERVISOR.get().heartbeat(SERVICE_NAME, process.pid().raw(), now) } {
+            Ok(()) => 0,
+            Err(_) => -3,
+        }
+    }
+
+    fn service_sleep_tick(parent_thread: omni_kernel7::sched::ThreadId) -> bool {
+        if unsafe { PROCESS_TABLE.get().mark_blocked(parent_thread.raw()) }.is_err() {
+            return false;
+        }
+        let slept = KERNEL.sched.sleep_ticks(1).is_ok();
+        if slept && KERNEL.sched.current() == Some(parent_thread) {
+            unsafe { PROCESS_TABLE.get().mark_running(parent_thread.raw()) }.is_ok()
+        } else {
+            false
+        }
+    }
+
+    /// PID 1 drives the existing B11 policy engine through the real B17 loader/scheduler.
+    /// The selected module is an exact bootloader-provided Multiboot identifier. A bounded
+    /// restart budget and monotonic-tick backoff prevent an uncontrolled respawn loop.
+    fn service_supervise_syscall(frame: &SyscallFrame) -> i64 {
+        if frame.rdi == 0 || frame.rsi == 0 || frame.rsi > omni8::process::MAX_MODULE_NAME as u64
+            || frame.rdx != 0 || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0
+        {
+            return -1;
+        }
+        let Some(parent_thread) = KERNEL.sched.current() else { return -17; };
+        let Some(parent) = (unsafe { PROCESS_TABLE.get().by_thread(parent_thread.raw()) }) else {
+            return -3;
+        };
+        if parent.pid().raw() != 1 || parent.state() != ProcessState::Running
+            || KERNEL.sched.space_of(parent_thread) != Some(parent.address_space())
+        {
+            return -3;
+        }
+        if unsafe { *SERVICE_SUPERVISION_STARTED.get() } {
+            return -17;
+        }
+        unsafe { *SERVICE_SUPERVISION_STARTED.get() = true; }
+        {
+            let supervisor = unsafe { SERVICE_SUPERVISOR.get() };
+            let manifest = ServiceManifest {
+                name: SERVICE_NAME,
+                dependencies: &[],
+                restart: RestartPolicy::OnFailure {
+                    max_restarts: SERVICE_MAX_RESTARTS,
+                    initial_backoff: SERVICE_INITIAL_BACKOFF,
+                    max_backoff: SERVICE_MAX_BACKOFF,
+                },
+                health_timeout_ticks: SERVICE_HEALTH_TIMEOUT,
+                shutdown_timeout_ticks: SERVICE_SHUTDOWN_TIMEOUT,
+            };
+            if supervisor.add(manifest).is_err() || supervisor.start_order().is_err() {
+                return -17;
+            }
+        }
+        loop {
+            let now = KERNEL.sched.ticks();
+            let active_pid = unsafe { *SERVICE_PID.get() };
+            if active_pid == 0 {
+                let startable = unsafe { SERVICE_SUPERVISOR.get().next_startable(now) };
+                if let Some(name) = startable {
+                    if name.as_bytes() != SERVICE_NAME {
+                        return -17;
+                    }
+                    let spawn_frame = SyscallFrame {
+                        rdi: frame.rdi,
+                        rsi: frame.rsi,
+                        ..SyscallFrame::default()
+                    };
+                    let raw_pid = spawn_syscall(&spawn_frame);
+                    if raw_pid <= 0 {
+                        return raw_pid;
+                    }
+                    let pid = raw_pid as u32;
+                    if unsafe { SERVICE_SUPERVISOR.get().mark_started(SERVICE_NAME, pid, now) }.is_err() {
+                        return -17;
+                    }
+                    unsafe {
+                        *SERVICE_PID.get() = pid;
+                        *SERVICE_KILL_REQUESTED.get() = false;
+                    }
+                    out!("OMNI8 SUPERVISOR: started {} PID {}\n", core::str::from_utf8(SERVICE_NAME).unwrap_or("service"), pid);
+                }
+            } else {
+                let Some(pid) = ProcessId::from_raw(active_pid) else { return -17; };
+                let mut record = match unsafe { PROCESS_TABLE.get().by_pid(pid) } {
+                    Some(record) => record,
+                    None => return -17,
+                };
+                if record.state() != ProcessState::Exited {
+                    if let Some(raw_thread) = record.thread_id() {
+                        if let Some(thread_id) = omni_kernel7::sched::ThreadId::from_raw(raw_thread) {
+                            if let Some(status) = KERNEL.sched.exit_code_of(thread_id) {
+                                if unsafe { PROCESS_TABLE.get().mark_exited_by_pid(pid, status) }.is_err() {
+                                    return -17;
+                                }
+                                record = match unsafe { PROCESS_TABLE.get().by_pid(pid) } {
+                                    Some(record) => record,
+                                    None => return -17,
+                                };
+                            }
+                        }
+                    }
+                }
+                if record.state() == ProcessState::Exited {
+                    let status = record.exit_status().unwrap_or(ABNORMAL_EXIT_STATUS);
+                    let state = match unsafe { SERVICE_SUPERVISOR.get().process_exited(SERVICE_NAME, active_pid, status == 0, now) } {
+                        Ok(state) => state,
+                        Err(_) => return -17,
+                    };
+                    if unsafe { PROCESS_TABLE.get().claim_wait(parent.pid(), pid) }.is_err() {
+                        return -17;
+                    }
+                    reclaim_child_resources(record.address_space());
+                    if unsafe { PROCESS_TABLE.get().mark_resources_reclaimed(pid) }.is_err()
+                        || unsafe { PROCESS_TABLE.get().reap(pid) }.is_err()
+                    {
+                        return -17;
+                    }
+                    unsafe { *SERVICE_PID.get() = 0; }
+                    out!("OMNI8 SUPERVISOR: {} PID {} exited status {} state {:?}\n", core::str::from_utf8(SERVICE_NAME).unwrap_or("service"), active_pid, status, state);
+                    match state {
+                        ServiceState::Failed => {
+                            out!("OMNI8 SUPERVISOR: restart budget exhausted\n");
+                            return 1;
+                        }
+                        ServiceState::Stopped => return 0,
+                        _ => {}
+                    }
+                } else if !unsafe { *SERVICE_KILL_REQUESTED.get() }
+                    && unsafe { SERVICE_SUPERVISOR.get().health_timeout(now) }.is_some()
+                {
+                    if let Some(raw_thread) = record.thread_id() {
+                        if let Some(thread_id) = omni_kernel7::sched::ThreadId::from_raw(raw_thread) {
+                            if KERNEL.sched.kill(thread_id).is_err() {
+                                return -17;
+                            }
+                            unsafe { *SERVICE_KILL_REQUESTED.get() = true; }
+                            out!("OMNI8 SUPERVISOR: health deadline expired; terminating PID {}\n", active_pid);
+                        }
+                    }
+                }
+            }
+            if !service_sleep_tick(parent_thread) {
+                return -17;
+            }
+        }
     }
 
     fn reclaim_address_space(resources: ProcessResources) {
