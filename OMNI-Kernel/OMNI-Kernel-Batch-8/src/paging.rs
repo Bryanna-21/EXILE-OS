@@ -398,10 +398,11 @@ impl<'a, M: PhysMem, A: FrameSource> Mapper<'a, M, A> {
         translate(&*self.mem, self.root, virt)
     }
 
-    /// Reclaim every page-table frame and every user-owned leaf frame in this address space.
+    /// Reclaim every page-table frame and every allocator-owned user leaf frame in this space.
     ///
-    /// Kernel/supervisor leaf mappings are never freed. The address space must not be active
-    /// on any CPU; callers must perform any required TLB invalidation before teardown.
+    /// Every USER leaf must have been allocated from this mapper's FrameSource; do not use
+    /// this for externally owned user mappings. Kernel/supervisor leaves are never freed. The
+    /// address space must be inactive on every CPU, with required TLB invalidation completed.
     pub fn destroy_owned_user_space(self) -> Result<(), MapError> {
         reclaim_user_table(self.mem, self.frames, self.root, 4)
     }
