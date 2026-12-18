@@ -255,6 +255,25 @@ impl ProcessTable {
         Ok(record.pid)
     }
 
+    /// Reconcile a scheduler-terminated thread that did not reach the ordinary exit syscall.
+    pub fn mark_exited_by_pid(
+        &mut self,
+        pid: ProcessId,
+        status: i64,
+    ) -> Result<(), ProcessError> {
+        let record = self.slot_mut(pid).ok_or(ProcessError::NotFound)?;
+        if record.state == ProcessState::Exited {
+            return if record.exit_status == Some(status) {
+                Ok(())
+            } else {
+                Err(ProcessError::InvalidState)
+            };
+        }
+        record.state = ProcessState::Exited;
+        record.exit_status = Some(status);
+        Ok(())
+    }
+
     pub fn mark_resources_reclaimed(&mut self, pid: ProcessId) -> Result<(), ProcessError> {
         let record = self.slot_mut(pid).ok_or(ProcessError::NotFound)?;
         if record.state != ProcessState::Exited {
