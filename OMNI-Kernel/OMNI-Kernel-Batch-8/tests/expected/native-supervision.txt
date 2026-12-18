@@ -35,13 +35,16 @@ OMNI8 INIT: transactional scheduler launch committed
 OMNI8 INIT: ELF64 image loaded into physical user pages
 OMNI8 PROCESS: spawned PID 2 in address space 4
 OMNI8 SUPERVISOR: started omni-service PID 2
-OMNI8 SUPERVISOR: omni-service PID 2 exited status 7 state Backoff
+OMNI8 SUPERVISOR: health deadline expired; terminating PID 2
+OMNI8 SUPERVISOR: omni-service PID 2 exited status -128 state Backoff
 OMNI8 PROCESS: spawned PID 3 in address space 4
 OMNI8 SUPERVISOR: started omni-service PID 3
-OMNI8 SUPERVISOR: omni-service PID 3 exited status 7 state Backoff
+OMNI8 SUPERVISOR: health deadline expired; terminating PID 3
+OMNI8 SUPERVISOR: omni-service PID 3 exited status -128 state Backoff
 OMNI8 PROCESS: spawned PID 4 in address space 4
 OMNI8 SUPERVISOR: started omni-service PID 4
-OMNI8 SUPERVISOR: omni-service PID 4 exited status 7 state Failed
+OMNI8 SUPERVISOR: health deadline expired; terminating PID 4
+OMNI8 SUPERVISOR: omni-service PID 4 exited status -128 state Failed
 OMNI8 SUPERVISOR: started omni-service PID 2
 OMNI8 SUPERVISOR: omni-service PID 2 exited status 7 state Backoff
 OMNI8 SUPERVISOR: started omni-service PID 3
