@@ -1818,6 +1818,7 @@ mod native_init_stage {
         if !remember_resources(resources) {
             fail("B17: child resource registry full after publication");
         }
+        drop(sink);
         if launched.thread.raw() == 0 || launched.image.entry != image.entry {
             fail("B17: child scheduler publication mismatch");
         }
@@ -1867,6 +1868,24 @@ mod native_init_stage {
         } as u64;
     }
 
+    fn reclaim_address_space(resources: ProcessResources) {
+        if !unregister_address_space(resources.space, resources.root) {
+            fail("B17: address-space root unregister");
+        }
+        let frames = unsafe { FRAMES.get() };
+        let mut mem = Identity;
+        let mut mapper = Mapper::from_root(&mut mem, frames, resources.root, USER_WINDOW)
+            .unwrap_or_else(|_| fail("B17: reopen address space for teardown"));
+        for virtual_page in resources.pages[..resources.count].iter().copied() {
+            if mapper.unmap_release_4k(virtual_page).is_err() {
+                fail("B17: release process user page");
+            }
+        }
+        if mapper.destroy_tables().is_err() {
+            fail("B17: reclaim process page tables");
+        }
+    }
+
     fn reclaim_child_resources(space_id: u16) {
         let resources = {
             let slots = unsafe { PROCESS_RESOURCES.get() };
@@ -1879,21 +1898,7 @@ mod native_init_stage {
         if !KERNEL.spaces.lock().destroy(space_id) {
             fail("B17: child user metadata missing during teardown");
         }
-        if !unregister_address_space(space_id, resources.root) {
-            fail("B17: child address-space root unregister");
-        }
-        let frames = unsafe { FRAMES.get() };
-        let mut mem = Identity;
-        let mut mapper = Mapper::from_root(&mut mem, frames, resources.root, USER_WINDOW)
-            .unwrap_or_else(|_| fail("B17: reopen child address space for teardown"));
-        for virtual_page in resources.pages[..resources.count].iter().copied() {
-            if mapper.unmap_release_4k(virtual_page).is_err() {
-                fail("B17: release child user page");
-            }
-        }
-        if mapper.destroy_tables().is_err() {
-            fail("B17: reclaim child page tables");
-        }
+        reclaim_address_space(resources);
         let slots = unsafe { PROCESS_RESOURCES.get() };
         let Some(slot) = slots.iter_mut().find(|slot| slot.is_some_and(|item| item.space == space_id)) else {
             fail("B17: child resource record vanished");
@@ -2084,6 +2089,11 @@ mod native_init_stage {
         if !install_space_metadata(INIT_SPACE, &image, loaded) {
             fail("init: install PID 1 user metadata");
         }
+        let init_resources = sink
+            .resource_snapshot()
+            .unwrap_or_else(|| fail("init: process resource snapshot"));
+        // Drop the mapper's exclusive frame-allocator borrow before PID 1 can spawn children.
+        drop(sink);
         let authority = IPC
             .state
             .lock()
@@ -2203,7 +2213,7 @@ mod native_init_stage {
         if !KERNEL.spaces.lock().destroy(INIT_SPACE) {
             fail("init: destroy user metadata");
         }
-        sink.abort();
+        reclaim_address_space(init_resources);
         if address_space_root(INIT_SPACE).is_some() {
             fail("init: address-space root leaked");
         }
