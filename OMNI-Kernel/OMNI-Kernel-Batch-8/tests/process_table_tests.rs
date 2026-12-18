@@ -150,3 +150,30 @@ fn failed_unpublished_child_reservation_rolls_back_without_reusing_pid() {
     let next = table.reserve_child(init, 5, 0x600200, 0x6fff_f000).unwrap();
     assert_eq!(next.raw(), failed.raw() + 1);
 }
+
+#[test]
+fn child_wait_is_parent_authorized_single_consumer_and_exit_gated() {
+    let mut table = ProcessTable::new();
+    let init = table.reserve_init(3, 0x400200, 0x4fff_f000).unwrap();
+    let child = table.reserve_child(init, 4, 0x500200, 0x5fff_f000).unwrap();
+    let unrelated = table.reserve_child(init, 5, 0x600200, 0x6fff_f000).unwrap();
+    assert_eq!(table.claim_wait(init, child), Err(ProcessError::NotExited));
+    assert_eq!(table.claim_wait(unrelated, child), Err(ProcessError::NotChild));
+    table.bind_thread(child, 0x0001_0002).unwrap();
+    table.mark_running(0x0001_0002).unwrap();
+    table.mark_exited(0x0001_0002, 7).unwrap();
+    assert_eq!(table.claim_wait(init, child), Ok(7));
+    assert!(table.by_pid(child).unwrap().was_waited());
+    assert_eq!(table.claim_wait(init, child), Err(ProcessError::AlreadyWaited));
+}
+
+#[test]
+fn process_snapshot_is_a_bounded_copy() {
+    let mut table = ProcessTable::new();
+    let init = table.reserve_init(3, 0x400200, 0x4fff_f000).unwrap();
+    let child = table.reserve_child(init, 4, 0x500200, 0x5fff_f000).unwrap();
+    let snapshot = table.snapshot();
+    assert_eq!(snapshot.iter().flatten().count(), 2);
+    assert!(snapshot.iter().flatten().any(|r| r.pid() == child));
+    assert_eq!(table.process_count(), 2);
+}
