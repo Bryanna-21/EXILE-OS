@@ -202,6 +202,8 @@ def run_case(name, qemu, grub, out, timeout):
                 "    boot",
                 "    module /boot/omni-init.elf omni-init\\n    boot",
             )
+    if name in ("native-init", "native-spawn") and "module /boot/omni-init.elf omni-init" not in grub_cfg:
+        return "FAIL", "native-init module command missing from generated GRUB configuration"
     with open(os.path.join(stage, "boot", "grub", "grub.cfg"), "w") as config:
         config.write(grub_cfg)
     iso = os.path.join(work, "omni8.iso")
