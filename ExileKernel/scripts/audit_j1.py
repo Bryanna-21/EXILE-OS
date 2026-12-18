@@ -111,6 +111,18 @@ allowed += (".github/workflows/euk-k-service.yml", "ExileKernel/K_SERVICE_MANIFE
 # Scoped OMNI superbuild build-system correction; keep this exact-path exception
 # active before evaluating the changed-path set below.
 allowed += ("Meta/CMake/Superbuild/CMakeLists.txt", "CMakeLists.txt")
+# Nebula scheduler consolidation is a separately scoped source-staging overlay.
+# Admit only the scheduler crate, its EUK scheduler source, the three audit
+# scripts touched for staged validation, and the consolidation workflow.
+if os.environ.get("NEBULA_SOURCE_STAGING") == "1":
+    allowed += (
+        ".github/workflows/nebula-consolidation.yml",
+        "Nebula-Kernel/Core/Scheduler/",
+        "Nebula-Kernel/Source/EUK/scripts/audit_j1.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
+        "Nebula-Kernel/Source/EUK/src/sched.rs",
+    )
 
 try:
     # Compare this PR with its current target branch, not the historical J1
