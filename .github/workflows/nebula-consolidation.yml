@@ -28,6 +28,8 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Restore archived documentation required by source audits
         uses: ./.github/actions/restore-archived-docs
       - uses: actions/setup-python@v5
