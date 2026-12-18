@@ -2,7 +2,7 @@
   "schema_version": 1,
   "project": "Nebula Kernel",
   "goal": "Consolidate the Exile Universal Kernel and OMNI kernel work into one authoritative kernel implementation.",
-  "status": "inventory-in-progress",
+  "status": "phase-1-source-reconciliation",
   "baseline": {
     "branch": "main",
     "commit": "28859c3ad8ce480e0e794b88679cc42ab4484758"
@@ -95,5 +95,73 @@
       "omni": "B19 acceptance is defined for Batch 8 builds and QEMU pc/q35 matrix; hosted Batch 9/10 tests are not ring-0 evidence and Batch 11's supervisor is a policy engine.",
       "merge_requirement": "Retain test provenance and rerun the full combined matrix. Never translate hosted success into boot/hardware acceptance."
     }
+  },
+  "phase_1": {
+    "baseline_main": "d26f5147ccad7bd8b08e2f855e8fad8c97fe7009",
+    "verified_build_graph": {
+      "root_cmake": "CMakeLists.txt builds OMNI-Kernel/build.sh as the default target.",
+      "omni_entry": "OMNI-Kernel/build.sh delegates to Batch 8 scripts/build.sh; default variant is ring3.",
+      "omni_dependencies": "Batch 8 uses Batch 7 as its kernel library; Batch 10/11 are linked into the boot runtime by the Batch 8 build script. Batch 10/11 Cargo dependencies are hosted integration dependencies and must not be mistaken for independent boot images.",
+      "exile_entry": "ExileKernel/scripts/build.py independently builds the Exile kernel with many opt-in profiles. The default boot path does not activate the K3 scheduler/process runtime.",
+      "result": "Two independent kernel build products remain. No common Nebula build graph exists yet."
+    },
+    "subsystem_evidence": {
+      "boot_and_initialization": {
+        "omni": "Batch 8 is the currently selected default CMake boot image and defaults to its ring-3 variant. Its source declares a single-CPU runtime.",
+        "exile": "kernel_main parses and bounds-checks Multiboot memory-map handoff, initializes early physical-memory ownership, hands frames to the persistent allocator, initializes the heap, and enters after_boot. UEFI is a separate opt-in entry path.",
+        "decision": "OMNI Batch 8 is the current executable boot-image candidate, not the final Nebula design. Its boot contract must be reconciled with Exile's early memory initialization and UEFI path before any replacement."
+      },
+      "scheduler_and_context_switch": {
+        "omni": "Batch 7 supplies a real x86-64 context-switch assembly and fixed-capacity uniprocessor scheduler. The scheduler has sequence-ticket lost-wakeup protection, generation-checked ThreadId, block/wake/timeout/kill and per-thread address-space hooks. It is integrated in Batch 8's active runtime.",
+        "exile": "ExileKernel has Scheduler in src/sched.rs, Kernel dispatcher in src/dispatch.rs, per-thread guarded stacks and FPU state. K4 includes per-CPU scheduler and migration adapters, but the K5 manifest still records AP process execution and AP-side teardown as unproven; K3 runtime is BSP-scheduled.",
+        "decision": "UNRESOLVED. Neither scheduler may be deleted or declared authoritative until the thread-state model, blocking protocol, generation semantics, context ABI, FPU ownership, per-thread kernel stack, IRQ/preemption locking and SMP lifecycle are compared with source and runtime tests."
+      },
+      "memory_and_address_spaces": {
+        "omni": "Batch 8 owns a fixed-capacity bitmap frame allocator and x86-64 page-table Mapper/PhysMem interfaces used by its bootable process path.",
+        "exile": "Default boot uses H1 as the sole physical frame allocator, H2 ownership/lifecycle checks and heap backing; E3/D5 provide more extensive VM/address-space ownership and teardown foundations. K3 runtime uses D5 address spaces, CR3 switching and usercopy; K4 SMP reclamation still has explicit limitations.",
+        "decision": "UNRESOLVED. Compare allocation bounds/fragmentation, ownership/refcounts, mapping transactions, permissions/NX, rollback, address-space teardown, active-root tracking and remote TLB shootdown. Preserve H1 as the sole allocator within the EUK memory design; do not introduce a third allocator."
+      },
+      "interrupts_traps_syscalls": {
+        "omni": "Batch 8 owns its GDT/TSS/IDT, interrupt/trap frame, PIT timer and SYSCALL integration with Batch 7.",
+        "exile": "Exile has GDT/TSS, trap and IRQ abstractions, J1-J5 interrupt lifecycle, U4 high-half fault handling, and K3 syscall/user runtime. Several hardware activation paths remain opt-in.",
+        "decision": "UNRESOLVED. Reconcile frame layouts, vector ownership, EOI policy, APIC/PIC routing, IST/TSS stack contracts, SYSCALL MSR setup, user return validation and per-CPU entry stacks before integration."
+      },
+      "process_ipc_services": {
+        "omni": "Batch 8 has a QEMU-validated ring-3 process path, native child spawning and B18 bounded static service supervision; Batch 11 capability/IPC APIs are only partially surfaced as native syscalls.",
+        "exile": "D5/D6/K3/K-SERVICE provide address-space/process lifecycle, capability IPC and a static two-process ring-3 echo-service fixture. The manifest says generic arbitrary-service startup, user service ABI and production restart executor remain incomplete.",
+        "decision": "COMPLEMENTARY BUT NOT YET UNIFIED. Preserve both implementations' tested contracts; define one process identity, capability handle and IPC wire ABI before choosing/porting implementations."
+      },
+      "smp_and_device_services": {
+        "omni": "Batch 8's current boot runtime is explicitly single-CPU; no AP process scheduling is claimed.",
+        "exile": "K4 has pc/q35 multi-vCPU QEMU evidence for scheduler adapters and remote TLB acknowledgements. AP offline/recovery, cross-CPU process teardown, full hardware IRQ/DMA/IOMMU and physical hardware acceptance remain pending.",
+        "decision": "EUK has broader SMP/device foundations; integrate only after interface reconciliation and keep unaccepted hardware claims explicit."
+      },
+      "secure_boot_and_release": {
+        "exile": "K5 manifest explicitly records no cryptographic image authentication, no durable monotonic rollback backend, no release artifact reproducibility proof, and release_authorized=false.",
+        "omni": "B19 validates build outputs and QEMU boot matrix, not cryptographic trust or release authorization.",
+        "decision": "Neither implementation currently supplies production secure boot. Retain K5 contracts as requirements; do not invent crypto or mark release authorized."
+      }
+    },
+    "phase_1_blockers": [
+      "One canonical scheduler/context ABI not selected.",
+      "One canonical frame allocator/address-space ownership model not selected.",
+      "One canonical trap/interrupt/syscall ABI not selected.",
+      "One process/capability/IPC ABI not selected.",
+      "A common boot/build graph does not exist.",
+      "K3/K4/K-SERVICE/K5 have explicit unaccepted runtime/release requirements."
+    ],
+    "phase_1_exit_gates": [
+      "Produce interface-level comparison for scheduler, context switch, memory/address spaces, interrupt/trap/syscall entry and process/IPC.",
+      "Define canonical Nebula kernel-internal interfaces without adding parallel allocators, schedulers, process managers or IPC systems.",
+      "Select migration order and source ownership per subsystem with tests that prove behavior.",
+      "Demonstrate the first integrated subsystem in a no_std build and QEMU without changing main."
+    ],
+    "explicit_non_decisions": [
+      "No decision that OMNI wins overall.",
+      "No decision that EUK wins overall.",
+      "No scheduler or memory manager deletion approved.",
+      "No source tree rename or deletion approved.",
+      "No change to default boot path approved in this phase."
+    ]
   }
 }
