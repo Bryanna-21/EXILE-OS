@@ -263,8 +263,8 @@
     },
     {
       "path": "tests/expected/native-supervision.txt",
-      "sha256": "a027500eb58b500c3d7a8b323976286a9639b1abc26d4e60ac677ab59e314f9c",
-      "bytes": 2569
+      "sha256": "32ea490854eaed072f300796c92acb73ff07eb81f80347bada43b2bb4c4cb0a0",
+      "bytes": 2234
     },
     {
       "path": "tests/expected/preempt.txt",
