@@ -11,5 +11,7 @@ pub mod thread;
 #[path = "../../../Source/EUK/src/sched.rs"]
 pub mod sched;
 
+pub mod arch;
+
 #[cfg(test)]
 extern crate std;
