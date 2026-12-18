@@ -103,8 +103,8 @@
     },
     {
       "path": "kernel/main.rs",
-      "sha256": "57de4d5fbefe13e6bb567f846816e05c0384dd7098616c71d36591ceebf05749",
-      "bytes": 86495
+      "sha256": "134d65a87076f6bfe8e31f35611243edaa50dfdf143b4759702db18f8d5aa516",
+      "bytes": 87449
     },
     {
       "path": "link/linker.ld",
@@ -143,8 +143,8 @@
     },
     {
       "path": "scripts/qemu_test.py",
-      "sha256": "d12267e76ccfc6fce9861611ce88083e0968afe9a9bdb8d948337736a86f320c",
-      "bytes": 12836
+      "sha256": "976229c766b8ee4bf08f1f13eb714373b222f5d5dcb4e381672e8ba6cdf84b01",
+      "bytes": 13037
     },
     {
       "path": "scripts/verify.sh",
