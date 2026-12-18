@@ -8,7 +8,7 @@
 # assembly stubs using GNU ld and a custom linker script. When a bare-metal target is
 # available, pass --target x86_64-unknown-none and the same flags apply.
 #
-# usage: build.sh [--variant base|ring3|preempt|ring3-fault|trap-fault|magic-fault|cpu-fault|native-init|native-spawn]
+# usage: build.sh [--variant base|ring3|preempt|ring3-fault|trap-fault|magic-fault|cpu-fault|native-init|native-spawn|native-supervision]
 #                 [--test-exit] [--profile release|debug] [--out DIR] [--target TRIPLE]
 # Output: DIR/kernel.elf (ELF64), DIR/kernel32.elf (ELF32 copy for qemu -kernel),
 #         DIR/build-info.txt
@@ -43,7 +43,7 @@ RUSTCFG=(); ASMDEF=()
 case "$VARIANT" in
     base) ;;
     ring3) RUSTCFG+=(--cfg omni8_ring3) ;;
-    native-init|native-spawn) RUSTCFG+=(--cfg omni8_ring3 --cfg omni8_native_init) ;;
+    native-init|native-spawn|native-supervision) RUSTCFG+=(--cfg omni8_ring3 --cfg omni8_native_init) ;;
     preempt) RUSTCFG+=(--cfg omni8_preempt) ;;
     ring3-fault) RUSTCFG+=(--cfg omni8_ring3 --cfg omni8_user_fault) ;;
     trap-fault) RUSTCFG+=(--cfg omni8_fault_trap) ;;
