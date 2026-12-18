@@ -68,8 +68,8 @@
     },
     {
       "path": "docs/PROCESS-SPAWN.md",
-      "sha256": "af0e3945b4b37fa64dfdc86febf88d7d333fbd48a26680467d93790007da255f",
-      "bytes": 4431
+      "sha256": "0d4ddcb1a9c09216c561d6a826532e3a6af8ead9aa6af6add6b6531fa85aa180",
+      "bytes": 4689
     },
     {
       "path": "docs/SCHEDULER.md",
@@ -103,8 +103,8 @@
     },
     {
       "path": "kernel/main.rs",
-      "sha256": "6e20d1aaa4570914912905ebfee2f530d857429ce4a0e5c2c7412a1af80d2494",
-      "bytes": 85914
+      "sha256": "57de4d5fbefe13e6bb567f846816e05c0384dd7098616c71d36591ceebf05749",
+      "bytes": 86495
     },
     {
       "path": "link/linker.ld",
@@ -293,8 +293,8 @@
     },
     {
       "path": "tests/fixtures/omni-init.S",
-      "sha256": "742a198b9e8b96813fa046a769f9957186e8ee871b738547dce915cb3263f917",
-      "bytes": 2186
+      "sha256": "6bcfff2caebb8be37b8a452b1c85e18afcaa22a166fa909efdf70bcbd9095fcc",
+      "bytes": 2232
     },
     {
       "path": "tests/frames_tests.rs",
