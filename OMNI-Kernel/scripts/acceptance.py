@@ -129,7 +129,7 @@ def main() -> int:
 
         direct_out = out / "standalone"
         run("build through standalone OMNI entry point", [
-            str(OMNI / "build.sh"), "--out", str(direct_out),
+            "bash", str(OMNI / "build.sh"), "--out", str(direct_out),
         ])
         verify_build_info(direct_out / "build-info.txt", "standalone OMNI build")
         results.append("PASS standalone OMNI entry -> ring3 ELF64")
