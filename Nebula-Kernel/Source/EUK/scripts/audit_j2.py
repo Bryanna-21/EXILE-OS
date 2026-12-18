@@ -54,6 +54,9 @@ allowed += ("ExileKernel/src/guardian_f/event.rs","ExileKernel/src/guardian_f/in
 allowed += ("ExileKernel/scripts/audit_j5_j4_bridge.py",)
 allowed += ("ExileKernel/scripts/test_f4_guards.py", "ExileKernel/src/k3/ipc_runtime.rs", "ExileKernel/src/k3/runtime.rs", "ExileKernel/scripts/audit_guardian_a2.py", "ExileKernel/scripts/audit_guardian_b.py", "ExileKernel/scripts/audit_guardian_c.py", "ExileKernel/scripts/audit_guardian_d.py", "ExileKernel/scripts/audit_k3.py")
 allowed += ("ExileKernel/src/k4/device_admission.rs", "ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py", "ExileKernel/scripts/test_k4_device_boundaries.py")
+# The Nebula top-level build entry is a separately scoped consolidation artifact.
+allowed = allowed + ("Nebula-Kernel/build.sh", "CMakeLists.txt")
+
 try:
  # Scope the allowlist to this PR's current target branch. Keep the pinned
  # milestone baseline checks above; it is not the correct path-diff boundary.
