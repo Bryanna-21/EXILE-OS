@@ -12,6 +12,7 @@ pub mod thread;
 pub mod sched;
 
 pub mod arch;
+pub mod runtime;
 
 #[cfg(test)]
 extern crate std;
