@@ -1,6 +1,6 @@
 from pathlib import Path
 import os,re,sys,subprocess,json,hashlib
-ROOT=Path(__file__).resolve().parents[1];SRC=ROOT/"src/j2"
+ROOT=Path(__file__).resolve().parents[1];REPO=ROOT.parents[2];NEBULA_SOURCE_STAGING=os.environ.get("NEBULA_SOURCE_STAGING")=="1";SRC=ROOT/"src/j2"
 modules=["mod.rs","audit.rs","binding.rs","mock.rs","error.rs","generation.rs","handle.rs","identity.rs","irq_adapter.rs","j1_adapter.rs","lifecycle.rs","policy.rs","recovery.rs","registry.rs","registration.rs","request.rs","statistics.rs","transaction.rs","types.rs","unregistration.rs","validation.rs","tests.rs"]
 fail=[]
 def need(ok,msg):
@@ -57,9 +57,9 @@ allowed += ("ExileKernel/src/k4/device_admission.rs", "ExileKernel/src/k4/device
 try:
  # Scope the allowlist to this PR's current target branch. Keep the pinned
  # milestone baseline checks above; it is not the correct path-diff boundary.
- subprocess.run(["git","-C",str(ROOT.parent),"fetch","origin","main"],check=True,capture_output=True,text=True)
- changed=subprocess.run(["git","-C",str(ROOT.parent),"diff","--diff-filter=ACMRTUXB","--name-only","FETCH_HEAD...HEAD"],check=True,capture_output=True,text=True).stdout.splitlines()
- untracked=subprocess.run(["git","-C",str(ROOT.parent),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
+ subprocess.run(["git","-C",str(REPO if NEBULA_SOURCE_STAGING else ROOT.parent),"fetch","origin","main"],check=True,capture_output=True,text=True)
+ changed=subprocess.run(["git","-C",str(REPO if NEBULA_SOURCE_STAGING else ROOT.parent),"diff","--diff-filter=ACMRTUXB","--name-only","FETCH_HEAD...HEAD"],check=True,capture_output=True,text=True).stdout.splitlines()
+ untracked=subprocess.run(["git","-C",str(REPO if NEBULA_SOURCE_STAGING else ROOT.parent),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
  restore_manifest=os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
  restored_docs=set(Path(restore_manifest).read_text(encoding="utf-8").splitlines()) if restore_manifest and Path(restore_manifest).is_file() else set()
  untracked=[name for name in untracked if name not in restored_docs]
@@ -117,10 +117,10 @@ try:
  allowed = allowed + ("ExileKernel/src/smp/ipi.rs",)
  allowed = allowed + (".github/workflows/exile-boot-trust.yml", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/kernel-preemption-boot.yml", "Meta/CMake/exile_boot_verification_checks.cmake", "Meta/Exile/validation/exile_validate.py", "OMNI-Kernel/scripts/acceptance.py")
 
- head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git", "-C", str(ROOT.parent), "branch", "--show-current"], capture_output=True, text=True, check=False).stdout.strip()
+ head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git", "-C", str(REPO if NEBULA_SOURCE_STAGING else ROOT.parent), "branch", "--show-current"], capture_output=True, text=True, check=False).stdout.strip()
  if head == "omni/remove-serenity-kernel-2026-12-18":
   deleted_kernel = set(subprocess.run(
-   ["git", "-C", str(ROOT.parent), "diff", "--name-only", "--diff-filter=D", "origin/main...HEAD", "--", "Kernel/"],
+   ["git", "-C", str(REPO if NEBULA_SOURCE_STAGING else ROOT.parent), "diff", "--name-only", "--diff-filter=D", "origin/main...HEAD", "--", "Kernel/"],
    check=True, capture_output=True, text=True,
   ).stdout.splitlines())
   changed = [name for name in changed if name not in deleted_kernel]
@@ -144,7 +144,7 @@ try:
    unchanged=subprocess.run(["git","-C",str(ROOT.parent),"diff","--quiet","FETCH_HEAD...HEAD","--",rel],check=False)
    need(unchanged.returncode==0,"downstream PR changed inherited J2 workflow")
    continue
-  f=ROOT.parent/rel
+  f=(REPO/rel if NEBULA_SOURCE_STAGING and rel.startswith("ExileKernel/docs/") else ROOT/rel[len("ExileKernel/"):] if NEBULA_SOURCE_STAGING and rel.startswith("ExileKernel/") else ROOT.parent/rel)
   need(f.is_file(),f"manifest file missing: {rel}")
   if f.is_file():
    raw=f.read_bytes();need(len(raw)==meta["bytes"],f"manifest byte count mismatch: {rel}");need(hashlib.sha256(raw).hexdigest()==meta["sha256"],f"manifest SHA-256 mismatch: {rel}")
