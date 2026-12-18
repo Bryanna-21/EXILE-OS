@@ -27,7 +27,9 @@ def main():
     manifest = read_json(MANIFEST)
     k3 = read_json(ROOT / "K3_MANIFEST.json")
     k4 = read_json(ROOT / "K4_MANIFEST.json")
-    register = read_json(ROOT / "docs" / "K1_DEPENDENCY_REGISTER.json")
+    staging = __import__("os").environ.get("NEBULA_SOURCE_STAGING") == "1"
+    register_path = (REPO / "ExileKernel" / "docs" / "K1_DEPENDENCY_REGISTER.json") if staging else (ROOT / "docs" / "K1_DEPENDENCY_REGISTER.json")
+    register = read_json(register_path)
 
     need(manifest.get("schema_version") == 1, "unsupported manifest schema")
     need(manifest.get("milestone") == "K5-REL", "wrong milestone")
