@@ -432,10 +432,15 @@ for rel in ("scripts/audit_k3.py", "scripts/test_k3.py", "scripts/test_k3_ipc_ru
 # it is deliberately not committed to this code repository.
 need((REPO / "ExileKernel/docs/K3_USER_EXECUTION.md").is_file(), "archived K3 documentation was not restored")
 
-if os.environ.get("GITHUB_ACTIONS") == "true":
+# The Nebula staging workflow checks out full history and already has
+# origin/main. Avoid a second network fetch here: transient GitHub transport
+# failures must not turn a source audit into a false negative.
+if os.environ.get("GITHUB_ACTIONS") == "true" and not NEBULA_SOURCE_STAGING:
     subprocess.run(["git", "fetch", "origin", "main"], cwd=REPO, check=True,
                    capture_output=True, text=True)
-main_ref = "FETCH_HEAD" if os.environ.get("GITHUB_ACTIONS") == "true" else "origin/main"
+main_ref = "origin/main" if NEBULA_SOURCE_STAGING else (
+    "FETCH_HEAD" if os.environ.get("GITHUB_ACTIONS") == "true" else "origin/main"
+)
 diff = subprocess.run(
     ["git", "diff", "--name-only", f"{main_ref}...HEAD"],
     cwd=REPO, capture_output=True, text=True, check=True,
