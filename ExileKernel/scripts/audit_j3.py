@@ -282,6 +282,17 @@ def main():
                 need(branch == retirement_branch and status == "D",
                      f"legacy boot-verification helper may only be deleted: {rel}")
                 continue
+            if rel == "OMNI-Kernel/scripts/acceptance.py":
+                # This exact legacy acceptance shim is part of the Serenity
+                # retirement. Keep the exception confined to PR 305 and to
+                # an in-place edit or deletion; additions/renames stay blocked.
+                retirement_context = (
+                    branch == retirement_branch
+                    or os.environ.get("GITHUB_REF", "").startswith("refs/pull/305/")
+                )
+                need(retirement_context and status in ("D", "M"),
+                     f"legacy OMNI acceptance shim changed outside retirement scope: {rel}")
+                continue
             if rel == "Meta/Exile/validation/exile_validate.py":
                 # PR 305 may delete or narrowly edit this legacy validation
                 # orchestrator while removing the Serenity/CMake path. It may
