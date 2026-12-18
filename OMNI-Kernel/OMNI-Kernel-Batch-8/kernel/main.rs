@@ -1638,16 +1638,21 @@ mod native_init_stage {
     }
 
     fn install_space_metadata(
+        space_id: u16,
         image: &omni8::elf::ElfImage,
         loaded: omni8::process::ProcessImage,
-    ) {
-        let mut spaces = KERNEL.spaces.lock();
-        if spaces.create(INIT_SPACE).is_err() {
-            fail("init: create user metadata");
+    ) -> bool {
+        if image.segment_count + 1 > omni_kernel7::uaccess::MAX_REGIONS {
+            return false;
         }
-        let space = spaces
-            .get_mut(INIT_SPACE)
-            .unwrap_or_else(|| fail("init: user metadata lookup"));
+        let mut spaces = KERNEL.spaces.lock();
+        if spaces.create(space_id).is_err() {
+            return false;
+        }
+        let Some(space) = spaces.get_mut(space_id) else {
+            let _ = spaces.destroy(space_id);
+            return false;
+        };
         for segment in &image.segments[..image.segment_count] {
             let start = segment.virtual_address & !(PAGE_SIZE - 1);
             let end = match segment
@@ -1656,7 +1661,10 @@ mod native_init_stage {
                 .and_then(|value| value.checked_add(PAGE_SIZE - 1))
             {
                 Some(value) => value & !(PAGE_SIZE - 1),
-                None => fail("init: segment metadata overflow"),
+                None => {
+                    let _ = spaces.destroy(space_id);
+                    return false;
+                }
             };
             let perm = if segment.flags & 2 != 0 {
                 UserPerm::RW
@@ -1664,16 +1672,25 @@ mod native_init_stage {
                 UserPerm::R
             };
             if space.map(start, end - start, perm).is_err() {
-                fail("init: map ELF metadata");
+                let _ = spaces.destroy(space_id);
+                return false;
             }
         }
-        let stack_len = loaded.stack_pages * PAGE_SIZE;
-        if space
-            .map(loaded.stack_start, stack_len, UserPerm::RW)
-            .is_err()
+        let stack_len = match loaded.stack_pages.checked_mul(PAGE_SIZE) {
+            Some(length) => length,
+            None => {
+                let _ = spaces.destroy(space_id);
+                return false;
+            }
+        };
+        if spaces
+            .get_mut(space_id)
+            .is_none_or(|space| space.map(loaded.stack_start, stack_len, UserPerm::RW).is_err())
         {
-            fail("init: map stack metadata");
+            let _ = spaces.destroy(space_id);
+            return false;
         }
+        true
     }
 
     pub fn run(ram_top: u64, info_ptr: u64) {
