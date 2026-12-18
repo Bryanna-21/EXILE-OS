@@ -337,7 +337,9 @@ fn process_09_module_identifiers_are_bounded_and_not_paths() {
     assert!(process::valid_module_name(b"omni-child"));
     assert!(process::valid_module_name(b"service_2.elf"));
     assert!(!process::valid_module_name(b""));
-    assert!(!process::valid_module_name(&[b'a'; process::MAX_MODULE_NAME + 1]));
+    assert!(!process::valid_module_name(
+        &[b'a'; process::MAX_MODULE_NAME + 1]
+    ));
     assert!(!process::valid_module_name(b"../omni-child"));
     assert!(!process::valid_module_name(b"/boot/omni-child"));
     assert!(!process::valid_module_name(b"omni child"));
