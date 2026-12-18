@@ -16,14 +16,16 @@ _start:
     jle .Lfail
     movl %eax, -40(%rsp)
     movl -40(%rsp), %edi
-    xorq %rsi, %rsi
+    leaq -48(%rsp), %rsi
     xorq %rdx, %rdx
     xorq %r10, %r10
     xorq %r8, %r8
     xorq %r9, %r9
     movl $0x1FA, %eax
     syscall
-    cmpq $7, %rax
+    testq %rax, %rax
+    jne .Lfail
+    cmpq $7, -48(%rsp)
     jne .Lfail
 
     /* Create a channel pair; the first endpoint is the service listener. */
