@@ -1448,9 +1448,18 @@ mod native_init_stage {
             if process.entry() != entry || process.stack_pointer() != stack_pointer {
                 return Err(omni_kernel7::sched::SchedError::InvalidState);
             }
-            let thread = KERNEL.sched.spawn(space, init_thread, process.pid().raw() as usize)?;
+            let thread = match KERNEL.sched.spawn(space, init_thread, process.pid().raw() as usize) {
+                Ok(thread) => thread,
+                Err(error) => {
+                    if unsafe { PROCESS_TABLE.get().cancel_reservation(process.pid()) }.is_err() {
+                        return Err(omni_kernel7::sched::SchedError::InvalidState);
+                    }
+                    return Err(error);
+                }
+            };
             if unsafe { PROCESS_TABLE.get().bind_thread(process.pid(), thread.raw()) }.is_err() {
                 let _ = KERNEL.sched.kill(thread);
+                let _ = unsafe { PROCESS_TABLE.get().cancel_reservation(process.pid()) };
                 return Err(omni_kernel7::sched::SchedError::InvalidState);
             }
             Ok(thread)
