@@ -1836,11 +1836,27 @@ mod native_init_stage {
             return -1;
         };
         loop {
-            let child = match unsafe { PROCESS_TABLE.get().by_pid(child_pid) } {
+            let mut child = match unsafe { PROCESS_TABLE.get().by_pid(child_pid) } {
                 Some(child) if child.parent() == Some(parent.pid()) => child,
                 Some(_) => return -3,
                 None => return -1,
             };
+            // A fault or scheduler kill bypasses SYS_EXIT. Reconcile its recorded scheduler
+            // exit status so a parent cannot wait forever for a dead child.
+            if child.state() != ProcessState::Exited {
+                if let Some(raw_thread) = child.thread_id() {
+                    if let Some(thread_id) = omni_kernel7::sched::ThreadId::from_raw(raw_thread) {
+                        if let Some(status) = KERNEL.sched.exit_code_of(thread_id) {
+                            unsafe {
+                                PROCESS_TABLE.get().mark_exited_by_pid(child_pid, status)
+                                    .unwrap_or_else(|_| fail("B17: reconcile waited child exit"));
+                            }
+                            child = unsafe { PROCESS_TABLE.get().by_pid(child_pid) }
+                                .unwrap_or_else(|| fail("B17: waited child record vanished"));
+                        }
+                    }
+                }
+            }
             if child.state() == ProcessState::Exited {
                 let status = unsafe {
                     PROCESS_TABLE.get().claim_wait(parent.pid(), child_pid).unwrap_or(-17)
