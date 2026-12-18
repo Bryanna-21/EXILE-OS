@@ -1791,7 +1791,7 @@ mod native_init_stage {
                 if record.state() != ProcessState::Blocked || sched.live() != 1 {
                     fail("init: PID 1 did not persist in blocked state");
                 }
-                out!("OMNI8 INIT: PID 1 persisted while awaiting IPC\\n");
+                out!("OMNI8 INIT: PID 1 persisted while awaiting IPC\n");
                 let mut state = IPC.state.lock();
                 let (object, _) = state.resolve(
                     INIT_SPACE,
