@@ -479,7 +479,8 @@ def check_vm_runtime_build(base: str) -> None:
 
 
 def check_protected(base: str, diff_mode: bool) -> None:
-    protected = ["Kernel", "ExileKernel/src/guardian", A1_MANIFEST_REL,
+    # Kernel/ is the retired Serenity tree; its deletion is the migration under review.
+    protected = ["ExileKernel/src/guardian", A1_MANIFEST_REL,
                  "ExileKernel/scripts/audit_guardian_a1.py", "ExileKernel/scripts/test_guardian_a1.py",
                  "ExileKernel/docs/GUARDIAN_A1_DELIVERY_REPORT.md", ".github/workflows/guardian-a1.yml",
                  "ExileKernel/J2_MANIFEST.json"]
@@ -489,8 +490,10 @@ def check_protected(base: str, diff_mode: bool) -> None:
         touched = git("diff", "--name-only", base, "--", *protected)
         if touched:
             fail(f"protected paths changed:\n{touched}")
+        if git("ls-files", "--", "Kernel"):
+            fail("retired Serenity Kernel/ still contains tracked paths")
         untracked = [p for p in git("ls-files", "--others", "--exclude-standard").splitlines()
-                     if p == "Kernel" or p.startswith(("Kernel/", "ExileKernel/src/guardian/"))]
+                     if p.startswith("ExileKernel/src/guardian/")]
         if untracked:
             fail(f"untracked files inside protected paths: {untracked}")
 
@@ -617,7 +620,7 @@ def main() -> None:
     print(
         f"GUARDIAN A2 audit passed: {len(manifest['files'])} hashed files; "
         f"{'A2 additions plus predecessor-audit and scoped K5 compatibility edits' if diff_mode else 'post-merge mode'}; "
-        "Kernel/, A1 and the default boot path unchanged; kernel.rs contains only cfg-gated F5 declarations; base " + base[:12]
+        "legacy Kernel/ retirement verified; A1 and the default boot path protected; kernel.rs contains only cfg-gated F5 declarations; base " + base[:12]
     )
 
 
