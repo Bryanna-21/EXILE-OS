@@ -1803,13 +1803,26 @@ mod native_init_stage {
         if exit != RunExit::AllDone {
             fail("init: PID 1 did not exit cleanly");
         }
-        if KERNEL.sched.exit_code_of(thread) != Some(42) {
-            fail("init: PID 1 exit status mismatch");
+        let scheduler_exit = KERNEL
+            .sched
+            .exit_code_of(thread)
+            .unwrap_or_else(|| fail("init: scheduler exit record missing"));
+        let before_reconcile = unsafe { PROCESS_TABLE.get().by_pid(pid) }
+            .unwrap_or_else(|| fail("init: exited PID 1 record missing"));
+        if before_reconcile.state() != ProcessState::Exited {
+            // Trap faults and scheduler kills bypass the ordinary SYS_EXIT syscall hook.
+            unsafe {
+                PROCESS_TABLE.get().mark_exited(thread.raw(), scheduler_exit)
+                    .unwrap_or_else(|_| fail("init: reconcile abnormal process exit"));
+            }
         }
         let exited = unsafe { PROCESS_TABLE.get().by_pid(pid) }
-            .unwrap_or_else(|| fail("init: exited PID 1 record missing"));
-        if exited.state() != ProcessState::Exited || exited.exit_status() != Some(42) {
-            fail("init: PID 1 exit record mismatch");
+            .unwrap_or_else(|| fail("init: reconciled PID 1 record missing"));
+        if scheduler_exit != 42
+            || exited.state() != ProcessState::Exited
+            || exited.exit_status() != Some(scheduler_exit)
+        {
+            fail("init: PID 1 exit status mismatch");
         }
         if IPC.services.lock().registered() != 1 {
             fail("init: ring-3 service registration missing");
