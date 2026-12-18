@@ -69,7 +69,7 @@ required=(
   tests/fixtures/omni-child.S tests/fixtures/omni-child.ld
   scripts/build.sh scripts/check_image.py scripts/check_asm.py scripts/gen_isr.py
   scripts/qemu_test.py scripts/verify.sh
-  docs/AUDIT.md docs/BOOT.md docs/GDT-TSS.md docs/IDT-EXCEPTIONS.md docs/MEMORY.md
+  docs/AUDIT.md docs/BOOT.md docs/PROCESS-SPAWN.md docs/GDT-TSS.md docs/IDT-EXCEPTIONS.md docs/MEMORY.md
   docs/PRIVILEGE-TRANSITION.md docs/SCHEDULER.md docs/TIMER.md docs/SYSCALL.md
   docs/SECURITY.md docs/TEST-PLAN.md
   ../OMNI-Kernel-Batch-7/Cargo.toml ../OMNI-Kernel-Batch-7/kernel/lib.rs
