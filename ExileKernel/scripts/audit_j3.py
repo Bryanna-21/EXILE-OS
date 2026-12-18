@@ -282,6 +282,10 @@ def main():
                 need(branch == retirement_branch and status == "D",
                      f"legacy boot-verification helper may only be deleted: {rel}")
                 continue
+            if rel == "Meta/Exile/validation/exile_validate.py":
+                need(branch == retirement_branch and status == "D",
+                     f"legacy Serenity validation helper may only be deleted: {rel}")
+                continue
             need(rel.startswith(ALLOWED_PREFIXES), f"unauthorized changed path: {rel}")
         for rel in untracked:
             need(not rel.startswith("Kernel/"), f"protected Kernel path added: {rel}")
