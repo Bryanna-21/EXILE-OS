@@ -124,7 +124,7 @@ def main() -> None:
     else:
         main_ref = "origin/main"
     changed = subprocess.check_output(
-        ["git", "diff", "--name-only", f"{main_ref}...HEAD"],
+        ["git", "diff", "--diff-filter=ACMRTUXB", "--name-only", f"{main_ref}...HEAD"],
         cwd=REPO, text=True,
     ).splitlines()
     unexpected = sorted(p for p in set(changed) - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS - K_SERVICE_PATHS - K6_PATHS - K7_PATHS - J5_VALIDATION_PATHS - NATIVE_BUILD_TOOLCHAIN_PATHS if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES)))

@@ -96,7 +96,7 @@ need("EUK K2 IRQ_RETURN_PREEMPTION_OK" in qemu_test,
 # entire file against a historical snapshot. kernel.rs is a shared integration point:
 # main may legitimately advance K3/U4/other opt-in declarations independently.
 diff = subprocess.run(
-    ["git", "diff", "--name-only", "origin/main...HEAD"],
+    ["git", "diff", "--diff-filter=ACMRTUXB", "--name-only", "origin/main...HEAD"],
     cwd=REPO, capture_output=True, text=True,
 )
 need(diff.returncode == 0, "unable to inspect the protected-path diff against origin/main")

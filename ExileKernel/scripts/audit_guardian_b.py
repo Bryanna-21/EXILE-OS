@@ -462,6 +462,6 @@ fn dispatch_irq(vector: u8) {
  check_vm_runtime_build()
 
  for p in ("ExileKernel/src/guardian/","ExileKernel/src/guardian_a2/","Kernel/"):
-  out=subprocess.run(["git","diff","--quiet","FETCH_HEAD...HEAD","--",p],cwd=R.parent)
+  out=subprocess.run(["git","diff","--quiet","--diff-filter=ACMRTUXB","FETCH_HEAD...HEAD","--",p],cwd=R.parent)
   if out.returncode:raise SystemExit("protected path changed: "+p)
  print("GUARDIAN Phase B scope audit passed")

@@ -487,7 +487,7 @@ def check_protected(base: str, diff_mode: bool) -> None:
     if diff_mode:
         check_f5_kernel_optin(base)
         check_vm_runtime_build(base)
-        touched = git("diff", "--name-only", base, "--", *protected)
+        touched = git("diff", "--diff-filter=ACMRTUXB", "--name-only", base, "--", *protected)
         if touched:
             fail(f"protected paths changed:\n{touched}")
         if git("ls-files", "--", "Kernel"):

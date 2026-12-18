@@ -100,7 +100,7 @@ set(exile_options "")
 macro(exile_option name)
     set(${ARGV})
     get_property(type CACHE "${name}" PROPERTY TYPE)
-    
+
 # OMNI currently produces a kernel image, not a staged OS payload.
 set(exile_install_step INSTALL_COMMAND "${CMAKE_COMMAND}" -E true)
 set(exile_step_targets configure install)
