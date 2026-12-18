@@ -17,9 +17,9 @@ pub fn valid_module_name(name: &[u8]) -> bool {
         && name.len() <= MAX_MODULE_NAME
         && name != b"."
         && name != b".."
-        && name.iter().all(|byte| {
-            byte.is_ascii_alphanumeric() || matches!(*byte, b'-' | b'_' | b'.')
-        })
+        && name
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(*byte, b'-' | b'_' | b'.'))
 }
 const PF_R: u32 = 4;
 const PF_W: u32 = 2;
