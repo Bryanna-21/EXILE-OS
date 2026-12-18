@@ -154,7 +154,7 @@ def run_case(name, qemu, grub, out, timeout):
     os.makedirs(os.path.join(stage, "boot", "grub"), exist_ok=True)
     shutil.copy(elf, os.path.join(stage, "boot", "omni8.elf"))
     grub_cfg = open(os.path.join(ROOT, "boot", "grub.cfg")).read()
-    if name in ("native-init", "native-spawn"):
+    if name in ("native-init", "native-spawn", "native-supervision"):
         fixture = os.path.join(ROOT, "tests", "fixtures")
         init_obj = os.path.join(work, "omni-init.o")
         init_elf = os.path.join(work, "omni-init.elf")
