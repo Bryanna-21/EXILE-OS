@@ -1881,7 +1881,7 @@ mod native_init_stage {
                 if unsafe { PROCESS_TABLE.get().claim_wait(parent.pid(), child_pid) } != Ok(status) {
                     return -17;
                 }
-                out!("OMNI8 PROCESS: child PID {} exited with status {}\\n", child_pid.raw(), status);
+                out!("OMNI8 PROCESS: child PID {} exited with status {}\n", child_pid.raw(), status);
                 return 0;
             }
             if KERNEL.sched.sleep_ticks(1).is_err() {
@@ -2203,12 +2203,18 @@ mod native_init_stage {
         if exit != RunExit::AllDone {
             fail("init: PID 1 did not exit cleanly");
         }
-        let scheduler_exit = KERNEL
-            .sched
-            .exit_code_of(thread)
-            .unwrap_or_else(|| fail("init: scheduler exit record missing"));
         let before_reconcile = unsafe { PROCESS_TABLE.get().by_pid(pid) }
             .unwrap_or_else(|| fail("init: exited PID 1 record missing"));
+        // Normal SYS_EXIT records the status in the process table before the scheduler
+        // switches away. Consult the scheduler's bounded exit log only for abnormal exits
+        // (faults/kills) that bypass that syscall transition.
+        let scheduler_exit = if before_reconcile.state() == ProcessState::Exited {
+            before_reconcile.exit_status()
+                .unwrap_or_else(|| fail("init: normal process exit status missing"))
+        } else {
+            KERNEL.sched.exit_code_of(thread)
+                .unwrap_or_else(|| fail("init: scheduler exit record missing"))
+        };
         if before_reconcile.state() != ProcessState::Exited {
             // Trap faults and scheduler kills bypass the ordinary SYS_EXIT syscall hook.
             unsafe {
