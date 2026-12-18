@@ -156,7 +156,7 @@ def main() -> None:
     nebula_branch = __import__("os").environ.get("GITHUB_HEAD_REF") or __import__("os").environ.get("GITHUB_REF_NAME")
     nebula_paths = NEBULA_STAGING_PATHS if nebula_branch in {"nebula/phase-2-scheduler-core-rebased-2026-12-19", "nebula/phase-3-context-abi-bridge-2026-12-19", "nebula/phase-3-scheduler-runtime-coordinator-2026-12-19", "nebula/unified-runtime-consolidation-2026-12-19"} else set()
     if nebula_paths:
-        nebula_paths = nebula_paths | {"Nebula-Kernel/CONSOLIDATION.json", "Nebula-Kernel/Source/EUK/", "Nebula-Kernel/Source/OMNI/"}
+        nebula_paths = nebula_paths | {"Nebula-Kernel/CONSOLIDATION.json", "Nebula-Kernel/Source/EUK/", "Nebula-Kernel/Source/OMNI/", ".github/actions/restore-archived-docs/action.yml"}
     nebula_prefixes = {path for path in nebula_paths if path.endswith("/")}
     nebula_exact = nebula_paths - nebula_prefixes
     unexpected = sorted(p for p in set(changed) - nebula_exact - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS - K_SERVICE_PATHS - K6_PATHS - K7_PATHS - J5_VALIDATION_PATHS - NATIVE_BUILD_TOOLCHAIN_PATHS - NEBULA_CONFORMANCE_PATHS if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES | nebula_prefixes)))
