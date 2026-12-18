@@ -41,6 +41,10 @@ _start:
     movq $0, -72(%rsp)
     movl -28(%rsp), %edi
     leaq -112(%rsp), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
     movl $0x103, %eax
     syscall
     cmpq $-9, %rax
