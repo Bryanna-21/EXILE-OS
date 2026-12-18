@@ -116,9 +116,32 @@ impl<const N: usize> SchedulerRuntime<N> {
         })
     }
 
-    /// Confirm that the architecture layer has completed the hand-off.
-    /// Must be called on the execution context selected by the corresponding
-    /// plan, after the low-level switch has restored that context.
+    /// Complete the hand-off currently published for this CPU.
+    ///
+    /// The architecture layer calls this on the newly resumed stack immediately
+    /// after the low-level switch returns. It deliberately takes no plan token:
+    /// a resumed thread cannot rely on the token stored in its own suspended
+    /// call frame, because the switch it is completing was initiated by another
+    /// execution context. The single-CPU pending record is the authoritative token.
+    pub fn complete_current_switch(&mut self) -> Result<DispatchPlan, RuntimeError> {
+        let pending = self.pending.ok_or(RuntimeError::StaleCompletion)?;
+        if self.policy.current() != Some(pending.next) {
+            return Err(RuntimeError::StaleCompletion);
+        }
+        if let Some(prev) = pending.prev {
+            self.policy.switch_complete(prev)?;
+        }
+        self.pending = None;
+        Ok(DispatchPlan {
+            sequence: pending.sequence,
+            prev: pending.prev,
+            next: pending.next,
+            switched: true,
+        })
+    }
+
+    /// Token-checked completion for callers that carry the dispatch plan
+    /// through a platform-specific trampoline.
     pub fn complete_switch(&mut self, plan: DispatchPlan) -> Result<(), RuntimeError> {
         if !plan.switched {
             if plan.prev == Some(plan.next) && self.pending.is_none() {
