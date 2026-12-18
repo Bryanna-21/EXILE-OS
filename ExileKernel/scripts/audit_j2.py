@@ -116,6 +116,8 @@ try:
  allowed = allowed + ("ExileKernel/src/k4/per_cpu_scheduler.rs", "ExileKernel/scripts/boot_test.py")
  allowed = allowed + ("ExileKernel/src/smp/ipi.rs",)
  allowed = allowed + (".github/workflows/exile-boot-trust.yml", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/kernel-preemption-boot.yml", "Meta/CMake/exile_boot_verification_checks.cmake", "Meta/Exile/validation/exile_validate.py", "OMNI-Kernel/scripts/acceptance.py")
+ # Nebula Phase 4 adds only a dedicated host/no_std scheduler test runner and its path-filtered workflow.
+ allowed = allowed + (".github/workflows/nebula-scheduler-conformance.yml", "ExileKernel/scripts/test_nebula_scheduler.py")
 
  head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git", "-C", str(ROOT.parent), "branch", "--show-current"], capture_output=True, text=True, check=False).stdout.strip()
  if head == "omni/remove-serenity-kernel-2026-12-18":
