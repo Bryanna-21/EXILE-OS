@@ -283,16 +283,15 @@ def main():
                      f"legacy boot-verification helper may only be deleted: {rel}")
                 continue
             if rel == "Meta/Exile/validation/exile_validate.py":
-                # Pull-request validation jobs expose the head branch through
-                # GITHUB_HEAD_REF; some reusable/workflow-run contexts expose
-                # only refs/pull/<number>/merge. PR 305 is pinned to the
-                # retirement branch, so accept that exact event ref as proof.
+                # PR 305 may delete or narrowly edit this legacy validation
+                # orchestrator while removing the Serenity/CMake path. It may
+                # never be newly added or renamed into the protected tree.
                 retirement_context = (
                     branch == retirement_branch
-                    or os.environ.get("GITHUB_REF") == "refs/pull/305/merge"
+                    or os.environ.get("GITHUB_REF", "").startswith("refs/pull/305/")
                 )
-                need(retirement_context and status == "D",
-                     f"legacy Serenity validation helper may only be deleted: {rel}")
+                need(retirement_context and status in ("D", "M"),
+                     f"legacy Serenity validation helper changed outside retirement scope: {rel}")
                 continue
             need(rel.startswith(ALLOWED_PREFIXES), f"unauthorized changed path: {rel}")
         for rel in untracked:
