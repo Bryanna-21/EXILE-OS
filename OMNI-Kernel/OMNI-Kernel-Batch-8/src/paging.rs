@@ -402,7 +402,7 @@ impl<'a, M: PhysMem, A: FrameSource> Mapper<'a, M, A> {
     ///
     /// Kernel/supervisor leaf mappings are never freed. The address space must not be active
     /// on any CPU; callers must perform any required TLB invalidation before teardown.
-    pub fn destroy_user_space(self) -> Result<(), MapError> {
+    pub fn destroy_owned_user_space(self) -> Result<(), MapError> {
         reclaim_user_table(self.mem, self.frames, self.root, 4)
     }
 
