@@ -270,7 +270,7 @@ def main():
                                    check=True, capture_output=True, text=True).stdout.splitlines()
         restore_manifest = os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
         restored_docs = set(Path(restore_manifest).read_text(encoding="utf-8").splitlines()) if restore_manifest and Path(restore_manifest).is_file() else set()
-        untracked = [name for name in untracked if name not in restored_docs]
+        untracked = [name for name in untracked if name not in restored_docs and name != ".zig-cache" and not name.startswith(".zig-cache/")]
         for rel, meta in manifest["modified_files"].items():
             blob = subprocess.run(["git", "-C", str(REPO), "rev-parse", f"{BASELINE}:{rel}"],
                                   check=True, capture_output=True, text=True).stdout.strip()
