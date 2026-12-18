@@ -1,0 +1,46 @@
+# Expected serial transcript, variant "native-supervision" (built with --test-exit). Exit status must be 33.
+# Exact in-order transcript; machine-dependent INFO lines are ignored.
+OMNI8 BOOT: start
+OMNI8 VARIANT: ring3
+OMNI8 BOOT: multiboot ok
+~OMNI8 MEM: map parsed regions=[0-9]+ usable_ranges=[0-9]+
+OMNI8 GDT: loaded
+OMNI8 TSS: loaded
+OMNI8 IDT: loaded
+OMNI8 PAGING: wx tables active
+OMNI8 FRAMES: alloc/free ok
+OMNI8 PAGING: page-table reclamation ok
+OMNI8 TRAP: breakpoint ok
+OMNI8 TRAP: undefined-opcode ok
+OMNI8 TRAP: divide-error ok
+OMNI8 TRAP: write-to-text pagefault ok
+OMNI8 TRAP: exec-from-nx pagefault ok
+OMNI8 TRAP: unmapped-read pagefault ok
+OMNI8 TRAP: null-read pagefault ok
+OMNI8 TRAP: positive controls ok
+OMNI8 SCHED: order ok switches=12
+OMNI8 TIMER: ticks ok
+OMNI8 RING3: two user address spaces registered
+OMNI8 RING3: cpl3 syscalls from two spaces ok
+OMNI8 IPC: cross-space send/receive ok
+OMNI8 IPC: blocking receive/wakeup ok
+OMNI8 IPC: cancellation-aware receive ok
+OMNI8 IPC: timeout and peer closure ok
+OMNI8 IPC: user capability transfer/use ok
+OMNI8 IPC: invalid-pointer denial ok
+OMNI8 IPC: capability cleanup ok
+OMNI8 SERVICE: init registration/connect/accept ok
+OMNI8 INITRD: omni-init discovered
+OMNI8 INIT: transactional scheduler launch committed
+OMNI8 INIT: ELF64 image loaded into physical user pages
+OMNI8 SUPERVISOR: started omni-service PID 2
+OMNI8 SUPERVISOR: omni-service PID 2 exited status 7 state Backoff
+OMNI8 SUPERVISOR: started omni-service PID 3
+OMNI8 SUPERVISOR: omni-service PID 3 exited status 7 state Backoff
+OMNI8 SUPERVISOR: started omni-service PID 4
+OMNI8 SUPERVISOR: omni-service PID 4 exited status 7 state Failed
+OMNI8 SUPERVISOR: restart budget exhausted
+OMNI8 INIT: PID 1 registered its service from ring 3
+OMNI8 INIT: PID 1 persisted while awaiting IPC
+OMNI8 INIT: PID 1 gracefully shut down and resources reclaimed
+OMNI8 TEST PASS
