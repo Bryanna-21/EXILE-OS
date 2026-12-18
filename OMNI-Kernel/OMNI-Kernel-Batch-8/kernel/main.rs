@@ -1710,6 +1710,25 @@ mod native_init_stage {
         }
         // SAFETY: the boot information range was validated before PID 1 entered user mode.
         let info = unsafe { core::slice::from_raw_parts(info_ptr as *const u8, INFO_BYTES) };
+        let module_count = multiboot::module_count(info)
+            .unwrap_or_else(|_| fail("init: Multiboot module count"));
+        out!("OMNI8 INITRD: modules={} info={:#x} map_top={:#x}\\n", module_count, info_ptr, ram_top);
+        for index in 0..module_count {
+            let descriptor = multiboot::module_at(info, index, CEILING, read_phys_u32)
+                .unwrap_or_else(|_| fail("init: Multiboot module descriptor"));
+            let mut name = [0u8; 16];
+            for offset in 0..name.len() {
+                let Some(byte) = read_phys_u8(descriptor.string + offset as u64) else {
+                    break;
+                };
+                name[offset] = byte;
+                if byte == 0 {
+                    break;
+                }
+            }
+            out!("OMNI8 INITRD: module{} {:#x}..{:#x} name_ptr={:#x} name={:?}\\n",
+                index, descriptor.start, descriptor.end, descriptor.string, &name);
+        }
         let module = match omni8::modules::find_named(
             info,
             ram_top,
