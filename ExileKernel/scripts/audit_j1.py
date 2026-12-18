@@ -121,6 +121,7 @@ if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or os.environ.get("GITHUB_HEA
         "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
         "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
         "Nebula-Kernel/Source/EUK/src/sched.rs",
+        "Nebula-Kernel/Source/EUK/src/runqueue.rs",
     )
 
 try:
