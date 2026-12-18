@@ -64,7 +64,9 @@ required=(
   tests/process_tests.rs tests/process_table_tests.rs
   tests/expected/base.txt tests/expected/ring3.txt tests/expected/preempt.txt tests/expected/ring3-fault.txt
   tests/expected/trap-fault.txt tests/expected/magic-fault.txt tests/expected/cpu-fault.txt
-  tests/fixtures/omni-init.S tests/fixtures/omni-init.ld tests/fixtures/omni-child.S tests/fixtures/omni-child.ld
+  tests/expected/native-init.txt tests/expected/native-spawn.txt
+  tests/fixtures/omni-init.S tests/fixtures/omni-init-b16.S tests/fixtures/omni-init.ld
+  tests/fixtures/omni-child.S tests/fixtures/omni-child.ld
   scripts/build.sh scripts/check_image.py scripts/check_asm.py scripts/gen_isr.py
   scripts/qemu_test.py scripts/verify.sh
   docs/AUDIT.md docs/BOOT.md docs/GDT-TSS.md docs/IDT-EXCEPTIONS.md docs/MEMORY.md
