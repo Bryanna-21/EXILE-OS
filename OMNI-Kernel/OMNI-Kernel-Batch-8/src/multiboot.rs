@@ -214,6 +214,18 @@ pub const INFO_BYTES: usize = 88;
 /// length; this many bytes after each pointer are reserved so the allocator never reuses them.
 pub const STRING_RESERVE: u64 = 4096;
 pub const MAX_MODULES: u32 = 16;
+
+/// Highest address in the original usable-RAM map, before loader-owned ranges are removed.
+/// Reserved boot modules still need to remain mapped for the kernel to read them; only the
+/// allocator's usable ranges should exclude those reservations.
+pub fn highest_usable_end(regions: &[Region], ceiling: u64) -> u64 {
+    regions
+        .iter()
+        .filter(|region| region.kind == KIND_USABLE)
+        .map(|region| region.end.min(ceiling))
+        .max()
+        .unwrap_or(0)
+}
 pub const FLAG_MODULES: u32 = 1 << 3;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
