@@ -107,6 +107,7 @@ NEBULA_STAGING_PATHS = {
     "Nebula-Kernel/Core/Scheduler/Cargo.toml",
     "Nebula-Kernel/Core/Scheduler/src/lib.rs",
     "Nebula-Kernel/Core/Scheduler/src/arch/",
+    "Nebula-Kernel/Core/Scheduler/src/runtime.rs",
     "Nebula-Kernel/Core/Scheduler/src/arch/mod.rs",
     "Nebula-Kernel/Core/Scheduler/src/arch/x86_64.rs",
     "Nebula-Kernel/Source/EUK/scripts/audit_j1.py",
