@@ -142,6 +142,7 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
         "Nebula-Kernel/Core/Scheduler/",
         "Nebula-Kernel/Source/EUK/",
         "Nebula-Kernel/Source/OMNI/",
+        "Nebula-Kernel/Meta/",
     )
 
 def main():
