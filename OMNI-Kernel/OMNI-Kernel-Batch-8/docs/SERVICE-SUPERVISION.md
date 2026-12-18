@@ -30,7 +30,7 @@ A failed module load, scheduler publication, identity check, cleanup, or process
 
 ## QEMU acceptance
 
-The `native-supervision` QEMU case boots separate `omni-init` and `omni-service` ELF modules. PID 1 invokes B18 supervision. The service reports a heartbeat and exits with status 7. The real kernel starts three successive instances (initial start plus two permitted restarts), observes each exit, waits through backoff, reclaims each child address space, and stops after the restart budget is exhausted. PID 1 then completes the existing service-directory, blocking IPC, cancellation and teardown scenario.
+The `native-supervision` QEMU case boots separate `omni-init` and `omni-service` ELF modules. PID 1 invokes B18 supervision. The service reports a heartbeat and then blocks without refreshing it. The real kernel enforces the health deadline, terminates the unhealthy scheduler thread, reconciles its exit record, starts three successive instances (initial start plus two permitted restarts), waits through bounded backoff, reclaims each child address space, and stops after the restart budget is exhausted. PID 1 then completes the existing service-directory, blocking IPC, cancellation and teardown scenario.
 
 The same Batch 8 runner is used for QEMU `pc` and `q35`; hosted Rust, Zig, CMake and independent OMNI build-entry checks remain in the workflow.
 
