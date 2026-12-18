@@ -118,8 +118,8 @@
     },
     {
       "path": "scripts/build.sh",
-      "sha256": "5ca5ee8dd4be91b8acf5610681e30063f1c6711ae16f06bfcc8bdab3de38276c",
-      "bytes": 4257
+      "sha256": "84d7d4d91b1c7b3f5f6c75d6e3e7fbd514430ecd567892e173efc8dd15356998",
+      "bytes": 5157
     },
     {
       "path": "scripts/check_asm.py",
