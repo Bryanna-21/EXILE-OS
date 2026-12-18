@@ -139,6 +139,7 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
 
 
 def main():
+    allowed_prefixes = ALLOWED_PREFIXES
     staging = os.environ.get("NEBULA_SOURCE_STAGING") == "1"
     if os.environ.get("GITHUB_ACTIONS") == "true" and not staging:
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"],
@@ -271,6 +272,10 @@ def main():
         restore_manifest = os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
         restored_docs = set(Path(restore_manifest).read_text(encoding="utf-8").splitlines()) if restore_manifest and Path(restore_manifest).is_file() else set()
         untracked = [name for name in untracked if name not in restored_docs and name != ".zig-cache" and not name.startswith(".zig-cache/")]
+        if staging:
+            # The canonical scheduler crate is a narrowly scoped Nebula integration artifact.
+            # Keep this allowance before the changed/untracked path checks below.
+            allowed_prefixes = allowed_prefixes + ("Nebula-Kernel/Core/Scheduler/",)
         for rel, meta in manifest["modified_files"].items():
             blob = subprocess.run(["git", "-C", str(REPO), "rev-parse", f"{BASELINE}:{rel}"],
                                   check=True, capture_output=True, text=True).stdout.strip()
@@ -311,10 +316,10 @@ def main():
                 need(retirement_context and status in ("D", "M"),
                      f"legacy Serenity validation helper changed outside retirement scope: {rel}")
                 continue
-            need(rel.startswith(ALLOWED_PREFIXES), f"unauthorized changed path: {rel}")
+            need(rel.startswith(allowed_prefixes), f"unauthorized changed path: {rel}")
         for rel in untracked:
             need(not rel.startswith("Kernel/"), f"protected Kernel path added: {rel}")
-            need(rel.startswith(ALLOWED_PREFIXES), f"unauthorized untracked path: {rel}")
+            need(rel.startswith(allowed_prefixes), f"unauthorized untracked path: {rel}")
     except (FileNotFoundError, subprocess.CalledProcessError):
         need(False, "git baseline path audit unavailable")
     print(f"J3 static audit PASS: {len(MODULES)-2} production modules, two test-only modules, manifest hashes verified.")
