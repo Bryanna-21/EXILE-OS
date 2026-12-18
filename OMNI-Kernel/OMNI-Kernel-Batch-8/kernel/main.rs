@@ -1947,48 +1947,45 @@ mod native_init_stage {
         if spaces.create(space_id).is_err() {
             return false;
         }
-        let Some(space) = spaces.get_mut(space_id) else {
-            let _ = spaces.destroy(space_id);
-            return false;
-        };
-        for segment in &image.segments[..image.segment_count] {
-            let start = segment.virtual_address & !(PAGE_SIZE - 1);
-            let end = match segment
-                .virtual_address
-                .checked_add(segment.memory_size)
-                .and_then(|value| value.checked_add(PAGE_SIZE - 1))
-            {
-                Some(value) => value & !(PAGE_SIZE - 1),
-                None => {
-                    let _ = spaces.destroy(space_id);
-                    return false;
+        let mapped = if let Some(space) = spaces.get_mut(space_id) {
+            let mut ok = true;
+            for segment in &image.segments[..image.segment_count] {
+                let start = segment.virtual_address & !(PAGE_SIZE - 1);
+                let end = match segment
+                    .virtual_address
+                    .checked_add(segment.memory_size)
+                    .and_then(|value| value.checked_add(PAGE_SIZE - 1))
+                {
+                    Some(value) => value & !(PAGE_SIZE - 1),
+                    None => {
+                        ok = false;
+                        break;
+                    }
+                };
+                let perm = if segment.flags & 2 != 0 {
+                    UserPerm::RW
+                } else {
+                    UserPerm::R
+                };
+                if space.map(start, end - start, perm).is_err() {
+                    ok = false;
+                    break;
                 }
-            };
-            let perm = if segment.flags & 2 != 0 {
-                UserPerm::RW
-            } else {
-                UserPerm::R
-            };
-            if space.map(start, end - start, perm).is_err() {
-                let _ = spaces.destroy(space_id);
-                return false;
             }
-        }
-        let stack_len = match loaded.stack_pages.checked_mul(PAGE_SIZE) {
-            Some(length) => length,
-            None => {
-                let _ = spaces.destroy(space_id);
-                return false;
+            if ok {
+                let stack_len = loaded.stack_pages.checked_mul(PAGE_SIZE);
+                ok = stack_len.is_some_and(|length| {
+                    space.map(loaded.stack_start, length, UserPerm::RW).is_ok()
+                });
             }
+            ok
+        } else {
+            false
         };
-        if spaces
-            .get_mut(space_id)
-            .is_none_or(|space| space.map(loaded.stack_start, stack_len, UserPerm::RW).is_err())
-        {
+        if !mapped {
             let _ = spaces.destroy(space_id);
-            return false;
         }
-        true
+        mapped
     }
 
     pub fn run(ram_top: u64, info_ptr: u64) {
