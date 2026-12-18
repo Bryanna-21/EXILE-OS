@@ -112,7 +112,7 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Meta/CMake/Superbuild/CMakeLists.txt", "
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_a5/", "ExileKernel/scripts/audit_guardian_a5.py", "ExileKernel/scripts/test_guardian_a5.py")
 
 # Exact legacy boot workflows retired by the Serenity removal PR.
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/exile-boot-trust.yml", ".github/workflows/exile-kernel-boot.yml")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/exile-boot-trust.yml", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/kernel-preemption-boot.yml")
 
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/u2/kernel_template.rs", "ExileKernel/src/u2/mapping_apply.rs", "ExileKernel/src/u2/verification.rs")
 
