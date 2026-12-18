@@ -1955,6 +1955,19 @@ mod native_init_stage {
         {
             return -3;
         }
+        let mut requested_module = [0u8; omni8::process::MAX_MODULE_NAME];
+        if KERNEL.spaces.lock().copy_from_user(
+            &USER_BACKING,
+            parent.address_space(),
+            KERNEL.sched.loaded_space(),
+            frame.rdi,
+            &mut requested_module[..frame.rsi as usize],
+        ).is_err() {
+            return -32;
+        }
+        if &requested_module[..frame.rsi as usize] != SERVICE_NAME {
+            return -1;
+        }
         if unsafe { *SERVICE_SUPERVISION_STARTED.get() } {
             return -17;
         }
