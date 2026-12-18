@@ -157,6 +157,8 @@ try:
     allowed += ("ExileKernel/src/k4/per_cpu_scheduler.rs", "ExileKernel/scripts/boot_test.py")
     # K4 reschedule-IPI completion publication is a narrowly scoped SMP runtime fix.
     allowed += ("ExileKernel/src/smp/ipi.rs",)
+    # Nebula Phase 4 adds only the dedicated host/no_std scheduler conformance runner.
+    allowed += (".github/workflows/nebula-scheduler-conformance.yml", "ExileKernel/scripts/test_nebula_scheduler.py")
     for name in changed + untracked:
         require(name.startswith(allowed), f"unauthorized changed path: {name}")
         require(not name.startswith("Kernel/"), f"protected Kernel path modified: {name}")

@@ -1,0 +1,40 @@
+name: Nebula Scheduler Conformance
+
+on:
+  pull_request:
+    paths:
+      - "ExileKernel/src/thread.rs"
+      - "ExileKernel/src/runqueue.rs"
+      - "ExileKernel/src/sched.rs"
+      - "ExileKernel/scripts/test_nebula_scheduler.py"
+      - "OMNI-Kernel/OMNI-Kernel-Batch-7/**"
+      - ".github/workflows/nebula-scheduler-conformance.yml"
+  push:
+    branches: [main]
+    paths:
+      - "ExileKernel/src/thread.rs"
+      - "ExileKernel/src/runqueue.rs"
+      - "ExileKernel/src/sched.rs"
+      - "ExileKernel/scripts/test_nebula_scheduler.py"
+      - "OMNI-Kernel/OMNI-Kernel-Batch-7/**"
+      - ".github/workflows/nebula-scheduler-conformance.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  scheduler-host-conformance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.91.1 --profile minimal
+
+      - name: Run EUK and OMNI scheduler host suites
+        env:
+          EUK_HOST_RUSTC: rustc +1.91.1
+          CARGO: cargo +1.91.1
+        run: python3 ExileKernel/scripts/test_nebula_scheduler.py

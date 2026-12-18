@@ -131,6 +131,9 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
 )
 
 
+# Nebula Phase 4 adds a dedicated host/no_std scheduler conformance gate.
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/nebula-scheduler-conformance.yml", "ExileKernel/scripts/test_nebula_scheduler.py")
+
 def main():
     if os.environ.get("GITHUB_ACTIONS") == "true":
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"],
