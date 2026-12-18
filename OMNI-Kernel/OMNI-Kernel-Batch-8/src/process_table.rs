@@ -256,11 +256,7 @@ impl ProcessTable {
     }
 
     /// Reconcile a scheduler-terminated thread that did not reach the ordinary exit syscall.
-    pub fn mark_exited_by_pid(
-        &mut self,
-        pid: ProcessId,
-        status: i64,
-    ) -> Result<(), ProcessError> {
+    pub fn mark_exited_by_pid(&mut self, pid: ProcessId, status: i64) -> Result<(), ProcessError> {
         let record = self.slot_mut(pid).ok_or(ProcessError::NotFound)?;
         if record.state == ProcessState::Exited {
             return if record.exit_status == Some(status) {
@@ -312,11 +308,7 @@ impl ProcessTable {
 
     /// Claim the single wait result for a direct child after it has exited.
     /// The parent relationship is checked before exposing the child's status.
-    pub fn claim_wait(
-        &mut self,
-        parent: ProcessId,
-        child: ProcessId,
-    ) -> Result<i64, ProcessError> {
+    pub fn claim_wait(&mut self, parent: ProcessId, child: ProcessId) -> Result<i64, ProcessError> {
         let record = self.slot_mut(child).ok_or(ProcessError::NotFound)?;
         if record.parent != Some(parent) {
             return Err(ProcessError::NotChild);
