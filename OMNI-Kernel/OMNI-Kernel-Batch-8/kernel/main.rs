@@ -22,7 +22,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use omni_kernel7::sched::Sched;
 use omni_kernel7::syscall::Kernel;
-use omni_kernel7::uaccess::{Access, Perm as UserPerm, UserBacking};
+use omni_kernel7::uaccess::{Perm as UserPerm, UserBacking};
 #[cfg(any(omni8_ring3, omni8_native_init))]
 use omni_kernel7::syscall::{install_syscall_hook, SyscallFrame};
 #[cfg(any(omni8_ring3, omni8_native_init))]
@@ -1826,7 +1826,7 @@ mod native_init_stage {
 
     fn wait_syscall(frame: &SyscallFrame) -> i64 {
         if frame.rdi == 0 || frame.rdi > u32::MAX as u64
-            || frame.rsi != 0 || frame.rdx != 0 || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0
+            || frame.rsi == 0 || frame.rdx != 0 || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0
         {
             return -1;
         }
@@ -1862,11 +1862,27 @@ mod native_init_stage {
                 }
             }
             if child.state() == ProcessState::Exited {
-                let status = unsafe {
-                    PROCESS_TABLE.get().claim_wait(parent.pid(), child_pid).unwrap_or(-17)
-                };
+                let status = child.exit_status().unwrap_or(ABNORMAL_EXIT_STATUS);
+                let status_bytes = status.to_le_bytes();
+                if KERNEL
+                    .spaces
+                    .lock()
+                    .copy_to_user(
+                        &USER_BACKING,
+                        parent.address_space(),
+                        KERNEL.sched.loaded_space(),
+                        frame.rsi,
+                        &status_bytes,
+                    )
+                    .is_err()
+                {
+                    return -32;
+                }
+                if unsafe { PROCESS_TABLE.get().claim_wait(parent.pid(), child_pid) } != Ok(status) {
+                    return -17;
+                }
                 out!("OMNI8 PROCESS: child PID {} exited with status {}\\n", child_pid.raw(), status);
-                return status;
+                return 0;
             }
             if KERNEL.sched.sleep_ticks(1).is_err() {
                 return -16;
