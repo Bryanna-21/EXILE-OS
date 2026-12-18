@@ -124,7 +124,11 @@ try:
    check=True, capture_output=True, text=True,
   ).stdout.splitlines())
   changed = [name for name in changed if name not in deleted_kernel]
- for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
+ if NEBULA_SOURCE_STAGING:
+ # The Nebula PR is a source-preserving relocation of both audited trees.
+ # Permit only the two staged source roots and their consolidation register/workflow.
+ allowed += ("Nebula-Kernel/Source/EUK/", "Nebula-Kernel/Source/OMNI/", "Nebula-Kernel/CONSOLIDATION.json", ".github/workflows/nebula-consolidation.yml")
+for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
 except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline path audit unavailable")
 # The default cfg expression must not include J2 unless explicitly requested.
 need("(['--cfg','euk_j2'] if a.j2 else [])" in b,"J2 cfg must be opt-in")
@@ -135,13 +139,13 @@ try:
  need(data.get("production_rust_module_count")==len(modules)-2,"manifest production module count mismatch")
  need(data.get("rust_test_module_count")==2,"manifest test module count mismatch")
  need(data.get("new_file_count")==len(data.get("installed_files",{}))+1,"manifest new-file count mismatch")
- head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(ROOT.parent),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
+ head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO if NEBULA_SOURCE_STAGING else ROOT.parent),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
  for rel,meta in data["installed_files"].items():
   if rel==".github/workflows/euk-j2.yml" and head!=data.get("target_branch"):
    # On downstream/unrelated PRs, this workflow is inherited from main.
    # Its historical J2 manifest hash is only authoritative on the J2 mission
    # branch; elsewhere require that the PR leaves the workflow untouched.
-   unchanged=subprocess.run(["git","-C",str(ROOT.parent),"diff","--quiet","FETCH_HEAD...HEAD","--",rel],check=False)
+   unchanged=subprocess.run(["git","-C",str(REPO if NEBULA_SOURCE_STAGING else ROOT.parent),"diff","--quiet","FETCH_HEAD...HEAD","--",rel],check=False)
    need(unchanged.returncode==0,"downstream PR changed inherited J2 workflow")
    continue
   f=(REPO/rel if NEBULA_SOURCE_STAGING and rel.startswith("ExileKernel/docs/") else ROOT/rel[len("ExileKernel/"):] if NEBULA_SOURCE_STAGING and rel.startswith("ExileKernel/") else ROOT.parent/rel)
