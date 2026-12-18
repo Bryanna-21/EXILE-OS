@@ -121,6 +121,8 @@ allowed += ("Nebula-Kernel/Source/EUK/", "Nebula-Kernel/Source/OMNI/")
 
 # Nebula consolidation metadata and CI workflow are explicit Stage 1 artifacts.
 allowed += (".github/workflows/nebula-consolidation.yml", "Nebula-Kernel/CONSOLIDATION.json")
+# Scheduler core is an explicitly scoped Nebula integration artifact.
+allowed += ("Nebula-Kernel/Core/Scheduler/",)
 # Scoped Nebula build-entry and superbuild routing changes; keep these exact-path
 # exceptions active before evaluating the changed-path set below.
 allowed += ("Meta/CMake/Superbuild/CMakeLists.txt", "CMakeLists.txt", "Nebula-Kernel/build.sh")
