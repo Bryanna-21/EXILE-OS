@@ -35,6 +35,8 @@ OMNI8 SERVICE: init registration/connect/accept ok
 OMNI8 INITRD: omni-init discovered
 OMNI8 INIT: transactional scheduler launch committed
 OMNI8 INIT: ELF64 image loaded into physical user pages
+OMNI8 PROCESS: spawned PID 2 in address space 4
+OMNI8 PROCESS: child PID 2 exited with status 7
 OMNI8 INIT: PID 1 registered its service from ring 3
 OMNI8 INIT: PID 1 persisted while awaiting IPC
 OMNI8 INIT: PID 1 gracefully shut down and resources reclaimed
