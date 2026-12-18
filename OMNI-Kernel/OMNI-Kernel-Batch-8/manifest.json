@@ -98,8 +98,8 @@
     },
     {
       "path": "kernel/main.rs",
-      "sha256": "6e0b68900990337f2acfe14395fa9b5f54908d1ebf00860f3aca18fc2c948583",
-      "bytes": 69595
+      "sha256": "3f497d1b9a0ea66eca5044b93638158a71acae9e05fd6bbc20972e4e0e9cf5e7",
+      "bytes": 70037
     },
     {
       "path": "link/linker.ld",
@@ -188,8 +188,8 @@
     },
     {
       "path": "src/process_table.rs",
-      "sha256": "2af37c0b3d226e30abf5b7256ebeffa1585f8dcbb9f9dbb329a4d2ceae635825",
-      "bytes": 8124
+      "sha256": "4326a7b7bb90ec634c1fec166ad2800e8a6ff1c98ece8fd4a1cf7d3ae20e14d5",
+      "bytes": 9696
     },
     {
       "path": "src/report.rs",
@@ -293,8 +293,8 @@
     },
     {
       "path": "tests/process_table_tests.rs",
-      "sha256": "e98fa4284f1c7766be010f9620b864468a33746a69f8f391d472aa33d30324c1",
-      "bytes": 4825
+      "sha256": "c29ce710ef2e56f844d07b6ba4bdfe5ae29f34add201da3d10c467698f93c427",
+      "bytes": 5612
     },
     {
       "path": "tests/selftest_tests.rs",
