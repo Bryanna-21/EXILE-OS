@@ -38,6 +38,12 @@ def main() -> None:
         ROOT / "src" / "thread.rs",
         ROOT / "src" / "runqueue.rs",
         ROOT / "src" / "sched.rs",
+        ROOT / "src" / "kstack.rs",
+        ROOT / "src" / "kthread.rs",
+        ROOT / "src" / "spin.rs",
+        ROOT / "src" / "dispatch.rs",
+        ROOT / "src" / "arch" / "x86_64" / "context.rs",
+        ROOT / "src" / "arch" / "x86_64" / "switch.rs",
         OMNI_MANIFEST,
     ]
     missing = [str(path) for path in required if not path.is_file()]
@@ -51,7 +57,13 @@ def main() -> None:
             "#![allow(dead_code)]\n"
             f'#[path = {json.dumps(str(ROOT / "src" / "thread.rs"))}] pub mod thread;\n'
             f'#[path = {json.dumps(str(ROOT / "src" / "runqueue.rs"))}] pub mod runqueue;\n'
-            f'#[path = {json.dumps(str(ROOT / "src" / "sched.rs"))}] pub mod sched;\n',
+            f'#[path = {json.dumps(str(ROOT / "src" / "sched.rs"))}] pub mod sched;\n'
+            f'#[path = {json.dumps(str(ROOT / "src" / "kstack.rs"))}] pub mod kstack;\n'
+            f'#[path = {json.dumps(str(ROOT / "src" / "arch" / "x86_64" / "context.rs"))}] pub mod context;\n'
+            f'#[path = {json.dumps(str(ROOT / "src" / "arch" / "x86_64" / "switch.rs"))}] pub mod switch;\n'
+            f'#[path = {json.dumps(str(ROOT / "src" / "kthread.rs"))}] pub mod kthread;\n'
+            f'#[path = {json.dumps(str(ROOT / "src" / "spin.rs"))}] pub mod spin;\n'
+            f'#[path = {json.dumps(str(ROOT / "src" / "dispatch.rs"))}] pub mod dispatch;\n',
             encoding="utf-8",
         )
 
