@@ -9,5 +9,5 @@ OMNI8 FRAMES: alloc/free ok
 OMNI8 PAGING: page-table reclamation ok
 OMNI8 TIMER: ticks ok
 NEBULA RUNTIME: canonical scheduler and syscall binding installed
-NEBULA RUNTIME: canonical dispatcher boot test passed
+NEBULA RUNTIME: ring-3 canonical syscalls and thread reaping passed
 OMNI8 TEST PASS
