@@ -750,6 +750,7 @@ mod real {
 
 #[cfg(test)]
 mod tests {
+    use std::prelude::v1::*;
     //! Model tests: the plan/complete protocol is driven by a simulated
     //! architecture layer (no assembly runs here). The `real_tests` module below
     //! executes the actual context switch on the x86-64 host.
@@ -1069,6 +1070,7 @@ mod tests {
 
 #[cfg(all(test, target_arch = "x86_64"))]
 mod real_tests {
+    use std::prelude::v1::*;
     //! Scenarios that EXECUTE the real context-switch assembly on the x86-64
     //! host: every thread runs on its own host-allocated stack and the
     //! scheduler really switches between them (cooperatively; the "timer" is a
@@ -1583,6 +1585,7 @@ mod real_tests {
 
 #[cfg(test)]
 mod cluster_tests {
+    use std::prelude::v1::*;
     //! Multi-CPU bookkeeping: placement, remote wake, migration, FPU plumbing. No assembly runs;
     //! the CPUs are modelled by separate `Kernel`s in one `Cluster`.
     use super::*;
