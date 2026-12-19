@@ -174,6 +174,7 @@ impl MappedUserBacking {
     }
 }
 
+#[cfg(not(nebula_runtime))]
 impl UserBacking for MappedUserBacking {
     fn read(&self, space: u16, addr: u64, out: &mut [u8]) -> bool {
         let Some(root) = Self::validated_root(space, addr, out.len(), false) else {
