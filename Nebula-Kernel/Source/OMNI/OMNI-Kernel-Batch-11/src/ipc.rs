@@ -13,6 +13,29 @@ use crate::caps::{Cap, CapTable, Handle, ObjectType, Rights};
 use crate::status;
 use omni_kernel7::sched::{Sched, SpaceId, ThreadId};
 
+/// Minimal scheduler authority required by IPC object lifetime and waiter bookkeeping.
+/// The IPC state machine does not own scheduling policy or thread lifecycle.
+pub trait IpcScheduler {
+    fn is_live(&self, thread: ThreadId) -> bool;
+    fn wake(&self, thread: ThreadId) -> bool;
+    fn cancel(&self, thread: ThreadId) -> bool;
+}
+
+/// Compatibility adapter for the pre-migration Batch 7 runtime.
+/// Canonical Nebula integration supplies its own adapter and does not use this implementation.
+impl IpcScheduler for Sched {
+    fn is_live(&self, thread: ThreadId) -> bool {
+        self.space_of(thread).is_some()
+    }
+    fn wake(&self, thread: ThreadId) -> bool {
+        Sched::wake(self, thread).is_ok()
+    }
+    fn cancel(&self, thread: ThreadId) -> bool {
+        Sched::cancel(self, thread).is_ok()
+    }
+}
+
+
 pub const MAX_OBJECTS: usize = 32;
 pub const QUEUE_DEPTH: usize = 4;
 pub const MAX_MSG_BYTES: usize = 1024;
@@ -310,7 +333,7 @@ impl State {
     }
 
     /// Signal once; all receivers registered on this object resume with CANCELLED.
-    pub fn signal_cancel(&mut self, oi: usize, sched: &Sched) {
+    pub fn signal_cancel(&mut self, oi: usize, sched: &impl IpcScheduler) {
         if !self.objects[oi].cancelled {
             self.objects[oi].cancelled = true;
             self.wake_all(oi, sched, true);
@@ -512,7 +535,7 @@ impl State {
         let w = &mut self.objects[oi].waiters;
         for slot in w.iter_mut() {
             if let Some(t) = *slot
-                && sched.space_of(t).is_none()
+                && !sched.is_live(t)
             {
                 *slot = None;
             }
@@ -564,7 +587,7 @@ impl State {
     pub fn wake_send_one(&mut self, oi: usize, sched: &Sched) {
         for s in self.objects[oi].send_waiters.iter_mut() {
             if let Some(id) = s.take()
-                && sched.wake(id).is_ok()
+                && sched.wake(id)
             {
                 return;
             }
