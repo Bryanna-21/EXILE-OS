@@ -272,12 +272,12 @@ unsafe extern "C" fn dispatch_nebula<const N: usize, M: StackMemory + Send + 'st
     }
     // SAFETY: install_nebula_syscall_binding publishes a static binding of this monomorph.
     let binding = unsafe { &*(context as *const NebulaSyscallBinding<N, M>) };
-    if identities.is_null() {
+    if binding.identities.is_null() {
         return false;
     }
     // SAFETY: the binding constructor guarantees a static map pointer and the caller
     // serializes all map mutation against this single-CPU syscall dispatch.
-    let identities = unsafe { &*identities };
+    let identities = unsafe { &*binding.identities };
     // SAFETY: the syscall entry stub owns this frame exclusively for this invocation.
     let f = unsafe { &mut *frame };
     if !validate_frame(f) {
