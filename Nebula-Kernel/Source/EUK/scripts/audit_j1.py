@@ -131,12 +131,20 @@ if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or nebula_branch in {
     )
 
 try:
-    # Compare the candidate tree directly with the current target tree.
-    # Two-dot tree comparison excludes files already present on main even when
-    # the feature branch's merge base predates recent main commits.
-    subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "+refs/heads/main:refs/remotes/origin/main"], check=True, capture_output=True, text=True)
+    # Use the exact base snapshot supplied by the pull_request event. Comparing
+    # against a later main tip misclassifies main-only changes as PR modifications
+    # when this long-lived consolidation branch has not been rebased.
+    base_sha = os.environ.get("NEBULA_AUDIT_BASE_SHA")
+    if base_sha:
+        subprocess.run(["git", "-C", str(REPO), "cat-file", "-e", f"{base_sha}^{{commit}}"],
+                       check=True, capture_output=True, text=True)
+        audit_base = base_sha
+    else:
+        subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "+refs/heads/main:refs/remotes/origin/main"],
+                       check=True, capture_output=True, text=True)
+        audit_base = "origin/main"
     changed = subprocess.run(
-        ["git", "-C", str(REPO), "diff", "--name-only", "origin/main", "HEAD"],
+        ["git", "-C", str(REPO), "diff", "--name-only", audit_base, "HEAD"],
         check=True, capture_output=True, text=True
     ).stdout.splitlines()
     # Zig's local cache is generated during the earlier OMNI test stage. It is
