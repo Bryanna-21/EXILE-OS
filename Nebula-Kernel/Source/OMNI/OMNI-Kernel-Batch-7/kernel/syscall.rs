@@ -217,12 +217,12 @@ impl Kernel {
 
 /// Canonical Nebula syscall binding. The slot and identity map must outlive all
 /// syscall entry; the slot must already be pinned, installed and equipped with CPU hooks.
-pub struct NebulaSyscallBinding<const N: usize, M: StackMemory> {
+pub struct NebulaSyscallBinding<const N: usize, M: StackMemory + 'static> {
     runtime: SyscallRuntime<'static, N, M>,
     identities: &'static LegacyThreadMap<N>,
 }
 
-impl<const N: usize, M: StackMemory> NebulaSyscallBinding<N, M> {
+impl<const N: usize, M: StackMemory + 'static> NebulaSyscallBinding<N, M> {
     /// # Safety
     /// slot and identities must be static, and the slot must remain installed and
     /// pinned for the complete lifetime of every thread and syscall using this binding.
@@ -246,7 +246,7 @@ type NebulaDispatchFn = unsafe extern "C" fn(*const (), *mut SyscallFrame) -> bo
 /// Install the canonical runtime as the primary Batch 7 syscall authority.
 /// Unknown calls may still be handled by the optional extension hook; they never
 /// fall back to Batch 7's private scheduler once this binding is installed.
-pub fn install_nebula_syscall_binding<const N: usize, M: StackMemory>(
+pub fn install_nebula_syscall_binding<const N: usize, M: StackMemory + 'static>(
     binding: &'static NebulaSyscallBinding<N, M>,
 ) {
     NEBULA_CONTEXT.store(binding as *const _ as *mut (), Ordering::Release);
@@ -256,7 +256,7 @@ pub fn install_nebula_syscall_binding<const N: usize, M: StackMemory>(
     );
 }
 
-unsafe extern "C" fn dispatch_nebula<const N: usize, M: StackMemory>(
+unsafe extern "C" fn dispatch_nebula<const N: usize, M: StackMemory + 'static>(
     context: *const (),
     frame: *mut SyscallFrame,
 ) -> bool {
