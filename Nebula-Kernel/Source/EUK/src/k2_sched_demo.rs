@@ -86,7 +86,7 @@ fn kick_cpu(_cpu: usize) {
     // K2-SCHED is a single-BSP test. Remote reschedule IPIs belong to K4-SMP.
 }
 
-fn switch_thread(_thread: crate::thread::Handle, _stack_top: u64) {
+fn switch_thread(_thread: crate::thread::Handle, _stack_top: u64, _address_space: crate::thread::AddressSpaceId) {
     // K2-SCHED does not enter ring 3 or activate process-owned address spaces.
 }
 

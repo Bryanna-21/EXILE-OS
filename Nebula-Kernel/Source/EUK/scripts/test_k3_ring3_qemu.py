@@ -34,7 +34,7 @@ EXPECTED = (
     "EUK: K-SERVICE ring-3 EchoService request/response completed",
     "EUK: K-SERVICE EchoService crash detected; D6 process resources revoked",
     "EUK: K3 dispatcher owns distinct per-process kernel stacks",
-    "EUK: K3 thread-to-address-space map published",
+    "EUK: K3 canonical address-space identities registered",
     "EUK: K3 activating process B CR3",
     "EUK: K3 D6 IPC receive blocked on B's private kernel stack",
     "EUK: K3 user write syscall accepted: process-A",
