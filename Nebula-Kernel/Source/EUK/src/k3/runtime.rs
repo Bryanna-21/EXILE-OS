@@ -160,21 +160,6 @@ impl K3Scheduler {
         self.slot.with(|kernel| f(kernel.sched_mut()))
     }
 
-    fn create(
-        &self,
-        entry: u64,
-        arg: u64,
-        priority: Priority,
-    ) -> Result<crate::thread::Handle, KThreadError> {
-        self.slot.with(|kernel| {
-            kernel.create(ThreadParams {
-                entry,
-                arg,
-                priority,
-            })
-        })
-    }
-
     fn create_in_space(
         &self,
         entry: u64,
