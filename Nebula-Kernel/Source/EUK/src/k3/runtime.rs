@@ -1873,6 +1873,13 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         Ok(thread) => thread,
         Err(_) => fail("D5 process A thread/stack allocation"),
     };
+    let canonical_spaces = K3_KERNEL.with(|kernel| (
+        kernel.address_space_of(thread_a).ok(),
+        kernel.address_space_of(thread_b).ok(),
+    ));
+    if canonical_spaces != (Some(K3_ADDRESS_SPACE_A), Some(K3_ADDRESS_SPACE_B)) {
+        fail("K3 canonical scheduler address-space ownership mismatch");
+    }
     if processes
         .add_thread(handle_a, thread_a, None, TlsContext::default())
         .is_err()
