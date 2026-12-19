@@ -5,7 +5,7 @@
 //! capability table, and queues that handle for accept. Client connections are never shared.
 
 use crate::caps::{Handle, ObjectType, Rights};
-use crate::ipc::State;
+use crate::ipc::{IpcScheduler, State};
 use crate::status;
 use omni_kernel7::sched::{Sched, SpaceId};
 
@@ -201,7 +201,7 @@ impl ServiceDirectory {
         state: &mut State,
         owner: SpaceId,
         name: &[u8],
-        sched: &Sched,
+        sched: &impl IpcScheduler,
     ) -> Result<(), i64> {
         let name = ServiceName::parse(name)?;
         let slot = self.find(name).ok_or(status::INVALID_HANDLE)?;
