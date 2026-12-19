@@ -251,14 +251,39 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         legacy_id: u32,
         ticks: u64,
     ) -> Result<Option<crate::omni_sleep::OmniSleepResult>, Error> {
-        // SAFETY: forwarded to the caller's dispatcher contract.
-        let Some(outcome) = (unsafe { self.sleep_legacy(identities, legacy_id, ticks) })? else {
+        let identities_ptr = identities as *const LegacyThreadMap<N>;
+        // SAFETY: the shared reference is used only to obtain its stable pointer; the
+        // pointer-based implementation reacquires short references on each side of the switch.
+        unsafe { self.sleep_legacy_translated_ptr(identities_ptr, legacy_id, ticks) }
+    }
+
+    /// Pointer-based variant that does not retain a LegacyThreadMap reference across a switch.
+    ///
+    /// # Safety
+    /// The pointer must remain valid and identity-map mutation must be serialized with this call.
+    pub unsafe fn sleep_legacy_translated_ptr(
+        &self,
+        identities: *const LegacyThreadMap<N>,
+        legacy_id: u32,
+        ticks: u64,
+    ) -> Result<Option<crate::omni_sleep::OmniSleepResult>, Error> {
+        if identities.is_null() {
+            return Ok(None);
+        }
+        let Some((current, _)) = self.current() else {
             return Ok(None);
         };
+        // SAFETY: caller guarantees a valid static map; this short borrow ends before switching.
+        let caller_matches = unsafe { (&*identities).resolve(legacy_id) == Some(current) };
+        if !caller_matches {
+            return Ok(None);
+        }
+        // SAFETY: forwarded to the caller's dispatcher contract; no map reference is live.
+        let outcome = unsafe { self.sleep_current(ticks) }?;
         let Some((resumed, _)) = self.current() else {
             return Err(Error::Thread(crate::thread::Error::NoCurrent));
         };
-        // SAFETY: reacquire only after the context switch; no reference is held across it.
+        // SAFETY: reacquire the identity map only after the context switch.
         let resumed_matches = unsafe { (&*identities).resolve(legacy_id) == Some(resumed) };
         if !resumed_matches {
             return Err(Error::Thread(crate::thread::Error::NotCurrent));
