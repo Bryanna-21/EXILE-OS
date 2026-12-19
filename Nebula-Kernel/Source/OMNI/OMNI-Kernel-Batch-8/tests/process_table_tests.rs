@@ -1,6 +1,5 @@
 use omni8::process_table::{MAX_PROCESSES, ProcessError, ProcessId, ProcessState, ProcessTable};
 
-
 #[test]
 fn pid1_is_unique_and_address_spaces_cannot_alias() {
     let mut table = ProcessTable::new();
