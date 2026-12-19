@@ -54,16 +54,20 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         identities
             .ensure_id_available(legacy_id)
             .map_err(CreateLegacyError::Identity)?;
-        let handle = self
-            .slot
-            .with(|kernel| kernel.create_in_space(params, address_space))
-            .map_err(CreateLegacyError::Scheduler)?;
-        // The exclusive map borrow and fresh canonical handle make this bind infallible
-        // after the preflight check (duplicate handles cannot be newly allocated).
-        identities
-            .bind(legacy_id, handle)
-            .map_err(CreateLegacyError::Identity)?;
-        Ok(handle)
+        // Keep the scheduler locked until the legacy identity is published. Otherwise
+        // another CPU could select the new Ready thread in the gap and enter its syscall
+        // path before its legacy ID exists.
+        self.slot.with(|kernel| {
+            let handle = kernel
+                .create_in_space(params, address_space)
+                .map_err(CreateLegacyError::Scheduler)?;
+            // The exclusive map borrow, preflight check and fresh canonical handle make
+            // this bind infallible under the scheduler lock.
+            identities
+                .bind(legacy_id, handle)
+                .map_err(CreateLegacyError::Identity)?;
+            Ok(handle)
+        })
     }
 
     /// Current canonical handle and globally unique scheduler thread ID.
