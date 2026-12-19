@@ -1,5 +1,6 @@
 use omni8::process_table::{MAX_PROCESSES, ProcessError, ProcessId, ProcessState, ProcessTable};
 
+
 #[test]
 fn pid1_is_unique_and_address_spaces_cannot_alias() {
     let mut table = ProcessTable::new();
@@ -229,8 +230,6 @@ fn process_snapshot_is_a_bounded_copy() {
     assert!(snapshot.iter().flatten().any(|r| r.pid() == child));
     assert_eq!(table.process_count(), 2);
 }
-
-
 #[test]
 fn wait_result_is_not_consumed_until_user_copy_commits() {
     let mut table = ProcessTable::new();
@@ -248,8 +247,14 @@ fn wait_result_is_not_consumed_until_user_copy_commits() {
     // Only a successful copy is followed by this commit.
     assert_eq!(table.commit_wait(parent, child), Ok(()));
     assert!(table.by_pid(child).unwrap().was_waited());
-    assert_eq!(table.peek_wait(parent, child), Err(ProcessError::AlreadyWaited));
-    assert_eq!(table.commit_wait(parent, child), Err(ProcessError::AlreadyWaited));
+    assert_eq!(
+        table.peek_wait(parent, child),
+        Err(ProcessError::AlreadyWaited)
+    );
+    assert_eq!(
+        table.commit_wait(parent, child),
+        Err(ProcessError::AlreadyWaited)
+    );
 }
 
 #[test]
@@ -268,5 +273,8 @@ fn failed_wait_copy_can_be_retried_without_losing_child_status() {
     // A later syscall with a valid destination can still deliver the same result.
     assert_eq!(table.peek_wait(parent, child), Ok(-7));
     table.commit_wait(parent, child).unwrap();
-    assert_eq!(table.claim_wait(parent, child), Err(ProcessError::AlreadyWaited));
+    assert_eq!(
+        table.claim_wait(parent, child),
+        Err(ProcessError::AlreadyWaited)
+    );
 }
