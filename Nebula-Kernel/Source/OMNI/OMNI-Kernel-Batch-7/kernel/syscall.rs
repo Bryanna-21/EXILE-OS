@@ -482,17 +482,20 @@ mod nebula_binding_tests {
             Mem(vec![0; (N as u64 * SLOT_BYTES) as usize]),
         ).unwrap());
 
-        let handle = slot.with(|kernel| {
-            let handle = kernel.create_in_space(ThreadParams {
+        let identities = Box::leak(Box::new(LegacyThreadMap::<N>::new()));
+        // SAFETY: the slot is leaked above and remains installed for the test lifetime.
+        let runtime = unsafe { SyscallRuntime::new(slot) };
+        let handle = runtime.create_legacy(
+            identities,
+            0x0001_0000,
+            ThreadParams {
                 entry: ENTRY,
                 arg: 0,
                 priority: Priority::new(3).unwrap(),
-            }, 7).unwrap();
-            kernel.sched_mut().schedule().unwrap();
-            handle
-        });
-        let identities = Box::leak(Box::new(LegacyThreadMap::<N>::new()));
-        identities.bind(0x0001_0000, handle).unwrap();
+            },
+            7,
+        ).unwrap();
+        slot.with(|kernel| { kernel.sched_mut().schedule().unwrap(); });
         let binding = Box::leak(Box::new(unsafe {
             NebulaSyscallBinding::new(slot, identities)
         }));
