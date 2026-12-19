@@ -618,10 +618,11 @@ omni8_user_fault_blob_start:
     ud2
 omni8_user_fault_blob_end:
 
-    /* Minimal CPL3 probe for the canonical Nebula syscall binding. */
+    /* Minimal CPL3 probe for the canonical Nebula syscall binding and Batch 11 IPC. */
     .globl omni8_nebula_user_blob_start
     .globl omni8_nebula_user_blob_end
 omni8_nebula_user_blob_start:
+    movl $1, %r15d
     movl $0x1F3, %eax
     syscall
     cmpq $3, %rax
@@ -635,12 +636,228 @@ omni8_nebula_user_blob_start:
     syscall
     cmpq $7, %rax
     jne .Lnebula_user_fail
+    movl $10, %r15d
+
+    /* Allocate one bounded scratch area in the mapped user stack page. */
+    subq $2048, %rsp
+    leaq 0(%rsp), %rdi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x100, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lnebula_user_fail
+    movl 0(%rsp), %r12d
+    movl 4(%rsp), %r13d
+
+    movl $20, %r15d
+    /* Empty receive with a finite deadline must time out through the canonical scheduler. */
+    leaq 512(%rsp), %rax
+    movq %rax, 320(%rsp)
+    movl $992, 328(%rsp)
+    movl $0, 332(%rsp)
+    leaq 1536(%rsp), %rax
+    movq %rax, 336(%rsp)
+    movq $1, 344(%rsp)
+    movl $0, 352(%rsp)
+    movl $0, 356(%rsp)
+    movq $0, 360(%rsp)
+    movl %r13d, %edi
+    leaq 320(%rsp), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x103, %eax
+    syscall
+    cmpq $-8, %rax
+    jne .Lnebula_user_fail
+    movq $0, 344(%rsp)
+
+    /* One-byte payload in the 32-byte wire header. */
+    movl $33, 128(%rsp)
+    movw $1, 132(%rsp)
+    movw $1, 134(%rsp)
+    movl $0, 136(%rsp)
+    movw $1, 140(%rsp)
+    movw $0, 142(%rsp)
+    movq $0x1234, 144(%rsp)
+    movl $1, 152(%rsp)
+    movl $0, 156(%rsp)
+    movb $0x58, 160(%rsp)
+
+    /* struct SendArgs at rsp+256. */
+    leaq 128(%rsp), %rax
+    movq %rax, 256(%rsp)
+    movl $33, 264(%rsp)
+    movl $0, 268(%rsp)
+    movq $0, 272(%rsp)
+    movq $0, 280(%rsp)
+    movl $0, 288(%rsp)
+    movl $0, 292(%rsp)
+    movq $0, 296(%rsp)
+
+    movl $30, %r15d
+    /* Invalid send-argument memory must fail before queue mutation. */
+    movl %r12d, %edi
+    movq $1, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x102, %eax
+    syscall
+    cmpq $-32, %rax
+    jne .Lnebula_user_fail
+
+    movl $40, %r15d
+    /* Valid send. */
+    movl %r12d, %edi
+    leaq 256(%rsp), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x102, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lnebula_user_fail
+
+    /* struct RecvArgs at rsp+320; output and result ranges do not overlap. */
+    leaq 512(%rsp), %rax
+    movq %rax, 320(%rsp)
+    movl $992, 328(%rsp)
+    movl $0, 332(%rsp)
+    leaq 1536(%rsp), %rax
+    movq %rax, 336(%rsp)
+    movq $0, 344(%rsp)
+    movl $0, 352(%rsp)
+    movl $0, 356(%rsp)
+    movq $0, 360(%rsp)
+
+    movl $50, %r15d
+    /* Invalid receive buffer must fail before consuming the queued message. */
+    movq $1, 320(%rsp)
+    movl %r13d, %edi
+    leaq 320(%rsp), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x103, %eax
+    syscall
+    cmpq $-32, %rax
+    jne .Lnebula_user_fail
+    leaq 512(%rsp), %rax
+    movq %rax, 320(%rsp)
+
+    movl $60, %r15d
+    /* Invalid result memory must also fail before dequeue. */
+    movq $1, 336(%rsp)
+    movl %r13d, %edi
+    leaq 320(%rsp), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x103, %eax
+    syscall
+    cmpq $-32, %rax
+    jne .Lnebula_user_fail
+    leaq 1536(%rsp), %rax
+    movq %rax, 336(%rsp)
+
+    movl $70, %r15d
+    /* Valid receive proves neither failed authorization attempt consumed the message. */
+    movl %r13d, %edi
+    leaq 320(%rsp), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x103, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lnebula_user_fail
+    cmpb $0x58, 512(%rsp)
+    jne .Lnebula_user_fail
+    cmpl $1, 1536(%rsp)
+    jne .Lnebula_user_fail
+    cmpw $1, 1540(%rsp)
+    jne .Lnebula_user_fail
+    cmpw $1, 1542(%rsp)
+    jne .Lnebula_user_fail
+    cmpq $0x1234, 1544(%rsp)
+    jne .Lnebula_user_fail
+
+    movl $81, %r15d
+    /* Close the first endpoint; close revokes and purges every holder. */
+    movl %r12d, %edi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x101, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lnebula_user_fail
+    movl $82, %r15d
+    movl %r13d, %edi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x107, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lnebula_user_fail
+
+    movl $90, %r15d
+    /* Exercise cancellation capability create, signal and release. */
+    xorq %rdi, %rdi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x104, %eax
+    syscall
+    testq %rax, %rax
+    js .Lnebula_user_fail
+    movl %eax, %r14d
+    movl %r14d, %edi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x105, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lnebula_user_fail
+    movl %r14d, %edi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x107, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lnebula_user_fail
+
+    movl $100, %r15d
     movl $42, %edi
     movl $0x1F1, %eax
     syscall
     ud2
 .Lnebula_user_fail:
-    movq $-1, %rdi
+    movl %r15d, %edi
     movl $0x1F1, %eax
     syscall
     ud2

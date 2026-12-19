@@ -43,14 +43,14 @@ fn call(ik: &IpcKernel, nr: u64, a: [u64; 6]) -> i64 {
 }
 
 fn poke(ik: &IpcKernel, sp: SpaceId, addr: u64, d: &[u8]) {
-    let k = ik.abi.kernel;
+    let k = ik.abi.as_ref().unwrap().kernel;
     k.spaces
         .lock()
         .copy_to_user(ik_backing(ik), sp, k.sched.loaded_space(), addr, d)
         .unwrap();
 }
 fn peek(ik: &IpcKernel, sp: SpaceId, addr: u64, n: usize) -> Vec<u8> {
-    let k = ik.abi.kernel;
+    let k = ik.abi.as_ref().unwrap().kernel;
     let mut v = vec![0u8; n];
     k.spaces
         .lock()

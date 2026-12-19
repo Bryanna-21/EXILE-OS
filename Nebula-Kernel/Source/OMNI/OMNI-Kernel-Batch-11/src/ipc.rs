@@ -11,7 +11,90 @@
 
 use crate::caps::{Cap, CapTable, Handle, ObjectType, Rights};
 use crate::status;
-use omni_kernel7::sched::{Sched, SpaceId, ThreadId};
+use omni_kernel7::sched::{Reason, Sched, SpaceId, ThreadId};
+
+/// Minimal scheduler authority required by IPC object lifetime and waiter bookkeeping.
+/// The IPC state machine does not own scheduling policy or thread lifecycle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IpcWaitResult {
+    Woken,
+    TimedOut,
+    Cancelled,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IpcSchedulerError {
+    InvalidThread,
+    NotCurrent,
+    Unavailable,
+}
+
+pub trait IpcScheduler {
+    type Ticket: Copy;
+
+    fn is_live(&self, thread: u32) -> bool;
+    fn wake(&self, thread: u32) -> bool;
+    fn cancel(&self, thread: u32) -> bool;
+    fn now(&self) -> u64;
+    /// Snapshot the scheduler's pending-wakeup generation while the IPC state lock is held.
+    fn prepare_wait(&self, thread: u32) -> Result<Self::Ticket, IpcSchedulerError>;
+    /// Enter the wait after dropping the IPC state lock.
+    fn wait(
+        &self,
+        thread: u32,
+        event: u32,
+        ticket: Self::Ticket,
+        deadline: Option<u64>,
+    ) -> IpcWaitResult;
+}
+
+/// Compatibility adapter for the pre-migration Batch 7 runtime.
+/// Canonical Nebula integration supplies its own adapter and does not use this implementation.
+impl IpcScheduler for Sched {
+    type Ticket = omni_kernel7::sched::Ticket;
+
+    fn is_live(&self, thread: u32) -> bool {
+        ThreadId::from_raw(thread).is_some_and(|id| self.space_of(id).is_some())
+    }
+    fn wake(&self, thread: u32) -> bool {
+        ThreadId::from_raw(thread).is_some_and(|id| Sched::wake(self, id).is_ok())
+    }
+    fn cancel(&self, thread: u32) -> bool {
+        ThreadId::from_raw(thread).is_some_and(|id| Sched::cancel(self, id).is_ok())
+    }
+    fn now(&self) -> u64 {
+        self.ticks()
+    }
+    fn prepare_wait(&self, thread: u32) -> Result<Self::Ticket, IpcSchedulerError> {
+        let id = ThreadId::from_raw(thread).ok_or(IpcSchedulerError::InvalidThread)?;
+        if self.current() != Some(id) {
+            return Err(IpcSchedulerError::NotCurrent);
+        }
+        self.prepare_block()
+            .map_err(|_| IpcSchedulerError::Unavailable)
+    }
+    fn wait(
+        &self,
+        thread: u32,
+        _event: u32,
+        ticket: Self::Ticket,
+        deadline: Option<u64>,
+    ) -> IpcWaitResult {
+        let Some(id) = ThreadId::from_raw(thread) else {
+            return IpcWaitResult::Failed;
+        };
+        if self.current() != Some(id) {
+            return IpcWaitResult::Failed;
+        }
+        match self.block(ticket, deadline) {
+            Ok(Reason::Timeout) => IpcWaitResult::TimedOut,
+            Ok(Reason::Woken | Reason::None) => IpcWaitResult::Woken,
+            Ok(Reason::Cancelled | Reason::Killed) => IpcWaitResult::Cancelled,
+            Err(_) => IpcWaitResult::Failed,
+        }
+    }
+}
 
 pub const MAX_OBJECTS: usize = 32;
 pub const QUEUE_DEPTH: usize = 4;
@@ -97,8 +180,8 @@ struct Object {
     q: [Msg; QUEUE_DEPTH],
     head: usize,
     len: usize,
-    waiters: [Option<ThreadId>; MAX_WAITERS],
-    send_waiters: [Option<ThreadId>; MAX_WAITERS],
+    waiters: [Option<u32>; MAX_WAITERS],
+    send_waiters: [Option<u32>; MAX_WAITERS],
 }
 
 impl Object {
@@ -310,7 +393,7 @@ impl State {
     }
 
     /// Signal once; all receivers registered on this object resume with CANCELLED.
-    pub fn signal_cancel(&mut self, oi: usize, sched: &Sched) {
+    pub fn signal_cancel(&mut self, oi: usize, sched: &impl IpcScheduler) {
         if !self.objects[oi].cancelled {
             self.objects[oi].cancelled = true;
             self.wake_all(oi, sched, true);
@@ -508,11 +591,11 @@ impl State {
 
     /// Register `id` as a blocked receiver of `oi`. Entries of threads that no longer exist are
     /// scrubbed first, so a dead thread can never pin a waiter slot.
-    pub fn add_waiter(&mut self, oi: usize, id: ThreadId, sched: &Sched) -> bool {
+    pub fn add_waiter(&mut self, oi: usize, id: u32, sched: &impl IpcScheduler) -> bool {
         let w = &mut self.objects[oi].waiters;
         for slot in w.iter_mut() {
             if let Some(t) = *slot
-                && sched.space_of(t).is_none()
+                && !sched.is_live(t)
             {
                 *slot = None;
             }
@@ -526,7 +609,7 @@ impl State {
         }
     }
 
-    pub fn remove_waiter(&mut self, oi: usize, id: ThreadId) {
+    pub fn remove_waiter(&mut self, oi: usize, id: u32) {
         for s in self.objects[oi].waiters.iter_mut() {
             if *s == Some(id) {
                 *s = None;
@@ -535,11 +618,11 @@ impl State {
     }
 
     /// Register a blocked sender waiting for queue capacity.
-    pub fn add_send_waiter(&mut self, oi: usize, id: ThreadId, sched: &Sched) -> bool {
+    pub fn add_send_waiter(&mut self, oi: usize, id: u32, sched: &impl IpcScheduler) -> bool {
         let w = &mut self.objects[oi].send_waiters;
         for slot in w.iter_mut() {
             if let Some(t) = *slot
-                && sched.space_of(t).is_none()
+                && !sched.is_live(t)
             {
                 *slot = None;
             }
@@ -553,7 +636,7 @@ impl State {
         }
     }
 
-    pub fn remove_send_waiter(&mut self, oi: usize, id: ThreadId) {
+    pub fn remove_send_waiter(&mut self, oi: usize, id: u32) {
         for s in self.objects[oi].send_waiters.iter_mut() {
             if *s == Some(id) {
                 *s = None;
@@ -561,17 +644,17 @@ impl State {
         }
     }
 
-    pub fn wake_send_one(&mut self, oi: usize, sched: &Sched) {
+    pub fn wake_send_one(&mut self, oi: usize, sched: &impl IpcScheduler) {
         for s in self.objects[oi].send_waiters.iter_mut() {
             if let Some(id) = s.take()
-                && sched.wake(id).is_ok()
+                && sched.wake(id)
             {
                 return;
             }
         }
     }
 
-    fn wake_send_all(&mut self, oi: usize, sched: &Sched) {
+    fn wake_send_all(&mut self, oi: usize, sched: &impl IpcScheduler) {
         for s in self.objects[oi].send_waiters.iter_mut() {
             if let Some(id) = s.take() {
                 let _ = sched.wake(id);
@@ -579,17 +662,17 @@ impl State {
         }
     }
 
-    pub fn wake_one(&mut self, oi: usize, sched: &Sched) {
+    pub fn wake_one(&mut self, oi: usize, sched: &impl IpcScheduler) {
         for s in self.objects[oi].waiters.iter_mut() {
             if let Some(id) = s.take()
-                && sched.wake(id).is_ok()
+                && sched.wake(id)
             {
                 return;
             }
         }
     }
 
-    fn wake_all(&mut self, oi: usize, sched: &Sched, cancel: bool) {
+    fn wake_all(&mut self, oi: usize, sched: &impl IpcScheduler, cancel: bool) {
         for s in self.objects[oi].waiters.iter_mut() {
             if let Some(id) = s.take() {
                 let _ = if cancel {
@@ -603,7 +686,7 @@ impl State {
 
     // ---- destruction and collection ----------------------------------------------
 
-    fn destroy_one(&mut self, i: usize, sched: &Sched) {
+    fn destroy_one(&mut self, i: usize, sched: &impl IpcScheduler) {
         if !self.objects[i].live {
             return;
         }
@@ -627,13 +710,13 @@ impl State {
     }
 
     /// Destroy end `oi` now for every holder (revocation), then collect what became unreachable.
-    pub fn close(&mut self, oi: usize, sched: &Sched) {
+    pub fn close(&mut self, oi: usize, sched: &impl IpcScheduler) {
         self.destroy_one(oi, sched);
         self.gc(sched);
     }
 
     /// Mark and sweep. Roots are all handle tables; edges are capabilities enclosed in queued messages.
-    pub fn gc(&mut self, sched: &Sched) {
+    pub fn gc(&mut self, sched: &impl IpcScheduler) {
         let mut mark = [false; MAX_OBJECTS];
         let mut stack = [0u8; MAX_OBJECTS];
         let mut sp = 0;
@@ -681,7 +764,7 @@ impl State {
     }
 
     /// Release every capability of an exiting space and collect. Idempotent.
-    pub fn cleanup_space(&mut self, space: SpaceId, sched: &Sched) {
+    pub fn cleanup_space(&mut self, space: SpaceId, sched: &impl IpcScheduler) {
         for t in self.tables.iter_mut() {
             if matches!(t, Some((s, _)) if *s == space) {
                 *t = None;

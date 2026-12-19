@@ -658,6 +658,46 @@ mod real {
         Ok(out)
     }
 
+    /// Blocks the current thread for at most `ticks`, preserving a pending event wake.
+    /// Timer expiry resumes it with WakeReason::Timeout.
+    ///
+    /// # Safety
+    /// See `reschedule`.
+    pub unsafe fn block_current_until<const N: usize, M: StackMemory>(
+        slot: &KernelSlot<N, M>,
+        reason: BlockReason,
+        ticks: u64,
+    ) -> Result<BlockOutcome, Error> {
+        let out = slot.with(|k| k.sched_mut().block_current_until(reason, ticks))?;
+        if out == BlockOutcome::Blocked {
+            // SAFETY: forwarded.
+            unsafe { reschedule(slot) }?;
+        }
+        Ok(out)
+    }
+    /// Block until an absolute scheduler deadline. The deadline is checked under
+    /// the scheduler lock, so time spent between caller inspection and block entry
+    /// cannot extend an IPC timeout.
+    ///
+    /// # Safety
+    /// See `reschedule`.
+    pub unsafe fn block_current_until_deadline<const N: usize, M: StackMemory>(
+        slot: &KernelSlot<N, M>,
+        reason: BlockReason,
+        deadline: u64,
+    ) -> Result<BlockOutcome, Error> {
+        let out = slot.with(|kernel| {
+            kernel
+                .sched_mut()
+                .block_current_until_deadline(reason, deadline)
+        })?;
+        if out == BlockOutcome::Blocked {
+            // SAFETY: forwarded.
+            unsafe { reschedule(slot) }?;
+        }
+        Ok(out)
+    }
+
     /// Sleeps for `ticks` (never wakes early). Zero ticks yields instead.
     ///
     /// # Safety

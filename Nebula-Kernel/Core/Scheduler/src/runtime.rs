@@ -185,6 +185,13 @@ impl<const N: usize> SchedulerRuntime<N> {
         Ok(self.policy.block_current(reason)?)
     }
 
+    pub fn block_current_until(
+        &mut self,
+        reason: BlockReason,
+        ticks: u64,
+    ) -> Result<BlockOutcome, RuntimeError> {
+        Ok(self.policy.block_current_until(reason, ticks)?)
+    }
     pub fn sleep_current(&mut self, ticks: u64) -> Result<SleepOutcome, RuntimeError> {
         Ok(self.policy.sleep_current(ticks)?)
     }

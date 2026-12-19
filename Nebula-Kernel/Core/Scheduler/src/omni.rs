@@ -70,6 +70,11 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         })
     }
 
+    /// Current canonical scheduler tick count.
+    pub fn now(&self) -> u64 {
+        self.slot.with(|kernel| kernel.sched().now())
+    }
+
     /// Current canonical handle and globally unique scheduler thread ID.
     pub fn current(&self) -> Option<(Handle, ThreadId)> {
         self.slot.with(|kernel| {
@@ -246,14 +251,41 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         legacy_id: u32,
         ticks: u64,
     ) -> Result<Option<crate::omni_sleep::OmniSleepResult>, Error> {
-        // SAFETY: forwarded to the caller's dispatcher contract.
-        let Some(outcome) = (unsafe { self.sleep_legacy(identities, legacy_id, ticks) })? else {
+        let identities_ptr = identities as *const LegacyThreadMap<N>;
+        // SAFETY: the shared reference is used only to obtain its stable pointer; the
+        // pointer-based implementation reacquires short references on each side of the switch.
+        unsafe { self.sleep_legacy_translated_ptr(identities_ptr, legacy_id, ticks) }
+    }
+
+    /// Pointer-based variant that does not retain a LegacyThreadMap reference across a switch.
+    ///
+    /// # Safety
+    /// The pointer must remain valid and identity-map mutation must be serialized with this call.
+    pub unsafe fn sleep_legacy_translated_ptr(
+        &self,
+        identities: *const LegacyThreadMap<N>,
+        legacy_id: u32,
+        ticks: u64,
+    ) -> Result<Option<crate::omni_sleep::OmniSleepResult>, Error> {
+        if identities.is_null() {
+            return Ok(None);
+        }
+        let Some((current, _)) = self.current() else {
             return Ok(None);
         };
+        // SAFETY: caller guarantees a valid static map; this short borrow ends before switching.
+        let caller_matches = unsafe { (&*identities).resolve(legacy_id) == Some(current) };
+        if !caller_matches {
+            return Ok(None);
+        }
+        // SAFETY: forwarded to the caller's dispatcher contract; no map reference is live.
+        let outcome = unsafe { self.sleep_current(ticks) }?;
         let Some((resumed, _)) = self.current() else {
             return Err(Error::Thread(crate::thread::Error::NoCurrent));
         };
-        if identities.resolve(legacy_id) != Some(resumed) {
+        // SAFETY: reacquire the identity map only after the context switch.
+        let resumed_matches = unsafe { (&*identities).resolve(legacy_id) == Some(resumed) };
+        if !resumed_matches {
             return Err(Error::Thread(crate::thread::Error::NotCurrent));
         }
         let wake_reason = if outcome == SleepOutcome::Immediate {
@@ -344,6 +376,75 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         unsafe { dispatch::block_current(self.slot, reason) }
     }
 
+    /// Block the current thread on an event for at most `ticks` scheduler ticks.
+    /// Pending wakeups are consumed before the thread is put to sleep.
+    ///
+    /// # Safety
+    /// Caller must satisfy the canonical dispatcher's context-switch contract.
+    pub unsafe fn block_current_until(
+        &self,
+        reason: BlockReason,
+        ticks: u64,
+    ) -> Result<BlockOutcome, Error> {
+        // SAFETY: forwarded to the caller's dispatcher contract.
+        unsafe { dispatch::block_current_until(self.slot, reason, ticks) }
+    }
+    /// Block on an event, optionally bounded by scheduler ticks, and translate the
+    /// resumed thread's canonical wake reason. The identity map is checked both
+    /// before and after the context switch; no map borrow crosses the switch.
+    ///
+    /// # Safety
+    /// Caller must satisfy the canonical dispatcher's context-switch contract. The identity-map
+    /// pointer must remain valid and serialized with mutation for the duration of this call.
+    pub unsafe fn block_legacy_translated(
+        &self,
+        identities: *const LegacyThreadMap<N>,
+        legacy_id: u32,
+        reason: BlockReason,
+        deadline: Option<u64>,
+    ) -> Result<Option<crate::omni_sleep::OmniSleepResult>, Error> {
+        if identities.is_null() { return Ok(None); }
+        let Some((current, _)) = self.current() else { return Ok(None); };
+        // SAFETY: caller guarantees a live identity map; this short borrow ends before switching.
+        let caller_matches = unsafe { (&*identities).resolve(legacy_id) == Some(current) };
+        if !caller_matches { return Ok(None); }
+        let outcome = match deadline {
+            Some(deadline) => {
+                // SAFETY: forwarded to the dispatcher's pinned-slot contract.
+                unsafe {
+                    dispatch::block_current_until_deadline(self.slot, reason, deadline)
+                }?
+            }
+            None => {
+                // SAFETY: forwarded to the dispatcher's pinned-slot contract.
+                unsafe { dispatch::block_current(self.slot, reason) }?
+            }
+        };
+        let Some((resumed, _)) = self.current() else {
+            return Err(Error::Thread(crate::thread::Error::NoCurrent));
+        };
+        // SAFETY: reacquire the identity map only after the context switch.
+        let resumed_matches = unsafe { (&*identities).resolve(legacy_id) == Some(resumed) };
+        if !resumed_matches {
+            return Err(Error::Thread(crate::thread::Error::NotCurrent));
+        }
+        let wake_reason = self.slot.with(|kernel| {
+            kernel.sched().thread(resumed).map(|thread| thread.wake_reason())
+        })?;
+        let result = if outcome == BlockOutcome::Continue {
+            match wake_reason {
+                WakeReason::Cancelled => crate::omni_sleep::OmniSleepResult::Cancelled,
+                WakeReason::Timeout => crate::omni_sleep::OmniSleepResult::Timeout,
+                _ => crate::omni_sleep::OmniSleepResult::Woken,
+            }
+        } else {
+            crate::omni_sleep::translate_sleep_result(
+                crate::sched::SleepOutcome::Sleeping,
+                wake_reason,
+            )
+        };
+        Ok(Some(result))
+    }
     /// Sleep for scheduler ticks; zero ticks follows Nebula's yield behavior.
     ///
     /// # Safety

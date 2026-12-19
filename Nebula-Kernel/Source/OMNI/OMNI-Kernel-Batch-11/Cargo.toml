@@ -11,6 +11,7 @@ name = "omni11"
 path = "src/lib.rs"
 
 [dependencies]
+nebula-scheduler-core = { path = "../../../Core/Scheduler" }
 omni-kernel-batch7 = { path = "../OMNI-Kernel-Batch-7" }
 omni-kernel-batch10 = { path = "../OMNI-Kernel-Batch-10" }
 

@@ -437,6 +437,59 @@ impl<const N: usize> Scheduler<N> {
         Ok(BlockOutcome::Blocked)
     }
 
+    /// Blocks for at most `ticks` while waiting for an event. A wake that races
+    /// with registration is consumed before sleeping; timer expiry records Timeout.
+    /// Unlike `sleep_current`, this preserves the event-wait pending-wakeup contract.
+    pub fn block_current_until(
+        &mut self,
+        reason: BlockReason,
+        ticks: u64,
+    ) -> Result<BlockOutcome, Error> {
+        let cur = self.running_current()?;
+        let deadline = self.now.checked_add(ticks).ok_or(Error::DeadlineOverflow)?;
+        let t = self.table.get_mut(cur)?;
+        if t.wake_pending {
+            t.wake_pending = false;
+            return Ok(BlockOutcome::Continue);
+        }
+        if ticks == 0 {
+            return Ok(BlockOutcome::Continue);
+        }
+        t.set_state(State::Sleeping)?;
+        t.deadline = deadline;
+        t.block_reason = reason;
+        t.wake_reason = WakeReason::None;
+        Ok(BlockOutcome::Blocked)
+    }
+    /// Block until an absolute scheduler deadline, preserving wake-before-block races.
+    /// If the deadline has already elapsed, return immediately with Timeout recorded.
+    pub fn block_current_until_deadline(
+        &mut self,
+        reason: BlockReason,
+        deadline: u64,
+    ) -> Result<BlockOutcome, Error> {
+        let cur = self.running_current()?;
+        let now = self.now;
+        let t = self.table.get_mut(cur)?;
+        if t.wake_pending {
+            t.wake_pending = false;
+            t.block_reason = BlockReason::None;
+            t.deadline = 0;
+            return Ok(BlockOutcome::Continue);
+        }
+        if deadline <= now {
+            t.block_reason = BlockReason::None;
+            t.deadline = 0;
+            t.wake_reason = WakeReason::Timeout;
+            return Ok(BlockOutcome::Continue);
+        }
+        t.set_state(State::Sleeping)?;
+        t.deadline = deadline;
+        t.block_reason = reason;
+        t.wake_reason = WakeReason::None;
+        Ok(BlockOutcome::Blocked)
+    }
+
     /// Blocks until `target` terminates. Returns `Continue` if it already has.
     pub fn join_wait(&mut self, target: Handle) -> Result<BlockOutcome, Error> {
         let cur = self.running_current()?;
@@ -474,7 +527,7 @@ impl<const N: usize> Scheduler<N> {
             State::Blocked | State::Sleeping => {
                 self.make_ready(h)?;
                 let t = self.table.get_mut(h)?;
-                t.wake_reason = if state == State::Sleeping {
+                t.wake_reason = if t.block_reason == BlockReason::Sleep {
                     WakeReason::Cancelled
                 } else {
                     WakeReason::Event
@@ -484,7 +537,10 @@ impl<const N: usize> Scheduler<N> {
                 Ok(WakeOutcome::Woken)
             }
             State::Running => {
-                self.table.get_mut(h)?.wake_pending = true;
+                let thread = self.table.get_mut(h)?;
+                thread.wake_pending = true;
+                // A new ordinary wake must not inherit a stale cancellation/timeout reason.
+                thread.wake_reason = WakeReason::None;
                 Ok(WakeOutcome::Pending)
             }
             State::Ready => Ok(WakeOutcome::AlreadyReady),
@@ -871,6 +927,64 @@ mod tests {
         assert_eq!(run(&mut s).next, a);
     }
 
+    #[test]
+    fn timed_event_wait_preserves_racing_wake_and_reports_timeout() {
+        let mut s = setup();
+        let a = s.spawn(p(4), 0, 0).unwrap();
+        let b = s.spawn(p(4), 0, 0).unwrap();
+        assert_eq!(run(&mut s).next, a);
+        assert_eq!(
+            s.block_current_until(BlockReason::Event(42), 3),
+            Ok(BlockOutcome::Blocked)
+        );
+        assert_eq!(run(&mut s).next, b);
+        for _ in 0..2 {
+            s.tick();
+            assert_eq!(s.thread(a).unwrap().state(), Sleeping);
+        }
+        s.tick();
+        assert_eq!(s.thread(a).unwrap().state(), Ready);
+        assert_eq!(s.thread(a).unwrap().wake_reason(), WakeReason::Timeout);
+        assert_eq!(run(&mut s).next, a);
+
+        assert_eq!(
+            s.block_current_until(BlockReason::Event(43), 20),
+            Ok(BlockOutcome::Blocked)
+        );
+        assert_eq!(run(&mut s).next, b);
+        assert_eq!(s.wake(a), Ok(WakeOutcome::Woken));
+        assert_eq!(s.thread(a).unwrap().wake_reason(), WakeReason::Event);
+        assert_eq!(run(&mut s).next, a);
+
+        assert_eq!(s.wake(a), Ok(WakeOutcome::Pending));
+        assert_eq!(
+            s.block_current_until(BlockReason::Event(44), 20),
+            Ok(BlockOutcome::Continue)
+        );
+        assert_eq!(s.thread(a).unwrap().state(), Running);
+
+        assert_eq!(s.cancel(a), Ok(WakeOutcome::Pending));
+        assert_eq!(
+            s.block_current_until(BlockReason::Event(45), 20),
+            Ok(BlockOutcome::Continue)
+        );
+        assert_eq!(s.thread(a).unwrap().wake_reason(), WakeReason::Cancelled);
+        assert_eq!(s.wake(a), Ok(WakeOutcome::Pending));
+        assert_eq!(
+            s.block_current_until(BlockReason::Event(46), 20),
+            Ok(BlockOutcome::Continue)
+        );
+        assert_eq!(s.thread(a).unwrap().wake_reason(), WakeReason::None);
+
+        // A tick between deadline calculation and block entry must not extend the wait.
+        let deadline = s.now() + 1;
+        s.tick();
+        assert_eq!(
+            s.block_current_until_deadline(BlockReason::Event(47), deadline),
+            Ok(BlockOutcome::Continue)
+        );
+        assert_eq!(s.thread(a).unwrap().wake_reason(), WakeReason::Timeout);
+    }
     #[test]
     fn zero_sleep_is_immediate_and_overflow_is_rejected() {
         let mut s = setup();
