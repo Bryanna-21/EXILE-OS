@@ -284,7 +284,7 @@ impl<'k> IpcKernel<'k> {
             }
         };
         let memory = LegacyIpcMemory { kernel: k, backing: self.backing };
-        let r = self.dispatch(&k.sched, &memory, caller, space, g.rax, g.args());
+        let r = self.dispatch(&k.sched, &memory, caller.raw(), space, g.rax, g.args());
         g.rax = match r {
             Ok(v) => v,
             Err(e) => e,
