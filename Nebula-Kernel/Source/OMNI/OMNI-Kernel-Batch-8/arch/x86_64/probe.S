@@ -673,8 +673,8 @@ omni8_nebula_user_blob_start:
     xorq %r9, %r9
     movl $0x103, %eax
     syscall
-    testq %rax, %rax
-    jns .Lnebula_user_fail
+    cmpq $-8, %rax
+    jne .Lnebula_user_fail
     movq $0, 344(%rsp)
 
     /* One-byte payload in the 32-byte wire header. */
@@ -710,8 +710,8 @@ omni8_nebula_user_blob_start:
     xorq %r9, %r9
     movl $0x102, %eax
     syscall
-    testq %rax, %rax
-    jns .Lnebula_user_fail
+    cmpq $-32, %rax
+    jne .Lnebula_user_fail
 
     movl $40, %r15d
     /* Valid send. */
@@ -749,8 +749,8 @@ omni8_nebula_user_blob_start:
     xorq %r9, %r9
     movl $0x103, %eax
     syscall
-    testq %rax, %rax
-    jns .Lnebula_user_fail
+    cmpq $-32, %rax
+    jne .Lnebula_user_fail
     leaq 512(%rsp), %rax
     movq %rax, 320(%rsp)
 
@@ -765,8 +765,8 @@ omni8_nebula_user_blob_start:
     xorq %r9, %r9
     movl $0x103, %eax
     syscall
-    testq %rax, %rax
-    jns .Lnebula_user_fail
+    cmpq $-32, %rax
+    jne .Lnebula_user_fail
     leaq 1536(%rsp), %rax
     movq %rax, 336(%rsp)
 
