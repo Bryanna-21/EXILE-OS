@@ -3,7 +3,7 @@
 //! Batch 11 IPC/process lifecycle has been migrated.
 use super::*;
 use core::sync::atomic::AtomicU32;
-use nebula_scheduler_core::{
+use crate::nebula_scheduler_core::{
     dispatch::{self, CpuHooks, KernelSlot},
     kstack::{GUARD_BYTES, StackPool},
     kthread::{Config, MemError, StackMemory, ThreadParams},
@@ -132,7 +132,7 @@ unsafe fn fpu_switch(prev: *mut u8, next: *const u8) {
     }
 }
 
-fn switch_thread(_handle: nebula_scheduler_core::thread::Handle, stack_top: u64, space: u16) {
+fn switch_thread(_handle: crate::nebula_scheduler_core::thread::Handle, stack_top: u64, space: u16) {
     let root = address_space_root(space)
         .unwrap_or_else(|| fail("Nebula switch selected an unregistered address space"));
     if read_cr3() != root { write_cr3(root); }
