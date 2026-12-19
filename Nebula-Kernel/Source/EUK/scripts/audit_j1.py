@@ -139,6 +139,9 @@ try:
         ["git", "-C", str(REPO), "diff", "--name-only", "origin/main...HEAD"],
         check=True, capture_output=True, text=True
     ).stdout.splitlines()
+    # Zig's local cache is generated during the earlier OMNI test stage. It is
+    # not source and must not enter either side of the repository-change audit.
+    changed = [name for name in changed if name != ".zig-cache" and not name.startswith(".zig-cache/")]
     untracked = subprocess.run(["git","-C",str(REPO),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
     restore_manifest = os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
     restored_docs = set(Path(restore_manifest).read_text(encoding="utf-8").splitlines()) if restore_manifest and Path(restore_manifest).is_file() else set()
