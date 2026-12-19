@@ -28,13 +28,16 @@ use nebula_scheduler_core::{kthread::StackMemory, omni::{LegacyThreadMap, Syscal
 /// binds them to a live canonical handle. No Batch 7 scheduler state is consulted.
 pub struct CanonicalIpcScheduler<'a, const N: usize, M: StackMemory> {
     runtime: &'a SyscallRuntime<'a, N, M>,
-    identities: &'a LegacyThreadMap<N>,
+    identities: *const LegacyThreadMap<N>,
 }
 
 impl<'a, const N: usize, M: StackMemory> CanonicalIpcScheduler<'a, N, M> {
-    pub const fn new(
+    /// # Safety
+    /// The identity map must be static and its accesses serialized with mutation.
+    /// This adapter never retains a map reference across a context switch.
+    pub const unsafe fn new(
         runtime: &'a SyscallRuntime<'a, N, M>,
-        identities: &'a LegacyThreadMap<N>,
+        identities: *const LegacyThreadMap<N>,
     ) -> Self {
         Self { runtime, identities }
     }
@@ -43,30 +46,29 @@ impl<'a, const N: usize, M: StackMemory> CanonicalIpcScheduler<'a, N, M> {
 impl<const N: usize, M: StackMemory> IpcScheduler for CanonicalIpcScheduler<'_, N, M> {
     type Ticket = ();
     fn is_live(&self, thread: u32) -> bool {
-        matches!(
-            self.runtime.lifecycle_legacy(self.identities, thread),
-            Ok(Some(_))
-        )
+        // SAFETY: the pointer is validated by the constructor contract; borrow ends here.
+        unsafe { self.identities.as_ref() }
+            .is_some_and(|map| matches!(self.runtime.lifecycle_legacy(map, thread), Ok(Some(_))))
     }
 
     fn wake(&self, thread: u32) -> bool {
-        matches!(
-            self.runtime.wake_legacy(self.identities, thread),
-            Ok(Some(_))
-        )
+        // SAFETY: this bookkeeping call does not switch contexts.
+        unsafe { self.identities.as_ref() }
+            .is_some_and(|map| matches!(self.runtime.wake_legacy(map, thread), Ok(Some(_))))
     }
 
     fn cancel(&self, thread: u32) -> bool {
-        matches!(
-            self.runtime.cancel_legacy(self.identities, thread),
-            Ok(Some(_))
-        )
+        // SAFETY: this bookkeeping call does not switch contexts.
+        unsafe { self.identities.as_ref() }
+            .is_some_and(|map| matches!(self.runtime.cancel_legacy(map, thread), Ok(Some(_))))
     }
 
     fn now(&self) -> u64 { self.runtime.now() }
 
     fn prepare_wait(&self, thread: u32) -> Result<Self::Ticket, ()> {
-        (self.runtime.current_legacy_id(self.identities) == Some(thread))
+        // SAFETY: short identity lookup; no switch occurs in this method.
+        let map = unsafe { self.identities.as_ref() }.ok_or(())?;
+        (self.runtime.current_legacy_id(map) == Some(thread))
             .then_some(())
             .ok_or(())
     }
