@@ -12,7 +12,10 @@
 //! Timeouts are scheduler ticks, not nanoseconds.
 
 use crate::caps::{Handle, ObjectType, Rights};
-use crate::ipc::{ABI_VERSION_WIRE, Desc, IpcScheduler, IpcWaitResult, MAX_DESC, MAX_MSG_BYTES, Mode, State, WIRE_HEADER};
+use crate::ipc::{
+    ABI_VERSION_WIRE, Desc, IpcScheduler, IpcWaitResult, MAX_DESC, MAX_MSG_BYTES, Mode, State,
+    WIRE_HEADER,
+};
 use crate::service::{MAX_SERVICE_NAME, ServiceDirectory};
 use crate::status;
 use omni_kernel7::sched::{Reason, SchedError, SpaceId, ThreadId};
@@ -20,7 +23,12 @@ use omni_kernel7::sync::SpinLock;
 use omni_kernel7::syscall::{EXIT_BAD_FRAME, EXIT_KILLED, Kernel, SyscallFrame, validate_frame};
 use omni_kernel7::uaccess::{Access, UserBacking};
 use omni10::abi::{AbiKernel, AbiMode, to_omni};
-use nebula_scheduler_core::{kthread::StackMemory, omni::{LegacyThreadMap, SyscallRuntime}, omni_sleep::OmniSleepResult, thread::BlockReason};
+use nebula_scheduler_core::{
+    kthread::StackMemory,
+    omni::{LegacyThreadMap, SyscallRuntime},
+    omni_sleep::OmniSleepResult,
+    thread::BlockReason,
+};
 
 /// Waiter/wakeup adapter for the canonical Nebula scheduler.
 ///
@@ -323,7 +331,15 @@ impl<'k> IpcKernel<'k> {
         true
     }
 
-    fn dispatch(&self, scheduler: &impl IpcScheduler, memory: &impl IpcUserMemory, caller: u32, space: SpaceId, nr: u64, a: [u64; 6]) -> R<i64> {
+    fn dispatch(
+        &self,
+        scheduler: &impl IpcScheduler,
+        memory: &impl IpcUserMemory,
+        caller: u32,
+        space: SpaceId,
+        nr: u64,
+        a: [u64; 6],
+    ) -> R<i64> {
         match nr {
             SYS_ENDPOINT_CREATE => self.endpoint_create(scheduler, memory, space, &a),
             SYS_ENDPOINT_CLOSE => {
@@ -390,7 +406,12 @@ impl<'k> IpcKernel<'k> {
         Ok((name, n))
     }
 
-    fn service_register(&self, memory: &impl IpcUserMemory, space: SpaceId, a: &[u64; 6]) -> R<i64> {
+    fn service_register(
+        &self,
+        memory: &impl IpcUserMemory,
+        space: SpaceId,
+        a: &[u64; 6],
+    ) -> R<i64> {
         require_zero(a, 4)?;
         let authority = handle_arg(a[0])?;
         let listener = handle_arg(a[1])?;
@@ -401,7 +422,13 @@ impl<'k> IpcKernel<'k> {
         Ok(0)
     }
 
-    fn service_unregister(&self, scheduler: &impl IpcScheduler, memory: &impl IpcUserMemory, space: SpaceId, a: &[u64; 6]) -> R<i64> {
+    fn service_unregister(
+        &self,
+        scheduler: &impl IpcScheduler,
+        memory: &impl IpcUserMemory,
+        space: SpaceId,
+        a: &[u64; 6],
+    ) -> R<i64> {
         require_zero(a, 2)?;
         let (name, len) = self.copy_service_name(memory, space, a[0], a[1])?;
         let mut services = self.services.lock();
@@ -410,7 +437,12 @@ impl<'k> IpcKernel<'k> {
         Ok(0)
     }
 
-    fn service_connect(&self, memory: &impl IpcUserMemory, space: SpaceId, a: &[u64; 6]) -> R<i64> {
+    fn service_connect(
+        &self,
+        memory: &impl IpcUserMemory,
+        space: SpaceId,
+        a: &[u64; 6],
+    ) -> R<i64> {
         require_zero(a, 2)?;
         let (name, len) = self.copy_service_name(memory, space, a[0], a[1])?;
         let mut services = self.services.lock();
@@ -419,7 +451,12 @@ impl<'k> IpcKernel<'k> {
         Ok(handle.0 as i64)
     }
 
-    fn service_accept(&self, memory: &impl IpcUserMemory, space: SpaceId, a: &[u64; 6]) -> R<i64> {
+    fn service_accept(
+        &self,
+        memory: &impl IpcUserMemory,
+        space: SpaceId,
+        a: &[u64; 6],
+    ) -> R<i64> {
         require_zero(a, 2)?;
         let (name, len) = self.copy_service_name(memory, space, a[0], a[1])?;
         self.services
@@ -431,7 +468,13 @@ impl<'k> IpcKernel<'k> {
 
     // ---- calls ---------------------------------------------------------------------
 
-    fn endpoint_create(&self, scheduler: &impl IpcScheduler, memory: &impl IpcUserMemory, space: SpaceId, a: &[u64; 6]) -> R<i64> {
+    fn endpoint_create(
+        &self,
+        scheduler: &impl IpcScheduler,
+        memory: &impl IpcUserMemory,
+        space: SpaceId,
+        a: &[u64; 6],
+    ) -> R<i64> {
         require_zero(a, 1)?;
         memory.probe_write(space, a[0], CREATE_OUT_SIZE as u64)?;
         let (h0, h1) = self.state.lock().create_pair(space)?;
@@ -451,7 +494,12 @@ impl<'k> IpcKernel<'k> {
         Ok(0)
     }
 
-    fn endpoint_stats(&self, memory: &impl IpcUserMemory, space: SpaceId, a: &[u64; 6]) -> R<i64> {
+    fn endpoint_stats(
+        &self,
+        memory: &impl IpcUserMemory,
+        space: SpaceId,
+        a: &[u64; 6],
+    ) -> R<i64> {
         require_zero(a, 2)?;
         let h = handle_arg(a[0])?;
         memory.probe_write(space, a[1], STATS_SIZE as u64)?;
@@ -469,7 +517,15 @@ impl<'k> IpcKernel<'k> {
         Ok(0)
     }
 
-    fn send(&self, scheduler: &impl IpcScheduler, memory: &impl IpcUserMemory, caller: u32, space: SpaceId, ep: Handle, args_ptr: u64) -> R<i64> {
+    fn send(
+        &self,
+        scheduler: &impl IpcScheduler,
+        memory: &impl IpcUserMemory,
+        caller: u32,
+        space: SpaceId,
+        ep: Handle,
+        args_ptr: u64,
+    ) -> R<i64> {
         let mut ab = [0u8; SEND_ARGS_SIZE];
         memory.copy_in(space, args_ptr, &mut ab)?;
         let msg_ptr = u64le(&ab, 0);
@@ -562,7 +618,9 @@ impl<'k> IpcKernel<'k> {
             if remaining == Some(0) {
                 return Err(status::TIMED_OUT);
             }
-            let ticket = scheduler.prepare_wait(caller).map_err(|_| status::INVALID_STATE)?;
+            let ticket = scheduler
+                .prepare_wait(caller)
+                .map_err(|_| status::INVALID_STATE)?;
             if !st.add_send_waiter(dst, caller, scheduler) {
                 return Err(status::BUSY);
             }
@@ -589,7 +647,15 @@ impl<'k> IpcKernel<'k> {
         }
     }
 
-    fn recv(&self, scheduler: &impl IpcScheduler, memory: &impl IpcUserMemory, caller: u32, space: SpaceId, ep: Handle, args_ptr: u64) -> R<i64> {
+    fn recv(
+        &self,
+        scheduler: &impl IpcScheduler,
+        memory: &impl IpcUserMemory,
+        caller: u32,
+        space: SpaceId,
+        ep: Handle,
+        args_ptr: u64,
+    ) -> R<i64> {
         let mut ab = [0u8; RECV_ARGS_SIZE];
         memory.copy_in(space, args_ptr, &mut ab)?;
         let buf_ptr = u64le(&ab, 0);
