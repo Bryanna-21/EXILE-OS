@@ -220,16 +220,17 @@ impl Kernel {
 /// syscall entry; the slot must already be pinned, installed and equipped with CPU hooks.
 pub struct NebulaSyscallBinding<const N: usize, M: StackMemory + Send + 'static> {
     runtime: SyscallRuntime<'static, N, M>,
-    identities: &'static LegacyThreadMap<N>,
+    identities: *mut LegacyThreadMap<N>,
 }
 
 impl<const N: usize, M: StackMemory + Send + 'static> NebulaSyscallBinding<N, M> {
     /// # Safety
-    /// slot and identities must be static, and the slot must remain installed and
-    /// pinned for the complete lifetime of every thread and syscall using this binding.
+    /// slot and identities must be static. The caller must serialize every mutable
+    /// identity-map operation against syscall dispatch; no map mutation may overlap
+    /// a syscall that reads the map. The slot must remain pinned and installed.
     pub const unsafe fn new(
         slot: &'static KernelSlot<N, M>,
-        identities: &'static LegacyThreadMap<N>,
+        identities: *mut LegacyThreadMap<N>,
     ) -> Self {
         Self {
             // SAFETY: forwarded from this constructor's lifetime/pinning contract.
@@ -271,15 +272,24 @@ unsafe extern "C" fn dispatch_nebula<const N: usize, M: StackMemory + Send + 'st
     }
     // SAFETY: install_nebula_syscall_binding publishes a static binding of this monomorph.
     let binding = unsafe { &*(context as *const NebulaSyscallBinding<N, M>) };
+    if binding.identities.is_null() {
+        return false;
+    }
     // SAFETY: the syscall entry stub owns this frame exclusively for this invocation.
     let f = unsafe { &mut *frame };
     if !validate_frame(f) {
-        // Frame validation is independent of the legacy ABI map. The canonical runtime's
-        // current thread is the authority, so an unmapped caller cannot return an unsafe frame.
-        // SAFETY: binding's static slot contract is established by its constructor.
+        // SAFETY: the canonical current thread is the authority; an invalid user frame
+        // must never return to CPL3.
         unsafe { binding.runtime.exit_current(EXIT_BAD_FRAME as i32) };
     }
-    let Some(caller) = binding.runtime.current_legacy_id(binding.identities) else {
+    // Keep the map borrow scoped to this lookup. No identity-map reference may remain
+    // live across a yield, sleep, exit or preemption/context switch.
+    let caller = {
+        // SAFETY: the binding constructor and single-CPU serialization contract apply.
+        let identities = unsafe { &*binding.identities };
+        binding.runtime.current_legacy_id(identities)
+    };
+    let Some(caller) = caller else {
         f.rax = status::INVALID_STATE as u64;
         return true;
     };
@@ -291,12 +301,20 @@ unsafe extern "C" fn dispatch_nebula<const N: usize, M: StackMemory + Send + 'st
     let args = f.args();
     let handled = match number {
         SYS_YIELD => {
-            // SAFETY: binding's static slot contract is established by its constructor.
-            f.rax = match unsafe { binding.runtime.yield_legacy(binding.identities, caller) } {
-                Ok(Some(())) => status::OK as u64,
-                Ok(None) => status::INVALID_STATE as u64,
-                Err(_) => status::INTERNAL as u64,
+            let still_current = {
+                // SAFETY: this immutable map borrow ends before the context switch below.
+                let identities = unsafe { &*binding.identities };
+                binding.runtime.current_legacy_id(identities) == Some(caller)
             };
+            if !still_current {
+                f.rax = status::INVALID_STATE as u64;
+            } else {
+                // SAFETY: syscall entry has IF masked; no identity-map borrow crosses yield.
+                f.rax = match unsafe { binding.runtime.yield_now() } {
+                    Ok(()) => status::OK as u64,
+                    Err(_) => status::INTERNAL as u64,
+                };
+            }
             true
         }
         SYS_EXIT => {
@@ -304,16 +322,16 @@ unsafe extern "C" fn dispatch_nebula<const N: usize, M: StackMemory + Send + 'st
             if !(i32::MIN as i64..=i32::MAX as i64).contains(&exit_status) {
                 f.rax = status::INVALID_ARGUMENT as u64;
             } else {
-                // SAFETY: identity is checked again inside exit_legacy immediately before exit.
-                if unsafe {
-                    binding
-                        .runtime
-                        .exit_legacy(binding.identities, caller, exit_status as i32)
+                let still_current = {
+                    // SAFETY: this immutable map borrow ends before the non-returning exit.
+                    let identities = unsafe { &*binding.identities };
+                    binding.runtime.current_legacy_id(identities) == Some(caller)
+                };
+                if still_current {
+                    // SAFETY: identity was checked immediately before exit; syscall entry has IF=0.
+                    unsafe { binding.runtime.exit_current(exit_status as i32) };
                 }
-                .is_err()
-                {
-                    f.rax = status::INVALID_STATE as u64;
-                }
+                f.rax = status::INVALID_STATE as u64;
             }
             true
         }
@@ -321,21 +339,25 @@ unsafe extern "C" fn dispatch_nebula<const N: usize, M: StackMemory + Send + 'st
             if args[0] > MAX_SLEEP_TICKS {
                 f.rax = status::INVALID_ARGUMENT as u64;
             } else {
-                // SAFETY: binding's static slot contract is established by its constructor.
-                f.rax = match unsafe {
-                    binding
-                        .runtime
-                        .sleep_legacy_translated(binding.identities, caller, args[0])
-                } {
-                    Ok(Some(OmniSleepResult::Immediate | OmniSleepResult::Timeout)) => {
-                        status::OK as u64
-                    }
-                    Ok(Some(OmniSleepResult::Woken)) => 1,
-                    Ok(Some(OmniSleepResult::Cancelled)) => status::CANCELLED as u64,
-                    Ok(Some(OmniSleepResult::Unresolved)) => status::INTERNAL as u64,
-                    Ok(None) => status::INVALID_STATE as u64,
-                    Err(_) => status::INTERNAL as u64,
+                let still_current = {
+                    // SAFETY: this immutable map borrow ends before sleep can switch contexts.
+                    let identities = unsafe { &*binding.identities };
+                    binding.runtime.current_legacy_id(identities) == Some(caller)
                 };
+                if !still_current {
+                    f.rax = status::INVALID_STATE as u64;
+                } else {
+                    // SAFETY: syscall entry has IF masked; the adapter owns the canonical sleep.
+                    f.rax = match unsafe { binding.runtime.sleep_current_translated(args[0]) } {
+                        Ok(OmniSleepResult::Immediate | OmniSleepResult::Timeout) => {
+                            status::OK as u64
+                        }
+                        Ok(OmniSleepResult::Woken) => 1,
+                        Ok(OmniSleepResult::Cancelled) => status::CANCELLED as u64,
+                        Ok(OmniSleepResult::Unresolved) => status::INTERNAL as u64,
+                        Err(_) => status::INTERNAL as u64,
+                    };
+                }
             }
             true
         }
@@ -344,10 +366,9 @@ unsafe extern "C" fn dispatch_nebula<const N: usize, M: StackMemory + Send + 'st
             true
         }
         SYS_SPACE_SELF => {
-            f.rax = match binding
-                .runtime
-                .address_space_of_legacy(binding.identities, caller)
-            {
+            // SAFETY: address-space lookup is non-blocking; the borrow ends before preempt_point.
+            let identities = unsafe { &*binding.identities };
+            f.rax = match binding.runtime.address_space_of_legacy(identities, caller) {
                 Ok(Some(space)) => space as u64,
                 Ok(None) => status::INVALID_STATE as u64,
                 Err(_) => status::INTERNAL as u64,
@@ -536,7 +557,7 @@ mod nebula_binding_tests {
         assert_eq!(slot.with(|kernel| kernel.sched().handle_at(1)), None);
 
         let binding = Box::leak(Box::new(unsafe {
-            NebulaSyscallBinding::new(slot, identities)
+            NebulaSyscallBinding::new(slot, identities as *mut _)
         }));
         let mut frame = SyscallFrame {
             rax: SYS_THREAD_SELF,
