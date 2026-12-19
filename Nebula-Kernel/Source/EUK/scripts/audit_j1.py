@@ -131,12 +131,12 @@ if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or nebula_branch in {
     )
 
 try:
-    # Compare this PR with its current target branch, not the historical J1
-    # implementation baseline. The latter predates many legitimate repository
-    # changes and incorrectly classifies them as J1-owned modifications.
+    # Compare the candidate tree directly with the current target tree.
+    # Two-dot tree comparison excludes files already present on main even when
+    # the feature branch's merge base predates recent main commits.
     subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "+refs/heads/main:refs/remotes/origin/main"], check=True, capture_output=True, text=True)
     changed = subprocess.run(
-        ["git", "-C", str(REPO), "diff", "--name-only", "origin/main...HEAD"],
+        ["git", "-C", str(REPO), "diff", "--name-only", "origin/main", "HEAD"],
         check=True, capture_output=True, text=True
     ).stdout.splitlines()
     # Zig's local cache is generated during the earlier OMNI test stage. It is
