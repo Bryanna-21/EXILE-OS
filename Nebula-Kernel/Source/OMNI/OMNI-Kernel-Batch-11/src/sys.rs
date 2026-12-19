@@ -18,17 +18,18 @@ use crate::ipc::{
 };
 use crate::service::{MAX_SERVICE_NAME, ServiceDirectory};
 use crate::status;
-use omni_kernel7::sched::{SchedError, SpaceId, ThreadId};
-use omni_kernel7::sync::SpinLock;
-use omni_kernel7::syscall::{EXIT_BAD_FRAME, EXIT_KILLED, Kernel, SyscallFrame, validate_frame};
-use omni_kernel7::uaccess::{Access, UserBacking};
-use omni10::abi::{AbiKernel, AbiMode, to_omni};
+
 use nebula_scheduler_core::{
     kthread::StackMemory,
     omni::{LegacyThreadMap, SyscallRuntime},
     omni_sleep::OmniSleepResult,
     thread::{BlockReason, State},
 };
+use omni_kernel7::sched::{SchedError, SpaceId, ThreadId};
+use omni_kernel7::sync::SpinLock;
+use omni_kernel7::syscall::{EXIT_BAD_FRAME, EXIT_KILLED, Kernel, SyscallFrame, validate_frame};
+use omni_kernel7::uaccess::{Access, UserBacking};
+use omni10::abi::{AbiKernel, AbiMode, to_omni};
 
 /// Waiter/wakeup adapter for the canonical Nebula scheduler.
 ///
@@ -47,7 +48,10 @@ impl<'a, const N: usize, M: StackMemory> CanonicalIpcScheduler<'a, N, M> {
         runtime: &'a SyscallRuntime<'a, N, M>,
         identities: *const LegacyThreadMap<N>,
     ) -> Self {
-        Self { runtime, identities }
+        Self {
+            runtime,
+            identities,
+        }
     }
 }
 
@@ -166,14 +170,26 @@ impl IpcUserMemory for LegacyIpcMemory<'_> {
     fn copy_in(&self, space: SpaceId, addr: u64, out: &mut [u8]) -> Result<(), i64> {
         let spaces = self.kernel.spaces.lock();
         spaces
-            .copy_from_user(self.backing, space, self.kernel.sched.loaded_space(), addr, out)
+            .copy_from_user(
+                self.backing,
+                space,
+                self.kernel.sched.loaded_space(),
+                addr,
+                out,
+            )
             .map_err(|error| error.status())
     }
 
     fn copy_out(&self, space: SpaceId, addr: u64, data: &[u8]) -> Result<(), i64> {
         let spaces = self.kernel.spaces.lock();
         spaces
-            .copy_to_user(self.backing, space, self.kernel.sched.loaded_space(), addr, data)
+            .copy_to_user(
+                self.backing,
+                space,
+                self.kernel.sched.loaded_space(),
+                addr,
+                data,
+            )
             .map_err(|error| error.status())
     }
 
@@ -303,7 +319,10 @@ impl<'k> IpcKernel<'k> {
                 return;
             }
         };
-        let memory = LegacyIpcMemory { kernel: k, backing: self.backing };
+        let memory = LegacyIpcMemory {
+            kernel: k,
+            backing: self.backing,
+        };
         let r = self.dispatch(&k.sched, &memory, caller.raw(), space, g.rax, g.args());
         g.rax = match r {
             Ok(v) => v,
@@ -328,14 +347,7 @@ impl<'k> IpcKernel<'k> {
         if !(SYS_ENDPOINT_CREATE..=SYS_SERVICE_ACCEPT).contains(&frame.rax) {
             return false;
         }
-        frame.rax = match self.dispatch(
-            scheduler,
-            memory,
-            caller,
-            space,
-            frame.rax,
-            frame.args(),
-        ) {
+        frame.rax = match self.dispatch(scheduler, memory, caller, space, frame.rax, frame.args()) {
             Ok(value) => value,
             Err(error) => error,
         } as u64;
@@ -806,11 +818,7 @@ impl<'k> IpcKernel<'k> {
     }
 
     /// Release a space's IPC capabilities through the selected scheduler authority.
-    pub fn cleanup_space_with_scheduler(
-        &self,
-        space: SpaceId,
-        scheduler: &impl IpcScheduler,
-    ) {
+    pub fn cleanup_space_with_scheduler(&self, space: SpaceId, scheduler: &impl IpcScheduler) {
         self.services.lock().owner_exited(space);
         self.state.lock().cleanup_space(space, scheduler);
     }
