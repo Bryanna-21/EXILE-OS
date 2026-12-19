@@ -297,11 +297,16 @@ def main():
         } if restore_manifest and Path(restore_manifest).is_file() else set()
         # Ignore only exact archive-restored inputs and the generated Zig cache.
         # All other changed and untracked paths remain subject to the J3 allowlist.
+        def changed_path(record):
+            # --name-status emits tab-separated status/path fields; for
+            # renames and copies the destination is the final field.
+            return record.split("\\t")[-1]
+
         changed = [
             record for record in changed
-            if repo_relative(record.split("\\t", 1)[1]) not in restored_docs
-            and record.split("\\t", 1)[1] != ".zig-cache"
-            and not record.split("\\t", 1)[1].startswith(".zig-cache/")
+            if repo_relative(changed_path(record)) not in restored_docs
+            and changed_path(record) != ".zig-cache"
+            and not changed_path(record).startswith(".zig-cache/")
         ]
         untracked = [
             name for name in untracked
