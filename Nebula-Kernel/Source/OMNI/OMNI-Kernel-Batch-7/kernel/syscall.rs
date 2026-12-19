@@ -499,6 +499,22 @@ mod nebula_binding_tests {
         let binding = Box::leak(Box::new(unsafe {
             NebulaSyscallBinding::new(slot, identities)
         }));
+        assert!(matches!(
+            runtime.create_legacy(
+                identities,
+                0x0001_0000,
+                ThreadParams {
+                    entry: ENTRY,
+                    arg: 0,
+                    priority: Priority::new(3).unwrap(),
+                },
+                7,
+            ),
+            Err(crate::omni::CreateLegacyError::Identity(
+                crate::omni::IdentityMapError::DuplicateLegacyId
+            ))
+        ));
+        assert_eq!(slot.with(|kernel| kernel.sched().live()), 1);
 
         let mut frame = SyscallFrame {
             rax: SYS_THREAD_SELF,
