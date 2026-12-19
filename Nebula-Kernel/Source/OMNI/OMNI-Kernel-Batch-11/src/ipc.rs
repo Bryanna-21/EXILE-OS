@@ -56,10 +56,14 @@ impl IpcScheduler for Sched {
     fn cancel(&self, thread: u32) -> bool {
         ThreadId::from_raw(thread).is_some_and(|id| Sched::cancel(self, id).is_ok())
     }
-    fn now(&self) -> u64 { self.ticks() }
+    fn now(&self) -> u64 {
+        self.ticks()
+    }
     fn prepare_wait(&self, thread: u32) -> Result<Self::Ticket, ()> {
         let id = ThreadId::from_raw(thread).ok_or(())?;
-        if self.current() != Some(id) { return Err(()); }
+        if self.current() != Some(id) {
+            return Err(());
+        }
         self.prepare_block().map_err(|_| ())
     }
     fn wait(
@@ -69,8 +73,12 @@ impl IpcScheduler for Sched {
         ticket: Self::Ticket,
         deadline: Option<u64>,
     ) -> IpcWaitResult {
-        let Some(id) = ThreadId::from_raw(thread) else { return IpcWaitResult::Failed; };
-        if self.current() != Some(id) { return IpcWaitResult::Failed; }
+        let Some(id) = ThreadId::from_raw(thread) else {
+            return IpcWaitResult::Failed;
+        };
+        if self.current() != Some(id) {
+            return IpcWaitResult::Failed;
+        }
         match self.block(ticket, deadline) {
             Ok(Reason::Timeout) => IpcWaitResult::TimedOut,
             Ok(Reason::Woken | Reason::None) => IpcWaitResult::Woken,
@@ -79,7 +87,6 @@ impl IpcScheduler for Sched {
         }
     }
 }
-
 
 pub const MAX_OBJECTS: usize = 32;
 pub const QUEUE_DEPTH: usize = 4;
