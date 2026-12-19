@@ -295,7 +295,20 @@ extern "sysv64" fn thread_exit(status: i32) -> ! {
     let _ = irq_save();
     let runtime = unsafe { SyscallRuntime::new(&SLOT) };
     if let Some(abi_id) = IDENTITIES.with_ref(|identities| runtime.current_legacy_id(identities)) {
-        record_process_exit(abi_id, status);
+        if unsafe { PROCESS_TABLE.get().by_abi_thread(abi_id) }.is_some() {
+            // Publish exit metadata only after the canonical scheduler accepts termination.
+            // SAFETY: the static identity map is serialized and the trampoline runs with IF=0.
+            if unsafe {
+                runtime.exit_legacy_with_ptr(
+                    IDENTITIES.as_mut_ptr(),
+                    abi_id,
+                    status,
+                    record_process_exit,
+                )
+            }.is_err() {
+                fail("Nebula returned process exit transition");
+            }
+        }
     }
     // SAFETY: invoked by the canonical trampoline on the exiting thread's own stack;
     // IF is disabled and the pinned slot/hooks remain installed.
