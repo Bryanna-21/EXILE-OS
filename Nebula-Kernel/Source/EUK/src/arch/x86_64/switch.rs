@@ -121,6 +121,7 @@ mod tests {
     //! format, first-run entry, alignment and the exit path of the real routine.
     //! They do not exercise privilege levels, interrupts or the kernel image.
     use std::prelude::v1::*;
+    use std::vec;
     use super::*;
     use crate::context;
     use core::sync::atomic::AtomicU64;
