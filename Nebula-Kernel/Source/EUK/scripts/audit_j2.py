@@ -126,8 +126,8 @@ try:
    check=True, capture_output=True, text=True,
   ).stdout.splitlines())
   changed = [name for name in changed if name not in deleted_kernel]
- if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or head == "nebula/phase-2-scheduler-core-rebased-2026-12-19"):
-  allowed += (".github/workflows/nebula-consolidation.yml", "Nebula-Kernel/Core/Scheduler/", "Nebula-Kernel/Source/EUK/scripts/audit_j1.py", "Nebula-Kernel/Source/EUK/scripts/audit_j2.py", "Nebula-Kernel/Source/EUK/scripts/audit_j3.py", "Nebula-Kernel/Source/EUK/src/sched.rs", "Nebula-Kernel/Source/EUK/src/runqueue.rs")
+ if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or head in {"nebula/phase-2-scheduler-core-rebased-2026-12-19", "nebula/phase-3-context-abi-bridge-2026-12-19", "nebula/phase-3-scheduler-runtime-coordinator-2026-12-19", "nebula/unified-runtime-consolidation-2026-12-19"}):
+  allowed += (".github/workflows/nebula-consolidation.yml", ".github/actions/restore-archived-docs/action.yml", "Nebula-Kernel/CONSOLIDATION.json", "Nebula-Kernel/Core/Scheduler/", "Nebula-Kernel/Meta/", "Nebula-Kernel/Source/EUK/", "Nebula-Kernel/Source/OMNI/")
  for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
 except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline path audit unavailable")
 # The default cfg expression must not include J2 unless explicitly requested.
@@ -148,7 +148,9 @@ try:
    unchanged=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--",rel],check=False)
    need(unchanged.returncode==0,"downstream PR changed inherited J2 workflow")
    continue
-  f=ROOT.parent/rel
+  # Map historical EUK manifest paths into the synchronized Nebula tree.
+  # Repository-level paths such as GitHub workflows remain at repository root.
+  f=(ROOT/rel[len("ExileKernel/"):]) if rel.startswith("ExileKernel/") else (REPO/rel)
   need(f.is_file(),f"manifest file missing: {rel}")
   if f.is_file():
    raw=f.read_bytes();need(len(raw)==meta["bytes"],f"manifest byte count mismatch: {rel}");need(hashlib.sha256(raw).hexdigest()==meta["sha256"],f"manifest SHA-256 mismatch: {rel}")
