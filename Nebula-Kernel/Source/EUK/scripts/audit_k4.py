@@ -6,6 +6,7 @@ import ast
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
+REPO = ROOT.parents[2]
 SRC = ROOT / "src"
 DOCS = ROOT / "docs"
 
@@ -16,7 +17,7 @@ def need(ok, message):
 
 
 def read(path):
-    need(path.is_file(), "missing " + str(path.relative_to(ROOT.parent)))
+    need(path.is_file(), "missing " + str(path.relative_to(REPO)))
     return path.read_text(encoding="utf-8")
 
 
