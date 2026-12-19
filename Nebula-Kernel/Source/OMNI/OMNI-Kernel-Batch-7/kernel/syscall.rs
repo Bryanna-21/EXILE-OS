@@ -267,17 +267,16 @@ unsafe extern "C" fn dispatch_nebula<const N: usize, M: StackMemory + 'static>(
     let binding = unsafe { &*(context as *const NebulaSyscallBinding<N, M>) };
     // SAFETY: the syscall entry stub owns this frame exclusively for this invocation.
     let f = unsafe { &mut *frame };
+    if !validate_frame(f) {
+        // Frame validation is independent of the legacy ABI map. The canonical runtime's
+        // current thread is the authority, so an unmapped caller cannot return an unsafe frame.
+        // SAFETY: binding's static slot contract is established by its constructor.
+        unsafe { binding.runtime.exit_current(EXIT_BAD_FRAME as i32) };
+    }
     let Some(caller) = binding.runtime.current_legacy_id(binding.identities) else {
         f.rax = status::INVALID_STATE as u64;
         return true;
     };
-    if !validate_frame(f) {
-        // SAFETY: binding's static slot contract is established by its constructor.
-        if unsafe { binding.runtime.exit_legacy(binding.identities, caller, EXIT_BAD_FRAME as i32) }.is_err() {
-            f.rax = status::INVALID_STATE as u64;
-        }
-        return true;
-    }
     let number = f.rax;
     if number > u32::MAX as u64 {
         f.rax = status::NO_SYS as u64;
