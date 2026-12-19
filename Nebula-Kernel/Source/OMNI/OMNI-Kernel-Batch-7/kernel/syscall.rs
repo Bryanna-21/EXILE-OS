@@ -217,7 +217,7 @@ impl Kernel {
 
 /// Canonical Nebula syscall binding. The slot and identity map must outlive all
 /// syscall entry; the slot must already be pinned, installed and equipped with CPU hooks.
-pub struct NebulaSyscallBinding<const N: usize, M: StackMemory + 'static> {
+pub struct NebulaSyscallBinding<const N: usize, M: StackMemory + Send + 'static> {
     runtime: SyscallRuntime<'static, N, M>,
     identities: &'static LegacyThreadMap<N>,
 }
