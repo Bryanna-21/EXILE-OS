@@ -274,6 +274,9 @@ impl ProcessTable {
                 Err(ProcessError::InvalidState)
             };
         }
+        if record.thread.is_none() || record.state == ProcessState::Created {
+            return Err(ProcessError::InvalidState);
+        }
         record.state = ProcessState::Exited;
         record.exit_status = Some(status);
         Ok(())
