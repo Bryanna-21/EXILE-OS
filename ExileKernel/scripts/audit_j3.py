@@ -203,7 +203,6 @@ def main():
     k5_manifest_path = ROOT / "K5_MANIFEST.json"
     k5_modified = set(json.loads(k5_manifest_path.read_text(encoding="utf-8")).get("modified_paths", [])) if k5_manifest_path.is_file() else set()
     branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git", "-C", str(REPO), "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
-    if branch == "delivery/euk-k5-release-readiness-2026-12-12":
     installed = manifest["installed_files"]
     for rel, meta in installed.items():
         if rel == ".github/workflows/euk-j3.yml" and branch != EXPECTED_BRANCH:
