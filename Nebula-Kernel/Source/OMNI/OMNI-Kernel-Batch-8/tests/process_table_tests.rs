@@ -86,6 +86,20 @@ fn one_scheduler_identity_cannot_be_bound_to_two_processes() {
 }
 
 #[test]
+fn scheduler_exit_reconciliation_requires_a_published_thread() {
+    let mut table = ProcessTable::new();
+    let init = table.reserve_init(3, 0x400200, 0x4fff_f000).unwrap();
+    assert_eq!(
+        table.mark_exited_by_pid(init, -129),
+        Err(ProcessError::InvalidState)
+    );
+    assert_eq!(table.by_pid(init).unwrap().state(), ProcessState::Created);
+    table.bind_thread(init, 0x0001_0001).unwrap();
+    assert_eq!(table.mark_exited_by_pid(init, -129), Ok(()));
+    assert_eq!(table.by_pid(init).unwrap().exit_status(), Some(-129));
+}
+
+#[test]
 fn resources_must_be_reclaimed_and_children_reaped_before_parent() {
     let mut table = ProcessTable::new();
     let init = table.reserve_init(3, 0x400200, 0x4fff_f000).unwrap();
