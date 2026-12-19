@@ -395,6 +395,8 @@ impl<const N: usize> KThreadStacks<N> {
 
 #[cfg(test)]
 mod tests {
+    use std::prelude::v1::*;
+    use std::vec;
     use super::*;
     use crate::context::{WORD_ARG_R13, WORD_ENTRY_R12, WORD_RET_TRAMPOLINE};
     use crate::kstack::GUARD_BYTES;

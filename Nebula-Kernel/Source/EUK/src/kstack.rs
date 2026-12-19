@@ -202,6 +202,7 @@ impl StackPool {
 
 #[cfg(test)]
 mod tests {
+    use std::prelude::v1::*;
     use super::*;
 
     const BASE: u64 = 0x20_0000;
