@@ -279,19 +279,23 @@ extern "sysv64" fn first_run() {
     // only after its first-run completion has released the outgoing scheduler state.
     irq_restore(true);
 }
+fn record_process_exit(abi_id: u32, status: i32) {
+    // Worker threads are not processes. Only explicitly registered process ABI identities
+    // participate in process-table lifecycle transitions.
+    if unsafe { PROCESS_TABLE.get().by_abi_thread(abi_id) }.is_some() {
+        unsafe {
+            PROCESS_TABLE.get().mark_exited_by_abi_thread(abi_id, status as i64)
+                .unwrap_or_else(|_| fail("Nebula process exit reconciliation"));
+        }
+    }
+}
+
 extern "sysv64" fn thread_exit(status: i32) -> ! {
     // The dispatcher switch contract requires IF=0 and no held scheduler lock.
     let _ = irq_save();
     let runtime = unsafe { SyscallRuntime::new(&SLOT) };
     if let Some(abi_id) = IDENTITIES.with_ref(|identities| runtime.current_legacy_id(identities)) {
-        // Worker threads are not processes. A process is recorded only after its synthetic
-        // ABI identity has been reserved and bound to this canonical scheduler handle.
-        if unsafe { PROCESS_TABLE.get().by_abi_thread(abi_id) }.is_some() {
-            unsafe {
-                PROCESS_TABLE.get().mark_exited_by_abi_thread(abi_id, status as i64)
-                    .unwrap_or_else(|_| fail("Nebula process exit reconciliation"));
-            }
-        }
+        record_process_exit(abi_id, status);
     }
     // SAFETY: invoked by the canonical trampoline on the exiting thread's own stack;
     // IF is disabled and the pinned slot/hooks remain installed.
@@ -522,6 +526,7 @@ pub fn run(ram_top: u64) -> ! {
 
     // Publish the immutable syscall view only after all legacy identities are bound.
     let binding = BINDING.initialize();
+    binding.install_exit_hook(record_process_exit);
     install_nebula_syscall_binding(binding);
     install_syscall_hook(Some(nebula_ipc_syscall_dispatch));
     ACTIVE.store(true, Ordering::Release);
