@@ -29,7 +29,7 @@
 //!   switches and then calls `switch_complete()`.
 use crate::runqueue::RunQueues;
 use crate::thread::{
-    BlockReason, Error, Handle, PRIORITY_LEVELS, Priority, State, Thread, ThreadTable, WakeReason,
+    AddressSpaceId, BlockReason, Error, Handle, KERNEL_ADDRESS_SPACE, PRIORITY_LEVELS, Priority, State, Thread, ThreadTable, WakeReason,
 };
 
 pub const SLICE_TICKS: u32 = 4;
@@ -166,6 +166,11 @@ impl<const N: usize> Scheduler<N> {
     pub fn thread(&self, h: Handle) -> Result<&Thread, Error> {
         self.table.get(h)
     }
+
+    /// Returns the address-space identity attached to a live thread.
+    pub fn address_space_of(&self, h: Handle) -> Result<AddressSpaceId, Error> {
+        Ok(self.table.get(h)?.address_space())
+    }
     pub fn live_threads(&self) -> usize {
         self.table.live()
     }
@@ -187,10 +192,23 @@ impl<const N: usize> Scheduler<N> {
     /// caller attaches whatever else it needs (a kernel stack) and then calls
     /// `publish`, or `discard_reserved` to roll back.
     pub fn reserve(&mut self, prio: Priority, entry: usize, arg: usize) -> Result<Handle, Error> {
+        self.reserve_in_space(prio, entry, arg, KERNEL_ADDRESS_SPACE)
+    }
+
+    /// Reserves a thread in an address space without making it runnable. This does not perform
+    /// CR3 switching or grant access to that space; it records ownership for the later dispatch
+    /// and syscall integration.
+    pub fn reserve_in_space(
+        &mut self,
+        prio: Priority,
+        entry: usize,
+        arg: usize,
+        address_space: AddressSpaceId,
+    ) -> Result<Handle, Error> {
         if prio == Priority::IDLE {
             return Err(Error::BadPriority);
         }
-        self.table.create(prio, entry, arg)
+        self.table.create_in_space(prio, entry, arg, address_space)
     }
 
     /// `New -> Ready`: makes a reserved thread runnable. On failure the thread
