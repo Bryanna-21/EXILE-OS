@@ -76,9 +76,13 @@ impl<const N: usize, M: StackMemory> IpcScheduler for CanonicalIpcScheduler<'_, 
         thread: u32,
         event: u32,
         _ticket: Self::Ticket,
-        timeout_ticks: Option<u64>,
+        deadline: Option<u64>,
     ) -> IpcWaitResult {
         // SAFETY: canonical syscall entry supplies the pinned-slot and interrupt contract.
+        let timeout_ticks = deadline.map(|d| d.saturating_sub(self.runtime.now()));
+        if timeout_ticks == Some(0) {
+            return IpcWaitResult::TimedOut;
+        }
         match unsafe {
             self.runtime.block_legacy_translated(
                 self.identities,
@@ -526,7 +530,7 @@ impl<'k> IpcKernel<'k> {
                 return Err(status::BUSY);
             }
             drop(st);
-            let r = scheduler.wait(caller.raw(), dst as u32, ticket, remaining);
+            let r = scheduler.wait(caller.raw(), dst as u32, ticket, deadline);
             let mut st = self.state.lock();
             st.remove_send_waiter(dst, caller.raw());
             if let Some(ci) = cancel_oi {
@@ -623,7 +627,7 @@ impl<'k> IpcKernel<'k> {
                 return Err(status::BUSY);
             }
             drop(st);
-            let r = scheduler.wait(caller.raw(), oi as u32, ticket, remaining);
+            let r = scheduler.wait(caller.raw(), oi as u32, ticket, deadline);
             let mut st = self.state.lock();
             st.remove_waiter(oi, caller.raw());
             if let Some(ci) = cancel_oi {
