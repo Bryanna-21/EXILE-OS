@@ -44,7 +44,6 @@ static PERCPU: Global<PerCpu> = Global::new(PerCpu { kernel_rsp: 0, user_rsp: 0 
 static RESCHED: AtomicBool = AtomicBool::new(false);
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static COMPLETED: AtomicU32 = AtomicU32::new(0);
-static USER_IRET: Global<[u64; 5]> = Global::new([0; 5]);
 static USER_ROOT: AtomicU64 = AtomicU64::new(0);
 struct BindingCell(UnsafeCell<core::mem::MaybeUninit<NebulaSyscallBinding<THREADS, IdentityStackMemory>>>);
 unsafe impl Sync for BindingCell {}
@@ -202,14 +201,10 @@ fn build_user_space(ram_top: u64) {
 extern "C" fn user_mode_entry(_: u64) -> i32 {
     let frame = omni8::usermode::iret_frame(USER_CODE, USER_STACK_TOP, USER_WINDOW)
         .unwrap_or_else(|_| fail("Nebula ring-3 IRET frame"));
-    // SAFETY: this static frame is private to the single canonical user test thread.
-    let ptr = unsafe {
-        let slot = USER_IRET.get();
-        *slot = frame;
-        slot.as_ptr()
-    };
+    // Keep the IRET frame on this scheduler-owned kernel stack; assembly consumes it
+    // before switching RSP to the mapped CPL3 stack.
     // SAFETY: mappings, TSS.RSP0, per-CPU syscall stack and SYSCALL MSRs were installed.
-    unsafe { omni8_enter_user(ptr) }
+    unsafe { omni8_enter_user(frame.as_ptr()) }
 }
 
 extern "C" fn worker(id: u64) -> i32 {
