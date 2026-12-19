@@ -291,6 +291,65 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         unsafe { dispatch::preempt_point_irqsafe(self.slot) }
     }
 
+    /// Block the mapped current OMNI thread through the canonical dispatcher.
+    /// The canonical scheduler preserves its pending-wakeup protocol, so a wake
+    /// racing with this call is consumed without losing the thread.
+    ///
+    /// # Safety
+    /// Caller must satisfy the canonical dispatcher's context-switch contract.
+    pub unsafe fn block_legacy(
+        &self,
+        identities: &LegacyThreadMap<N>,
+        legacy_id: u32,
+        reason: BlockReason,
+    ) -> Result<Option<BlockOutcome>, Error> {
+        let Some((current, _)) = self.current() else {
+            return Ok(None);
+        };
+        if identities.resolve(legacy_id) != Some(current) {
+            return Ok(None);
+        }
+        // SAFETY: the caller provides the dispatcher's pinned-slot/interrupt contract.
+        unsafe { self.block_current(reason) }.map(Some)
+    }
+
+    /// Wait for a mapped OMNI target to terminate using Nebula's canonical join queue.
+    /// Both caller and target identities are checked before entering the join path.
+    ///
+    /// # Safety
+    /// Caller must satisfy the canonical dispatcher's context-switch contract.
+    pub unsafe fn join_legacy(
+        &self,
+        identities: &LegacyThreadMap<N>,
+        caller_legacy_id: u32,
+        target_legacy_id: u32,
+    ) -> Result<Option<BlockOutcome>, Error> {
+        let Some((current, _)) = self.current() else {
+            return Ok(None);
+        };
+        if identities.resolve(caller_legacy_id) != Some(current) {
+            return Ok(None);
+        }
+        let Some(target) = identities.resolve(target_legacy_id) else {
+            return Ok(None);
+        };
+        let live = self.slot.with(|kernel| kernel.sched().thread(target).is_ok());
+        if !live {
+            return Ok(None);
+        }
+        // SAFETY: both identities are bound and the target is live in the canonical table.
+        unsafe { dispatch::join_wait(self.slot, target) }.map(Some)
+    }
+
+    /// Honour a pending timer/remote-wake reschedule at a safe thread-context point.
+    ///
+    /// # Safety
+    /// Caller must satisfy the canonical dispatcher's interrupt/preemption contract.
+    pub unsafe fn preempt_point(&self) -> Result<bool, Error> {
+        // SAFETY: forwarded to the caller's dispatcher contract.
+        unsafe { dispatch::preempt_point_irqsafe(self.slot) }
+    }
+
     /// Voluntarily yield through Nebula's real context-switch backend.
     ///
     /// # Safety
