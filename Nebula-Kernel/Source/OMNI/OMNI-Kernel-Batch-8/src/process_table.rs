@@ -319,9 +319,26 @@ impl ProcessTable {
         Ok(record)
     }
 
-    /// Claim the single wait result for a direct child after it has exited.
-    /// The parent relationship is checked before exposing the child's status.
-    pub fn claim_wait(&mut self, parent: ProcessId, child: ProcessId) -> Result<i64, ProcessError> {
+    /// Read an exited direct child's status without consuming its one wait result.
+    ///
+    /// The runtime must copy this value to the validated parent address space before
+    /// calling `commit_wait`. A failed user copy therefore cannot consume the wait.
+    pub fn peek_wait(&self, parent: ProcessId, child: ProcessId) -> Result<i64, ProcessError> {
+        let record = self.by_pid(child).ok_or(ProcessError::NotFound)?;
+        if record.parent != Some(parent) {
+            return Err(ProcessError::NotChild);
+        }
+        if record.state != ProcessState::Exited {
+            return Err(ProcessError::NotExited);
+        }
+        if record.waited {
+            return Err(ProcessError::AlreadyWaited);
+        }
+        record.exit_status.ok_or(ProcessError::InvalidState)
+    }
+
+    /// Commit consumption after the wait status has been copied successfully.
+    pub fn commit_wait(&mut self, parent: ProcessId, child: ProcessId) -> Result<(), ProcessError> {
         let record = self.slot_mut(child).ok_or(ProcessError::NotFound)?;
         if record.parent != Some(parent) {
             return Err(ProcessError::NotChild);
@@ -332,8 +349,18 @@ impl ProcessTable {
         if record.waited {
             return Err(ProcessError::AlreadyWaited);
         }
-        let status = record.exit_status.ok_or(ProcessError::InvalidState)?;
+        if record.exit_status.is_none() {
+            return Err(ProcessError::InvalidState);
+        }
         record.waited = true;
+        Ok(())
+    }
+
+    /// Compatibility helper for callers that do not need a fallible user copy between
+    /// reading and consuming the result. Syscall paths should use peek/commit separately.
+    pub fn claim_wait(&mut self, parent: ProcessId, child: ProcessId) -> Result<i64, ProcessError> {
+        let status = self.peek_wait(parent, child)?;
+        self.commit_wait(parent, child)?;
         Ok(status)
     }
 
