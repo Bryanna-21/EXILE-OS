@@ -27,6 +27,7 @@ pub trait IpcScheduler {
     fn is_live(&self, thread: u32) -> bool;
     fn wake(&self, thread: u32) -> bool;
     fn cancel(&self, thread: u32) -> bool;
+    fn now(&self) -> u64;
     fn wait(&self, thread: u32, event: u32, timeout_ticks: Option<u64>) -> IpcWaitResult;
 }
 
@@ -42,6 +43,7 @@ impl IpcScheduler for Sched {
     fn cancel(&self, thread: u32) -> bool {
         ThreadId::from_raw(thread).is_some_and(|id| Sched::cancel(self, id).is_ok())
     }
+    fn now(&self) -> u64 { self.ticks() }
     fn wait(&self, thread: u32, _event: u32, timeout_ticks: Option<u64>) -> IpcWaitResult {
         let Some(id) = ThreadId::from_raw(thread) else { return IpcWaitResult::Failed; };
         if self.current() != Some(id) { return IpcWaitResult::Failed; }
