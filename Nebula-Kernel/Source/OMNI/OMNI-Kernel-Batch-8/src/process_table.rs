@@ -180,19 +180,21 @@ impl ProcessTable {
         if thread == 0 {
             return Err(ProcessError::InvalidState);
         }
-        if self
-            .slots
-            .iter()
-            .flatten()
-            .any(|record| record.thread == Some(thread))
-        {
-            return Err(ProcessError::DuplicateThread);
-        }
         let record = self.slot_mut(pid).ok_or(ProcessError::NotFound)?;
         if record.state != ProcessState::Created || record.thread.is_some() {
             return Err(ProcessError::InvalidState);
         }
-        record.thread = Some(thread);
+        if self
+            .slots
+            .iter()
+            .flatten()
+            .any(|existing| existing.pid != pid && existing.thread == Some(thread))
+        {
+            return Err(ProcessError::DuplicateThread);
+        }
+        self.slot_mut(pid)
+            .ok_or(ProcessError::NotFound)?
+            .thread = Some(thread);
         record.state = ProcessState::Runnable;
         Ok(())
     }
