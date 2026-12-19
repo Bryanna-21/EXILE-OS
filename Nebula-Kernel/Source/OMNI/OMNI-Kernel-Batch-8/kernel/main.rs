@@ -9,6 +9,9 @@
 //!   omni8_user_fault (with omni8_ring3) run the ring-3 program that must fault
 //!   omni8_fault_trap deliberately take an unexpected #UD to exercise the fatal path
 #![no_std]
+
+#[cfg(nebula_runtime)]
+extern crate nebula_scheduler_core;
 #![allow(unexpected_cfgs)]
 #![deny(unsafe_op_in_unsafe_fn)]
 // Build variants compile different stages out, which leaves their inputs unused.
