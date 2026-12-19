@@ -519,10 +519,6 @@ mod nebula_binding_tests {
         slot.with(|kernel| {
             kernel.sched_mut().schedule().unwrap();
         });
-        let binding = Box::leak(Box::new(unsafe {
-            NebulaSyscallBinding::new(slot, identities)
-        }));
-        install_nebula_syscall_binding(binding);
         assert!(matches!(
             runtime.create_legacy(
                 identities,
@@ -540,6 +536,10 @@ mod nebula_binding_tests {
         ));
         assert_eq!(slot.with(|kernel| kernel.sched().handle_at(1)), None);
 
+        let binding = Box::leak(Box::new(unsafe {
+            NebulaSyscallBinding::new(slot, identities)
+        }));
+        install_nebula_syscall_binding(binding);
         let mut frame = SyscallFrame {
             rax: SYS_THREAD_SELF,
             rcx: 0x10_1000,
