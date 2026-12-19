@@ -11,7 +11,145 @@ use crate::nebula_scheduler_core::{
     switch,
     thread::{Priority, State},
 };
-use omni_kernel7::{msr, syscall::{NebulaSyscallBinding, PerCpu, install_nebula_syscall_binding}};
+use omni_kernel7::{msr, sched::SpaceId, syscall::{Kernel, NebulaSyscallBinding, PerCpu, SyscallFrame, install_nebula_syscall_binding, install_syscall_hook}, uaccess::UserBacking};
+use omni11::sys::{CanonicalIpcScheduler, IpcKernel, IpcUserMemory};
+use omni11::status as ipc_status;
+
+struct DenyIpcBacking;
+impl UserBacking for DenyIpcBacking {
+    fn read(&self, _space: u16, _addr: u64, _out: &mut [u8]) -> bool { false }
+    fn write(&self, _space: u16, _addr: u64, _data: &[u8]) -> bool { false }
+}
+static IPC_BACKING: DenyIpcBacking = DenyIpcBacking;
+// This Batch 7 kernel is inert compatibility storage for IpcKernel construction.
+// Canonical IPC dispatch supplies its own scheduler and user-memory authorities.
+static IPC_COMPAT_KERNEL: Kernel = Kernel::new(&IPC_BACKING, false);
+static IPC: IpcKernel<'static> = IpcKernel::new(&IPC_COMPAT_KERNEL, &IPC_BACKING);
+
+struct NebulaIpcMemory;
+
+impl NebulaIpcMemory {
+    fn validated_root(space: SpaceId, addr: u64, len: usize, write: bool) -> Option<u64> {
+        let root = address_space_root(space)?;
+        let end = addr.checked_add(len as u64)?;
+        if end > omni_kernel7::uaccess::USER_TOP {
+            return None;
+        }
+        let mut current = addr;
+        while current < end {
+            let mapping = translate(&Identity, root, current)?;
+            if !mapping.user || (write && !mapping.write) || mapping.phys >= CEILING {
+                return None;
+            }
+            let count = core::cmp::min(
+                PAGE_SIZE - (current & (PAGE_SIZE - 1)),
+                end - current,
+            );
+            if mapping.phys.checked_add(count).is_none_or(|physical_end| physical_end > CEILING) {
+                return None;
+            }
+            current += count;
+        }
+        Some(root)
+    }
+
+    fn copy(space: SpaceId, addr: u64, bytes: &mut [u8], write: bool) -> Result<(), i64> {
+        let root = Self::validated_root(space, addr, bytes.len(), write)
+            .ok_or(ipc_status::FAULT)?;
+        let mut copied = 0usize;
+        while copied < bytes.len() {
+            let virtual_address = addr.checked_add(copied as u64).ok_or(ipc_status::FAULT)?;
+            let mapping = translate(&Identity, root, virtual_address).ok_or(ipc_status::FAULT)?;
+            let count = core::cmp::min(
+                (PAGE_SIZE - (virtual_address & (PAGE_SIZE - 1))) as usize,
+                bytes.len() - copied,
+            );
+            // SAFETY: the full user range was prevalidated against the active canonical
+            // page tables; physical frames are identity-mapped below CEILING.
+            unsafe {
+                if write {
+                    core::ptr::copy_nonoverlapping(
+                        bytes.as_ptr().add(copied),
+                        mapping.phys as *mut u8,
+                        count,
+                    );
+                } else {
+                    core::ptr::copy_nonoverlapping(
+                        mapping.phys as *const u8,
+                        bytes.as_mut_ptr().add(copied),
+                        count,
+                    );
+                }
+            }
+            copied += count;
+        }
+        Ok(())
+    }
+}
+
+impl IpcUserMemory for NebulaIpcMemory {
+    fn copy_in(&self, space: SpaceId, addr: u64, out: &mut [u8]) -> Result<(), i64> {
+        Self::copy(space, addr, out, false)
+    }
+    fn copy_out(&self, space: SpaceId, addr: u64, data: &[u8]) -> Result<(), i64> {
+        let mut copy = [0u8; 0];
+        let _ = &mut copy;
+        let root = Self::validated_root(space, addr, data.len(), true).ok_or(ipc_status::FAULT)?;
+        let mut copied = 0usize;
+        while copied < data.len() {
+            let virtual_address = addr.checked_add(copied as u64).ok_or(ipc_status::FAULT)?;
+            let mapping = translate(&Identity, root, virtual_address).ok_or(ipc_status::FAULT)?;
+            let count = core::cmp::min(
+                (PAGE_SIZE - (virtual_address & (PAGE_SIZE - 1))) as usize,
+                data.len() - copied,
+            );
+            // SAFETY: the complete writable user range was validated above.
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    data.as_ptr().add(copied),
+                    mapping.phys as *mut u8,
+                    count,
+                );
+            }
+            copied += count;
+        }
+        Ok(())
+    }
+    fn probe_write(&self, space: SpaceId, addr: u64, len: u64) -> Result<(), i64> {
+        let length = usize::try_from(len).map_err(|_| ipc_status::FAULT)?;
+        Self::validated_root(space, addr, length, true)
+            .map(|_| ())
+            .ok_or(ipc_status::FAULT)
+    }
+}
+
+unsafe extern "C" fn nebula_ipc_syscall_dispatch(frame: *mut SyscallFrame) {
+    if frame.is_null() { return; }
+    // SAFETY: the SYSCALL stub owns this frame exclusively for this invocation.
+    let frame = unsafe { &mut *frame };
+    let runtime = unsafe { SyscallRuntime::new(&SLOT) };
+    let caller = IDENTITIES.with_ref(|identities| runtime.current_legacy_id(identities));
+    let Some(caller) = caller else {
+        frame.rax = ipc_status::INVALID_STATE as u64;
+        return;
+    };
+    let space = IDENTITIES.with_ref(|identities| {
+        runtime.address_space_of_legacy(identities, caller).ok().flatten()
+    });
+    let Some(space) = space else {
+        frame.rax = ipc_status::INVALID_STATE as u64;
+        return;
+    };
+    // SAFETY: IDENTITIES is static and its mutable operations are serialized at
+    // scheduler boundaries; the adapter never holds a reference across a switch.
+    let scheduler = unsafe { CanonicalIpcScheduler::new(&runtime, IDENTITIES.as_mut_ptr()) };
+    if !IPC.syscall_with_context(&scheduler, &NebulaIpcMemory, caller, space, frame) {
+        frame.rax = ipc_status::NO_SYS as u64;
+    }
+    // SAFETY: the canonical dispatcher remains installed and the syscall return boundary
+    // is the required preemption point after an IPC wake or cancellation.
+    let _ = unsafe { runtime.preempt_point() };
+}
 
 const THREADS: usize = 8;
 const STACK_BYTES: u64 = 16 * 1024;
@@ -337,6 +475,7 @@ pub fn run(ram_top: u64) -> ! {
     // Publish the immutable syscall view only after all legacy identities are bound.
     let binding = BINDING.initialize();
     install_nebula_syscall_binding(binding);
+    install_syscall_hook(Some(nebula_ipc_syscall_dispatch));
     ACTIVE.store(true, Ordering::Release);
 
     let pic = timer::pic_sequence(0x20, 0x28, 0xFE, 0xFF)
