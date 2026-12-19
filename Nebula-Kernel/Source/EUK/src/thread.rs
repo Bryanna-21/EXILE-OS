@@ -15,6 +15,10 @@ use crate::runqueue::QueueError;
 
 pub const PRIORITY_LEVELS: usize = 8;
 
+/// Kernel address-space identifier. Zero is reserved for the shared kernel address space.
+pub type AddressSpaceId = u16;
+pub const KERNEL_ADDRESS_SPACE: AddressSpaceId = 0;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
     NoSlots,
@@ -135,6 +139,7 @@ pub enum WakeReason {
 pub struct Thread {
     pub(crate) id: ThreadId,
     state: State,
+    address_space: AddressSpaceId,
     pub(crate) priority: Priority,
     /// Anti-starvation boost added to `priority` while waiting in Ready.
     pub(crate) boost: u8,
@@ -157,10 +162,11 @@ pub struct Thread {
 }
 
 impl Thread {
-    fn new(id: ThreadId, priority: Priority, entry: usize, arg: usize) -> Self {
+    fn new(id: ThreadId, priority: Priority, entry: usize, arg: usize, address_space: AddressSpaceId) -> Self {
         Self {
             id,
             state: State::New,
+            address_space,
             priority,
             boost: 0,
             inherited: 0,
@@ -184,6 +190,10 @@ impl Thread {
     }
     pub fn state(&self) -> State {
         self.state
+    }
+    /// Address-space identity owned by this thread; this is metadata only and does not load CR3.
+    pub fn address_space(&self) -> AddressSpaceId {
+        self.address_space
     }
     pub fn priority(&self) -> Priority {
         self.priority
@@ -287,6 +297,18 @@ impl<const N: usize> ThreadTable<N> {
         entry: usize,
         arg: usize,
     ) -> Result<Handle, Error> {
+        self.create_in_space(priority, entry, arg, KERNEL_ADDRESS_SPACE)
+    }
+
+    /// Creates a reserved thread carrying an address-space identity. The identity is metadata;
+    /// architecture code must still perform and validate the actual address-space switch.
+    pub fn create_in_space(
+        &mut self,
+        priority: Priority,
+        entry: usize,
+        arg: usize,
+        address_space: AddressSpaceId,
+    ) -> Result<Handle, Error> {
         let id = self.next_id;
         let next = id.checked_add(1).ok_or(Error::IdExhausted)?;
         let index = self
@@ -295,7 +317,7 @@ impl<const N: usize> ThreadTable<N> {
             .position(|s| s.thread.is_none() && !s.retired)
             .ok_or(Error::NoSlots)?;
         let slot = &mut self.slots[index];
-        slot.thread = Some(Thread::new(ThreadId(id), priority, entry, arg));
+        slot.thread = Some(Thread::new(ThreadId(id), priority, entry, arg, address_space));
         self.next_id = next;
         self.live += 1;
         Ok(Handle {
