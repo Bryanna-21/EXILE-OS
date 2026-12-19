@@ -86,6 +86,8 @@ impl IpcUserMemory for NebulaIpcMemory {
         Self::copy_in(space, addr, out)
     }
     fn copy_out(&self, space: SpaceId, addr: u64, data: &[u8]) -> Result<(), i64> {
+        // Validate the entire destination before the first physical write: a bad later page
+        // must never leave a partially delivered IPC result in user memory.
         let root = Self::validated_root(space, addr, data.len(), true).ok_or(ipc_status::FAULT)?;
         let mut copied = 0usize;
         while copied < data.len() {
