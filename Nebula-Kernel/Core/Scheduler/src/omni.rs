@@ -259,7 +259,7 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
             return Err(Error::Thread(crate::thread::Error::NoCurrent));
         };
         // SAFETY: reacquire only after the context switch; no reference is held across it.
-        let resumed_matches = (&*identities).resolve(legacy_id) == Some(resumed);
+        let resumed_matches = unsafe { (&*identities).resolve(legacy_id) == Some(resumed) };
         if !resumed_matches {
             return Err(Error::Thread(crate::thread::Error::NotCurrent));
         }
@@ -381,7 +381,7 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         if identities.is_null() { return Ok(None); }
         let Some((current, _)) = self.current() else { return Ok(None); };
         // SAFETY: caller guarantees a live identity map; this short borrow ends before switching.
-        let caller_matches = (&*identities).resolve(legacy_id) == Some(current);
+        let caller_matches = unsafe { (&*identities).resolve(legacy_id) == Some(current) };
         if !caller_matches { return Ok(None); }
         let outcome = match timeout_ticks {
             Some(ticks) => {
