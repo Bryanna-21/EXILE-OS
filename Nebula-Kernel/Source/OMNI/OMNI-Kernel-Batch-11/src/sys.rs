@@ -291,6 +291,12 @@ impl<'k> IpcKernel<'k> {
         }
     }
 
+    /// Mint the service-directory authority for a trusted service bootstrap.
+    /// This is kernel-only; there is deliberately no user syscall for this operation.
+    pub fn create_service_authority(&self, space: SpaceId) -> R<Handle> {
+        self.state.lock().create_service_authority(space)
+    }
+
     /// Syscall entry. IPC numbers are handled here; everything else goes to the Batch 10 layer.
     pub fn syscall(&self, mode: AbiMode, f: &mut SyscallFrame) {
         let Some(abi) = self.abi.as_ref() else {
