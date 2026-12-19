@@ -394,7 +394,13 @@ unsafe extern "C" fn dispatch_nebula<const N: usize, M: StackMemory + Send + 'st
             true
         }
         SYS_THREAD_SELF => {
-            f.rax = caller as u64;
+            // Preserve the Batch 7 ABI: THREAD_SELF returns the canonical scheduler
+            // ThreadId, not the synthetic legacy identity used only for adapter lookup.
+            f.rax = binding
+                .runtime
+                .current()
+                .map(|(_, thread_id)| thread_id.0)
+                .unwrap_or(status::INVALID_STATE as u64);
             true
         }
         SYS_SPACE_SELF => {
