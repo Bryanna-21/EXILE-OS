@@ -12,7 +12,7 @@
 //! Timeouts are scheduler ticks, not nanoseconds.
 
 use crate::caps::{Handle, ObjectType, Rights};
-use crate::ipc::{ABI_VERSION_WIRE, Desc, IpcScheduler, MAX_DESC, MAX_MSG_BYTES, Mode, State, WIRE_HEADER};
+use crate::ipc::{ABI_VERSION_WIRE, Desc, IpcScheduler, IpcWaitResult, MAX_DESC, MAX_MSG_BYTES, Mode, State, WIRE_HEADER};
 use crate::service::{MAX_SERVICE_NAME, ServiceDirectory};
 use crate::status;
 use omni_kernel7::sched::{Reason, SchedError, SpaceId, ThreadId};
@@ -20,7 +20,7 @@ use omni_kernel7::sync::SpinLock;
 use omni_kernel7::syscall::{EXIT_BAD_FRAME, EXIT_KILLED, Kernel, SyscallFrame, validate_frame};
 use omni_kernel7::uaccess::{Access, UserBacking};
 use omni10::abi::{AbiKernel, AbiMode, to_omni};
-use nebula_scheduler_core::{kthread::StackMemory, omni::{LegacyThreadMap, SyscallRuntime}};
+use nebula_scheduler_core::{kthread::StackMemory, omni::{LegacyThreadMap, SyscallRuntime}, omni_sleep::OmniSleepResult, thread::BlockReason};
 
 /// Waiter/wakeup adapter for the canonical Nebula scheduler.
 ///
@@ -48,18 +48,35 @@ impl<const N: usize, M: StackMemory> IpcScheduler for CanonicalIpcScheduler<'_, 
         )
     }
 
-    fn wake(&self, thread: ThreadId) -> bool {
+    fn wake(&self, thread: u32) -> bool {
         matches!(
-            self.runtime.wake_legacy(self.identities, thread.raw()),
+            self.runtime.wake_legacy(self.identities, thread),
             Ok(Some(_))
         )
     }
 
-    fn cancel(&self, thread: ThreadId) -> bool {
+    fn cancel(&self, thread: u32) -> bool {
         matches!(
-            self.runtime.cancel_legacy(self.identities, thread.raw()),
+            self.runtime.cancel_legacy(self.identities, thread),
             Ok(Some(_))
         )
+    }
+
+    fn wait(&self, thread: u32, event: u32, timeout_ticks: Option<u64>) -> IpcWaitResult {
+        // SAFETY: canonical syscall entry supplies the pinned-slot and interrupt contract.
+        match unsafe {
+            self.runtime.block_legacy_translated(
+                self.identities,
+                thread,
+                BlockReason::Event(event),
+                timeout_ticks,
+            )
+        } {
+            Ok(Some(OmniSleepResult::Woken)) => IpcWaitResult::Woken,
+            Ok(Some(OmniSleepResult::Timeout)) => IpcWaitResult::TimedOut,
+            Ok(Some(OmniSleepResult::Cancelled)) => IpcWaitResult::Cancelled,
+            _ => IpcWaitResult::Failed,
+        }
     }
 }
 
