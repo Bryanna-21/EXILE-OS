@@ -49,9 +49,6 @@ use omni8::preempt::Preempt;
 use omni8::selftest::{self, Expectation, Observation, OrderLog};
 use omni8::timer::{self, Ticks};
 
-#[cfg(nebula_runtime)]
-mod nebula_runtime;
-
 // ---- global state -----------------------------------------------------------------------
 
 /// Interior-mutable global. The kernel is single-CPU and the only asynchronous code (the
@@ -345,6 +342,9 @@ impl Write for Serial {
 macro_rules! out {
     ($($a:tt)*) => {{ let _ = write!(Serial, $($a)*); }};
 }
+
+#[cfg(nebula_runtime)]
+mod nebula_runtime;
 
 fn finish(ok: bool) -> ! {
     if ok {
