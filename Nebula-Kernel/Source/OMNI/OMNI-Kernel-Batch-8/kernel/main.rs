@@ -20,8 +20,11 @@ use core::fmt::{self, Write};
 use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+#[cfg(not(nebula_runtime))]
 use omni_kernel7::sched::Sched;
+#[cfg(not(nebula_runtime))]
 use omni_kernel7::syscall::Kernel;
+#[cfg(not(nebula_runtime))]
 use omni_kernel7::uaccess::{Perm as UserPerm, UserBacking};
 #[cfg(any(omni8_ring3, omni8_native_init))]
 use omni_kernel7::syscall::{install_syscall_hook, SyscallFrame};
@@ -144,8 +147,10 @@ fn unregister_address_space(space: u16, expected_root: u64) -> bool {
 /// Physical-memory user copy backend. It resolves every SpaceId through registered roots
 /// and never dereferences a user virtual address from ring 0. Page tables remain immutable
 /// during this single-CPU boot test.
+#[cfg(not(nebula_runtime))]
 struct MappedUserBacking;
 
+#[cfg(not(nebula_runtime))]
 impl MappedUserBacking {
     fn validated_root(space: u16, addr: u64, len: usize, write: bool) -> Option<u64> {
         let root = address_space_root(space)?;
