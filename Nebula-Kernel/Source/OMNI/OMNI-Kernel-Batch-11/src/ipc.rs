@@ -38,7 +38,7 @@ pub trait IpcScheduler {
         thread: u32,
         event: u32,
         ticket: Self::Ticket,
-        timeout_ticks: Option<u64>,
+        deadline: Option<u64>,
     ) -> IpcWaitResult;
 }
 
@@ -67,11 +67,10 @@ impl IpcScheduler for Sched {
         thread: u32,
         _event: u32,
         ticket: Self::Ticket,
-        timeout_ticks: Option<u64>,
+        deadline: Option<u64>,
     ) -> IpcWaitResult {
         let Some(id) = ThreadId::from_raw(thread) else { return IpcWaitResult::Failed; };
         if self.current() != Some(id) { return IpcWaitResult::Failed; }
-        let deadline = timeout_ticks.map(|ticks| self.ticks().saturating_add(ticks));
         match self.block(ticket, deadline) {
             Ok(Reason::Timeout) => IpcWaitResult::TimedOut,
             Ok(Reason::Woken | Reason::None) => IpcWaitResult::Woken,
