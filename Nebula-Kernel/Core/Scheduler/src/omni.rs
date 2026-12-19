@@ -562,7 +562,7 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         unsafe {
             dispatch::exit_current_with(self.slot, status, |_| {
                 after_terminate(legacy_id, status);
-            });
+            })
         }
     }
 
