@@ -521,6 +521,7 @@ mod nebula_binding_tests {
         let binding = Box::leak(Box::new(unsafe {
             NebulaSyscallBinding::new(slot, identities)
         }));
+        install_nebula_syscall_binding(binding);
         assert!(matches!(
             runtime.create_legacy(
                 identities,
@@ -545,12 +546,12 @@ mod nebula_binding_tests {
             ..SyscallFrame::default()
         };
         // SAFETY: the binding and its kernel slot were intentionally leaked for this test.
-        assert!(unsafe { dispatch_nebula::<N, Mem>(binding as *const _ as *const (), &mut frame) });
+        unsafe { omni_syscall_common(&mut frame) };
         assert_eq!(frame.rax, 0x0001_0000);
 
         frame.rax = SYS_SPACE_SELF;
         // SAFETY: same static binding and exclusively owned frame.
-        assert!(unsafe { dispatch_nebula::<N, Mem>(binding as *const _ as *const (), &mut frame) });
+        unsafe { omni_syscall_common(&mut frame) };
         assert_eq!(frame.rax, 7);
     }
 }
