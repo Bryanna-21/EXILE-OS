@@ -244,7 +244,8 @@ impl<const N: usize, M: StackMemory + Send + 'static> NebulaSyscallBinding<N, M>
     /// Install the process-table observer called after canonical termination is accepted.
     /// Must be configured during single-CPU boot before the binding is published.
     pub fn install_exit_hook(&self, hook: fn(u32, i32)) {
-        self.exit_hook.store(hook as *const () as *mut (), Ordering::Release);
+        self.exit_hook
+            .store(hook as *const () as *mut (), Ordering::Release);
     }
 }
 
