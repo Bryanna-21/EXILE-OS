@@ -265,6 +265,15 @@ impl ProcessTable {
         Ok(())
     }
 
+    /// Record exit for a process addressed by its synthetic ABI identity.
+    pub fn mark_exited_by_abi_thread(
+        &mut self,
+        abi_thread_id: u32,
+        status: i64,
+    ) -> Result<ProcessId, ProcessError> {
+        self.mark_exited(abi_thread_id, status)
+    }
+
     pub fn mark_exited(&mut self, thread: u32, status: i64) -> Result<ProcessId, ProcessError> {
         let record = self.by_thread_mut(thread).ok_or(ProcessError::NotFound)?;
         if record.state == ProcessState::Exited {
