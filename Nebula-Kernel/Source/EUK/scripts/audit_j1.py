@@ -144,7 +144,7 @@ try:
                        check=True, capture_output=True, text=True)
         audit_base = "origin/main"
     changed = subprocess.run(
-        ["git", "-C", str(REPO), "diff", "--name-only", audit_base, "HEAD"],
+        ["git", "-C", str(REPO), "diff", "--name-only", f"{audit_base}...HEAD"],
         check=True, capture_output=True, text=True
     ).stdout.splitlines()
     # Zig's local cache is generated during the earlier OMNI test stage. It is
