@@ -45,6 +45,7 @@ static RESCHED: AtomicBool = AtomicBool::new(false);
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static COMPLETED: AtomicU32 = AtomicU32::new(0);
 static USER_IRET: Global<[u64; 5]> = Global::new([0; 5]);
+static USER_ROOT: AtomicU64 = AtomicU64::new(0);
 struct BindingCell(UnsafeCell<core::mem::MaybeUninit<NebulaSyscallBinding<THREADS, IdentityStackMemory>>>);
 unsafe impl Sync for BindingCell {}
 impl BindingCell {
@@ -195,6 +196,7 @@ fn build_user_space(ram_top: u64) {
     if !register_address_space(7, root) {
         fail("Nebula user address-space registration");
     }
+    USER_ROOT.store(root, Ordering::Release);
 }
 
 extern "C" fn user_mode_entry(_: u64) -> i32 {
@@ -245,6 +247,12 @@ extern "C" fn idle(_: u64) -> ! {
                         || IDENTITIES.with_ref(|identities| !identities.is_empty())
                     {
                         fail("Nebula canonical thread stack/identity reaping");
+                    }
+                    let root = USER_ROOT.load(Ordering::Acquire);
+                    if root == 0 || !unregister_address_space(7, root)
+                        || address_space_root(7).is_some()
+                    {
+                        fail("Nebula user address-space registry cleanup");
                     }
                     out!("NEBULA RUNTIME: ring-3 canonical syscalls and thread reaping passed\n");
                     finish(true);
