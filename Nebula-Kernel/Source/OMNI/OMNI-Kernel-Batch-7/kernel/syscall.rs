@@ -349,7 +349,9 @@ unsafe extern "C" fn dispatch_nebula<const N: usize, M: StackMemory + Send + 'st
                 } else {
                     // SAFETY: syscall entry has IF masked; the adapter owns the canonical sleep.
                     f.rax = match unsafe { binding.runtime.sleep_current_translated(args[0]) } {
-                        Ok(OmniSleepResult::Immediate | OmniSleepResult::Timeout) => status::OK as u64,
+                        Ok(OmniSleepResult::Immediate | OmniSleepResult::Timeout) => {
+                            status::OK as u64
+                        },
                         Ok(OmniSleepResult::Woken) => 1,
                         Ok(OmniSleepResult::Cancelled) => status::CANCELLED as u64,
                         Ok(OmniSleepResult::Unresolved) => status::INTERNAL as u64,
