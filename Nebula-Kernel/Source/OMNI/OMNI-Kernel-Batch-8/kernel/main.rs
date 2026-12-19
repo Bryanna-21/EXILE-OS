@@ -34,7 +34,6 @@ use omni_kernel7::syscall::{install_syscall_hook, SyscallFrame};
 #[cfg(any(omni8_ring3, omni8_native_init))]
 use omni10::abi::AbiMode;
 #[cfg(any(omni8_ring3, omni8_native_init))]
-#[cfg(any(omni8_ring3, omni8_native_init))]
 use omni11::sys::IpcKernel;
 use omni8::desc::{
     GDT_LIMIT, Gdt, IST_DOUBLE_FAULT, IST_FATAL, IST_IRQ, IST_MACHINE_CHECK, IST_NMI,
