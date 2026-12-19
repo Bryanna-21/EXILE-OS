@@ -27,8 +27,8 @@ struct IdentityMapCell(UnsafeCell<LegacyThreadMap<THREADS>>);
 unsafe impl Sync for IdentityMapCell {}
 impl IdentityMapCell {
     const fn new() -> Self { Self(UnsafeCell::new(LegacyThreadMap::new())) }
-    const fn shared(&'static self) -> &'static LegacyThreadMap<THREADS> {
-        // SAFETY: the map is static and its address never changes.
+    fn shared(&'static self) -> &'static LegacyThreadMap<THREADS> {
+        // SAFETY: setup has finished; the map is no longer mutated after binding publication.
         unsafe { &*self.0.get() }
     }
     fn exclusive(&'static self) -> &'static mut LegacyThreadMap<THREADS> {
@@ -40,8 +40,20 @@ static IDENTITIES: IdentityMapCell = IdentityMapCell::new();
 static PERCPU: Global<PerCpu> = Global::new(PerCpu { kernel_rsp: 0, user_rsp: 0 });
 static RESCHED: AtomicBool = AtomicBool::new(false);
 static COMPLETED: AtomicU32 = AtomicU32::new(0);
-static BINDING: NebulaSyscallBinding<THREADS, IdentityStackMemory> =
-    unsafe { NebulaSyscallBinding::new(&SLOT, IDENTITIES.shared()) };
+struct BindingCell(UnsafeCell<core::mem::MaybeUninit<NebulaSyscallBinding<THREADS, IdentityStackMemory>>>);
+unsafe impl Sync for BindingCell {}
+impl BindingCell {
+    const fn new() -> Self { Self(UnsafeCell::new(core::mem::MaybeUninit::uninit())) }
+    fn initialize(&'static self) -> &'static NebulaSyscallBinding<THREADS, IdentityStackMemory> {
+        // SAFETY: called exactly once during single-CPU boot, after the identity map is populated.
+        unsafe {
+            let ptr = (*self.0.get()).as_mut_ptr();
+            ptr.write(NebulaSyscallBinding::new(&SLOT, IDENTITIES.shared()));
+            &*ptr
+        }
+    }
+}
+static BINDING: BindingCell = BindingCell::new();
 
 struct IdentityStackMemory {
     base: u64,
@@ -201,7 +213,8 @@ pub fn run() -> ! {
     SLOT.install(kernel);
     // Install SYSCALL MSRs against the same per-CPU stack selected by switch_thread.
     unsafe { msr::init_syscall(PERCPU.get() as *mut PerCpu); }
-    install_nebula_syscall_binding(&BINDING);
+    let binding = BINDING.initialize();
+    install_nebula_syscall_binding(binding);
 
     let idle_handle = SLOT.with(|kernel| {
         kernel.create_idle(idle as *const () as usize as u64, 0)
