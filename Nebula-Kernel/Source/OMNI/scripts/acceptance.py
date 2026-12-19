@@ -127,7 +127,9 @@ def main() -> int:
         run("build default CMake target", [
             "cmake", "--build", str(cmake_dir), "--parallel", "2",
         ], build_env)
-        cmake_out = cmake_dir / "omni"
+        # The root CMake entry point deliberately names the canonical Nebula
+        # build output directory; do not look for the retired cmake/omni path.
+        cmake_out = cmake_dir / "nebula"
         verify_build_info(cmake_out / "build-info.txt", "default CMake build")
         results.append("PASS default CMake -> OMNI ring3 ELF64")
 
