@@ -281,6 +281,42 @@ impl<const N: usize> LegacyThreadMap<N> {
             .map(|entry| entry.handle)
     }
 
+    /// Reap terminated legacy threads only after the canonical dispatcher confirms
+    /// that their context switch has completed. Successful reaping also removes the
+    /// legacy-ID binding, preventing a stale ABI identity from surviving slot reuse.
+    pub fn reap_terminated_legacy(
+        &self,
+        identities: &mut LegacyThreadMap<N>,
+        mut report: impl FnMut(u32, i32),
+    ) -> usize {
+        let mut candidates = [None; N];
+        for (index, candidate) in candidates.iter_mut().enumerate() {
+            *candidate = identities.legacy_id_at(index);
+        }
+        let mut reaped = 0;
+        for legacy_id in candidates.into_iter().flatten() {
+            let Some(handle) = identities.resolve(legacy_id) else { continue; };
+            let status = self.slot.with(|kernel| {
+                let thread = kernel.sched().thread(handle).ok()?;
+                if thread.state() != crate::thread::State::Terminated { return None; }
+                // The dispatcher destroy path enforces off-CPU/reap-ready before
+                // scrubbing and releasing the owned kernel stack.
+                kernel.destroy(handle).ok()
+            });
+            if let Some(status) = status {
+                identities.unbind(legacy_id);
+                report(legacy_id, status);
+                reaped += 1;
+            }
+        }
+        reaped
+    }
+
+    /// Return the legacy ID stored in a map slot, if occupied.
+    fn legacy_id_at(&self, index: usize) -> Option<u32> {
+        self.entries.get(index).copied().flatten().map(|entry| entry.legacy_id)
+    }
+
     /// Find the legacy ABI identity associated with a canonical handle.
     pub fn legacy_id_for(&self, handle: Handle) -> Option<u32> {
         self.entries.iter().flatten()
