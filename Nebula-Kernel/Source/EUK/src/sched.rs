@@ -508,7 +508,10 @@ impl<const N: usize> Scheduler<N> {
                 Ok(WakeOutcome::Woken)
             }
             State::Running => {
-                self.table.get_mut(h)?.wake_pending = true;
+                let thread = self.table.get_mut(h)?;
+                thread.wake_pending = true;
+                // A new ordinary wake must not inherit a stale cancellation/timeout reason.
+                thread.wake_reason = WakeReason::None;
                 Ok(WakeOutcome::Pending)
             }
             State::Ready => Ok(WakeOutcome::AlreadyReady),
