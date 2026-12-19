@@ -569,6 +569,26 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
     /// Reap terminated legacy threads only after the canonical dispatcher confirms
     /// that their context switch has completed. Successful reaping also removes the
     /// legacy-ID binding, preventing a stale ABI identity from surviving slot reuse.
+    /// Reap exactly one terminated legacy identity after its caller has completed any
+    /// process-level wait transaction. The identity is removed only after scheduler destroy
+    /// succeeds, so a failed destroy never leaves an untracked live stack.
+    pub fn reap_terminated_legacy_id(
+        &self,
+        identities: &mut LegacyThreadMap<N>,
+        legacy_id: u32,
+    ) -> Option<i32> {
+        let handle = identities.resolve(legacy_id)?;
+        let status = self.slot.with(|kernel| {
+            let thread = kernel.sched().thread(handle).ok()?;
+            if thread.state() != crate::thread::State::Terminated {
+                return None;
+            }
+            kernel.destroy(handle).ok()
+        })?;
+        identities.unbind(legacy_id)?;
+        Some(status)
+    }
+
     pub fn reap_terminated_legacy(
         &self,
         identities: &mut LegacyThreadMap<N>,
