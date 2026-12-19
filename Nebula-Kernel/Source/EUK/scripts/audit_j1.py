@@ -149,8 +149,13 @@ try:
         audit_head = head_sha
     else:
         audit_head = "HEAD"
+    merge_base = subprocess.run(
+        ["git", "-C", str(REPO), "merge-base", audit_base, audit_head],
+        check=True, capture_output=True, text=True
+    ).stdout.strip()
+    require(bool(merge_base), "could not resolve PR merge-base for path audit")
     changed = subprocess.run(
-        ["git", "-C", str(REPO), "diff", "--name-only", audit_base, audit_head],
+        ["git", "-C", str(REPO), "diff", "--name-only", merge_base, audit_head],
         check=True, capture_output=True, text=True
     ).stdout.splitlines()
     # Zig's local cache is generated during the earlier OMNI test stage. It is
