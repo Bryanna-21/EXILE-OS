@@ -29,6 +29,7 @@ pub mod dispatch;
 
 pub mod arch;
 pub mod omni;
+pub mod omni_sleep;
 pub mod runtime;
 
 #[cfg(test)]
