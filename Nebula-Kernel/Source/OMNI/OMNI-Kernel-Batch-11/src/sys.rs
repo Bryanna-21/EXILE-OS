@@ -27,7 +27,7 @@ use nebula_scheduler_core::{
     kthread::StackMemory,
     omni::{LegacyThreadMap, SyscallRuntime},
     omni_sleep::OmniSleepResult,
-    thread::BlockReason,
+    thread::{BlockReason, State},
 };
 
 /// Waiter/wakeup adapter for the canonical Nebula scheduler.
@@ -57,7 +57,10 @@ impl<const N: usize, M: StackMemory> IpcScheduler for CanonicalIpcScheduler<'_, 
         // SAFETY: the pointer is validated by the constructor contract; borrow ends here.
         unsafe { self.identities.as_ref() }
             .is_some_and(|map| {
-                matches!(self.runtime.lifecycle_legacy(map, thread), Ok(Some(_)))
+                matches!(
+                    self.runtime.lifecycle_legacy(map, thread),
+                    Ok(Some((state, _))) if state != State::Terminated
+                )
             })
     }
 
