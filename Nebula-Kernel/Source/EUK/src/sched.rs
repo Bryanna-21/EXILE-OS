@@ -1257,6 +1257,29 @@ mod tests {
     }
 
     #[test]
+    fn cancellation_is_distinct_for_blocked_sleeping_and_running_threads() {
+        let mut s = setup();
+        let blocked = s.spawn(p(4), 0, 0).unwrap();
+        assert_eq!(run(&mut s).next, blocked);
+        s.block_current(BlockReason::Event(9)).unwrap();
+        assert_eq!(s.cancel(blocked), Ok(WakeOutcome::Woken));
+        assert_eq!(s.thread(blocked).unwrap().wake_reason(), WakeReason::Cancelled);
+        assert_eq!(s.thread(blocked).unwrap().state(), State::Ready);
+
+        assert_eq!(run(&mut s).next, blocked);
+        assert_eq!(s.sleep_current(100), Ok(SleepOutcome::Sleeping));
+        assert_eq!(s.cancel(blocked), Ok(WakeOutcome::Woken));
+        assert_eq!(s.thread(blocked).unwrap().wake_reason(), WakeReason::Cancelled);
+        assert_eq!(s.thread(blocked).unwrap().state(), State::Ready);
+
+        assert_eq!(run(&mut s).next, blocked);
+        assert_eq!(s.cancel(blocked), Ok(WakeOutcome::Pending));
+        assert_eq!(s.block_current(BlockReason::Event(10)), Ok(BlockOutcome::Continue));
+        assert_eq!(s.thread(blocked).unwrap().wake_reason(), WakeReason::Cancelled);
+        s.check_invariants().unwrap();
+    }
+
+    #[test]
     fn many_blocked_threads_cost_nothing_and_all_wake() {
         let mut s = Scheduler::<40>::new();
         s.init_idle(0, 0).unwrap();
