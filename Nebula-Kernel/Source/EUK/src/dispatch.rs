@@ -658,6 +658,23 @@ mod real {
         Ok(out)
     }
 
+    /// Blocks the current thread for at most `ticks`, preserving a pending event wake.
+    /// Timer expiry resumes it with WakeReason::Timeout.
+    ///
+    /// # Safety
+    /// See `reschedule`.
+    pub unsafe fn block_current_until<const N: usize, M: StackMemory>(
+        slot: &KernelSlot<N, M>,
+        reason: BlockReason,
+        ticks: u64,
+    ) -> Result<BlockOutcome, Error> {
+        let out = slot.with(|k| k.sched_mut().block_current_until(reason, ticks))?;
+        if out == BlockOutcome::Blocked {
+            // SAFETY: forwarded.
+            unsafe { reschedule(slot) }?;
+        }
+        Ok(out)
+    }
     /// Sleeps for `ticks` (never wakes early). Zero ticks yields instead.
     ///
     /// # Safety
