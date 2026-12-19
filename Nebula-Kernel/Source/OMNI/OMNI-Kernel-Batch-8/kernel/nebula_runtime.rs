@@ -147,7 +147,7 @@ fn switch_thread(_handle: crate::nebula_scheduler_core::thread::Handle, stack_to
 extern "sysv64" fn first_run() {
     let previous = SLOT.with(|kernel| kernel.complete_switch_prev())
         .unwrap_or_else(|_| fail("Nebula first-run switch completion"));
-    CPU_HOOKS.switch_complete(previous);
+    (CPU_HOOKS.switch_complete)(previous);
     // A never-run thread inherits IF=0 from the switch boundary; enable interrupts
     // only after its first-run completion has released the outgoing scheduler state.
     irq_restore(true);
