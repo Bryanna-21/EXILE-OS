@@ -534,6 +534,38 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         unsafe { dispatch::exit_current(self.slot, status) }
     }
 
+    /// Terminate the mapped current OMNI thread and publish process exit metadata only
+    /// after the canonical scheduler has accepted the termination transition.
+    ///
+    /// # Safety
+    /// The identity pointer must remain valid and mutation serialized for this call.
+    /// Caller must satisfy the dispatcher's pinned-slot and interrupt contract.
+    pub unsafe fn exit_legacy_with_ptr(
+        &self,
+        identities: *const LegacyThreadMap<N>,
+        legacy_id: u32,
+        status: i32,
+        after_terminate: impl FnOnce(u32, i32),
+    ) -> Result<(), Error> {
+        if identities.is_null() {
+            return Err(Error::Thread(crate::thread::Error::NotCurrent));
+        }
+        let Some((current, _)) = self.current() else {
+            return Err(Error::Thread(crate::thread::Error::NoCurrent));
+        };
+        // SAFETY: caller guarantees a live map; the borrow ends before the scheduler switch.
+        let caller_matches = unsafe { (&*identities).resolve(legacy_id) == Some(current) };
+        if !caller_matches {
+            return Err(Error::Thread(crate::thread::Error::NotCurrent));
+        }
+        // SAFETY: current identity was validated and the caller supplies the dispatcher contract.
+        unsafe {
+            dispatch::exit_current_with(self.slot, status, |_| {
+                after_terminate(legacy_id, status);
+            });
+        }
+    }
+
     /// Reap terminated legacy threads only after the canonical dispatcher confirms
     /// that their context switch has completed. Successful reaping also removes the
     /// legacy-ID binding, preventing a stale ABI identity from surviving slot reuse.
