@@ -95,6 +95,48 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         identities.legacy_id_for(handle)
     }
 
+    /// Read lifecycle state and exit status for a mapped legacy OMNI identity.
+    /// A stale or unmapped identity returns `Ok(None)`; the canonical scheduler
+    /// remains the sole authority for thread state and termination status.
+    pub fn lifecycle_legacy(
+        &self,
+        identities: &LegacyThreadMap<N>,
+        legacy_id: u32,
+    ) -> Result<Option<(crate::thread::State, Option<i32>)>, Error> {
+        let Some(handle) = identities.resolve(legacy_id) else {
+            return Ok(None);
+        };
+        Ok(self.slot.with(|kernel| {
+            kernel.sched().thread(handle).ok()
+                .map(|thread| (thread.state(), thread.exit_status()))
+        }))
+    }
+
+    /// Terminate the currently running thread only when its canonical handle is
+    /// explicitly bound to the supplied legacy OMNI identity.
+    ///
+    /// A mismatched identity is rejected without terminating any thread. On a
+    /// matching identity this transfers control through Nebula's real exit path
+    /// and never returns to the terminated thread.
+    ///
+    /// # Safety
+    /// Caller must satisfy the canonical dispatcher's context-switch contract.
+    pub unsafe fn exit_legacy(
+        &self,
+        identities: &LegacyThreadMap<N>,
+        legacy_id: u32,
+        status: i32,
+    ) -> Result<(), Error> {
+        let Some((current, _)) = self.current() else {
+            return Err(Error::Thread(crate::thread::Error::NoCurrent));
+        };
+        if identities.resolve(legacy_id) != Some(current) {
+            return Err(Error::Thread(crate::thread::Error::NotCurrent));
+        }
+        // SAFETY: identity was checked against the canonical current handle.
+        unsafe { self.exit_current(status) }
+    }
+
     /// Execute the OMNI yield operation only when the caller is explicitly mapped.
     ///
     /// # Safety
