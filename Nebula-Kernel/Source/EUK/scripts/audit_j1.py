@@ -163,14 +163,23 @@ try:
     changed = [name for name in changed if name != ".zig-cache" and not name.startswith(".zig-cache/")]
     untracked = subprocess.run(["git","-C",str(REPO),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
     restore_manifest = os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
+    repo_root = REPO.resolve()
+    def repo_relative(name):
+        candidate = (repo_root / name).resolve()
+        try:
+            return candidate.relative_to(repo_root).as_posix()
+        except ValueError:
+            return name.replace(chr(92), "/").removeprefix("./")
     restored_docs = {
-        name.replace(chr(92), "/").removeprefix("./")
+        repo_relative(name)
         for name in Path(restore_manifest).read_text(encoding="utf-8").splitlines()
     } if restore_manifest and Path(restore_manifest).is_file() else set()
     # Archive restoration can appear in either the changed or untracked set.
-    # Exclude only exact archive-provenance paths, never a directory or class.
-    changed = [name for name in changed if name.replace(chr(92), "/").removeprefix("./") not in restored_docs]
-    # Zig writes disposable build artifacts into the repository-level cache.\n    # Exclude only that generated cache tree; all other untracked paths remain audited.\n    untracked = [name for name in untracked if name.replace(chr(92), "/").removeprefix("./") not in restored_docs and name != ".zig-cache" and not name.startswith(".zig-cache/")]
+    # Compare canonical repository-relative paths and exclude only exact files
+    # recorded by the restore action; no directory or extension is exempt.
+    changed = [name for name in changed if repo_relative(name) not in restored_docs]
+    untracked = [name for name in untracked if repo_relative(name) not in restored_docs and name != ".zig-cache" and not name.startswith(".zig-cache/")]
+    print(f"J1 archive provenance: {len(restored_docs)} exact paths; manifest={'present' if restored_docs else 'empty/missing'}", flush=True)
     head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")
     if head == "omni/remove-serenity-kernel-2026-12-18":
         retired_paths = {
