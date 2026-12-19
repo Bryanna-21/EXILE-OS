@@ -125,6 +125,7 @@ if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or (os.environ.get("GITHUB_HE
         "Nebula-Kernel/CONSOLIDATION.json",
         "Nebula-Kernel/Source/EUK/",
         "Nebula-Kernel/Source/OMNI/",
+        "Nebula-Kernel/Meta/",
     )
 
 try:
