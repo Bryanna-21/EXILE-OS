@@ -427,6 +427,9 @@ pub struct PerCpu {
 #[cfg(test)]
 mod nebula_binding_tests {
     use super::*;
+    use std::boxed::Box;
+    use std::vec;
+    use std::vec::Vec;
     use nebula_scheduler_core::kstack::{StackPool, GUARD_BYTES};
     use nebula_scheduler_core::kthread::{Config, MemError, ThreadParams};
     use nebula_scheduler_core::thread::Priority;
