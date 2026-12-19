@@ -395,7 +395,9 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         let Some((resumed, _)) = self.current() else {
             return Err(Error::Thread(crate::thread::Error::NoCurrent));
         };
-        if identities.resolve(legacy_id) != Some(resumed) {
+        // SAFETY: reacquire the identity map only after the context switch.
+        let resumed_matches = unsafe { (&*identities).resolve(legacy_id) == Some(resumed) };
+        if !resumed_matches {
             return Err(Error::Thread(crate::thread::Error::NotCurrent));
         }
         let wake_reason = self.slot.with(|kernel| {
