@@ -689,6 +689,18 @@ X', 160(%rsp)
     movl $0, 288(%rsp)
     movl $0, 292(%rsp)
     movq $0, 296(%rsp)
+    /* An invalid send-argument pointer must fault before touching the queue. */
+    movl %r12d, %edi
+    movq $1, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x102, %eax
+    syscall
+    testq %rax, %rax
+    jns .Lnebula_user_fail
+
     movl %r12d, %edi
     leaq 256(%rsp), %rsi
     xorq %rdx, %rdx
@@ -711,6 +723,21 @@ X', 160(%rsp)
     movl $0, 352(%rsp)
     movl $0, 356(%rsp)
     movq $0, 360(%rsp)
+    /* Invalid receive output must fault before consuming the queued message. */
+    movq $1, 320(%rsp)
+    movl %r13d, %edi
+    leaq 320(%rsp), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x103, %eax
+    syscall
+    testq %rax, %rax
+    jns .Lnebula_user_fail
+    leaq 512(%rsp), %rax
+    movq %rax, 320(%rsp)
+
     movl %r13d, %edi
     leaq 320(%rsp), %rsi
     xorq %rdx, %rdx
