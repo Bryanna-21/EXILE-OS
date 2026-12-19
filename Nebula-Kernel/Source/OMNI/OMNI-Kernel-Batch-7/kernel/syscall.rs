@@ -249,11 +249,16 @@ type NebulaDispatchFn = unsafe extern "C" fn(*const (), *mut SyscallFrame) -> bo
 pub fn install_nebula_syscall_binding<const N: usize, M: StackMemory + 'static>(
     binding: &'static NebulaSyscallBinding<N, M>,
 ) {
-    NEBULA_CONTEXT.store(binding as *const _ as *mut (), Ordering::Release);
-    NEBULA_DISPATCH.store(
-        dispatch_nebula::<N, M> as *const () as *mut (),
-        Ordering::Release,
-    );
+    // Installation is a boot-time, single-writer operation and must precede user entry.
+    // Publish the monomorphized callback first; the context pointer is the release-published
+    // readiness flag observed by syscall entry.
+    if NEBULA_CONTEXT.load(Ordering::Acquire).is_null() {
+        NEBULA_DISPATCH.store(
+            dispatch_nebula::<N, M> as *const () as *mut (),
+            Ordering::Relaxed,
+        );
+        NEBULA_CONTEXT.store(binding as *const _ as *mut (), Ordering::Release);
+    }
 }
 
 unsafe extern "C" fn dispatch_nebula<const N: usize, M: StackMemory + 'static>(
