@@ -933,6 +933,19 @@ mod tests {
             Ok(BlockOutcome::Continue)
         );
         assert_eq!(s.thread(a).unwrap().state(), Running);
+
+        assert_eq!(s.cancel(a), Ok(WakeOutcome::Pending));
+        assert_eq!(
+            s.block_current_until(BlockReason::Event(45), 20),
+            Ok(BlockOutcome::Continue)
+        );
+        assert_eq!(s.thread(a).unwrap().wake_reason(), WakeReason::Cancelled);
+        assert_eq!(s.wake(a), Ok(WakeOutcome::Pending));
+        assert_eq!(
+            s.block_current_until(BlockReason::Event(46), 20),
+            Ok(BlockOutcome::Continue)
+        );
+        assert_eq!(s.thread(a).unwrap().wake_reason(), WakeReason::None);
     }
     #[test]
     fn zero_sleep_is_immediate_and_overflow_is_rejected() {
