@@ -762,6 +762,16 @@ X', 512(%rsp)
     syscall
     testq %rax, %rax
     jnz .Lnebula_user_fail
+    movl %r12d, %edi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x107, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lnebula_user_fail
     movl %r13d, %edi
     xorq %rsi, %rsi
     xorq %rdx, %rdx
