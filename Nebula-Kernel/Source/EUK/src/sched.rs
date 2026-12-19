@@ -461,6 +461,35 @@ impl<const N: usize> Scheduler<N> {
         t.wake_reason = WakeReason::None;
         Ok(BlockOutcome::Blocked)
     }
+    /// Block until an absolute scheduler deadline, preserving wake-before-block races.
+    /// If the deadline has already elapsed, return immediately with Timeout recorded.
+    pub fn block_current_until_deadline(
+        &mut self,
+        reason: BlockReason,
+        deadline: u64,
+    ) -> Result<BlockOutcome, Error> {
+        let cur = self.running_current()?;
+        let now = self.now;
+        let t = self.table.get_mut(cur)?;
+        if t.wake_pending {
+            t.wake_pending = false;
+            t.block_reason = BlockReason::None;
+            t.deadline = None;
+            return Ok(BlockOutcome::Continue);
+        }
+        if deadline <= now {
+            t.block_reason = BlockReason::None;
+            t.deadline = None;
+            t.wake_reason = WakeReason::Timeout;
+            return Ok(BlockOutcome::Continue);
+        }
+        t.set_state(State::Sleeping)?;
+        t.deadline = Some(deadline);
+        t.block_reason = reason;
+        t.wake_reason = WakeReason::None;
+        Ok(BlockOutcome::Blocked)
+    }
+
     /// Blocks until `target` terminates. Returns `Continue` if it already has.
     pub fn join_wait(&mut self, target: Handle) -> Result<BlockOutcome, Error> {
         let cur = self.running_current()?;
