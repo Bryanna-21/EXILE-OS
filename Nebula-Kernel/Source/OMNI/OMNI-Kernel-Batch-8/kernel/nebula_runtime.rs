@@ -148,14 +148,20 @@ extern "sysv64" fn first_run() {
     irq_restore(true);
 }
 extern "sysv64" fn thread_exit(status: i32) -> ! {
-    // SAFETY: invoked by the canonical trampoline on the exiting thread's own stack.
+    // The dispatcher switch contract requires IF=0 and no held scheduler lock.
+    let _ = irq_save();
+    // SAFETY: invoked by the canonical trampoline on the exiting thread's own stack;
+    // IF is disabled and the pinned slot/hooks remain installed.
     unsafe { dispatch::exit_current(&SLOT, status) }
 }
 
 extern "C" fn worker(id: u64) -> i32 {
     for _ in 0..4 {
         // SAFETY: the BSP dispatcher is installed, pinned and owns this thread's stack.
-        if unsafe { dispatch::yield_now(&SLOT) }.is_err() {
+        let was_enabled = irq_save();
+        let yielded = unsafe { dispatch::yield_now(&SLOT) };
+        irq_restore(was_enabled);
+        if yielded.is_err() {
             fail("Nebula worker yield");
         }
     }
