@@ -24,16 +24,29 @@ pub enum IpcWaitResult {
 }
 
 pub trait IpcScheduler {
+    type Ticket: Copy;
+
     fn is_live(&self, thread: u32) -> bool;
     fn wake(&self, thread: u32) -> bool;
     fn cancel(&self, thread: u32) -> bool;
     fn now(&self) -> u64;
-    fn wait(&self, thread: u32, event: u32, timeout_ticks: Option<u64>) -> IpcWaitResult;
+    /// Snapshot the scheduler's pending-wakeup generation while the IPC state lock is held.
+    fn prepare_wait(&self, thread: u32) -> Result<Self::Ticket, ()>;
+    /// Enter the wait after dropping the IPC state lock.
+    fn wait(
+        &self,
+        thread: u32,
+        event: u32,
+        ticket: Self::Ticket,
+        timeout_ticks: Option<u64>,
+    ) -> IpcWaitResult;
 }
 
 /// Compatibility adapter for the pre-migration Batch 7 runtime.
 /// Canonical Nebula integration supplies its own adapter and does not use this implementation.
 impl IpcScheduler for Sched {
+    type Ticket = omni_kernel7::sched::Ticket;
+
     fn is_live(&self, thread: u32) -> bool {
         ThreadId::from_raw(thread).is_some_and(|id| self.space_of(id).is_some())
     }
@@ -44,10 +57,20 @@ impl IpcScheduler for Sched {
         ThreadId::from_raw(thread).is_some_and(|id| Sched::cancel(self, id).is_ok())
     }
     fn now(&self) -> u64 { self.ticks() }
-    fn wait(&self, thread: u32, _event: u32, timeout_ticks: Option<u64>) -> IpcWaitResult {
+    fn prepare_wait(&self, thread: u32) -> Result<Self::Ticket, ()> {
+        let id = ThreadId::from_raw(thread).ok_or(())?;
+        if self.current() != Some(id) { return Err(()); }
+        self.prepare_block().map_err(|_| ())
+    }
+    fn wait(
+        &self,
+        thread: u32,
+        _event: u32,
+        ticket: Self::Ticket,
+        timeout_ticks: Option<u64>,
+    ) -> IpcWaitResult {
         let Some(id) = ThreadId::from_raw(thread) else { return IpcWaitResult::Failed; };
         if self.current() != Some(id) { return IpcWaitResult::Failed; }
-        let Ok(ticket) = self.prepare_block() else { return IpcWaitResult::Failed; };
         let deadline = timeout_ticks.map(|ticks| self.ticks().saturating_add(ticks));
         match self.block(ticket, deadline) {
             Ok(Reason::Timeout) => IpcWaitResult::TimedOut,
