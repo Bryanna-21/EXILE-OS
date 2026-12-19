@@ -263,8 +263,8 @@ fn decode_header(b: &[u8]) -> R<(u16, u16, u64, u32)> {
 }
 
 pub struct IpcKernel<'k> {
-    pub abi: AbiKernel<'k>,
-    backing: &'static dyn UserBacking,
+    pub abi: Option<AbiKernel<'k>>,
+    backing: Option<&'static dyn UserBacking>,
     pub state: SpinLock<State>,
     pub services: SpinLock<ServiceDirectory>,
 }
@@ -273,8 +273,19 @@ impl<'k> IpcKernel<'k> {
     /// `backing` must be the same object the Batch 7 `Kernel` was built with.
     pub const fn new(kernel: &'k Kernel, backing: &'static dyn UserBacking) -> Self {
         IpcKernel {
-            abi: AbiKernel::new(kernel),
-            backing,
+            abi: Some(AbiKernel::new(kernel)),
+            backing: Some(backing),
+            state: SpinLock::new(State::new()),
+            services: SpinLock::new(ServiceDirectory::new()),
+        }
+    }
+
+    /// Construct a canonical-only IPC runtime with no Batch 7 scheduler or ABI kernel.
+    /// All syscall dispatch, blocking and user-memory authority must be supplied per call.
+    pub const fn new_canonical() -> IpcKernel<'static> {
+        IpcKernel {
+            abi: None,
+            backing: None,
             state: SpinLock::new(State::new()),
             services: SpinLock::new(ServiceDirectory::new()),
         }
@@ -282,8 +293,12 @@ impl<'k> IpcKernel<'k> {
 
     /// Syscall entry. IPC numbers are handled here; everything else goes to the Batch 10 layer.
     pub fn syscall(&self, mode: AbiMode, f: &mut SyscallFrame) {
+        let Some(abi) = self.abi.as_ref() else {
+            f.rax = status::INVALID_STATE as u64;
+            return;
+        };
         if !(SYS_ENDPOINT_CREATE..=SYS_SERVICE_ACCEPT).contains(&f.rax) {
-            self.abi.syscall(mode, f);
+            abi.syscall(mode, f);
             return;
         }
         let mut g = to_omni(mode, f);
@@ -293,7 +308,15 @@ impl<'k> IpcKernel<'k> {
     }
 
     fn ipc_entry(&self, g: &mut SyscallFrame) {
-        let k = self.abi.kernel;
+        let Some(abi) = self.abi.as_ref() else {
+            g.rax = status::INVALID_STATE as u64;
+            return;
+        };
+        let Some(backing) = self.backing else {
+            g.rax = status::INVALID_STATE as u64;
+            return;
+        };
+        let k = abi.kernel;
         let caller = match k.sched.current() {
             Some(c) => c,
             None => {
@@ -317,7 +340,7 @@ impl<'k> IpcKernel<'k> {
         };
         let memory = LegacyIpcMemory {
             kernel: k,
-            backing: self.backing,
+            backing,
         };
         let r = self.dispatch(&k.sched, &memory, caller.raw(), space, g.rax, g.args());
         g.rax = match r {
@@ -809,8 +832,9 @@ impl<'k> IpcKernel<'k> {
 
     /// Release every capability of `space` (idempotent). Must be called when a space is destroyed.
     pub fn cleanup_space(&self, space: SpaceId) {
-        let k = self.abi.kernel;
-        self.cleanup_space_with_scheduler(space, &k.sched);
+        if let Some(abi) = self.abi.as_ref() {
+            self.cleanup_space_with_scheduler(space, &abi.kernel.sched);
+        }
     }
 
     /// Release a space's IPC capabilities through the selected scheduler authority.
@@ -821,7 +845,8 @@ impl<'k> IpcKernel<'k> {
 
     /// Kill all threads of `space` and release its capabilities.
     pub fn terminate_space(&self, space: SpaceId) -> Result<usize, SchedError> {
-        let n = self.abi.kernel.sched.terminate_space(space)?;
+        let abi = self.abi.as_ref().ok_or(SchedError::InvalidState)?;
+        let n = abi.kernel.sched.terminate_space(space)?;
         self.cleanup_space(space);
         Ok(n)
     }
