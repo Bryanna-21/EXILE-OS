@@ -2503,7 +2503,9 @@ pub extern "C" fn omni8_main(magic: u32, info: u32) -> ! {
     out!("OMNI8 VARIANT: ring3\n");
     #[cfg(omni8_preempt)]
     out!("OMNI8 VARIANT: preempt\n");
-    #[cfg(not(any(omni8_ring3, omni8_preempt)))]
+    #[cfg(nebula_runtime)]
+    out!("OMNI8 VARIANT: nebula-runtime\n");
+    #[cfg(not(any(omni8_ring3, omni8_preempt, nebula_runtime)))]
     out!("OMNI8 VARIANT: base\n");
     let ram_top = init_memory(info as u64);
     install_gdt_tss();
