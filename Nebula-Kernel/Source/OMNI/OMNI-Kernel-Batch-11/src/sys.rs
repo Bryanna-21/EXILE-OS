@@ -397,7 +397,7 @@ impl<'k> IpcKernel<'k> {
                 t.remove(h0);
                 t.remove(h1);
             }
-            st.gc(&self.abi.kernel.sched);
+            st.gc(scheduler);
             return Err(status::FAULT);
         }
         Ok(0)
@@ -575,7 +575,7 @@ impl<'k> IpcKernel<'k> {
         self.probe_write(space, buf_ptr, max_payload as u64)?;
         self.probe_write(space, result_ptr, RECV_RESULT_SIZE as u64)?;
         let deadline = (timeout != 0 && timeout != WAIT_FOREVER)
-            .then(|| k.sched.ticks().saturating_add(timeout));
+            .then(|| scheduler.now().saturating_add(timeout));
 
         let mut expired = false;
         let mut payload = [0u8; MAX_MSG_BYTES];
@@ -617,7 +617,7 @@ impl<'k> IpcKernel<'k> {
                 return Err(status::BUSY);
             }
             if let Some(ci) = cancel_oi
-                && !st.add_waiter(ci, caller.raw(), &k.sched)
+                && !st.add_waiter(ci, caller.raw(), scheduler)
             {
                 st.remove_waiter(oi, caller.raw());
                 return Err(status::BUSY);
@@ -668,7 +668,7 @@ impl<'k> IpcKernel<'k> {
                     t.remove(*h);
                 }
             }
-            st.gc(&k.sched);
+            st.gc(scheduler);
             return Err(status::FAULT);
         }
         Ok(0)
