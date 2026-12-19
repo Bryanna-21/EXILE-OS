@@ -5,6 +5,7 @@
 //!
 //! RFLAGS remains separate because EUK's switch ABI leaves interrupt-state
 //! ownership to its caller. Dropping it would silently change OMNI semantics.
+//! This module is also the single layout definition consumed by OMNI Batch 7.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C)]
@@ -17,6 +18,28 @@ pub struct OmniFrame {
     pub rbp: u64,
     pub rflags: u64,
     pub return_address: u64,
+}
+
+impl OmniFrame {
+    /// Construct the first stack frame expected by the OMNI assembly trampoline.
+    pub const fn initial(
+        hook_arg: u64,
+        exit_hook: u64,
+        arg: u64,
+        entry: u64,
+        trampoline: u64,
+    ) -> Self {
+        Self {
+            r15: hook_arg,
+            r14: exit_hook,
+            r13: arg,
+            r12: entry,
+            rbx: 0,
+            rbp: 0,
+            rflags: 0x202,
+            return_address: trampoline,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,8 +107,25 @@ mod tests {
     }
 
     #[test]
-    fn frame_layouts_are_eight_words() {
+    fn frame_layouts_are_eight_words_with_assembly_offsets() {
         assert_eq!(core::mem::size_of::<OmniFrame>(), 8 * 8);
+        assert_eq!(core::mem::offset_of!(OmniFrame, r15), 0);
+        assert_eq!(core::mem::offset_of!(OmniFrame, r14), 8);
+        assert_eq!(core::mem::offset_of!(OmniFrame, r13), 16);
+        assert_eq!(core::mem::offset_of!(OmniFrame, r12), 24);
+        assert_eq!(core::mem::offset_of!(OmniFrame, rbx), 32);
+        assert_eq!(core::mem::offset_of!(OmniFrame, rbp), 40);
+        assert_eq!(core::mem::offset_of!(OmniFrame, rflags), 48);
+        assert_eq!(core::mem::offset_of!(OmniFrame, return_address), 56);
         assert_eq!(core::mem::size_of::<EukFrame>(), 8 * 8);
+    }
+
+    #[test]
+    fn initial_frame_matches_omni_trampoline_register_contract() {
+        let frame = OmniFrame::initial(0x15, 0x14, 0x13, 0x12, 0xfeed);
+        assert_eq!([frame.r15, frame.r14, frame.r13, frame.r12], [0x15, 0x14, 0x13, 0x12]);
+        assert_eq!([frame.rbx, frame.rbp], [0, 0]);
+        assert_eq!(frame.rflags, 0x202);
+        assert_eq!(frame.return_address, 0xfeed);
     }
 }

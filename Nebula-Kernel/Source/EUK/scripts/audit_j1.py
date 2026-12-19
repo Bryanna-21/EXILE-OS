@@ -119,9 +119,11 @@ if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or nebula_branch in {
     "nebula/phase-3-context-abi-bridge-2026-12-19",
     "nebula/phase-3-scheduler-runtime-coordinator-2026-12-19",
     "nebula/unified-runtime-consolidation-2026-12-19",
+    "nebula/scheduler-unification-2026-12-19",
 }):
     allowed += (
         ".github/workflows/nebula-consolidation.yml",
+        ".github/workflows/nebula-scheduler-unification.yml",
         ".github/actions/restore-archived-docs/action.yml",
         "Nebula-Kernel/CONSOLIDATION.json",
         "Nebula-Kernel/Core/Scheduler/",

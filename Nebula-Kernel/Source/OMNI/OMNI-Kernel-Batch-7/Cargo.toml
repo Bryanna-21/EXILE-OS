@@ -9,3 +9,7 @@ publish = false
 [lib]
 name = "omni_kernel7"
 path = "kernel/lib.rs"
+
+[dependencies]
+# Shared Nebula ABI definitions; Batch 7 remains the temporary OMNI switch backend.
+nebula-scheduler-core = { path = "../../../Core/Scheduler" }
