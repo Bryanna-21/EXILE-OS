@@ -143,6 +143,9 @@ extern "sysv64" fn first_run() {
     let previous = SLOT.with(|kernel| kernel.complete_switch_prev())
         .unwrap_or_else(|_| fail("Nebula first-run switch completion"));
     CPU_HOOKS.switch_complete(previous);
+    // A never-run thread inherits IF=0 from the switch boundary; enable interrupts
+    // only after its first-run completion has released the outgoing scheduler state.
+    irq_restore(true);
 }
 extern "sysv64" fn thread_exit(status: i32) -> ! {
     // SAFETY: invoked by the canonical trampoline on the exiting thread's own stack.
@@ -213,9 +216,6 @@ pub fn run() -> ! {
     SLOT.install(kernel);
     // Install SYSCALL MSRs against the same per-CPU stack selected by switch_thread.
     unsafe { msr::init_syscall(PERCPU.get() as *mut PerCpu); }
-    let binding = BINDING.initialize();
-    install_nebula_syscall_binding(binding);
-
     let idle_handle = SLOT.with(|kernel| {
         kernel.create_idle(idle as *const () as usize as u64, 0)
     }).unwrap_or_else(|_| fail("Nebula idle thread creation"));
@@ -232,6 +232,9 @@ pub fn run() -> ! {
         runtime.create_legacy(identities, id, params, 0)
             .unwrap_or_else(|_| fail("Nebula canonical worker registration"));
     }
+    // Publish the immutable syscall view only after the identity map has been fully populated.
+    let binding = BINDING.initialize();
+    install_nebula_syscall_binding(binding);
 
     let pic = timer::pic_sequence(0x20, 0x28, 0xFE, 0xFF)
         .unwrap_or_else(|_| fail("Nebula PIC sequence"));
