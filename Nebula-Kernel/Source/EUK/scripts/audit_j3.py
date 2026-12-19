@@ -134,12 +134,19 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
 # Nebula Phase 4 adds a dedicated host/no_std scheduler conformance gate.
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/nebula-scheduler-conformance.yml", "ExileKernel/scripts/test_nebula_scheduler.py")
 
-# Nebula source staging is permitted only on its dedicated staging branch.
-if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "nebula/phase-2-scheduler-core-rebased-2026-12-19":
+# Nebula source staging is permitted only on its dedicated branches.
+if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
+    "nebula/phase-2-scheduler-core-rebased-2026-12-19",
+    "nebula/phase-3-context-abi-bridge-2026-12-19",
+    "nebula/phase-3-scheduler-runtime-coordinator-2026-12-19",
+    "nebula/unified-runtime-consolidation-2026-12-19",
+}:
     ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
         ".github/workflows/nebula-consolidation.yml",
+        ".github/actions/restore-archived-docs/action.yml",
         "Nebula-Kernel/CONSOLIDATION.json",
         "Nebula-Kernel/Core/Scheduler/",
+        "Nebula-Kernel/Meta/",
         "Nebula-Kernel/Source/EUK/",
         "Nebula-Kernel/Source/OMNI/",
     )
@@ -210,7 +217,9 @@ def main():
         if rel in k3_modified or rel in k5_modified:
             continue
         meta = j5_modified.get(rel, meta)
-        path = REPO / rel
+        # J3's pinned manifest retains historical ExileKernel-relative paths.
+        # Resolve them inside the synchronized Nebula EUK source tree.
+        path = (ROOT / rel[len("ExileKernel/"):]) if rel.startswith("ExileKernel/") else (REPO / rel)
         need(path.is_file(), f"manifest path missing: {rel}")
         raw = path.read_bytes()
         need(len(raw) == meta["bytes"], f"byte count mismatch: {rel}")
@@ -248,7 +257,7 @@ def main():
         # A verified J4 successor owns current hashes for shared integration files.
         meta = successor_modified.get(rel, meta)
         meta = j5_modified.get(rel, meta)
-        path = REPO / rel
+        path = (ROOT / rel[len("ExileKernel/"):]) if rel.startswith("ExileKernel/") else (REPO / rel)
         need(path.is_file(), f"modified file missing: {rel}")
         raw = path.read_bytes()
         need(len(raw) == meta["bytes"], f"modified file byte count mismatch: {rel}")
