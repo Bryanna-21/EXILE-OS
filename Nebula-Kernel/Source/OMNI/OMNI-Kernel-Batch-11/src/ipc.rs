@@ -11,7 +11,7 @@
 
 use crate::caps::{Cap, CapTable, Handle, ObjectType, Rights};
 use crate::status;
-use omni_kernel7::sched::{Sched, SpaceId, ThreadId};
+use omni_kernel7::sched::{Reason, Sched, SpaceId, ThreadId};
 
 /// Minimal scheduler authority required by IPC object lifetime and waiter bookkeeping.
 /// The IPC state machine does not own scheduling policy or thread lifecycle.
