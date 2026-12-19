@@ -618,6 +618,34 @@ omni8_user_fault_blob_start:
     ud2
 omni8_user_fault_blob_end:
 
+    /* Minimal CPL3 probe for the canonical Nebula syscall binding. */
+    .globl omni8_nebula_user_blob_start
+    .globl omni8_nebula_user_blob_end
+omni8_nebula_user_blob_start:
+    movl $0x1F3, %eax
+    syscall
+    cmpq $3, %rax
+    jne .Lnebula_user_fail
+    /* Exercise a real canonical context switch from inside the syscall path. */
+    movl $0x1F0, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lnebula_user_fail
+    movl $0x1F4, %eax
+    syscall
+    cmpq $7, %rax
+    jne .Lnebula_user_fail
+    movl $42, %edi
+    movl $0x1F1, %eax
+    syscall
+    ud2
+.Lnebula_user_fail:
+    movq $-1, %rdi
+    movl $0x1F1, %eax
+    syscall
+    ud2
+omni8_nebula_user_blob_end:
+
     .bss
     .align 8
     .globl omni8_probe_sp

@@ -14,15 +14,22 @@
 // Build variants compile different stages out, which leaves their inputs unused.
 #![allow(dead_code)]
 
+#[cfg(nebula_runtime)]
+extern crate nebula_scheduler_core;
+
 use core::arch::asm;
 use core::cell::UnsafeCell;
 use core::fmt::{self, Write};
 use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+#[cfg(not(nebula_runtime))]
 use omni_kernel7::sched::Sched;
+#[cfg(not(nebula_runtime))]
 use omni_kernel7::syscall::Kernel;
-use omni_kernel7::uaccess::{Perm as UserPerm, UserBacking};
+use omni_kernel7::uaccess::Perm as UserPerm;
+#[cfg(not(nebula_runtime))]
+use omni_kernel7::uaccess::UserBacking;
 #[cfg(any(omni8_ring3, omni8_native_init))]
 use omni_kernel7::syscall::{install_syscall_hook, SyscallFrame};
 #[cfg(any(omni8_ring3, omni8_native_init))]
@@ -144,8 +151,10 @@ fn unregister_address_space(space: u16, expected_root: u64) -> bool {
 /// Physical-memory user copy backend. It resolves every SpaceId through registered roots
 /// and never dereferences a user virtual address from ring 0. Page tables remain immutable
 /// during this single-CPU boot test.
+#[cfg(not(nebula_runtime))]
 struct MappedUserBacking;
 
+#[cfg(not(nebula_runtime))]
 impl MappedUserBacking {
     fn validated_root(space: u16, addr: u64, len: usize, write: bool) -> Option<u64> {
         let root = address_space_root(space)?;
@@ -166,6 +175,7 @@ impl MappedUserBacking {
     }
 }
 
+#[cfg(not(nebula_runtime))]
 impl UserBacking for MappedUserBacking {
     fn read(&self, space: u16, addr: u64, out: &mut [u8]) -> bool {
         let Some(root) = Self::validated_root(space, addr, out.len(), false) else {
@@ -228,7 +238,9 @@ impl UserBacking for MappedUserBacking {
     }
 }
 
+#[cfg(not(nebula_runtime))]
 static USER_BACKING: MappedUserBacking = MappedUserBacking;
+#[cfg(not(nebula_runtime))]
 static KERNEL: Kernel = Kernel::new(&USER_BACKING, false);
 #[cfg(any(omni8_ring3, omni8_native_init))]
 static IPC: IpcKernel<'static> = IpcKernel::new(&KERNEL, &USER_BACKING);
@@ -274,6 +286,8 @@ unsafe extern "C" {
     static omni8_user_blob_end: u8;
     static omni8_user_fault_blob_start: u8;
     static omni8_user_fault_blob_end: u8;
+    static omni8_nebula_user_blob_start: u8;
+    static omni8_nebula_user_blob_end: u8;
     static omni8_boot_stack_top: u8;
     static __text_start: u8;
     static __text_end: u8;
@@ -340,6 +354,9 @@ impl Write for Serial {
 macro_rules! out {
     ($($a:tt)*) => {{ let _ = write!(Serial, $($a)*); }};
 }
+
+#[cfg(nebula_runtime)]
+mod nebula_runtime;
 
 fn finish(ok: bool) -> ! {
     if ok {
@@ -488,6 +505,8 @@ pub unsafe extern "C" fn omni8_trap_dispatch(f: *mut TrapFrame) {
         // this interrupt-side tick cannot recurse while a scheduler critical section is held.
         #[cfg(omni8_ring3)]
         KERNEL.sched.tick();
+        #[cfg(nebula_runtime)]
+        nebula_runtime::timer_tick();
         // Lock-free time-slice accounting only: the interrupted thread may hold the scheduler lock.
         PREEMPT.on_tick();
         outb(timer::PIC1_CMD, timer::PIC_EOI);
@@ -985,6 +1004,7 @@ fn mask_legacy_pic() {
     }
 }
 
+#[cfg(not(nebula_runtime))]
 fn selftest_sched() {
     let sched: &Sched = &KERNEL.sched;
     match selftest::run_order_scenario(sched, &ORDER_LOG) {
@@ -2498,7 +2518,9 @@ pub extern "C" fn omni8_main(magic: u32, info: u32) -> ! {
     out!("OMNI8 VARIANT: ring3\n");
     #[cfg(omni8_preempt)]
     out!("OMNI8 VARIANT: preempt\n");
-    #[cfg(not(any(omni8_ring3, omni8_preempt)))]
+    #[cfg(nebula_runtime)]
+    out!("OMNI8 VARIANT: nebula-runtime\n");
+    #[cfg(not(any(omni8_ring3, omni8_preempt, nebula_runtime)))]
     out!("OMNI8 VARIANT: base\n");
     let ram_top = init_memory(info as u64);
     install_gdt_tss();
@@ -2514,8 +2536,11 @@ pub extern "C" fn omni8_main(magic: u32, info: u32) -> ! {
     selftest_frames();
     selftest_page_table_reclamation();
     selftest_traps();
+    #[cfg(not(nebula_runtime))]
     selftest_sched();
     selftest_timer();
+    #[cfg(nebula_runtime)]
+    nebula_runtime::run(ram_top);
     #[cfg(omni8_preempt)]
     preempt_stage::run();
     #[cfg(omni8_ring3)]

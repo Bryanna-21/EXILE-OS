@@ -16,7 +16,7 @@
 use crate::dispatch::{self, KernelSlot};
 use crate::kthread::{Error, StackMemory, ThreadParams};
 use crate::sched::{BlockOutcome, SleepOutcome, WakeOutcome};
-use crate::thread::{AddressSpaceId, BlockReason, Handle, ThreadId};
+use crate::thread::{AddressSpaceId, BlockReason, Handle, ThreadId, WakeReason};
 
 /// Failure while creating a canonical thread and binding its legacy OMNI identity.
 #[derive(Debug)]
@@ -351,6 +351,30 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
     pub unsafe fn sleep_current(&self, ticks: u64) -> Result<SleepOutcome, Error> {
         // SAFETY: forwarded to the caller's dispatcher contract.
         unsafe { dispatch::sleep_current(self.slot, ticks) }
+    }
+
+    /// Sleep and translate the canonical wake reason without retaining a legacy
+    /// identity-map borrow across the context switch.
+    ///
+    /// # Safety
+    /// Caller must satisfy `dispatch::sleep_current`'s safety contract.
+    pub unsafe fn sleep_current_translated(
+        &self,
+        ticks: u64,
+    ) -> Result<crate::omni_sleep::OmniSleepResult, Error> {
+        // SAFETY: forwarded to the caller's dispatcher contract.
+        let outcome = unsafe { self.sleep_current(ticks) }?;
+        let Some((resumed, _)) = self.current() else {
+            return Err(Error::Thread(crate::thread::Error::NoCurrent));
+        };
+        let wake_reason = if outcome == SleepOutcome::Immediate {
+            WakeReason::None
+        } else {
+            self.slot.with(|kernel| {
+                kernel.sched().thread(resumed).map(|thread| thread.wake_reason())
+            })?
+        };
+        Ok(crate::omni_sleep::translate_sleep_result(outcome, wake_reason))
     }
 
     /// Wake a blocked or sleeping thread. Does not switch the calling context.
