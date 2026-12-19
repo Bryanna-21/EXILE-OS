@@ -635,6 +635,176 @@ omni8_nebula_user_blob_start:
     syscall
     cmpq $7, %rax
     jne .Lnebula_user_fail
+
+    /* Batch 11: create a channel pair using canonical address-space memory checks. */
+    subq $2048, %rsp
+    leaq 0(%rsp), %rdi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x100, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lnebula_user_fail
+    movl 0(%rsp), %r12d
+    movl 4(%rsp), %r13d
+
+    /* A one-byte payload in the fixed 32-byte wire header. */
+    movl $33, 128(%rsp)
+    movw $1, 132(%rsp)
+    movw $1, 134(%rsp)
+    movw $1, 140(%rsp)
+    movq $0x1234, 144(%rsp)
+    movl $1, 152(%rsp)
+    movb 
+    movl $0x1F1, %eax
+    syscall
+    ud2
+.Lnebula_user_fail:
+    movq $-1, %rdi
+    movl $0x1F1, %eax
+    syscall
+    ud2
+omni8_nebula_user_blob_end:
+
+    .bss
+    .align 8
+    .globl omni8_probe_sp
+    .globl omni8_probe_resume
+omni8_probe_sp:     .skip 8
+omni8_probe_resume: .skip 8
+
+    .section .note.GNU-stack, "", @progbits
+X', 160(%rsp)
+
+    /* struct SendArgs at rsp+256. */
+    leaq 128(%rsp), %rax
+    movq %rax, 256(%rsp)
+    movl $33, 264(%rsp)
+    movl $0, 268(%rsp)
+    movq $0, 272(%rsp)
+    movq $0, 280(%rsp)
+    movl $0, 288(%rsp)
+    movl $0, 292(%rsp)
+    movq $0, 296(%rsp)
+    movl %r12d, %edi
+    leaq 256(%rsp), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x102, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lnebula_user_fail
+
+    /* struct RecvArgs at rsp+320; output and result ranges do not overlap. */
+    leaq 512(%rsp), %rax
+    movq %rax, 320(%rsp)
+    movl $992, 328(%rsp)
+    movl $0, 332(%rsp)
+    leaq 1536(%rsp), %rax
+    movq %rax, 336(%rsp)
+    movq $0, 344(%rsp)
+    movl $0, 352(%rsp)
+    movl $0, 356(%rsp)
+    movq $0, 360(%rsp)
+    movl %r13d, %edi
+    leaq 320(%rsp), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x103, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lnebula_user_fail
+    cmpb 
+    movl $0x1F1, %eax
+    syscall
+    ud2
+.Lnebula_user_fail:
+    movq $-1, %rdi
+    movl $0x1F1, %eax
+    syscall
+    ud2
+omni8_nebula_user_blob_end:
+
+    .bss
+    .align 8
+    .globl omni8_probe_sp
+    .globl omni8_probe_resume
+omni8_probe_sp:     .skip 8
+omni8_probe_resume: .skip 8
+
+    .section .note.GNU-stack, "", @progbits
+X', 512(%rsp)
+    jne .Lnebula_user_fail
+    cmpl $1, 1536(%rsp)
+    jne .Lnebula_user_fail
+    cmpw $1, 1540(%rsp)
+    jne .Lnebula_user_fail
+    cmpw $1, 1542(%rsp)
+    jne .Lnebula_user_fail
+    cmpq $0x1234, 1544(%rsp)
+    jne .Lnebula_user_fail
+
+    /* Revoke one endpoint, release the peer, and exercise cancellation capabilities. */
+    movl %r12d, %edi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x101, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lnebula_user_fail
+    movl %r13d, %edi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x107, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lnebula_user_fail
+
+    xorq %rdi, %rdi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x104, %eax
+    syscall
+    testq %rax, %rax
+    js .Lnebula_user_fail
+    movl %eax, %r14d
+    movl %r14d, %edi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x105, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lnebula_user_fail
+    movl %r14d, %edi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x107, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lnebula_user_fail
+
     movl $42, %edi
     movl $0x1F1, %eax
     syscall
