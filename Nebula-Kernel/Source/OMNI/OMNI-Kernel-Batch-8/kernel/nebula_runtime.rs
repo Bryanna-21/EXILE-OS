@@ -383,7 +383,11 @@ extern "C" fn idle(_: u64) -> ! {
                     out!("NEBULA RUNTIME: canonical ring-3 syscalls, Batch 11 IPC and thread reaping passed\n");
                     finish(true);
                 }
-                Ok(Some((State::Terminated, _))) => fail("Nebula ring-3 syscall exit status"),
+                Ok(Some((State::Terminated, Some(status)))) => {
+                    out!("OMNI8 FAIL: Nebula ring-3 syscall exit status={}\\n", status);
+                    finish(false);
+                }
+                Ok(Some((State::Terminated, None))) => fail("Nebula ring-3 missing syscall exit status"),
                 Err(_) => fail("Nebula ring-3 lifecycle query"),
                 _ => {}
             }
