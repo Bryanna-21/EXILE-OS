@@ -144,6 +144,22 @@ fn reaped_pids_are_never_reused() {
 }
 
 #[test]
+fn scheduler_identity_can_be_reused_only_after_process_reaping() {
+    let mut table = ProcessTable::new();
+    let init = table.reserve_init(3, 0x400200, 0x4fff_f000).unwrap();
+    let child = table.reserve_child(init, 4, 0x500200, 0x5fff_f000).unwrap();
+    table.bind_thread(child, 0x0001_0002).unwrap();
+    table.mark_running(0x0001_0002).unwrap();
+    table.mark_exited(0x0001_0002, 0).unwrap();
+    table.mark_resources_reclaimed(child).unwrap();
+    table.reap(child).unwrap();
+
+    let next = table.reserve_child(init, 5, 0x600200, 0x6fff_f000).unwrap();
+    assert_eq!(table.bind_thread(next, 0x0001_0002), Ok(()));
+    assert_eq!(table.by_thread(0x0001_0002).unwrap().pid(), next);
+}
+
+#[test]
 fn process_table_capacity_is_bounded() {
     let mut table = ProcessTable::new();
     let init = table.reserve_init(3, 0x400200, 0x4fff_f000).unwrap();
