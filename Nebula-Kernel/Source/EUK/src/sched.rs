@@ -495,6 +495,35 @@ impl<const N: usize> Scheduler<N> {
         }
     }
 
+    /// Cancels a blocked or sleeping thread with an explicit cancellation wake reason.
+    /// Unlike `wake`, cancellation is recorded as `WakeReason::Cancelled` for both
+    /// event-blocked and sleeping targets. A running target receives a pending cancellation
+    /// that its next block consumes without sleeping.
+    pub fn cancel(&mut self, h: Handle) -> Result<WakeOutcome, Error> {
+        let state = self.table.get(h)?.state();
+        match state {
+            State::Blocked | State::Sleeping => {
+                self.make_ready(h)?;
+                let t = self.table.get_mut(h)?;
+                t.wake_reason = WakeReason::Cancelled;
+                t.block_reason = BlockReason::None;
+                self.check_preempt(h);
+                Ok(WakeOutcome::Woken)
+            }
+            State::Running => {
+                let t = self.table.get_mut(h)?;
+                t.wake_pending = true;
+                t.wake_reason = WakeReason::Cancelled;
+                Ok(WakeOutcome::Pending)
+            }
+            State::Ready => Ok(WakeOutcome::AlreadyReady),
+            State::New | State::Terminated => Err(Error::InvalidTransition {
+                from: state,
+                to: State::Ready,
+            }),
+        }
+    }
+
     /// The current thread exits. The caller must then invoke `schedule()`.
     pub fn terminate_current(&mut self, status: i32) -> Result<(), Error> {
         let cur = self.running_current()?;
