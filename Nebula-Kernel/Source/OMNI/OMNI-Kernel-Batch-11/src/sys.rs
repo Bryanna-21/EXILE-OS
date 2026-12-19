@@ -294,13 +294,40 @@ impl<'k> IpcKernel<'k> {
         }
     }
 
+    /// Dispatch one IPC syscall using explicitly supplied scheduler and memory authorities.
+    /// The canonical SYSCALL binding validates the return frame before reaching this extension.
+    /// Returns false only when the number is outside the Batch 11 range.
+    pub fn syscall_with_context(
+        &self,
+        scheduler: &impl IpcScheduler,
+        memory: &impl IpcUserMemory,
+        caller: u32,
+        space: SpaceId,
+        frame: &mut SyscallFrame,
+    ) -> bool {
+        if !(SYS_ENDPOINT_CREATE..=SYS_SERVICE_ACCEPT).contains(&frame.rax) {
+            return false;
+        }
+        frame.rax = match self.dispatch(
+            scheduler,
+            memory,
+            caller,
+            space,
+            frame.rax,
+            frame.args(),
+        ) {
+            Ok(value) => value,
+            Err(error) => error,
+        } as u64;
+        true
+    }
+
     fn dispatch(&self, scheduler: &impl IpcScheduler, memory: &impl IpcUserMemory, caller: u32, space: SpaceId, nr: u64, a: [u64; 6]) -> R<i64> {
         match nr {
             SYS_ENDPOINT_CREATE => self.endpoint_create(scheduler, memory, space, &a),
             SYS_ENDPOINT_CLOSE => {
                 require_zero(&a, 1)?;
                 let h = handle_arg(a[0])?;
-                let k = self.abi.kernel;
                 let mut st = self.state.lock();
                 let (oi, _) = st.resolve(space, h, ObjectType::Channel, Rights::ADMIN)?;
                 st.close(oi, scheduler);
@@ -394,7 +421,7 @@ impl<'k> IpcKernel<'k> {
 
     fn service_accept(&self, memory: &impl IpcUserMemory, space: SpaceId, a: &[u64; 6]) -> R<i64> {
         require_zero(a, 2)?;
-        let (name, len) = self.copy_service_name(space, a[0], a[1])?;
+        let (name, len) = self.copy_service_name(memory, space, a[0], a[1])?;
         self.services
             .lock()
             .accept(space, &name[..len])?
