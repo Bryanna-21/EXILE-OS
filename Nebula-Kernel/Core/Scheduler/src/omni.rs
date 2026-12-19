@@ -70,6 +70,11 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         })
     }
 
+    /// Current canonical scheduler tick count.
+    pub fn now(&self) -> u64 {
+        self.slot.with(|kernel| kernel.sched().now())
+    }
+
     /// Current canonical handle and globally unique scheduler thread ID.
     pub fn current(&self) -> Option<(Handle, ThreadId)> {
         self.slot.with(|kernel| {
