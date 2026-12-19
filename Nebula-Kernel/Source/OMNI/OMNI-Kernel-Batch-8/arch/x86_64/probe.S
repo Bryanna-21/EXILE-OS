@@ -738,6 +738,21 @@ X', 160(%rsp)
     leaq 512(%rsp), %rax
     movq %rax, 320(%rsp)
 
+    /* The result structure is independently authorized before queue consumption. */
+    movq $1, 336(%rsp)
+    movl %r13d, %edi
+    leaq 320(%rsp), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x103, %eax
+    syscall
+    testq %rax, %rax
+    jns .Lnebula_user_fail
+    leaq 1536(%rsp), %rax
+    movq %rax, 336(%rsp)
+
     movl %r13d, %edi
     leaq 320(%rsp), %rsi
     xorq %rdx, %rdx
