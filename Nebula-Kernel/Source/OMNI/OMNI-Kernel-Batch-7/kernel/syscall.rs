@@ -221,6 +221,7 @@ impl Kernel {
 pub struct NebulaSyscallBinding<const N: usize, M: StackMemory + Send + 'static> {
     runtime: SyscallRuntime<'static, N, M>,
     identities: *mut LegacyThreadMap<N>,
+    exit_hook: AtomicPtr<()>,
 }
 
 impl<const N: usize, M: StackMemory + Send + 'static> NebulaSyscallBinding<N, M> {
@@ -236,7 +237,14 @@ impl<const N: usize, M: StackMemory + Send + 'static> NebulaSyscallBinding<N, M>
             // SAFETY: forwarded from this constructor's lifetime/pinning contract.
             runtime: unsafe { SyscallRuntime::new(slot) },
             identities,
+            exit_hook: AtomicPtr::new(core::ptr::null_mut()),
         }
+    }
+
+    /// Install the process-table observer called after canonical termination is accepted.
+    /// Must be configured during single-CPU boot before the binding is published.
+    pub fn install_exit_hook(&self, hook: fn(u32, i32)) {
+        self.exit_hook.store(hook as *const () as *mut (), Ordering::Release);
     }
 }
 
@@ -328,8 +336,31 @@ unsafe extern "C" fn dispatch_nebula<const N: usize, M: StackMemory + Send + 'st
                     binding.runtime.current_legacy_id(identities) == Some(caller)
                 };
                 if still_current {
-                    // SAFETY: identity was checked immediately before exit; syscall entry has IF=0.
-                    unsafe { binding.runtime.exit_current(exit_status as i32) };
+                    let hook = binding.exit_hook.load(Ordering::Acquire);
+                    // SAFETY: the hook is installed before the binding is published and remains
+                    // immutable for the lifetime of this static syscall binding.
+                    let hook = if hook.is_null() {
+                        None
+                    } else {
+                        Some(unsafe { core::mem::transmute::<*mut (), fn(u32, i32)>(hook) })
+                    };
+                    // SAFETY: identity was checked immediately before exit; the adapter rechecks
+                    // it and invokes the observer only after the canonical scheduler accepts exit.
+                    let result = unsafe {
+                        binding.runtime.exit_legacy_with_ptr(
+                            binding.identities,
+                            caller,
+                            exit_status as i32,
+                            |legacy_id, status| {
+                                if let Some(hook) = hook {
+                                    hook(legacy_id, status);
+                                }
+                            },
+                        )
+                    };
+                    if result.is_ok() {
+                        unreachable!("canonical process exit unexpectedly returned");
+                    }
                 }
                 f.rax = status::INVALID_STATE as u64;
             }
