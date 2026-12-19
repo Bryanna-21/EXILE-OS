@@ -16,22 +16,22 @@ use omni_kernel7::sched::{Sched, SpaceId, ThreadId};
 /// Minimal scheduler authority required by IPC object lifetime and waiter bookkeeping.
 /// The IPC state machine does not own scheduling policy or thread lifecycle.
 pub trait IpcScheduler {
-    fn is_live(&self, thread: ThreadId) -> bool;
-    fn wake(&self, thread: ThreadId) -> bool;
-    fn cancel(&self, thread: ThreadId) -> bool;
+    fn is_live(&self, thread: u32) -> bool;
+    fn wake(&self, thread: u32) -> bool;
+    fn cancel(&self, thread: u32) -> bool;
 }
 
 /// Compatibility adapter for the pre-migration Batch 7 runtime.
 /// Canonical Nebula integration supplies its own adapter and does not use this implementation.
 impl IpcScheduler for Sched {
-    fn is_live(&self, thread: ThreadId) -> bool {
-        self.space_of(thread).is_some()
+    fn is_live(&self, thread: u32) -> bool {
+        ThreadId::from_raw(thread).is_some_and(|id| self.space_of(id).is_some())
     }
-    fn wake(&self, thread: ThreadId) -> bool {
-        Sched::wake(self, thread).is_ok()
+    fn wake(&self, thread: u32) -> bool {
+        ThreadId::from_raw(thread).is_some_and(|id| Sched::wake(self, id).is_ok())
     }
-    fn cancel(&self, thread: ThreadId) -> bool {
-        Sched::cancel(self, thread).is_ok()
+    fn cancel(&self, thread: u32) -> bool {
+        ThreadId::from_raw(thread).is_some_and(|id| Sched::cancel(self, id).is_ok())
     }
 }
 
@@ -120,8 +120,8 @@ struct Object {
     q: [Msg; QUEUE_DEPTH],
     head: usize,
     len: usize,
-    waiters: [Option<ThreadId>; MAX_WAITERS],
-    send_waiters: [Option<ThreadId>; MAX_WAITERS],
+    waiters: [Option<u32>; MAX_WAITERS],
+    send_waiters: [Option<u32>; MAX_WAITERS],
 }
 
 impl Object {
@@ -531,7 +531,7 @@ impl State {
 
     /// Register `id` as a blocked receiver of `oi`. Entries of threads that no longer exist are
     /// scrubbed first, so a dead thread can never pin a waiter slot.
-    pub fn add_waiter(&mut self, oi: usize, id: ThreadId, sched: &impl IpcScheduler) -> bool {
+    pub fn add_waiter(&mut self, oi: usize, id: u32, sched: &impl IpcScheduler) -> bool {
         let w = &mut self.objects[oi].waiters;
         for slot in w.iter_mut() {
             if let Some(t) = *slot
@@ -549,7 +549,7 @@ impl State {
         }
     }
 
-    pub fn remove_waiter(&mut self, oi: usize, id: ThreadId) {
+    pub fn remove_waiter(&mut self, oi: usize, id: u32) {
         for s in self.objects[oi].waiters.iter_mut() {
             if *s == Some(id) {
                 *s = None;
@@ -558,7 +558,7 @@ impl State {
     }
 
     /// Register a blocked sender waiting for queue capacity.
-    pub fn add_send_waiter(&mut self, oi: usize, id: ThreadId, sched: &impl IpcScheduler) -> bool {
+    pub fn add_send_waiter(&mut self, oi: usize, id: u32, sched: &impl IpcScheduler) -> bool {
         let w = &mut self.objects[oi].send_waiters;
         for slot in w.iter_mut() {
             if let Some(t) = *slot
@@ -576,7 +576,7 @@ impl State {
         }
     }
 
-    pub fn remove_send_waiter(&mut self, oi: usize, id: ThreadId) {
+    pub fn remove_send_waiter(&mut self, oi: usize, id: u32) {
         for s in self.objects[oi].send_waiters.iter_mut() {
             if *s == Some(id) {
                 *s = None;
