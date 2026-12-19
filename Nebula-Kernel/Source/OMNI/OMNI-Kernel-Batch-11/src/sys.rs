@@ -284,7 +284,7 @@ impl<'k> IpcKernel<'k> {
             }
         };
         let memory = LegacyIpcMemory { kernel: k, backing: self.backing };
-        let r = self.dispatch(&k.sched, &memory, caller, space, g.rax, g.args());
+        let r = self.dispatch(&k.sched, &memory, caller.raw(), space, g.rax, g.args());
         g.rax = match r {
             Ok(v) => v,
             Err(e) => e,
@@ -349,6 +349,7 @@ impl<'k> IpcKernel<'k> {
 
     fn copy_service_name(
         &self,
+        memory: &impl IpcUserMemory,
         space: SpaceId,
         ptr: u64,
         len: u64,
@@ -358,31 +359,31 @@ impl<'k> IpcKernel<'k> {
         }
         let mut name = [0u8; MAX_SERVICE_NAME];
         let n = len as usize;
-        self.copy_in(space, ptr, &mut name[..n])?;
+        memory.copy_in(space, ptr, &mut name[..n])?;
         Ok((name, n))
     }
 
-    fn service_register(&self, space: SpaceId, a: &[u64; 6]) -> R<i64> {
+    fn service_register(&self, memory: &impl IpcUserMemory, space: SpaceId, a: &[u64; 6]) -> R<i64> {
         require_zero(a, 4)?;
         let authority = handle_arg(a[0])?;
         let listener = handle_arg(a[1])?;
-        let (name, len) = self.copy_service_name(space, a[2], a[3])?;
+        let (name, len) = self.copy_service_name(memory, space, a[2], a[3])?;
         let mut services = self.services.lock();
         let mut state = self.state.lock();
         services.register(&mut state, space, authority, listener, &name[..len])?;
         Ok(0)
     }
 
-    fn service_unregister(&self, scheduler: &impl IpcScheduler, space: SpaceId, a: &[u64; 6]) -> R<i64> {
+    fn service_unregister(&self, scheduler: &impl IpcScheduler, memory: &impl IpcUserMemory, space: SpaceId, a: &[u64; 6]) -> R<i64> {
         require_zero(a, 2)?;
-        let (name, len) = self.copy_service_name(space, a[0], a[1])?;
+        let (name, len) = self.copy_service_name(memory, space, a[0], a[1])?;
         let mut services = self.services.lock();
         let mut state = self.state.lock();
         services.unregister(&mut state, space, &name[..len], scheduler)?;
         Ok(0)
     }
 
-    fn service_connect(&self, space: SpaceId, a: &[u64; 6]) -> R<i64> {
+    fn service_connect(&self, memory: &impl IpcUserMemory, space: SpaceId, a: &[u64; 6]) -> R<i64> {
         require_zero(a, 2)?;
         let (name, len) = self.copy_service_name(space, a[0], a[1])?;
         let mut services = self.services.lock();
@@ -391,7 +392,7 @@ impl<'k> IpcKernel<'k> {
         Ok(handle.0 as i64)
     }
 
-    fn service_accept(&self, space: SpaceId, a: &[u64; 6]) -> R<i64> {
+    fn service_accept(&self, memory: &impl IpcUserMemory, space: SpaceId, a: &[u64; 6]) -> R<i64> {
         require_zero(a, 2)?;
         let (name, len) = self.copy_service_name(space, a[0], a[1])?;
         self.services
@@ -401,41 +402,16 @@ impl<'k> IpcKernel<'k> {
             .ok_or(status::WOULD_BLOCK)
     }
 
-    // ---- user memory ---------------------------------------------------------------
-
-    fn copy_in(&self, space: SpaceId, addr: u64, out: &mut [u8]) -> R<()> {
-        let k = self.abi.kernel;
-        let sp = k.spaces.lock();
-        sp.copy_from_user(self.backing, space, k.sched.loaded_space(), addr, out)
-            .map_err(|e| e.status())
-    }
-
-    fn copy_out(&self, space: SpaceId, addr: u64, data: &[u8]) -> R<()> {
-        let k = self.abi.kernel;
-        let sp = k.spaces.lock();
-        sp.copy_to_user(self.backing, space, k.sched.loaded_space(), addr, data)
-            .map_err(|e| e.status())
-    }
-
-    fn probe_write(&self, space: SpaceId, addr: u64, len: u64) -> R<()> {
-        let k = self.abi.kernel;
-        let sp = k.spaces.lock();
-        sp.get(space)
-            .ok_or(status::FAULT)?
-            .check_range(addr, len, Access::Write)
-            .map_err(|e| e.status())
-    }
-
     // ---- calls ---------------------------------------------------------------------
 
-    fn endpoint_create(&self, scheduler: &impl IpcScheduler, space: SpaceId, a: &[u64; 6]) -> R<i64> {
+    fn endpoint_create(&self, scheduler: &impl IpcScheduler, memory: &impl IpcUserMemory, space: SpaceId, a: &[u64; 6]) -> R<i64> {
         require_zero(a, 1)?;
-        self.probe_write(space, a[0], CREATE_OUT_SIZE as u64)?;
+        memory.probe_write(space, a[0], CREATE_OUT_SIZE as u64)?;
         let (h0, h1) = self.state.lock().create_pair(space)?;
         let mut out = [0u8; CREATE_OUT_SIZE];
         out[0..4].copy_from_slice(&h0.0.to_le_bytes());
         out[4..8].copy_from_slice(&h1.0.to_le_bytes());
-        if self.copy_out(space, a[0], &out).is_err() {
+        if memory.copy_out(space, a[0], &out).is_err() {
             // The caller can never learn the handles: take them back.
             let mut st = self.state.lock();
             if let Some(t) = st.table_mut(space) {
@@ -448,10 +424,10 @@ impl<'k> IpcKernel<'k> {
         Ok(0)
     }
 
-    fn endpoint_stats(&self, space: SpaceId, a: &[u64; 6]) -> R<i64> {
+    fn endpoint_stats(&self, memory: &impl IpcUserMemory, space: SpaceId, a: &[u64; 6]) -> R<i64> {
         require_zero(a, 2)?;
         let h = handle_arg(a[0])?;
-        self.probe_write(space, a[1], STATS_SIZE as u64)?;
+        memory.probe_write(space, a[1], STATS_SIZE as u64)?;
         let s = {
             let st = self.state.lock();
             let (oi, _) = st.resolve(space, h, ObjectType::Channel, Rights::INSPECT)?;
@@ -462,14 +438,14 @@ impl<'k> IpcKernel<'k> {
         out[4..8].copy_from_slice(&(if s.peer_dead { 2u32 } else { 0 }).to_le_bytes());
         out[8..16].copy_from_slice(&s.queued_bytes.to_le_bytes());
         out[20..24].copy_from_slice(&s.users.to_le_bytes());
-        self.copy_out(space, a[1], &out)?;
+        memory.copy_out(space, a[1], &out)?;
         Ok(0)
     }
 
-    fn send(&self, scheduler: &impl IpcScheduler, caller: ThreadId, space: SpaceId, ep: Handle, args_ptr: u64) -> R<i64> {
+    fn send(&self, scheduler: &impl IpcScheduler, memory: &impl IpcUserMemory, caller: u32, space: SpaceId, ep: Handle, args_ptr: u64) -> R<i64> {
         let k = self.abi.kernel;
         let mut ab = [0u8; SEND_ARGS_SIZE];
-        self.copy_in(space, args_ptr, &mut ab)?;
+        memory.copy_in(space, args_ptr, &mut ab)?;
         let msg_ptr = u64le(&ab, 0);
         let msg_len = u32le(&ab, 8) as usize;
         let desc_count = u32le(&ab, 12) as usize;
@@ -489,7 +465,7 @@ impl<'k> IpcKernel<'k> {
         }
         let cancel_handle = (cancel != 0).then_some(Handle(cancel));
         let mut buf = [0u8; MAX_MSG_BYTES];
-        self.copy_in(space, msg_ptr, &mut buf[..msg_len])?;
+        memory.copy_in(space, msg_ptr, &mut buf[..msg_len])?;
         let (op, kind, request_id, handle_count) = decode_header(&buf[..msg_len])?;
         if handle_count as usize != desc_count {
             return Err(status::INVALID_ARGUMENT);
@@ -502,7 +478,7 @@ impl<'k> IpcKernel<'k> {
         }; MAX_DESC];
         if desc_count > 0 {
             let mut raw = [0u8; MAX_DESC * DESC_SIZE];
-            self.copy_in(space, desc_ptr, &mut raw[..desc_count * DESC_SIZE])?;
+            memory.copy_in(space, desc_ptr, &mut raw[..desc_count * DESC_SIZE])?;
             for (i, d) in descs.iter_mut().take(desc_count).enumerate() {
                 let o = i * DESC_SIZE;
                 let otype = ObjectType::from_raw(raw[o + 4]).ok_or(status::INVALID_ARGUMENT)?;
@@ -587,7 +563,7 @@ impl<'k> IpcKernel<'k> {
         }
     }
 
-    fn recv(&self, scheduler: &impl IpcScheduler, caller: ThreadId, space: SpaceId, ep: Handle, args_ptr: u64) -> R<i64> {
+    fn recv(&self, scheduler: &impl IpcScheduler, memory: &impl IpcUserMemory, caller: u32, space: SpaceId, ep: Handle, args_ptr: u64) -> R<i64> {
         let k = self.abi.kernel;
         let mut ab = [0u8; RECV_ARGS_SIZE];
         self.copy_in(space, args_ptr, &mut ab)?;
@@ -617,8 +593,8 @@ impl<'k> IpcKernel<'k> {
             return Err(status::INVALID_ARGUMENT);
         }
         // Probe before consuming anything.
-        self.probe_write(space, buf_ptr, max_payload as u64)?;
-        self.probe_write(space, result_ptr, RECV_RESULT_SIZE as u64)?;
+        memory.probe_write(space, buf_ptr, max_payload as u64)?;
+        memory.probe_write(space, result_ptr, RECV_RESULT_SIZE as u64)?;
         let deadline = (timeout != 0 && timeout != WAIT_FOREVER)
             .then(|| scheduler.now().saturating_add(timeout));
 
@@ -700,10 +676,10 @@ impl<'k> IpcKernel<'k> {
             rb[24 + i * 8..28 + i * 8].copy_from_slice(&st.to_le_bytes());
             rb[28 + i * 8..32 + i * 8].copy_from_slice(&h.0.to_le_bytes());
         }
-        let ok = self
+        let ok = memory
             .copy_out(space, buf_ptr, &payload[WIRE_HEADER..msg.len])
             .is_ok()
-            && self.copy_out(space, result_ptr, &rb).is_ok();
+            && memory.copy_out(space, result_ptr, &rb).is_ok();
         if !ok {
             // The message was consumed and cannot be returned. Release what was installed so the
             // caller is not left holding authority it can never name.
