@@ -1,0 +1,229 @@
+//! Opt-in Batch 8 boot path using Nebula's canonical EUK dispatcher.
+//! This is deliberately separate from the legacy Batch 7 runtime until the
+//! Batch 11 IPC/process lifecycle has been migrated.
+use super::*;
+use core::sync::atomic::AtomicU32;
+use nebula_scheduler_core::{
+    dispatch::{self, CpuHooks, KernelSlot},
+    kstack::{GUARD_BYTES, StackPool},
+    kthread::{Config, MemError, StackMemory, ThreadParams},
+    omni::{LegacyThreadMap, SyscallRuntime},
+    switch,
+    thread::Priority,
+};
+use omni_kernel7::{msr, syscall::{NebulaSyscallBinding, PerCpu, install_nebula_syscall_binding}};
+
+const THREADS: usize = 8;
+const STACK_BYTES: u64 = 16 * 1024;
+const SLOT_BYTES: u64 = STACK_BYTES + GUARD_BYTES;
+const ARENA_BYTES: usize = THREADS * SLOT_BYTES as usize;
+
+#[repr(C, align(4096))]
+struct StackArena([u8; ARENA_BYTES]);
+
+static ARENA: Global<StackArena> = Global::new(StackArena([0; ARENA_BYTES]));
+static SLOT: KernelSlot<THREADS, IdentityStackMemory> = KernelSlot::new();
+static IDENTITIES: Global<LegacyThreadMap<THREADS>> =
+    Global::new(LegacyThreadMap::new());
+static PERCPU: Global<PerCpu> = Global::new(PerCpu { kernel_rsp: 0, user_rsp: 0 });
+static RESCHED: AtomicBool = AtomicBool::new(false);
+static COMPLETED: AtomicU32 = AtomicU32::new(0);
+static BINDING: NebulaSyscallBinding<THREADS, IdentityStackMemory> =
+    unsafe { NebulaSyscallBinding::new(&SLOT, &IDENTITIES_REF) };
+
+// A stable shared reference is safe because the Global wrapper owns the map for the
+// entire boot lifetime; all mutations occur during single-CPU setup before user entry.
+static IDENTITIES_REF: LegacyThreadMap<THREADS> = LegacyThreadMap::new();
+
+struct IdentityStackMemory {
+    base: u64,
+    end: u64,
+}
+unsafe impl Send for IdentityStackMemory {}
+
+impl IdentityStackMemory {
+    fn new(base: u64, len: u64) -> Option<Self> {
+        Some(Self { base, end: base.checked_add(len)? })
+    }
+    fn range(&self, addr: u64, len: usize) -> Option<*mut u8> {
+        let end = addr.checked_add(len as u64)?;
+        if addr < self.base || end > self.end { return None; }
+        Some(addr as *mut u8)
+    }
+}
+impl StackMemory for IdentityStackMemory {
+    fn write(&mut self, addr: u64, data: &[u8]) -> Result<(), MemError> {
+        let dst = self.range(addr, data.len()).ok_or(MemError)?;
+        // SAFETY: the arena is static, identity-mapped kernel BSS; range() bounds-checks it.
+        unsafe { core::ptr::copy_nonoverlapping(data.as_ptr(), dst, data.len()) };
+        Ok(())
+    }
+    fn zero(&mut self, addr: u64, len: u64) -> Result<(), MemError> {
+        let len = usize::try_from(len).map_err(|_| MemError)?;
+        let dst = self.range(addr, len).ok_or(MemError)?;
+        // SAFETY: the arena is static, identity-mapped kernel BSS; range() bounds-checks it.
+        unsafe { core::ptr::write_bytes(dst, 0, len) };
+        Ok(())
+    }
+}
+
+static CPU_HOOKS: CpuHooks = CpuHooks {
+    cpu_id: || 0,
+    irq_save,
+    irq_restore,
+    preempt_disable: || {},
+    preempt_enable: || {},
+    fpu_init,
+    fpu_switch,
+    set_resched: || RESCHED.store(true, Ordering::Release),
+    take_resched: || RESCHED.swap(false, Ordering::AcqRel),
+    kick_cpu: |_| {},
+    switch_thread,
+    switch_complete: |_| {},
+};
+
+fn irq_save() -> bool {
+    let flags: u64;
+    // SAFETY: privileged interrupt masking in the boot CPU.
+    unsafe { asm!("pushfq", "pop {}", "cli", out(reg) flags, options(nomem)) };
+    flags & (1 << 9) != 0
+}
+fn irq_restore(enabled: bool) {
+    // SAFETY: restore only the caller's IF state.
+    unsafe {
+        if enabled { asm!("sti", options(nomem, nostack)); }
+        else { asm!("cli", options(nomem, nostack)); }
+    }
+}
+unsafe fn fpu_init(area: *mut u8) {
+    // SAFETY: dispatcher supplies a 64-byte-aligned FPU area of FPU_BYTES.
+    unsafe { asm!("fninit", "fxsave64 [{}]", in(reg) area, options(nostack)) };
+}
+unsafe fn fpu_switch(prev: *mut u8, next: *const u8) {
+    // SAFETY: both areas are dispatcher-owned, 64-byte-aligned and FPU_BYTES long.
+    unsafe {
+        asm!("fxsave64 [{}]", in(reg) prev, options(nostack));
+        asm!("fxrstor64 [{}]", in(reg) next, options(nostack));
+    }
+}
+
+fn switch_thread(_handle: nebula_scheduler_core::thread::Handle, stack_top: u64, space: u16) {
+    let root = address_space_root(space)
+        .unwrap_or_else(|| fail("Nebula switch selected an unregistered address space"));
+    if read_cr3() != root { write_cr3(root); }
+    // SAFETY: switch hook runs on the BSP with IF=0 and the TSS/per-CPU objects are static.
+    unsafe {
+        let tss = TSS.get().as_mut().map(|t| t.0.set_rsp0(stack_top));
+        if !matches!(tss, Some(Ok(()))) { fail("Nebula switch TSS.RSP0"); }
+        PERCPU.get().kernel_rsp = stack_top;
+    }
+}
+
+extern "sysv64" fn first_run() {
+    let previous = SLOT.with(|kernel| kernel.complete_switch_prev())
+        .unwrap_or_else(|_| fail("Nebula first-run switch completion"));
+    CPU_HOOKS.switch_complete(previous);
+}
+extern "sysv64" fn thread_exit(status: i32) -> ! {
+    // SAFETY: invoked by the canonical trampoline on the exiting thread's own stack.
+    unsafe { dispatch::exit_current(&SLOT, status) }
+}
+
+extern "C" fn worker(id: u64) -> i32 {
+    for _ in 0..4 {
+        // SAFETY: the BSP dispatcher is installed, pinned and owns this thread's stack.
+        if unsafe { dispatch::yield_now(&SLOT) }.is_err() {
+            fail("Nebula worker yield");
+        }
+    }
+    COMPLETED.fetch_add(1, Ordering::AcqRel);
+    id as i32
+}
+
+extern "C" fn idle(_: u64) -> ! {
+    loop {
+        if COMPLETED.load(Ordering::Acquire) == 2 {
+            out!("NEBULA RUNTIME: canonical dispatcher boot test passed\n");
+            finish(true);
+        }
+        // SAFETY: idle is the only context with no runnable work; interrupts wake it.
+        unsafe { asm!("sti; hlt", options(nomem, nostack)) };
+        // SAFETY: safe thread-context point; IRQ handlers only set the reschedule flag.
+        let _ = unsafe { dispatch::preempt_point_irqsafe(&SLOT) };
+    }
+}
+
+pub fn timer_tick() {
+    let _ = dispatch::tick(&SLOT);
+}
+
+pub fn run() -> ! {
+    // Enable architectural FXSAVE/FXRSTOR support before installing dispatcher hooks.
+    let mut cr0: u64;
+    let mut cr4: u64;
+    // SAFETY: privileged control-register setup on the BSP before threads are started.
+    unsafe {
+        asm!("mov {}, cr0", out(reg) cr0, options(nomem, nostack));
+        cr0 &= !(1 << 2); // EM=0
+        cr0 |= 1 << 1;     // MP=1
+        asm!("mov cr0, {}", in(reg) cr0, options(nomem, nostack));
+        asm!("mov {}, cr4", out(reg) cr4, options(nomem, nostack));
+        cr4 |= (1 << 9) | (1 << 10); // OSFXSR | OSXMMEXCPT
+        asm!("mov cr4, {}", in(reg) cr4, options(nomem, nostack));
+        asm!("fninit", options(nomem, nostack));
+    }
+
+    if !dispatch::install_hooks(&CPU_HOOKS) { fail("Nebula CPU hooks already installed"); }
+    switch::install_hooks(first_run, thread_exit);
+
+    let arena = unsafe { ARENA.get() };
+    let base = arena.0.as_ptr() as u64;
+    let len = ARENA_BYTES as u64;
+    let mem = IdentityStackMemory::new(base, len)
+        .unwrap_or_else(|| fail("Nebula stack arena range"));
+    let pool = StackPool::new(base, len, STACK_BYTES, CEILING)
+        .unwrap_or_else(|_| fail("Nebula canonical stack pool"));
+    let config = Config {
+        text_start: sym!(__text_start),
+        text_end: sym!(__text_end),
+        trampoline: switch::trampoline_address(),
+    };
+    let kernel = dispatch::Kernel::new(config, pool, mem)
+        .unwrap_or_else(|_| fail("Nebula canonical dispatcher construction"));
+    SLOT.install(kernel);
+    // Install SYSCALL MSRs against the same per-CPU stack selected by switch_thread.
+    unsafe { msr::init_syscall(PERCPU.get() as *mut PerCpu); }
+    install_nebula_syscall_binding(&BINDING);
+
+    let idle_handle = SLOT.with(|kernel| {
+        kernel.create_idle(idle as *const () as usize as u64, 0)
+    }).unwrap_or_else(|_| fail("Nebula idle thread creation"));
+    let _ = idle_handle;
+    for id in 1..=2u32 {
+        let params = ThreadParams {
+            entry: worker as *const () as usize as u64,
+            arg: id as u64,
+            priority: Priority::new(4).unwrap_or_else(|_| fail("Nebula worker priority")),
+        };
+        // SAFETY: the identity map is static and only mutated here before any thread runs.
+        let identities = unsafe { IDENTITIES.get() };
+        let runtime = unsafe { SyscallRuntime::new(&SLOT) };
+        runtime.create_legacy(identities, id, params, 0)
+            .unwrap_or_else(|_| fail("Nebula canonical worker registration"));
+    }
+
+    let pic = timer::pic_sequence(0x20, 0x28, 0xFE, 0xFF)
+        .unwrap_or_else(|_| fail("Nebula PIC sequence"));
+    let pit = timer::pit_sequence(100)
+        .unwrap_or_else(|_| fail("Nebula PIT sequence"));
+    for (port, value) in pic.iter().chain(pit.iter()) { outb(*port, *value); }
+
+    out!("NEBULA RUNTIME: canonical scheduler and syscall binding installed\n");
+    // SAFETY: all hooks, stacks, per-CPU state and thread identities are published.
+    unsafe { asm!("sti", options(nomem, nostack)) };
+    // SAFETY: bootstrap context is not holding a lock and the canonical slot is pinned.
+    if unsafe { dispatch::reschedule_irqsafe(&SLOT) }.is_err() {
+        fail("Nebula initial dispatch");
+    }
+    fail("Nebula bootstrap unexpectedly resumed");
+}
