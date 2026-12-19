@@ -1586,6 +1586,7 @@ mod real_tests {
 #[cfg(test)]
 mod cluster_tests {
     use std::prelude::v1::*;
+    use std::thread_local;
     //! Multi-CPU bookkeeping: placement, remote wake, migration, FPU plumbing. No assembly runs;
     //! the CPUs are modelled by separate `Kernel`s in one `Cluster`.
     use super::*;
