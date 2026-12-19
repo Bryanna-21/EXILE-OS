@@ -446,7 +446,6 @@ pub struct PerCpu {
     pub user_rsp: u64,
 }
 
-
 #[cfg(test)]
 mod nebula_binding_tests {
     use super::*;
