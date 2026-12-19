@@ -180,7 +180,11 @@ try:
     allowed += ("ExileKernel/src/smp/ipi.rs",)
     # Nebula Phase 4 adds only the dedicated host/no_std scheduler conformance runner.
     allowed += (".github/workflows/nebula-scheduler-conformance.yml", "ExileKernel/scripts/test_nebula_scheduler.py")
-    for name in changed + untracked:
+    # Apply the generated-cache exclusion at the final audit boundary as well.
+    # This is intentionally narrow: no source or other untracked path is exempt.
+    audited_paths = [name for name in changed + untracked
+                     if name != ".zig-cache" and not name.startswith(".zig-cache/")]
+    for name in audited_paths:
         require(name.startswith(allowed), f"unauthorized changed path: {name}")
         require(not name.startswith("Kernel/"), f"protected Kernel path modified: {name}")
 except (FileNotFoundError, subprocess.CalledProcessError):
