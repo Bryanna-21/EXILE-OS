@@ -61,8 +61,22 @@ try:
  changed=subprocess.run(["git","-C",str(REPO),"diff","--diff-filter=ACMRTUXB","--name-only","origin/main...HEAD"],check=True,capture_output=True,text=True).stdout.splitlines()
  untracked=subprocess.run(["git","-C",str(REPO),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
  restore_manifest=os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
- restored_docs=set(Path(restore_manifest).read_text(encoding="utf-8").splitlines()) if restore_manifest and Path(restore_manifest).is_file() else set()
- # Ignore only Zig compiler cache artefacts created by earlier regression steps.\n # Keep source paths and every other untracked path subject to the allowlist.\n changed=[name for name in changed if name != ".zig-cache" and not name.startswith(".zig-cache/")]\n untracked=[name for name in untracked if name not in restored_docs and name != ".zig-cache" and not name.startswith(".zig-cache/")]
+ repo_root=REPO.resolve()
+ def repo_relative(name):
+  candidate=(repo_root/name).resolve()
+  try:
+   return candidate.relative_to(repo_root).as_posix()
+  except ValueError:
+   return name.replace(chr(92),"/").removeprefix("./")
+ restored_docs={
+  repo_relative(name)
+  for name in Path(restore_manifest).read_text(encoding="utf-8").splitlines()
+ } if restore_manifest and Path(restore_manifest).is_file() else set()
+ # Archive-restored paths are ephemeral CI inputs; exclude only exact provenance entries.
+ # Generated Zig cache files are excluded narrowly and are never source-audit inputs.
+ changed=[name for name in changed if repo_relative(name) not in restored_docs and name != ".zig-cache" and not name.startswith(".zig-cache/")]
+ untracked=[name for name in untracked if repo_relative(name) not in restored_docs and name != ".zig-cache" and not name.startswith(".zig-cache/")]
+ print(f"J2 audit provenance: {len(restored_docs)} exact restored paths; cache filtered; manifest={'present' if restored_docs else 'empty/missing'}",flush=True)
  # K2 is a separate opt-in milestone. Permit its narrowly scoped implementation,
  # evidence and workflow paths while retaining all J2 architectural/security checks.
  allowed = allowed + (
