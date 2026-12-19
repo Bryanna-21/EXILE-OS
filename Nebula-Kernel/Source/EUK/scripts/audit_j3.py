@@ -300,7 +300,7 @@ def main():
         def changed_path(record):
             # --name-status emits tab-separated status/path fields; for
             # renames and copies the destination is the final field.
-            return record.split("\\t")[-1]
+            return record.split("\t")[-1]
 
         changed = [
             record for record in changed
