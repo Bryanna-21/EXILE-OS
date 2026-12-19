@@ -41,6 +41,7 @@ impl<'a, const N: usize, M: StackMemory> CanonicalIpcScheduler<'a, N, M> {
 }
 
 impl<const N: usize, M: StackMemory> IpcScheduler for CanonicalIpcScheduler<'_, N, M> {
+    type Ticket = ();
     fn is_live(&self, thread: u32) -> bool {
         matches!(
             self.runtime.lifecycle_legacy(self.identities, thread),
@@ -64,7 +65,19 @@ impl<const N: usize, M: StackMemory> IpcScheduler for CanonicalIpcScheduler<'_, 
 
     fn now(&self) -> u64 { self.runtime.now() }
 
-    fn wait(&self, thread: u32, event: u32, timeout_ticks: Option<u64>) -> IpcWaitResult {
+    fn prepare_wait(&self, thread: u32) -> Result<Self::Ticket, ()> {
+        (self.runtime.current_legacy_id(self.identities) == Some(thread))
+            .then_some(())
+            .ok_or(())
+    }
+
+    fn wait(
+        &self,
+        thread: u32,
+        event: u32,
+        _ticket: Self::Ticket,
+        timeout_ticks: Option<u64>,
+    ) -> IpcWaitResult {
         // SAFETY: canonical syscall entry supplies the pinned-slot and interrupt contract.
         match unsafe {
             self.runtime.block_legacy_translated(
