@@ -100,16 +100,12 @@ impl<const N: usize, M: StackMemory + 'static> IpcScheduler for CanonicalIpcSche
         deadline: Option<u64>,
     ) -> IpcWaitResult {
         // SAFETY: canonical syscall entry supplies the pinned-slot and interrupt contract.
-        let timeout_ticks = deadline.map(|d| d.saturating_sub(self.runtime.now()));
-        if timeout_ticks == Some(0) {
-            return IpcWaitResult::TimedOut;
-        }
         match unsafe {
             self.runtime.block_legacy_translated(
                 self.identities,
                 thread,
                 BlockReason::Event(event),
-                timeout_ticks,
+                deadline,
             )
         } {
             Ok(Some(OmniSleepResult::Woken)) => IpcWaitResult::Woken,
