@@ -15,10 +15,19 @@ use omni_kernel7::sched::{Sched, SpaceId, ThreadId};
 
 /// Minimal scheduler authority required by IPC object lifetime and waiter bookkeeping.
 /// The IPC state machine does not own scheduling policy or thread lifecycle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IpcWaitResult {
+    Woken,
+    TimedOut,
+    Cancelled,
+    Failed,
+}
+
 pub trait IpcScheduler {
     fn is_live(&self, thread: u32) -> bool;
     fn wake(&self, thread: u32) -> bool;
     fn cancel(&self, thread: u32) -> bool;
+    fn wait(&self, thread: u32, event: u32, timeout_ticks: Option<u64>) -> IpcWaitResult;
 }
 
 /// Compatibility adapter for the pre-migration Batch 7 runtime.
@@ -32,6 +41,18 @@ impl IpcScheduler for Sched {
     }
     fn cancel(&self, thread: u32) -> bool {
         ThreadId::from_raw(thread).is_some_and(|id| Sched::cancel(self, id).is_ok())
+    }
+    fn wait(&self, thread: u32, _event: u32, timeout_ticks: Option<u64>) -> IpcWaitResult {
+        let Some(id) = ThreadId::from_raw(thread) else { return IpcWaitResult::Failed; };
+        if self.current() != Some(id) { return IpcWaitResult::Failed; }
+        let Ok(ticket) = self.prepare_block() else { return IpcWaitResult::Failed; };
+        let deadline = timeout_ticks.map(|ticks| self.ticks().saturating_add(ticks));
+        match self.block(ticket, deadline) {
+            Ok(Reason::Timeout) => IpcWaitResult::TimedOut,
+            Ok(Reason::Woken | Reason::None) => IpcWaitResult::Woken,
+            Ok(Reason::Cancelled | Reason::Killed) => IpcWaitResult::Cancelled,
+            Err(_) => IpcWaitResult::Failed,
+        }
     }
 }
 
