@@ -331,22 +331,59 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         caller_legacy_id: u32,
         target_legacy_id: u32,
     ) -> Result<Option<BlockOutcome>, Error> {
+        let identities_ptr = identities as *const LegacyThreadMap<N>;
+        // SAFETY: the map is borrowed only for the pre/post-switch identity checks.
+        unsafe {
+            self.join_legacy_ptr(identities_ptr, caller_legacy_id, target_legacy_id)
+        }
+    }
+
+    /// Pointer-based join adapter. It deliberately ends every identity-map borrow
+    /// before the context switch and reacquires the map only after the caller resumes.
+    ///
+    /// # Safety
+    /// The pointer must remain valid, and identity-map mutation must be serialized with
+    /// this call for its full duration. The caller must also satisfy the dispatcher's
+    /// pinned-slot, interrupt and preemption contract.
+    pub unsafe fn join_legacy_ptr(
+        &self,
+        identities: *const LegacyThreadMap<N>,
+        caller_legacy_id: u32,
+        target_legacy_id: u32,
+    ) -> Result<Option<BlockOutcome>, Error> {
+        if identities.is_null() {
+            return Ok(None);
+        }
         let Some((current, _)) = self.current() else {
             return Ok(None);
         };
-        if identities.resolve(caller_legacy_id) != Some(current) {
+        // SAFETY: caller guarantees a valid map; this short borrow ends before switching.
+        let caller_matches = unsafe { (&*identities).resolve(caller_legacy_id) == Some(current) };
+        if !caller_matches {
             return Ok(None);
         }
-        let Some(target) = identities.resolve(target_legacy_id) else {
+        // SAFETY: the target lookup is also completed before switching; no map reference
+        // remains live while the target runs or while another thread may update metadata.
+        let target = unsafe { (&*identities).resolve(target_legacy_id) };
+        let Some(target) = target else {
             return Ok(None);
         };
         let live = self.slot.with(|kernel| kernel.sched().thread(target).is_ok());
         if !live {
             return Ok(None);
         }
-        // SAFETY: both identities are bound and the target was checked against the
-        // canonical scheduler immediately before entering its join operation.
-        unsafe { dispatch::join_wait(self.slot, target) }.map(Some)
+        // SAFETY: both bindings were validated and the canonical scheduler confirmed
+        // the target immediately before the join operation.
+        let outcome = unsafe { dispatch::join_wait(self.slot, target) }?;
+        let Some((resumed, _)) = self.current() else {
+            return Err(Error::Thread(crate::thread::Error::NoCurrent));
+        };
+        // SAFETY: reacquire the map only after the context switch has completed.
+        let resumed_matches = unsafe { (&*identities).resolve(caller_legacy_id) == Some(resumed) };
+        if !resumed_matches {
+            return Err(Error::Thread(crate::thread::Error::NotCurrent));
+        }
+        Ok(Some(outcome))
     }
 
     /// Honour a pending timer/remote-wake reschedule at a safe thread-context point.
