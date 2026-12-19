@@ -295,9 +295,16 @@ unsafe extern "C" fn dispatch_nebula<const N: usize, M: StackMemory + 'static>(
             true
         }
         SYS_EXIT => {
-            // SAFETY: identity is checked again inside exit_legacy immediately before exit.
-            if unsafe { binding.runtime.exit_legacy(binding.identities, caller, args[0] as i32) }.is_err() {
-                f.rax = status::INVALID_STATE as u64;
+            let exit_status = args[0] as i64;
+            if !(i32::MIN as i64..=i32::MAX as i64).contains(&exit_status) {
+                f.rax = status::INVALID_ARGUMENT as u64;
+            } else {
+                // SAFETY: identity is checked again inside exit_legacy immediately before exit.
+                if unsafe {
+                    binding.runtime.exit_legacy(binding.identities, caller, exit_status as i32)
+                }.is_err() {
+                    f.rax = status::INVALID_STATE as u64;
+                }
             }
             true
         }
