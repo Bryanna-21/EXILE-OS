@@ -18,7 +18,7 @@ use crate::ipc::{
 };
 use crate::service::{MAX_SERVICE_NAME, ServiceDirectory};
 use crate::status;
-use omni_kernel7::sched::{Reason, SchedError, SpaceId, ThreadId};
+use omni_kernel7::sched::{SchedError, SpaceId, ThreadId};
 use omni_kernel7::sync::SpinLock;
 use omni_kernel7::syscall::{EXIT_BAD_FRAME, EXIT_KILLED, Kernel, SyscallFrame, validate_frame};
 use omni_kernel7::uaccess::{Access, UserBacking};
