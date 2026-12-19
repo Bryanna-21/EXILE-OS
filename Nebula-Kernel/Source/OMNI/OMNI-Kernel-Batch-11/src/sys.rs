@@ -14,8 +14,8 @@
 
 use crate::caps::{Handle, ObjectType, Rights};
 use crate::ipc::{
-    ABI_VERSION_WIRE, Desc, IpcScheduler, IpcSchedulerError, IpcWaitResult, MAX_DESC, MAX_MSG_BYTES, Mode, State,
-    WIRE_HEADER,
+    ABI_VERSION_WIRE, Desc, IpcScheduler, IpcSchedulerError, IpcWaitResult, MAX_DESC,
+    MAX_MSG_BYTES, Mode, State, WIRE_HEADER,
 };
 use crate::service::{MAX_SERVICE_NAME, ServiceDirectory};
 use crate::status;
