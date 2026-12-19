@@ -514,7 +514,7 @@ mod nebula_binding_tests {
                 crate::omni::IdentityMapError::DuplicateLegacyId
             ))
         ));
-        assert_eq!(slot.with(|kernel| kernel.sched().live()), 1);
+        assert_eq!(slot.with(|kernel| kernel.sched().handle_at(1)), None);
 
         let mut frame = SyscallFrame {
             rax: SYS_THREAD_SELF,
