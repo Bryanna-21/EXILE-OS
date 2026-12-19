@@ -85,6 +85,56 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         }
     }
 
+    /// Return the legacy ABI identity of the currently running canonical thread.
+    /// An absent result means this thread has not been registered for the OMNI ABI.
+    pub fn current_legacy_id(
+        &self,
+        identities: &LegacyThreadMap<N>,
+    ) -> Option<u32> {
+        let (handle, _) = self.current()?;
+        identities.legacy_id_for(handle)
+    }
+
+    /// Execute the OMNI yield operation only when the caller is explicitly mapped.
+    ///
+    /// # Safety
+    /// Caller must satisfy the canonical dispatcher's context-switch contract.
+    pub unsafe fn yield_legacy(
+        &self,
+        identities: &LegacyThreadMap<N>,
+        legacy_id: u32,
+    ) -> Result<Option<()>, Error> {
+        let Some((current, _)) = self.current() else {
+            return Ok(None);
+        };
+        if identities.resolve(legacy_id) != Some(current) {
+            return Ok(None);
+        }
+        // SAFETY: forwarded to the caller's dispatcher contract.
+        unsafe { self.yield_now()? };
+        Ok(Some(()))
+    }
+
+    /// Execute OMNI's tick-based sleep for the mapped current thread.
+    ///
+    /// # Safety
+    /// Caller must satisfy the canonical dispatcher's context-switch contract.
+    pub unsafe fn sleep_legacy(
+        &self,
+        identities: &LegacyThreadMap<N>,
+        legacy_id: u32,
+        ticks: u64,
+    ) -> Result<Option<SleepOutcome>, Error> {
+        let Some((current, _)) = self.current() else {
+            return Ok(None);
+        };
+        if identities.resolve(legacy_id) != Some(current) {
+            return Ok(None);
+        }
+        // SAFETY: forwarded to the caller's dispatcher contract.
+        unsafe { self.sleep_current(ticks) }.map(Some)
+    }
+
     /// Voluntarily yield through Nebula's real context-switch backend.
     ///
     /// # Safety
@@ -189,6 +239,13 @@ impl<const N: usize> LegacyThreadMap<N> {
             .map(|entry| entry.handle)
     }
 
+    /// Find the legacy ABI identity associated with a canonical handle.
+    pub fn legacy_id_for(&self, handle: Handle) -> Option<u32> {
+        self.entries.iter().flatten()
+            .find(|entry| entry.handle == handle)
+            .map(|entry| entry.legacy_id)
+    }
+
     /// Remove one binding after the corresponding canonical thread has been reaped.
     pub fn unbind(&mut self, legacy_id: u32) -> Option<Handle> {
         let slot = self.entries.iter_mut()
@@ -229,6 +286,16 @@ mod identity_map_tests {
         assert_eq!(map.resolve(0x0001_0000), Some(first));
         assert_eq!(map.resolve(0x0002_0000), Some(second));
         assert_eq!(map.len(), 2);
+    }
+
+    #[test]
+    fn legacy_identity_lookup_is_bidirectional() {
+        let (first, second) = handles();
+        let mut map = LegacyThreadMap::<2>::new();
+        map.bind(0x0001_0000, first).unwrap();
+        map.bind(0x0002_0000, second).unwrap();
+        assert_eq!(map.legacy_id_for(first), Some(0x0001_0000));
+        assert_eq!(map.legacy_id_for(second), Some(0x0002_0000));
     }
 
     #[test]
