@@ -896,6 +896,42 @@ mod tests {
     }
 
     #[test]
+    fn timed_event_wait_preserves_racing_wake_and_reports_timeout() {
+        let mut s = setup();
+        let a = s.spawn(p(4), 0, 0).unwrap();
+        let b = s.spawn(p(4), 0, 0).unwrap();
+        assert_eq!(run(&mut s).next, a);
+        assert_eq!(
+            s.block_current_until(BlockReason::Event(42), 3),
+            Ok(BlockOutcome::Blocked)
+        );
+        assert_eq!(run(&mut s).next, b);
+        for _ in 0..2 {
+            s.tick();
+            assert_eq!(s.thread(a).unwrap().state(), Sleeping);
+        }
+        s.tick();
+        assert_eq!(s.thread(a).unwrap().state(), Ready);
+        assert_eq!(s.thread(a).unwrap().wake_reason(), WakeReason::Timeout);
+        assert_eq!(run(&mut s).next, a);
+
+        assert_eq!(
+            s.block_current_until(BlockReason::Event(43), 20),
+            Ok(BlockOutcome::Blocked)
+        );
+        assert_eq!(run(&mut s).next, b);
+        assert_eq!(s.wake(a), Ok(WakeOutcome::Woken));
+        assert_eq!(s.thread(a).unwrap().wake_reason(), WakeReason::Event);
+        assert_eq!(run(&mut s).next, a);
+
+        assert_eq!(s.wake(a), Ok(WakeOutcome::Pending));
+        assert_eq!(
+            s.block_current_until(BlockReason::Event(44), 20),
+            Ok(BlockOutcome::Continue)
+        );
+        assert_eq!(s.thread(a).unwrap().state(), Running);
+    }
+    #[test]
     fn zero_sleep_is_immediate_and_overflow_is_rejected() {
         let mut s = setup();
         let a = s.spawn(p(4), 0, 0).unwrap();
