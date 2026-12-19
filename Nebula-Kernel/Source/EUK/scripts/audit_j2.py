@@ -1,6 +1,6 @@
 from pathlib import Path
 import os,re,sys,subprocess,json,hashlib
-ROOT=Path(__file__).resolve().parents[1];SRC=ROOT/"src/j2"
+ROOT=Path(__file__).resolve().parents[1];REPO=ROOT.parents[2];SRC=ROOT/"src/j2"
 modules=["mod.rs","audit.rs","binding.rs","mock.rs","error.rs","generation.rs","handle.rs","identity.rs","irq_adapter.rs","j1_adapter.rs","lifecycle.rs","policy.rs","recovery.rs","registry.rs","registration.rs","request.rs","statistics.rs","transaction.rs","types.rs","unregistration.rs","validation.rs","tests.rs"]
 fail=[]
 def need(ok,msg):
@@ -57,9 +57,9 @@ allowed += ("ExileKernel/src/k4/device_admission.rs", "ExileKernel/src/k4/device
 try:
  # Scope the allowlist to this PR's current target branch. Keep the pinned
  # milestone baseline checks above; it is not the correct path-diff boundary.
- subprocess.run(["git","-C",str(ROOT.parent),"fetch","origin","main"],check=True,capture_output=True,text=True)
- changed=subprocess.run(["git","-C",str(ROOT.parent),"diff","--diff-filter=ACMRTUXB","--name-only","origin/main...HEAD"],check=True,capture_output=True,text=True).stdout.splitlines()
- untracked=subprocess.run(["git","-C",str(ROOT.parent),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
+ subprocess.run(["git","-C",str(REPO),"fetch","origin","main"],check=True,capture_output=True,text=True)
+ changed=subprocess.run(["git","-C",str(REPO),"diff","--diff-filter=ACMRTUXB","--name-only","origin/main...HEAD"],check=True,capture_output=True,text=True).stdout.splitlines()
+ untracked=subprocess.run(["git","-C",str(REPO),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
  restore_manifest=os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
  restored_docs=set(Path(restore_manifest).read_text(encoding="utf-8").splitlines()) if restore_manifest and Path(restore_manifest).is_file() else set()
  untracked=[name for name in untracked if name not in restored_docs]
@@ -119,10 +119,10 @@ try:
  # Nebula Phase 4 adds only a dedicated host/no_std scheduler test runner and its path-filtered workflow.
  allowed = allowed + (".github/workflows/nebula-scheduler-conformance.yml", "ExileKernel/scripts/test_nebula_scheduler.py")
 
- head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git", "-C", str(ROOT.parent), "branch", "--show-current"], capture_output=True, text=True, check=False).stdout.strip()
+ head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git", "-C", str(REPO), "branch", "--show-current"], capture_output=True, text=True, check=False).stdout.strip()
  if head == "omni/remove-serenity-kernel-2026-12-18":
   deleted_kernel = set(subprocess.run(
-   ["git", "-C", str(ROOT.parent), "diff", "--name-only", "--diff-filter=D", "origin/main...HEAD", "--", "Kernel/"],
+   ["git", "-C", str(REPO), "diff", "--name-only", "--diff-filter=D", "origin/main...HEAD", "--", "Kernel/"],
    check=True, capture_output=True, text=True,
   ).stdout.splitlines())
   changed = [name for name in changed if name not in deleted_kernel]
@@ -139,13 +139,13 @@ try:
  need(data.get("production_rust_module_count")==len(modules)-2,"manifest production module count mismatch")
  need(data.get("rust_test_module_count")==2,"manifest test module count mismatch")
  need(data.get("new_file_count")==len(data.get("installed_files",{}))+1,"manifest new-file count mismatch")
- head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(ROOT.parent),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
+ head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
  for rel,meta in data["installed_files"].items():
   if rel==".github/workflows/euk-j2.yml" and head!=data.get("target_branch"):
    # On downstream/unrelated PRs, this workflow is inherited from main.
    # Its historical J2 manifest hash is only authoritative on the J2 mission
    # branch; elsewhere require that the PR leaves the workflow untouched.
-   unchanged=subprocess.run(["git","-C",str(ROOT.parent),"diff","--quiet","origin/main...HEAD","--",rel],check=False)
+   unchanged=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--",rel],check=False)
    need(unchanged.returncode==0,"downstream PR changed inherited J2 workflow")
    continue
   f=ROOT.parent/rel
