@@ -57,7 +57,7 @@ allowed += ("ExileKernel/src/k4/device_admission.rs", "ExileKernel/src/k4/device
 try:
  # Scope the allowlist to this PR's current target branch. Keep the pinned
  # milestone baseline checks above; it is not the correct path-diff boundary.
- subprocess.run(["git","-C",str(REPO),"fetch","origin","main"],check=True,capture_output=True,text=True)
+ subprocess.run(["git","-C",str(REPO),"fetch","origin","+refs/heads/main:refs/remotes/origin/main"],check=True,capture_output=True,text=True)
  changed=subprocess.run(["git","-C",str(REPO),"diff","--diff-filter=ACMRTUXB","--name-only","origin/main...HEAD"],check=True,capture_output=True,text=True).stdout.splitlines()
  untracked=subprocess.run(["git","-C",str(REPO),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
  restore_manifest=os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
