@@ -23,6 +23,13 @@ pub enum IpcWaitResult {
     Failed,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IpcSchedulerError {
+    InvalidThread,
+    NotCurrent,
+    Unavailable,
+}
+
 pub trait IpcScheduler {
     type Ticket: Copy;
 
@@ -31,7 +38,7 @@ pub trait IpcScheduler {
     fn cancel(&self, thread: u32) -> bool;
     fn now(&self) -> u64;
     /// Snapshot the scheduler's pending-wakeup generation while the IPC state lock is held.
-    fn prepare_wait(&self, thread: u32) -> Result<Self::Ticket, ()>;
+    fn prepare_wait(&self, thread: u32) -> Result<Self::Ticket, IpcSchedulerError>;
     /// Enter the wait after dropping the IPC state lock.
     fn wait(
         &self,
@@ -59,12 +66,12 @@ impl IpcScheduler for Sched {
     fn now(&self) -> u64 {
         self.ticks()
     }
-    fn prepare_wait(&self, thread: u32) -> Result<Self::Ticket, ()> {
-        let id = ThreadId::from_raw(thread).ok_or(())?;
+    fn prepare_wait(&self, thread: u32) -> Result<Self::Ticket, IpcSchedulerError> {
+        let id = ThreadId::from_raw(thread).ok_or(IpcSchedulerError::InvalidThread)?;
         if self.current() != Some(id) {
-            return Err(());
+            return Err(IpcSchedulerError::NotCurrent);
         }
-        self.prepare_block().map_err(|_| ())
+        self.prepare_block().map_err(|_| IpcSchedulerError::Unavailable)
     }
     fn wait(
         &self,
