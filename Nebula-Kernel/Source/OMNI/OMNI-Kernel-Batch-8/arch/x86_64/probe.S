@@ -793,8 +793,8 @@ omni8_nebula_user_blob_start:
     cmpq $0x1234, 1544(%rsp)
     jne .Lnebula_user_fail
 
-    movl $80, %r15d
-    /* Close and release both channel capabilities. */
+    movl $81, %r15d
+    /* Close the first endpoint; close revokes and purges every holder. */
     movl %r12d, %edi
     xorq %rsi, %rsi
     xorq %rdx, %rdx
@@ -805,16 +805,7 @@ omni8_nebula_user_blob_start:
     syscall
     testq %rax, %rax
     jnz .Lnebula_user_fail
-    movl %r12d, %edi
-    xorq %rsi, %rsi
-    xorq %rdx, %rdx
-    xorq %r10, %r10
-    xorq %r8, %r8
-    xorq %r9, %r9
-    movl $0x107, %eax
-    syscall
-    testq %rax, %rax
-    jnz .Lnebula_user_fail
+    movl $82, %r15d
     movl %r13d, %edi
     xorq %rsi, %rsi
     xorq %rdx, %rdx
