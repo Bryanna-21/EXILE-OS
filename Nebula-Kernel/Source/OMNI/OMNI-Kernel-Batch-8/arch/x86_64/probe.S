@@ -622,6 +622,7 @@ omni8_user_fault_blob_end:
     .globl omni8_nebula_user_blob_start
     .globl omni8_nebula_user_blob_end
 omni8_nebula_user_blob_start:
+    movl $1, %r15d
     movl $0x1F3, %eax
     syscall
     cmpq $3, %rax
@@ -635,6 +636,7 @@ omni8_nebula_user_blob_start:
     syscall
     cmpq $7, %rax
     jne .Lnebula_user_fail
+    movl $10, %r15d
 
     /* Allocate one bounded scratch area in the mapped user stack page. */
     subq $2048, %rsp
@@ -651,6 +653,7 @@ omni8_nebula_user_blob_start:
     movl 0(%rsp), %r12d
     movl 4(%rsp), %r13d
 
+    movl $20, %r15d
     /* Empty receive with a finite deadline must time out through the canonical scheduler. */
     leaq 512(%rsp), %rax
     movq %rax, 320(%rsp)
@@ -697,6 +700,7 @@ omni8_nebula_user_blob_start:
     movl $0, 292(%rsp)
     movq $0, 296(%rsp)
 
+    movl $30, %r15d
     /* Invalid send-argument memory must fail before queue mutation. */
     movl %r12d, %edi
     movq $1, %rsi
@@ -709,6 +713,7 @@ omni8_nebula_user_blob_start:
     testq %rax, %rax
     jns .Lnebula_user_fail
 
+    movl $40, %r15d
     /* Valid send. */
     movl %r12d, %edi
     leaq 256(%rsp), %rsi
@@ -733,6 +738,7 @@ omni8_nebula_user_blob_start:
     movl $0, 356(%rsp)
     movq $0, 360(%rsp)
 
+    movl $50, %r15d
     /* Invalid receive buffer must fail before consuming the queued message. */
     movq $1, 320(%rsp)
     movl %r13d, %edi
@@ -748,6 +754,7 @@ omni8_nebula_user_blob_start:
     leaq 512(%rsp), %rax
     movq %rax, 320(%rsp)
 
+    movl $60, %r15d
     /* Invalid result memory must also fail before dequeue. */
     movq $1, 336(%rsp)
     movl %r13d, %edi
@@ -763,6 +770,7 @@ omni8_nebula_user_blob_start:
     leaq 1536(%rsp), %rax
     movq %rax, 336(%rsp)
 
+    movl $70, %r15d
     /* Valid receive proves neither failed authorization attempt consumed the message. */
     movl %r13d, %edi
     leaq 320(%rsp), %rsi
@@ -785,6 +793,7 @@ omni8_nebula_user_blob_start:
     cmpq $0x1234, 1544(%rsp)
     jne .Lnebula_user_fail
 
+    movl $80, %r15d
     /* Close and release both channel capabilities. */
     movl %r12d, %edi
     xorq %rsi, %rsi
@@ -817,6 +826,7 @@ omni8_nebula_user_blob_start:
     testq %rax, %rax
     jnz .Lnebula_user_fail
 
+    movl $90, %r15d
     /* Exercise cancellation capability create, signal and release. */
     xorq %rdi, %rdi
     xorq %rsi, %rsi
@@ -850,12 +860,13 @@ omni8_nebula_user_blob_start:
     testq %rax, %rax
     jnz .Lnebula_user_fail
 
+    movl $100, %r15d
     movl $42, %edi
     movl $0x1F1, %eax
     syscall
     ud2
 .Lnebula_user_fail:
-    movq $-1, %rdi
+    movl %r15d, %edi
     movl $0x1F1, %eax
     syscall
     ud2
