@@ -375,6 +375,14 @@ extern "C" fn idle(_: u64) -> ! {
                     {
                         fail("Nebula canonical thread stack/identity reaping");
                     }
+                    // The canonical address-space teardown owns IPC capability cleanup.
+                    // The user probe explicitly releases its channel and cancellation handles;
+                    // this final sweep verifies teardown is idempotent and leaves no authority.
+                    // SAFETY: the identity map is static and now empty after successful reaping.
+                    let ipc_scheduler =
+                        unsafe { CanonicalIpcScheduler::new(&runtime, IDENTITIES.as_mut_ptr()) };
+                    IPC.cleanup_space_with_scheduler(7, &ipc_scheduler);
+
                     let root = USER_ROOT.load(Ordering::Acquire);
                     if root == 0 || !unregister_address_space(7, root)
                         || address_space_root(7).is_some()
