@@ -28,6 +28,7 @@ pub mod switch;
 pub mod dispatch;
 
 pub mod arch;
+pub mod omni;
 pub mod runtime;
 
 #[cfg(test)]
