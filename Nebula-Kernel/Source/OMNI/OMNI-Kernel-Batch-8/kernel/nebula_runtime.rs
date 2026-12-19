@@ -31,9 +31,9 @@ impl IdentityMapCell {
         // SAFETY: setup has finished; the map is no longer mutated after binding publication.
         unsafe { &*self.0.get() }
     }
-    fn exclusive(&'static self) -> &'static mut LegacyThreadMap<THREADS> {
-        // SAFETY: setup is single-CPU and completes before any thread is dispatched.
-        unsafe { &mut *self.0.get() }
+    fn with_mut<R>(&self, f: impl FnOnce(&mut LegacyThreadMap<THREADS>) -> R) -> R {
+        // SAFETY: setup is single-CPU; this closure is the only mutable access path.
+        unsafe { f(&mut *self.0.get()) }
     }
 }
 static IDENTITIES: IdentityMapCell = IdentityMapCell::new();
@@ -227,10 +227,10 @@ pub fn run() -> ! {
             priority: Priority::new(4).unwrap_or_else(|_| fail("Nebula worker priority")),
         };
         // SAFETY: the identity map is static and only mutated here before any thread runs.
-        let identities = IDENTITIES.exclusive();
         let runtime = unsafe { SyscallRuntime::new(&SLOT) };
-        runtime.create_legacy(identities, id, params, 0)
-            .unwrap_or_else(|_| fail("Nebula canonical worker registration"));
+        IDENTITIES.with_mut(|identities| {
+            runtime.create_legacy(identities, id, params, 0)
+        }).unwrap_or_else(|_| fail("Nebula canonical worker registration"));
     }
     // Publish the immutable syscall view only after the identity map has been fully populated.
     let binding = BINDING.initialize();
