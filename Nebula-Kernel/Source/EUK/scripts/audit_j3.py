@@ -145,6 +145,7 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
     "nebula/omni-syscall-runtime-bridge-2026-12-19",
     "nebula/omni-thread-identity-bridge-2026-12-19",
     "nebula/syscall-dispatch-bridge-2026-12-19",
+    "nebula/omni-exit-lifecycle-bridge-2026-12-19",
     "nebula/omni-syscall-lifecycle-adapter-2026-12-19",
 }:
     ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
