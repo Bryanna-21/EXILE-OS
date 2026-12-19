@@ -31,6 +31,8 @@ struct NebulaIpcMemory;
 impl NebulaIpcMemory {
     fn validated_root(space: SpaceId, addr: u64, len: usize, write: bool) -> Option<u64> {
         let root = address_space_root(space)?;
+        // Authorize only against the page tables currently loaded for this canonical thread.
+        if read_cr3() != root { return None; }
         let end = addr.checked_add(len as u64)?;
         if end > omni_kernel7::uaccess::USER_TOP {
             return None;
