@@ -2527,7 +2527,7 @@ pub extern "C" fn omni8_main(magic: u32, info: u32) -> ! {
     selftest_sched();
     selftest_timer();
     #[cfg(nebula_runtime)]
-    nebula_runtime::run();
+    nebula_runtime::run(ram_top);
     #[cfg(omni8_preempt)]
     preempt_stage::run();
     #[cfg(omni8_ring3)]
