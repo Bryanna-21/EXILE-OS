@@ -70,6 +70,22 @@ fn scheduler_binding_and_lifecycle_are_checked() {
 }
 
 #[test]
+fn one_scheduler_identity_cannot_be_bound_to_two_processes() {
+    let mut table = ProcessTable::new();
+    let init = table.reserve_init(3, 0x400200, 0x4fff_f000).unwrap();
+    let child = table.reserve_child(init, 4, 0x500200, 0x5fff_f000).unwrap();
+    table.bind_thread(init, 0x0001_0001).unwrap();
+    assert_eq!(
+        table.bind_thread(child, 0x0001_0001),
+        Err(ProcessError::DuplicateThread)
+    );
+    assert_eq!(table.by_thread(0x0001_0001).unwrap().pid(), init);
+    assert_eq!(table.by_pid(child).unwrap().state(), ProcessState::Created);
+    table.bind_thread(child, 0x0001_0002).unwrap();
+    assert_eq!(table.by_thread(0x0001_0002).unwrap().pid(), child);
+}
+
+#[test]
 fn resources_must_be_reclaimed_and_children_reaped_before_parent() {
     let mut table = ProcessTable::new();
     let init = table.reserve_init(3, 0x400200, 0x4fff_f000).unwrap();
