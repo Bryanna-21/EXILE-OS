@@ -60,13 +60,12 @@ impl<const N: usize, M: StackMemory> IpcScheduler for CanonicalIpcScheduler<'_, 
     type Ticket = ();
     fn is_live(&self, thread: u32) -> bool {
         // SAFETY: the pointer is validated by the constructor contract; borrow ends here.
-        unsafe { self.identities.as_ref() }
-            .is_some_and(|map| {
-                matches!(
-                    self.runtime.lifecycle_legacy(map, thread),
-                    Ok(Some((state, _))) if state != State::Terminated
-                )
-            })
+        unsafe { self.identities.as_ref() }.is_some_and(|map| {
+            matches!(
+                self.runtime.lifecycle_legacy(map, thread),
+                Ok(Some((state, _))) if state != State::Terminated
+            )
+        })
     }
 
     fn wake(&self, thread: u32) -> bool {
@@ -345,10 +344,7 @@ impl<'k> IpcKernel<'k> {
                 return;
             }
         };
-        let memory = LegacyIpcMemory {
-            kernel: k,
-            backing,
-        };
+        let memory = LegacyIpcMemory { kernel: k, backing };
         let r = self.dispatch(&k.sched, &memory, caller.raw(), space, g.rax, g.args());
         g.rax = match r {
             Ok(v) => v,
@@ -486,12 +482,7 @@ impl<'k> IpcKernel<'k> {
         Ok(0)
     }
 
-    fn service_connect(
-        &self,
-        memory: &impl IpcUserMemory,
-        space: SpaceId,
-        a: &[u64; 6],
-    ) -> R<i64> {
+    fn service_connect(&self, memory: &impl IpcUserMemory, space: SpaceId, a: &[u64; 6]) -> R<i64> {
         require_zero(a, 2)?;
         let (name, len) = self.copy_service_name(memory, space, a[0], a[1])?;
         let mut services = self.services.lock();
@@ -500,12 +491,7 @@ impl<'k> IpcKernel<'k> {
         Ok(handle.0 as i64)
     }
 
-    fn service_accept(
-        &self,
-        memory: &impl IpcUserMemory,
-        space: SpaceId,
-        a: &[u64; 6],
-    ) -> R<i64> {
+    fn service_accept(&self, memory: &impl IpcUserMemory, space: SpaceId, a: &[u64; 6]) -> R<i64> {
         require_zero(a, 2)?;
         let (name, len) = self.copy_service_name(memory, space, a[0], a[1])?;
         self.services
@@ -543,12 +529,7 @@ impl<'k> IpcKernel<'k> {
         Ok(0)
     }
 
-    fn endpoint_stats(
-        &self,
-        memory: &impl IpcUserMemory,
-        space: SpaceId,
-        a: &[u64; 6],
-    ) -> R<i64> {
+    fn endpoint_stats(&self, memory: &impl IpcUserMemory, space: SpaceId, a: &[u64; 6]) -> R<i64> {
         require_zero(a, 2)?;
         let h = handle_arg(a[0])?;
         memory.probe_write(space, a[1], STATS_SIZE as u64)?;
@@ -773,7 +754,9 @@ impl<'k> IpcKernel<'k> {
             if remaining == Some(0) {
                 return Err(status::TIMED_OUT);
             }
-            let ticket = scheduler.prepare_wait(caller).map_err(|_| status::INVALID_STATE)?;
+            let ticket = scheduler
+                .prepare_wait(caller)
+                .map_err(|_| status::INVALID_STATE)?;
             if !st.add_waiter(oi, caller, scheduler) {
                 return Err(status::BUSY);
             }
