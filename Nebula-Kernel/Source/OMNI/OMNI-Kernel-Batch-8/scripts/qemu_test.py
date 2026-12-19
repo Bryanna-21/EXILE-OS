@@ -30,6 +30,7 @@ CASES = {
     "base": ("base", PASS_STATUS),
     "ring3": ("ring3", PASS_STATUS),
     "preempt": ("preempt", PASS_STATUS),
+    "nebula-runtime": ("nebula-runtime", PASS_STATUS),
     "ring3-fault": ("ring3-fault", FAIL_STATUS),
     "trap-fault": ("trap-fault", FAIL_STATUS),
     "magic-fault": ("magic-fault", FAIL_STATUS),
