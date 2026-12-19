@@ -11,20 +11,11 @@ use crate::nebula_scheduler_core::{
     switch,
     thread::{Priority, State},
 };
-use omni_kernel7::{msr, sched::SpaceId, syscall::{Kernel, NebulaSyscallBinding, PerCpu, SyscallFrame, install_nebula_syscall_binding, install_syscall_hook}, uaccess::UserBacking};
+use omni_kernel7::{msr, sched::SpaceId, syscall::{NebulaSyscallBinding, PerCpu, SyscallFrame, install_nebula_syscall_binding, install_syscall_hook}};
 use omni11::sys::{CanonicalIpcScheduler, IpcKernel, IpcUserMemory};
 use omni11::status as ipc_status;
 
-struct DenyIpcBacking;
-impl UserBacking for DenyIpcBacking {
-    fn read(&self, _space: u16, _addr: u64, _out: &mut [u8]) -> bool { false }
-    fn write(&self, _space: u16, _addr: u64, _data: &[u8]) -> bool { false }
-}
-static IPC_BACKING: DenyIpcBacking = DenyIpcBacking;
-// This Batch 7 kernel is inert compatibility storage for IpcKernel construction.
-// Canonical IPC dispatch supplies its own scheduler and user-memory authorities.
-static IPC_COMPAT_KERNEL: Kernel = Kernel::new(&IPC_BACKING, false);
-static IPC: IpcKernel<'static> = IpcKernel::new(&IPC_COMPAT_KERNEL, &IPC_BACKING);
+static IPC: IpcKernel<'static> = IpcKernel::new_canonical();
 
 struct NebulaIpcMemory;
 
