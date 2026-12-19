@@ -36,7 +36,7 @@ use omni10::abi::{AbiKernel, AbiMode, to_omni};
 /// Legacy Batch 11 thread IDs are accepted only when the identity map explicitly
 /// binds them to a live canonical handle. No Batch 7 scheduler state is consulted.
 pub struct CanonicalIpcScheduler<'a, const N: usize, M: StackMemory> {
-    runtime: &'a SyscallRuntime<'a, N, M>,
+    runtime: &'a SyscallRuntime<'static, N, M>,
     identities: *const LegacyThreadMap<N>,
 }
 
@@ -45,7 +45,7 @@ impl<'a, const N: usize, M: StackMemory> CanonicalIpcScheduler<'a, N, M> {
     /// The identity map must be static and its accesses serialized with mutation.
     /// This adapter never retains a map reference across a context switch.
     pub const unsafe fn new(
-        runtime: &'a SyscallRuntime<'a, N, M>,
+        runtime: &'a SyscallRuntime<'static, N, M>,
         identities: *const LegacyThreadMap<N>,
     ) -> Self {
         Self {
