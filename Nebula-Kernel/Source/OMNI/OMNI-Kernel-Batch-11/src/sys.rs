@@ -1,7 +1,8 @@
 //! IPC and service-directory syscalls 0x100..=0x10B for the Rust kernel.
 //!
-//! `IpcKernel` wraps the Batch 10 `AbiKernel`: numbers outside 0x100..=0x107 are passed through
-//! untouched. Every call: the caller thread and space come from the scheduler, never from arguments;
+//! The legacy constructor wraps Batch 10 `AbiKernel` and passes non-IPC numbers through untouched.
+//! `new_canonical` has no Batch 7/10 scheduler authority: canonical callers supply scheduler and
+//! user-memory authorities explicitly. In both modes the caller thread and space come from runtime state;
 //! unused argument registers must be zero; handles above 32 bits are rejected, not truncated; user
 //! structures are copied into kernel memory and decoded field by field; lengths are bounded before use;
 //! output buffers are probed before anything irreversible happens; every capability use is checked.
