@@ -71,17 +71,13 @@ impl<const N: usize, M: StackMemory> IpcScheduler for CanonicalIpcScheduler<'_, 
     fn wake(&self, thread: u32) -> bool {
         // SAFETY: this bookkeeping call does not switch contexts.
         unsafe { self.identities.as_ref() }
-            .is_some_and(|map| {
-                matches!(self.runtime.wake_legacy(map, thread), Ok(Some(_)))
-            })
+            .is_some_and(|map| matches!(self.runtime.wake_legacy(map, thread), Ok(Some(_))))
     }
 
     fn cancel(&self, thread: u32) -> bool {
         // SAFETY: this bookkeeping call does not switch contexts.
         unsafe { self.identities.as_ref() }
-            .is_some_and(|map| {
-                matches!(self.runtime.cancel_legacy(map, thread), Ok(Some(_)))
-            })
+            .is_some_and(|map| matches!(self.runtime.cancel_legacy(map, thread), Ok(Some(_))))
     }
 
     fn now(&self) -> u64 {
