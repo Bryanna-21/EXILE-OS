@@ -451,8 +451,8 @@ pub struct PerCpu {
 mod nebula_binding_tests {
     use super::*;
     use nebula_scheduler_core::kstack::{GUARD_BYTES, StackPool};
-    use nebula_scheduler_core::omni::{CreateLegacyError, IdentityMapError};
     use nebula_scheduler_core::kthread::{Config, MemError, ThreadParams};
+    use nebula_scheduler_core::omni::{CreateLegacyError, IdentityMapError};
     use nebula_scheduler_core::thread::Priority;
     use std::boxed::Box;
     use std::vec;
