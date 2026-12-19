@@ -64,7 +64,7 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
                 return None;
             }
             Some(())
-        }).ok_or(Error::Stale)?;
+        }).ok_or(Error::Thread(crate::thread::Error::Stale))?;
         self.wake(handle).map(Some)
     }
 
@@ -80,7 +80,7 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         };
         match self.slot.with(|kernel| kernel.address_space_of(handle)) {
             Ok(space) => Ok(Some(space)),
-            Err(Error::Stale) => Ok(None),
+            Err(Error::Thread(crate::thread::Error::Stale)) => Ok(None),
             Err(error) => Err(error),
         }
     }
