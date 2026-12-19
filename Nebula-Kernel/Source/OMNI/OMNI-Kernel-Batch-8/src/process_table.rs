@@ -73,6 +73,12 @@ impl ProcessRecord {
     pub const fn thread_id(self) -> Option<u32> {
         self.thread
     }
+
+    /// Synthetic OMNI ABI identity bound to this process, not a canonical scheduler Handle.
+    /// Canonical runtimes must resolve this value through `LegacyThreadMap` before scheduler use.
+    pub const fn abi_thread_id(self) -> Option<u32> {
+        self.thread
+    }
     pub const fn entry(self) -> u64 {
         self.entry
     }
@@ -174,6 +180,14 @@ impl ProcessTable {
         });
         self.next_pid = next;
         Ok(pid)
+    }
+
+    /// Bind the process to its synthetic OMNI ABI identity.
+    ///
+    /// The value is an identity-map key, never a raw canonical scheduler handle. A canonical
+    /// runtime must first bind this key to the actual `Handle` in `LegacyThreadMap`.
+    pub fn bind_abi_thread(&mut self, pid: ProcessId, abi_thread_id: u32) -> Result<(), ProcessError> {
+        self.bind_thread(pid, abi_thread_id)
     }
 
     pub fn bind_thread(&mut self, pid: ProcessId, thread: u32) -> Result<(), ProcessError> {
@@ -385,6 +399,11 @@ impl ProcessTable {
             .copied()
     }
 
+    /// Find a process by its synthetic OMNI ABI identity (not a scheduler Handle).
+    pub fn by_abi_thread(&self, abi_thread_id: u32) -> Option<ProcessRecord> {
+        self.by_thread(abi_thread_id)
+    }
+
     pub fn by_thread(&self, thread: u32) -> Option<ProcessRecord> {
         self.slots
             .iter()
@@ -423,5 +442,36 @@ impl ProcessTable {
 impl Default for ProcessTable {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn abi_thread_identity_is_explicit_and_distinct_from_pid() {
+        let mut table = ProcessTable::new();
+        let init = table.reserve_init(3, 0x400000, 0x7fff_f000).unwrap();
+        let synthetic_abi_id = 0xA501_0001;
+        table.bind_abi_thread(init, synthetic_abi_id).unwrap();
+
+        let record = table.by_pid(init).unwrap();
+        assert_eq!(record.pid().raw(), INIT_PID);
+        assert_eq!(record.abi_thread_id(), Some(synthetic_abi_id));
+        assert_eq!(table.by_abi_thread(synthetic_abi_id).unwrap().pid(), init);
+        assert_eq!(table.by_abi_thread(init.raw()), None);
+    }
+
+    #[test]
+    fn abi_thread_identity_rejects_duplicate_bindings() {
+        let mut table = ProcessTable::new();
+        let init = table.reserve_init(3, 0x400000, 0x7fff_f000).unwrap();
+        table.bind_abi_thread(init, 0xA501_0001).unwrap();
+        let child = table.reserve_child(init, 4, 0x500000, 0x7fff_f000).unwrap();
+        assert_eq!(
+            table.bind_abi_thread(child, 0xA501_0001),
+            Err(ProcessError::DuplicateThread)
+        );
     }
 }
