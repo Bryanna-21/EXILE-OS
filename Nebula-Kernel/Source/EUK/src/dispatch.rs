@@ -37,7 +37,7 @@ use crate::kstack::StackPool;
 use crate::kthread::{Config, Error, KThreadStacks, StackMemory, ThreadParams};
 use crate::sched::{BlockOutcome, Scheduler, SleepOutcome, WakeOutcome};
 use crate::spin::SpinLock;
-use crate::thread::{BlockReason, Handle, State, ThreadId};
+use crate::thread::{AddressSpaceId, BlockReason, Handle, State, ThreadId};
 use core::sync::atomic::{AtomicUsize, Ordering};
 
 /// Size of one saved FPU/SSE/XSAVE image (matches `smp::fpu::FPU_AREA_BYTES`).
@@ -70,7 +70,7 @@ pub struct CpuHooks {
     pub kick_cpu: fn(usize),
     /// Installs the incoming thread's address-space and privilege-transition stack before
     /// switching RSP. Called with interrupts disabled and no scheduler lock held.
-    pub switch_thread: fn(Handle, u64),
+    pub switch_thread: fn(Handle, u64, AddressSpaceId),
     /// Runs on the incoming stack after the outgoing scheduler transition is complete.
     pub switch_complete: fn(Option<Handle>),
 }
@@ -103,6 +103,8 @@ pub struct SwitchPlan {
     pub next: Handle,
     /// Top of the incoming thread's owned kernel stack (for TSS.RSP0 and SYSCALL entry).
     pub next_stack_top: u64,
+    /// Address-space identity owned by the incoming thread.
+    pub next_address_space: AddressSpaceId,
     /// Where the switch routine stores the outgoing stack pointer.
     pub prev_sp_slot: *mut u64,
     /// Stack pointer of the thread to resume.
@@ -250,6 +252,7 @@ impl<const N: usize, M: StackMemory> Kernel<N, M> {
         }
         let next_sp = self.stacks.saved_sp(sw.next)?;
         let next_stack_top = self.stacks.stack(sw.next)?.top();
+        let next_address_space = self.sched.address_space_of(sw.next)?;
         let prev_sp_slot = match sw.prev {
             Some(p) => self.stacks.saved_sp_slot(p)?,
             None => &mut self.boot_sp as *mut u64,
@@ -264,6 +267,7 @@ impl<const N: usize, M: StackMemory> Kernel<N, M> {
         Ok(Some(SwitchPlan {
             next: sw.next,
             next_stack_top,
+            next_address_space,
             prev_sp_slot,
             next_sp,
             prev_fpu,
@@ -553,7 +557,7 @@ mod real {
         let plan = slot.with(|k| k.plan_switch())?;
         if let Some(p) = plan {
             if let Some(hk) = hooks() {
-                (hk.switch_thread)(p.next, p.next_stack_top);
+                (hk.switch_thread)(p.next, p.next_stack_top, p.next_address_space);
             }
             // Eager FPU switch while IF=0 and before leaving this stack: the incoming thread's
             // registers are loaded, the outgoing thread's are saved in its own area.
@@ -1770,7 +1774,7 @@ mod cluster_tests {
     unsafe fn h_switch(_: *mut u8, _: *const u8) {}
     fn h_take() -> bool { false }
     fn h_kick(c: usize) { KICKS.with(|k| k.borrow_mut().push(c)) }
-    fn h_switch_thread(_: crate::thread::Handle, _: u64) {}
+    fn h_switch_thread(_: crate::thread::Handle, _: u64, _: AddressSpaceId) {}
     fn h_switch_complete(_: Option<crate::thread::Handle>) {}
     static TEST_HOOKS: CpuHooks = CpuHooks {
         cpu_id: h_cpu, irq_save: h_save, irq_restore: h_restore,
