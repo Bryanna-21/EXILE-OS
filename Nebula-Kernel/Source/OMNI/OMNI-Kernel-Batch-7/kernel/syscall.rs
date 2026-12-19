@@ -449,12 +449,12 @@ pub struct PerCpu {
 #[cfg(test)]
 mod nebula_binding_tests {
     use super::*;
+    use nebula_scheduler_core::kstack::{GUARD_BYTES, StackPool};
+    use nebula_scheduler_core::kthread::{Config, MemError, ThreadParams};
+    use nebula_scheduler_core::thread::Priority;
     use std::boxed::Box;
     use std::vec;
     use std::vec::Vec;
-    use nebula_scheduler_core::kstack::{StackPool, GUARD_BYTES};
-    use nebula_scheduler_core::kthread::{Config, MemError, ThreadParams};
-    use nebula_scheduler_core::thread::Priority;
 
     const BASE: u64 = 0x20_0000;
     const STACK: u64 = 16 * 1024;
@@ -502,16 +502,18 @@ mod nebula_binding_tests {
         let identities = Box::leak(Box::new(LegacyThreadMap::<N>::new()));
         // SAFETY: the slot is leaked above and remains installed for the test lifetime.
         let runtime = unsafe { SyscallRuntime::new(slot) };
-        runtime.create_legacy(
-            identities,
+        runtime
+            .create_legacy(
+                identities,
             0x0001_0000,
             ThreadParams {
                 entry: ENTRY,
                 arg: 0,
                 priority: Priority::new(3).unwrap(),
             },
-            7,
-        ).unwrap();
+                7,
+            )
+            .unwrap();
         slot.with(|kernel| {
             kernel.sched_mut().schedule().unwrap();
         });
@@ -547,9 +549,7 @@ mod nebula_binding_tests {
 
         frame.rax = SYS_SPACE_SELF;
         // SAFETY: same static binding and exclusively owned frame.
-        assert!(unsafe {
-            dispatch_nebula::<N, Mem>(binding as *const _ as *const (), &mut frame)
-        });
+        assert!(unsafe { dispatch_nebula::<N, Mem>(binding as *const _ as *const (), &mut frame) });
         assert_eq!(frame.rax, 7);
     }
 }
