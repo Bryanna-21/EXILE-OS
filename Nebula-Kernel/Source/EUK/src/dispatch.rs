@@ -675,6 +675,29 @@ mod real {
         }
         Ok(out)
     }
+    /// Block until an absolute scheduler deadline. The deadline is checked under
+    /// the scheduler lock, so time spent between caller inspection and block entry
+    /// cannot extend an IPC timeout.
+    ///
+    /// # Safety
+    /// See `reschedule`.
+    pub unsafe fn block_current_until_deadline<const N: usize, M: StackMemory>(
+        slot: &KernelSlot<N, M>,
+        reason: BlockReason,
+        deadline: u64,
+    ) -> Result<BlockOutcome, Error> {
+        let out = slot.with(|kernel| {
+            kernel
+                .sched_mut()
+                .block_current_until_deadline(reason, deadline)
+        })?;
+        if out == BlockOutcome::Blocked {
+            // SAFETY: forwarded.
+            unsafe { reschedule(slot) }?;
+        }
+        Ok(out)
+    }
+
     /// Sleeps for `ticks` (never wakes early). Zero ticks yields instead.
     ///
     /// # Safety
