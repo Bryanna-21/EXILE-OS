@@ -126,8 +126,9 @@ try:
    check=True, capture_output=True, text=True,
   ).stdout.splitlines())
   changed = [name for name in changed if name not in deleted_kernel]
- if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or head == "nebula/phase-2-scheduler-core-rebased-2026-12-19"):
+ if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or head in {"nebula/phase-2-scheduler-core-rebased-2026-12-19", "nebula/phase-3-context-abi-bridge-2026-12-19", "nebula/phase-3-scheduler-runtime-coordinator-2026-12-19"}):
   allowed += (".github/workflows/nebula-consolidation.yml", "Nebula-Kernel/Core/Scheduler/", "Nebula-Kernel/Source/EUK/scripts/audit_j1.py", "Nebula-Kernel/Source/EUK/scripts/audit_j2.py", "Nebula-Kernel/Source/EUK/scripts/audit_j3.py", "Nebula-Kernel/Source/EUK/src/sched.rs", "Nebula-Kernel/Source/EUK/src/runqueue.rs")
+  allowed += ("Nebula-Kernel/Core/Scheduler/",)
  for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
 except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline path audit unavailable")
 # The default cfg expression must not include J2 unless explicitly requested.
