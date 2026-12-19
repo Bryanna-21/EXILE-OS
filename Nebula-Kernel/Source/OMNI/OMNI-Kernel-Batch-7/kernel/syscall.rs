@@ -428,8 +428,8 @@ pub struct PerCpu {
 mod nebula_binding_tests {
     use super::*;
     use nebula_scheduler_core::kstack::{StackPool, GUARD_BYTES};
-    use nebula_scheduler_core::kthread::{Config, MemError};
-    use nebula_scheduler_core::thread::{Priority, ThreadParams};
+    use nebula_scheduler_core::kthread::{Config, MemError, ThreadParams};
+    use nebula_scheduler_core::thread::Priority;
 
     const BASE: u64 = 0x20_0000;
     const STACK: u64 = 16 * 1024;
