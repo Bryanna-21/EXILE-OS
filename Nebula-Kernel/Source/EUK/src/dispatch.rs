@@ -693,6 +693,15 @@ mod real {
         Ok(slot.with(|k| k.sched_mut().wake(h))?)
     }
 
+    /// Explicitly cancel a blocked or sleeping thread through the canonical scheduler.
+    /// This is bookkeeping only; the caller decides whether to `preempt_point` afterwards.
+    pub fn cancel<const N: usize, M: StackMemory>(
+        slot: &KernelSlot<N, M>,
+        h: Handle,
+    ) -> Result<WakeOutcome, Error> {
+        Ok(slot.with(|k| k.sched_mut().cancel(h))?)
+    }
+
     /// Timer tick bookkeeping (time, sleepers, accounting). Returns whether a
     /// reschedule is requested; it never switches.
     pub fn tick<const N: usize, M: StackMemory>(slot: &KernelSlot<N, M>) -> bool {
