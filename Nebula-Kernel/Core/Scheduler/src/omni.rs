@@ -258,7 +258,9 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         let Some((resumed, _)) = self.current() else {
             return Err(Error::Thread(crate::thread::Error::NoCurrent));
         };
-        if identities.resolve(legacy_id) != Some(resumed) {
+        // SAFETY: reacquire only after the context switch; no reference is held across it.
+        let resumed_matches = unsafe { (&*identities).resolve(legacy_id) == Some(resumed) };
+        if !resumed_matches {
             return Err(Error::Thread(crate::thread::Error::NotCurrent));
         }
         let wake_reason = if outcome == SleepOutcome::Immediate {
@@ -370,13 +372,16 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
     /// Caller must satisfy the canonical dispatcher's context-switch contract.
     pub unsafe fn block_legacy_translated(
         &self,
-        identities: &LegacyThreadMap<N>,
+        identities: *const LegacyThreadMap<N>,
         legacy_id: u32,
         reason: BlockReason,
         timeout_ticks: Option<u64>,
     ) -> Result<Option<crate::omni_sleep::OmniSleepResult>, Error> {
+        if identities.is_null() { return Ok(None); }
         let Some((current, _)) = self.current() else { return Ok(None); };
-        if identities.resolve(legacy_id) != Some(current) { return Ok(None); }
+        // SAFETY: caller guarantees a live identity map; this short borrow ends before switching.
+        let caller_matches = unsafe { (&*identities).resolve(legacy_id) == Some(current) };
+        if !caller_matches { return Ok(None); }
         let outcome = match timeout_ticks {
             Some(ticks) => {
                 // SAFETY: forwarded to the dispatcher's pinned-slot contract.
