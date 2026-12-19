@@ -1887,7 +1887,12 @@ mod native_init_stage {
                 }
             }
             if child.state() == ProcessState::Exited {
-                let status = child.exit_status().unwrap_or(ABNORMAL_EXIT_STATUS);
+                let status = match unsafe {
+                    PROCESS_TABLE.get().peek_wait(parent.pid(), child_pid)
+                } {
+                    Ok(status) => status,
+                    Err(_) => return -17,
+                };
                 let status_bytes = status.to_le_bytes();
                 if KERNEL
                     .spaces
@@ -1903,7 +1908,7 @@ mod native_init_stage {
                 {
                     return -32;
                 }
-                if unsafe { PROCESS_TABLE.get().claim_wait(parent.pid(), child_pid) } != Ok(status) {
+                if unsafe { PROCESS_TABLE.get().commit_wait(parent.pid(), child_pid) }.is_err() {
                     return -17;
                 }
                 out!("OMNI8 PROCESS: child PID {} exited with status {}\n", child_pid.raw(), status);
