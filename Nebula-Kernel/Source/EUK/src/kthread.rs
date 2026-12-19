@@ -25,7 +25,7 @@
 use crate::context::{self, FRAME_BYTES};
 use crate::kstack::{self, Stack, StackPool};
 use crate::sched::Scheduler;
-use crate::thread::{self, Handle, Priority};
+use crate::thread::{self, AddressSpaceId, Handle, KERNEL_ADDRESS_SPACE, Priority};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
@@ -193,9 +193,21 @@ impl<const N: usize> KThreadStacks<N> {
         mem: &mut M,
         p: ThreadParams,
     ) -> Result<Handle, Error> {
+        self.create_in_space(sched, mem, p, KERNEL_ADDRESS_SPACE)
+    }
+
+    /// Creates a thread with explicit address-space ownership metadata. The actual page-table
+    /// activation remains the responsibility of the architecture switch hook.
+    pub fn create_in_space<M: StackMemory>(
+        &mut self,
+        sched: &mut Scheduler<N>,
+        mem: &mut M,
+        p: ThreadParams,
+        address_space: AddressSpaceId,
+    ) -> Result<Handle, Error> {
         self.check_entry(p.entry)?;
         self.create_with(sched, mem, p.entry, p.arg, |s| {
-            s.reserve(p.priority, p.entry as usize, p.arg as usize)
+            s.reserve_in_space(p.priority, p.entry as usize, p.arg as usize, address_space)
         })
     }
 
