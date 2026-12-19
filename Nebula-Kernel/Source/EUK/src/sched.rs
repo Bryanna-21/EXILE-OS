@@ -1391,3 +1391,24 @@ mod tests {
         assert_eq!(s.cpu(), 3);
     }
 }
+
+
+#[cfg(test)]
+mod address_space_tests {
+    use super::*;
+
+    #[test]
+    fn reserved_threads_keep_their_address_space_identity() {
+        let mut scheduler = Scheduler::<4>::new();
+        let user = scheduler
+            .reserve_in_space(Priority::DEFAULT, 0x1000, 0, 7)
+            .unwrap();
+        assert_eq!(scheduler.address_space_of(user), Ok(7));
+        assert_eq!(scheduler.thread(user).unwrap().state(), State::New);
+        scheduler.publish(user).unwrap();
+        assert_eq!(scheduler.address_space_of(user), Ok(7));
+
+        let kernel = scheduler.reserve(Priority::DEFAULT, 0x2000, 0).unwrap();
+        assert_eq!(scheduler.address_space_of(kernel), Ok(KERNEL_ADDRESS_SPACE));
+    }
+}
