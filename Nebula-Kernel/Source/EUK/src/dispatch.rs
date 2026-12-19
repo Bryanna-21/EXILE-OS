@@ -856,6 +856,18 @@ mod tests {
     }
 
     #[test]
+    fn switch_plan_carries_the_incoming_threads_canonical_address_space() {
+        let mut k = kernel();
+        k.create_idle(ENTRY, 0).unwrap();
+        let user = k.create_in_space(params(4), 19).unwrap();
+        let plan = k.plan_switch().unwrap().unwrap();
+        assert_eq!(plan.next, user);
+        assert_eq!(plan.next_address_space, 19);
+        k.complete_switch().unwrap();
+        k.sched().check_invariants().unwrap();
+    }
+
+    #[test]
     fn first_dispatch_saves_into_the_bootstrap_slot_and_loads_the_new_frame() {
         let (mut k, _idle, a, _b) = two_threads();
         let plan = k.plan_switch().unwrap().unwrap();
