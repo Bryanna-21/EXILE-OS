@@ -1077,6 +1077,7 @@ mod real_tests {
     //! software tick from the idle thread). This is NOT a bare-metal or emulator
     //! test and does not cover privilege levels, interrupts or the kernel image.
     use std::prelude::v1::*;
+    use std::{format, vec};
     use super::*;
     use crate::kstack::GUARD_BYTES;
     use crate::kthread::MemError;
