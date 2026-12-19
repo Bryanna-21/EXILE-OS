@@ -626,6 +626,11 @@ omni8_nebula_user_blob_start:
     syscall
     cmpq $3, %rax
     jne .Lnebula_user_fail
+    /* Exercise a real canonical context switch from inside the syscall path. */
+    movl $0x1F0, %eax
+    syscall
+    testq %rax, %rax
+    jnz .Lnebula_user_fail
     movl $0x1F4, %eax
     syscall
     cmpq $7, %rax
