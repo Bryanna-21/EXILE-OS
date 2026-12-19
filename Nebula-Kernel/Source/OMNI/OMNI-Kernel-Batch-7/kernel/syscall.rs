@@ -485,7 +485,7 @@ mod nebula_binding_tests {
         let identities = Box::leak(Box::new(LegacyThreadMap::<N>::new()));
         // SAFETY: the slot is leaked above and remains installed for the test lifetime.
         let runtime = unsafe { SyscallRuntime::new(slot) };
-        let handle = runtime.create_legacy(
+        runtime.create_legacy(
             identities,
             0x0001_0000,
             ThreadParams {
