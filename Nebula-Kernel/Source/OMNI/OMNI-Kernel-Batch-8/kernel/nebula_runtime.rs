@@ -389,7 +389,7 @@ extern "C" fn idle(_: u64) -> ! {
                     {
                         fail("Nebula user address-space registry cleanup");
                     }
-                    out!("NEBULA RUNTIME: ring-3 canonical syscalls and thread reaping passed\n");
+                    out!("NEBULA RUNTIME: canonical ring-3 syscalls, Batch 11 IPC and thread reaping passed\n");
                     finish(true);
                 }
                 Ok(Some((State::Terminated, _))) => fail("Nebula ring-3 syscall exit status"),
