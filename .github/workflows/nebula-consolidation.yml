@@ -23,6 +23,7 @@ env:
   RUST_MIN_STACK: "67108864"
   NEBULA_SOURCE_STAGING: "1"
   NEBULA_AUDIT_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+  NEBULA_AUDIT_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
 jobs:
   nebula-regression:
