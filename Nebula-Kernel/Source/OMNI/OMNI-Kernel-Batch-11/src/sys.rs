@@ -24,9 +24,9 @@ use nebula_scheduler_core::{
     kthread::StackMemory,
     omni::{LegacyThreadMap, SyscallRuntime},
     omni_sleep::OmniSleepResult,
-    thread::{BlockReason, State},
+    thread::{BlockReason, State as ThreadState},
 };
-use omni_kernel7::sched::{SchedError, SpaceId, ThreadId};
+use omni_kernel7::sched::{SchedError, SpaceId};
 use omni_kernel7::sync::SpinLock;
 use omni_kernel7::syscall::{EXIT_BAD_FRAME, EXIT_KILLED, Kernel, SyscallFrame, validate_frame};
 use omni_kernel7::uaccess::{Access, UserBacking};
@@ -36,12 +36,12 @@ use omni10::abi::{AbiKernel, AbiMode, to_omni};
 ///
 /// Legacy Batch 11 thread IDs are accepted only when the identity map explicitly
 /// binds them to a live canonical handle. No Batch 7 scheduler state is consulted.
-pub struct CanonicalIpcScheduler<'a, const N: usize, M: StackMemory> {
+pub struct CanonicalIpcScheduler<'a, const N: usize, M: StackMemory + 'static> {
     runtime: &'a SyscallRuntime<'static, N, M>,
     identities: *const LegacyThreadMap<N>,
 }
 
-impl<'a, const N: usize, M: StackMemory> CanonicalIpcScheduler<'a, N, M> {
+impl<'a, const N: usize, M: StackMemory + 'static> CanonicalIpcScheduler<'a, N, M> {
     /// # Safety
     /// The identity map must be static and its accesses serialized with mutation.
     /// This adapter never retains a map reference across a context switch.
@@ -56,14 +56,14 @@ impl<'a, const N: usize, M: StackMemory> CanonicalIpcScheduler<'a, N, M> {
     }
 }
 
-impl<const N: usize, M: StackMemory> IpcScheduler for CanonicalIpcScheduler<'_, N, M> {
+impl<const N: usize, M: StackMemory + 'static> IpcScheduler for CanonicalIpcScheduler<'_, N, M> {
     type Ticket = ();
     fn is_live(&self, thread: u32) -> bool {
         // SAFETY: the pointer is validated by the constructor contract; borrow ends here.
         unsafe { self.identities.as_ref() }.is_some_and(|map| {
             matches!(
                 self.runtime.lifecycle_legacy(map, thread),
-                Ok(Some((state, _))) if state != State::Terminated
+                Ok(Some((state, _))) if state != ThreadState::Terminated
             )
         })
     }
