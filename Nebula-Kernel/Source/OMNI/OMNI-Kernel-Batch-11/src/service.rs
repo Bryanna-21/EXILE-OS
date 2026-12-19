@@ -7,7 +7,7 @@
 use crate::caps::{Handle, ObjectType, Rights};
 use crate::ipc::{IpcScheduler, State};
 use crate::status;
-use omni_kernel7::sched::{Sched, SpaceId};
+use omni_kernel7::sched::SpaceId;
 
 pub const MAX_SERVICES: usize = 8;
 pub const MAX_SERVICE_NAME: usize = 32;
