@@ -246,7 +246,7 @@ extern "C" fn idle(_: u64) -> ! {
                     {
                         fail("Nebula canonical thread stack/identity reaping");
                     }
-                    out!("NEBULA RUNTIME: ring-3 canonical syscalls and thread reaping passed\\n");
+                    out!("NEBULA RUNTIME: ring-3 canonical syscalls and thread reaping passed\n");
                     finish(true);
                 }
                 Ok(Some((State::Terminated, _))) => fail("Nebula ring-3 syscall exit status"),
