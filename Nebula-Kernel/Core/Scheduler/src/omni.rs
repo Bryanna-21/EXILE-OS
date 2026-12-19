@@ -357,6 +357,53 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         // SAFETY: forwarded to the caller's dispatcher contract.
         unsafe { dispatch::block_current_until(self.slot, reason, ticks) }
     }
+    /// Block on an event, optionally bounded by scheduler ticks, and translate the
+    /// resumed thread's canonical wake reason. The identity map is checked both
+    /// before and after the context switch; no map borrow crosses the switch.
+    ///
+    /// # Safety
+    /// Caller must satisfy the canonical dispatcher's context-switch contract.
+    pub unsafe fn block_legacy_translated(
+        &self,
+        identities: &LegacyThreadMap<N>,
+        legacy_id: u32,
+        reason: BlockReason,
+        timeout_ticks: Option<u64>,
+    ) -> Result<Option<crate::omni_sleep::OmniSleepResult>, Error> {
+        let Some((current, _)) = self.current() else { return Ok(None); };
+        if identities.resolve(legacy_id) != Some(current) { return Ok(None); }
+        let outcome = match timeout_ticks {
+            Some(ticks) => {
+                // SAFETY: forwarded to the dispatcher's pinned-slot contract.
+                unsafe { dispatch::block_current_until(self.slot, reason, ticks) }?
+            }
+            None => {
+                // SAFETY: forwarded to the dispatcher's pinned-slot contract.
+                unsafe { dispatch::block_current(self.slot, reason) }?
+            }
+        };
+        let Some((resumed, _)) = self.current() else {
+            return Err(Error::Thread(crate::thread::Error::NoCurrent));
+        };
+        if identities.resolve(legacy_id) != Some(resumed) {
+            return Err(Error::Thread(crate::thread::Error::NotCurrent));
+        }
+        let wake_reason = self.slot.with(|kernel| {
+            kernel.sched().thread(resumed).map(|thread| thread.wake_reason())
+        })?;
+        let result = if outcome == BlockOutcome::Continue {
+            match wake_reason {
+                WakeReason::Cancelled => crate::omni_sleep::OmniSleepResult::Cancelled,
+                _ => crate::omni_sleep::OmniSleepResult::Woken,
+            }
+        } else {
+            crate::omni_sleep::translate_sleep_result(
+                crate::sched::SleepOutcome::Sleeping,
+                wake_reason,
+            )
+        };
+        Ok(Some(result))
+    }
     /// Sleep for scheduler ticks; zero ticks follows Nebula's yield behavior.
     ///
     /// # Safety
