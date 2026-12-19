@@ -71,7 +71,8 @@ impl IpcScheduler for Sched {
         if self.current() != Some(id) {
             return Err(IpcSchedulerError::NotCurrent);
         }
-        self.prepare_block().map_err(|_| IpcSchedulerError::Unavailable)
+        self.prepare_block()
+            .map_err(|_| IpcSchedulerError::Unavailable)
     }
     fn wait(
         &self,
