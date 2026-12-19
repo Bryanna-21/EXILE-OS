@@ -394,13 +394,10 @@ unsafe extern "C" fn dispatch_nebula<const N: usize, M: StackMemory + Send + 'st
             true
         }
         SYS_THREAD_SELF => {
-            // Preserve the Batch 7 ABI: THREAD_SELF returns the canonical scheduler
-            // ThreadId, not the synthetic legacy identity used only for adapter lookup.
-            f.rax = binding
-                .runtime
-                .current()
-                .map(|(_, thread_id)| thread_id.0)
-                .unwrap_or(status::INVALID_STATE as u64);
+            // Preserve the Batch 7 ABI: THREAD_SELF returns the registered OMNI ABI
+            // identity. The canonical scheduler Handle/ThreadId remains internal to
+            // the adapter and is not substituted into the user-visible syscall ABI.
+            f.rax = caller as u64;
             true
         }
         SYS_SPACE_SELF => {
@@ -605,7 +602,7 @@ mod nebula_binding_tests {
         };
         // SAFETY: the binding and its kernel slot were intentionally leaked for this test.
         assert!(unsafe { dispatch_nebula::<N, Mem>(binding as *const _ as *const (), &mut frame) });
-        assert_eq!(frame.rax, runtime.current().unwrap().1.0);
+        assert_eq!(frame.rax, 0x0001_0000);
 
         frame.rax = SYS_SPACE_SELF;
         // SAFETY: same static binding and exclusively owned frame.
