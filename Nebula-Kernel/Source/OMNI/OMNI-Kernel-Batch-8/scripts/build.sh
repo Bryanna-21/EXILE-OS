@@ -78,7 +78,11 @@ if [ -z "$TARGET" ]; then
     log "NOTICE: built with the host-target fallback; the pinned bare-metal toolchain was not used."
 fi
 
-run rustc "${COMMON[@]}" --crate-type rlib --crate-name omni_kernel7 "$B7/kernel/lib.rs" --out-dir "$OUT"
+# Compile Nebula's canonical scheduler ABI first, then link it into Batch 7.
+SCHEDULER="$ROOT/../../../Core/Scheduler"
+[ -f "$SCHEDULER/src/lib.rs" ] || { echo "build.sh: Nebula scheduler-core sources are missing" >&2; exit 2; }
+run rustc "${COMMON[@]}" --crate-type rlib --crate-name nebula_scheduler_core "$SCHEDULER/src/lib.rs" --out-dir "$OUT"
+run rustc "${COMMON[@]}" --crate-type rlib --crate-name omni_kernel7 --extern "nebula_scheduler_core=$OUT/libnebula_scheduler_core.rlib" "$B7/kernel/lib.rs" --out-dir "$OUT"
 run rustc "${COMMON[@]}" --crate-type rlib --crate-name omni8 --extern "omni_kernel7=$OUT/libomni_kernel7.rlib" \
     "$ROOT/src/lib.rs" --out-dir "$OUT"
 run rustc "${COMMON[@]}" --crate-type rlib --crate-name omni10 --extern "omni_kernel7=$OUT/libomni_kernel7.rlib" \
