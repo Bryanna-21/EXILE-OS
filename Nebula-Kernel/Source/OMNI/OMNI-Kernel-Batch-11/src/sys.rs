@@ -283,7 +283,8 @@ impl<'k> IpcKernel<'k> {
                 return;
             }
         };
-        let r = self.dispatch(&k.sched, caller, space, g.rax, g.args());
+        let memory = LegacyIpcMemory { kernel: k, backing: self.backing };
+        let r = self.dispatch(&k.sched, &memory, caller, space, g.rax, g.args());
         g.rax = match r {
             Ok(v) => v,
             Err(e) => e,
@@ -293,9 +294,9 @@ impl<'k> IpcKernel<'k> {
         }
     }
 
-    fn dispatch(&self, scheduler: &impl IpcScheduler, caller: ThreadId, space: SpaceId, nr: u64, a: [u64; 6]) -> R<i64> {
+    fn dispatch(&self, scheduler: &impl IpcScheduler, memory: &impl IpcUserMemory, caller: u32, space: SpaceId, nr: u64, a: [u64; 6]) -> R<i64> {
         match nr {
-            SYS_ENDPOINT_CREATE => self.endpoint_create(scheduler, space, &a),
+            SYS_ENDPOINT_CREATE => self.endpoint_create(scheduler, memory, space, &a),
             SYS_ENDPOINT_CLOSE => {
                 require_zero(&a, 1)?;
                 let h = handle_arg(a[0])?;
@@ -315,24 +316,24 @@ impl<'k> IpcKernel<'k> {
                 st.gc(scheduler);
                 Ok(0)
             }
-            SYS_ENDPOINT_STATS => self.endpoint_stats(space, &a),
+            SYS_ENDPOINT_STATS => self.endpoint_stats(memory, space, &a),
             SYS_SEND => {
                 require_zero(&a, 2)?;
-                self.send(scheduler, caller, space, handle_arg(a[0])?, a[1])
+                self.send(scheduler, memory, caller, space, handle_arg(a[0])?, a[1])
             }
             SYS_RECV => {
                 require_zero(&a, 2)?;
-                self.recv(scheduler, caller, space, handle_arg(a[0])?, a[1])
+                self.recv(scheduler, memory, caller, space, handle_arg(a[0])?, a[1])
             }
             SYS_CANCEL_CREATE => {
                 require_zero(&a, 0)?;
                 let handle = self.state.lock().create_cancel(space)?;
                 Ok(handle.0 as i64)
             }
-            SYS_SERVICE_REGISTER => self.service_register(space, &a),
-            SYS_SERVICE_UNREGISTER => self.service_unregister(scheduler, space, &a),
-            SYS_SERVICE_CONNECT => self.service_connect(space, &a),
-            SYS_SERVICE_ACCEPT => self.service_accept(space, &a),
+            SYS_SERVICE_REGISTER => self.service_register(memory, space, &a),
+            SYS_SERVICE_UNREGISTER => self.service_unregister(scheduler, memory, space, &a),
+            SYS_SERVICE_CONNECT => self.service_connect(memory, space, &a),
+            SYS_SERVICE_ACCEPT => self.service_accept(memory, space, &a),
             SYS_CANCEL_SIGNAL => {
                 require_zero(&a, 1)?;
                 let h = handle_arg(a[0])?;
