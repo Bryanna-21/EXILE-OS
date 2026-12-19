@@ -505,12 +505,12 @@ mod nebula_binding_tests {
         runtime
             .create_legacy(
                 identities,
-            0x0001_0000,
-            ThreadParams {
-                entry: ENTRY,
-                arg: 0,
-                priority: Priority::new(3).unwrap(),
-            },
+                0x0001_0000,
+                ThreadParams {
+                    entry: ENTRY,
+                    arg: 0,
+                    priority: Priority::new(3).unwrap(),
+                },
                 7,
             )
             .unwrap();
