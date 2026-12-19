@@ -618,7 +618,7 @@ omni8_user_fault_blob_start:
     ud2
 omni8_user_fault_blob_end:
 
-    /* Minimal CPL3 probe for the canonical Nebula syscall binding. */
+    /* Minimal CPL3 probe for the canonical Nebula syscall binding and Batch 11 IPC. */
     .globl omni8_nebula_user_blob_start
     .globl omni8_nebula_user_blob_end
 omni8_nebula_user_blob_start:
@@ -636,7 +636,7 @@ omni8_nebula_user_blob_start:
     cmpq $7, %rax
     jne .Lnebula_user_fail
 
-    /* Batch 11: create a channel pair using canonical address-space memory checks. */
+    /* Allocate one bounded scratch area in the mapped user stack page. */
     subq $2048, %rsp
     leaq 0(%rsp), %rdi
     xorq %rsi, %rsi
@@ -651,7 +651,7 @@ omni8_nebula_user_blob_start:
     movl 0(%rsp), %r12d
     movl 4(%rsp), %r13d
 
-    /* Empty receive with a finite deadline must block on the canonical scheduler and time out. */
+    /* Empty receive with a finite deadline must time out through the canonical scheduler. */
     leaq 512(%rsp), %rax
     movq %rax, 320(%rsp)
     movl $992, 328(%rsp)
@@ -674,33 +674,17 @@ omni8_nebula_user_blob_start:
     jns .Lnebula_user_fail
     movq $0, 344(%rsp)
 
-    /* A one-byte payload in the fixed 32-byte wire header. */
+    /* One-byte payload in the 32-byte wire header. */
     movl $33, 128(%rsp)
     movw $1, 132(%rsp)
     movw $1, 134(%rsp)
+    movl $0, 136(%rsp)
     movw $1, 140(%rsp)
+    movw $0, 142(%rsp)
     movq $0x1234, 144(%rsp)
     movl $1, 152(%rsp)
-    movb 
-    movl $0x1F1, %eax
-    syscall
-    ud2
-.Lnebula_user_fail:
-    movq $-1, %rdi
-    movl $0x1F1, %eax
-    syscall
-    ud2
-omni8_nebula_user_blob_end:
-
-    .bss
-    .align 8
-    .globl omni8_probe_sp
-    .globl omni8_probe_resume
-omni8_probe_sp:     .skip 8
-omni8_probe_resume: .skip 8
-
-    .section .note.GNU-stack, "", @progbits
-X', 160(%rsp)
+    movl $0, 156(%rsp)
+    movb $0x58, 160(%rsp)
 
     /* struct SendArgs at rsp+256. */
     leaq 128(%rsp), %rax
@@ -712,7 +696,8 @@ X', 160(%rsp)
     movl $0, 288(%rsp)
     movl $0, 292(%rsp)
     movq $0, 296(%rsp)
-    /* An invalid send-argument pointer must fault before touching the queue. */
+
+    /* Invalid send-argument memory must fail before queue mutation. */
     movl %r12d, %edi
     movq $1, %rsi
     xorq %rdx, %rdx
@@ -724,6 +709,7 @@ X', 160(%rsp)
     testq %rax, %rax
     jns .Lnebula_user_fail
 
+    /* Valid send. */
     movl %r12d, %edi
     leaq 256(%rsp), %rsi
     xorq %rdx, %rdx
@@ -746,7 +732,8 @@ X', 160(%rsp)
     movl $0, 352(%rsp)
     movl $0, 356(%rsp)
     movq $0, 360(%rsp)
-    /* Invalid receive output must fault before consuming the queued message. */
+
+    /* Invalid receive buffer must fail before consuming the queued message. */
     movq $1, 320(%rsp)
     movl %r13d, %edi
     leaq 320(%rsp), %rsi
@@ -761,7 +748,7 @@ X', 160(%rsp)
     leaq 512(%rsp), %rax
     movq %rax, 320(%rsp)
 
-    /* The result structure is independently authorized before queue consumption. */
+    /* Invalid result memory must also fail before dequeue. */
     movq $1, 336(%rsp)
     movl %r13d, %edi
     leaq 320(%rsp), %rsi
@@ -776,6 +763,7 @@ X', 160(%rsp)
     leaq 1536(%rsp), %rax
     movq %rax, 336(%rsp)
 
+    /* Valid receive proves neither failed authorization attempt consumed the message. */
     movl %r13d, %edi
     leaq 320(%rsp), %rsi
     xorq %rdx, %rdx
@@ -786,26 +774,7 @@ X', 160(%rsp)
     syscall
     testq %rax, %rax
     jnz .Lnebula_user_fail
-    cmpb 
-    movl $0x1F1, %eax
-    syscall
-    ud2
-.Lnebula_user_fail:
-    movq $-1, %rdi
-    movl $0x1F1, %eax
-    syscall
-    ud2
-omni8_nebula_user_blob_end:
-
-    .bss
-    .align 8
-    .globl omni8_probe_sp
-    .globl omni8_probe_resume
-omni8_probe_sp:     .skip 8
-omni8_probe_resume: .skip 8
-
-    .section .note.GNU-stack, "", @progbits
-X', 512(%rsp)
+    cmpb $0x58, 512(%rsp)
     jne .Lnebula_user_fail
     cmpl $1, 1536(%rsp)
     jne .Lnebula_user_fail
@@ -816,7 +785,7 @@ X', 512(%rsp)
     cmpq $0x1234, 1544(%rsp)
     jne .Lnebula_user_fail
 
-    /* Revoke one endpoint, release the peer, and exercise cancellation capabilities. */
+    /* Close and release both channel capabilities. */
     movl %r12d, %edi
     xorq %rsi, %rsi
     xorq %rdx, %rdx
@@ -848,6 +817,7 @@ X', 512(%rsp)
     testq %rax, %rax
     jnz .Lnebula_user_fail
 
+    /* Exercise cancellation capability create, signal and release. */
     xorq %rdi, %rdi
     xorq %rsi, %rsi
     xorq %rdx, %rdx
