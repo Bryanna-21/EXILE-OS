@@ -1,0 +1,13 @@
+# CONTAINS
+OMNI8 BOOT: start
+OMNI8 VARIANT: nebula-runtime
+OMNI8 GDT: loaded
+OMNI8 TSS: loaded
+OMNI8 IDT: loaded
+OMNI8 PAGING: wx tables active
+OMNI8 FRAMES: alloc/free ok
+OMNI8 PAGING: page-table reclamation ok
+OMNI8 TIMER: ticks ok
+NEBULA RUNTIME: canonical scheduler and syscall binding installed
+NEBULA RUNTIME: canonical dispatcher boot test passed
+OMNI8 TEST PASS
