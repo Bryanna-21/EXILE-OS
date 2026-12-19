@@ -27,8 +27,9 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use omni_kernel7::sched::Sched;
 #[cfg(not(nebula_runtime))]
 use omni_kernel7::syscall::Kernel;
+use omni_kernel7::uaccess::Perm as UserPerm;
 #[cfg(not(nebula_runtime))]
-use omni_kernel7::uaccess::{Perm as UserPerm, UserBacking};
+use omni_kernel7::uaccess::UserBacking;
 #[cfg(any(omni8_ring3, omni8_native_init))]
 use omni_kernel7::syscall::{install_syscall_hook, SyscallFrame};
 #[cfg(any(omni8_ring3, omni8_native_init))]
