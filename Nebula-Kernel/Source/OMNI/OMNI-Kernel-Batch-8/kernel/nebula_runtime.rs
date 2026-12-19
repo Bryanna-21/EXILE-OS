@@ -39,6 +39,7 @@ impl IdentityMapCell {
 static IDENTITIES: IdentityMapCell = IdentityMapCell::new();
 static PERCPU: Global<PerCpu> = Global::new(PerCpu { kernel_rsp: 0, user_rsp: 0 });
 static RESCHED: AtomicBool = AtomicBool::new(false);
+static ACTIVE: AtomicBool = AtomicBool::new(false);
 static COMPLETED: AtomicU32 = AtomicU32::new(0);
 struct BindingCell(UnsafeCell<core::mem::MaybeUninit<NebulaSyscallBinding<THREADS, IdentityStackMemory>>>);
 unsafe impl Sync for BindingCell {}
@@ -183,7 +184,9 @@ extern "C" fn idle(_: u64) -> ! {
 }
 
 pub fn timer_tick() {
-    let _ = dispatch::tick(&SLOT);
+    if ACTIVE.load(Ordering::Acquire) {
+        let _ = dispatch::tick(&SLOT);
+    }
 }
 
 pub fn run() -> ! {
@@ -242,6 +245,7 @@ pub fn run() -> ! {
     let binding = BINDING.initialize();
     install_nebula_syscall_binding(binding);
 
+    ACTIVE.store(true, Ordering::Release);
     let pic = timer::pic_sequence(0x20, 0x28, 0xFE, 0xFF)
         .unwrap_or_else(|_| fail("Nebula PIC sequence"));
     let pit = timer::pit_sequence(100)
