@@ -401,17 +401,19 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         identities: *const LegacyThreadMap<N>,
         legacy_id: u32,
         reason: BlockReason,
-        timeout_ticks: Option<u64>,
+        deadline: Option<u64>,
     ) -> Result<Option<crate::omni_sleep::OmniSleepResult>, Error> {
         if identities.is_null() { return Ok(None); }
         let Some((current, _)) = self.current() else { return Ok(None); };
         // SAFETY: caller guarantees a live identity map; this short borrow ends before switching.
         let caller_matches = unsafe { (&*identities).resolve(legacy_id) == Some(current) };
         if !caller_matches { return Ok(None); }
-        let outcome = match timeout_ticks {
-            Some(ticks) => {
+        let outcome = match deadline {
+            Some(deadline) => {
                 // SAFETY: forwarded to the dispatcher's pinned-slot contract.
-                unsafe { dispatch::block_current_until(self.slot, reason, ticks) }?
+                unsafe {
+                    dispatch::block_current_until_deadline(self.slot, reason, deadline)
+                }?
             }
             None => {
                 // SAFETY: forwarded to the dispatcher's pinned-slot contract.
@@ -432,6 +434,7 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         let result = if outcome == BlockOutcome::Continue {
             match wake_reason {
                 WakeReason::Cancelled => crate::omni_sleep::OmniSleepResult::Cancelled,
+                WakeReason::Timeout => crate::omni_sleep::OmniSleepResult::Timeout,
                 _ => crate::omni_sleep::OmniSleepResult::Woken,
             }
         } else {
