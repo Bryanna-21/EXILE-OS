@@ -186,7 +186,11 @@ impl ProcessTable {
     ///
     /// The value is an identity-map key, never a raw canonical scheduler handle. A canonical
     /// runtime must first bind this key to the actual `Handle` in `LegacyThreadMap`.
-    pub fn bind_abi_thread(&mut self, pid: ProcessId, abi_thread_id: u32) -> Result<(), ProcessError> {
+    pub fn bind_abi_thread(
+        &mut self,
+        pid: ProcessId,
+        abi_thread_id: u32,
+    ) -> Result<(), ProcessError> {
         self.bind_thread(pid, abi_thread_id)
     }
 
