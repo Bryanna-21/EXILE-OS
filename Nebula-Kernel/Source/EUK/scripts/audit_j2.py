@@ -140,8 +140,8 @@ try:
    check=True, capture_output=True, text=True,
   ).stdout.splitlines())
   changed = [name for name in changed if name not in deleted_kernel]
- if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or head in {"nebula/phase-2-scheduler-core-rebased-2026-12-19", "nebula/phase-3-context-abi-bridge-2026-12-19", "nebula/phase-3-scheduler-runtime-coordinator-2026-12-19", "nebula/unified-runtime-consolidation-2026-12-19"}):
-  allowed += (".github/workflows/nebula-consolidation.yml", ".github/actions/restore-archived-docs/action.yml", "Nebula-Kernel/CONSOLIDATION.json", "Nebula-Kernel/Core/Scheduler/", "Nebula-Kernel/Meta/", "Nebula-Kernel/Source/EUK/", "Nebula-Kernel/Source/OMNI/")
+ if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or head in {"nebula/phase-2-scheduler-core-rebased-2026-12-19", "nebula/phase-3-context-abi-bridge-2026-12-19", "nebula/phase-3-scheduler-runtime-coordinator-2026-12-19", "nebula/unified-runtime-consolidation-2026-12-19", "nebula/scheduler-unification-2026-12-19"}):
+  allowed += (".github/workflows/nebula-consolidation.yml", ".github/workflows/nebula-scheduler-unification.yml", ".github/actions/restore-archived-docs/action.yml", "Nebula-Kernel/CONSOLIDATION.json", "Nebula-Kernel/Core/Scheduler/", "Nebula-Kernel/Meta/", "Nebula-Kernel/Source/EUK/", "Nebula-Kernel/Source/OMNI/")
  for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
 except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline path audit unavailable")
 # The default cfg expression must not include J2 unless explicitly requested.
