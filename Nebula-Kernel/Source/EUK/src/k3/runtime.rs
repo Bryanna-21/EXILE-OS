@@ -1861,17 +1861,17 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     };
     // The scheduler owns each thread's address-space identity. The architecture hook
     // consumes that identity directly when it activates the corresponding CR3.
-    let thread_a = match scheduler.create_in_space(
-        k3_entry(k3_process_entry), 1, priority, K3_ADDRESS_SPACE_A,
-    ) {
-        Ok(thread) => thread,
-        Err(_) => fail("D5 process A thread/stack allocation"),
-    };
     let thread_b = match scheduler.create_in_space(
         k3_entry(k3_process_entry), 2, priority, K3_ADDRESS_SPACE_B,
     ) {
         Ok(thread) => thread,
         Err(_) => fail("D5 process B thread/stack allocation"),
+    };
+    let thread_a = match scheduler.create_in_space(
+        k3_entry(k3_process_entry), 1, priority, K3_ADDRESS_SPACE_A,
+    ) {
+        Ok(thread) => thread,
+        Err(_) => fail("D5 process A thread/stack allocation"),
     };
     if processes
         .add_thread(handle_a, thread_a, None, TlsContext::default())
