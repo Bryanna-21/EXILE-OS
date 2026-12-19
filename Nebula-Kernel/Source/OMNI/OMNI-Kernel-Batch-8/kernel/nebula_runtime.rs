@@ -53,8 +53,8 @@ impl NebulaIpcMemory {
         Some(root)
     }
 
-    fn copy(space: SpaceId, addr: u64, bytes: &mut [u8], write: bool) -> Result<(), i64> {
-        let root = Self::validated_root(space, addr, bytes.len(), write)
+    fn copy_in(space: SpaceId, addr: u64, bytes: &mut [u8]) -> Result<(), i64> {
+        let root = Self::validated_root(space, addr, bytes.len(), false)
             .ok_or(ipc_status::FAULT)?;
         let mut copied = 0usize;
         while copied < bytes.len() {
@@ -67,19 +67,11 @@ impl NebulaIpcMemory {
             // SAFETY: the full user range was prevalidated against the active canonical
             // page tables; physical frames are identity-mapped below CEILING.
             unsafe {
-                if write {
-                    core::ptr::copy_nonoverlapping(
-                        bytes.as_ptr().add(copied),
-                        mapping.phys as *mut u8,
-                        count,
-                    );
-                } else {
-                    core::ptr::copy_nonoverlapping(
-                        mapping.phys as *const u8,
-                        bytes.as_mut_ptr().add(copied),
-                        count,
-                    );
-                }
+                core::ptr::copy_nonoverlapping(
+                    mapping.phys as *const u8,
+                    bytes.as_mut_ptr().add(copied),
+                    count,
+                );
             }
             copied += count;
         }
@@ -89,11 +81,9 @@ impl NebulaIpcMemory {
 
 impl IpcUserMemory for NebulaIpcMemory {
     fn copy_in(&self, space: SpaceId, addr: u64, out: &mut [u8]) -> Result<(), i64> {
-        Self::copy(space, addr, out, false)
+        Self::copy_in(space, addr, out)
     }
     fn copy_out(&self, space: SpaceId, addr: u64, data: &[u8]) -> Result<(), i64> {
-        let mut copy = [0u8; 0];
-        let _ = &mut copy;
         let root = Self::validated_root(space, addr, data.len(), true).ok_or(ipc_status::FAULT)?;
         let mut copied = 0usize;
         while copied < data.len() {
