@@ -754,7 +754,7 @@ mod tests {
     //! architecture layer (no assembly runs here). The `real_tests` module below
     //! executes the actual context switch on the x86-64 host.
     use std::prelude::v1::*;
-    use std::{format, vec};
+    use std::vec;
     use super::*;
     use crate::kstack::GUARD_BYTES;
     use crate::kthread::MemError;
@@ -1590,6 +1590,7 @@ mod cluster_tests {
     //! Multi-CPU bookkeeping: placement, remote wake, migration, FPU plumbing. No assembly runs;
     //! the CPUs are modelled by separate `Kernel`s in one `Cluster`.
     use std::prelude::v1::*;
+    use std::vec;
     use std::thread_local;
     use super::*;
     use crate::kstack::GUARD_BYTES;
