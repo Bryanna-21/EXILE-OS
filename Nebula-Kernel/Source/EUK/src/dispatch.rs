@@ -754,6 +754,7 @@ mod tests {
     //! architecture layer (no assembly runs here). The `real_tests` module below
     //! executes the actual context switch on the x86-64 host.
     use std::prelude::v1::*;
+    use std::{format, vec};
     use super::*;
     use crate::kstack::GUARD_BYTES;
     use crate::kthread::MemError;
