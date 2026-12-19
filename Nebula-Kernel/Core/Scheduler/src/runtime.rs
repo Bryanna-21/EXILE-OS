@@ -11,7 +11,7 @@
 //! does not perform assembly switching and is not itself a boot-runtime adapter.
 
 use crate::sched::{BlockOutcome, Scheduler, SleepOutcome, Switch, WakeOutcome};
-use crate::thread::{BlockReason, Error as PolicyError, Handle, Priority, Thread, WakeReason};
+use crate::thread::{BlockReason, Error as PolicyError, Handle, Priority, Thread};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuntimeError {
@@ -269,7 +269,7 @@ mod tests {
     #[test]
     fn outgoing_thread_remains_on_cpu_until_completion() {
         let (mut runtime, first, second) = ready_runtime();
-        let initial = runtime.plan_switch().unwrap();
+        runtime.plan_switch().unwrap();
         runtime.complete_current_switch().unwrap();
         assert_eq!(runtime.thread(second).unwrap().state(), State::Running);
 
@@ -310,7 +310,9 @@ mod tests {
         assert!(!same.switched);
         assert_eq!(same.prev, Some(same.next));
         assert!(!runtime.switch_pending());
-        runtime.complete_current_switch().unwrap();
+        assert_eq!(runtime.complete_current_switch(), Err(RuntimeError::StaleCompletion));
+        assert!(!runtime.switch_pending());
+        runtime.check_invariants().unwrap();
     }
 
     #[test]
