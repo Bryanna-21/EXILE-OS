@@ -9,7 +9,7 @@ use nebula_scheduler_core::{
     kthread::{Config, MemError, StackMemory, ThreadParams},
     omni::{LegacyThreadMap, SyscallRuntime},
     switch,
-    thread::Priority,
+    thread::{Priority, State},
 };
 use omni_kernel7::{msr, syscall::{NebulaSyscallBinding, PerCpu, install_nebula_syscall_binding}};
 
@@ -41,6 +41,7 @@ static PERCPU: Global<PerCpu> = Global::new(PerCpu { kernel_rsp: 0, user_rsp: 0 
 static RESCHED: AtomicBool = AtomicBool::new(false);
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static COMPLETED: AtomicU32 = AtomicU32::new(0);
+static USER_IRET: Global<[u64; 5]> = Global::new([0; 5]);
 struct BindingCell(UnsafeCell<core::mem::MaybeUninit<NebulaSyscallBinding<THREADS, IdentityStackMemory>>>);
 unsafe impl Sync for BindingCell {}
 impl BindingCell {
@@ -156,6 +157,56 @@ extern "sysv64" fn thread_exit(status: i32) -> ! {
     unsafe { dispatch::exit_current(&SLOT, status) }
 }
 
+fn build_user_space(ram_top: u64) {
+    let blob_start = sym!(omni8_nebula_user_blob_start);
+    let blob_end = sym!(omni8_nebula_user_blob_end);
+    let blob_len = usize::try_from(blob_end - blob_start)
+        .unwrap_or_else(|_| fail("Nebula user blob length"));
+    if blob_len == 0 || blob_len > PAGE_SIZE as usize {
+        fail("Nebula user blob size");
+    }
+    // SAFETY: the frame allocator is used only by this single-CPU boot path.
+    let frames = unsafe { FRAMES.get() };
+    let (code, stack) = match (frames.alloc(), frames.alloc()) {
+        (Some(code), Some(stack)) => (code, stack),
+        _ => fail("Nebula user frames"),
+    };
+    // SAFETY: allocated frames are identity-mapped RW; the source blob is kernel rodata.
+    unsafe {
+        core::ptr::write_bytes(code as *mut u8, 0, PAGE_SIZE as usize);
+        core::ptr::write_bytes(stack as *mut u8, 0, PAGE_SIZE as usize);
+        core::ptr::copy_nonoverlapping(blob_start as *const u8, code as *mut u8, blob_len);
+    }
+    let root = {
+        let mut mem = Identity;
+        let mut mapper = Mapper::new(&mut mem, frames, USER_WINDOW)
+            .unwrap_or_else(|_| fail("Nebula user page-table root"));
+        if build_kernel_map(&mut mapper, ram_top).is_err()
+            || mapper.map_4k(USER_CODE, code, Perms::USER_RX).is_err()
+            || mapper.map_4k(USER_STACK_BASE, stack, Perms::USER_RW).is_err()
+        {
+            fail("Nebula user mappings");
+        }
+        mapper.root()
+    };
+    if !register_address_space(7, root) {
+        fail("Nebula user address-space registration");
+    }
+}
+
+extern "C" fn user_mode_entry(_: u64) -> i32 {
+    let frame = omni8::usermode::iret_frame(USER_CODE, USER_STACK_TOP, USER_WINDOW)
+        .unwrap_or_else(|_| fail("Nebula ring-3 IRET frame"));
+    // SAFETY: this static frame is private to the single canonical user test thread.
+    let ptr = unsafe {
+        let slot = USER_IRET.get();
+        *slot = frame;
+        slot.as_ptr()
+    };
+    // SAFETY: mappings, TSS.RSP0, per-CPU syscall stack and SYSCALL MSRs were installed.
+    unsafe { omni8_enter_user(ptr) }
+}
+
 extern "C" fn worker(id: u64) -> i32 {
     for _ in 0..4 {
         // SAFETY: the BSP dispatcher is installed, pinned and owns this thread's stack.
@@ -189,7 +240,7 @@ pub fn timer_tick() {
     }
 }
 
-pub fn run() -> ! {
+pub fn run(ram_top: u64) -> ! {
     // Enable architectural FXSAVE/FXRSTOR support before installing dispatcher hooks.
     let mut cr0: u64;
     let mut cr4: u64;
@@ -225,6 +276,8 @@ pub fn run() -> ! {
     SLOT.install(kernel);
     // Install SYSCALL MSRs against the same per-CPU stack selected by switch_thread.
     unsafe { msr::init_syscall(PERCPU.get() as *mut PerCpu); }
+    build_user_space(ram_top);
+
     let idle_handle = SLOT.with(|kernel| {
         kernel.create_idle(idle as *const () as usize as u64, 0)
     }).unwrap_or_else(|_| fail("Nebula idle thread creation"));
@@ -246,6 +299,16 @@ pub fn run() -> ! {
     install_nebula_syscall_binding(binding);
 
     ACTIVE.store(true, Ordering::Release);
+    let user_params = ThreadParams {
+        entry: user_mode_entry as *const () as usize as u64,
+        arg: 0,
+        priority: Priority::new(4).unwrap_or_else(|_| fail("Nebula user-thread priority")),
+    };
+    let runtime = unsafe { SyscallRuntime::new(&SLOT) };
+    IDENTITIES.with_mut(|identities| {
+        runtime.create_legacy(identities, 3, user_params, 7)
+    }).unwrap_or_else(|_| fail("Nebula canonical ring-3 thread registration"));
+
     let pic = timer::pic_sequence(0x20, 0x28, 0xFE, 0xFF)
         .unwrap_or_else(|_| fail("Nebula PIC sequence"));
     let pit = timer::pit_sequence(100)
