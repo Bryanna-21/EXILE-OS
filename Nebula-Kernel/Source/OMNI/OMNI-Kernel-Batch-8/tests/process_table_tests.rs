@@ -230,11 +230,14 @@ fn process_snapshot_is_a_bounded_copy() {
     assert!(snapshot.iter().flatten().any(|r| r.pid() == child));
     assert_eq!(table.process_count(), 2);
 }
+
 #[test]
 fn wait_result_is_not_consumed_until_user_copy_commits() {
     let mut table = ProcessTable::new();
     let parent = table.reserve_init(3, 0x400200, 0x4fff_f000).unwrap();
-    let child = table.reserve_child(parent, 4, 0x500200, 0x5fff_f000).unwrap();
+    let child = table
+        .reserve_child(parent, 4, 0x500200, 0x5fff_f000)
+        .unwrap();
     table.bind_thread(child, 0x0001_0002).unwrap();
     table.mark_running(0x0001_0002).unwrap();
     table.mark_exited(0x0001_0002, 23).unwrap();
@@ -261,7 +264,9 @@ fn wait_result_is_not_consumed_until_user_copy_commits() {
 fn failed_wait_copy_can_be_retried_without_losing_child_status() {
     let mut table = ProcessTable::new();
     let parent = table.reserve_init(3, 0x400200, 0x4fff_f000).unwrap();
-    let child = table.reserve_child(parent, 4, 0x500200, 0x5fff_f000).unwrap();
+    let child = table
+        .reserve_child(parent, 4, 0x500200, 0x5fff_f000)
+        .unwrap();
     table.bind_thread(child, 0x0001_0002).unwrap();
     table.mark_running(0x0001_0002).unwrap();
     table.mark_exited(0x0001_0002, -7).unwrap();
