@@ -437,6 +437,30 @@ impl<const N: usize> Scheduler<N> {
         Ok(BlockOutcome::Blocked)
     }
 
+    /// Blocks for at most `ticks` while waiting for an event. A wake that races
+    /// with registration is consumed before sleeping; timer expiry records Timeout.
+    /// Unlike `sleep_current`, this preserves the event-wait pending-wakeup contract.
+    pub fn block_current_until(
+        &mut self,
+        reason: BlockReason,
+        ticks: u64,
+    ) -> Result<BlockOutcome, Error> {
+        let cur = self.running_current()?;
+        let deadline = self.now.checked_add(ticks).ok_or(Error::DeadlineOverflow)?;
+        let t = self.table.get_mut(cur)?;
+        if t.wake_pending {
+            t.wake_pending = false;
+            return Ok(BlockOutcome::Continue);
+        }
+        if ticks == 0 {
+            return Ok(BlockOutcome::Continue);
+        }
+        t.set_state(State::Sleeping)?;
+        t.deadline = deadline;
+        t.block_reason = reason;
+        t.wake_reason = WakeReason::None;
+        Ok(BlockOutcome::Blocked)
+    }
     /// Blocks until `target` terminates. Returns `Continue` if it already has.
     pub fn join_wait(&mut self, target: Handle) -> Result<BlockOutcome, Error> {
         let cur = self.running_current()?;
