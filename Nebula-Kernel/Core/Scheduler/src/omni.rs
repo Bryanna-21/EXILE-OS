@@ -344,6 +344,19 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         unsafe { dispatch::block_current(self.slot, reason) }
     }
 
+    /// Block the current thread on an event for at most `ticks` scheduler ticks.
+    /// Pending wakeups are consumed before the thread is put to sleep.
+    ///
+    /// # Safety
+    /// Caller must satisfy the canonical dispatcher's context-switch contract.
+    pub unsafe fn block_current_until(
+        &self,
+        reason: BlockReason,
+        ticks: u64,
+    ) -> Result<BlockOutcome, Error> {
+        // SAFETY: forwarded to the caller's dispatcher contract.
+        unsafe { dispatch::block_current_until(self.slot, reason, ticks) }
+    }
     /// Sleep for scheduler ticks; zero ticks follows Nebula's yield behavior.
     ///
     /// # Safety
