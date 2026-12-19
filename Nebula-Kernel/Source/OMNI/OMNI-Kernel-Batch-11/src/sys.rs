@@ -129,6 +129,44 @@ const SLOT_REVOKED: u32 = 2;
 
 type R<T> = Result<T, i64>;
 
+/// User-memory authority supplied by the active runtime. Implementations must
+/// validate the complete range and permissions before copying any bytes.
+pub trait IpcUserMemory {
+    fn copy_in(&self, space: SpaceId, addr: u64, out: &mut [u8]) -> Result<(), i64>;
+    fn copy_out(&self, space: SpaceId, addr: u64, data: &[u8]) -> Result<(), i64>;
+    fn probe_write(&self, space: SpaceId, addr: u64, len: u64) -> Result<(), i64>;
+}
+
+struct LegacyIpcMemory<'a> {
+    kernel: &'a Kernel,
+    backing: &'static dyn UserBacking,
+}
+
+impl IpcUserMemory for LegacyIpcMemory<'_> {
+    fn copy_in(&self, space: SpaceId, addr: u64, out: &mut [u8]) -> Result<(), i64> {
+        let spaces = self.kernel.spaces.lock();
+        spaces
+            .copy_from_user(self.backing, space, self.kernel.sched.loaded_space(), addr, out)
+            .map_err(|error| error.status())
+    }
+
+    fn copy_out(&self, space: SpaceId, addr: u64, data: &[u8]) -> Result<(), i64> {
+        let spaces = self.kernel.spaces.lock();
+        spaces
+            .copy_to_user(self.backing, space, self.kernel.sched.loaded_space(), addr, data)
+            .map_err(|error| error.status())
+    }
+
+    fn probe_write(&self, space: SpaceId, addr: u64, len: u64) -> Result<(), i64> {
+        let spaces = self.kernel.spaces.lock();
+        spaces
+            .get(space)
+            .ok_or(status::FAULT)?
+            .check_range(addr, len, Access::Write)
+            .map_err(|error| error.status())
+    }
+}
+
 fn u32le(b: &[u8], o: usize) -> u32 {
     u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]])
 }
