@@ -239,7 +239,7 @@ impl<'k> IpcKernel<'k> {
                 return;
             }
         };
-        let r = self.dispatch(caller, space, g.rax, g.args());
+        let r = self.dispatch(&k.sched, caller, space, g.rax, g.args());
         g.rax = match r {
             Ok(v) => v,
             Err(e) => e,
@@ -249,16 +249,16 @@ impl<'k> IpcKernel<'k> {
         }
     }
 
-    fn dispatch(&self, caller: ThreadId, space: SpaceId, nr: u64, a: [u64; 6]) -> R<i64> {
+    fn dispatch(&self, scheduler: &impl IpcScheduler, caller: ThreadId, space: SpaceId, nr: u64, a: [u64; 6]) -> R<i64> {
         match nr {
-            SYS_ENDPOINT_CREATE => self.endpoint_create(space, &a),
+            SYS_ENDPOINT_CREATE => self.endpoint_create(scheduler, space, &a),
             SYS_ENDPOINT_CLOSE => {
                 require_zero(&a, 1)?;
                 let h = handle_arg(a[0])?;
                 let k = self.abi.kernel;
                 let mut st = self.state.lock();
                 let (oi, _) = st.resolve(space, h, ObjectType::Channel, Rights::ADMIN)?;
-                st.close(oi, &k.sched);
+                st.close(oi, scheduler);
                 Ok(0)
             }
             SYS_HANDLE_RELEASE => {
@@ -268,17 +268,17 @@ impl<'k> IpcKernel<'k> {
                 st.table_mut(space)
                     .and_then(|t| t.remove(h))
                     .ok_or(status::INVALID_HANDLE)?;
-                st.gc(&self.abi.kernel.sched);
+                st.gc(scheduler);
                 Ok(0)
             }
             SYS_ENDPOINT_STATS => self.endpoint_stats(space, &a),
             SYS_SEND => {
                 require_zero(&a, 2)?;
-                self.send(caller, space, handle_arg(a[0])?, a[1])
+                self.send(scheduler, caller, space, handle_arg(a[0])?, a[1])
             }
             SYS_RECV => {
                 require_zero(&a, 2)?;
-                self.recv(caller, space, handle_arg(a[0])?, a[1])
+                self.recv(scheduler, caller, space, handle_arg(a[0])?, a[1])
             }
             SYS_CANCEL_CREATE => {
                 require_zero(&a, 0)?;
@@ -286,7 +286,7 @@ impl<'k> IpcKernel<'k> {
                 Ok(handle.0 as i64)
             }
             SYS_SERVICE_REGISTER => self.service_register(space, &a),
-            SYS_SERVICE_UNREGISTER => self.service_unregister(space, &a),
+            SYS_SERVICE_UNREGISTER => self.service_unregister(scheduler, space, &a),
             SYS_SERVICE_CONNECT => self.service_connect(space, &a),
             SYS_SERVICE_ACCEPT => self.service_accept(space, &a),
             SYS_CANCEL_SIGNAL => {
@@ -295,7 +295,7 @@ impl<'k> IpcKernel<'k> {
                 let k = self.abi.kernel;
                 let mut st = self.state.lock();
                 let (oi, _) = st.resolve(space, h, ObjectType::Cancellation, Rights::SIGNAL)?;
-                st.signal_cancel(oi, &k.sched);
+                st.signal_cancel(oi, scheduler);
                 Ok(0)
             }
             _ => Err(status::NO_SYS),
@@ -328,12 +328,12 @@ impl<'k> IpcKernel<'k> {
         Ok(0)
     }
 
-    fn service_unregister(&self, space: SpaceId, a: &[u64; 6]) -> R<i64> {
+    fn service_unregister(&self, scheduler: &impl IpcScheduler, space: SpaceId, a: &[u64; 6]) -> R<i64> {
         require_zero(a, 2)?;
         let (name, len) = self.copy_service_name(space, a[0], a[1])?;
         let mut services = self.services.lock();
         let mut state = self.state.lock();
-        services.unregister(&mut state, space, &name[..len], &self.abi.kernel.sched)?;
+        services.unregister(&mut state, space, &name[..len], scheduler)?;
         Ok(0)
     }
 
@@ -383,7 +383,7 @@ impl<'k> IpcKernel<'k> {
 
     // ---- calls ---------------------------------------------------------------------
 
-    fn endpoint_create(&self, space: SpaceId, a: &[u64; 6]) -> R<i64> {
+    fn endpoint_create(&self, scheduler: &impl IpcScheduler, space: SpaceId, a: &[u64; 6]) -> R<i64> {
         require_zero(a, 1)?;
         self.probe_write(space, a[0], CREATE_OUT_SIZE as u64)?;
         let (h0, h1) = self.state.lock().create_pair(space)?;
@@ -421,7 +421,7 @@ impl<'k> IpcKernel<'k> {
         Ok(0)
     }
 
-    fn send(&self, caller: ThreadId, space: SpaceId, ep: Handle, args_ptr: u64) -> R<i64> {
+    fn send(&self, scheduler: &impl IpcScheduler, caller: ThreadId, space: SpaceId, ep: Handle, args_ptr: u64) -> R<i64> {
         let k = self.abi.kernel;
         let mut ab = [0u8; SEND_ARGS_SIZE];
         self.copy_in(space, args_ptr, &mut ab)?;
@@ -481,7 +481,7 @@ impl<'k> IpcKernel<'k> {
         }
         let descs = &descs[..desc_count];
         let deadline = (timeout != 0 && timeout != WAIT_FOREVER)
-            .then(|| k.sched.ticks().saturating_add(timeout));
+            .then(|| scheduler.now().saturating_add(timeout));
         let mut expired = false;
         loop {
             let mut st = self.state.lock();
@@ -501,7 +501,7 @@ impl<'k> IpcKernel<'k> {
             st.validate_descs(space, descs, dst)?;
             if st.queue_len(dst) < crate::ipc::QUEUE_DEPTH {
                 st.commit_send(space, dst, &buf[..msg_len], op, kind, request_id, descs)?;
-                st.wake_one(dst, &k.sched);
+                st.wake_one(dst, scheduler);
                 return Ok(0);
             }
             if timeout == 0 {
@@ -511,18 +511,22 @@ impl<'k> IpcKernel<'k> {
                 return Err(status::TIMED_OUT);
             }
             // Queue inspection, ticket snapshot and registration are atomic under the IPC lock.
-            let ticket = k.sched.prepare_block().map_err(|_| status::INVALID_STATE)?;
-            if !st.add_send_waiter(dst, caller.raw(), &k.sched) {
+            let remaining = deadline.map(|d| d.saturating_sub(scheduler.now()));
+            if remaining == Some(0) {
+                return Err(status::TIMED_OUT);
+            }
+            let ticket = scheduler.prepare_wait(caller.raw()).map_err(|_| status::INVALID_STATE)?;
+            if !st.add_send_waiter(dst, caller.raw(), scheduler) {
                 return Err(status::BUSY);
             }
             if let Some(ci) = cancel_oi
-                && !st.add_waiter(ci, caller.raw(), &k.sched)
+                && !st.add_waiter(ci, caller.raw(), scheduler)
             {
                 st.remove_send_waiter(dst, caller.raw());
                 return Err(status::BUSY);
             }
             drop(st);
-            let r = k.sched.block(ticket, deadline);
+            let r = scheduler.wait(caller.raw(), dst as u32, ticket, remaining);
             let mut st = self.state.lock();
             st.remove_send_waiter(dst, caller.raw());
             if let Some(ci) = cancel_oi {
@@ -530,17 +534,15 @@ impl<'k> IpcKernel<'k> {
             }
             drop(st);
             match r {
-                Ok(Reason::Timeout) => expired = true,
-                Ok(Reason::Woken) | Ok(Reason::None) => {}
-                Ok(Reason::Cancelled) | Ok(Reason::Killed) => return Err(status::CANCELLED),
-                Err(SchedError::Stale) | Err(SchedError::InvalidState) | Err(SchedError::Full) => {
-                    return Err(status::INVALID_STATE);
-                }
+                IpcWaitResult::TimedOut => expired = true,
+                IpcWaitResult::Woken => {}
+                IpcWaitResult::Cancelled => return Err(status::CANCELLED),
+                IpcWaitResult::Failed => return Err(status::INVALID_STATE),
             }
         }
     }
 
-    fn recv(&self, caller: ThreadId, space: SpaceId, ep: Handle, args_ptr: u64) -> R<i64> {
+    fn recv(&self, scheduler: &impl IpcScheduler, caller: ThreadId, space: SpaceId, ep: Handle, args_ptr: u64) -> R<i64> {
         let k = self.abi.kernel;
         let mut ab = [0u8; RECV_ARGS_SIZE];
         self.copy_in(space, args_ptr, &mut ab)?;
@@ -592,7 +594,7 @@ impl<'k> IpcKernel<'k> {
                 return Err(status::CANCELLED);
             }
             if let Some(x) = st.take(space, oi, &mut payload)? {
-                st.wake_send_one(oi, &k.sched);
+                st.wake_send_one(oi, scheduler);
                 break x;
             }
             if st.is_peer_dead(oi) {
@@ -606,8 +608,12 @@ impl<'k> IpcKernel<'k> {
             }
             // The ticket is taken while the state lock is held: a sender cannot enqueue and wake us
             // between the emptiness check and the block.
-            let ticket = k.sched.prepare_block().map_err(|_| status::INVALID_STATE)?;
-            if !st.add_waiter(oi, caller.raw(), &k.sched) {
+            let remaining = deadline.map(|d| d.saturating_sub(scheduler.now()));
+            if remaining == Some(0) {
+                return Err(status::TIMED_OUT);
+            }
+            let ticket = scheduler.prepare_wait(caller.raw()).map_err(|_| status::INVALID_STATE)?;
+            if !st.add_waiter(oi, caller.raw(), scheduler) {
                 return Err(status::BUSY);
             }
             if let Some(ci) = cancel_oi
@@ -617,7 +623,7 @@ impl<'k> IpcKernel<'k> {
                 return Err(status::BUSY);
             }
             drop(st);
-            let r = k.sched.block(ticket, deadline);
+            let r = scheduler.wait(caller.raw(), oi as u32, ticket, remaining);
             let mut st = self.state.lock();
             st.remove_waiter(oi, caller.raw());
             if let Some(ci) = cancel_oi {
@@ -625,12 +631,10 @@ impl<'k> IpcKernel<'k> {
             }
             drop(st);
             match r {
-                Ok(Reason::Timeout) => expired = true,
-                Ok(Reason::Woken) | Ok(Reason::None) => {}
-                Ok(Reason::Cancelled) | Ok(Reason::Killed) => return Err(status::CANCELLED),
-                Err(SchedError::Stale) | Err(SchedError::InvalidState) | Err(SchedError::Full) => {
-                    return Err(status::INVALID_STATE);
-                }
+                IpcWaitResult::TimedOut => expired = true,
+                IpcWaitResult::Woken => {}
+                IpcWaitResult::Cancelled => return Err(status::CANCELLED),
+                IpcWaitResult::Failed => return Err(status::INVALID_STATE),
             }
         };
 
