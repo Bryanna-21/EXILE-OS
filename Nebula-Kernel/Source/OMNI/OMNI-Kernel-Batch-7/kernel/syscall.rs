@@ -605,7 +605,7 @@ mod nebula_binding_tests {
         };
         // SAFETY: the binding and its kernel slot were intentionally leaked for this test.
         assert!(unsafe { dispatch_nebula::<N, Mem>(binding as *const _ as *const (), &mut frame) });
-        assert_eq!(frame.rax, 0x0001_0000);
+        assert_eq!(frame.rax, runtime.current().unwrap().1.0);
 
         frame.rax = SYS_SPACE_SELF;
         // SAFETY: same static binding and exclusively owned frame.
