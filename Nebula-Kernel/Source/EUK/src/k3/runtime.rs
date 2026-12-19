@@ -76,6 +76,8 @@ static ACTIVE_SPACE: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mu
 static PROCESS_TABLE_PTR: AtomicPtr<ProcessTable<4>> = AtomicPtr::new(core::ptr::null_mut());
 static PROCESS_ENV_PTR: AtomicPtr<K3ProcessEnv<'static>> = AtomicPtr::new(core::ptr::null_mut());
 const K3_HANDOFF_EVENT: u32 = 0x4B33_0001;
+const K3_ADDRESS_SPACE_A: crate::thread::AddressSpaceId = 1;
+const K3_ADDRESS_SPACE_B: crate::thread::AddressSpaceId = 2;
 static DATA_PA_A: AtomicU64 = AtomicU64::new(0);
 static DATA_PA_B: AtomicU64 = AtomicU64::new(0);
 
@@ -144,8 +146,6 @@ static K3_SCHEDULER: K3Scheduler = K3Scheduler { slot: &K3_KERNEL };
 static K3_RESCHED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 static K3_EXIT_PENDING: StaticCell<Option<(crate::thread::Handle, ProcHandle, i32)>> =
     StaticCell(UnsafeCell::new(None));
-static K3_THREAD_HANDLES: StaticCell<Option<(crate::thread::Handle, crate::thread::Handle)>> =
-    StaticCell(UnsafeCell::new(None));
 static K3_ACTIVE_CR3: AtomicU64 = AtomicU64::new(0);
 static K3_CR3_A: AtomicU64 = AtomicU64::new(0);
 static K3_CR3_B: AtomicU64 = AtomicU64::new(0);
@@ -160,18 +160,18 @@ impl K3Scheduler {
         self.slot.with(|kernel| f(kernel.sched_mut()))
     }
 
-    fn create(
+    fn create_in_space(
         &self,
         entry: u64,
         arg: u64,
         priority: Priority,
+        address_space: crate::thread::AddressSpaceId,
     ) -> Result<crate::thread::Handle, KThreadError> {
         self.slot.with(|kernel| {
-            kernel.create(ThreadParams {
-                entry,
-                arg,
-                priority,
-            })
+            kernel.create_in_space(
+                ThreadParams { entry, arg, priority },
+                address_space,
+            )
         })
     }
 
@@ -439,34 +439,28 @@ fn release_runtime_state<'a>(
 #[inline(always)]
 fn release_process_env(_env: &mut K3ProcessEnv<'static>) {}
 
-fn k3_switch_thread(thread: crate::thread::Handle, stack_top: u64) {
+fn k3_switch_thread(_thread: crate::thread::Handle, stack_top: u64, address_space: crate::thread::AddressSpaceId) {
     let kernel_root = KERNEL_CR3.load(Ordering::Acquire);
     if kernel_root == 0 {
         fail("K3 switch hook has no kernel root");
     }
-    // The process/thread-to-CR3 map is immutable after publication. The switch hook deliberately
-    // does not borrow ProcessTable or K3ProcessEnv; blocking syscall and fault paths release their
-    // temporary mutable references before asking the dispatcher to switch stacks.
-    let handles = unsafe { *K3_THREAD_HANDLES.0.get() };
-    let Some((thread_a, thread_b)) = handles else {
-        fail("K3 thread-to-address-space map was not published");
-    };
-    let (cr3, pid, space, active) = if thread == thread_a {
-        (
+    // Address-space ownership is read from the canonical scheduler's SwitchPlan.
+    // This avoids a second thread-to-space authority in the architecture hook.
+    let (cr3, pid, space, active) = match address_space {
+        K3_ADDRESS_SPACE_A => (
             K3_CR3_A.load(Ordering::Acquire),
             PID_A.load(Ordering::Acquire),
             K3_SPACE_A.load(Ordering::Acquire),
             1,
-        )
-    } else if thread == thread_b {
-        (
+        ),
+        K3_ADDRESS_SPACE_B => (
             K3_CR3_B.load(Ordering::Acquire),
             PID_B.load(Ordering::Acquire),
             K3_SPACE_B.load(Ordering::Acquire),
             2,
-        )
-    } else {
-        (kernel_root, 0, core::ptr::null_mut(), 0)
+        ),
+        crate::thread::KERNEL_ADDRESS_SPACE => (kernel_root, 0, core::ptr::null_mut(), 0),
+        _ => fail("K3 dispatcher received an unregistered address-space identity"),
     };
     if cr3 == 0
         || (active != 0 && space.is_null())
@@ -1856,15 +1850,6 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     // Start B first so its user-origin receive blocks before A sends the message. Both
     // threads are created by the existing dispatcher, which allocates and owns their stacks.
     let priority = Priority::new(4).unwrap();
-    let thread_b = match scheduler.create(k3_entry(k3_process_entry), 2, priority) {
-        Ok(thread) => thread,
-        Err(_) => fail("D5 process B thread/stack allocation"),
-    };
-    let thread_a = match scheduler.create(k3_entry(k3_process_entry), 1, priority) {
-        Ok(thread) => thread,
-        Err(_) => fail("D5 process A thread/stack allocation"),
-    };
-
     let mut processes = core::pin::pin!(ProcessTable::<4>::new());
     let handle_a = match processes.create(None, Limits::DEFAULT, space_a) {
         Ok(handle) => handle,
@@ -1874,6 +1859,27 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         Ok(handle) => handle,
         Err(_) => fail("D5 process B registration"),
     };
+    // The scheduler owns each thread's address-space identity. The architecture hook
+    // consumes that identity directly when it activates the corresponding CR3.
+    let thread_b = match scheduler.create_in_space(
+        k3_entry(k3_process_entry), 2, priority, K3_ADDRESS_SPACE_B,
+    ) {
+        Ok(thread) => thread,
+        Err(_) => fail("D5 process B thread/stack allocation"),
+    };
+    let thread_a = match scheduler.create_in_space(
+        k3_entry(k3_process_entry), 1, priority, K3_ADDRESS_SPACE_A,
+    ) {
+        Ok(thread) => thread,
+        Err(_) => fail("D5 process A thread/stack allocation"),
+    };
+    let canonical_spaces = K3_KERNEL.with(|kernel| (
+        kernel.address_space_of(thread_a).ok(),
+        kernel.address_space_of(thread_b).ok(),
+    ));
+    if canonical_spaces != (Some(K3_ADDRESS_SPACE_A), Some(K3_ADDRESS_SPACE_B)) {
+        fail("K3 canonical scheduler address-space ownership mismatch");
+    }
     if processes
         .add_thread(handle_a, thread_a, None, TlsContext::default())
         .is_err()
@@ -1925,24 +1931,14 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     K3_CR3_B.store(launch_b.cr3, Ordering::Release);
     K3_SPACE_A.store(space_a_ptr, Ordering::Release);
     K3_SPACE_B.store(space_b_ptr, Ordering::Release);
-    // SAFETY: the non-returning single-BSP K3 runtime publishes this immutable mapping once,
-    // before the first dispatcher switch can invoke k3_switch_thread().
-    unsafe {
-        let handles = &mut *K3_THREAD_HANDLES.0.get();
-        if handles.is_some() {
-            fail("K3 thread-to-address-space map was already published");
-        }
-        *handles = Some((thread_a, thread_b));
-    }
     if K3_CR3_A.load(Ordering::Acquire) != launch_a.cr3
         || K3_CR3_B.load(Ordering::Acquire) != launch_b.cr3
         || K3_SPACE_A.load(Ordering::Acquire) != space_a_ptr
         || K3_SPACE_B.load(Ordering::Acquire) != space_b_ptr
-        || unsafe { *K3_THREAD_HANDLES.0.get() } != Some((thread_a, thread_b))
     {
         fail("K3 thread-to-address-space map publication verification");
     }
-    crate::serial("EUK: K3 thread-to-address-space map published\n");
+    crate::serial("EUK: K3 canonical address-space identities registered\n");
 
     let pid_a = Pid(launch_a.pid.0);
     let pid_b = Pid(launch_b.pid.0);

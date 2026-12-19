@@ -1622,7 +1622,7 @@ mod smp_boot {
         fn h_kick(cpu: usize) {
             let _ = ipi::send(&mut HwSender, IpiKind::Reschedule, cpu as u32);
         }
-        fn h_switch_thread(_thread: crate::thread::Handle, _stack_top: u64) {
+        fn h_switch_thread(_thread: crate::thread::Handle, _stack_top: u64, _address_space: crate::thread::AddressSpaceId) {
             // The K4 scheduler test runs kernel threads only; K3 installs the process CR3/TSS hook.
         }
         fn h_switch_complete(_previous: Option<crate::thread::Handle>) {

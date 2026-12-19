@@ -16,11 +16,16 @@
 //! not wired: Batches 3-5 are Zig and hosted.
 
 use crate::sched::{KERNEL_SPACE, Reason, Sched, SchedError, ThreadId};
+use core::arch::global_asm;
+use core::sync::atomic::{AtomicPtr, Ordering};
+
 use crate::status;
 use crate::sync::SpinLock;
 use crate::uaccess::{Spaces, USER_TOP, UserBacking};
-use core::arch::global_asm;
-use core::sync::atomic::{AtomicPtr, Ordering};
+use nebula_scheduler_core::dispatch::KernelSlot;
+use nebula_scheduler_core::kthread::StackMemory;
+use nebula_scheduler_core::omni::{LegacyThreadMap, SyscallRuntime};
+use nebula_scheduler_core::omni_sleep::OmniSleepResult;
 
 global_asm!(
     include_str!("arch/x86_64/syscall_entry.S"),
@@ -211,6 +216,153 @@ impl Kernel {
     }
 }
 
+/// Canonical Nebula syscall binding. The slot and identity map must outlive all
+/// syscall entry; the slot must already be pinned, installed and equipped with CPU hooks.
+pub struct NebulaSyscallBinding<const N: usize, M: StackMemory + Send + 'static> {
+    runtime: SyscallRuntime<'static, N, M>,
+    identities: &'static LegacyThreadMap<N>,
+}
+
+impl<const N: usize, M: StackMemory + Send + 'static> NebulaSyscallBinding<N, M> {
+    /// # Safety
+    /// slot and identities must be static, and the slot must remain installed and
+    /// pinned for the complete lifetime of every thread and syscall using this binding.
+    pub const unsafe fn new(
+        slot: &'static KernelSlot<N, M>,
+        identities: &'static LegacyThreadMap<N>,
+    ) -> Self {
+        Self {
+            // SAFETY: forwarded from this constructor's lifetime/pinning contract.
+            runtime: unsafe { SyscallRuntime::new(slot) },
+            identities,
+        }
+    }
+}
+
+static NEBULA_CONTEXT: AtomicPtr<()> = AtomicPtr::new(core::ptr::null_mut());
+static NEBULA_DISPATCH: AtomicPtr<()> = AtomicPtr::new(core::ptr::null_mut());
+
+type NebulaDispatchFn = unsafe extern "C" fn(*const (), *mut SyscallFrame) -> bool;
+
+/// Install the canonical runtime as the primary Batch 7 syscall authority.
+/// Unknown calls may still be handled by the optional extension hook; they never
+/// fall back to Batch 7's private scheduler once this binding is installed.
+pub fn install_nebula_syscall_binding<const N: usize, M: StackMemory + Send + 'static>(
+    binding: &'static NebulaSyscallBinding<N, M>,
+) {
+    // Installation is a boot-time, single-writer operation and must precede user entry.
+    // Publish the monomorphized callback first; the context pointer is the release-published
+    // readiness flag observed by syscall entry.
+    if NEBULA_CONTEXT.load(Ordering::Acquire).is_null() {
+        NEBULA_DISPATCH.store(
+            dispatch_nebula::<N, M> as *const () as *mut (),
+            Ordering::Relaxed,
+        );
+        NEBULA_CONTEXT.store(binding as *const _ as *mut (), Ordering::Release);
+    }
+}
+
+unsafe extern "C" fn dispatch_nebula<const N: usize, M: StackMemory + Send + 'static>(
+    context: *const (),
+    frame: *mut SyscallFrame,
+) -> bool {
+    if context.is_null() || frame.is_null() {
+        return false;
+    }
+    // SAFETY: install_nebula_syscall_binding publishes a static binding of this monomorph.
+    let binding = unsafe { &*(context as *const NebulaSyscallBinding<N, M>) };
+    // SAFETY: the syscall entry stub owns this frame exclusively for this invocation.
+    let f = unsafe { &mut *frame };
+    if !validate_frame(f) {
+        // Frame validation is independent of the legacy ABI map. The canonical runtime's
+        // current thread is the authority, so an unmapped caller cannot return an unsafe frame.
+        // SAFETY: binding's static slot contract is established by its constructor.
+        unsafe { binding.runtime.exit_current(EXIT_BAD_FRAME as i32) };
+    }
+    let Some(caller) = binding.runtime.current_legacy_id(binding.identities) else {
+        f.rax = status::INVALID_STATE as u64;
+        return true;
+    };
+    let number = f.rax;
+    if number > u32::MAX as u64 {
+        f.rax = status::NO_SYS as u64;
+        return true;
+    }
+    let args = f.args();
+    let handled = match number {
+        SYS_YIELD => {
+            // SAFETY: binding's static slot contract is established by its constructor.
+            f.rax = match unsafe { binding.runtime.yield_legacy(binding.identities, caller) } {
+                Ok(Some(())) => status::OK as u64,
+                Ok(None) => status::INVALID_STATE as u64,
+                Err(_) => status::INTERNAL as u64,
+            };
+            true
+        }
+        SYS_EXIT => {
+            let exit_status = args[0] as i64;
+            if !(i32::MIN as i64..=i32::MAX as i64).contains(&exit_status) {
+                f.rax = status::INVALID_ARGUMENT as u64;
+            } else {
+                // SAFETY: identity is checked again inside exit_legacy immediately before exit.
+                if unsafe {
+                    binding
+                        .runtime
+                        .exit_legacy(binding.identities, caller, exit_status as i32)
+                }
+                .is_err()
+                {
+                    f.rax = status::INVALID_STATE as u64;
+                }
+            }
+            true
+        }
+        SYS_SLEEP => {
+            if args[0] > MAX_SLEEP_TICKS {
+                f.rax = status::INVALID_ARGUMENT as u64;
+            } else {
+                // SAFETY: binding's static slot contract is established by its constructor.
+                f.rax = match unsafe {
+                    binding
+                        .runtime
+                        .sleep_legacy_translated(binding.identities, caller, args[0])
+                } {
+                    Ok(Some(OmniSleepResult::Immediate | OmniSleepResult::Timeout)) => {
+                        status::OK as u64
+                    }
+                    Ok(Some(OmniSleepResult::Woken)) => 1,
+                    Ok(Some(OmniSleepResult::Cancelled)) => status::CANCELLED as u64,
+                    Ok(Some(OmniSleepResult::Unresolved)) => status::INTERNAL as u64,
+                    Ok(None) => status::INVALID_STATE as u64,
+                    Err(_) => status::INTERNAL as u64,
+                };
+            }
+            true
+        }
+        SYS_THREAD_SELF => {
+            f.rax = caller as u64;
+            true
+        }
+        SYS_SPACE_SELF => {
+            f.rax = match binding
+                .runtime
+                .address_space_of_legacy(binding.identities, caller)
+            {
+                Ok(Some(space)) => space as u64,
+                Ok(None) => status::INVALID_STATE as u64,
+                Err(_) => status::INTERNAL as u64,
+            };
+            true
+        }
+        _ => false,
+    };
+    if handled && number != SYS_EXIT {
+        // SAFETY: called at the syscall return boundary with the canonical slot installed.
+        let _ = unsafe { binding.runtime.preempt_point() };
+    }
+    handled
+}
+
 static KERNEL: AtomicPtr<Kernel> = AtomicPtr::new(core::ptr::null_mut());
 
 /// Optional outer dispatcher for kernel extensions such as Batch 11 IPC.
@@ -240,6 +392,28 @@ pub unsafe extern "C" fn omni_syscall_common(frame: *mut SyscallFrame) {
     }
     // SAFETY: caller contract.
     let f = unsafe { &mut *frame };
+    let nebula_context = NEBULA_CONTEXT.load(Ordering::Acquire);
+    if !nebula_context.is_null() {
+        let dispatch_ptr = NEBULA_DISPATCH.load(Ordering::Acquire);
+        if !dispatch_ptr.is_null() {
+            // SAFETY: install_nebula_syscall_binding stores only dispatch_nebula monomorphs.
+            let dispatch: NebulaDispatchFn = unsafe { core::mem::transmute(dispatch_ptr) };
+            // SAFETY: the context and callback are published together before user entry.
+            if unsafe { dispatch(nebula_context, frame) } {
+                return;
+            }
+        }
+        let extension = SYSCALL_HOOK.load(Ordering::Acquire);
+        if !extension.is_null() {
+            // SAFETY: install_syscall_hook stores only a SyscallHook function pointer.
+            let dispatch: SyscallHook = unsafe { core::mem::transmute(extension) };
+            // SAFETY: the entry stub supplied the exclusively owned frame.
+            unsafe { dispatch(frame) };
+        } else {
+            f.rax = status::NO_SYS as u64;
+        }
+        return;
+    }
     let hook = SYSCALL_HOOK.load(Ordering::Acquire);
     if !hook.is_null() {
         // SAFETY: install_syscall_hook stores only a SyscallHook function pointer.
@@ -270,4 +444,113 @@ pub fn entry_stub_bytes() -> &'static [u8] {
 pub struct PerCpu {
     pub kernel_rsp: u64,
     pub user_rsp: u64,
+}
+
+#[cfg(test)]
+mod nebula_binding_tests {
+    use super::*;
+    use nebula_scheduler_core::kstack::{GUARD_BYTES, StackPool};
+    use nebula_scheduler_core::kthread::{Config, MemError, ThreadParams};
+    use nebula_scheduler_core::omni::{CreateLegacyError, IdentityMapError};
+    use nebula_scheduler_core::thread::Priority;
+    use std::boxed::Box;
+    use std::vec;
+    use std::vec::Vec;
+
+    const BASE: u64 = 0x20_0000;
+    const STACK: u64 = 16 * 1024;
+    const SLOT_BYTES: u64 = STACK + GUARD_BYTES;
+    const ENTRY: u64 = 0x10_2000;
+
+    struct Mem(Vec<u8>);
+    impl StackMemory for Mem {
+        fn write(&mut self, addr: u64, data: &[u8]) -> Result<(), MemError> {
+            let start = addr.checked_sub(BASE).ok_or(MemError)? as usize;
+            let end = start.checked_add(data.len()).ok_or(MemError)?;
+            self.0
+                .get_mut(start..end)
+                .ok_or(MemError)?
+                .copy_from_slice(data);
+            Ok(())
+        }
+        fn zero(&mut self, addr: u64, len: u64) -> Result<(), MemError> {
+            let start = addr.checked_sub(BASE).ok_or(MemError)? as usize;
+            let end = start.checked_add(len as usize).ok_or(MemError)?;
+            self.0.get_mut(start..end).ok_or(MemError)?.fill(0);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn syscall_entry_uses_canonical_current_identity_and_address_space() {
+        const N: usize = 4;
+        let slot = Box::leak(Box::new(KernelSlot::<N, Mem>::new()));
+        let pool = StackPool::new(BASE, N as u64 * SLOT_BYTES, STACK, 1 << 30).unwrap();
+        let config = Config {
+            text_start: 0x10_0000,
+            text_end: 0x11_0000,
+            trampoline: 0x10_0100,
+        };
+        slot.install(
+            nebula_scheduler_core::dispatch::Kernel::new(
+                config,
+                pool,
+                Mem(vec![0; (N as u64 * SLOT_BYTES) as usize]),
+            )
+            .unwrap(),
+        );
+
+        let identities = Box::leak(Box::new(LegacyThreadMap::<N>::new()));
+        // SAFETY: the slot is leaked above and remains installed for the test lifetime.
+        let runtime = unsafe { SyscallRuntime::new(slot) };
+        runtime
+            .create_legacy(
+                identities,
+                0x0001_0000,
+                ThreadParams {
+                    entry: ENTRY,
+                    arg: 0,
+                    priority: Priority::new(3).unwrap(),
+                },
+                7,
+            )
+            .unwrap();
+        slot.with(|kernel| {
+            kernel.sched_mut().schedule().unwrap();
+        });
+        assert!(matches!(
+            runtime.create_legacy(
+                identities,
+                0x0001_0000,
+                ThreadParams {
+                    entry: ENTRY,
+                    arg: 0,
+                    priority: Priority::new(3).unwrap(),
+                },
+                7,
+            ),
+            Err(CreateLegacyError::Identity(
+                IdentityMapError::DuplicateLegacyId
+            ))
+        ));
+        assert_eq!(slot.with(|kernel| kernel.sched().handle_at(1)), None);
+
+        let binding = Box::leak(Box::new(unsafe {
+            NebulaSyscallBinding::new(slot, identities)
+        }));
+        let mut frame = SyscallFrame {
+            rax: SYS_THREAD_SELF,
+            rcx: 0x10_1000,
+            user_rsp: 0x20_0000,
+            ..SyscallFrame::default()
+        };
+        // SAFETY: the binding and its kernel slot were intentionally leaked for this test.
+        assert!(unsafe { dispatch_nebula::<N, Mem>(binding as *const _ as *const (), &mut frame) });
+        assert_eq!(frame.rax, 0x0001_0000);
+
+        frame.rax = SYS_SPACE_SELF;
+        // SAFETY: same static binding and exclusively owned frame.
+        assert!(unsafe { dispatch_nebula::<N, Mem>(binding as *const _ as *const (), &mut frame) });
+        assert_eq!(frame.rax, 7);
+    }
 }
