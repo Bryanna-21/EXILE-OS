@@ -422,3 +422,84 @@ pub struct PerCpu {
     pub kernel_rsp: u64,
     pub user_rsp: u64,
 }
+
+
+#[cfg(test)]
+mod nebula_binding_tests {
+    use super::*;
+    use nebula_scheduler_core::kstack::{StackPool, GUARD_BYTES};
+    use nebula_scheduler_core::kthread::{Config, MemError};
+    use nebula_scheduler_core::thread::{Priority, ThreadParams};
+
+    const BASE: u64 = 0x20_0000;
+    const STACK: u64 = 16 * 1024;
+    const SLOT_BYTES: u64 = STACK + GUARD_BYTES;
+    const ENTRY: u64 = 0x10_2000;
+
+    struct Mem(Vec<u8>);
+    impl StackMemory for Mem {
+        fn write(&mut self, addr: u64, data: &[u8]) -> Result<(), MemError> {
+            let start = addr.checked_sub(BASE).ok_or(MemError)? as usize;
+            let end = start.checked_add(data.len()).ok_or(MemError)?;
+            self.0.get_mut(start..end).ok_or(MemError)?.copy_from_slice(data);
+            Ok(())
+        }
+        fn zero(&mut self, addr: u64, len: u64) -> Result<(), MemError> {
+            let start = addr.checked_sub(BASE).ok_or(MemError)? as usize;
+            let end = start.checked_add(len as usize).ok_or(MemError)?;
+            self.0.get_mut(start..end).ok_or(MemError)?.fill(0);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn syscall_entry_uses_canonical_current_identity_and_address_space() {
+        const N: usize = 4;
+        let slot = Box::leak(Box::new(KernelSlot::<N, Mem>::new()));
+        let pool = StackPool::new(BASE, N as u64 * SLOT_BYTES, STACK, 1 << 30).unwrap();
+        let config = Config {
+            text_start: 0x10_0000,
+            text_end: 0x11_0000,
+            trampoline: 0x10_0100,
+        };
+        slot.install(nebula_scheduler_core::dispatch::Kernel::new(
+            config,
+            pool,
+            Mem(vec![0; (N as u64 * SLOT_BYTES) as usize]),
+        ).unwrap());
+
+        let handle = slot.with(|kernel| {
+            let handle = kernel.create_in_space(ThreadParams {
+                entry: ENTRY,
+                arg: 0,
+                priority: Priority::new(3).unwrap(),
+            }, 7).unwrap();
+            kernel.sched_mut().schedule().unwrap();
+            handle
+        });
+        let identities = Box::leak(Box::new(LegacyThreadMap::<N>::new()));
+        identities.bind(0x0001_0000, handle).unwrap();
+        let binding = Box::leak(Box::new(unsafe {
+            NebulaSyscallBinding::new(slot, identities)
+        }));
+
+        let mut frame = SyscallFrame {
+            rax: SYS_THREAD_SELF,
+            rcx: 0x10_1000,
+            user_rsp: 0x20_0000,
+            ..SyscallFrame::default()
+        };
+        // SAFETY: the binding and its kernel slot were intentionally leaked for this test.
+        assert!(unsafe {
+            dispatch_nebula::<N, Mem>(binding as *const _ as *const (), &mut frame)
+        });
+        assert_eq!(frame.rax, 0x0001_0000);
+
+        frame.rax = SYS_SPACE_SELF;
+        // SAFETY: same static binding and exclusively owned frame.
+        assert!(unsafe {
+            dispatch_nebula::<N, Mem>(binding as *const _ as *const (), &mut frame)
+        });
+        assert_eq!(frame.rax, 7);
+    }
+}
