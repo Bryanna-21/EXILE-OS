@@ -62,6 +62,8 @@ impl<const N: usize, M: StackMemory> IpcScheduler for CanonicalIpcScheduler<'_, 
         )
     }
 
+    fn now(&self) -> u64 { self.runtime.now() }
+
     fn wait(&self, thread: u32, event: u32, timeout_ticks: Option<u64>) -> IpcWaitResult {
         // SAFETY: canonical syscall entry supplies the pinned-slot and interrupt contract.
         match unsafe {
