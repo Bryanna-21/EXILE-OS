@@ -277,6 +277,8 @@ unsafe extern "C" {
     static omni8_user_blob_end: u8;
     static omni8_user_fault_blob_start: u8;
     static omni8_user_fault_blob_end: u8;
+    static omni8_nebula_user_blob_start: u8;
+    static omni8_nebula_user_blob_end: u8;
     static omni8_boot_stack_top: u8;
     static __text_start: u8;
     static __text_end: u8;
