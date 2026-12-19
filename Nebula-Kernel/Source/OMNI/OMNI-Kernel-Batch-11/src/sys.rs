@@ -14,7 +14,7 @@
 
 use crate::caps::{Handle, ObjectType, Rights};
 use crate::ipc::{
-    ABI_VERSION_WIRE, Desc, IpcScheduler, IpcWaitResult, MAX_DESC, MAX_MSG_BYTES, Mode, State,
+    ABI_VERSION_WIRE, Desc, IpcScheduler, IpcSchedulerError, IpcWaitResult, MAX_DESC, MAX_MSG_BYTES, Mode, State,
     WIRE_HEADER,
 };
 use crate::service::{MAX_SERVICE_NAME, ServiceDirectory};
@@ -84,12 +84,12 @@ impl<const N: usize, M: StackMemory + 'static> IpcScheduler for CanonicalIpcSche
         self.runtime.now()
     }
 
-    fn prepare_wait(&self, thread: u32) -> Result<Self::Ticket, ()> {
+    fn prepare_wait(&self, thread: u32) -> Result<Self::Ticket, IpcSchedulerError> {
         // SAFETY: short identity lookup; no switch occurs in this method.
-        let map = unsafe { self.identities.as_ref() }.ok_or(())?;
+        let map = unsafe { self.identities.as_ref() }.ok_or(IpcSchedulerError::Unavailable)?;
         (self.runtime.current_legacy_id(map) == Some(thread))
             .then_some(())
-            .ok_or(())
+            .ok_or(IpcSchedulerError::NotCurrent)
     }
 
     fn wait(
