@@ -37,6 +37,7 @@ pub enum ProcessError {
     DuplicateSpace,
     InvalidParent,
     InvalidState,
+    DuplicateThread,
     NotFound,
     HasChildren,
     ResourcesOwned,
@@ -179,10 +180,19 @@ impl ProcessTable {
         if thread == 0 {
             return Err(ProcessError::InvalidState);
         }
-        let record = self.slot_mut(pid).ok_or(ProcessError::NotFound)?;
+        let record = self.by_pid(pid).ok_or(ProcessError::NotFound)?;
         if record.state != ProcessState::Created || record.thread.is_some() {
             return Err(ProcessError::InvalidState);
         }
+        if self
+            .slots
+            .iter()
+            .flatten()
+            .any(|existing| existing.pid != pid && existing.thread == Some(thread))
+        {
+            return Err(ProcessError::DuplicateThread);
+        }
+        let record = self.slot_mut(pid).ok_or(ProcessError::NotFound)?;
         record.thread = Some(thread);
         record.state = ProcessState::Runnable;
         Ok(())
@@ -264,6 +274,9 @@ impl ProcessTable {
             } else {
                 Err(ProcessError::InvalidState)
             };
+        }
+        if record.thread.is_none() || record.state == ProcessState::Created {
+            return Err(ProcessError::InvalidState);
         }
         record.state = ProcessState::Exited;
         record.exit_status = Some(status);

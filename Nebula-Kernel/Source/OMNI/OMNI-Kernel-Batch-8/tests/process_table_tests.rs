@@ -70,6 +70,36 @@ fn scheduler_binding_and_lifecycle_are_checked() {
 }
 
 #[test]
+fn one_scheduler_identity_cannot_be_bound_to_two_processes() {
+    let mut table = ProcessTable::new();
+    let init = table.reserve_init(3, 0x400200, 0x4fff_f000).unwrap();
+    let child = table.reserve_child(init, 4, 0x500200, 0x5fff_f000).unwrap();
+    table.bind_thread(init, 0x0001_0001).unwrap();
+    assert_eq!(
+        table.bind_thread(child, 0x0001_0001),
+        Err(ProcessError::DuplicateThread)
+    );
+    assert_eq!(table.by_thread(0x0001_0001).unwrap().pid(), init);
+    assert_eq!(table.by_pid(child).unwrap().state(), ProcessState::Created);
+    table.bind_thread(child, 0x0001_0002).unwrap();
+    assert_eq!(table.by_thread(0x0001_0002).unwrap().pid(), child);
+}
+
+#[test]
+fn scheduler_exit_reconciliation_requires_a_published_thread() {
+    let mut table = ProcessTable::new();
+    let init = table.reserve_init(3, 0x400200, 0x4fff_f000).unwrap();
+    assert_eq!(
+        table.mark_exited_by_pid(init, -129),
+        Err(ProcessError::InvalidState)
+    );
+    assert_eq!(table.by_pid(init).unwrap().state(), ProcessState::Created);
+    table.bind_thread(init, 0x0001_0001).unwrap();
+    assert_eq!(table.mark_exited_by_pid(init, -129), Ok(()));
+    assert_eq!(table.by_pid(init).unwrap().exit_status(), Some(-129));
+}
+
+#[test]
 fn resources_must_be_reclaimed_and_children_reaped_before_parent() {
     let mut table = ProcessTable::new();
     let init = table.reserve_init(3, 0x400200, 0x4fff_f000).unwrap();
@@ -111,6 +141,22 @@ fn reaped_pids_are_never_reused() {
     table.reap(child).unwrap();
     let next = table.reserve_child(init, 5, 0x600200, 0x6fff_f000).unwrap();
     assert_eq!(next.raw(), 3);
+}
+
+#[test]
+fn scheduler_identity_can_be_reused_only_after_process_reaping() {
+    let mut table = ProcessTable::new();
+    let init = table.reserve_init(3, 0x400200, 0x4fff_f000).unwrap();
+    let child = table.reserve_child(init, 4, 0x500200, 0x5fff_f000).unwrap();
+    table.bind_thread(child, 0x0001_0002).unwrap();
+    table.mark_running(0x0001_0002).unwrap();
+    table.mark_exited(0x0001_0002, 0).unwrap();
+    table.mark_resources_reclaimed(child).unwrap();
+    table.reap(child).unwrap();
+
+    let next = table.reserve_child(init, 5, 0x600200, 0x6fff_f000).unwrap();
+    assert_eq!(table.bind_thread(next, 0x0001_0002), Ok(()));
+    assert_eq!(table.by_thread(0x0001_0002).unwrap().pid(), next);
 }
 
 #[test]
