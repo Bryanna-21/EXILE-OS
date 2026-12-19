@@ -750,10 +750,10 @@ mod real {
 
 #[cfg(test)]
 mod tests {
-    use std::prelude::v1::*;
     //! Model tests: the plan/complete protocol is driven by a simulated
     //! architecture layer (no assembly runs here). The `real_tests` module below
     //! executes the actual context switch on the x86-64 host.
+    use std::prelude::v1::*;
     use super::*;
     use crate::kstack::GUARD_BYTES;
     use crate::kthread::MemError;
@@ -1070,12 +1070,12 @@ mod tests {
 
 #[cfg(all(test, target_arch = "x86_64"))]
 mod real_tests {
-    use std::prelude::v1::*;
     //! Scenarios that EXECUTE the real context-switch assembly on the x86-64
     //! host: every thread runs on its own host-allocated stack and the
     //! scheduler really switches between them (cooperatively; the "timer" is a
     //! software tick from the idle thread). This is NOT a bare-metal or emulator
     //! test and does not cover privilege levels, interrupts or the kernel image.
+    use std::prelude::v1::*;
     use super::*;
     use crate::kstack::GUARD_BYTES;
     use crate::kthread::MemError;
@@ -1585,10 +1585,10 @@ mod real_tests {
 
 #[cfg(test)]
 mod cluster_tests {
-    use std::prelude::v1::*;
-    use std::thread_local;
     //! Multi-CPU bookkeeping: placement, remote wake, migration, FPU plumbing. No assembly runs;
     //! the CPUs are modelled by separate `Kernel`s in one `Cluster`.
+    use std::prelude::v1::*;
+    use std::thread_local;
     use super::*;
     use crate::kstack::GUARD_BYTES;
     use crate::kthread::MemError;
