@@ -14,9 +14,16 @@
 //! activate CR3 or authorize user-memory access.
 
 use crate::dispatch::{self, KernelSlot};
-use crate::kthread::{Error, StackMemory};
+use crate::kthread::{Error, StackMemory, ThreadParams};
 use crate::sched::{BlockOutcome, SleepOutcome, WakeOutcome};
 use crate::thread::{AddressSpaceId, BlockReason, Handle, ThreadId};
+
+/// Failure while creating a canonical thread and binding its legacy OMNI identity.
+#[derive(Debug)]
+pub enum CreateLegacyError {
+    Scheduler(Error),
+    Identity(IdentityMapError),
+}
 
 /// Borrowed view of the one canonical Nebula scheduler/dispatcher instance.
 ///
@@ -33,6 +40,25 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
     /// any thread or syscall can use this adapter.
     pub const unsafe fn new(slot: &'a KernelSlot<N, M>) -> Self {
         Self { slot }
+    }
+
+    /// Create a canonical thread and bind its legacy OMNI ID before it can be scheduled.
+    /// The caller must hold exclusive access to the identity map until this returns.
+    pub fn create_legacy(
+        &self,
+        identities: &mut LegacyThreadMap<N>,
+        legacy_id: u32,
+        params: ThreadParams,
+        address_space: AddressSpaceId,
+    ) -> Result<Handle, CreateLegacyError> {
+        identities.ensure_id_available(legacy_id)
+            .map_err(CreateLegacyError::Identity)?;
+        let handle = self.slot.with(|kernel| kernel.create_in_space(params, address_space))
+            .map_err(CreateLegacyError::Scheduler)?;
+        // The exclusive map borrow and fresh canonical handle make this bind infallible
+        // after the preflight check (duplicate handles cannot be newly allocated).
+        identities.bind(legacy_id, handle).map_err(CreateLegacyError::Identity)?;
+        Ok(handle)
     }
 
     /// Current canonical handle and globally unique scheduler thread ID.
@@ -403,6 +429,17 @@ impl<const N: usize> Default for LegacyThreadMap<N> {
 impl<const N: usize> LegacyThreadMap<N> {
     pub const fn new() -> Self {
         Self { entries: [None; N] }
+    }
+
+    /// Check the ID/capacity portion of a binding before allocating a canonical thread.
+    pub fn ensure_id_available(&self, legacy_id: u32) -> Result<(), IdentityMapError> {
+        if self.entries.iter().flatten().any(|entry| entry.legacy_id == legacy_id) {
+            return Err(IdentityMapError::DuplicateLegacyId);
+        }
+        if self.entries.iter().all(Option::is_some) {
+            return Err(IdentityMapError::Full);
+        }
+        Ok(())
     }
 
     /// Associate one legacy ABI identity with a real, caller-supplied Nebula handle.
