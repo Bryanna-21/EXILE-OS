@@ -153,7 +153,7 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
 
 def main():
     if os.environ.get("GITHUB_ACTIONS") == "true":
-        subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"],
+        subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "+refs/heads/main:refs/remotes/origin/main"],
                        check=True, capture_output=True, text=True)
         main_ref = "FETCH_HEAD"
     else:
