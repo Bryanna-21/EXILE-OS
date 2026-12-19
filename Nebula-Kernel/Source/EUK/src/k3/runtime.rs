@@ -1931,7 +1931,7 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     {
         fail("K3 thread-to-address-space map publication verification");
     }
-    crate::serial("EUK: K3 thread-to-address-space map published\n");
+    crate::serial("EUK: K3 canonical address-space identities registered\n");
 
     let pid_a = Pid(launch_a.pid.0);
     let pid_b = Pid(launch_b.pid.0);
