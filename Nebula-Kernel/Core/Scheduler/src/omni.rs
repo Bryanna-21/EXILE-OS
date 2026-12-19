@@ -177,6 +177,40 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         unsafe { self.sleep_current(ticks) }.map(Some)
     }
 
+    /// Sleep through Nebula's canonical dispatcher and translate the resumed thread's
+    /// recorded wake reason into the legacy OMNI result model.
+    ///
+    /// A missing or changed current-thread identity is rejected; the adapter never
+    /// guesses which thread resumed or converts an unknown wake reason into a timeout.
+    ///
+    /// # Safety
+    /// Caller must satisfy the canonical dispatcher's context-switch contract.
+    pub unsafe fn sleep_legacy_translated(
+        &self,
+        identities: &LegacyThreadMap<N>,
+        legacy_id: u32,
+        ticks: u64,
+    ) -> Result<Option<crate::omni_sleep::OmniSleepResult>, Error> {
+        // SAFETY: forwarded to the caller's dispatcher contract.
+        let Some(outcome) = (unsafe { self.sleep_legacy(identities, legacy_id, ticks) })? else {
+            return Ok(None);
+        };
+        let Some((resumed, _)) = self.current() else {
+            return Err(Error::Thread(crate::thread::Error::NoCurrent));
+        };
+        if identities.resolve(legacy_id) != Some(resumed) {
+            return Err(Error::Thread(crate::thread::Error::NotCurrent));
+        }
+        let wake_reason = if outcome == SleepOutcome::Immediate {
+            crate::thread::WakeReason::None
+        } else {
+            self.slot.with(|kernel| {
+                kernel.sched().thread(resumed).map(|thread| thread.wake_reason())
+            })?
+        };
+        Ok(Some(crate::omni_sleep::translate_sleep_result(outcome, wake_reason)))
+    }
+
     /// Voluntarily yield through Nebula's real context-switch backend.
     ///
     /// # Safety
