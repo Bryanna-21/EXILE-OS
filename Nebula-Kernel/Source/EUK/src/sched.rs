@@ -474,7 +474,7 @@ impl<const N: usize> Scheduler<N> {
         if t.wake_pending {
             t.wake_pending = false;
             t.block_reason = BlockReason::None;
-            t.deadline = None;
+            t.deadline = 0;
             return Ok(BlockOutcome::Continue);
         }
         if deadline <= now {
@@ -484,7 +484,7 @@ impl<const N: usize> Scheduler<N> {
             return Ok(BlockOutcome::Continue);
         }
         t.set_state(State::Sleeping)?;
-        t.deadline = Some(deadline);
+        t.deadline = deadline;
         t.block_reason = reason;
         t.wake_reason = WakeReason::None;
         Ok(BlockOutcome::Blocked)
