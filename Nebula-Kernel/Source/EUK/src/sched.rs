@@ -686,6 +686,7 @@ impl<const N: usize> Scheduler<N> {
 mod tests {
     use super::*;
     use crate::thread::{State::*, WakeReason};
+    use std::vec::Vec;
 
     type S = Scheduler<16>;
 
