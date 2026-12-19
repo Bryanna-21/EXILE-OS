@@ -229,3 +229,44 @@ fn process_snapshot_is_a_bounded_copy() {
     assert!(snapshot.iter().flatten().any(|r| r.pid() == child));
     assert_eq!(table.process_count(), 2);
 }
+
+
+#[test]
+fn wait_result_is_not_consumed_until_user_copy_commits() {
+    let mut table = ProcessTable::new();
+    let parent = table.reserve_init(3, 0x400200, 0x4fff_f000).unwrap();
+    let child = table.reserve_child(parent, 4, 0x500200, 0x5fff_f000).unwrap();
+    table.bind_thread(child, 0x0001_0002).unwrap();
+    table.mark_running(0x0001_0002).unwrap();
+    table.mark_exited(0x0001_0002, 23).unwrap();
+
+    // A runtime can validate/copy the result without consuming the wait first.
+    assert_eq!(table.peek_wait(parent, child), Ok(23));
+    assert_eq!(table.peek_wait(parent, child), Ok(23));
+    assert!(!table.by_pid(child).unwrap().was_waited());
+
+    // Only a successful copy is followed by this commit.
+    assert_eq!(table.commit_wait(parent, child), Ok(()));
+    assert!(table.by_pid(child).unwrap().was_waited());
+    assert_eq!(table.peek_wait(parent, child), Err(ProcessError::AlreadyWaited));
+    assert_eq!(table.commit_wait(parent, child), Err(ProcessError::AlreadyWaited));
+}
+
+#[test]
+fn failed_wait_copy_can_be_retried_without_losing_child_status() {
+    let mut table = ProcessTable::new();
+    let parent = table.reserve_init(3, 0x400200, 0x4fff_f000).unwrap();
+    let child = table.reserve_child(parent, 4, 0x500200, 0x5fff_f000).unwrap();
+    table.bind_thread(child, 0x0001_0002).unwrap();
+    table.mark_running(0x0001_0002).unwrap();
+    table.mark_exited(0x0001_0002, -7).unwrap();
+
+    // Model a failed copy_to_user: do not call commit_wait.
+    assert_eq!(table.peek_wait(parent, child), Ok(-7));
+    assert!(!table.by_pid(child).unwrap().was_waited());
+
+    // A later syscall with a valid destination can still deliver the same result.
+    assert_eq!(table.peek_wait(parent, child), Ok(-7));
+    table.commit_wait(parent, child).unwrap();
+    assert_eq!(table.claim_wait(parent, child), Err(ProcessError::AlreadyWaited));
+}
