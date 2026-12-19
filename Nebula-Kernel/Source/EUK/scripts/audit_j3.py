@@ -284,8 +284,36 @@ def main():
         untracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--others", "--exclude-standard"],
                                    check=True, capture_output=True, text=True).stdout.splitlines()
         restore_manifest = os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
-        restored_docs = set(Path(restore_manifest).read_text(encoding="utf-8").splitlines()) if restore_manifest and Path(restore_manifest).is_file() else set()
-        untracked = [name for name in untracked if name not in restored_docs]
+        repo_root = REPO.resolve()
+        def repo_relative(name):
+            candidate = (repo_root / name).resolve()
+            try:
+                return candidate.relative_to(repo_root).as_posix()
+            except ValueError:
+                return name.replace(chr(92), "/").removeprefix("./")
+        restored_docs = {
+            repo_relative(name)
+            for name in Path(restore_manifest).read_text(encoding="utf-8").splitlines()
+        } if restore_manifest and Path(restore_manifest).is_file() else set()
+        # Ignore only exact archive-restored inputs and the generated Zig cache.
+        # All other changed and untracked paths remain subject to the J3 allowlist.
+        changed = [
+            record for record in changed
+            if repo_relative(record.split("\\t", 1)[1]) not in restored_docs
+            and record.split("\\t", 1)[1] != ".zig-cache"
+            and not record.split("\\t", 1)[1].startswith(".zig-cache/")
+        ]
+        untracked = [
+            name for name in untracked
+            if repo_relative(name) not in restored_docs
+            and name != ".zig-cache"
+            and not name.startswith(".zig-cache/")
+        ]
+        print(
+            f"J3 audit provenance: {len(restored_docs)} exact restored paths; "
+            f"generated Zig cache filtered; manifest={'present' if restore_manifest and Path(restore_manifest).is_file() else 'missing'}",
+            flush=True,
+        )
         for rel, meta in manifest["modified_files"].items():
             blob = subprocess.run(["git", "-C", str(REPO), "rev-parse", f"{BASELINE}:{rel}"],
                                   check=True, capture_output=True, text=True).stdout.strip()
