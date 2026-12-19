@@ -68,6 +68,26 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         self.wake(handle).map(Some)
     }
 
+    /// Cancel a mapped legacy OMNI thread through Nebula's canonical scheduler.
+    /// Unlike an ordinary event wake, cancellation is recorded explicitly for both
+    /// blocked and sleeping threads. `Ok(None)` means the identity is unmapped or stale.
+    pub fn cancel_legacy(
+        &self,
+        identities: &LegacyThreadMap<N>,
+        legacy_id: u32,
+    ) -> Result<Option<WakeOutcome>, Error> {
+        let Some(handle) = identities.resolve(legacy_id) else {
+            return Ok(None);
+        };
+        self.slot.with(|kernel| {
+            if kernel.sched().thread(handle).is_err() {
+                return None;
+            }
+            Some(())
+        }).ok_or(Error::Thread(crate::thread::Error::Stale))?;
+        dispatch::cancel(self.slot, handle).map(Some)
+    }
+
     /// Read the canonical address-space ownership metadata for a legacy thread ID.
     /// This does not activate CR3 or authorize user-memory access.
     pub fn address_space_of_legacy(
