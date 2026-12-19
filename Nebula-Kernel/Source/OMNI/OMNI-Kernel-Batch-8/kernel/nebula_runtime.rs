@@ -27,9 +27,12 @@ struct IdentityMapCell(UnsafeCell<LegacyThreadMap<THREADS>>);
 unsafe impl Sync for IdentityMapCell {}
 impl IdentityMapCell {
     const fn new() -> Self { Self(UnsafeCell::new(LegacyThreadMap::new())) }
-    fn shared(&'static self) -> &'static LegacyThreadMap<THREADS> {
-        // SAFETY: setup has finished; the map is no longer mutated after binding publication.
-        unsafe { &*self.0.get() }
+    fn as_mut_ptr(&'static self) -> *mut LegacyThreadMap<THREADS> {
+        self.0.get()
+    }
+    fn with_ref<R>(&self, f: impl FnOnce(&LegacyThreadMap<THREADS>) -> R) -> R {
+        // SAFETY: single-CPU execution prevents overlap with the exclusive setup/reap closure.
+        unsafe { f(&*self.0.get()) }
     }
     fn with_mut<R>(&self, f: impl FnOnce(&mut LegacyThreadMap<THREADS>) -> R) -> R {
         // SAFETY: setup is single-CPU; this closure is the only mutable access path.
@@ -50,7 +53,7 @@ impl BindingCell {
         // SAFETY: called exactly once during single-CPU boot, after the identity map is populated.
         unsafe {
             let ptr = (*self.0.get()).as_mut_ptr();
-            ptr.write(NebulaSyscallBinding::new(&SLOT, IDENTITIES.shared()));
+            ptr.write(NebulaSyscallBinding::new(&SLOT, IDENTITIES.as_mut_ptr()));
             &*ptr
         }
     }
@@ -225,7 +228,7 @@ extern "C" fn idle(_: u64) -> ! {
     let runtime = unsafe { SyscallRuntime::new(&SLOT) };
     loop {
         if COMPLETED.load(Ordering::Acquire) == 2 {
-            match runtime.lifecycle_legacy(IDENTITIES.shared(), 3) {
+            match IDENTITIES.with_ref(|identities| runtime.lifecycle_legacy(identities, 3)) {
                 Ok(Some((State::Terminated, Some(42)))) => {
                     let mut reaped = [false; 3];
                     let count = IDENTITIES.with_mut(|identities| {
@@ -239,7 +242,7 @@ extern "C" fn idle(_: u64) -> ! {
                         })
                     });
                     if count != 3 || !reaped.into_iter().all(|value| value)
-                        || !IDENTITIES.shared().is_empty()
+                        || IDENTITIES.with_ref(|identities| !identities.is_empty())
                     {
                         fail("Nebula canonical thread stack/identity reaping");
                     }
