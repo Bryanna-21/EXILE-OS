@@ -23,17 +23,25 @@ struct StackArena([u8; ARENA_BYTES]);
 
 static ARENA: Global<StackArena> = Global::new(StackArena([0; ARENA_BYTES]));
 static SLOT: KernelSlot<THREADS, IdentityStackMemory> = KernelSlot::new();
-static IDENTITIES: Global<LegacyThreadMap<THREADS>> =
-    Global::new(LegacyThreadMap::new());
+struct IdentityMapCell(UnsafeCell<LegacyThreadMap<THREADS>>);
+unsafe impl Sync for IdentityMapCell {}
+impl IdentityMapCell {
+    const fn new() -> Self { Self(UnsafeCell::new(LegacyThreadMap::new())) }
+    const fn shared(&'static self) -> &'static LegacyThreadMap<THREADS> {
+        // SAFETY: the map is static and its address never changes.
+        unsafe { &*self.0.get() }
+    }
+    fn exclusive(&'static self) -> &'static mut LegacyThreadMap<THREADS> {
+        // SAFETY: setup is single-CPU and completes before any thread is dispatched.
+        unsafe { &mut *self.0.get() }
+    }
+}
+static IDENTITIES: IdentityMapCell = IdentityMapCell::new();
 static PERCPU: Global<PerCpu> = Global::new(PerCpu { kernel_rsp: 0, user_rsp: 0 });
 static RESCHED: AtomicBool = AtomicBool::new(false);
 static COMPLETED: AtomicU32 = AtomicU32::new(0);
 static BINDING: NebulaSyscallBinding<THREADS, IdentityStackMemory> =
-    unsafe { NebulaSyscallBinding::new(&SLOT, &IDENTITIES_REF) };
-
-// A stable shared reference is safe because the Global wrapper owns the map for the
-// entire boot lifetime; all mutations occur during single-CPU setup before user entry.
-static IDENTITIES_REF: LegacyThreadMap<THREADS> = LegacyThreadMap::new();
+    unsafe { NebulaSyscallBinding::new(&SLOT, IDENTITIES.shared()) };
 
 struct IdentityStackMemory {
     base: u64,
@@ -206,7 +214,7 @@ pub fn run() -> ! {
             priority: Priority::new(4).unwrap_or_else(|_| fail("Nebula worker priority")),
         };
         // SAFETY: the identity map is static and only mutated here before any thread runs.
-        let identities = unsafe { IDENTITIES.get() };
+        let identities = IDENTITIES.exclusive();
         let runtime = unsafe { SyscallRuntime::new(&SLOT) };
         runtime.create_legacy(identities, id, params, 0)
             .unwrap_or_else(|_| fail("Nebula canonical worker registration"));
