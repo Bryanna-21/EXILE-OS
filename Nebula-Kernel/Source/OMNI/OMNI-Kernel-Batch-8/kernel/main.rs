@@ -228,7 +228,9 @@ impl UserBacking for MappedUserBacking {
     }
 }
 
+#[cfg(not(nebula_runtime))]
 static USER_BACKING: MappedUserBacking = MappedUserBacking;
+#[cfg(not(nebula_runtime))]
 static KERNEL: Kernel = Kernel::new(&USER_BACKING, false);
 #[cfg(any(omni8_ring3, omni8_native_init))]
 static IPC: IpcKernel<'static> = IpcKernel::new(&KERNEL, &USER_BACKING);
@@ -992,6 +994,7 @@ fn mask_legacy_pic() {
     }
 }
 
+#[cfg(not(nebula_runtime))]
 fn selftest_sched() {
     let sched: &Sched = &KERNEL.sched;
     match selftest::run_order_scenario(sched, &ORDER_LOG) {
