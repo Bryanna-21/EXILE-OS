@@ -1,10 +1,12 @@
-//! Context switching: the assembly lives in `arch/x86_64/context.S`; this file builds
+//! Context switching: the assembly lives in arch/x86_64/context.S; this file builds
 //! initial stack frames and validates saved stack pointers before they are ever loaded.
+//! The initial frame layout is defined by Nebula's shared scheduler ABI crate.
 
 #[cfg(not(target_arch = "x86_64"))]
 compile_error!("OMNI-Kernel-Batch-7 is x86-64 only; there is no ARM64 implementation here");
 
 use core::arch::global_asm;
+use nebula_scheduler_core::arch::x86_64::OmniFrame;
 
 global_asm!(include_str!("arch/x86_64/context.S"), options(att_syntax));
 
@@ -40,7 +42,7 @@ pub fn trampoline_address() -> usize {
 /// Build the first frame of a new thread. Returns the saved stack pointer to store.
 ///
 /// # Safety
-/// `base` must point to `size` writable bytes, 16-byte aligned, owned by the caller and
+/// base must point to size writable bytes, 16-byte aligned, owned by the caller and
 /// not in use by any thread.
 pub unsafe fn init_stack(
     base: *mut u8,
@@ -59,18 +61,16 @@ pub unsafe fn init_stack(
     }
     let rsp = base as usize + size - TOP_SLACK;
     debug_assert!(rsp % 16 == 0);
-    let w = rsp as *mut usize;
-    // SAFETY: rsp..rsp+FRAME_BYTES is inside the region (TOP_SLACK > FRAME_BYTES).
-    unsafe {
-        w.add(0).write(hook_arg); // r15
-        w.add(1).write(hook as usize); // r14
-        w.add(2).write(arg); // r13
-        w.add(3).write(entry as usize); // r12
-        w.add(4).write(0); // rbx
-        w.add(5).write(0); // rbp (ends frame-pointer walks)
-        w.add(6).write(INITIAL_RFLAGS); // rflags
-        w.add(7).write(trampoline_address()); // return address
-    }
+    let frame = OmniFrame::initial(
+        hook_arg as u64,
+        hook as usize as u64,
+        arg as u64,
+        entry as usize as u64,
+        trampoline_address() as u64,
+    );
+    // SAFETY: rsp is 16-byte aligned and the eight-word frame fits below TOP_SLACK.
+    // OmniFrame is repr(C), eight u64 words, matching context.S pop/ret order.
+    unsafe { core::ptr::write(rsp as *mut OmniFrame, frame) };
     rsp
 }
 
@@ -95,17 +95,17 @@ pub fn validate_saved_rsp(base: usize, size: usize, rsp: usize) -> bool {
 }
 
 /// # Safety
-/// `base` must point to a stack initialised by `init_stack`.
+/// base must point to a stack initialised by init_stack.
 pub unsafe fn canary_ok(base: *const u8) -> bool {
-    // SAFETY: caller guarantees `base` is a valid stack base.
+    // SAFETY: caller guarantees base is a valid stack base.
     unsafe { (base as *const u64).read() == CANARY }
 }
 
-/// Save the current context into `*save`, load `to`, and resume it.
+/// Save the current context into *save, load to, and resume it.
 ///
 /// # Safety
-/// `to` must be a stack pointer produced by `init_stack` or a previous `switch`, for a
-/// stack that is alive and not currently executing; `save` must stay valid until the
+/// to must be a stack pointer produced by init_stack or a previous switch, for a
+/// stack that is alive and not currently executing; save must stay valid until the
 /// matching resume.
 pub unsafe fn switch(save: *mut usize, to: usize) {
     // SAFETY: forwarded contract.
