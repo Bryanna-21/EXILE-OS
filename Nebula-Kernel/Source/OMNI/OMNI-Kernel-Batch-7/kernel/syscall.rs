@@ -451,6 +451,7 @@ pub struct PerCpu {
 mod nebula_binding_tests {
     use super::*;
     use nebula_scheduler_core::kstack::{GUARD_BYTES, StackPool};
+    use nebula_scheduler_core::omni::{CreateLegacyError, IdentityMapError};
     use nebula_scheduler_core::kthread::{Config, MemError, ThreadParams};
     use nebula_scheduler_core::thread::Priority;
     use std::boxed::Box;
@@ -533,8 +534,8 @@ mod nebula_binding_tests {
                 },
                 7,
             ),
-            Err(crate::omni::CreateLegacyError::Identity(
-                crate::omni::IdentityMapError::DuplicateLegacyId
+            Err(CreateLegacyError::Identity(
+                IdentityMapError::DuplicateLegacyId
             ))
         ));
         assert_eq!(slot.with(|kernel| kernel.sched().handle_at(1)), None);
