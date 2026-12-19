@@ -479,7 +479,7 @@ impl<const N: usize> Scheduler<N> {
         }
         if deadline <= now {
             t.block_reason = BlockReason::None;
-            t.deadline = None;
+            t.deadline = 0;
             t.wake_reason = WakeReason::Timeout;
             return Ok(BlockOutcome::Continue);
         }
