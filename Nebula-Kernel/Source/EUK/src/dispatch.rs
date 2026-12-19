@@ -181,9 +181,23 @@ impl<const N: usize, M: StackMemory> Kernel<N, M> {
     }
 
     pub fn create(&mut self, p: ThreadParams) -> Result<Handle, Error> {
-        let h = self.stacks.create(&mut self.sched, &mut self.mem, p)?;
+        self.create_in_space(p, crate::thread::KERNEL_ADDRESS_SPACE)
+    }
+
+    /// Creates a thread with explicit address-space ownership metadata. This records identity
+    /// only; `CpuHooks::switch_thread` remains responsible for real address-space activation.
+    pub fn create_in_space(
+        &mut self,
+        p: ThreadParams,
+        address_space: crate::thread::AddressSpaceId,
+    ) -> Result<Handle, Error> {
+        let h = self.stacks.create_in_space(&mut self.sched, &mut self.mem, p, address_space)?;
         self.init_fpu(h);
         Ok(h)
+    }
+
+    pub fn address_space_of(&self, h: Handle) -> Result<crate::thread::AddressSpaceId, Error> {
+        self.sched.address_space_of(h).map_err(Error::from)
     }
 
     pub fn create_idle(&mut self, entry: u64, arg: u64) -> Result<Handle, Error> {
