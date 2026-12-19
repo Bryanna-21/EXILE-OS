@@ -975,6 +975,15 @@ mod tests {
             Ok(BlockOutcome::Continue)
         );
         assert_eq!(s.thread(a).unwrap().wake_reason(), WakeReason::None);
+
+        // A tick between deadline calculation and block entry must not extend the wait.
+        let deadline = s.now() + 1;
+        s.tick();
+        assert_eq!(
+            s.block_current_until_deadline(BlockReason::Event(47), deadline),
+            Ok(BlockOutcome::Continue)
+        );
+        assert_eq!(s.thread(a).unwrap().wake_reason(), WakeReason::Timeout);
     }
     #[test]
     fn zero_sleep_is_immediate_and_overflow_is_rejected() {
