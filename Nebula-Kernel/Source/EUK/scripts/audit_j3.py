@@ -149,6 +149,7 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
     "nebula/omni-syscall-lifecycle-adapter-2026-12-19",
     "nebula/omni-sleep-result-bridge-2026-12-19",
     "nebula/omni-thread-reap-bridge-2026-12-19",
+    "nebula/omni-cancel-semantics-2026-12-19",
 }:
     ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
         ".github/workflows/nebula-consolidation.yml",
