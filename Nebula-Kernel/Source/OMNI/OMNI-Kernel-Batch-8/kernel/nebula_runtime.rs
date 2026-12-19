@@ -384,7 +384,7 @@ extern "C" fn idle(_: u64) -> ! {
                     finish(true);
                 }
                 Ok(Some((State::Terminated, Some(status)))) => {
-                    out!("OMNI8 FAIL: Nebula ring-3 syscall exit status={}\\n", status);
+                    out!("OMNI8 FAIL: Nebula ring-3 syscall exit status={}\n", status);
                     finish(false);
                 }
                 Ok(Some((State::Terminated, None))) => fail("Nebula ring-3 missing syscall exit status"),
