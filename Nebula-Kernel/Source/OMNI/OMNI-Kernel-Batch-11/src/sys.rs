@@ -41,9 +41,9 @@ impl<'a, const N: usize, M: StackMemory> CanonicalIpcScheduler<'a, N, M> {
 }
 
 impl<const N: usize, M: StackMemory> IpcScheduler for CanonicalIpcScheduler<'_, N, M> {
-    fn is_live(&self, thread: ThreadId) -> bool {
+    fn is_live(&self, thread: u32) -> bool {
         matches!(
-            self.runtime.lifecycle_legacy(self.identities, thread.raw()),
+            self.runtime.lifecycle_legacy(self.identities, thread),
             Ok(Some(_))
         )
     }
@@ -480,21 +480,21 @@ impl<'k> IpcKernel<'k> {
             }
             // Queue inspection, ticket snapshot and registration are atomic under the IPC lock.
             let ticket = k.sched.prepare_block().map_err(|_| status::INVALID_STATE)?;
-            if !st.add_send_waiter(dst, caller, &k.sched) {
+            if !st.add_send_waiter(dst, caller.raw(), &k.sched) {
                 return Err(status::BUSY);
             }
             if let Some(ci) = cancel_oi
-                && !st.add_waiter(ci, caller, &k.sched)
+                && !st.add_waiter(ci, caller.raw(), &k.sched)
             {
-                st.remove_send_waiter(dst, caller);
+                st.remove_send_waiter(dst, caller.raw());
                 return Err(status::BUSY);
             }
             drop(st);
             let r = k.sched.block(ticket, deadline);
             let mut st = self.state.lock();
-            st.remove_send_waiter(dst, caller);
+            st.remove_send_waiter(dst, caller.raw());
             if let Some(ci) = cancel_oi {
-                st.remove_waiter(ci, caller);
+                st.remove_waiter(ci, caller.raw());
             }
             drop(st);
             match r {
@@ -575,21 +575,21 @@ impl<'k> IpcKernel<'k> {
             // The ticket is taken while the state lock is held: a sender cannot enqueue and wake us
             // between the emptiness check and the block.
             let ticket = k.sched.prepare_block().map_err(|_| status::INVALID_STATE)?;
-            if !st.add_waiter(oi, caller, &k.sched) {
+            if !st.add_waiter(oi, caller.raw(), &k.sched) {
                 return Err(status::BUSY);
             }
             if let Some(ci) = cancel_oi
-                && !st.add_waiter(ci, caller, &k.sched)
+                && !st.add_waiter(ci, caller.raw(), &k.sched)
             {
-                st.remove_waiter(oi, caller);
+                st.remove_waiter(oi, caller.raw());
                 return Err(status::BUSY);
             }
             drop(st);
             let r = k.sched.block(ticket, deadline);
             let mut st = self.state.lock();
-            st.remove_waiter(oi, caller);
+            st.remove_waiter(oi, caller.raw());
             if let Some(ci) = cancel_oi {
-                st.remove_waiter(ci, caller);
+                st.remove_waiter(ci, caller.raw());
             }
             drop(st);
             match r {
