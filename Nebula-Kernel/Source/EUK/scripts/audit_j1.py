@@ -131,10 +131,10 @@ if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or nebula_branch in {
     )
 
 try:
-    # Use the exact base snapshot supplied by the pull_request event. Comparing
-    # against a later main tip misclassifies main-only changes as PR modifications
-    # when this long-lived consolidation branch has not been rebased.
+    # Compare exact PR base/head commits; Actions checks out a synthetic merge commit.
+    # This reproduces GitHub's changed-file set without CI-created merge-tree paths.
     base_sha = os.environ.get("NEBULA_AUDIT_BASE_SHA")
+    head_sha = os.environ.get("NEBULA_AUDIT_HEAD_SHA")
     if base_sha:
         subprocess.run(["git", "-C", str(REPO), "cat-file", "-e", f"{base_sha}^{{commit}}"],
                        check=True, capture_output=True, text=True)
@@ -143,16 +143,14 @@ try:
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "+refs/heads/main:refs/remotes/origin/main"],
                        check=True, capture_output=True, text=True)
         audit_base = "origin/main"
-    # The PR base tip can advance independently of this long-lived branch.
-    # Audits must inspect the PR's actual contribution, which starts at the
-    # common ancestor of that exact base snapshot and HEAD (GitHub's PR diff).
-    merge_base = subprocess.run(
-        ["git", "-C", str(REPO), "merge-base", audit_base, "HEAD"],
-        check=True, capture_output=True, text=True
-    ).stdout.strip()
-    require(bool(merge_base), "could not resolve PR merge-base for path audit")
+    if head_sha:
+        subprocess.run(["git", "-C", str(REPO), "cat-file", "-e", f"{head_sha}^{{commit}}"],
+                       check=True, capture_output=True, text=True)
+        audit_head = head_sha
+    else:
+        audit_head = "HEAD"
     changed = subprocess.run(
-        ["git", "-C", str(REPO), "diff", "--name-only", merge_base, "HEAD"],
+        ["git", "-C", str(REPO), "diff", "--name-only", audit_base, audit_head],
         check=True, capture_output=True, text=True
     ).stdout.splitlines()
     # Zig's local cache is generated during the earlier OMNI test stage. It is
