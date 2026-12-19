@@ -91,6 +91,7 @@ run rustc "${COMMON[@]}" --crate-type rlib --crate-name omni10 --extern "omni_ke
 run rustc "${COMMON[@]}" --crate-type rlib --crate-name omni11 --extern "omni_kernel7=$OUT/libomni_kernel7.rlib" \
     --extern "omni8=$OUT/libomni8.rlib" --extern "omni10=$OUT/libomni10.rlib" "$B11/src/lib.rs" --out-dir "$OUT"
 run rustc "${COMMON[@]}" "${CHECKCFG[@]}" "${RUSTCFG[@]}" --crate-type staticlib --crate-name omni8_kernel \
+    --extern "nebula_scheduler_core=$OUT/libnebula_scheduler_core.rlib" \
     --extern "omni_kernel7=$OUT/libomni_kernel7.rlib" --extern "omni8=$OUT/libomni8.rlib" \
     --extern "omni10=$OUT/libomni10.rlib" --extern "omni11=$OUT/libomni11.rlib" "$ROOT/kernel/main.rs" --out-dir "$OUT"
 
