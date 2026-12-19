@@ -364,7 +364,6 @@ impl<'k> IpcKernel<'k> {
             SYS_CANCEL_SIGNAL => {
                 require_zero(&a, 1)?;
                 let h = handle_arg(a[0])?;
-                let k = self.abi.kernel;
                 let mut st = self.state.lock();
                 let (oi, _) = st.resolve(space, h, ObjectType::Cancellation, Rights::SIGNAL)?;
                 st.signal_cancel(oi, scheduler);
@@ -470,7 +469,6 @@ impl<'k> IpcKernel<'k> {
     }
 
     fn send(&self, scheduler: &impl IpcScheduler, memory: &impl IpcUserMemory, caller: u32, space: SpaceId, ep: Handle, args_ptr: u64) -> R<i64> {
-        let k = self.abi.kernel;
         let mut ab = [0u8; SEND_ARGS_SIZE];
         memory.copy_in(space, args_ptr, &mut ab)?;
         let msg_ptr = u64le(&ab, 0);
@@ -591,7 +589,6 @@ impl<'k> IpcKernel<'k> {
     }
 
     fn recv(&self, scheduler: &impl IpcScheduler, memory: &impl IpcUserMemory, caller: u32, space: SpaceId, ep: Handle, args_ptr: u64) -> R<i64> {
-        let k = self.abi.kernel;
         let mut ab = [0u8; RECV_ARGS_SIZE];
         memory.copy_in(space, args_ptr, &mut ab)?;
         let buf_ptr = u64le(&ab, 0);
