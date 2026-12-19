@@ -683,8 +683,17 @@ impl<'k> IpcKernel<'k> {
     /// Release every capability of `space` (idempotent). Must be called when a space is destroyed.
     pub fn cleanup_space(&self, space: SpaceId) {
         let k = self.abi.kernel;
+        self.cleanup_space_with_scheduler(space, &k.sched);
+    }
+
+    /// Release a space's IPC capabilities through the selected scheduler authority.
+    pub fn cleanup_space_with_scheduler(
+        &self,
+        space: SpaceId,
+        scheduler: &impl IpcScheduler,
+    ) {
         self.services.lock().owner_exited(space);
-        self.state.lock().cleanup_space(space, &k.sched);
+        self.state.lock().cleanup_space(space, scheduler);
     }
 
     /// Kill all threads of `space` and release its capabilities.
