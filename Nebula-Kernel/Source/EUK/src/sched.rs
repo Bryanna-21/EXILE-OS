@@ -498,7 +498,7 @@ impl<const N: usize> Scheduler<N> {
             State::Blocked | State::Sleeping => {
                 self.make_ready(h)?;
                 let t = self.table.get_mut(h)?;
-                t.wake_reason = if state == State::Sleeping {
+                t.wake_reason = if t.block_reason == BlockReason::Sleep {
                     WakeReason::Cancelled
                 } else {
                     WakeReason::Event
