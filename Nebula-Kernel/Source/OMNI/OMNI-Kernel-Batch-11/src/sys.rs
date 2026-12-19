@@ -130,7 +130,8 @@ const SLOT_REVOKED: u32 = 2;
 type R<T> = Result<T, i64>;
 
 /// User-memory authority supplied by the active runtime. Implementations must
-/// validate the complete range and permissions before copying any bytes.
+/// validate every page and permission for the complete range before touching memory;
+/// partial copies on validation failure are forbidden.
 pub trait IpcUserMemory {
     fn copy_in(&self, space: SpaceId, addr: u64, out: &mut [u8]) -> Result<(), i64>;
     fn copy_out(&self, space: SpaceId, addr: u64, data: &[u8]) -> Result<(), i64>;
