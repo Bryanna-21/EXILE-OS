@@ -651,6 +651,29 @@ omni8_nebula_user_blob_start:
     movl 0(%rsp), %r12d
     movl 4(%rsp), %r13d
 
+    /* Empty receive with a finite deadline must block on the canonical scheduler and time out. */
+    leaq 512(%rsp), %rax
+    movq %rax, 320(%rsp)
+    movl $992, 328(%rsp)
+    movl $0, 332(%rsp)
+    leaq 1536(%rsp), %rax
+    movq %rax, 336(%rsp)
+    movq $1, 344(%rsp)
+    movl $0, 352(%rsp)
+    movl $0, 356(%rsp)
+    movq $0, 360(%rsp)
+    movl %r13d, %edi
+    leaq 320(%rsp), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x103, %eax
+    syscall
+    testq %rax, %rax
+    jns .Lnebula_user_fail
+    movq $0, 344(%rsp)
+
     /* A one-byte payload in the fixed 32-byte wire header. */
     movl $33, 128(%rsp)
     movw $1, 132(%rsp)
