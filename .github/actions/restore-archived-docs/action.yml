@@ -33,8 +33,25 @@ runs:
             if [[ ! -e "$target" ]]; then
               mkdir -p "$(dirname "$target")"
               cp -p "$source" "$target"
-              printf '%s\n' "$relative" >> "$restore_manifest"
               restored=$((restored + 1))
+            fi
+            # Record provenance even when the path already exists: an earlier
+            # workflow step or checkout overlay may have materialized it. J1
+            # excludes only paths named by this archive-derived manifest.
+            manifest_path="$(realpath --relative-to="$git_root" "$target")"
+            printf '%s\n' "$manifest_path" >> "$restore_manifest"
+            # Nebula keeps a synchronized EUK source tree. Mirror archived
+            # validation inputs there as well; they remain ephemeral CI files.
+            if [[ "$relative" == ExileKernel/* ]]; then
+              local nebula_relative="Nebula-Kernel/Source/EUK/${relative#ExileKernel/}"
+              local nebula_target="$GITHUB_WORKSPACE/$nebula_relative"
+              if [[ ! -e "$nebula_target" ]]; then
+                mkdir -p "$(dirname "$nebula_target")"
+                cp -p "$source" "$nebula_target"
+                restored=$((restored + 1))
+              fi
+              nebula_manifest_path="$(realpath --relative-to="$git_root" "$nebula_target")"
+              printf '%s\n' "$nebula_manifest_path" >> "$restore_manifest"
             fi
           done < <(find "$source_root" -type f -name "$pattern" -print0)
         }

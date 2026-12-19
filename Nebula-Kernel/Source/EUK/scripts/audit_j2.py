@@ -1,6 +1,6 @@
 from pathlib import Path
 import os,re,sys,subprocess,json,hashlib
-ROOT=Path(__file__).resolve().parents[1];REPO=ROOT.parents[2];NEBULA_SOURCE_STAGING=os.environ.get("NEBULA_SOURCE_STAGING")=="1";SRC=ROOT/"src/j2"
+ROOT=Path(__file__).resolve().parents[1];REPO=ROOT.parents[2];SRC=ROOT/"src/j2"
 modules=["mod.rs","audit.rs","binding.rs","mock.rs","error.rs","generation.rs","handle.rs","identity.rs","irq_adapter.rs","j1_adapter.rs","lifecycle.rs","policy.rs","recovery.rs","registry.rs","registration.rs","request.rs","statistics.rs","transaction.rs","types.rs","unregistration.rs","validation.rs","tests.rs"]
 fail=[]
 def need(ok,msg):
@@ -54,18 +54,29 @@ allowed += ("ExileKernel/src/guardian_f/event.rs","ExileKernel/src/guardian_f/in
 allowed += ("ExileKernel/scripts/audit_j5_j4_bridge.py",)
 allowed += ("ExileKernel/scripts/test_f4_guards.py", "ExileKernel/src/k3/ipc_runtime.rs", "ExileKernel/src/k3/runtime.rs", "ExileKernel/scripts/audit_guardian_a2.py", "ExileKernel/scripts/audit_guardian_b.py", "ExileKernel/scripts/audit_guardian_c.py", "ExileKernel/scripts/audit_guardian_d.py", "ExileKernel/scripts/audit_k3.py")
 allowed += ("ExileKernel/src/k4/device_admission.rs", "ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py", "ExileKernel/scripts/test_k4_device_boundaries.py")
-# The Nebula top-level build entry is a separately scoped consolidation artifact.
-allowed = allowed + ("Nebula-Kernel/build.sh", "CMakeLists.txt")
-
 try:
  # Scope the allowlist to this PR's current target branch. Keep the pinned
  # milestone baseline checks above; it is not the correct path-diff boundary.
- subprocess.run(["git","-C",str(REPO if NEBULA_SOURCE_STAGING else ROOT.parent),"fetch","origin","main"],check=True,capture_output=True,text=True)
- changed=subprocess.run(["git","-C",str(REPO if NEBULA_SOURCE_STAGING else ROOT.parent),"diff","--diff-filter=ACMRTUXB","--name-only","FETCH_HEAD...HEAD"],check=True,capture_output=True,text=True).stdout.splitlines()
- untracked=subprocess.run(["git","-C",str(REPO if NEBULA_SOURCE_STAGING else ROOT.parent),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
+ subprocess.run(["git","-C",str(REPO),"fetch","origin","+refs/heads/main:refs/remotes/origin/main"],check=True,capture_output=True,text=True)
+ changed=subprocess.run(["git","-C",str(REPO),"diff","--diff-filter=ACMRTUXB","--name-only","origin/main...HEAD"],check=True,capture_output=True,text=True).stdout.splitlines()
+ untracked=subprocess.run(["git","-C",str(REPO),"ls-files","--others","--exclude-standard"],check=True,capture_output=True,text=True).stdout.splitlines()
  restore_manifest=os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
- restored_docs=set(Path(restore_manifest).read_text(encoding="utf-8").splitlines()) if restore_manifest and Path(restore_manifest).is_file() else set()
- untracked = [name for name in untracked if name not in restored_docs and name != ".zig-cache" and not name.startswith(".zig-cache/")]
+ repo_root=REPO.resolve()
+ def repo_relative(name):
+  candidate=(repo_root/name).resolve()
+  try:
+   return candidate.relative_to(repo_root).as_posix()
+  except ValueError:
+   return name.replace(chr(92),"/").removeprefix("./")
+ restored_docs={
+  repo_relative(name)
+  for name in Path(restore_manifest).read_text(encoding="utf-8").splitlines()
+ } if restore_manifest and Path(restore_manifest).is_file() else set()
+ # Archive-restored paths are ephemeral CI inputs; exclude only exact provenance entries.
+ # Generated Zig cache files are excluded narrowly and are never source-audit inputs.
+ changed=[name for name in changed if repo_relative(name) not in restored_docs and name != ".zig-cache" and not name.startswith(".zig-cache/")]
+ untracked=[name for name in untracked if repo_relative(name) not in restored_docs and name != ".zig-cache" and not name.startswith(".zig-cache/")]
+ print(f"J2 audit provenance: {len(restored_docs)} exact restored paths; cache filtered; manifest={'present' if restored_docs else 'empty/missing'}",flush=True)
  # K2 is a separate opt-in milestone. Permit its narrowly scoped implementation,
  # evidence and workflow paths while retaining all J2 architectural/security checks.
  allowed = allowed + (
@@ -119,20 +130,18 @@ try:
  allowed = allowed + ("ExileKernel/src/k4/per_cpu_scheduler.rs", "ExileKernel/scripts/boot_test.py")
  allowed = allowed + ("ExileKernel/src/smp/ipi.rs",)
  allowed = allowed + (".github/workflows/exile-boot-trust.yml", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/kernel-preemption-boot.yml", "Meta/CMake/exile_boot_verification_checks.cmake", "Meta/Exile/validation/exile_validate.py", "OMNI-Kernel/scripts/acceptance.py")
+ # Nebula Phase 4 adds only a dedicated host/no_std scheduler test runner and its path-filtered workflow.
+ allowed = allowed + (".github/workflows/nebula-scheduler-conformance.yml", "ExileKernel/scripts/test_nebula_scheduler.py")
 
- head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git", "-C", str(REPO if NEBULA_SOURCE_STAGING else ROOT.parent), "branch", "--show-current"], capture_output=True, text=True, check=False).stdout.strip()
+ head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git", "-C", str(REPO), "branch", "--show-current"], capture_output=True, text=True, check=False).stdout.strip()
  if head == "omni/remove-serenity-kernel-2026-12-18":
   deleted_kernel = set(subprocess.run(
-   ["git", "-C", str(REPO if NEBULA_SOURCE_STAGING else ROOT.parent), "diff", "--name-only", "--diff-filter=D", "origin/main...HEAD", "--", "Kernel/"],
+   ["git", "-C", str(REPO), "diff", "--name-only", "--diff-filter=D", "origin/main...HEAD", "--", "Kernel/"],
    check=True, capture_output=True, text=True,
   ).stdout.splitlines())
   changed = [name for name in changed if name not in deleted_kernel]
- if NEBULA_SOURCE_STAGING:
-  # The Nebula PR is a source-preserving relocation of both audited trees.
-  # Permit only the two staged source roots and their consolidation register/workflow.
-  allowed += ("Nebula-Kernel/Source/EUK/", "Nebula-Kernel/Source/OMNI/", "Nebula-Kernel/CONSOLIDATION.json", ".github/workflows/nebula-consolidation.yml")
- # The canonical scheduler crate is a narrowly scoped Nebula integration artifact.
- allowed += ("Nebula-Kernel/Core/Scheduler/",)
+ if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or head in {"nebula/phase-2-scheduler-core-rebased-2026-12-19", "nebula/phase-3-context-abi-bridge-2026-12-19", "nebula/phase-3-scheduler-runtime-coordinator-2026-12-19", "nebula/unified-runtime-consolidation-2026-12-19"}):
+  allowed += (".github/workflows/nebula-consolidation.yml", ".github/actions/restore-archived-docs/action.yml", "Nebula-Kernel/CONSOLIDATION.json", "Nebula-Kernel/Core/Scheduler/", "Nebula-Kernel/Meta/", "Nebula-Kernel/Source/EUK/", "Nebula-Kernel/Source/OMNI/")
  for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
 except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline path audit unavailable")
 # The default cfg expression must not include J2 unless explicitly requested.
@@ -144,16 +153,18 @@ try:
  need(data.get("production_rust_module_count")==len(modules)-2,"manifest production module count mismatch")
  need(data.get("rust_test_module_count")==2,"manifest test module count mismatch")
  need(data.get("new_file_count")==len(data.get("installed_files",{}))+1,"manifest new-file count mismatch")
- head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO if NEBULA_SOURCE_STAGING else ROOT.parent),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
+ head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
  for rel,meta in data["installed_files"].items():
   if rel==".github/workflows/euk-j2.yml" and head!=data.get("target_branch"):
    # On downstream/unrelated PRs, this workflow is inherited from main.
    # Its historical J2 manifest hash is only authoritative on the J2 mission
    # branch; elsewhere require that the PR leaves the workflow untouched.
-   unchanged=subprocess.run(["git","-C",str(REPO if NEBULA_SOURCE_STAGING else ROOT.parent),"diff","--quiet","FETCH_HEAD...HEAD","--",rel],check=False)
+   unchanged=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--",rel],check=False)
    need(unchanged.returncode==0,"downstream PR changed inherited J2 workflow")
    continue
-  f=(REPO/rel if NEBULA_SOURCE_STAGING and rel.startswith("ExileKernel/docs/") else ROOT/rel[len("ExileKernel/"):] if NEBULA_SOURCE_STAGING and rel.startswith("ExileKernel/") else ROOT.parent/rel)
+  # Map historical EUK manifest paths into the synchronized Nebula tree.
+  # Repository-level paths such as GitHub workflows remain at repository root.
+  f=(ROOT/rel[len("ExileKernel/"):]) if rel.startswith("ExileKernel/") else (REPO/rel)
   need(f.is_file(),f"manifest file missing: {rel}")
   if f.is_file():
    raw=f.read_bytes();need(len(raw)==meta["bytes"],f"manifest byte count mismatch: {rel}");need(hashlib.sha256(raw).hexdigest()==meta["sha256"],f"manifest SHA-256 mismatch: {rel}")

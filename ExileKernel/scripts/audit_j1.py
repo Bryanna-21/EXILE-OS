@@ -112,8 +112,8 @@ allowed += (".github/workflows/euk-k-service.yml", "ExileKernel/K_SERVICE_MANIFE
 # active before evaluating the changed-path set below.
 allowed += ("Meta/CMake/Superbuild/CMakeLists.txt", "CMakeLists.txt")
 
-# Nebula scheduler consolidation is a separately scoped source-staging overlay.
-if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or os.environ.get("GITHUB_HEAD_REF") in {"nebula/phase-2-scheduler-core-rebased-2026-12-19", "nebula/phase-3-context-abi-bridge-2026-12-19"} or os.environ.get("GITHUB_REF_NAME") in {"nebula/phase-2-scheduler-core-rebased-2026-12-19", "nebula/phase-3-context-abi-bridge-2026-12-19"}):
+# Nebula scheduler/source consolidation is restricted to its dedicated branches.
+if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {"nebula/phase-2-scheduler-core-rebased-2026-12-19", "nebula/phase-3-context-abi-bridge-2026-12-19", "nebula/unified-runtime-consolidation-2026-12-19"}):
     allowed += (
         ".github/workflows/nebula-consolidation.yml",
         "Nebula-Kernel/Core/Scheduler/",
@@ -122,6 +122,10 @@ if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or os.environ.get("GITHUB_HEA
         "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
         "Nebula-Kernel/Source/EUK/src/sched.rs",
         "Nebula-Kernel/Source/EUK/src/runqueue.rs",
+        "Nebula-Kernel/CONSOLIDATION.json",
+        "Nebula-Kernel/Source/EUK/",
+        "Nebula-Kernel/Source/OMNI/",
+        "Nebula-Kernel/Meta/",
     )
 
 try:

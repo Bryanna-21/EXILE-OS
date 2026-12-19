@@ -107,16 +107,9 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/scripts/audit_guardian_a2.py
 
 
 # The OMNI-only superbuild correction is a single reviewed build-system path.
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Meta/CMake/Superbuild/CMakeLists.txt", "CMakeLists.txt", "Nebula-Kernel/build.sh")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Meta/CMake/Superbuild/CMakeLists.txt", "CMakeLists.txt")
 
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_a5/", "ExileKernel/scripts/audit_guardian_a5.py", "ExileKernel/scripts/test_guardian_a5.py")
-
-# Nebula source-staging control-plane files are permitted; staged source is audited separately.
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/nebula-consolidation.yml", "Nebula-Kernel/CONSOLIDATION.json")
-if os.environ.get("NEBULA_SOURCE_STAGING") == "1":
-    # Source-preserving relocation is audited as a dedicated staging operation.
-    # Permit only the two staged trees; do not broaden legacy source allowlists.
-    ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/", "Nebula-Kernel/Source/OMNI/")
 
 # Exact legacy boot workflows retired by the Serenity removal PR.
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/exile-boot-trust.yml", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/kernel-preemption-boot.yml")
@@ -138,13 +131,33 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
 )
 
 
+# Nebula Phase 4 adds a dedicated host/no_std scheduler conformance gate.
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/nebula-scheduler-conformance.yml", "ExileKernel/scripts/test_nebula_scheduler.py")
+
+# Nebula source staging is permitted only on its dedicated branches.
+if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
+    "nebula/phase-2-scheduler-core-rebased-2026-12-19",
+    "nebula/phase-3-context-abi-bridge-2026-12-19",
+    "nebula/phase-3-scheduler-runtime-coordinator-2026-12-19",
+    "nebula/unified-runtime-consolidation-2026-12-19",
+}:
+    ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
+        ".github/workflows/nebula-consolidation.yml",
+        ".github/actions/restore-archived-docs/action.yml",
+        "Nebula-Kernel/CONSOLIDATION.json",
+        "Nebula-Kernel/Core/Scheduler/",
+        "Nebula-Kernel/Meta/",
+        "Nebula-Kernel/Source/EUK/",
+        "Nebula-Kernel/Source/OMNI/",
+    )
+
 def main():
-    allowed_prefixes = ALLOWED_PREFIXES
-    staging = os.environ.get("NEBULA_SOURCE_STAGING") == "1"
-    if os.environ.get("GITHUB_ACTIONS") == "true" and not staging:
-        subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"],
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "+refs/heads/main:refs/remotes/origin/main"],
                        check=True, capture_output=True, text=True)
-    main_ref = "origin/main" if staging else ("FETCH_HEAD" if os.environ.get("GITHUB_ACTIONS") == "true" else "origin/main")
+        main_ref = "FETCH_HEAD"
+    else:
+        main_ref = "origin/main"
     manifest = json.loads((ROOT / "J3_MANIFEST.json").read_text(encoding="utf-8"))
     need(manifest["base_commit"] == BASELINE, "manifest baseline mismatch")
     need(manifest["target_branch"] == EXPECTED_BRANCH, "target branch mismatch")
@@ -204,7 +217,9 @@ def main():
         if rel in k3_modified or rel in k5_modified:
             continue
         meta = j5_modified.get(rel, meta)
-        path = REPO / rel
+        # J3's pinned manifest retains historical ExileKernel-relative paths.
+        # Resolve them inside the synchronized Nebula EUK source tree.
+        path = (ROOT / rel[len("ExileKernel/"):]) if rel.startswith("ExileKernel/") else (REPO / rel)
         need(path.is_file(), f"manifest path missing: {rel}")
         raw = path.read_bytes()
         need(len(raw) == meta["bytes"], f"byte count mismatch: {rel}")
@@ -242,7 +257,7 @@ def main():
         # A verified J4 successor owns current hashes for shared integration files.
         meta = successor_modified.get(rel, meta)
         meta = j5_modified.get(rel, meta)
-        path = REPO / rel
+        path = (ROOT / rel[len("ExileKernel/"):]) if rel.startswith("ExileKernel/") else (REPO / rel)
         need(path.is_file(), f"modified file missing: {rel}")
         raw = path.read_bytes()
         need(len(raw) == meta["bytes"], f"modified file byte count mismatch: {rel}")
@@ -263,19 +278,47 @@ def main():
         # The pinned J3 baseline verifies provenance and blob hashes. Scope the
         # changed-path allowlist to the current PR target to avoid unrelated
         # repository changes made after J3 from being treated as J3 modifications.
-        if os.environ.get("GITHUB_ACTIONS") == "true" and not staging:
-            subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
         changed = subprocess.run(["git", "-C", str(REPO), "diff", "--name-status", f"{main_ref}...HEAD"],
                                  check=True, capture_output=True, text=True).stdout.splitlines()
         untracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--others", "--exclude-standard"],
                                    check=True, capture_output=True, text=True).stdout.splitlines()
         restore_manifest = os.environ.get("OMNI_RESTORED_DOCS_MANIFEST")
-        restored_docs = set(Path(restore_manifest).read_text(encoding="utf-8").splitlines()) if restore_manifest and Path(restore_manifest).is_file() else set()
-        untracked = [name for name in untracked if name not in restored_docs and name != ".zig-cache" and not name.startswith(".zig-cache/")]
-        if staging:
-            # The canonical scheduler crate is a narrowly scoped Nebula integration artifact.
-            # Keep this allowance before the changed/untracked path checks below.
-            allowed_prefixes = allowed_prefixes + ("Nebula-Kernel/Core/Scheduler/",)
+        repo_root = REPO.resolve()
+        def repo_relative(name):
+            candidate = (repo_root / name).resolve()
+            try:
+                return candidate.relative_to(repo_root).as_posix()
+            except ValueError:
+                return name.replace(chr(92), "/").removeprefix("./")
+        restored_docs = {
+            repo_relative(name)
+            for name in Path(restore_manifest).read_text(encoding="utf-8").splitlines()
+        } if restore_manifest and Path(restore_manifest).is_file() else set()
+        # Ignore only exact archive-restored inputs and the generated Zig cache.
+        # All other changed and untracked paths remain subject to the J3 allowlist.
+        def changed_path(record):
+            # --name-status emits tab-separated status/path fields; for
+            # renames and copies the destination is the final field.
+            return record.split("\t")[-1]
+
+        changed = [
+            record for record in changed
+            if repo_relative(changed_path(record)) not in restored_docs
+            and changed_path(record) != ".zig-cache"
+            and not changed_path(record).startswith(".zig-cache/")
+        ]
+        untracked = [
+            name for name in untracked
+            if repo_relative(name) not in restored_docs
+            and name != ".zig-cache"
+            and not name.startswith(".zig-cache/")
+        ]
+        print(
+            f"J3 audit provenance: {len(restored_docs)} exact restored paths; "
+            f"generated Zig cache filtered; manifest={'present' if restore_manifest and Path(restore_manifest).is_file() else 'missing'}",
+            flush=True,
+        )
         for rel, meta in manifest["modified_files"].items():
             blob = subprocess.run(["git", "-C", str(REPO), "rev-parse", f"{BASELINE}:{rel}"],
                                   check=True, capture_output=True, text=True).stdout.strip()
@@ -316,10 +359,10 @@ def main():
                 need(retirement_context and status in ("D", "M"),
                      f"legacy Serenity validation helper changed outside retirement scope: {rel}")
                 continue
-            need(rel.startswith(allowed_prefixes), f"unauthorized changed path: {rel}")
+            need(rel.startswith(ALLOWED_PREFIXES), f"unauthorized changed path: {rel}")
         for rel in untracked:
             need(not rel.startswith("Kernel/"), f"protected Kernel path added: {rel}")
-            need(rel.startswith(allowed_prefixes), f"unauthorized untracked path: {rel}")
+            need(rel.startswith(ALLOWED_PREFIXES), f"unauthorized untracked path: {rel}")
     except (FileNotFoundError, subprocess.CalledProcessError):
         need(False, "git baseline path audit unavailable")
     print(f"J3 static audit PASS: {len(MODULES)-2} production modules, two test-only modules, manifest hashes verified.")

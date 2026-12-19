@@ -134,19 +134,27 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
 # Nebula Phase 4 adds a dedicated host/no_std scheduler conformance gate.
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/nebula-scheduler-conformance.yml", "ExileKernel/scripts/test_nebula_scheduler.py")
 
-# Nebula source staging is permitted only on its dedicated staging branch.
-if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {"nebula/phase-2-scheduler-core-rebased-2026-12-19", "nebula/phase-3-context-abi-bridge-2026-12-19"}:
+# Nebula source staging is permitted only on its dedicated staging branches.
+if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {"nebula/phase-2-scheduler-core-rebased-2026-12-19", "nebula/phase-3-context-abi-bridge-2026-12-19", "nebula/unified-runtime-consolidation-2026-12-19"}:
     ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
         ".github/workflows/nebula-consolidation.yml",
         "Nebula-Kernel/CONSOLIDATION.json",
         "Nebula-Kernel/Core/Scheduler/",
         "Nebula-Kernel/Source/EUK/",
         "Nebula-Kernel/Source/OMNI/",
+        "Nebula-Kernel/Meta/",
     )
 
 def main():
     if os.environ.get("GITHUB_ACTIONS") == "true":
-        subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"],
+        # CI checkouts are shallow by default. J3 validates a pinned historical
+        # baseline, so fetch its ancestry as well as the current main tip.
+        shallow = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--is-shallow-repository"],
+                                 check=True, capture_output=True, text=True).stdout.strip() == "true"
+        if shallow:
+            subprocess.run(["git", "-C", str(REPO), "fetch", "--no-tags", "--unshallow", "origin"],
+                           check=True, capture_output=True, text=True)
+        subprocess.run(["git", "-C", str(REPO), "fetch", "--no-tags", "origin", "main"],
                        check=True, capture_output=True, text=True)
         main_ref = "FETCH_HEAD"
     else:
@@ -195,8 +203,6 @@ def main():
     k5_manifest_path = ROOT / "K5_MANIFEST.json"
     k5_modified = set(json.loads(k5_manifest_path.read_text(encoding="utf-8")).get("modified_paths", [])) if k5_manifest_path.is_file() else set()
     branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git", "-C", str(REPO), "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
-    if branch == "delivery/euk-k5-release-readiness-2026-12-12":
-        subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
     installed = manifest["installed_files"]
     for rel, meta in installed.items():
         if rel == ".github/workflows/euk-j3.yml" and branch != EXPECTED_BRANCH:
