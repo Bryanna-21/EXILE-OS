@@ -284,7 +284,7 @@ impl<'k> IpcKernel<'k> {
             }
         };
         let memory = LegacyIpcMemory { kernel: k, backing: self.backing };
-        let r = self.dispatch(&k.sched, &memory, caller.raw(), space, g.rax, g.args());
+        let r = self.dispatch(&k.sched, &memory, caller, space, g.rax, g.args());
         g.rax = match r {
             Ok(v) => v,
             Err(e) => e,
@@ -385,7 +385,7 @@ impl<'k> IpcKernel<'k> {
 
     fn service_connect(&self, memory: &impl IpcUserMemory, space: SpaceId, a: &[u64; 6]) -> R<i64> {
         require_zero(a, 2)?;
-        let (name, len) = self.copy_service_name(space, a[0], a[1])?;
+        let (name, len) = self.copy_service_name(memory, space, a[0], a[1])?;
         let mut services = self.services.lock();
         let mut state = self.state.lock();
         let handle = services.connect(&mut state, space, &name[..len])?;
@@ -536,22 +536,22 @@ impl<'k> IpcKernel<'k> {
             if remaining == Some(0) {
                 return Err(status::TIMED_OUT);
             }
-            let ticket = scheduler.prepare_wait(caller.raw()).map_err(|_| status::INVALID_STATE)?;
-            if !st.add_send_waiter(dst, caller.raw(), scheduler) {
+            let ticket = scheduler.prepare_wait(caller).map_err(|_| status::INVALID_STATE)?;
+            if !st.add_send_waiter(dst, caller, scheduler) {
                 return Err(status::BUSY);
             }
             if let Some(ci) = cancel_oi
-                && !st.add_waiter(ci, caller.raw(), scheduler)
+                && !st.add_waiter(ci, caller, scheduler)
             {
-                st.remove_send_waiter(dst, caller.raw());
+                st.remove_send_waiter(dst, caller);
                 return Err(status::BUSY);
             }
             drop(st);
-            let r = scheduler.wait(caller.raw(), dst as u32, ticket, deadline);
+            let r = scheduler.wait(caller, dst as u32, ticket, deadline);
             let mut st = self.state.lock();
-            st.remove_send_waiter(dst, caller.raw());
+            st.remove_send_waiter(dst, caller);
             if let Some(ci) = cancel_oi {
-                st.remove_waiter(ci, caller.raw());
+                st.remove_waiter(ci, caller);
             }
             drop(st);
             match r {
@@ -566,7 +566,7 @@ impl<'k> IpcKernel<'k> {
     fn recv(&self, scheduler: &impl IpcScheduler, memory: &impl IpcUserMemory, caller: u32, space: SpaceId, ep: Handle, args_ptr: u64) -> R<i64> {
         let k = self.abi.kernel;
         let mut ab = [0u8; RECV_ARGS_SIZE];
-        self.copy_in(space, args_ptr, &mut ab)?;
+        memory.copy_in(space, args_ptr, &mut ab)?;
         let buf_ptr = u64le(&ab, 0);
         let buf_cap = u32le(&ab, 8) as usize;
         let flags = u32le(&ab, 12);
@@ -633,22 +633,22 @@ impl<'k> IpcKernel<'k> {
             if remaining == Some(0) {
                 return Err(status::TIMED_OUT);
             }
-            let ticket = scheduler.prepare_wait(caller.raw()).map_err(|_| status::INVALID_STATE)?;
-            if !st.add_waiter(oi, caller.raw(), scheduler) {
+            let ticket = scheduler.prepare_wait(caller).map_err(|_| status::INVALID_STATE)?;
+            if !st.add_waiter(oi, caller, scheduler) {
                 return Err(status::BUSY);
             }
             if let Some(ci) = cancel_oi
-                && !st.add_waiter(ci, caller.raw(), scheduler)
+                && !st.add_waiter(ci, caller, scheduler)
             {
-                st.remove_waiter(oi, caller.raw());
+                st.remove_waiter(oi, caller);
                 return Err(status::BUSY);
             }
             drop(st);
-            let r = scheduler.wait(caller.raw(), oi as u32, ticket, deadline);
+            let r = scheduler.wait(caller, oi as u32, ticket, deadline);
             let mut st = self.state.lock();
-            st.remove_waiter(oi, caller.raw());
+            st.remove_waiter(oi, caller);
             if let Some(ci) = cancel_oi {
-                st.remove_waiter(ci, caller.raw());
+                st.remove_waiter(ci, caller);
             }
             drop(st);
             match r {
