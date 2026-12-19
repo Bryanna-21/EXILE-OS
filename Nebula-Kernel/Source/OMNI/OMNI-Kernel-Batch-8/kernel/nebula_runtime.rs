@@ -222,10 +222,34 @@ extern "C" fn worker(id: u64) -> i32 {
 }
 
 extern "C" fn idle(_: u64) -> ! {
+    let runtime = unsafe { SyscallRuntime::new(&SLOT) };
     loop {
         if COMPLETED.load(Ordering::Acquire) == 2 {
-            out!("NEBULA RUNTIME: canonical dispatcher boot test passed\n");
-            finish(true);
+            match runtime.lifecycle_legacy(IDENTITIES.shared(), 3) {
+                Ok(Some((State::Terminated, Some(42)))) => {
+                    let mut reaped = [false; 3];
+                    let count = IDENTITIES.with_mut(|identities| {
+                        runtime.reap_terminated_legacy(identities, |id, status| {
+                            match (id, status) {
+                                (1, 1) => reaped[0] = true,
+                                (2, 2) => reaped[1] = true,
+                                (3, 42) => reaped[2] = true,
+                                _ => {}
+                            }
+                        })
+                    });
+                    if count != 3 || !reaped.into_iter().all(|value| value)
+                        || !IDENTITIES.shared().is_empty()
+                    {
+                        fail("Nebula canonical thread stack/identity reaping");
+                    }
+                    out!("NEBULA RUNTIME: ring-3 canonical syscalls and thread reaping passed\\n");
+                    finish(true);
+                }
+                Ok(Some((State::Terminated, _))) => fail("Nebula ring-3 syscall exit status"),
+                Err(_) => fail("Nebula ring-3 lifecycle query"),
+                _ => {}
+            }
         }
         // SAFETY: idle is the only context with no runnable work; interrupts wake it.
         unsafe { asm!("sti; hlt", options(nomem, nostack)) };
@@ -294,11 +318,6 @@ pub fn run(ram_top: u64) -> ! {
             runtime.create_legacy(identities, id, params, 0)
         }).unwrap_or_else(|_| fail("Nebula canonical worker registration"));
     }
-    // Publish the immutable syscall view only after the identity map has been fully populated.
-    let binding = BINDING.initialize();
-    install_nebula_syscall_binding(binding);
-
-    ACTIVE.store(true, Ordering::Release);
     let user_params = ThreadParams {
         entry: user_mode_entry as *const () as usize as u64,
         arg: 0,
@@ -308,6 +327,11 @@ pub fn run(ram_top: u64) -> ! {
     IDENTITIES.with_mut(|identities| {
         runtime.create_legacy(identities, 3, user_params, 7)
     }).unwrap_or_else(|_| fail("Nebula canonical ring-3 thread registration"));
+
+    // Publish the immutable syscall view only after all legacy identities are bound.
+    let binding = BINDING.initialize();
+    install_nebula_syscall_binding(binding);
+    ACTIVE.store(true, Ordering::Release);
 
     let pic = timer::pic_sequence(0x20, 0x28, 0xFE, 0xFF)
         .unwrap_or_else(|_| fail("Nebula PIC sequence"));
