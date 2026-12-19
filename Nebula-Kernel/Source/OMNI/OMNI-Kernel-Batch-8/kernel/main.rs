@@ -49,6 +49,9 @@ use omni8::preempt::Preempt;
 use omni8::selftest::{self, Expectation, Observation, OrderLog};
 use omni8::timer::{self, Ticks};
 
+#[cfg(nebula_runtime)]
+mod nebula_runtime;
+
 // ---- global state -----------------------------------------------------------------------
 
 /// Interior-mutable global. The kernel is single-CPU and the only asynchronous code (the
@@ -488,6 +491,8 @@ pub unsafe extern "C" fn omni8_trap_dispatch(f: *mut TrapFrame) {
         // this interrupt-side tick cannot recurse while a scheduler critical section is held.
         #[cfg(omni8_ring3)]
         KERNEL.sched.tick();
+        #[cfg(nebula_runtime)]
+        nebula_runtime::timer_tick();
         // Lock-free time-slice accounting only: the interrupted thread may hold the scheduler lock.
         PREEMPT.on_tick();
         outb(timer::PIC1_CMD, timer::PIC_EOI);
@@ -2514,8 +2519,11 @@ pub extern "C" fn omni8_main(magic: u32, info: u32) -> ! {
     selftest_frames();
     selftest_page_table_reclamation();
     selftest_traps();
+    #[cfg(not(nebula_runtime))]
     selftest_sched();
     selftest_timer();
+    #[cfg(nebula_runtime)]
+    nebula_runtime::run();
     #[cfg(omni8_preempt)]
     preempt_stage::run();
     #[cfg(omni8_ring3)]
