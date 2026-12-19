@@ -143,8 +143,16 @@ try:
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "+refs/heads/main:refs/remotes/origin/main"],
                        check=True, capture_output=True, text=True)
         audit_base = "origin/main"
+    # The PR base tip can advance independently of this long-lived branch.
+    # Audits must inspect the PR's actual contribution, which starts at the
+    # common ancestor of that exact base snapshot and HEAD (GitHub's PR diff).
+    merge_base = subprocess.run(
+        ["git", "-C", str(REPO), "merge-base", audit_base, "HEAD"],
+        check=True, capture_output=True, text=True
+    ).stdout.strip()
+    require(bool(merge_base), "could not resolve PR merge-base for path audit")
     changed = subprocess.run(
-        ["git", "-C", str(REPO), "diff", "--name-only", audit_base, "HEAD"],
+        ["git", "-C", str(REPO), "diff", "--name-only", merge_base, "HEAD"],
         check=True, capture_output=True, text=True
     ).stdout.splitlines()
     # Zig's local cache is generated during the earlier OMNI test stage. It is
