@@ -16,6 +16,9 @@
 //! not wired: Batches 3-5 are Zig and hosted.
 
 use crate::sched::{KERNEL_SPACE, Reason, Sched, SchedError, ThreadId};
+use core::arch::global_asm;
+use core::sync::atomic::{AtomicPtr, Ordering};
+
 use crate::status;
 use crate::sync::SpinLock;
 use crate::uaccess::{Spaces, USER_TOP, UserBacking};
@@ -23,8 +26,6 @@ use nebula_scheduler_core::dispatch::KernelSlot;
 use nebula_scheduler_core::kthread::StackMemory;
 use nebula_scheduler_core::omni::{LegacyThreadMap, SyscallRuntime};
 use nebula_scheduler_core::omni_sleep::OmniSleepResult;
-use core::arch::global_asm;
-use core::sync::atomic::{AtomicPtr, Ordering};
 
 global_asm!(
     include_str!("arch/x86_64/syscall_entry.S"),
