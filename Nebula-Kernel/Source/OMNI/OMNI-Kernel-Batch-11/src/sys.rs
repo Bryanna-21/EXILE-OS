@@ -12,7 +12,7 @@
 //! Timeouts are scheduler ticks, not nanoseconds.
 
 use crate::caps::{Handle, ObjectType, Rights};
-use crate::ipc::{ABI_VERSION_WIRE, Desc, MAX_DESC, MAX_MSG_BYTES, Mode, State, WIRE_HEADER};
+use crate::ipc::{ABI_VERSION_WIRE, Desc, IpcScheduler, MAX_DESC, MAX_MSG_BYTES, Mode, State, WIRE_HEADER};
 use crate::service::{MAX_SERVICE_NAME, ServiceDirectory};
 use crate::status;
 use omni_kernel7::sched::{Reason, SchedError, SpaceId, ThreadId};
@@ -20,6 +20,48 @@ use omni_kernel7::sync::SpinLock;
 use omni_kernel7::syscall::{EXIT_BAD_FRAME, EXIT_KILLED, Kernel, SyscallFrame, validate_frame};
 use omni_kernel7::uaccess::{Access, UserBacking};
 use omni10::abi::{AbiKernel, AbiMode, to_omni};
+use nebula_scheduler_core::{kthread::StackMemory, omni::{LegacyThreadMap, SyscallRuntime}};
+
+/// Waiter/wakeup adapter for the canonical Nebula scheduler.
+///
+/// Legacy Batch 11 thread IDs are accepted only when the identity map explicitly
+/// binds them to a live canonical handle. No Batch 7 scheduler state is consulted.
+pub struct CanonicalIpcScheduler<'a, const N: usize, M: StackMemory> {
+    runtime: &'a SyscallRuntime<'a, N, M>,
+    identities: &'a LegacyThreadMap<N>,
+}
+
+impl<'a, const N: usize, M: StackMemory> CanonicalIpcScheduler<'a, N, M> {
+    pub const fn new(
+        runtime: &'a SyscallRuntime<'a, N, M>,
+        identities: &'a LegacyThreadMap<N>,
+    ) -> Self {
+        Self { runtime, identities }
+    }
+}
+
+impl<const N: usize, M: StackMemory> IpcScheduler for CanonicalIpcScheduler<'_, N, M> {
+    fn is_live(&self, thread: ThreadId) -> bool {
+        matches!(
+            self.runtime.lifecycle_legacy(self.identities, thread.raw()),
+            Ok(Some(_))
+        )
+    }
+
+    fn wake(&self, thread: ThreadId) -> bool {
+        matches!(
+            self.runtime.wake_legacy(self.identities, thread.raw()),
+            Ok(Some(_))
+        )
+    }
+
+    fn cancel(&self, thread: ThreadId) -> bool {
+        matches!(
+            self.runtime.cancel_legacy(self.identities, thread.raw()),
+            Ok(Some(_))
+        )
+    }
+}
 
 pub const SYS_ENDPOINT_CREATE: u64 = 0x100;
 pub const SYS_ENDPOINT_CLOSE: u64 = 0x101;
