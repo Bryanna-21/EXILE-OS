@@ -51,13 +51,18 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         params: ThreadParams,
         address_space: AddressSpaceId,
     ) -> Result<Handle, CreateLegacyError> {
-        identities.ensure_id_available(legacy_id)
+        identities
+            .ensure_id_available(legacy_id)
             .map_err(CreateLegacyError::Identity)?;
-        let handle = self.slot.with(|kernel| kernel.create_in_space(params, address_space))
+        let handle = self
+            .slot
+            .with(|kernel| kernel.create_in_space(params, address_space))
             .map_err(CreateLegacyError::Scheduler)?;
         // The exclusive map borrow and fresh canonical handle make this bind infallible
         // after the preflight check (duplicate handles cannot be newly allocated).
-        identities.bind(legacy_id, handle).map_err(CreateLegacyError::Identity)?;
+        identities
+            .bind(legacy_id, handle)
+            .map_err(CreateLegacyError::Identity)?;
         Ok(handle)
     }
 
