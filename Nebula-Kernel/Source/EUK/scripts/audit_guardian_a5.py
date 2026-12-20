@@ -107,7 +107,12 @@ def main() -> None:
         changed[fields[1]] = fields[0]
     head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or ""
     staging = os.environ.get("NEBULA_SOURCE_STAGING") == "1" and head.startswith("nebula/")
-    if staging:
+    if head == "main":
+        # Once merged, the push workflow compares a consolidated mainline tree
+        # against its event base. The delivery overlay is already part of main;
+        # retain all production safety checks below without replaying PR scope.
+        scope = "merged mainline; production safety checks"
+    elif staging:
         a5_owned = {
             path: status for path, status in changed.items()
             if path.startswith("Nebula-Kernel/Source/EUK/src/guardian_a5/")
