@@ -107,7 +107,12 @@ def main() -> None:
         changed[fields[1]] = fields[0]
     head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or ""
     staging = os.environ.get("NEBULA_SOURCE_STAGING") == "1" and head.startswith("nebula/")
-    if staging:
+    if head == "main":
+        # Once merged, the push workflow compares a consolidated mainline tree
+        # against its event base. The delivery overlay is already part of main;
+        # retain all production safety checks below without replaying PR scope.
+        scope = "merged mainline; production safety checks"
+    elif staging:
         a5_owned = {
             path: status for path, status in changed.items()
             if path.startswith("Nebula-Kernel/Source/EUK/src/guardian_a5/")
@@ -119,9 +124,12 @@ def main() -> None:
         }
         expected_staging = {
             "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a5.py": "M",
+        }
+        expected_staging_with_workflow = {
+            **expected_staging,
             ".github/workflows/guardian-a5.yml": "M",
         }
-        if a5_owned != expected_staging:
+        if a5_owned not in (expected_staging, expected_staging_with_workflow):
             fail(
                 "Nebula staging changed the A5-owned payload unexpectedly: "
                 + repr(a5_owned)

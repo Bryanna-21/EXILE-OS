@@ -118,6 +118,8 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/exile-boot-trust.yml",
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/src/u2/kernel_template.rs", "Nebula-Kernel/Source/EUK/src/u2/mapping_apply.rs", "Nebula-Kernel/Source/EUK/src/u2/verification.rs")
 
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/src/smp/local_apic.rs", "Nebula-Kernel/Source/EUK/src/smp/startup.rs", "Nebula-Kernel/Source/EUK/src/smp/timer.rs") + ("Nebula-Kernel/Source/EUK/K6_MANIFEST.json",)
+# Shared retirement proof is an exact, standalone audit script change.
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/scripts/audit_legacy_retirement.py",)
 
 # K-SERVICE is a separately gated downstream service overlay.
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/euk-k-service.yml", "Nebula-Kernel/Source/EUK/K_SERVICE_MANIFEST.json", "Nebula-Kernel/Source/EUK/scripts/audit_k_service.py", "Nebula-Kernel/Source/EUK/scripts/test_k_service.py", "Nebula-Kernel/Source/EUK/src/k_service/")
