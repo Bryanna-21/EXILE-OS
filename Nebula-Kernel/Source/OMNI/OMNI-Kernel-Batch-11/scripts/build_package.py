@@ -9,7 +9,7 @@ SHA256SUMS at the archive root, then writes a deterministic ZIP. Nothing is read
 import hashlib, json, os, sys, shutil, zipfile
 
 TOP = "EXILE-OS-KERNEL-COMPLETION-BATCH"
-PKG = "Meta/Experiments/OMNI-Kernel-Batch-11"
+PKG = "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-11"
 EXTRA = [".github/workflows/omni-kernel.yml"]
 SKIP = {"target", ".zig-cache", "zig-out", "__pycache__", "build", ".git"}
 SUBSYSTEM = [
@@ -48,7 +48,7 @@ def classify(rel):
 
 README = """# EXILE-OS kernel completion batch (OMNI Batch 11)
 
-Additive overlay for `Bryanna-21/EXILE-OS` at `origin/main` 92ab9921. It adds Meta/Experiments/OMNI-Kernel-Batch-11/ and
+Additive overlay for `Bryanna-21/EXILE-OS` at `origin/main` 92ab9921. It adds Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-11/ and
 .github/workflows/omni-kernel.yml. No existing file is modified or removed; `Kernel/` and `ExileKernel/` are untouched.
 
 What it contains: enforced capabilities and channel IPC for the Rust OMNI kernel (syscalls 0x100..0x107), 18 hosted tests, an IPC conformance
@@ -66,7 +66,7 @@ APPLY = """# Applying the batch
 1. Check the archive: `bash verify_package.sh` (verifies SHA256SUMS and every manifest hash; needs only bash, python3).
 2. Start from a clean checkout of `origin/main` 92ab9921 (Batches 8 to 10 must already be present).
 3. Copy the contents of `Meta/` and `.github/` from this directory into the repository root, e.g. `cp -a Meta .github /path/to/repo/`.
-4. `cd Meta/Experiments/OMNI-Kernel-Batch-11 && scripts/verify.sh` (see docs/BUILD_AND_TOOLCHAIN.md; set OMNI_BASE_REF to the base commit to check scope).
+4. `cd Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-11 && scripts/verify.sh` (see docs/BUILD_AND_TOOLCHAIN.md; set OMNI_BASE_REF to the base commit to check scope).
 5. Review and push on a branch yourself. Do not push to `main`.
 
 To undo: delete the two added paths. Nothing else changed.
@@ -128,7 +128,7 @@ def main():
         "files": entries,
         "added_files": [e["path"] for e in entries], "modified_files": [], "removed_files": [],
         "apply_root_entries": ["Meta/", ".github/"],
-        "test_commands": ["cd Meta/Experiments/OMNI-Kernel-Batch-11 && scripts/verify.sh",
+        "test_commands": ["cd Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-11 && scripts/verify.sh",
                           "python3 -I scripts/check_ipc_conformance.py [--self-test]"],
         "test_results": results,
         "known_limitations": [
