@@ -722,14 +722,12 @@ impl ServiceRegistry {
     fn snapshot(&self) -> [Option<RuntimeServiceEntry>; MAX_RUNTIME_SERVICES] {
         self.entries
     }
-
-    fn is_empty(&self) -> bool {
-        self.len == 0
-    }
 }
 
 const NO_DEPENDENCIES: &[&[u8]] = &[];
+#[cfg(nebula_multi_service_test)]
 const NETWORK_DEPENDENCIES: &[&[u8]] = &[b"network"];
+#[cfg(nebula_multi_service_test)]
 const MIDDLEWARE_DEPENDENCIES: &[&[u8]] = &[b"middleware"];
 
 #[cfg(nebula_multi_service_test)]
@@ -909,7 +907,7 @@ fn service_stop_ack_syscall(caller: u32, frame: &SyscallFrame) -> i64 {
         return -3;
     };
     let pid = process.pid().raw();
-    if process.state() != ProcessState::Running {
+    if !matches!(process.state(), ProcessState::Runnable | ProcessState::Running) {
         return -3;
     }
     let Some(spec) = (unsafe { SERVICE_REGISTRY.get().spec_by_pid(pid) }) else {
