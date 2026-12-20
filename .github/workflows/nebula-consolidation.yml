@@ -6,6 +6,9 @@ on:
     paths:
       - "Nebula-Kernel/**"
       - "CMakeLists.txt"
+      - "ExileKernel/**"
+      - "OMNI-Kernel/**"
+      - "Meta/Experiments/OMNI-Kernel-Batch-*/**"
       - ".github/workflows/nebula-consolidation.yml"
   push:
     branches:
