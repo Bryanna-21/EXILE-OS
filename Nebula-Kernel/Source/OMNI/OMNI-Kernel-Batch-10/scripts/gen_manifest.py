@@ -77,7 +77,7 @@ def main():
             "Hosted tests only: nothing booted, nothing run under QEMU or on hardware (QEMU NOT RUN).",
             "Built with rustc 1.97.0 on the host target, not the pinned 1.91.1 / x86_64-unknown-none.",
             "Kernel/ was not built or run; statements about it come from reading source.",
-            "Architecture decision is PROPOSED and needs owner approval; Kernel/ and ExileKernel/ untouched.",
+            "Architecture decision is PROPOSED and needs owner approval; Kernel/ untouched; EUK source is staged under Nebula.",
             "Batch 8 is not merged into the base and Batch 9 is not committed; both must be present as dependencies.",
             "Real x86 interrupt control (feature x86-ring0) compiles but was never executed.",
             "Most programme phases (boot validation, preemption, SMP, ARM64, drivers, storage, networking, IPC, capabilities in Rust) are NOT done; see docs/PROGRAMME_STATUS.md.",
