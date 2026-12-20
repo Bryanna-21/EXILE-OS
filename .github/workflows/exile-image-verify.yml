@@ -6,16 +6,16 @@ on:
     branches: [main, "ci/**"]
     paths:
       - "Meta/Exile/build/**"
-      - "Meta/Experiments/OMNI-Kernel-Batch-7/**"
-      - "Meta/Experiments/OMNI-Kernel-Batch-8/**"
-      - "Meta/Experiments/OMNI-Kernel-Batch-10/**"
+      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7/**"
+      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/**"
+      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/**"
       - ".github/workflows/exile-image-verify.yml"
   pull_request:
     paths:
       - "Meta/Exile/build/**"
-      - "Meta/Experiments/OMNI-Kernel-Batch-7/**"
-      - "Meta/Experiments/OMNI-Kernel-Batch-8/**"
-      - "Meta/Experiments/OMNI-Kernel-Batch-10/**"
+      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7/**"
+      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/**"
+      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/**"
       - ".github/workflows/exile-image-verify.yml"
 
 permissions:
