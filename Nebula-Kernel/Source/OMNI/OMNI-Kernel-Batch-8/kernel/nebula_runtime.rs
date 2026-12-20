@@ -1087,6 +1087,16 @@ pub fn timer_tick() {
     }
 }
 
+/// Complete the canonical scheduler preemption point after the timer PIC has been
+/// acknowledged. The interrupt frame remains on the interrupted thread's own stack.
+pub fn timer_preempt_point() {
+    if ACTIVE.load(Ordering::Acquire) {
+        // SAFETY: called by the timer trap after EOI; the IRQ-safe boundary masks IF
+        // and preserves the interrupted thread's stack until it is scheduled again.
+        let _ = unsafe { dispatch::preempt_point_irqsafe(&SLOT) };
+    }
+}
+
 pub fn run(ram_top: u64, info_ptr: u64) -> ! {
     BOOT_INFO_PTR.store(info_ptr, Ordering::Release);
     BOOT_RAM_TOP.store(ram_top, Ordering::Release);
