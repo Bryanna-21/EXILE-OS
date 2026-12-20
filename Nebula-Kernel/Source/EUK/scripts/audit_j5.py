@@ -12,7 +12,7 @@ CURRENT_VALIDATION_BRANCH="delivery/euk-j5-current-main-validation-2026-12-17"
 K1_BRANCH="delivery/euk-k1-integration-audit-2026-12-12"
 K2_BRANCH="delivery/euk-k2-final-validation-2026-12-12"
 K5_BRANCH="delivery/euk-k5-release-readiness-2026-12-12"
-K2_PATHS=[".github/workflows/euk-u2.yml","ExileKernel/scripts/test_u2.py", "ExileKernel/scripts/audit_u3.py",".github/workflows/euk-h5.yml",".github/workflows/euk-j1.yml",".github/workflows/euk-j2.yml",".github/workflows/euk-j3.yml",".github/workflows/euk-j4.yml",".github/workflows/euk-j5.yml",".github/workflows/euk-k2-memory.yml",".github/workflows/euk-k2-runtime.yml",".github/workflows/euk-smp-stress.yml",".github/workflows/exile-dependency-audit.yml",".github/workflows/exile-lint.yml",".github/workflows/exile-native-kernel-build.yml",".github/workflows/exile-unit-tests.yml",".github/workflows/exile-validation.yml","ExileKernel/J2_MANIFEST.json","ExileKernel/J4_MANIFEST.json","ExileKernel/J5_MANIFEST.json","ExileKernel/K2_MEMORY_MANIFEST.json","ExileKernel/K2_RUNTIME_MANIFEST.json","ExileKernel/docs/K2_MEMORY_ACCEPTANCE.md","ExileKernel/docs/K2_MEMORY_ARCHITECTURE.md","ExileKernel/docs/K2_MEMORY_FILE_INVENTORY.md","ExileKernel/docs/K2_RUNTIME_INTEGRATION.md","ExileKernel/scripts/audit_j1.py","ExileKernel/scripts/audit_j2.py","ExileKernel/scripts/audit_j3.py","ExileKernel/scripts/audit_j4.py","ExileKernel/scripts/audit_j5.py","ExileKernel/scripts/audit_k2_memory.py","ExileKernel/scripts/audit_k2_runtime.py","ExileKernel/scripts/build.py","ExileKernel/scripts/test_k2_memory_qemu.py","ExileKernel/scripts/test_k2_runtime_qemu.py","ExileKernel/src/address_space.rs","ExileKernel/src/apic.rs","ExileKernel/src/arch/x86_64/entry.S","ExileKernel/src/d3_demo.rs","ExileKernel/src/k2_sched_demo.rs","ExileKernel/src/u2/boot_adapter.rs","ExileKernel/src/u3/stack_vm.rs","ExileKernel/src/u3/tests.rs","Toolchain/Patches/gcc/9999-libstdcxx-guard-optional-long-double-exports.patch"]
+K2_PATHS=[".github/workflows/euk-u2.yml","Nebula-Kernel/Source/EUK/scripts/test_u2.py", "Nebula-Kernel/Source/EUK/scripts/audit_u3.py",".github/workflows/euk-h5.yml",".github/workflows/euk-j1.yml",".github/workflows/euk-j2.yml",".github/workflows/euk-j3.yml",".github/workflows/euk-j4.yml",".github/workflows/euk-j5.yml",".github/workflows/euk-k2-memory.yml",".github/workflows/euk-k2-runtime.yml",".github/workflows/euk-smp-stress.yml",".github/workflows/exile-dependency-audit.yml",".github/workflows/exile-lint.yml",".github/workflows/exile-native-kernel-build.yml",".github/workflows/exile-unit-tests.yml",".github/workflows/exile-validation.yml","Nebula-Kernel/Source/EUK/J2_MANIFEST.json","Nebula-Kernel/Source/EUK/J4_MANIFEST.json","Nebula-Kernel/Source/EUK/J5_MANIFEST.json","Nebula-Kernel/Source/EUK/K2_MEMORY_MANIFEST.json","Nebula-Kernel/Source/EUK/K2_RUNTIME_MANIFEST.json","Nebula-Kernel/Source/EUK/docs/K2_MEMORY_ACCEPTANCE.md","Nebula-Kernel/Source/EUK/docs/K2_MEMORY_ARCHITECTURE.md","Nebula-Kernel/Source/EUK/docs/K2_MEMORY_FILE_INVENTORY.md","Nebula-Kernel/Source/EUK/docs/K2_RUNTIME_INTEGRATION.md","Nebula-Kernel/Source/EUK/scripts/audit_j1.py","Nebula-Kernel/Source/EUK/scripts/audit_j2.py","Nebula-Kernel/Source/EUK/scripts/audit_j3.py","Nebula-Kernel/Source/EUK/scripts/audit_j4.py","Nebula-Kernel/Source/EUK/scripts/audit_j5.py","Nebula-Kernel/Source/EUK/scripts/audit_k2_memory.py","Nebula-Kernel/Source/EUK/scripts/audit_k2_runtime.py","Nebula-Kernel/Source/EUK/scripts/build.py","Nebula-Kernel/Source/EUK/scripts/test_k2_memory_qemu.py","Nebula-Kernel/Source/EUK/scripts/test_k2_runtime_qemu.py","Nebula-Kernel/Source/EUK/src/address_space.rs","Nebula-Kernel/Source/EUK/src/apic.rs","Nebula-Kernel/Source/EUK/src/arch/x86_64/entry.S","Nebula-Kernel/Source/EUK/src/d3_demo.rs","Nebula-Kernel/Source/EUK/src/k2_sched_demo.rs","Nebula-Kernel/Source/EUK/src/u2/boot_adapter.rs","Nebula-Kernel/Source/EUK/src/u3/stack_vm.rs","Nebula-Kernel/Source/EUK/src/u3/tests.rs","Toolchain/Patches/gcc/9999-libstdcxx-guard-optional-long-double-exports.patch"]
 def need(ok, message):
     if not ok: raise SystemExit("J5 audit failed: "+message)
 def main():
@@ -28,7 +28,7 @@ def main():
     need(m["baseline_commit"]==BASE,"baseline commit mismatch")
     need(m["development_branch"]==BRANCH,"branch name mismatch")
     need(m["new_file_count"]==len(m["new_paths"]),"new file count mismatch")
-    need(set(m["installed_files"])==set(m["new_paths"])-{"ExileKernel/J5_MANIFEST.json","ExileKernel/scripts/audit_j5.py"},"installed inventory mismatch")
+    need(set(m["installed_files"])==set(m["new_paths"])-{"Nebula-Kernel/Source/EUK/J5_MANIFEST.json","Nebula-Kernel/Source/EUK/scripts/audit_j5.py"},"installed inventory mismatch")
     need(set(m["modified_files"])==set(m["modified_paths"]),"modified inventory mismatch")
     need(not any(p.startswith("Kernel/") for p in m["new_paths"]+m["modified_paths"]),"protected Kernel path listed")
     head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
@@ -39,12 +39,12 @@ def main():
             continue
         if head in (VALIDATION_BRANCH,CURRENT_VALIDATION_BRANCH) and rel==".github/workflows/euk-j5.yml":
             continue
-        if head in (VALIDATION_BRANCH,CURRENT_VALIDATION_BRANCH) and rel=="ExileKernel/scripts/test_j5_integration.py":
+        if head in (VALIDATION_BRANCH,CURRENT_VALIDATION_BRANCH) and rel=="Nebula-Kernel/Source/EUK/scripts/test_j5_integration.py":
             need((REPO/rel).is_file(),"missing current-main J5 integration test")
             continue
         if head==K5_BRANCH and rel in k5_modified: continue
         if head in (VALIDATION_BRANCH,CURRENT_VALIDATION_BRANCH) and rel in m["modified_files"]: continue
-        if head==K2_BRANCH and rel=="ExileKernel/scripts/audit_j5.py": continue
+        if head==K2_BRANCH and rel=="Nebula-Kernel/Source/EUK/scripts/audit_j5.py": continue
         p=REPO/rel; need(p.is_file(),"missing "+rel); raw=p.read_bytes()
         need(len(raw)==meta["bytes"],"byte count mismatch "+rel)
         need(hashlib.sha256(raw).hexdigest()==meta["sha256"],"SHA-256 mismatch "+rel)
@@ -57,7 +57,7 @@ def main():
             blob=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{BASE}:{rel}"],check=True,capture_output=True,text=True).stdout.strip()
             need(blob==m["baseline_blob_shas"][rel],"baseline blob mismatch "+rel)
             continue
-        if head==K2_BRANCH and rel=="ExileKernel/scripts/audit_j4.py": continue
+        if head==K2_BRANCH and rel=="Nebula-Kernel/Source/EUK/scripts/audit_j4.py": continue
         if head in (VALIDATION_BRANCH,CURRENT_VALIDATION_BRANCH):
             blob=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{BASE}:{rel}"],check=True,capture_output=True,text=True).stdout.strip()
             need(blob==m["baseline_blob_shas"][rel],"baseline blob mismatch "+rel)
@@ -73,11 +73,11 @@ def main():
     if head==K5_BRANCH:
         expected=set(k5_manifest.get("new_paths",[])+k5_manifest.get("modified_paths",[]))
     if head==VALIDATION_BRANCH:
-        expected={"ExileKernel/scripts/audit_j5.py"}
+        expected={"Nebula-Kernel/Source/EUK/scripts/audit_j5.py"}
     if head==CURRENT_VALIDATION_BRANCH:
-        expected={"ExileKernel/scripts/audit_j5.py",".github/workflows/euk-j5.yml","ExileKernel/J5_MANIFEST.json","ExileKernel/scripts/audit_j5_j4_bridge.py"}
+        expected={"Nebula-Kernel/Source/EUK/scripts/audit_j5.py",".github/workflows/euk-j5.yml","Nebula-Kernel/Source/EUK/J5_MANIFEST.json","Nebula-Kernel/Source/EUK/scripts/audit_j5_j4_bridge.py"}
     if head in (K1_BRANCH,K2_BRANCH):
-        expected.update({".github/workflows/euk-k1-audit.yml","ExileKernel/docs/K1_INTEGRATION_AUDIT.md","ExileKernel/docs/K1_SUBSYSTEM_MATRIX.json","ExileKernel/docs/K1_DEPENDENCY_REGISTER.json","ExileKernel/scripts/audit_k1.py"})
+        expected.update({".github/workflows/euk-k1-audit.yml","Nebula-Kernel/Source/EUK/docs/K1_INTEGRATION_AUDIT.md","Nebula-Kernel/Source/EUK/docs/K1_SUBSYSTEM_MATRIX.json","Nebula-Kernel/Source/EUK/docs/K1_DEPENDENCY_REGISTER.json","Nebula-Kernel/Source/EUK/scripts/audit_k1.py"})
     if head==K2_BRANCH:
         expected.update(K2_PATHS)
     if head==K5_BRANCH:
@@ -90,7 +90,7 @@ def main():
         expected.update(set(k5_manifest.get("shared_paths", [])) & set(changed))
     need(set(changed)==expected,"changed paths differ from manifest: "+repr(sorted(set(changed)^expected)))
     need(not any(p.startswith("Kernel/") for p in changed),"Kernel/ was modified")
-    kernel=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--","ExileKernel/src/kernel.rs"],check=False)
+    kernel=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--","Nebula-Kernel/Source/EUK/src/kernel.rs"],check=False)
     need(kernel.returncode==0,"kernel.rs changed; J5 must remain nested under J4")
     head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
     need(head in (BRANCH,K1_BRANCH,K2_BRANCH,K5_BRANCH,VALIDATION_BRANCH,CURRENT_VALIDATION_BRANCH),"wrong branch "+head)
