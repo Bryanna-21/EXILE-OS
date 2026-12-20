@@ -54,7 +54,7 @@ def main() -> None:
         fail(f"cannot compare against origin/main: {exc}")
     changed_status: dict[str, str] = {}
     for line in changes:
-        fields = line.split("\\t")
+        fields = line.split("\t")
         if len(fields) != 2:
             fail(f"malformed change record: {line}")
         changed_status[fields[1]] = fields[0]
@@ -78,7 +78,7 @@ def main() -> None:
                     "Nebula-Kernel/Source/EUK/J2_MANIFEST.json",
                 }
             )):
-                fail(f"non-additive or malformed change: {status}\\t{path}")
+                fail(f"non-additive or malformed change: {status}\t{path}")
         if changed != expected:
             fail(
                 "Git diff does not match the overlay inventory; "
