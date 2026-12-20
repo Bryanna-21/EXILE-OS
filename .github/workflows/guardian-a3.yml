@@ -3,18 +3,18 @@ name: GUARDIAN A3 Boot Authorization Bridge
 on:
   pull_request:
     paths:
-      - "ExileKernel/src/guardian_a3/**"
-      - "ExileKernel/scripts/audit_guardian_a3.py"
-      - "ExileKernel/scripts/test_guardian_a3.py"
+      - "Nebula-Kernel/Source/EUK/src/guardian_a3/**"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a3.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_guardian_a3.py"
       - ".github/workflows/guardian-a3.yml"
   push:
     branches:
       - main
       - "feat/guardian-a3-boot-authorization-bridge-2026-12-13"
     paths:
-      - "ExileKernel/src/guardian_a3/**"
-      - "ExileKernel/scripts/audit_guardian_a3.py"
-      - "ExileKernel/scripts/test_guardian_a3.py"
+      - "Nebula-Kernel/Source/EUK/src/guardian_a3/**"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a3.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_guardian_a3.py"
       - ".github/workflows/guardian-a3.yml"
 
 permissions:
@@ -32,6 +32,6 @@ jobs:
       - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@1.91.1
       - name: Audit exact overlay scope
-        run: python3 ExileKernel/scripts/audit_guardian_a3.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/audit_guardian_a3.py
       - name: Compile no_std and run host tests
-        run: python3 ExileKernel/scripts/test_guardian_a3.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_guardian_a3.py
