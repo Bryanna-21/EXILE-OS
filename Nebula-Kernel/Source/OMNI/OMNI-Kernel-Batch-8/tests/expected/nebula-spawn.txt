@@ -1,0 +1,6 @@
+# CONTAINS
+OMNI8 BOOT: start
+OMNI8 VARIANT: nebula-spawn
+NEBULA PROCESS: spawn/wait/reap passed
+NEBULA RUNTIME: canonical process exit, thread reaping, IPC cleanup and address-space reclamation passed
+OMNI8 TEST PASS
