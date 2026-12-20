@@ -71,8 +71,8 @@ need("for index in 0..controller.ioapic_count()" in k2_ioapic
      "K2 runtime must quiesce firmware-inherited IOAPIC routes before publication")
 need("pub fn mask_pin" in ioapic,
      "IOAPIC driver does not expose the pin-masking API required by K2")
-need("ExileKernel/src/ioapic.rs" in workflow and "ExileKernel/src/acpi/madt.rs" in workflow
-     and "ExileKernel/src/k2_ioapic.rs" in workflow and "ExileKernel/src/kernel.rs" in workflow,
+need("Nebula-Kernel/Source/EUK/src/ioapic.rs" in workflow and "Nebula-Kernel/Source/EUK/src/acpi/madt.rs" in workflow
+     and "Nebula-Kernel/Source/EUK/src/k2_ioapic.rs" in workflow and "Nebula-Kernel/Source/EUK/src/kernel.rs" in workflow,
      "IOAPIC/MADT/runtime integration changes must trigger K2 validation")
 need("madt.isa_route(0)" in k2_ioapic and "route_gsi(" in k2_ioapic
      and ".unmask(vector)" in k2_ioapic,
