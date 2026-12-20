@@ -61,12 +61,15 @@ def main():
     rz = re.findall(r"^\s+[0-9a-f]+:\s+.*-0x[0-9a-f]+\(%rsp\)", text, re.M)
     check("no red-zone addressing (negative %rsp offsets)", not rz, f"{len(rz)} hits")
     syscall_entry = function_body(text, "omni_syscall_entry")
+    syscall_checks = {
+        "gs_user_rsp": syscall_entry is not None and "mov %rsp,%gs:0x8" in syscall_entry,
+        "gs_kernel_rsp": syscall_entry is not None and "mov %gs:0x0,%rsp" in syscall_entry,
+        "sysretq": syscall_entry is not None and "sysretq" in syscall_entry,
+        "no_swapgs": syscall_entry is not None and "swapgs" not in syscall_entry,
+    }
     check("SYSCALL entry uses pinned per-CPU GS and sysretq",
-          syscall_entry is not None
-          and "mov %rsp,%gs:0x8" in syscall_entry
-          and "mov %gs:0x0,%rsp" in syscall_entry
-          and "sysretq" in syscall_entry
-          and "swapgs" not in syscall_entry)
+          all(syscall_checks.values()),
+          f"present={syscall_entry is not None} " + ",".join(f"{k}={v}" for k, v in syscall_checks.items()))
     check("context switch routine present", "<omni_ctx_switch>:" in text or re.search(r"<omni_[a-z_]*switch[a-z_]*>:", text) is not None)
 
     nop = function_body(text, "omni8_probe_nop")
