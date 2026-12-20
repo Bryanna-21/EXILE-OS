@@ -726,7 +726,7 @@ fn service_heartbeat_syscall(caller: u32, frame: &SyscallFrame) -> i64 {
     let Some(process) = (unsafe { PROCESS_TABLE.get().by_abi_thread(caller) }) else {
         return -3;
     };
-    if process.state() != ProcessState::Running
+    if !matches!(process.state(), ProcessState::Runnable | ProcessState::Running | ProcessState::Blocked)
         || process.pid().raw() != unsafe { *SERVICE_PID.get() }
     {
         return -3;
@@ -805,7 +805,8 @@ fn service_supervise_syscall(caller: u32, parent_space: SpaceId, frame: &Syscall
     }
     let Some(parent) = (unsafe { PROCESS_TABLE.get().by_abi_thread(caller) }) else { return -3; };
     if parent.pid() != ProcessId::from_raw(1).unwrap_or_else(|| fail("Nebula init PID"))
-        || parent.address_space() != parent_space || parent.state() != ProcessState::Running
+        || parent.address_space() != parent_space
+        || !matches!(parent.state(), ProcessState::Runnable | ProcessState::Running | ProcessState::Blocked)
     {
         return -3;
     }
