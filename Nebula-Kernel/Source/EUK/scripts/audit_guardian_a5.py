@@ -117,9 +117,10 @@ def main() -> None:
                 ".github/workflows/guardian-a5.yml",
             }
         }
+        # The synchronized mainline already carries the workflow update;
+        # this branch's only remaining A5-owned staging delta is the audit.
         expected_staging = {
             "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a5.py": "M",
-            ".github/workflows/guardian-a5.yml": "M",
         }
         if a5_owned != expected_staging:
             fail(
