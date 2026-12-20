@@ -7,7 +7,7 @@ on:
       - "repair/guardian-a2-workflow-yaml-2026-12-13"
   pull_request:
     paths:
-      - "ExileKernel/**"
+      - "Nebula-Kernel/Source/EUK/**"
       - "Kernel/**"
       - ".github/workflows/guardian-a2.yml"
   workflow_dispatch:
@@ -32,13 +32,13 @@ jobs:
         run: git fetch origin main
 
       - name: Audit manifest, inventory, and protected scope
-        run: python3 ExileKernel/scripts/audit_guardian_a2.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/audit_guardian_a2.py
 
       - name: Compile A2 as no_std and run host tests
-        run: python3 ExileKernel/scripts/test_guardian_a2.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_guardian_a2.py
 
       - name: A1 regression validation
-        run: python3 ExileKernel/scripts/test_guardian_a1.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_guardian_a1.py
 
       - name: Verify protected paths and the unchanged boot path
         shell: bash
@@ -52,14 +52,14 @@ jobs:
             echo "Unexpected addition or modification under retired Kernel/" >&2
             exit 1
           fi
-          git diff --exit-code "$base" HEAD -- ExileKernel/src/guardian ExileKernel/GUARDIAN_A1_MANIFEST.json
+          git diff --exit-code "$base" HEAD -- Nebula-Kernel/Source/EUK/src/guardian Nebula-Kernel/Source/EUK/GUARDIAN_A1_MANIFEST.json
           python3 - "$base" <<'PY'
           import pathlib, subprocess, sys
           base = sys.argv[1]
           before = subprocess.check_output(
-              ["git", "show", f"{base}:ExileKernel/scripts/build.py"], text=True
+              ["git", "show", f"{base}:Nebula-Kernel/Source/EUK/scripts/build.py"], text=True
           )
-          after = pathlib.Path("ExileKernel/scripts/build.py").read_text(encoding="utf-8")
+          after = pathlib.Path("Nebula-Kernel/Source/EUK/scripts/build.py").read_text(encoding="utf-8")
           addition = " + (['-DEUK_VM_SELFTEST'] if a.vm_selftest else [])"
           base_count = before.count(addition)
           if base_count == 0:
@@ -74,21 +74,21 @@ jobs:
                   raise SystemExit("downstream changes must leave the established A1 build.py baseline unchanged")
           else:
               raise SystemExit("base build.py contains an ambiguous VM self-test assembler define")
-          entry = pathlib.Path("ExileKernel/src/arch/x86_64/entry.S").read_text(encoding="utf-8")
+          entry = pathlib.Path("Nebula-Kernel/Source/EUK/src/arch/x86_64/entry.S").read_text(encoding="utf-8")
           if "#ifdef EUK_VM_SELFTEST" not in entry or "stack: .skip 262144" not in entry or "stack: .skip 65536" not in entry:
               raise SystemExit("VM self-test stack must be opt-in and default stack must remain 64 KiB")
           PY
-          if grep -rIl "guardian_a2" ExileKernel/src --include='*.rs' \
-            | grep -vE '^ExileKernel/src/(guardian_a2|guardian_a4|guardian_b)/' \
-            | grep -v '^ExileKernel/src/kernel.rs$'; then
+          if grep -rIl "guardian_a2" Nebula-Kernel/Source/EUK/src --include='*.rs' \
+            | grep -vE '^Nebula-Kernel/Source/EUK/src/(guardian_a2|guardian_a4|guardian_b)/' \
+            | grep -v '^Nebula-Kernel/Source/EUK/src/kernel.rs$'; then
             echo "A2 is referenced outside its own module" >&2
             exit 1
           fi
 
       - name: Existing dependency gate and script syntax
         run: |
-          python3 ExileKernel/scripts/audit.py
-          python3 -m compileall -q ExileKernel/scripts
+          python3 Nebula-Kernel/Source/EUK/scripts/audit.py
+          python3 -m compileall -q Nebula-Kernel/Source/EUK/scripts
 
       - name: Whitespace and patch integrity
         run: git diff --check "$(git merge-base origin/main HEAD)"
