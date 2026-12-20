@@ -8,7 +8,7 @@
 # assembly stubs using GNU ld and a custom linker script. When a bare-metal target is
 # available, pass --target x86_64-unknown-none and the same flags apply.
 #
-# usage: build.sh [--variant base|ring3|preempt|nebula-runtime|nebula-spawn|nebula-supervision|nebula-graceful-stop|ring3-fault|trap-fault|magic-fault|cpu-fault|native-init|native-spawn|native-supervision]
+# usage: build.sh [--variant base|ring3|preempt|nebula-runtime|nebula-spawn|nebula-supervision|nebula-graceful-stop|nebula-multi-service|ring3-fault|trap-fault|magic-fault|cpu-fault|native-init|native-spawn|native-supervision]
 #                 [--test-exit] [--profile release|debug] [--out DIR] [--target TRIPLE]
 # Output: DIR/kernel.elf (ELF64), DIR/kernel32.elf (ELF32 copy for qemu -kernel),
 #         DIR/build-info.txt
@@ -50,6 +50,7 @@ case "$VARIANT" in
     nebula-spawn) RUSTCFG+=(--cfg nebula_runtime --cfg nebula_process_test) ;;
     nebula-supervision) RUSTCFG+=(--cfg nebula_runtime --cfg nebula_supervision_test) ;;
     nebula-graceful-stop) RUSTCFG+=(--cfg nebula_runtime --cfg nebula_graceful_stop_test) ;;
+    nebula-multi-service) RUSTCFG+=(--cfg nebula_runtime --cfg nebula_multi_service_test) ;;
     ring3-fault) RUSTCFG+=(--cfg omni8_ring3 --cfg omni8_user_fault) ;;
     trap-fault) RUSTCFG+=(--cfg omni8_fault_trap) ;;
     magic-fault) ASMDEF+=(-DFAULT_MAGIC) ;;
@@ -63,7 +64,7 @@ case "$PROFILE" in
     *) echo "build.sh: unknown profile: $PROFILE" >&2; exit 2 ;;
 esac
 
-CHECKCFG=(--check-cfg 'cfg(test_exit)' --check-cfg 'cfg(omni8_ring3)' --check-cfg 'cfg(omni8_preempt)' --check-cfg 'cfg(omni8_user_fault)' --check-cfg 'cfg(omni8_fault_trap)' --check-cfg 'cfg(omni8_native_init)' --check-cfg 'cfg(nebula_runtime)' --check-cfg 'cfg(nebula_process_test)' --check-cfg 'cfg(nebula_supervision_test)' --check-cfg 'cfg(nebula_graceful_stop_test)')
+CHECKCFG=(--check-cfg 'cfg(test_exit)' --check-cfg 'cfg(omni8_ring3)' --check-cfg 'cfg(omni8_preempt)' --check-cfg 'cfg(omni8_user_fault)' --check-cfg 'cfg(omni8_fault_trap)' --check-cfg 'cfg(omni8_native_init)' --check-cfg 'cfg(nebula_runtime)' --check-cfg 'cfg(nebula_process_test)' --check-cfg 'cfg(nebula_supervision_test)' --check-cfg 'cfg(nebula_graceful_stop_test)' --check-cfg 'cfg(nebula_multi_service_test)')
 COMMON=(--edition 2024 -C panic=abort -C relocation-model=static -C no-redzone=yes -C debuginfo=0
         -C codegen-units=1 -C embed-bitcode=no "${OPT[@]}" --remap-path-prefix "$ROOT=." --remap-path-prefix "$B7=../OMNI-Kernel-Batch-7"
         -L "dependency=$OUT")
