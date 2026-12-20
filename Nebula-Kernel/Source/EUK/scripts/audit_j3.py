@@ -181,6 +181,10 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
         "Nebula-Kernel/Source/OMNI/",
         "Nebula-Kernel/scripts/",
     )
+# The post-retirement inventory refresh is a single reviewed metadata change.
+if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "nebula/post-retirement-inventory-2026-12-21":
+    ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/CONSOLIDATION.json",)
+
 if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "nebula/final-acceptance-retirement-2026-12-20":
     ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/", "OMNI-Kernel/", ".github/workflows/nebula-consolidation.yml", "Nebula-Kernel/scripts/audit_legacy_retirement.py")
 
