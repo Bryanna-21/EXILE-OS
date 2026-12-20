@@ -6,7 +6,7 @@ on:
     branches: [main, "ci/**", "delivery/euk-k2-final-validation-2026-12-12"]
     paths:
       - "Nebula-Kernel/Source/EUK/**"
-      - "Meta/Experiments/OMNI-Kernel-Batch-*/**"
+      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*/**"
       - "Meta/Exile/platform/**"
       - "Meta/Exile/**/*.py"
       - "Meta/Exile/**/*.sh"
@@ -14,7 +14,7 @@ on:
   pull_request:
     paths:
       - "Nebula-Kernel/Source/EUK/**"
-      - "Meta/Experiments/OMNI-Kernel-Batch-*/**"
+      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*/**"
       - "Meta/Exile/platform/**"
       - "Meta/Exile/**/*.py"
       - "Meta/Exile/**/*.sh"
@@ -67,11 +67,11 @@ jobs:
         shell: bash
         run: |
           for manifest in \
-            Meta/Experiments/OMNI-Kernel-Batch-7/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-8/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-9/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-10/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-11/Cargo.toml \
+            Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7/Cargo.toml \
+            Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/Cargo.toml \
+            Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-9/Cargo.toml \
+            Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/Cargo.toml \
+            Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-11/Cargo.toml \
             Meta/Exile/platform/Cargo.toml; do
             cargo fmt --check --manifest-path "$manifest"
           done
