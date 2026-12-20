@@ -8,9 +8,9 @@
 //!    exercise the context-switch machinery on real stacks.
 //!  * `syscall` + `uaccess`: real dispatch and user-address logic. Batch 8's QEMU
 //!    ring3 test exercises CPL3 syscalls through the Batch 8 entry and this dispatch layer.
-//!  * `msr` + `arch/x86_64/syscall_entry.S`: the Batch 7-specific entry stub is
-//!    assembled and byte-checked but is not linked into the Batch 8 image; Batch 8
-//!    provides its own entry in `arch/x86_64/isr.S`.
+//!  * `msr`: real code; Batch 8 uses it to configure per-CPU syscall MSRs and GS bases.
+//!  * `arch/x86_64/syscall_entry.S`: the Batch 7-specific entry stub is assembled and
+//!    byte-checked but not linked; Batch 8 provides its own entry in `arch/x86_64/isr.S`.
 //!
 //! The Rust library is linked into the Batch 8 ring3 compatibility image. The separate
 //! Batch 7 `syscall_entry.S` object remains unlinked; the canonical `nebula-runtime`
