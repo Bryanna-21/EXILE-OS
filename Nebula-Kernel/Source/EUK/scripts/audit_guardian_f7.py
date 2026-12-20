@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 SRC = ROOT / "src"
 REQUIRED_RUNNERS = (
     "test_guardian_a1.py",
