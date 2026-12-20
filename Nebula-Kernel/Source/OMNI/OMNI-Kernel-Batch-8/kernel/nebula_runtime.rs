@@ -772,33 +772,14 @@ fn reap_supervised_child(
             .find(|resource| resource.pid == child_pid).copied()
     }) else { return false; };
 
-    // PID 1 owns the init image for the entire supervision transaction. A child teardown
-    // must never target that root, and the init entry mapping must survive every restart.
+    // PID 1 owns the init image for the entire supervision transaction. Protect
+    // its registered root by identity; do not assume a fixture-specific ELF entry VA.
     let init_root = USER_ROOT.load(Ordering::Acquire);
     if init_root == 0 || resources.root == init_root
         || address_space_root(7) != Some(init_root)
-        || translate(&Identity, init_root, 0x5000_0020).is_none()
     {
-        out!("NEBULA SUPERVISOR: refusing unsafe child teardown pid={} child_root={:#x} init_root={:#x} registered={:?} init_entry_mapped={}\\n",
-            child_pid.raw(), resources.root, init_root, address_space_root(7),
-            translate(&Identity, init_root, 0x5000_0020).is_some());
-        return false;
-    }
-
-    // A process address space may be reclaimed only after the CPU has returned to
-    // the caller's own address space. Reassert that invariant from the canonical
-    // scheduler's current-thread metadata before unregistering or freeing the child
-    // root; this also prevents a stale CR3 from surviving a completed child join.
-    let active_space = SLOT.with(|kernel| {
-        let current = kernel.sched().current()?;
-        kernel.sched().address_space_of(current).ok()
-    });
-    let Some(active_space) = active_space else { return false; };
-    let Some(active_root) = address_space_root(active_space) else { return false; };
-    if read_cr3() != active_root {
-        write_cr3(active_root);
-    }
-    if read_cr3() == resources.root {
+        out!("NEBULA SUPERVISOR: refusing unsafe child teardown pid={} child_root={:#x} init_root={:#x} registered={:?}\\n",
+            child_pid.raw(), resources.root, init_root, address_space_root(7));
         return false;
     }
 
@@ -806,6 +787,23 @@ fn reap_supervised_child(
         runtime.join_legacy_ptr(IDENTITIES.as_mut_ptr(), USER_PROCESS_ABI_ID, child_abi)
     };
     if !matches!(joined, Ok(Some(_))) { return false; }
+
+    // join may block and switch stacks. Validate the resumed caller and its actual
+    // address space only after it returns; a pre-join CR3 check proves nothing.
+    let current_abi = IDENTITIES.with_ref(|ids| runtime.current_legacy_id(ids));
+    if current_abi != Some(USER_PROCESS_ABI_ID) { return false; }
+    let active_space = SLOT.with(|kernel| {
+        let current = kernel.sched().current()?;
+        kernel.sched().address_space_of(current).ok()
+    });
+    let Some(active_space) = active_space else { return false; };
+    if active_space != 7 || address_space_root(active_space) != Some(init_root) {
+        return false;
+    }
+    if read_cr3() != init_root {
+        write_cr3(init_root);
+    }
+    if read_cr3() == resources.root { return false; }
     if recorded_status != status
         || unsafe { PROCESS_TABLE.get().commit_wait(parent_pid, child_pid) }.is_err()
     {
@@ -827,10 +825,8 @@ fn reap_supervised_child(
         Err(_) => return false,
     };
     if mapper.destroy_owned_user_space().is_err() { return false; }
-    if address_space_root(7) != Some(init_root)
-        || translate(&Identity, init_root, 0x5000_0020).is_none()
-    {
-        fail("Nebula child teardown damaged PID 1 address space");
+    if address_space_root(7) != Some(init_root) {
+        fail("Nebula child teardown damaged PID 1 address-space registration");
     }
     unsafe {
         if PROCESS_TABLE.get().mark_resources_reclaimed(child_pid).is_err()
