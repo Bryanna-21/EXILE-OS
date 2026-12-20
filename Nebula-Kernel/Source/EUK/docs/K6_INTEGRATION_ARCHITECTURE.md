@@ -30,8 +30,8 @@ See K6_MANIFEST.json. K-SERVICE has an implementation-foundation candidate on un
 
 ## Build and tests
 
-- `python3 ExileKernel/scripts/audit_k6.py`
-- `python3 ExileKernel/scripts/test_k6.py`
-- `python3 ExileKernel/scripts/build.py --k6 --output <dir>`
+- `python3 Nebula-Kernel/Source/EUK/scripts/audit_k6.py`
+- `python3 Nebula-Kernel/Source/EUK/scripts/test_k6.py`
+- `python3 Nebula-Kernel/Source/EUK/scripts/build.py --k6 --output <dir>`
 
 QEMU pc/q35 integration, physical hardware, cryptographic boot authentication and persistent anti-rollback remain blockers. A green K6 workflow validates source-gate and compile checks; it does not certify runtime or release acceptance.
