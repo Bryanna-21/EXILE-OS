@@ -577,7 +577,10 @@ mod tests {
         assert!(table.by_pid(child).unwrap().was_orphaned());
         assert_eq!(table.first_orphaned_exited_child(init), None);
         table.mark_exited_by_pid(child, 4).unwrap();
-        assert_eq!(table.first_orphaned_exited_child(init).unwrap().pid(), child);
+        assert_eq!(
+            table.first_orphaned_exited_child(init).unwrap().pid(),
+            child
+        );
         assert_eq!(table.reparent_children(parent, init), Ok(0));
     }
 
@@ -594,7 +597,10 @@ mod tests {
         table.bind_abi_thread(child, 0xA502_0003).unwrap();
         table.mark_exited_by_pid(parent, 9).unwrap();
 
-        assert_eq!(table.reparent_children(parent, child), Err(ProcessError::InvalidParent));
+        assert_eq!(
+            table.reparent_children(parent, child),
+            Err(ProcessError::InvalidParent)
+        );
         assert_eq!(table.by_pid(child).unwrap().parent(), Some(parent));
     }
 
