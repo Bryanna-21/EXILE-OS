@@ -31,10 +31,10 @@ jobs:
           set -euo pipefail
 
           echo "=== 1. Checking Python Syntax ==="
-          python3 -m compileall -q ExileKernel/scripts
+          python3 -m compileall -q Nebula-Kernel/Source/EUK/scripts
 
           echo "=== 2. Running EUK Audit ==="
-          python3 ExileKernel/scripts/audit.py
+          python3 Nebula-Kernel/Source/EUK/scripts/audit.py
 
           echo "=== 3. Validating Shell Scripts ==="
           while IFS= read -r -d "" target_file; do
