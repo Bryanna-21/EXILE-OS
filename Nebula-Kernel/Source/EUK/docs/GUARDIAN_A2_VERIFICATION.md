@@ -6,17 +6,17 @@ All commands run from the repository root.
 
 ```sh
 # 1. Manifest hashes, inventory, protected paths, static rules
-python3 ExileKernel/scripts/audit_guardian_a2.py
+python3 Nebula-Kernel/Source/EUK/scripts/audit_guardian_a2.py
 
 # 2. no_std compile (warnings denied) and A2 host tests
-python3 ExileKernel/scripts/test_guardian_a2.py
+python3 Nebula-Kernel/Source/EUK/scripts/test_guardian_a2.py
 
 # 3. A1 regression: no_std compile and A1 host tests
-python3 ExileKernel/scripts/test_guardian_a1.py
+python3 Nebula-Kernel/Source/EUK/scripts/test_guardian_a1.py
 
 # 4. Existing dependency gate and script syntax
-python3 ExileKernel/scripts/audit.py
-python3 -m compileall -q ExileKernel/scripts
+python3 Nebula-Kernel/Source/EUK/scripts/audit.py
+python3 -m compileall -q Nebula-Kernel/Source/EUK/scripts
 
 # 5. Patch integrity
 git diff --check "$(git merge-base origin/main HEAD)"
@@ -36,8 +36,8 @@ hash and static checks only.
 * Diff against base: additions equal the expected A2 files; the only modified
   files are `audit_j1.py` and `audit_j2.py`, and each must equal its base
   version with exactly the documented allowlist line inserted.
-* Protected paths unchanged: `Kernel/`, `ExileKernel/src/kernel.rs`,
-  `ExileKernel/src/guardian/`, the A1 manifest, scripts, report and workflow,
+* Protected paths unchanged: `Kernel/`, `Nebula-Kernel/Source/EUK/src/kernel.rs`,
+  `Nebula-Kernel/Source/EUK/src/guardian/`, the A1 manifest, scripts, report and workflow,
   `build.py`, `J2_MANIFEST.json`. Every A1 source and script entry must still
   match its hash in `GUARDIAN_A1_MANIFEST.json`. A1 documentation, report and
   workflow entries have drifted on `main` since A1 merged (a repository-wide
@@ -104,7 +104,7 @@ A2 workflow does not run these.
 
 ## The two changes outside the A2 tree
 
-`ExileKernel/scripts/audit_j1.py` and `ExileKernel/scripts/audit_j2.py` each
+`Nebula-Kernel/Source/EUK/scripts/audit_j1.py` and `Nebula-Kernel/Source/EUK/scripts/audit_j2.py` each
 get one extra line after their existing
 `allowed = allowed + ("Userland/Services/StorageMonitor/main.cpp",)` line,
 adding the six A2 path prefixes, exactly as A1 did for its paths.
