@@ -96,6 +96,7 @@ struct Entry {
     started_at: u64,
     last_heartbeat: u64,
     stop_deadline: u64,
+    stop_acknowledged: bool,
     restart_count: u8,
     restart_at: u64,
 }
@@ -174,6 +175,7 @@ impl Supervisor {
             started_at: 0,
             last_heartbeat: 0,
             stop_deadline: 0,
+            stop_acknowledged: false,
             restart_count: 0,
             restart_at: 0,
         });
@@ -276,6 +278,8 @@ impl Supervisor {
         entry.pid = pid;
         entry.started_at = now;
         entry.last_heartbeat = now;
+        entry.stop_acknowledged = false;
+        entry.stop_deadline = 0;
         Ok(())
     }
 
@@ -323,6 +327,8 @@ impl Supervisor {
             return Err(Error::StaleProcess);
         }
         entry.pid = 0;
+        entry.stop_acknowledged = false;
+        entry.stop_deadline = 0;
         if clean || self.shutting_down {
             entry.state = ServiceState::Stopped;
             return Ok(entry.state);
@@ -483,6 +489,7 @@ impl Supervisor {
         })?;
         let entry = self.entries[selected].as_mut()?;
         entry.state = ServiceState::Stopping;
+        entry.stop_acknowledged = false;
         entry.stop_deadline = now.saturating_add(entry.shutdown_timeout);
         Some((entry.name, entry.pid, entry.stop_deadline))
     }
@@ -500,6 +507,9 @@ impl Supervisor {
     /// Begin reverse-dependency shutdown. The caller sends the returned stop request over IPC.
     pub fn next_stop(&mut self, now: u64) -> Option<(ServiceName, u32, u64)> {
         self.begin_shutdown();
+        if self.entries.iter().flatten().any(|entry| entry.state == ServiceState::Stopping) {
+            return None;
+        }
         let selected = self.entries.iter().enumerate().find_map(|(index, entry)| {
             let entry = entry.as_ref()?;
             if !matches!(entry.state, ServiceState::Running | ServiceState::Healthy) {
@@ -526,12 +536,34 @@ impl Supervisor {
         let name = ServiceName::parse(name)?;
         let index = self.index(name)?;
         let entry = self.entries[index].as_mut().ok_or(Error::UnknownService)?;
-        if entry.pid != pid || entry.state != ServiceState::Stopping {
+        if entry.pid != pid || pid == 0 || entry.state != ServiceState::Stopping {
             return Err(Error::StaleProcess);
         }
-        entry.pid = 0;
-        entry.state = ServiceState::Stopped;
+        if entry.stop_acknowledged {
+            return Err(Error::InvalidState);
+        }
+        // Acknowledgement records that service cleanup completed. The process remains
+        // owned and must still exit and be canonically reaped before the policy advances.
+        entry.stop_acknowledged = true;
         Ok(())
+    }
+
+    pub fn stop_acknowledged_for(&self, name: &[u8], pid: u32) -> Result<bool, Error> {
+        let name = ServiceName::parse(name)?;
+        let entry = self.entries[self.index(name)?].ok_or(Error::UnknownService)?;
+        if entry.pid != pid || pid == 0 || entry.state != ServiceState::Stopping {
+            return Err(Error::StaleProcess);
+        }
+        Ok(entry.stop_acknowledged)
+    }
+
+    pub fn stop_requested(&self, name: &[u8], pid: u32) -> Result<bool, Error> {
+        let name = ServiceName::parse(name)?;
+        let entry = self.entries[self.index(name)?].ok_or(Error::UnknownService)?;
+        if entry.pid != pid || pid == 0 {
+            return Err(Error::StaleProcess);
+        }
+        Ok(entry.state == ServiceState::Stopping)
     }
 
     /// Record that the runtime force-terminated and canonically reaped a service
@@ -545,6 +577,8 @@ impl Supervisor {
             return Err(Error::StaleProcess);
         }
         entry.pid = 0;
+        entry.stop_acknowledged = false;
+        entry.stop_deadline = 0;
         entry.state = ServiceState::Stopped;
         Ok(())
     }
