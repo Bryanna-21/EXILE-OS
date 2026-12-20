@@ -28,8 +28,8 @@
     },
     {
       "path": "Cargo.lock",
-      "git_blob_sha": "912d72ee5e33e4f443a171ba5a82b202bfdef142",
-      "bytes": 263
+      "git_blob_sha": "4aab5ac79ff60ddc03db4cc844a877b1019a54b2",
+      "bytes": 370
     },
     {
       "path": "Cargo.toml",
@@ -108,13 +108,13 @@
     },
     {
       "path": "kernel/main.rs",
-      "git_blob_sha": "c35936a4fe39d8c29eed93be4a4b824bc8bdd8eb",
-      "bytes": 99171
+      "git_blob_sha": "551115ceaf2e29c160d56abe612deefab44102c7",
+      "bytes": 102836
     },
     {
       "path": "kernel/nebula_runtime.rs",
-      "git_blob_sha": "1d730b53e338d4c40f845a685145efd17d9b9e90",
-      "bytes": 67459
+      "git_blob_sha": "21d12ad9a4d67c9d7105f3a41ad473160b39143e",
+      "bytes": 72060
     },
     {
       "path": "link/linker.ld",
@@ -138,8 +138,8 @@
     },
     {
       "path": "scripts/check_asm.py",
-      "git_blob_sha": "46da84c4545e50b6eb0442a65490bf8a41a61972",
-      "bytes": 4791
+      "git_blob_sha": "0fe648188185812d3b69c5fcdf73b60adc699cf9",
+      "bytes": 5443
     },
     {
       "path": "scripts/check_image.py",
