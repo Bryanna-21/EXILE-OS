@@ -398,7 +398,10 @@ impl ProcessTable {
 
     /// Mark direct children of an exited init process as orphaned without changing
     /// their parent identity. The kernel idle reaper can then collect them after they exit.
-    pub fn mark_children_orphaned(&mut self, exited_parent: ProcessId) -> Result<usize, ProcessError> {
+    pub fn mark_children_orphaned(
+        &mut self,
+        exited_parent: ProcessId,
+    ) -> Result<usize, ProcessError> {
         let parent = self.by_pid(exited_parent).ok_or(ProcessError::NotFound)?;
         if parent.state != ProcessState::Exited {
             return Err(ProcessError::InvalidState);
