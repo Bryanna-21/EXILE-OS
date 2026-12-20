@@ -4,14 +4,14 @@ on:
   pull_request:
     branches: [main, "delivery/euk-k2-final-validation-2026-12-12", "main"]
     paths:
-      - "ExileKernel/src/e3/**"
-      - "ExileKernel/src/h2/**"
-      - "ExileKernel/src/h3/**"
-      - "ExileKernel/src/u2/**"
-      - "ExileKernel/src/u3/**"
-      - "ExileKernel/scripts/*k2*"
-      - "ExileKernel/scripts/test_vm_runtime_backend.py"
-      - "ExileKernel/K2_MEMORY_MANIFEST.json"
+      - "Nebula-Kernel/Source/EUK/src/e3/**"
+      - "Nebula-Kernel/Source/EUK/src/h2/**"
+      - "Nebula-Kernel/Source/EUK/src/h3/**"
+      - "Nebula-Kernel/Source/EUK/src/u2/**"
+      - "Nebula-Kernel/Source/EUK/src/u3/**"
+      - "Nebula-Kernel/Source/EUK/scripts/*k2*"
+      - "Nebula-Kernel/Source/EUK/scripts/test_vm_runtime_backend.py"
+      - "Nebula-Kernel/Source/EUK/K2_MEMORY_MANIFEST.json"
       - ".github/workflows/euk-k2-memory.yml"
   push:
     branches:
@@ -23,7 +23,7 @@ on:
       - delivery/euk-final-build-completion-2026-12-17
       - delivery/euk-k2-current-main-acceptance-2026-12-17
     paths:
-      - "ExileKernel/**"
+      - "Nebula-Kernel/Source/EUK/**"
       - ".github/workflows/euk-k2-memory.yml"
   workflow_dispatch:
 
@@ -54,12 +54,12 @@ jobs:
         with:
           targets: x86_64-unknown-none
       - name: Audit K2 ownership and protection boundaries
-        run: python3 ExileKernel/scripts/audit_k2_memory.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/audit_k2_memory.py
       - name: Run H2 ownership regression
-        run: python3 ExileKernel/scripts/test_h2.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_h2.py
       - name: Run E3 general mapping, W^X, rollback and reclamation host tests plus no_std compile
-        run: python3 ExileKernel/scripts/test_vm_runtime_backend.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_vm_runtime_backend.py
       - name: Run combined U2/U3 mapping, protection and reclaim host tests
-        run: python3 ExileKernel/scripts/test_u3.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_u3.py
       - name: Build and boot default path plus K2 fault matrix
-        run: python3 ExileKernel/scripts/test_k2_memory_qemu.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_k2_memory_qemu.py
