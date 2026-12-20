@@ -9,8 +9,8 @@
   "files": [
     {
       "path": ".github/workflows/guardian-a1.yml",
-      "bytes": 1269,
-      "sha256": "5d7c6158f26dff04d0eb3f26420956c04f2aa445e2f1b9c9a30a312550f88575"
+      "bytes": 1319,
+      "sha256": "7d68954c07a65874ae469e57e0b3e4b571682e9e709c3fc9df2c9445669f25e6"
     },
     {
       "path": "Nebula-Kernel/Source/EUK/docs/GUARDIAN_A1_DELIVERY_REPORT.md",
