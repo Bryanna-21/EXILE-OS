@@ -4,10 +4,10 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "ExileKernel/*_MANIFEST.json"
-      - "ExileKernel/scripts/audit_k7.py"
-      - "ExileKernel/scripts/test_k7.py"
-      - "ExileKernel/docs/K7_CERTIFICATION.md"
+      - "Nebula-Kernel/Source/EUK/*_MANIFEST.json"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_k7.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_k7.py"
+      - "Nebula-Kernel/Source/EUK/docs/K7_CERTIFICATION.md"
       - ".github/workflows/euk-k7-certification.yml"
   push:
     branches: [delivery/euk-remaining-implementation, delivery/euk-final-build-completion-2026-12-17]
@@ -28,9 +28,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Verify fail-closed K7 evidence inventory
-        run: python3 ExileKernel/scripts/audit_k7.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/audit_k7.py
       - name: Run K7 evidence classification regressions
-        run: python3 ExileKernel/scripts/test_k7.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_k7.py
       - name: Verify patch hygiene and protected paths
         run: |
           git diff --check origin/main...HEAD
