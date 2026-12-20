@@ -238,6 +238,7 @@ static RESCHED: AtomicBool = AtomicBool::new(false);
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static COMPLETED: AtomicU32 = AtomicU32::new(0);
 static USER_ROOT: AtomicU64 = AtomicU64::new(0);
+static USER_ENTRY: AtomicU64 = AtomicU64::new(0);
 struct BindingCell(UnsafeCell<core::mem::MaybeUninit<NebulaSyscallBinding<THREADS, IdentityStackMemory>>>);
 unsafe impl Sync for BindingCell {}
 impl BindingCell {
@@ -417,6 +418,7 @@ fn build_user_space(ram_top: u64) -> (u64, u64) {
         fail("Nebula process test init publication");
     }
     drop(sink);
+    USER_ENTRY.store(loaded.entry, Ordering::Release);
     USER_ROOT.store(root, Ordering::Release);
     (loaded.entry, loaded.stack_pointer)
 }
@@ -457,6 +459,7 @@ fn build_user_space(ram_top: u64) -> (u64, u64) {
     if !register_address_space(7, root) {
         fail("Nebula user address-space registration");
     }
+    USER_ENTRY.store(USER_CODE, Ordering::Release);
     USER_ROOT.store(root, Ordering::Release);
     (USER_CODE, USER_STACK_TOP)
 }
