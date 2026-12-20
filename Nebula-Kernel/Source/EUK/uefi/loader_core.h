@@ -5,7 +5,7 @@
  * (freestanding) and into the host tests. All arithmetic on firmware- or file-supplied values is
  * checked; every function fails closed.
  *
- * BootInfo v1 is defined by ExileKernel/src/bootinfo.rs and docs/BOOT_CONTRACT.md. The constants
+ * BootInfo v1 is defined by Nebula-Kernel/Source/EUK/src/bootinfo.rs and docs/BOOT_CONTRACT.md. The constants
  * and layout below mirror it exactly and are cross-checked against the Rust validator by
  * scripts/test_u1.py; they must never be changed here alone.
  */
