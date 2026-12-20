@@ -61,6 +61,8 @@ F6_PATHS = {
     "Nebula-Kernel/Source/EUK/docs/GUARDIAN_F6_VERIFICATION.md",
     "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",
     "Nebula-Kernel/Source/EUK/scripts/test_guardian_f6.py",
+    ".github/workflows/nebula-consolidation.yml",
+    "Nebula-Kernel/scripts/audit_legacy_retirement.py",
 }
 
 PHASE1_PATHS = {
