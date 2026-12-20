@@ -34,30 +34,30 @@ def pr_base_sha():
 manifest = json.loads((ROOT / "K3_MANIFEST.json").read_text(encoding="utf-8"))
 expected_new = set()
 expected_modified = {
-    "ExileKernel/K2_MEMORY_MANIFEST.json",
-    "ExileKernel/K2_RUNTIME_MANIFEST.json",
-    "ExileKernel/K3_MANIFEST.json",
-    "ExileKernel/K4_MANIFEST.json",
-    "ExileKernel/scripts/audit_k3.py",
-    "ExileKernel/scripts/test_k3_ring3_qemu.py",
-    "ExileKernel/scripts/test_k3_ipc_runtime.py",
-    "ExileKernel/src/d5/process.rs",
-    "ExileKernel/src/k4/cross_cpu_teardown.rs",
-    "ExileKernel/scripts/audit_guardian_b.py",
-    "ExileKernel/scripts/audit_guardian_c.py",
-    "ExileKernel/scripts/audit_guardian_d.py",
-    "ExileKernel/scripts/audit_j1.py",
-    "ExileKernel/scripts/audit_k4.py",
-    "ExileKernel/scripts/audit_k2_memory.py",
-    "ExileKernel/scripts/audit_j3.py",
-    "ExileKernel/src/smp/local_apic.rs",
-    "ExileKernel/src/smp/startup.rs",
-    "ExileKernel/src/arch/x86_64/entry.S",
-    "ExileKernel/scripts/audit_j2.py",
-    "ExileKernel/scripts/audit_guardian_f6.py",
-    "ExileKernel/src/u2/kernel_template.rs",
-    "ExileKernel/src/u2/mapping_apply.rs",
-    "ExileKernel/src/u2/verification.rs",
+    "Nebula-Kernel/Source/EUK/K2_MEMORY_MANIFEST.json",
+    "Nebula-Kernel/Source/EUK/K2_RUNTIME_MANIFEST.json",
+    "Nebula-Kernel/Source/EUK/K3_MANIFEST.json",
+    "Nebula-Kernel/Source/EUK/K4_MANIFEST.json",
+    "Nebula-Kernel/Source/EUK/scripts/audit_k3.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_k3_ring3_qemu.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_k3_ipc_runtime.py",
+    "Nebula-Kernel/Source/EUK/src/d5/process.rs",
+    "Nebula-Kernel/Source/EUK/src/k4/cross_cpu_teardown.rs",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_b.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_c.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_d.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_j1.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_k4.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_k2_memory.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
+    "Nebula-Kernel/Source/EUK/src/smp/local_apic.rs",
+    "Nebula-Kernel/Source/EUK/src/smp/startup.rs",
+    "Nebula-Kernel/Source/EUK/src/arch/x86_64/entry.S",
+    "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",
+    "Nebula-Kernel/Source/EUK/src/u2/kernel_template.rs",
+    "Nebula-Kernel/Source/EUK/src/u2/mapping_apply.rs",
+    "Nebula-Kernel/Source/EUK/src/u2/verification.rs",
     ".github/workflows/euk-k3-user-execution.yml",
 }
 need(manifest["milestone"] == "K3-USER-EXECUTION", "wrong milestone")
@@ -86,7 +86,7 @@ if not downstream_overlay:
         ["git", "diff", "--name-only", f"{main_baseline}...HEAD"],
         cwd=REPO, text=True,
     ).splitlines()
-    if "ExileKernel/K3_MANIFEST.json" in baseline_changed:
+    if "Nebula-Kernel/Source/EUK/K3_MANIFEST.json" in baseline_changed:
         need(manifest["baseline_commit"] == main_baseline,
              "K3 delivery baseline must match the immutable PR event base")
     else:
@@ -221,7 +221,7 @@ need("process_owned_wire_send_blocks_wakes_resumes_and_teardown_revokes_handles"
      "K3 process-owned IPC must test transfer, block/wake/resume, cancellation, timeout and teardown")
 
 j3_audit = (ROOT / "scripts/audit_j3.py").read_text(encoding="utf-8")
-need('"ExileKernel/src/d5/process.rs"' in j3_audit,
+need('"Nebula-Kernel/Source/EUK/src/d5/process.rs"' in j3_audit,
      "J3 downstream path guard must explicitly permit the D5 owner extension")
 process_owner = (ROOT / "src/d5/process.rs").read_text(encoding="utf-8")
 need("pub fn space_mut(&mut self, h: ProcHandle)" in process_owner,
@@ -456,7 +456,7 @@ downstream_overlay = (
     or os.environ.get("GITHUB_HEAD_REF") == "delivery/euk-k3-current-main-validation-2026-12-17"
     or os.environ.get("GITHUB_REF_NAME") == "delivery/euk-k3-current-main-validation-2026-12-17"
 )
-if not downstream_overlay and "ExileKernel/K3_MANIFEST.json" in changed:
+if not downstream_overlay and "Nebula-Kernel/Source/EUK/K3_MANIFEST.json" in changed:
     need(changed <= (expected_new | expected_modified),
          "changed-path scope mismatch: " + repr(sorted(changed - (expected_new | expected_modified))))
 elif not downstream_overlay:
@@ -471,7 +471,7 @@ if head == "omni/remove-serenity-kernel-2026-12-18":
     ).splitlines())
     changed = [path for path in changed if path not in deleted_kernel]
 need(not any(path.startswith("Kernel/") for path in changed), "protected Kernel/ changed")
-need(not any(path.startswith("ExileKernel/docs/") for path in changed),
+need(not any(path.startswith("Nebula-Kernel/Source/EUK/docs/") for path in changed),
      "documentation must remain in EXILE-OS-DOCUMENTATION")
 
 print("K3 architecture runtime audit PASS: D5 process isolation, dispatcher-owned per-thread kernel stacks, CR3/TSS/SYSCALL stack switching, D6 capability transfer and process-local fault recovery are wired behind opt-in runtime.")
