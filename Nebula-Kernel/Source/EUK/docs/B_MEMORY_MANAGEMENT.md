@@ -56,8 +56,8 @@ No such activation is claimed here.
 Run:
 
 ```sh
-python3 ExileKernel/scripts/audit_b_memory.py
-python3 ExileKernel/scripts/test_b_memory.py
+python3 Nebula-Kernel/Source/EUK/scripts/audit_b_memory.py
+python3 Nebula-Kernel/Source/EUK/scripts/test_b_memory.py
 ```
 
 The ladder runs the focused B1/B2 suite and the existing repository suites for
