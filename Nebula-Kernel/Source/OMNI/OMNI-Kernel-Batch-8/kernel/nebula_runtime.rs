@@ -3,6 +3,10 @@
 //! Batch 11 IPC/process lifecycle has been migrated.
 use super::*;
 use core::sync::atomic::AtomicU32;
+use omni8::process_table::{ProcessId, ProcessState, ProcessTable};
+
+// Keep the ring-3 process ABI identity aligned with the user probe contract.
+const USER_PROCESS_ABI_ID: u32 = 3;
 use crate::nebula_scheduler_core::{
     dispatch::{self, CpuHooks, KernelSlot},
     kstack::{GUARD_BYTES, StackPool},
@@ -16,6 +20,7 @@ use omni11::sys::{CanonicalIpcScheduler, IpcKernel, IpcUserMemory};
 use omni11::status as ipc_status;
 
 static IPC: IpcKernel<'static> = IpcKernel::new_canonical();
+static PROCESS_TABLE: Global<ProcessTable> = Global::new(ProcessTable::new());
 
 struct NebulaIpcMemory;
 
@@ -275,9 +280,37 @@ extern "sysv64" fn first_run() {
     // only after its first-run completion has released the outgoing scheduler state.
     irq_restore(true);
 }
+fn record_process_exit(abi_id: u32, status: i32) {
+    // Worker threads are not processes. Only explicitly registered process ABI identities
+    // participate in process-table lifecycle transitions.
+    if unsafe { PROCESS_TABLE.get().by_abi_thread(abi_id) }.is_some() {
+        unsafe {
+            PROCESS_TABLE.get().mark_exited_by_abi_thread(abi_id, status as i64)
+                .unwrap_or_else(|_| fail("Nebula process exit reconciliation"));
+        }
+    }
+}
+
 extern "sysv64" fn thread_exit(status: i32) -> ! {
     // The dispatcher switch contract requires IF=0 and no held scheduler lock.
     let _ = irq_save();
+    let runtime = unsafe { SyscallRuntime::new(&SLOT) };
+    if let Some(abi_id) = IDENTITIES.with_ref(|identities| runtime.current_legacy_id(identities)) {
+        if unsafe { PROCESS_TABLE.get().by_abi_thread(abi_id) }.is_some() {
+            // Publish exit metadata only after the canonical scheduler accepts termination.
+            // SAFETY: the static identity map is serialized and the trampoline runs with IF=0.
+            if unsafe {
+                runtime.exit_legacy_with_ptr(
+                    IDENTITIES.as_mut_ptr(),
+                    abi_id,
+                    status,
+                    record_process_exit,
+                )
+            }.is_err() {
+                fail("Nebula returned process exit transition");
+            }
+        }
+    }
     // SAFETY: invoked by the canonical trampoline on the exiting thread's own stack;
     // IF is disabled and the pinned slot/hooks remain installed.
     unsafe { dispatch::exit_current(&SLOT, status) }
@@ -348,48 +381,73 @@ extern "C" fn idle(_: u64) -> ! {
     let runtime = unsafe { SyscallRuntime::new(&SLOT) };
     loop {
         if COMPLETED.load(Ordering::Acquire) == 2 {
-            match IDENTITIES.with_ref(|identities| runtime.lifecycle_legacy(identities, 3)) {
-                Ok(Some((State::Terminated, Some(42)))) => {
-                    let mut reaped = [false; 3];
-                    let count = IDENTITIES.with_mut(|identities| {
-                        runtime.reap_terminated_legacy(identities, |id, status| {
-                            match (id, status) {
-                                (1, 1) => reaped[0] = true,
-                                (2, 2) => reaped[1] = true,
-                                (3, 42) => reaped[2] = true,
-                                _ => {}
-                            }
-                        })
-                    });
-                    if count != 3 || !reaped.into_iter().all(|value| value)
-                        || IDENTITIES.with_ref(|identities| !identities.is_empty())
+            let process = unsafe { PROCESS_TABLE.get().by_abi_thread(USER_PROCESS_ABI_ID) };
+            if let Some(process) = process {
+                match IDENTITIES.with_ref(|identities| {
+                    runtime.lifecycle_legacy(identities, USER_PROCESS_ABI_ID)
+                }) {
+                    Ok(Some((State::Terminated, Some(42))))
+                        if process.state() == ProcessState::Exited
+                            && process.exit_status() == Some(42) =>
                     {
-                        fail("Nebula canonical thread stack/identity reaping");
-                    }
-                    // The canonical address-space teardown owns IPC capability cleanup.
-                    // The user probe explicitly releases its channel and cancellation handles;
-                    // this final sweep verifies teardown is idempotent and leaves no authority.
-                    // SAFETY: the identity map is static and now empty after successful reaping.
-                    let ipc_scheduler =
-                        unsafe { CanonicalIpcScheduler::new(&runtime, IDENTITIES.as_mut_ptr()) };
-                    IPC.cleanup_space_with_scheduler(7, &ipc_scheduler);
+                        let mut reaped = [false; 3];
+                        let count = IDENTITIES.with_mut(|identities| {
+                            runtime.reap_terminated_legacy(identities, |id, status| {
+                                match (id, status) {
+                                    (1, 1) => reaped[0] = true,
+                                    (2, 2) => reaped[1] = true,
+                                    (USER_PROCESS_ABI_ID, 42) => reaped[2] = true,
+                                    _ => {}
+                                }
+                            })
+                        });
+                        if count != 3 || !reaped.into_iter().all(|value| value)
+                            || IDENTITIES.with_ref(|identities| !identities.is_empty())
+                        {
+                            fail("Nebula canonical thread stack/identity reaping");
+                        }
+                        // The canonical address-space teardown owns IPC capability cleanup.
+                        let ipc_scheduler =
+                            unsafe { CanonicalIpcScheduler::new(&runtime, IDENTITIES.as_mut_ptr()) };
+                        IPC.cleanup_space_with_scheduler(7, &ipc_scheduler);
 
-                    let root = USER_ROOT.load(Ordering::Acquire);
-                    if root == 0 || !unregister_address_space(7, root)
-                        || address_space_root(7).is_some()
-                    {
-                        fail("Nebula user address-space registry cleanup");
+                        let root = USER_ROOT.load(Ordering::Acquire);
+                        if root == 0 || !unregister_address_space(7, root)
+                            || address_space_root(7).is_some()
+                        {
+                            fail("Nebula user address-space registry cleanup");
+                        }
+                        // Reclaim the process-owned user frames and page-table pages only after
+                        // its canonical thread has terminated and its stack/identity was reaped.
+                        let frames = unsafe { FRAMES.get() };
+                        let mut mem = Identity;
+                        let mapper = Mapper::from_root(&mut mem, frames, root, USER_WINDOW)
+                            .unwrap_or_else(|_| fail("Nebula process teardown mapper"));
+                        if mapper.destroy_owned_user_space().is_err() {
+                            fail("Nebula process user-frame reclamation");
+                        }
+                        unsafe {
+                            PROCESS_TABLE.get().mark_resources_reclaimed(process.pid())
+                                .unwrap_or_else(|_| fail("Nebula process resource transition"));
+                            PROCESS_TABLE.get().reap(process.pid())
+                                .unwrap_or_else(|_| fail("Nebula process table reaping"));
+                            if PROCESS_TABLE.get().process_count() != 0 {
+                                fail("Nebula process table leaked records");
+                            }
+                        }
+                        out!("NEBULA RUNTIME: canonical process exit, thread reaping, IPC cleanup and address-space reclamation passed\n");
+                        finish(true);
                     }
-                    out!("NEBULA RUNTIME: canonical ring-3 syscalls, Batch 11 IPC and thread reaping passed\n");
-                    finish(true);
+                    Ok(Some((State::Terminated, Some(status)))) => {
+                        out!("OMNI8 FAIL: Nebula ring-3 syscall exit status={}\n", status);
+                        finish(false);
+                    }
+                    Ok(Some((State::Terminated, None))) => {
+                        fail("Nebula ring-3 missing syscall exit status")
+                    }
+                    Err(_) => fail("Nebula ring-3 lifecycle query"),
+                    _ => {}
                 }
-                Ok(Some((State::Terminated, Some(status)))) => {
-                    out!("OMNI8 FAIL: Nebula ring-3 syscall exit status={}\n", status);
-                    finish(false);
-                }
-                Ok(Some((State::Terminated, None))) => fail("Nebula ring-3 missing syscall exit status"),
-                Err(_) => fail("Nebula ring-3 lifecycle query"),
-                _ => {}
             }
         }
         // SAFETY: idle is the only context with no runnable work; interrupts wake it.
@@ -442,6 +500,13 @@ pub fn run(ram_top: u64) -> ! {
     // Install SYSCALL MSRs against the same per-CPU stack selected by switch_thread.
     unsafe { msr::init_syscall(PERCPU.get() as *mut PerCpu); }
     build_user_space(ram_top);
+    let process_pid = unsafe {
+        PROCESS_TABLE.get().reserve_init(7, USER_CODE, USER_STACK_TOP)
+            .unwrap_or_else(|_| fail("Nebula initial process reservation"))
+    };
+    if process_pid != ProcessId::from_raw(1).unwrap_or_else(|| fail("Nebula initial PID")) {
+        fail("Nebula initial process PID identity");
+    }
 
     let idle_handle = SLOT.with(|kernel| {
         kernel.create_idle(idle as *const () as usize as u64, 0)
@@ -466,11 +531,16 @@ pub fn run(ram_top: u64) -> ! {
     };
     let runtime = unsafe { SyscallRuntime::new(&SLOT) };
     IDENTITIES.with_mut(|identities| {
-        runtime.create_legacy(identities, 3, user_params, 7)
-    }).unwrap_or_else(|_| fail("Nebula canonical ring-3 thread registration"));
+        runtime.create_legacy(identities, USER_PROCESS_ABI_ID, user_params, 7)
+    }).unwrap_or_else(|_| fail("Nebula canonical ring-3 process thread registration"));
+    unsafe {
+        PROCESS_TABLE.get().bind_abi_thread(process_pid, USER_PROCESS_ABI_ID)
+            .unwrap_or_else(|_| fail("Nebula initial process identity binding"));
+    }
 
     // Publish the immutable syscall view only after all legacy identities are bound.
     let binding = BINDING.initialize();
+    binding.install_exit_hook(record_process_exit);
     install_nebula_syscall_binding(binding);
     install_syscall_hook(Some(nebula_ipc_syscall_dispatch));
     ACTIVE.store(true, Ordering::Release);
