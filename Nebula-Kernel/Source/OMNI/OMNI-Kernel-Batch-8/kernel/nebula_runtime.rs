@@ -1208,7 +1208,7 @@ fn service_supervise_syscall(caller: u32, parent_space: SpaceId, frame: &Syscall
 
         if unsafe { SERVICE_SUPERVISOR.get().shutdown_complete() } {
             let failed = SERVICE_SPECS.iter().any(|spec| {
-                unsafe { SERVICE_SUPERVISOR.get().state(spec.name) } == Ok(ServiceState::Failed)
+                (unsafe { SERVICE_SUPERVISOR.get().state(spec.name) }) == Ok(ServiceState::Failed)
             });
             if failed {
                 #[cfg(nebula_multi_service_test)]
