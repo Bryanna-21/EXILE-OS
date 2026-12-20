@@ -464,9 +464,55 @@ extern "C" fn worker(id: u64) -> i32 {
     id as i32
 }
 
+fn reap_orphaned_children() {
+    let init = ProcessId::from_raw(1).unwrap_or_else(|| fail("Nebula init PID"));
+    loop {
+        let Some(orphan) = (unsafe { PROCESS_TABLE.get().first_orphaned_exited_child(init) }) else {
+            break;
+        };
+        let pid = orphan.pid();
+        let abi_id = orphan.abi_thread_id()
+            .unwrap_or_else(|| fail("Nebula orphan ABI identity missing"));
+        let status = orphan.exit_status()
+            .unwrap_or_else(|| fail("Nebula orphan exit status missing"));
+        let resources = unsafe { PROCESS_RESOURCES.get().iter().flatten()
+            .find(|resource| resource.pid == pid).copied() }
+            .unwrap_or_else(|| fail("Nebula orphan resource record missing"));
+        let runtime = unsafe { SyscallRuntime::new(&SLOT) };
+        let ipc_scheduler = unsafe { CanonicalIpcScheduler::new(&runtime, IDENTITIES.as_mut_ptr()) };
+        IPC.cleanup_space_with_scheduler(resources.space, &ipc_scheduler);
+        let reaped = IDENTITIES.with_mut(|ids| runtime.reap_terminated_legacy_id(ids, abi_id));
+        if reaped != Some(status as i32) {
+            fail("Nebula orphan canonical thread reaping");
+        }
+        if !unregister_address_space(resources.space, resources.root)
+            || address_space_root(resources.space).is_some()
+        {
+            fail("Nebula orphan address-space unregister");
+        }
+        let frames = unsafe { FRAMES.get() };
+        let mut mem = Identity;
+        let mapper = Mapper::from_root(&mut mem, frames, resources.root, USER_WINDOW)
+            .unwrap_or_else(|_| fail("Nebula orphan teardown mapper"));
+        if mapper.destroy_owned_user_space().is_err() {
+            fail("Nebula orphan frame reclamation");
+        }
+        unsafe {
+            PROCESS_TABLE.get().mark_resources_reclaimed(pid)
+                .unwrap_or_else(|_| fail("Nebula orphan resource lifecycle"));
+            PROCESS_TABLE.get().reap(pid)
+                .unwrap_or_else(|_| fail("Nebula orphan process record reap"));
+        }
+        if take_process_resources(pid).is_none() {
+            fail("Nebula orphan resource registry removal");
+        }
+    }
+}
+
 extern "C" fn idle(_: u64) -> ! {
     let runtime = unsafe { SyscallRuntime::new(&SLOT) };
     loop {
+        reap_orphaned_children();
         if COMPLETED.load(Ordering::Acquire) == 2 {
             let process = unsafe { PROCESS_TABLE.get().by_abi_thread(USER_PROCESS_ABI_ID) };
             if let Some(process) = process {
