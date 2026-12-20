@@ -772,6 +772,19 @@ fn reap_supervised_child(
             .find(|resource| resource.pid == child_pid).copied()
     }) else { return false; };
 
+    // PID 1 owns the init image for the entire supervision transaction. A child teardown
+    // must never target that root, and the init entry mapping must survive every restart.
+    let init_root = USER_ROOT.load(Ordering::Acquire);
+    if init_root == 0 || resources.root == init_root
+        || address_space_root(7) != Some(init_root)
+        || translate(&Identity, init_root, 0x5000_0020).is_none()
+    {
+        out!("NEBULA SUPERVISOR: refusing unsafe child teardown pid={} child_root={:#x} init_root={:#x} registered={:?} init_entry_mapped={}\\n",
+            child_pid.raw(), resources.root, init_root, address_space_root(7),
+            translate(&Identity, init_root, 0x5000_0020).is_some());
+        return false;
+    }
+
     // A process address space may be reclaimed only after the CPU has returned to
     // the caller's own address space. Reassert that invariant from the canonical
     // scheduler's current-thread metadata before unregistering or freeing the child
@@ -814,6 +827,11 @@ fn reap_supervised_child(
         Err(_) => return false,
     };
     if mapper.destroy_owned_user_space().is_err() { return false; }
+    if address_space_root(7) != Some(init_root)
+        || translate(&Identity, init_root, 0x5000_0020).is_none()
+    {
+        fail("Nebula child teardown damaged PID 1 address space");
+    }
     unsafe {
         if PROCESS_TABLE.get().mark_resources_reclaimed(child_pid).is_err()
             || PROCESS_TABLE.get().reap(child_pid).is_err()
