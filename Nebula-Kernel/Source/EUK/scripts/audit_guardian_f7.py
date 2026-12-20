@@ -33,13 +33,13 @@ def main() -> None:
     git("fetch", "--no-tags", "origin", "main")
     changed = set(git("diff", "--name-only", "origin/main...HEAD").splitlines())
     allowed = {
-        "ExileKernel/scripts/audit_guardian_b.py",
-        "ExileKernel/scripts/audit_guardian_c.py",
-        "ExileKernel/scripts/audit_guardian_d.py",
-        "ExileKernel/scripts/audit_guardian_f6.py",
-        "ExileKernel/scripts/test_guardian_f6.py",
-        "ExileKernel/scripts/audit_guardian_f7.py",
-        "ExileKernel/scripts/test_guardian_f7.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_guardian_b.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_guardian_c.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_guardian_d.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",
+        "Nebula-Kernel/Source/EUK/scripts/test_guardian_f6.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f7.py",
+        "Nebula-Kernel/Source/EUK/scripts/test_guardian_f7.py",
         ".github/workflows/guardian-f7.yml",
     }
     # Enforce the exact release-gate inventory only when the PR is changing
@@ -47,7 +47,7 @@ def main() -> None:
     # source and release-boundary checks below, but are not misclassified as
     # attempts to deliver the F7 overlay.
     f7_owned = {
-        "ExileKernel/scripts/test_guardian_f7.py",
+        "Nebula-Kernel/Source/EUK/scripts/test_guardian_f7.py",
         ".github/workflows/guardian-f7.yml",
     }
     if changed & f7_owned:
