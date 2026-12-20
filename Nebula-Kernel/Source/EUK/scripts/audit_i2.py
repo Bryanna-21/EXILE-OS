@@ -4,7 +4,7 @@ from pathlib import Path
 import hashlib, json, re, subprocess, sys
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 SRC = ROOT / "src" / "i2"
 MANIFEST = ROOT / "I2_MANIFEST.json"
 MODULES = (
