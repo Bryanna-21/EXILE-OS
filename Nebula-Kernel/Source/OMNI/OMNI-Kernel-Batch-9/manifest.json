@@ -259,7 +259,7 @@
     {
       "name": "protected paths (Kernel/, ExileKernel/, Documentation/, Batc",
       "result": "PASS",
-      "detail": "protected paths (Kernel/, ExileKernel/, Documentation/, Batches 2-7) have no local modifications"
+      "detail": "protected paths (Kernel/, Documentation/, Batches 2-7) have no local modifications"
     },
     {
       "name": "the work tree differs from HEAD only under Meta/Experiments/",
