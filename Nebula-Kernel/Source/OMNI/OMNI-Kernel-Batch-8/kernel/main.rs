@@ -2531,7 +2531,9 @@ pub extern "C" fn omni8_main(magic: u32, info: u32) -> ! {
     out!("OMNI8 VARIANT: nebula-supervision\n");
     #[cfg(nebula_graceful_stop_test)]
     out!("OMNI8 VARIANT: nebula-graceful-stop\n");
-    #[cfg(all(nebula_runtime, not(any(nebula_process_test, nebula_supervision_test, nebula_graceful_stop_test))))]
+    #[cfg(nebula_multi_service_test)]
+    out!("OMNI8 VARIANT: nebula-multi-service\n");
+    #[cfg(all(nebula_runtime, not(any(nebula_process_test, nebula_supervision_test, nebula_graceful_stop_test, nebula_multi_service_test))))]
     out!("OMNI8 VARIANT: nebula-runtime\n");
     #[cfg(not(any(omni8_ring3, omni8_preempt, nebula_runtime)))]
     out!("OMNI8 VARIANT: base\n");
