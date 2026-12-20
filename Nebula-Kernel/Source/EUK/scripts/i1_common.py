@@ -11,7 +11,7 @@ import shutil
 import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 RUSTC = os.environ.get("EUK_HOST_RUSTC") or shutil.which("rustc") or "rustc"
 if os.environ.get("EUK_ALLOW_UNPINNED_RUSTC") != "1":
     pass  # the pinned toolchain is enforced by CI; local runs may set the variable
