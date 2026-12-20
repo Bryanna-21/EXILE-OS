@@ -400,7 +400,11 @@ def main():
         for rel in untracked:
             need(not rel.startswith("Kernel/"), f"protected Kernel path added: {rel}")
             need(rel.startswith(ALLOWED_PREFIXES), f"unauthorized untracked path: {rel}")
-    except (FileNotFoundError, subprocess.CalledProcessError):
+    except (FileNotFoundError, subprocess.CalledProcessError) as exc:
+        detail = getattr(exc, "stderr", None)
+        if isinstance(detail, bytes):
+            detail = detail.decode("utf-8", errors="replace")
+        print(f"J3 git audit diagnostic: {exc}; stderr={detail!r}", file=sys.stderr, flush=True)
         need(False, "git baseline path audit unavailable")
     print(f"J3 static audit PASS: {len(MODULES)-2} production modules, two test-only modules, manifest hashes verified.")
 
