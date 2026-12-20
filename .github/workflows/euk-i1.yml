@@ -6,13 +6,13 @@ on:
     branches:
       - "delivery/euk-i1-**"
     paths:
-      - "ExileKernel/**"
+      - "Nebula-Kernel/Source/EUK/**"
       - "Meta/Exile/platform/src/hal/pci.rs"
       - ".github/workflows/euk-i1.yml"
   pull_request:
     paths:
-      - "ExileKernel/src/**/*.rs"
-      - "ExileKernel/scripts/**/*.py"
+      - "Nebula-Kernel/Source/EUK/src/**/*.rs"
+      - "Nebula-Kernel/Source/EUK/scripts/**/*.py"
       - "Meta/Exile/platform/src/hal/pci.rs"
 
 permissions:
@@ -61,21 +61,21 @@ jobs:
       # CR3/TLB, warning suppression), manifest mismatch (the audit excludes its own self-hash), or changes outside the I1 inventory
       # and the two permitted edits (kernel.rs, build.py) relative to the recorded base commit.
       - name: I1 static audit, manifest and protected-file check
-        run: python3 ExileKernel/scripts/audit_i1.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/audit_i1.py
 
       - name: I1 host tests and no_std (warnings denied)
-        run: python3 ExileKernel/scripts/test_i1.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_i1.py
 
       - name: apply_i1.py patcher tests
-        run: python3 ExileKernel/scripts/test_apply_i1.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_apply_i1.py
 
       - name: I1 integration tests and G/H regressions
-        run: python3 ExileKernel/scripts/test_i1_integration.py --regressions
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_i1_integration.py --regressions
 
       - name: Default and --i1 kernel builds
         run: |
-          python3 ExileKernel/scripts/build.py
-          python3 ExileKernel/scripts/build.py --i1
+          python3 Nebula-Kernel/Source/EUK/scripts/build.py
+          python3 Nebula-Kernel/Source/EUK/scripts/build.py --i1
 
       - name: Verify patch whitespace against the recorded base
-        run: git diff --check "$(python3 -c "import json;print(json.load(open('ExileKernel/I1_MANIFEST.json'))['base_commit'])")" -- ExileKernel .github
+        run: git diff --check "$(python3 -c "import json;print(json.load(open('Nebula-Kernel/Source/EUK/I1_MANIFEST.json'))['base_commit'])")" -- ExileKernel .github
