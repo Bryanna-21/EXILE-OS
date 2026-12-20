@@ -76,7 +76,9 @@ def main() -> None:
             "Nebula-Kernel/Source/EUK/scripts/audit_j2.py": "M",
             "Nebula-Kernel/Source/EUK/J2_MANIFEST.json": "M",
         }
-        if not a1_owned or any(
+        # Unrelated Nebula branches may not touch A1-owned files at all.
+        # When they do, keep the original narrow allowlist and status checks.
+        if any(
             path not in allowed_staging or allowed_staging[path] != status
             for path, status in a1_owned.items()
         ):
