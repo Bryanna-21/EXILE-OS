@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -54,7 +55,7 @@ def audit_source_coverage() -> None:
             fail(f"source baseline {SOURCE_BASE} contains no {legacy_root}/ inventory")
 
         remaining = tree_paths(HEAD, legacy_root)
-        require_retired = __import__("os").environ.get("NEBULA_REQUIRE_LEGACY_RETIREMENT") == "1"
+        require_retired = os.environ.get("NEBULA_REQUIRE_LEGACY_RETIREMENT") == "1"
         if remaining and require_retired:
             fail(
                 f"{legacy_root}/ is still tracked at HEAD "
