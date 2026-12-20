@@ -67,6 +67,7 @@ def main() -> None:
         }
         expected_staging = {
             "Nebula-Kernel/Source/EUK/GUARDIAN_A1_MANIFEST.json": "M",
+            "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a1.py": "M",
         }
         if a1_owned != expected_staging:
             fail(f"Nebula staging changed the A1-owned payload unexpectedly: {a1_owned}")
