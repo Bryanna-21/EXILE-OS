@@ -25,6 +25,7 @@ CASES = (
     "ring3",
     "preempt",
     "nebula-runtime",
+    "nebula-spawn",
     "ring3-fault",
     "trap-fault",
     "magic-fault",

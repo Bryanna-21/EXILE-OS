@@ -58,6 +58,7 @@ pub struct ProcessRecord {
     exit_status: Option<i64>,
     resources_reclaimed: bool,
     waited: bool,
+    orphaned: bool,
 }
 
 impl ProcessRecord {
@@ -96,6 +97,9 @@ impl ProcessRecord {
     }
     pub const fn was_waited(self) -> bool {
         self.waited
+    }
+    pub const fn was_orphaned(self) -> bool {
+        self.orphaned
     }
 }
 
@@ -177,6 +181,7 @@ impl ProcessTable {
             exit_status: None,
             resources_reclaimed: false,
             waited: false,
+            orphaned: false,
         });
         self.next_pid = next;
         Ok(pid)
@@ -391,6 +396,63 @@ impl ProcessTable {
         Ok(status)
     }
 
+    /// Mark direct children of an exited init process as orphaned without changing
+    /// their parent identity. The kernel idle reaper can then collect them after they exit.
+    pub fn mark_children_orphaned(
+        &mut self,
+        exited_parent: ProcessId,
+    ) -> Result<usize, ProcessError> {
+        let parent = self.by_pid(exited_parent).ok_or(ProcessError::NotFound)?;
+        if parent.state != ProcessState::Exited {
+            return Err(ProcessError::InvalidState);
+        }
+        let mut marked = 0;
+        for record in self.slots.iter_mut().flatten() {
+            if record.parent == Some(exited_parent) && !record.orphaned {
+                record.orphaned = true;
+                marked += 1;
+            }
+        }
+        Ok(marked)
+    }
+
+    /// Reparent direct children of an exited process to an adopter (normally PID 1).
+    /// The adopter record may itself be exiting: the kernel idle reaper remains responsible
+    /// for adopted descendants while PID 1's record is being torn down.
+    pub fn reparent_children(
+        &mut self,
+        exited_parent: ProcessId,
+        adopter: ProcessId,
+    ) -> Result<usize, ProcessError> {
+        let parent = self.by_pid(exited_parent).ok_or(ProcessError::NotFound)?;
+        if parent.state != ProcessState::Exited {
+            return Err(ProcessError::InvalidState);
+        }
+        if self.by_pid(adopter).is_none() {
+            return Err(ProcessError::InvalidParent);
+        }
+        if adopter == exited_parent {
+            return Err(ProcessError::InvalidParent);
+        }
+        // Refuse adoption by a descendant: that would create a cycle in the process tree.
+        let mut ancestor = Some(adopter);
+        while let Some(current) = ancestor {
+            if current == exited_parent {
+                return Err(ProcessError::InvalidParent);
+            }
+            ancestor = self.by_pid(current).and_then(|record| record.parent);
+        }
+        let mut moved = 0;
+        for record in self.slots.iter_mut().flatten() {
+            if record.parent == Some(exited_parent) {
+                record.parent = Some(adopter);
+                record.orphaned = true;
+                moved += 1;
+            }
+        }
+        Ok(moved)
+    }
+
     /// Count direct children, including exited children that have not yet been reaped.
     /// A parent cannot be destroyed while this count is nonzero.
     pub fn child_count(&self, parent: ProcessId) -> usize {
@@ -399,6 +461,21 @@ impl ProcessTable {
             .flatten()
             .filter(|record| record.parent == Some(parent))
             .count()
+    }
+
+    /// Return an exited child that was reparented to this adopter and no longer has
+    /// a live parent responsible for collecting its wait result.
+    pub fn first_orphaned_exited_child(&self, adopter: ProcessId) -> Option<ProcessRecord> {
+        self.slots
+            .iter()
+            .flatten()
+            .find(|record| {
+                record.parent == Some(adopter)
+                    && record.orphaned
+                    && record.state == ProcessState::Exited
+                    && record.exit_status.is_some()
+            })
+            .copied()
     }
 
     /// Return the first exited, unconsumed direct child in PID/slot order.
@@ -500,6 +577,91 @@ mod tests {
         assert_eq!(record.abi_thread_id(), Some(synthetic_abi_id));
         assert_eq!(table.by_abi_thread(synthetic_abi_id).unwrap().pid(), init);
         assert_eq!(table.by_abi_thread(init.raw()), None);
+    }
+
+    #[test]
+    fn exiting_parent_reparents_children_to_live_init() {
+        let mut table = ProcessTable::new();
+        let init = table.reserve_init(3, 0x400000, 0x7fff_f000).unwrap();
+        table.bind_abi_thread(init, 3).unwrap();
+        let parent = table.reserve_child(init, 4, 0x500000, 0x7fff_e000).unwrap();
+        table.bind_abi_thread(parent, 0xA502_0002).unwrap();
+        let child = table
+            .reserve_child(parent, 5, 0x600000, 0x7fff_d000)
+            .unwrap();
+        table.bind_abi_thread(child, 0xA502_0003).unwrap();
+        table.mark_exited_by_pid(parent, 9).unwrap();
+
+        assert_eq!(table.reparent_children(parent, init), Ok(1));
+        assert_eq!(table.child_count(parent), 0);
+        assert_eq!(table.child_count(init), 2);
+        assert_eq!(table.by_pid(child).unwrap().parent(), Some(init));
+        assert!(table.by_pid(child).unwrap().was_orphaned());
+        assert_eq!(table.first_orphaned_exited_child(init), None);
+        table.mark_exited_by_pid(child, 4).unwrap();
+        assert_eq!(
+            table.first_orphaned_exited_child(init).unwrap().pid(),
+            child
+        );
+        assert_eq!(table.reparent_children(parent, init), Ok(0));
+    }
+
+    #[test]
+    fn reparenting_to_descendant_is_rejected_without_mutation() {
+        let mut table = ProcessTable::new();
+        let init = table.reserve_init(3, 0x400000, 0x7fff_f000).unwrap();
+        table.bind_abi_thread(init, 3).unwrap();
+        let parent = table.reserve_child(init, 4, 0x500000, 0x7fff_e000).unwrap();
+        table.bind_abi_thread(parent, 0xA502_0002).unwrap();
+        let child = table
+            .reserve_child(parent, 5, 0x600000, 0x7fff_d000)
+            .unwrap();
+        table.bind_abi_thread(child, 0xA502_0003).unwrap();
+        table.mark_exited_by_pid(parent, 9).unwrap();
+
+        assert_eq!(
+            table.reparent_children(parent, child),
+            Err(ProcessError::InvalidParent)
+        );
+        assert_eq!(table.by_pid(child).unwrap().parent(), Some(parent));
+    }
+
+    #[test]
+    fn exiting_init_marks_direct_children_for_idle_reaping() {
+        let mut table = ProcessTable::new();
+        let init = table.reserve_init(3, 0x400000, 0x7fff_f000).unwrap();
+        table.bind_abi_thread(init, 3).unwrap();
+        let child = table.reserve_child(init, 4, 0x500000, 0x7fff_e000).unwrap();
+        table.bind_abi_thread(child, 0xA502_0002).unwrap();
+
+        table.mark_exited_by_pid(init, 0).unwrap();
+        assert_eq!(table.mark_children_orphaned(init), Ok(1));
+        assert!(table.by_pid(child).unwrap().was_orphaned());
+        assert_eq!(table.first_orphaned_exited_child(init), None);
+        table.mark_exited_by_pid(child, 7).unwrap();
+        assert_eq!(
+            table.first_orphaned_exited_child(init).unwrap().pid(),
+            child
+        );
+    }
+
+    #[test]
+    fn exited_init_remains_the_kernel_reaper_for_late_orphan_exits() {
+        let mut table = ProcessTable::new();
+        let init = table.reserve_init(3, 0x400000, 0x7fff_f000).unwrap();
+        table.bind_abi_thread(init, 3).unwrap();
+        let parent = table.reserve_child(init, 4, 0x500000, 0x7fff_e000).unwrap();
+        table.bind_abi_thread(parent, 0xA502_0002).unwrap();
+        let child = table
+            .reserve_child(parent, 5, 0x600000, 0x7fff_d000)
+            .unwrap();
+        table.bind_abi_thread(child, 0xA502_0003).unwrap();
+
+        table.mark_exited_by_pid(init, 0).unwrap();
+        table.mark_exited_by_pid(parent, 9).unwrap();
+        assert_eq!(table.reparent_children(parent, init), Ok(1));
+        assert_eq!(table.by_pid(child).unwrap().parent(), Some(init));
+        assert!(table.by_pid(child).unwrap().was_orphaned());
     }
 
     #[test]
