@@ -6,59 +6,59 @@
   "status": "source-reviewed; no runtime migration performed",
   "reviewed_sources": [
     {
-      "path": "ExileKernel/src/sched.rs",
+      "path": "Nebula-Kernel/Source/EUK/src/sched.rs",
       "sha": "db49e716ed1fd541d3928633de2b09e386212a85"
     },
     {
-      "path": "ExileKernel/src/dispatch.rs",
+      "path": "Nebula-Kernel/Source/EUK/src/dispatch.rs",
       "sha": "d68a07961a35cfb386b20496df044f487b696370"
     },
     {
-      "path": "ExileKernel/src/arch/x86_64/context.rs",
+      "path": "Nebula-Kernel/Source/EUK/src/arch/x86_64/context.rs",
       "sha": "c596ef0ec9489bb613b6c98bb7919cb65b38fab6"
     },
     {
-      "path": "ExileKernel/src/arch/x86_64/switch.rs",
+      "path": "Nebula-Kernel/Source/EUK/src/arch/x86_64/switch.rs",
       "sha": "4f95395dad460d777b3b60487056e3dbcbac4045"
     },
     {
-      "path": "ExileKernel/src/k4/per_cpu_scheduler.rs",
+      "path": "Nebula-Kernel/Source/EUK/src/k4/per_cpu_scheduler.rs",
       "sha": "6c47d9b0906cd7d016e27672d1a6eeb6fb2bc25c"
     },
     {
-      "path": "ExileKernel/src/frame_alloc.rs",
+      "path": "Nebula-Kernel/Source/EUK/src/frame_alloc.rs",
       "sha": "29974abde0330fdf49b87e43520917e1974021cb"
     },
     {
-      "path": "ExileKernel/src/runtime/frame_ownership.rs",
+      "path": "Nebula-Kernel/Source/EUK/src/runtime/frame_ownership.rs",
       "sha": "5f42aa182b7a9947ba724b9ea5deddc5f4fc4f2d"
     },
     {
-      "path": "ExileKernel/src/e3/vm/space.rs",
+      "path": "Nebula-Kernel/Source/EUK/src/e3/vm/space.rs",
       "sha": "0a1daddcfdae1f7535b0851e7d632111364c5e16"
     },
     {
-      "path": "ExileKernel/src/e3/vm/tlb.rs",
+      "path": "Nebula-Kernel/Source/EUK/src/e3/vm/tlb.rs",
       "sha": "ecfeec28e694ed45722dcec927c400e5a28831db"
     },
     {
-      "path": "OMNI-Kernel/OMNI-Kernel-Batch-7/kernel/sched.rs",
+      "path": "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7/kernel/sched.rs",
       "sha": "860f7e3c66b8e4687d408accada1a987bf0679ba"
     },
     {
-      "path": "OMNI-Kernel/OMNI-Kernel-Batch-7/kernel/context.rs",
+      "path": "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7/kernel/context.rs",
       "sha": "ae8516dfa76678d628cdd7dd16fa3f0cac93fd04"
     },
     {
-      "path": "OMNI-Kernel/OMNI-Kernel-Batch-8/src/frames.rs",
+      "path": "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/frames.rs",
       "sha": "975352971a645e7b3d53ba38bc617bf55f5643dc"
     },
     {
-      "path": "OMNI-Kernel/OMNI-Kernel-Batch-8/src/paging.rs",
+      "path": "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/paging.rs",
       "sha": "d8fdc6b77af7dc5bb7f4eb1a0c2258f94c812c96"
     },
     {
-      "path": "OMNI-Kernel/OMNI-Kernel-Batch-8/kernel/main.rs",
+      "path": "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs",
       "sha": "a6dd7b9af03cd239bb9e741315cdffa273b5c3e3"
     }
   ],
@@ -179,5 +179,6 @@
       "Any test requiring weakened existing assertions",
       "Any reliance on mock behavior as hardware evidence"
     ]
-  }
+  },
+  "superseded_by": "Nebula-Kernel/CONSOLIDATION.json final_migration record"
 }
