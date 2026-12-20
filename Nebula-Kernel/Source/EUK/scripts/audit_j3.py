@@ -357,9 +357,25 @@ def main():
             flush=True,
         )
         for rel, meta in manifest["modified_files"].items():
-            blob = subprocess.run(["git", "-C", str(REPO), "rev-parse", f"{BASELINE}:{rel}"],
-                                  check=True, capture_output=True, text=True).stdout.strip()
-            need(blob == meta["baseline_blob_sha"], f"baseline blob mismatch: {rel}")
+            baseline_path = subprocess.run(
+                ["git", "-C", str(REPO), "cat-file", "-e", f"{BASELINE}:{rel}"],
+                check=False, capture_output=True, text=True,
+            )
+            if baseline_path.returncode == 0:
+                blob = subprocess.run(["git", "-C", str(REPO), "rev-parse", f"{BASELINE}:{rel}"],
+                                      check=True, capture_output=True, text=True).stdout.strip()
+                need(blob == meta["baseline_blob_sha"], f"baseline blob mismatch: {rel}")
+            else:
+                # Some downstream J3 integration files were introduced after
+                # the pinned J3 baseline. They have no baseline blob to compare;
+                # require the file to exist in fetched main and rely on the
+                # independently verified applied-file hash for current content.
+                main_path = subprocess.run(
+                    ["git", "-C", str(REPO), "cat-file", "-e", f"{main_ref}:{rel}"],
+                    check=False, capture_output=True, text=True,
+                )
+                need(main_path.returncode == 0,
+                     f"modified path absent from both J3 baseline and main: {rel}")
         # Serenity retirement may remove legacy Kernel files, but it must not
         # add, modify, or rename anything under the protected Kernel/ tree.
         retirement_branch = "omni/remove-serenity-kernel-2026-12-18"
