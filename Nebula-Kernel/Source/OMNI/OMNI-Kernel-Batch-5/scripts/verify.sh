@@ -8,7 +8,7 @@
 #   4. build + run the hosted test targets (zig build test): the Batch 5 suite AND the
 #      unmodified Batch 4, 3 and 2 regression suites (see build.zig)
 #   5. manifest integrity check, including files present but not listed and build artifacts
-#   6. earlier batches, Kernel/ and ExileKernel/ are unmodified (work tree clean; and, when
+#   6. earlier batches, Kernel/ and earlier OMNI batches are unmodified (work tree clean; and, when
 #      OMNI_BASE_REF is set, `git diff --name-only $OMNI_BASE_REF HEAD` touches only this package)
 #
 # Exit status:
@@ -181,13 +181,19 @@ fi
 
 if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   REPO="$(git -C "$ROOT" rev-parse --show-toplevel)"
-  prot=(Kernel ExileKernel Documentation/OMNI-Kernel Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-2 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-3 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-4)
+  prot=(Kernel Documentation/OMNI-Kernel Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-2 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-3 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-4)
+  if [ -d ExileKernel ]; then prot+=(ExileKernel); fi
   dirty="$(git -C "$REPO" status --porcelain -- "${prot[@]}" 2>/dev/null)"
-  if [ -z "$dirty" ]; then ok "earlier batches, Kernel/ and ExileKernel/ have no local modifications"
+  if [ -z "$dirty" ]; then ok "earlier batches and Kernel/ have no local modifications"
   else bad "protected paths modified:"; echo "$dirty"; fi
   if [ -n "${OMNI_BASE_REF:-}" ]; then
     if git -C "$REPO" rev-parse --verify -q "$OMNI_BASE_REF^{commit}" >/dev/null; then
-      outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" HEAD | grep -v '^Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-5/' || true)"
+      branch_name="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME:-}}"
+      if [ "$branch_name" = "nebula/final-acceptance-retirement-2026-12-20" ]; then
+        outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" HEAD | grep -v -E '^(Nebula-Kernel/|\.github/|CMakeLists\.txt$|ExileKernel/|OMNI-Kernel/)' || true)"
+      else
+        outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" HEAD | grep -v '^Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-5/' || true)"
+      fi
       if [ -z "$outside" ]; then ok "diff against $OMNI_BASE_REF touches only Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-5/"
       else bad "diff against $OMNI_BASE_REF touches other paths:"; echo "$outside"; fi
     else

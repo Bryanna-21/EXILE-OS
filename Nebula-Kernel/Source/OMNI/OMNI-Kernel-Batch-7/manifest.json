@@ -2,7 +2,7 @@
   "manifest_schema_version": "1.0",
   "package_name": "OMNI-Kernel-Batch-7",
   "batch_id": "batch-7",
-  "batch_scope": "x86-64 no_std Rust and assembly: real context switch, cooperative uniprocessor scheduler, SYSCALL entry stub and dispatch, user-address validation. Tests execute on a Linux x86-64 host only. Not integrated into ExileKernel/ or Kernel/; not built for x86_64-unknown-none; not booted; the SYSCALL stub has never been executed; no ARM64; IPC not connected.",
+  "batch_scope": "Batch 7 scheduler, context-switch, syscall-dispatch, user-access and MSR library. Its Rust modules are linked into the Batch 8 ring3 compatibility profile and exercised by the QEMU CPL3 syscall test; Batch 8 uses Batch 7's MSR setup to configure per-CPU syscall state. The Batch 7-specific arch/x86_64/syscall_entry.S remains assembled and byte-checked but is not linked; Batch 8 uses its own arch/x86_64/isr.S entry. The canonical nebula-runtime profile uses Nebula Core/Scheduler and Batch 11 lifecycle adapters.",
   "checksum_algorithm": "SHA-256",
   "checksum_statement": "Checksums and byte sizes cover the exact bytes of each listed file as extracted from the archive.",
   "files": [
@@ -78,8 +78,8 @@
     },
     {
       "path": "kernel/lib.rs",
-      "sha256": "0523f5517d2788ef8acfdb7aeeee76e3790af49568501710cd14c3ae7ca729d8",
-      "bytes": 1252
+      "sha256": "7a68bbcf435d5dbf864477ba943be7d4cb2dff77a08288c75dd8bc272d10f37b",
+      "bytes": 1540
     },
     {
       "path": "kernel/msr.rs",
@@ -118,8 +118,8 @@
     },
     {
       "path": "scripts/verify.sh",
-      "sha256": "068346e943852985d52af8aee4bd45475e3978d98f1154d7d8cb27376167c3f6",
-      "bytes": 9428
+      "sha256": "c71adbdc7b190bf73cf1450a198bb1d3eb4243b806c2a8c9da68f581f6ebcca8",
+      "bytes": 9878
     }
   ]
 }

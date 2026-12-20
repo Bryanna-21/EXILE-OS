@@ -66,8 +66,8 @@
     },
     {
       "path": "scripts/gen_manifest.py",
-      "bytes": 4879,
-      "sha256": "b3e6dfd8dad63f859bb430869d7ba27a03182014377bad56eb210ea0b8a39dbe"
+      "bytes": 4915,
+      "sha256": "0cac609e1c6bc7371086f8ef95efae979a5d66563eefd3db5e53f0f3a5041728"
     },
     {
       "path": "scripts/verify.sh",
@@ -272,9 +272,9 @@
       "detail": "no trailing whitespace in package files"
     },
     {
-      "name": "protected paths (Kernel/, ExileKernel/, Documentation/, Batc",
+      "name": "protected paths (Kernel/, Documentation/, Batch 2-7)",
       "result": "PASS",
-      "detail": "protected paths (Kernel/, ExileKernel/, Documentation/, Batches 2-7) have no local modifications"
+      "detail": "protected paths (Kernel/, Documentation/, Batches 2-7) have no local modifications"
     },
     {
       "name": "the work tree differs from HEAD only under Meta/Experiments/",
@@ -307,7 +307,7 @@
     "Hosted tests only: nothing booted, nothing run under QEMU or on hardware (QEMU NOT RUN).",
     "Built with rustc 1.97.0 on the host target, not the pinned 1.91.1 / x86_64-unknown-none.",
     "Kernel/ was not built or run; statements about it come from reading source.",
-    "Architecture decision is PROPOSED and needs owner approval; Kernel/ and ExileKernel/ untouched.",
+    "Architecture decision is PROPOSED and needs owner approval; Kernel/ remains untouched; EUK source is staged under Nebula.",
     "Batch 8 is not merged into the base and Batch 9 is not committed; both must be present as dependencies.",
     "Real x86 interrupt control (feature x86-ring0) compiles but was never executed.",
     "Most programme phases (boot validation, preemption, SMP, ARM64, drivers, storage, networking, IPC, capabilities in Rust) are NOT done; see docs/PROGRAMME_STATUS.md.",

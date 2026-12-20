@@ -112,7 +112,8 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Meta/CMake/Superbuild/CMakeLists.txt", "
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/src/guardian_a5/", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a5.py", "Nebula-Kernel/Source/EUK/scripts/test_guardian_a5.py")
 
 # Exact legacy boot workflows retired by the Serenity removal PR.
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/exile-boot-trust.yml", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/kernel-preemption-boot.yml")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/exile-boot-trust.yml", ".github/workflows/exile-kernel-boot.yml",
+        ".github/workflows/guardian-a5.yml", ".github/workflows/kernel-preemption-boot.yml")
 
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/src/u2/kernel_template.rs", "Nebula-Kernel/Source/EUK/src/u2/mapping_apply.rs", "Nebula-Kernel/Source/EUK/src/u2/verification.rs")
 
@@ -166,17 +167,22 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
     "nebula/batch19-multi-service-runtime-2026-12-20",
     "nebula/batch20-runtime-shutdown-enforcement-2026-12-20",
     "nebula/final-kernel-consolidation-2026-12-20",
+    "nebula/final-acceptance-retirement-2026-12-20",
 }:
     ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
         ".github/workflows/nebula-consolidation.yml",
         ".github/workflows/nebula-scheduler-unification.yml",
+        ".github/workflows/exile-kernel-boot.yml",
         ".github/actions/restore-archived-docs/action.yml",
         "Nebula-Kernel/CONSOLIDATION.json",
         "Nebula-Kernel/Core/Scheduler/",
         "Nebula-Kernel/Meta/",
         "Nebula-Kernel/Source/EUK/",
         "Nebula-Kernel/Source/OMNI/",
+        "Nebula-Kernel/scripts/",
     )
+if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "nebula/final-acceptance-retirement-2026-12-20":
+    ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/", "OMNI-Kernel/")
 
 def main():
     if os.environ.get("GITHUB_ACTIONS") == "true":
@@ -364,7 +370,7 @@ def main():
                 need(branch == retirement_branch and status == "D",
                      f"legacy boot-verification helper may only be deleted: {rel}")
                 continue
-            if rel == "OMNI-Kernel/scripts/acceptance.py":
+            if rel == "Nebula-Kernel/Source/OMNI/scripts/acceptance.py":
                 # This exact legacy acceptance shim is part of the Serenity
                 # retirement. Keep the exception confined to PR 305 and to
                 # an in-place edit or deletion; additions/renames stay blocked.

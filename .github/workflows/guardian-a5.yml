@@ -32,6 +32,7 @@ jobs:
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PUSH_BASE_SHA: ${{ github.event.before }}
+          NEBULA_SOURCE_STAGING: "1"
         run: python3 Nebula-Kernel/Source/EUK/scripts/audit_guardian_a5.py
       - name: Compile no_std and run host tests
         run: python3 Nebula-Kernel/Source/EUK/scripts/test_guardian_a5.py

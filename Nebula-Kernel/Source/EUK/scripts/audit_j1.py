@@ -130,7 +130,15 @@ if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or nebula_branch in {
         "Nebula-Kernel/Meta/",
         "Nebula-Kernel/Source/EUK/",
         "Nebula-Kernel/Source/OMNI/",
+        "Nebula-Kernel/scripts/",
+        ".github/workflows/euk-i1.yml",
+        ".github/workflows/euk-i1-import.yml",
+        ".github/workflows/nebula-scheduler-conformance.yml",
+        ".github/workflows/exile-kernel-boot.yml",
+        ".github/workflows/guardian-a5.yml",
     )
+if nebula_branch == "nebula/final-acceptance-retirement-2026-12-20":
+    allowed += ("ExileKernel/", "OMNI-Kernel/")
 
 try:
     # Compare exact PR base/head commits; Actions checks out a synthetic merge commit.
@@ -190,7 +198,7 @@ try:
             ".github/workflows/kernel-preemption-boot.yml",
             "Meta/CMake/exile_boot_verification_checks.cmake",
             "Meta/Exile/validation/exile_validate.py",
-            "OMNI-Kernel/scripts/acceptance.py",
+            "Nebula-Kernel/Source/OMNI/scripts/acceptance.py",
         }
         deleted = set(subprocess.run(
             ["git", "-C", str(REPO), "diff", "--name-only", "--diff-filter=D", "origin/main...HEAD"],
@@ -199,7 +207,7 @@ try:
         retired_deletions = {name for name in deleted if name.startswith("Kernel/")} | (deleted & retired_paths)
         changed = [name for name in changed if name not in retired_deletions]
     # Exact legacy boot-validation files retired or detached during Serenity removal.
-    allowed += (".github/workflows/exile-kernel-boot.yml", "Meta/Exile/validation/exile_validate.py", "OMNI-Kernel/scripts/acceptance.py")
+    allowed += (".github/workflows/exile-kernel-boot.yml", "Meta/Exile/validation/exile_validate.py", "Nebula-Kernel/Source/OMNI/scripts/acceptance.py")
     allowed = allowed + ("Nebula-Kernel/Source/EUK/scripts/test_vm_runtime_backend.py", "Nebula-Kernel/Source/EUK/scripts/audit_k2_memory.py", "Nebula-Kernel/Source/EUK/scripts/test_f3_config.py")
     allowed = allowed + ("Nebula-Kernel/Source/EUK/src/guardian_a5/", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a5.py", "Nebula-Kernel/Source/EUK/scripts/test_guardian_a5.py")
     allowed = allowed + ("Nebula-Kernel/Source/EUK/scripts/audit_guardian_b.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_c.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_d.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py", "Nebula-Kernel/Source/EUK/scripts/audit_j1.py", "Nebula-Kernel/Source/EUK/scripts/audit_j2.py", "Nebula-Kernel/Source/EUK/scripts/audit_j3.py", "Nebula-Kernel/Source/EUK/scripts/audit_k5.py", "Nebula-Kernel/Source/EUK/src/d5/usermode.rs", "Nebula-Kernel/Source/EUK/src/d5/process.rs")

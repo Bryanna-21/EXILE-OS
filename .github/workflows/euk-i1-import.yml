@@ -90,7 +90,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git diff --check "$I1_BASE" -- ExileKernel .github
+          git diff --check "$I1_BASE" -- Nebula-Kernel/Source/EUK .github
           python3 - <<'PY'
           import subprocess
           allowed = {

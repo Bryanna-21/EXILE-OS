@@ -1,6 +1,7 @@
-//! Opt-in Batch 8 boot path using Nebula's canonical EUK dispatcher.
-//! This is deliberately separate from the legacy Batch 7 runtime until the
-//! Batch 11 IPC/process lifecycle has been migrated.
+//! Opt-in Nebula runtime for the Batch 8 x86-64 boot path.
+//! It uses Nebula's canonical EUK scheduler/dispatcher and Batch 11 IPC,
+//! process-lifecycle and service-supervision adapters. The legacy Batch 7
+//! scheduler path remains available only for compatibility build variants.
 use super::*;
 use core::sync::atomic::{AtomicU16, AtomicU32};
 use omni8::process::ProcessSink;

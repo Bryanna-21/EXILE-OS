@@ -81,8 +81,8 @@
     },
     {
       "path": "scripts/verify.sh",
-      "bytes": 13305,
-      "sha256": "91ead731a391d6311ba5e90d5161683ff41d406c40a2bdf915fc50088792aa56"
+      "bytes": 13725,
+      "sha256": "b73da8e5f09078106640e14ce286c9e53ad53733e2480bf21d373b65ed0b18e4"
     },
     {
       "path": "src/lib.rs",
@@ -257,9 +257,9 @@
       "detail": "no trailing whitespace in package files"
     },
     {
-      "name": "protected paths (Kernel/, ExileKernel/, Documentation/, Batc",
+      "name": "protected paths (Kernel/, Documentation/, Batch 2-7)",
       "result": "PASS",
-      "detail": "protected paths (Kernel/, ExileKernel/, Documentation/, Batches 2-7) have no local modifications"
+      "detail": "protected paths (Kernel/, Documentation/, Batches 2-7) have no local modifications"
     },
     {
       "name": "the work tree differs from HEAD only under Meta/Experiments/",

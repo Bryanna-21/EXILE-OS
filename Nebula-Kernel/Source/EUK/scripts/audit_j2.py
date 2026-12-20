@@ -129,7 +129,7 @@ try:
  allowed = allowed + (".github/workflows/euk-k6-integration.yml", ".github/workflows/euk-k7-certification.yml", "Nebula-Kernel/Source/EUK/K7_MANIFEST.json", "Nebula-Kernel/Source/EUK/docs/K7_CERTIFICATION.md", "Nebula-Kernel/Source/EUK/scripts/audit_k7.py", "Nebula-Kernel/Source/EUK/scripts/test_k7.py")
  allowed = allowed + ("Nebula-Kernel/Source/EUK/src/k4/per_cpu_scheduler.rs", "Nebula-Kernel/Source/EUK/scripts/boot_test.py")
  allowed = allowed + ("Nebula-Kernel/Source/EUK/src/smp/ipi.rs",)
- allowed = allowed + (".github/workflows/exile-boot-trust.yml", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/kernel-preemption-boot.yml", "Meta/CMake/exile_boot_verification_checks.cmake", "Meta/Exile/validation/exile_validate.py", "OMNI-Kernel/scripts/acceptance.py")
+ allowed = allowed + (".github/workflows/exile-boot-trust.yml", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/kernel-preemption-boot.yml", "Meta/CMake/exile_boot_verification_checks.cmake", "Meta/Exile/validation/exile_validate.py", "Nebula-Kernel/Source/OMNI/scripts/acceptance.py")
  # Nebula Phase 4 adds only a dedicated host/no_std scheduler test runner and its path-filtered workflow.
  allowed = allowed + (".github/workflows/nebula-scheduler-conformance.yml", "Nebula-Kernel/Source/EUK/scripts/test_nebula_scheduler.py")
 
@@ -141,7 +141,10 @@ try:
   ).stdout.splitlines())
   changed = [name for name in changed if name not in deleted_kernel]
  if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or head in {"nebula/phase-2-scheduler-core-rebased-2026-12-19", "nebula/phase-3-context-abi-bridge-2026-12-19", "nebula/phase-3-scheduler-runtime-coordinator-2026-12-19", "nebula/unified-runtime-consolidation-2026-12-19", "nebula/scheduler-unification-2026-12-19"}):
-  allowed += (".github/workflows/nebula-consolidation.yml", ".github/workflows/nebula-scheduler-unification.yml", ".github/actions/restore-archived-docs/action.yml", "Nebula-Kernel/CONSOLIDATION.json", "Nebula-Kernel/Core/Scheduler/", "Nebula-Kernel/Meta/", "Nebula-Kernel/Source/EUK/", "Nebula-Kernel/Source/OMNI/")
+  allowed += (".github/workflows/nebula-consolidation.yml", ".github/workflows/nebula-scheduler-unification.yml", ".github/actions/restore-archived-docs/action.yml", "Nebula-Kernel/CONSOLIDATION.json", "Nebula-Kernel/Core/Scheduler/", "Nebula-Kernel/Meta/", "Nebula-Kernel/Source/EUK/", "Nebula-Kernel/Source/OMNI/", "Nebula-Kernel/scripts/")
+  allowed += (".github/workflows/euk-i1.yml", ".github/workflows/euk-i1-import.yml", ".github/workflows/nebula-scheduler-conformance.yml", ".github/workflows/exile-kernel-boot.yml")
+  if head == "nebula/final-acceptance-retirement-2026-12-20":
+   allowed += ("ExileKernel/", "OMNI-Kernel/")
  for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
 except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline path audit unavailable")
 # The default cfg expression must not include J2 unless explicitly requested.

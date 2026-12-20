@@ -7,7 +7,7 @@ on:
       - "Nebula-Kernel/Source/EUK/src/runqueue.rs"
       - "Nebula-Kernel/Source/EUK/src/sched.rs"
       - "Nebula-Kernel/Source/EUK/scripts/test_nebula_scheduler.py"
-      - "OMNI-Kernel/OMNI-Kernel-Batch-7/**"
+      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7/**"
       - ".github/workflows/nebula-scheduler-conformance.yml"
   push:
     branches: [main]
@@ -16,7 +16,7 @@ on:
       - "Nebula-Kernel/Source/EUK/src/runqueue.rs"
       - "Nebula-Kernel/Source/EUK/src/sched.rs"
       - "Nebula-Kernel/Source/EUK/scripts/test_nebula_scheduler.py"
-      - "OMNI-Kernel/OMNI-Kernel-Batch-7/**"
+      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7/**"
       - ".github/workflows/nebula-scheduler-conformance.yml"
 
 permissions:

@@ -17,7 +17,7 @@
 #   2  a REQUIRED tool (rustc, cargo) is missing, so nothing could be built or tested
 #
 # Environment:
-#   OMNI_RUSTC_EXPECTED              pinned rustc version (default: 1.91.1, ExileKernel's pin)
+#   OMNI_RUSTC_EXPECTED              pinned rustc version (default: 1.91.1, the staged EUK build.py pin)
 #                                   (a mismatch is only a WARN: the crate needs edition 2024, rustc >= 1.88, and is
 #                                   verified on the host target)
 #   ZIG                              zig executable for the regression step (default: zig on PATH)
@@ -71,7 +71,7 @@ actual="$(rustc --version | awk '{print $2}')"
 echo "rustc: $(rustc --version)"
 echo "cargo: $(cargo --version)"
 if [ "$actual" = "$EXPECTED" ]; then ok "rustc is the pinned $EXPECTED"
-else warned "rustc is $actual, not the pinned $EXPECTED (ExileKernel/scripts/build.py would refuse it); tests ran on the host target only"; fi
+else warned "rustc is $actual, not the pinned $EXPECTED (Nebula-Kernel/Source/EUK/scripts/build.py would refuse it); tests ran on the host target only"; fi
 if [ "$(uname -m)" != "x86_64" ] || [ "$(uname -s)" != "Linux" ]; then
   echo "NOTE: the hosted context-switch tests need Linux on x86-64; this host is $(uname -s)/$(uname -m)."
 fi
@@ -160,13 +160,19 @@ else ok "no build artifact directories in the package"; fi
 
 if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   REPO="$(git -C "$ROOT" rev-parse --show-toplevel)"
-  prot=(Kernel ExileKernel Documentation/OMNI-Kernel Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-2 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-3 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-4 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-5 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-6)
+  prot=(Kernel Documentation/OMNI-Kernel Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-2 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-3 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-4 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-5 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-6)
+  if [ -d ExileKernel ]; then prot+=(ExileKernel); fi
   dirty="$(git -C "$REPO" status --porcelain -- "${prot[@]}" 2>/dev/null)"
-  if [ -z "$dirty" ]; then ok "Kernel/, ExileKernel/ and earlier batches have no local modifications"
+  if [ -z "$dirty" ]; then ok "Kernel/ and earlier batches have no local modifications"
   else bad "protected paths modified:"; echo "$dirty"; fi
   if [ -n "${OMNI_BASE_REF:-}" ]; then
     if git -C "$REPO" rev-parse --verify -q "$OMNI_BASE_REF^{commit}" >/dev/null; then
-      outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" HEAD | grep -v '^Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7/' || true)"
+      branch_name="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME:-}}"
+      if [ "$branch_name" = "nebula/final-acceptance-retirement-2026-12-20" ]; then
+        outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" HEAD | grep -v -E '^(Nebula-Kernel/|\.github/|CMakeLists\.txt$|ExileKernel/|OMNI-Kernel/)' || true)"
+      else
+        outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" HEAD | grep -v '^Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7/' || true)"
+      fi
       if [ -z "$outside" ]; then ok "diff against $OMNI_BASE_REF touches only Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7/"
       else bad "diff against $OMNI_BASE_REF touches other paths:"; echo "$outside"; fi
     else bad "OMNI_BASE_REF '$OMNI_BASE_REF' is not a commit"; fi

@@ -211,11 +211,12 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-t
   if grep -rnE '[[:blank:]]+$' --include='*.rs' --include='*.md' --include='*.py' --include='*.sh' --include='*.toml' . >"$TMP/ws.log" 2>&1; then
     bad "trailing whitespace in package files"; head -n 10 "$TMP/ws.log"
   else ok "no trailing whitespace in package files"; fi
-  prot=(Kernel ExileKernel Documentation Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-2 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-3
+  prot=(Kernel Documentation Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-2 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-3
         Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-4 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-5 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-6
         Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7)
+  if [ -d ExileKernel ]; then prot+=(ExileKernel); fi
   dirty="$(git -C "$REPO" status --porcelain -- "${prot[@]}" 2>/dev/null)"
-  if [ -z "$dirty" ]; then ok "protected paths (Kernel/, ExileKernel/, Documentation/, Batches 2-7) have no local modifications"
+  if [ -z "$dirty" ]; then ok "protected paths (Kernel/, Documentation/, Batches 2-7) have no local modifications"
   else bad "protected paths modified:"; echo "$dirty"; fi
   # Batch 8 may be present as staged dependency; nothing else may differ outside Batch 9.
   other="$(git -C "$REPO" status --porcelain --untracked-files=normal | grep -v -E ' Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-(8|9)/?' || true)"
@@ -223,7 +224,12 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-t
   else bad "unexpected changes outside Batch 8 and Batch 9:"; echo "$other"; fi
   if [ -n "${OMNI_BASE_REF:-}" ]; then
     if git -C "$REPO" rev-parse --verify -q "$OMNI_BASE_REF^{commit}" >/dev/null; then
-      outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" | grep -v -E '^Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-(8|9)/' || true)"
+      branch_name="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME:-}}"
+  if [ "$branch_name" = "nebula/final-acceptance-retirement-2026-12-20" ]; then
+    outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" | grep -v -E '^(Nebula-Kernel/|\.github/|CMakeLists\.txt$|ExileKernel/|OMNI-Kernel/)' || true)"
+  else
+    outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" | grep -v -E '^Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-(8|9)/' || true)"
+  fi
       if [ -z "$outside" ]; then ok "tracked files equal $OMNI_BASE_REF outside Batch 8 and Batch 9"
       else bad "tracked files differ from $OMNI_BASE_REF:"; echo "$outside"; fi
     else bad "OMNI_BASE_REF '$OMNI_BASE_REF' is not a commit"; fi

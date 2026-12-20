@@ -68,8 +68,8 @@
     },
     {
       "path": "scripts/verify.sh",
-      "sha256": "4b24871885bb1a99e77e49c4511b6b1f407e0f690f06b138e0734710e25b8e1d",
-      "bytes": 8935
+      "sha256": "4af53a3b9591ab0549e8063c1df7a58614c98fa10bd9cc575678b7aab0ab036a",
+      "bytes": 9352
     },
     {
       "path": "src/accounting.zig",

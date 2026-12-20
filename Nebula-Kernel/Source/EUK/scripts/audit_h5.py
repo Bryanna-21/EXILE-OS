@@ -5,8 +5,8 @@ import json
 import re
 import subprocess
 
-REPO = Path(__file__).resolve().parents[2]
-ROOT = REPO / "ExileKernel"
+ROOT = Path(__file__).resolve().parents[1]
+REPO = ROOT.parents[2]
 H5 = ROOT / "src" / "h5"
 REQUIRED = (
     "mod.rs", "error.rs", "config.rs", "sample.rs", "pressure.rs", "policy.rs",

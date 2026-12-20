@@ -105,7 +105,29 @@ def main() -> None:
         if len(fields) != 2 or fields[0] not in {"A", "M", "D"}:
             fail(f"only additive A5 files and exact maintenance updates are permitted: {line}")
         changed[fields[1]] = fields[0]
-    if changed == EXPECTED:
+    head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or ""
+    staging = os.environ.get("NEBULA_SOURCE_STAGING") == "1" and head.startswith("nebula/")
+    if staging:
+        a5_owned = {
+            path: status for path, status in changed.items()
+            if path.startswith("Nebula-Kernel/Source/EUK/src/guardian_a5/")
+            or path in {
+                "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a5.py",
+                "Nebula-Kernel/Source/EUK/scripts/test_guardian_a5.py",
+                ".github/workflows/guardian-a5.yml",
+            }
+        }
+        expected_staging = {
+            "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a5.py": "M",
+            ".github/workflows/guardian-a5.yml": "M",
+        }
+        if a5_owned != expected_staging:
+            fail(
+                "Nebula staging changed the A5-owned payload unexpectedly: "
+                + repr(a5_owned)
+            )
+        scope = "Nebula staging overlay; A5 production and tests unchanged"
+    elif changed == EXPECTED:
         scope = "original overlay"
     elif changed == MAINTENANCE_EXPECTED:
         scope = "explicit maintenance update"

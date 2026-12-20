@@ -7,9 +7,9 @@ name: Exile kernel boot (Batch 8 image)
 
 on:
   push:
-    paths: ['Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*/**', 'Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json', '.github/workflows/exile-kernel-boot.yml']
+    paths: ['Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*/**', 'Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json', 'Nebula-Kernel/scripts/**', '.github/workflows/exile-kernel-boot.yml']
   pull_request:
-    paths: ['Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*/**', 'Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json', 'Kernel/Boot/Exile/**', '.github/workflows/exile-kernel-boot.yml']
+    paths: ['Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*/**', 'Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json', 'Nebula-Kernel/scripts/**', 'Kernel/Boot/Exile/**', '.github/workflows/exile-kernel-boot.yml']
   workflow_dispatch:
 
 permissions:
@@ -60,6 +60,13 @@ jobs:
           python3 scripts/qemu_test.py --out "$RUNNER_TEMP/boot" --timeout 120 2>&1 | tee "$RUNNER_TEMP/qemu.log"
           # qemu_test.py exits 0 only if every case was booted and matched; 1 = failed, 3 = NOT RUN (also a failure here).
 
+      - name: Boot every variant under QEMU q35 (serial transcript compared)
+        working-directory: ${{ env.BATCH }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/q35"
+          python3 ../OMNI-Kernel-Batch-11/scripts/qemu_x86_q35.py --out "$RUNNER_TEMP/q35" --timeout 120 2>&1 | tee "$RUNNER_TEMP/qemu-q35.log"
+
       - name: Archive logs, serial transcripts and images
         if: always()
         uses: actions/upload-artifact@v4
@@ -69,4 +76,6 @@ jobs:
             ${{ runner.temp }}/verify.log
             ${{ runner.temp }}/qemu.log
             ${{ runner.temp }}/boot
+            ${{ runner.temp }}/q35
+            ${{ runner.temp }}/qemu-q35.log
           if-no-files-found: warn

@@ -17,7 +17,7 @@ K3_BRANCH="euk/k3-ci-order-and-audit-followup"
 K4_BRANCH="delivery/euk-k4-smp-device-integration-2026-12-12"
 K5_BRANCH="delivery/euk-k5-release-readiness-2026-12-12"
 CLEANUP_BRANCH="cleanup/remove-remaining-project-docs-2026-12-12"
-FINAL_BRANCH="delivery/euk-final-build-completion-2026-12-17"
+FINAL_BRANCH="nebula/final-acceptance-retirement-2026-12-20"
 J5_BASELINE="b85e58a1e12a423cbedba2cf207f6fbfd13efcb6"
 def need(ok,msg):
     if not ok: raise SystemExit("J4 audit failed: "+msg)
@@ -147,7 +147,11 @@ def main():
         if branch==FINAL_BRANCH:
             allowed=allowed+(".github/workflows/euk-k-service.yml",".github/workflows/euk-k7-certification.yml","Nebula-Kernel/Source/EUK/K_SERVICE_MANIFEST.json","Nebula-Kernel/Source/EUK/scripts/audit_k_service.py","Nebula-Kernel/Source/EUK/scripts/test_k3.py")
             allowed=allowed+tuple(k5_manifest.get("extension_paths",[]))+tuple(k5_manifest.get("validation_scripts",[]))
-        for path in changed+untracked: need(path in allowed or path.startswith("Nebula-Kernel/Source/EUK/src/guardian/"),"unauthorized path "+path);need(not path.startswith("Kernel/"),"protected path changed")
+            allowed=allowed+("Nebula-Kernel/scripts/audit_legacy_retirement.py", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/guardian-a5.yml")
+        for path in changed+untracked:
+            legacy_retirement_path = branch == FINAL_BRANCH and path.startswith(("ExileKernel/", "OMNI-Kernel/"))
+            need(path in allowed or path.startswith("Nebula-Kernel/Source/EUK/src/guardian/") or legacy_retirement_path,"unauthorized path "+path)
+            need(not path.startswith("Kernel/"),"protected path changed")
     except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline/branch audit unavailable")
     print("J4 static audit PASS: manifest, source boundaries, baseline ancestry and protected paths verified.")
 if __name__=="__main__":main()

@@ -28,8 +28,8 @@
     },
     {
       "path": "Cargo.lock",
-      "git_blob_sha": "912d72ee5e33e4f443a171ba5a82b202bfdef142",
-      "bytes": 263
+      "git_blob_sha": "4aab5ac79ff60ddc03db4cc844a877b1019a54b2",
+      "bytes": 370
     },
     {
       "path": "Cargo.toml",
@@ -108,13 +108,13 @@
     },
     {
       "path": "kernel/main.rs",
-      "git_blob_sha": "c35936a4fe39d8c29eed93be4a4b824bc8bdd8eb",
-      "bytes": 99171
+      "git_blob_sha": "551115ceaf2e29c160d56abe612deefab44102c7",
+      "bytes": 102836
     },
     {
       "path": "kernel/nebula_runtime.rs",
-      "git_blob_sha": "1d730b53e338d4c40f845a685145efd17d9b9e90",
-      "bytes": 67459
+      "git_blob_sha": "45d38c1b1d0e435cb9ef6dfd4b463617bed79e4b",
+      "bytes": 72145
     },
     {
       "path": "link/linker.ld",
@@ -138,8 +138,8 @@
     },
     {
       "path": "scripts/check_asm.py",
-      "git_blob_sha": "46da84c4545e50b6eb0442a65490bf8a41a61972",
-      "bytes": 4791
+      "git_blob_sha": "e71379b919c2e89d42e9d87b553f35ff191b11a5",
+      "bytes": 5433
     },
     {
       "path": "scripts/check_image.py",
@@ -158,8 +158,8 @@
     },
     {
       "path": "scripts/verify.sh",
-      "git_blob_sha": "cd8dd712b02d04863a50c32806b2e8c7c8c7a9be",
-      "bytes": 16819
+      "git_blob_sha": "df1c06a87c2b691ff78eb3a4cc83847a2a013c45",
+      "bytes": 17183
     },
     {
       "path": "src/desc.rs",
@@ -193,8 +193,8 @@
     },
     {
       "path": "src/multiboot.rs",
-      "git_blob_sha": "5671778a8fe91e102c8543bba9c7f6630cc0ef5e",
-      "bytes": 12031
+      "git_blob_sha": "760358186923a132b7ba59f969efbb92751c0087",
+      "bytes": 12044
     },
     {
       "path": "src/paging.rs",

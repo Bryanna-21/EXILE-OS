@@ -1,7 +1,7 @@
 //! Multiboot v1 handoff validation and memory-map ingestion.
 //!
 //! Pure and bounds-checked: callers pass byte slices they obtained safely. Policy is the same
-//! fail-closed policy as `ExileKernel/src/memory.rs` (overlapping map entries are rejected).
+//! fail-closed policy as `Nebula-Kernel/Source/EUK/src/memory.rs` (overlapping map entries are rejected).
 //! That module is private to a binary crate and has no reserved-range subtraction, which
 //! the frame allocator needs, so the parsing is reimplemented here rather than imported.
 

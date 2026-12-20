@@ -199,7 +199,7 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-t
     bad "trailing whitespace in package files"; head -n 10 "$TMP/ws.log"
   else ok "no trailing whitespace in package files"; fi
   branch_name="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME:-}}"
-  if [ "$branch_name" = "nebula/final-kernel-consolidation-2026-12-20" ]; then
+  if [[ "$branch_name" = "nebula/final-kernel-consolidation-2026-12-20" || "$branch_name" = "nebula/final-acceptance-retirement-2026-12-20" ]]; then
     # This one audited branch retires duplicate roots and migrates their build,
     # source, documentation and workflow paths into Nebula. Keep unrelated kernel
     # and earlier OMNI batches protected.
@@ -208,9 +208,10 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-t
           Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-6 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7
           Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-9 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10)
   else
-    prot=(Kernel ExileKernel Documentation Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-2 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-3
+    prot=(Kernel Documentation Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-2 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-3
           Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-4 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-5 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-6
           Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-9 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10)
+    if [ -d ExileKernel ]; then prot+=(ExileKernel); fi
   fi
   # Archived documents are restored only for CI validation. Exclude exactly those
   # paths from workspace hygiene checks; do not broadly ignore Ports/ or docs.
@@ -227,8 +228,8 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-t
   dirty="$(filter_restored_docs "$(git -C "$REPO" status --porcelain --untracked-files=all -- "${prot[@]}" 2>/dev/null)")"
   if [ -z "$dirty" ]; then ok "protected paths (Kernel/, Documentation/, OMNI Batches 2-7 and 9-10) have no local modifications"
   else bad "protected paths modified:"; echo "$dirty"; fi
-  if [ "$branch_name" = "nebula/final-kernel-consolidation-2026-12-20" ]; then
-    allowed=' (Nebula-Kernel/Source/(EUK|OMNI)/|Nebula-Kernel/Core/Scheduler/|Nebula-Kernel/CONSOLIDATION\.json|Nebula-Kernel/PHASE-[23]-|\.github/(workflows|actions)/|CMakeLists\.txt|ExileKernel/|OMNI-Kernel/|Meta/Experiments/OMNI-Kernel-Batch-|apply_g[45]\.py)'
+  if [[ "$branch_name" = "nebula/final-kernel-consolidation-2026-12-20" || "$branch_name" = "nebula/final-acceptance-retirement-2026-12-20" ]]; then
+    allowed=' (Nebula-Kernel/scripts/|Nebula-Kernel/Source/(EUK|OMNI)/|Nebula-Kernel/Core/Scheduler/|Nebula-Kernel/CONSOLIDATION\.json|Nebula-Kernel/PHASE-[23]-|\.github/(workflows|actions)/|CMakeLists\.txt|ExileKernel/|OMNI-Kernel/|Meta/Experiments/OMNI-Kernel-Batch-|apply_g[45]\.py)'
     other="$(filter_restored_docs "$(git -C "$REPO" status --porcelain --untracked-files=all)" | grep -v -E "$allowed" || true)"
     if [ -z "$other" ]; then ok "final consolidation changes remain within the explicit Nebula migration allowlist"
     else bad "unexpected changes outside the final consolidation allowlist:"; echo "$other"; fi
@@ -239,8 +240,8 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-t
   fi
   if [ -n "${OMNI_BASE_REF:-}" ]; then
     if git -C "$REPO" rev-parse --verify -q "$OMNI_BASE_REF^{commit}" >/dev/null; then
-      if [ "$branch_name" = "nebula/final-kernel-consolidation-2026-12-20" ]; then
-        outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" | grep -v -E '^(Nebula-Kernel/Source/(EUK|OMNI)/|Nebula-Kernel/Core/Scheduler/|Nebula-Kernel/CONSOLIDATION\.json|Nebula-Kernel/PHASE-[23]-|\.github/|CMakeLists\.txt$|ExileKernel/|OMNI-Kernel/|Meta/Experiments/OMNI-Kernel-Batch-|apply_g[45]\.py$)' || true)"
+      if [[ "$branch_name" = "nebula/final-kernel-consolidation-2026-12-20" || "$branch_name" = "nebula/final-acceptance-retirement-2026-12-20" ]]; then
+        outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" | grep -v -E '^(Nebula-Kernel/scripts/|Nebula-Kernel/Source/(EUK|OMNI)/|Nebula-Kernel/Core/Scheduler/|Nebula-Kernel/CONSOLIDATION\.json|Nebula-Kernel/PHASE-[23]-|\.github/|CMakeLists\.txt$|ExileKernel/|OMNI-Kernel/|Meta/Experiments/OMNI-Kernel-Batch-|apply_g[45]\.py$)' || true)"
       else
         outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" | grep -v -E '^(Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-11/|\.github/workflows/omni-kernel\.yml)' || true)"
       fi

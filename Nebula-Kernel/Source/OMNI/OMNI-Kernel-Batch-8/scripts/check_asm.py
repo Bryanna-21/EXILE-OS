@@ -62,14 +62,21 @@ def main():
     check("no red-zone addressing (negative %rsp offsets)", not rz, f"{len(rz)} hits")
     syscall_entry = function_body(text, "omni_syscall_entry")
     syscall_checks = {
-        "gs_user_rsp": syscall_entry is not None and "mov %rsp,%gs:0x8" in syscall_entry,
-        "gs_kernel_rsp": syscall_entry is not None and "mov %gs:0x0,%rsp" in syscall_entry,
-        "sysretq": syscall_entry is not None and "sysretq" in syscall_entry,
-        "no_swapgs": syscall_entry is not None and "swapgs" not in syscall_entry,
+        "gs_user_rsp": syscall_entry is not None and re.search(
+            r"\bmovq?\s+%rsp\s*,\s*%gs:0x0*8\b", syscall_entry
+        ) is not None,
+        "gs_kernel_rsp": syscall_entry is not None and re.search(
+            r"\bmovq?\s+%gs:0x0*0\s*,\s*%rsp\b", syscall_entry
+        ) is not None,
+        "sysretq": syscall_entry is not None and re.search(r"\bsysretq\b", syscall_entry) is not None,
+        "no_swapgs": syscall_entry is not None and re.search(r"\bswapgs\b", syscall_entry) is None,
     }
     check("SYSCALL entry uses pinned per-CPU GS and sysretq",
           all(syscall_checks.values()),
           f"present={syscall_entry is not None} " + ",".join(f"{k}={v}" for k, v in syscall_checks.items()))
+    if not all(syscall_checks.values()):
+        print("SYSCALL entry disassembly for diagnosis:")
+        print(syscall_entry if syscall_entry is not None else "<symbol missing>")
     check("context switch routine present", "<omni_ctx_switch>:" in text or re.search(r"<omni_[a-z_]*switch[a-z_]*>:", text) is not None)
 
     nop = function_body(text, "omni8_probe_nop")
