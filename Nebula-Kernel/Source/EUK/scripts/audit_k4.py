@@ -31,19 +31,19 @@ def main():
     }, "K4 prerequisite set changed")
     need(manifest["new_file_count"] == 5, "K4 legacy manifest inventory changed")
     need(set(manifest.get("validation_scripts", [])) == {
-        "ExileKernel/scripts/test_k4_device_boundaries.py",
+        "Nebula-Kernel/Source/EUK/scripts/test_k4_device_boundaries.py",
     }, "K4 device validation script inventory mismatch")
     need((ROOT / "scripts/test_k4_device_boundaries.py").is_file(),
          "K4 device boundary test runner missing")
-    expected_k4 = {"ExileKernel/src/k4/mod.rs", "ExileKernel/src/k4/device_admission.rs", "ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/mmio_ownership.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/src/k4/driver_lifecycle.rs", "ExileKernel/src/k4/driver_fault.rs"}
+    expected_k4 = {"Nebula-Kernel/Source/EUK/src/k4/mod.rs", "Nebula-Kernel/Source/EUK/src/k4/device_admission.rs", "Nebula-Kernel/Source/EUK/src/k4/device_capabilities.rs", "Nebula-Kernel/Source/EUK/src/k4/mmio_ownership.rs", "Nebula-Kernel/Source/EUK/src/k4/dma_policy.rs", "Nebula-Kernel/Source/EUK/src/k4/driver_lifecycle.rs", "Nebula-Kernel/Source/EUK/src/k4/driver_fault.rs"}
     need(set(manifest.get("extension_paths", [])) == expected_k4, "K4 device extension inventory mismatch")
     need(set(manifest.get("smp_adapter_paths", [])) == {
-        "ExileKernel/src/k4/cpu_lifecycle.rs",
-        "ExileKernel/src/k4/per_cpu_scheduler.rs",
-        "ExileKernel/src/k4/irq_synchronization.rs",
-        "ExileKernel/src/k4/ipi_coordinator.rs",
-        "ExileKernel/src/k4/tlb_shootdown_runtime.rs",
-        "ExileKernel/src/k4/cross_cpu_teardown.rs",
+        "Nebula-Kernel/Source/EUK/src/k4/cpu_lifecycle.rs",
+        "Nebula-Kernel/Source/EUK/src/k4/per_cpu_scheduler.rs",
+        "Nebula-Kernel/Source/EUK/src/k4/irq_synchronization.rs",
+        "Nebula-Kernel/Source/EUK/src/k4/ipi_coordinator.rs",
+        "Nebula-Kernel/Source/EUK/src/k4/tlb_shootdown_runtime.rs",
+        "Nebula-Kernel/Source/EUK/src/k4/cross_cpu_teardown.rs",
     }, "K4 SMP adapter inventory mismatch")
 
     need(manifest["production_source_modified"] is True, "K4 source integration must be recorded")
