@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 SRC = ROOT / "src"
 BASE = os.environ.get("EUK_U3_BASE", "55065c08")
 REPAIR = os.environ.get("EUK_U2_REPAIR", "55065c08")
