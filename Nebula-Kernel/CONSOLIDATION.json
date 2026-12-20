@@ -10,7 +10,7 @@
   "sources": {
     "exile_universal_kernel": {
       "path": "Nebula-Kernel/Source/EUK/",
-      "tracked_files_at_baseline": 1043,
+      "tracked_files_at_baseline": 987,
       "implementation": "Rust no_std x86-64 kernel with a separate build.py entry point, architecture code, memory/VM, scheduling, traps, process, capability, device and security/recovery subsystems.",
       "known_limitations": [
         "The default boot path does not activate many compiled subsystems.",
@@ -21,7 +21,7 @@
     },
     "omni_kernel": {
       "path": "Nebula-Kernel/Source/OMNI/",
-      "tracked_files_at_baseline": 260,
+      "tracked_files_at_baseline": 205,
       "implementation": "Preserved Batches 2-11; Batches 7-11 contain Rust foundations and Batch 8 supplies the standalone x86-64 boot image.",
       "known_limitations": [
         "Batches 2-6 remain separate Zig projects.",
@@ -192,9 +192,9 @@
   "source_sync": {
     "method": "Git object tree synchronization; source blobs copied without content transformation",
     "source_revision": "main at b2f3a46131045f96736712ad59cf1111ffee8749",
-    "euk_files": 1043,
-    "omni_files": 260,
-    "total_files": 1303,
+    "euk_files": 987,
+    "omni_files": 216,
+    "total_files": 1203,
     "euk_build_entry": "Nebula-Kernel/Source/EUK/scripts/build.py",
     "omni_build_entry": "Nebula-Kernel/Source/OMNI/build.sh",
     "public_build_entry": "Nebula-Kernel/build.sh",
@@ -205,14 +205,15 @@
     "branch": "nebula/final-kernel-consolidation-2026-12-20",
     "baseline": "d4b74671786e50b078cb7e689a3e2f3a935e3605",
     "staged_source_counts": {
-      "euk": 1043,
-      "omni": 260,
-      "total": 1303
+      "euk": 987,
+      "omni": 216,
+      "total": 1203
     },
     "path_migration": {
-      "euk_workflows_redirected": 42,
-      "omni_workflows_redirected": 2,
-      "staged_euk_path_references_rewritten": 68
+      "workflows_redirected": true,
+      "build_scripts_redirected": true,
+      "audits_redirected": true,
+      "archived_document_restore_redirected": true
     },
     "legacy_retirement_authorized": false,
     "acceptance_required": [
