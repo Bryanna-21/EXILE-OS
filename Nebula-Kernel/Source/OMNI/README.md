@@ -1,6 +1,6 @@
 # OMNI Kernel Integration Tree
 
-This directory is the migration workspace for consolidating the independently developed OMNI kernel foundations. Original `Meta/Experiments/OMNI-Kernel-Batch-*` directories remain untouched.
+This directory is the migration workspace for consolidating the independently developed OMNI kernel foundations. Original `Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*` directories remain untouched.
 
 ## Preserved source snapshots
 
