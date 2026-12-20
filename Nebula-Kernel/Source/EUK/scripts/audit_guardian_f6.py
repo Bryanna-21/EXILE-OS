@@ -55,6 +55,7 @@ F5_PATHS = {
     ".github/workflows/guardian-a5.yml",
 }
 F6_PATHS = {
+    "Nebula-Kernel/scripts/audit_legacy_retirement.py",
     ".github/workflows/guardian-f6.yml",
     "Nebula-Kernel/Source/EUK/docs/GUARDIAN_F6_ARCHITECTURE.md",
     "Nebula-Kernel/Source/EUK/docs/GUARDIAN_F6_RELEASE_NOTES.md",
