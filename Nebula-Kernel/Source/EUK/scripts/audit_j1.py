@@ -134,6 +134,7 @@ if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or nebula_branch in {
         ".github/workflows/euk-i1.yml",
         ".github/workflows/euk-i1-import.yml",
         ".github/workflows/nebula-scheduler-conformance.yml",
+        ".github/workflows/exile-kernel-boot.yml",
     )
 
 try:
