@@ -303,6 +303,11 @@ except (OSError, json.JSONDecodeError):
     event_base = ""
 BASE = event_base or ((subprocess.run(["git", "-C", str(REPO), "merge-base", "HEAD", "FETCH_HEAD"], capture_output=True, text=True).stdout.strip() if shutil.which("git") else "") or "f5e96df6eb381ad7cf3bdc9fbe02bc83122b287f")''',
                     'BASE = (subprocess.run(["git", "-C", str(REPO), "merge-base", "HEAD", "FETCH_HEAD"], capture_output=True, text=True).stdout.strip() if shutil.which("git") else "") or "f5e96df6eb381ad7cf3bdc9fbe02bc83122b287f"', 1)
+                # Normalize the retired-root archive command exactly; its formatting and
+                # source path are the only additional downstream harness differences.
+                normalized = normalized.replace(
+                    'subprocess.run(["git", "-C", str(REPO), "archive", "-o", str(tar), BASE, "Nebula-Kernel/Source/EUK", "Meta/Exile/platform/src/hal"], check=True)',
+                    'subprocess.run([ "git", "-C", str(REPO), "archive", "-o", str(tar), BASE, "ExileKernel", "Meta/Exile/platform/src/hal"], check=True)', 1)
                 require(normalized != current and normalized == baseline,
                         "downstream I1 harness changed beyond the exact PR-base selector")
                 continue
