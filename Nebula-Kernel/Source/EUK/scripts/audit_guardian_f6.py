@@ -127,7 +127,7 @@ NATIVE_BUILD_TOOLCHAIN_PATHS = {
     ".github/workflows/exile-os-build.yml",
     ".github/workflows/exile-kernel-boot.yml",
     "Meta/Exile/validation/exile_validate.py",
-    "OMNI-Kernel/scripts/acceptance.py",
+    "Nebula-Kernel/Source/OMNI/scripts/acceptance.py",
 }
 
 # The Nebula scheduler conformance gate is an isolated host/no_std test runner.
