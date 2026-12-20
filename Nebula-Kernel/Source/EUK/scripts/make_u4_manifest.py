@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate ExileKernel/u4_manifest.json and the SHA-256 sums for the U4 payload.
+"""Generate Nebula-Kernel/Source/EUK/u4_manifest.json and the SHA-256 sums for the U4 payload.
 
 For every delivered file the manifest records its repo-relative path, whether it is `new` or
 `modified` relative to the verified baseline commit, the SHA-256 of the delivered content, and for
@@ -12,15 +12,15 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
 BASE = os.environ.get("EUK_U4_BASE", "09bc964c134ad9615a3ea88cafdeec8bf4b5aad9")
 
-NEW = [f"ExileKernel/src/u4/{n}.rs" for n in (
+NEW = [f"Nebula-Kernel/Source/EUK/src/u4/{n}.rs" for n in (
     "mod", "error", "pf_error", "region", "cause", "diagnosis", "report", "trap_memory",
     "live_check", "handler_check", "bringup", "runtime", "probes", "tests")] + [
-    f"ExileKernel/scripts/{n}" for n in ("test_u4.py", "audit_u4.py", "u4_qemu_test.py", "apply_u4.py", "test_apply_u4.py", "make_u4_manifest.py")] + [
-    "ExileKernel/docs/U4_IMPLEMENTATION_PLAN.md", "ExileKernel/docs/U4_IMPLEMENTATION_REPORT.md",
-    "ExileKernel/docs/U4_HIGH_HALF_TRAPS.md", ".github/workflows/euk-u4.yml"]
-MODIFIED = ["ExileKernel/src/kernel.rs", "ExileKernel/scripts/build.py", "ExileKernel/src/stacks.rs",
-            "ExileKernel/src/traps.rs", "ExileKernel/src/h3/tests.rs"]
-MANIFEST = "ExileKernel/u4_manifest.json"
+    f"Nebula-Kernel/Source/EUK/scripts/{n}" for n in ("test_u4.py", "audit_u4.py", "u4_qemu_test.py", "apply_u4.py", "test_apply_u4.py", "make_u4_manifest.py")] + [
+    "Nebula-Kernel/Source/EUK/docs/U4_IMPLEMENTATION_PLAN.md", "Nebula-Kernel/Source/EUK/docs/U4_IMPLEMENTATION_REPORT.md",
+    "Nebula-Kernel/Source/EUK/docs/U4_HIGH_HALF_TRAPS.md", ".github/workflows/euk-u4.yml"]
+MODIFIED = ["Nebula-Kernel/Source/EUK/src/kernel.rs", "Nebula-Kernel/Source/EUK/scripts/build.py", "Nebula-Kernel/Source/EUK/src/stacks.rs",
+            "Nebula-Kernel/Source/EUK/src/traps.rs", "Nebula-Kernel/Source/EUK/src/h3/tests.rs"]
+MANIFEST = "Nebula-Kernel/Source/EUK/u4_manifest.json"
 
 
 def sha(data: bytes) -> str:
