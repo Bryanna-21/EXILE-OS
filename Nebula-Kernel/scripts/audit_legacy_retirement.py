@@ -118,7 +118,7 @@ def audit_active_path_references() -> None:
             'allowed += ("ExileKernel/", "OMNI-Kernel/", ".github/workflows/nebula-consolidation.yml", "Nebula-Kernel/scripts/audit_legacy_retirement.py")',
         },
         "Nebula-Kernel/Source/EUK/scripts/audit_j2.py": {
-            'allowed += ("ExileKernel/", "OMNI-Kernel/", ".github/workflows/nebula-consolidation.yml",',
+            'allowed += ("ExileKernel/", "OMNI-Kernel/")',
         },
         "Nebula-Kernel/Source/EUK/scripts/audit_j3.py": {
             'ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/", "OMNI-Kernel/", ".github/workflows/nebula-consolidation.yml", "Nebula-Kernel/scripts/audit_legacy_retirement.py")',
