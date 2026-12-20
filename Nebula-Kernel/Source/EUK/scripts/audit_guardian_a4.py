@@ -4,7 +4,7 @@ from __future__ import annotations
 import pathlib, re, subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 ADDED = {
     "Nebula-Kernel/Source/EUK/src/guardian_a4/mod.rs",
     "Nebula-Kernel/Source/EUK/src/guardian_a4/tests.rs",
