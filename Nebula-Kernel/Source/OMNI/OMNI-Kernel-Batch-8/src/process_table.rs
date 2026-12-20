@@ -391,6 +391,32 @@ impl ProcessTable {
         Ok(status)
     }
 
+    /// Count direct children, including exited children that have not yet been reaped.
+    /// A parent cannot be destroyed while this count is nonzero.
+    pub fn child_count(&self, parent: ProcessId) -> usize {
+        self.slots
+            .iter()
+            .flatten()
+            .filter(|record| record.parent == Some(parent))
+            .count()
+    }
+
+    /// Return the first exited, unconsumed direct child in PID/slot order.
+    /// This is the nonblocking half of wait-any; the caller still performs canonical
+    /// join/block/wake before retrying when no exited child is available.
+    pub fn first_exited_child(&self, parent: ProcessId) -> Option<ProcessRecord> {
+        self.slots
+            .iter()
+            .flatten()
+            .find(|record| {
+                record.parent == Some(parent)
+                    && record.state == ProcessState::Exited
+                    && !record.waited
+                    && record.exit_status.is_some()
+            })
+            .copied()
+    }
+
     /// Stable copy of the bounded registry for teardown and reconciliation passes.
     pub fn snapshot(&self) -> [Option<ProcessRecord>; MAX_PROCESSES] {
         self.slots
@@ -474,6 +500,31 @@ mod tests {
         assert_eq!(record.abi_thread_id(), Some(synthetic_abi_id));
         assert_eq!(table.by_abi_thread(synthetic_abi_id).unwrap().pid(), init);
         assert_eq!(table.by_abi_thread(init.raw()), None);
+    }
+
+    #[test]
+    fn child_enumeration_is_direct_and_wait_any_skips_consumed_children() {
+        let mut table = ProcessTable::new();
+        let init = table.reserve_init(3, 0x400000, 0x7fff_f000).unwrap();
+        table.bind_abi_thread(init, 3).unwrap();
+        let first = table.reserve_child(init, 4, 0x500000, 0x7fff_e000).unwrap();
+        table.bind_abi_thread(first, 0xA501_0002).unwrap();
+        let second = table.reserve_child(init, 5, 0x600000, 0x7fff_d000).unwrap();
+        table.bind_abi_thread(second, 0xA501_0003).unwrap();
+        let grandchild = table.reserve_child(first, 6, 0x700000, 0x7fff_c000).unwrap();
+        table.bind_abi_thread(grandchild, 0xA501_0004).unwrap();
+
+        assert_eq!(table.child_count(init), 2);
+        assert_eq!(table.child_count(first), 1);
+        assert_eq!(table.first_exited_child(init), None);
+
+        table.mark_exited_by_pid(first, 17).unwrap();
+        assert_eq!(table.first_exited_child(init).unwrap().pid(), first);
+        table.commit_wait(init, first).unwrap();
+        assert_eq!(table.first_exited_child(init), None);
+
+        table.mark_exited_by_pid(second, 23).unwrap();
+        assert_eq!(table.first_exited_child(init).unwrap().pid(), second);
     }
 
     #[test]
