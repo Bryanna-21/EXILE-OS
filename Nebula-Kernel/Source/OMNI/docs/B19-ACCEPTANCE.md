@@ -12,7 +12,7 @@ From the repository root, install the pinned bare-metal Rust target and QEMU/GRU
 
 ```sh
 rustup target add x86_64-unknown-none
-python3 OMNI-Kernel/scripts/acceptance.py --out build/omni-b19
+python3 Nebula-Kernel/Source/OMNI/scripts/acceptance.py --out build/omni-b19
 ```
 
 The required host tools are `rustc`, `gcc`, `ld`, `objcopy`, `cmake`, and `python3`. The QEMU stages additionally require `qemu-system-x86_64`, `grub-mkrescue` (or `grub2-mkrescue`), `xorriso`, and the GRUB/mtools packages used by the existing Batch 8 runner.
@@ -23,7 +23,7 @@ The gate is fail-closed. Missing tools, a missing Rust target, a failed build, a
 
 1. **Toolchain and target:** require the x86-64 bare-metal Rust target and all build tools.
 2. **Default CMake path:** configure and build the repository without enabling the legacy Serenity build. Verify that CMake selects the OMNI ring-3 image.
-3. **Standalone OMNI path:** invoke `OMNI-Kernel/build.sh` directly and verify that it independently produces the same ring-3 ELF64 x86-64 target.
+3. **Standalone OMNI path:** invoke `Nebula-Kernel/Source/OMNI/build.sh` directly and verify that it independently produces the same ring-3 ELF64 x86-64 target.
 4. **Image identity:** validate ELF magic, ELF64 class, little-endian encoding, and `EM_X86_64` machine identity for both produced images.
 5. **QEMU pc:** boot every existing Batch 8 case: base, ring3, preempt, expected fault cases, native-init, native-spawn, and native-supervision.
 6. **QEMU q35:** repeat the same complete case matrix through the Batch 11 q35 wrapper, which changes only the QEMU machine type.
