@@ -740,7 +740,7 @@ fn service_heartbeat_syscall(caller: u32, frame: &SyscallFrame) -> i64 {
 }
 
 fn reap_supervised_child(
-    runtime: &SyscallRuntime<'_, THREADS, IdentityStackMemory>,
+    runtime: &SyscallRuntime<'static, THREADS, IdentityStackMemory>,
     parent_pid: ProcessId,
     child_pid: ProcessId,
     child_abi: u32,
