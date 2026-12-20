@@ -10,19 +10,19 @@ on:
       - "delivery/euk-k2-final-validation-2026-12-12"
       - delivery/euk-k4-current-main-scheduler-integration-2026-12-17
     paths:
-      - "ExileKernel/src/**"
-      - "ExileKernel/scripts/test.py"
-      - "ExileKernel/scripts/boot_test.py"
-      - "ExileKernel/scripts/build.py"
+      - "Nebula-Kernel/Source/EUK/src/**"
+      - "Nebula-Kernel/Source/EUK/scripts/test.py"
+      - "Nebula-Kernel/Source/EUK/scripts/boot_test.py"
+      - "Nebula-Kernel/Source/EUK/scripts/build.py"
       - ".github/workflows/euk-smp-stress.yml"
   pull_request:
     paths:
-      - "ExileKernel/src/**"
-      - "ExileKernel/scripts/test.py"
-      - "ExileKernel/scripts/build.py"
-      - "ExileKernel/scripts/audit_k4.py"
-      - "ExileKernel/scripts/test_k4.py"
-      - "ExileKernel/K4_MANIFEST.json"
+      - "Nebula-Kernel/Source/EUK/src/**"
+      - "Nebula-Kernel/Source/EUK/scripts/test.py"
+      - "Nebula-Kernel/Source/EUK/scripts/build.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_k4.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_k4.py"
+      - "Nebula-Kernel/Source/EUK/K4_MANIFEST.json"
       - ".github/workflows/euk-smp-stress.yml"
 
 permissions:
@@ -79,16 +79,16 @@ jobs:
           echo "EUK_SYSROOT=$SYSROOT" >> "$GITHUB_ENV"
 
       - name: Run the full EUK host regression suite
-        run: python3 ExileKernel/scripts/test.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test.py
 
       - name: Run real QEMU boot and 1/2/4-vCPU SMP matrix
-        run: python3 ExileKernel/scripts/boot_test.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/boot_test.py
 
       - name: Upload SMP, boot and serial evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: euk-smp-qemu-${{ github.run_id }}
-          path: ExileKernel/build/
+          path: Nebula-Kernel/Source/EUK/build/
           if-no-files-found: warn
           retention-days: 14
