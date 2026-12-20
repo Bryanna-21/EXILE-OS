@@ -386,7 +386,7 @@ extern "sysv64" fn thread_exit(status: i32) -> ! {
     unsafe { dispatch::exit_current(&SLOT, status) }
 }
 
-#[cfg(nebula_process_test)]
+#[cfg(any(nebula_process_test, nebula_supervision_test))]
 fn build_user_space(ram_top: u64) -> (u64, u64) {
     let (module_start, module_len) = boot_module_range(b"omni-init")
         .unwrap_or_else(|| fail("Nebula process test init module missing"));
@@ -418,7 +418,7 @@ fn build_user_space(ram_top: u64) -> (u64, u64) {
     (loaded.entry, loaded.stack_pointer)
 }
 
-#[cfg(not(nebula_process_test))]
+#[cfg(not(any(nebula_process_test, nebula_supervision_test)))]
 fn build_user_space(ram_top: u64) -> (u64, u64) {
     let blob_start = sym!(omni8_nebula_user_blob_start);
     let blob_end = sym!(omni8_nebula_user_blob_end);
