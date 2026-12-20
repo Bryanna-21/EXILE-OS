@@ -95,7 +95,8 @@ if shutil.which("git") and sh(["git", "-C", str(REPO), "cat-file", "-e", BASE + 
     with tempfile.TemporaryDirectory(prefix="euk-i1-base-") as t:
         tmp = pathlib.Path(t)
         tar = tmp / "base.tar"
-        subprocess.run([ "git", "-C", str(REPO), "archive", "-o", str(tar), BASE, "ExileKernel", "Meta/Exile/platform/src/hal"], check=True)
+        # The legacy ExileKernel root was retired; the immutable base now stores EUK under Nebula-Kernel.
+        subprocess.run(["git", "-C", str(REPO), "archive", "-o", str(tar), BASE, "Nebula-Kernel/Source/EUK", "Meta/Exile/platform/src/hal"], check=True)
         with tarfile.open(tar) as tf:
             tf.extractall(tmp / "base", filter="data")
 
@@ -109,7 +110,7 @@ if shutil.which("git") and sh(["git", "-C", str(REPO), "cat-file", "-e", BASE + 
                     out[sec] = hashlib.sha256(dst.read_bytes()).hexdigest()
             return out
 
-        base_root = tmp / "base" / "ExileKernel"
+        base_root = tmp / "base" / "Nebula-Kernel" / "Source" / "EUK"
         sec_base = sections(base_root)
         build(ROOT)
         sec_now = {}
