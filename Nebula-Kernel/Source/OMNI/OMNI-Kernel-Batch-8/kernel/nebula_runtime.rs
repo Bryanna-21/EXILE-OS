@@ -524,7 +524,8 @@ extern "C" fn idle(_: u64) -> ! {
                 }) {
                     Ok(Some((State::Terminated, Some(42))))
                         if process.state() == ProcessState::Exited
-                            && process.exit_status() == Some(42) =>
+                            && process.exit_status() == Some(42)
+                            && unsafe { PROCESS_TABLE.get().child_count(process.pid()) == 0 } =>
                     {
                         let mut reaped = [false; 3];
                         let count = IDENTITIES.with_mut(|identities| {
