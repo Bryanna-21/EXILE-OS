@@ -435,10 +435,14 @@ impl Supervisor {
                     .take(entry.dependency_count as usize)
                     .flatten()
                     .any(|dependency| {
-                        self.entries.iter().enumerate().any(|(dep_index, candidate)| {
-                            affected[dep_index]
-                                && candidate.is_some_and(|candidate| candidate.name == *dependency)
-                        })
+                        self.entries
+                            .iter()
+                            .enumerate()
+                            .any(|(dep_index, candidate)| {
+                                affected[dep_index]
+                                    && candidate
+                                        .is_some_and(|candidate| candidate.name == *dependency)
+                            })
                     });
                 if depends_on_affected {
                     affected[index] = true;
@@ -456,16 +460,19 @@ impl Supervisor {
             {
                 return None;
             }
-            let has_affected_running_dependent = self.entries.iter().enumerate().any(|(other_index, other)| {
-                affected[other_index]
-                    && other.is_some_and(|other| {
-                        matches!(other.state, ServiceState::Running | ServiceState::Healthy)
-                            && other.dependencies.iter()
-                                .take(other.dependency_count as usize)
-                                .flatten()
-                                .any(|dependency| *dependency == entry.name)
-                    })
-            });
+            let has_affected_running_dependent =
+                self.entries.iter().enumerate().any(|(other_index, other)| {
+                    affected[other_index]
+                        && other.is_some_and(|other| {
+                            matches!(other.state, ServiceState::Running | ServiceState::Healthy)
+                                && other
+                                    .dependencies
+                                    .iter()
+                                    .take(other.dependency_count as usize)
+                                    .flatten()
+                                    .any(|dependency| *dependency == entry.name)
+                        })
+                });
             (!has_affected_running_dependent).then_some(index)
         })?;
         let entry = self.entries[selected].as_mut()?;
@@ -675,7 +682,9 @@ mod tests {
     fn failed_dependency_stops_running_dependents_in_reverse_order() {
         let mut supervisor = Supervisor::new();
         supervisor.add(manifest(b"network", &[])).unwrap();
-        supervisor.add(manifest(b"middleware", &[b"network"])).unwrap();
+        supervisor
+            .add(manifest(b"middleware", &[b"network"]))
+            .unwrap();
         supervisor.add(manifest(b"app", &[b"middleware"])).unwrap();
         supervisor.mark_started(b"network", 1, 0).unwrap();
         supervisor.mark_started(b"middleware", 2, 0).unwrap();
