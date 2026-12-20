@@ -8,32 +8,32 @@
   "architecture": "D5-backed ELF service process launch and bounded generation-safe supervisor state; D6 remains the authoritative capability/IPC/service-directory implementation.",
   "new_file_count": 7,
   "new_paths": [
-    "ExileKernel/src/k_service/mod.rs",
-    "ExileKernel/src/k_service/spawn.rs",
-    "ExileKernel/scripts/test_k_service.py",
-    "ExileKernel/scripts/audit_k_service.py",
-    "ExileKernel/K_SERVICE_MANIFEST.json",
+    "Nebula-Kernel/Source/EUK/src/k_service/mod.rs",
+    "Nebula-Kernel/Source/EUK/src/k_service/spawn.rs",
+    "Nebula-Kernel/Source/EUK/scripts/test_k_service.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_k_service.py",
+    "Nebula-Kernel/Source/EUK/K_SERVICE_MANIFEST.json",
     ".github/workflows/euk-k-service.yml",
-    "ExileKernel/src/k_service/capability.rs"
+    "Nebula-Kernel/Source/EUK/src/k_service/capability.rs"
   ],
   "modified_paths": [
-    "ExileKernel/src/kernel.rs",
-    "ExileKernel/scripts/build.py",
-    "ExileKernel/src/k3/ipc_runtime.rs",
-    "ExileKernel/src/k3/runtime.rs",
-    "ExileKernel/src/k3/fixtures/ring3_smoke.S",
-    "ExileKernel/scripts/test_k3_ring3_qemu.py",
-    "ExileKernel/scripts/test_k3_ipc_runtime.py"
+    "Nebula-Kernel/Source/EUK/src/kernel.rs",
+    "Nebula-Kernel/Source/EUK/scripts/build.py",
+    "Nebula-Kernel/Source/EUK/src/k3/ipc_runtime.rs",
+    "Nebula-Kernel/Source/EUK/src/k3/runtime.rs",
+    "Nebula-Kernel/Source/EUK/src/k3/fixtures/ring3_smoke.S",
+    "Nebula-Kernel/Source/EUK/scripts/test_k3_ring3_qemu.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_k3_ipc_runtime.py"
   ],
   "default_boot_path_changed": false,
   "reused": [
-    "ExileKernel/src/d5/process.rs",
-    "ExileKernel/src/d5/elf.rs",
-    "ExileKernel/src/d6/capability.rs",
-    "ExileKernel/src/d6/ipc.rs",
-    "ExileKernel/src/d6/service.rs",
-    "ExileKernel/src/k3/runtime.rs",
-    "ExileKernel/src/dispatch.rs"
+    "Nebula-Kernel/Source/EUK/src/d5/process.rs",
+    "Nebula-Kernel/Source/EUK/src/d5/elf.rs",
+    "Nebula-Kernel/Source/EUK/src/d6/capability.rs",
+    "Nebula-Kernel/Source/EUK/src/d6/ipc.rs",
+    "Nebula-Kernel/Source/EUK/src/d6/service.rs",
+    "Nebula-Kernel/Source/EUK/src/k3/runtime.rs",
+    "Nebula-Kernel/Source/EUK/src/dispatch.rs"
   ],
   "implemented": [
     "Bounded service table with generation-protected ServiceId, D5 ProcHandle/Pid and D6 Owner binding.",
