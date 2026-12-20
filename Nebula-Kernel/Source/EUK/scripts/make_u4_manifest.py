@@ -9,7 +9,7 @@ Usage: make_u4_manifest.py [--write] [--sums PATH]   (default: print a check sum
 import hashlib, json, os, pathlib, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 BASE = os.environ.get("EUK_U4_BASE", "09bc964c134ad9615a3ea88cafdeec8bf4b5aad9")
 
 NEW = [f"Nebula-Kernel/Source/EUK/src/u4/{n}.rs" for n in (
