@@ -54,6 +54,7 @@ allowed += ("Nebula-Kernel/Source/EUK/src/guardian_f/event.rs","Nebula-Kernel/So
 allowed += ("Nebula-Kernel/Source/EUK/scripts/audit_j5_j4_bridge.py",)
 allowed += ("Nebula-Kernel/Source/EUK/scripts/test_f4_guards.py", "Nebula-Kernel/Source/EUK/src/k3/ipc_runtime.rs", "Nebula-Kernel/Source/EUK/src/k3/runtime.rs", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a2.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_b.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_c.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_d.py", "Nebula-Kernel/Source/EUK/scripts/audit_k3.py")
 allowed += ("Nebula-Kernel/Source/EUK/src/k4/device_admission.rs", "Nebula-Kernel/Source/EUK/src/k4/device_capabilities.rs", "Nebula-Kernel/Source/EUK/src/k4/dma_policy.rs", "Nebula-Kernel/Source/EUK/scripts/test_k4.py", "Nebula-Kernel/Source/EUK/scripts/test_k4_device_boundaries.py")
+allowed += ("Nebula-Kernel/scripts/audit_legacy_retirement.py",)
 try:
  # Scope the allowlist to this PR's current target branch. Keep the pinned
  # milestone baseline checks above; it is not the correct path-diff boundary.
