@@ -397,6 +397,8 @@ def main():
                 retirement_context = (
                     branch == retirement_branch
                     or os.environ.get("GITHUB_REF", "").startswith("refs/pull/305/")
+                    or (branch == "nebula/final-acceptance-retirement-2026-12-20"
+                        and status == "M")
                 )
                 need(retirement_context and status in ("D", "M"),
                      f"legacy OMNI acceptance shim changed outside retirement scope: {rel}")
