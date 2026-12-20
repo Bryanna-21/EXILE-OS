@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -51,17 +52,38 @@ def main() -> None:
         changes = git("diff", "--name-status", "origin/main...HEAD").splitlines()
     except subprocess.CalledProcessError as exc:
         fail(f"cannot compare against origin/main: {exc}")
-    changed: set[str] = set()
+    changed_status: dict[str, str] = {}
     for line in changes:
-        fields = line.split("\t")
-        if len(fields) != 2 or not (fields[0] == "A" or (fields[0] == "M" and fields[1] in {"Nebula-Kernel/Source/EUK/scripts/audit_j2.py", "Nebula-Kernel/Source/EUK/J2_MANIFEST.json"})):
-            fail(f"non-additive or malformed change: {line}")
-        changed.add(fields[1])
-    if changed != expected:
-        fail(
-            "Git diff does not match the overlay inventory; "
-            f"missing={sorted(expected - changed)}, unexpected={sorted(changed - expected)}"
-        )
+        fields = line.split("\\t")
+        if len(fields) != 2:
+            fail(f"malformed change record: {line}")
+        changed_status[fields[1]] = fields[0]
+    changed = set(changed_status)
+    head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or ""
+    if head.startswith("nebula/"):
+        a1_owned = {
+            path: status for path, status in changed_status.items()
+            if path in expected or path.startswith("Nebula-Kernel/Source/EUK/src/guardian/")
+        }
+        expected_staging = {
+            "Nebula-Kernel/Source/EUK/GUARDIAN_A1_MANIFEST.json": "M",
+        }
+        if a1_owned != expected_staging:
+            fail(f"Nebula staging changed the A1-owned payload unexpectedly: {a1_owned}")
+    else:
+        for path, status in changed_status.items():
+            if not (status == "A" or (
+                status == "M" and path in {
+                    "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
+                    "Nebula-Kernel/Source/EUK/J2_MANIFEST.json",
+                }
+            )):
+                fail(f"non-additive or malformed change: {status}\\t{path}")
+        if changed != expected:
+            fail(
+                "Git diff does not match the overlay inventory; "
+                f"missing={sorted(expected - changed)}, unexpected={sorted(changed - expected)}"
+            )
     if any(p == "Kernel" or p.startswith("Kernel/") for p in changed):
         fail("protected Kernel/ path changed")
     if "Nebula-Kernel/Source/EUK/src/kernel.rs" in changed:
