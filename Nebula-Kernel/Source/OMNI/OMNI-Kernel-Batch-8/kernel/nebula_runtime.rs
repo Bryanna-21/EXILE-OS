@@ -1174,19 +1174,34 @@ fn service_supervise_syscall(caller: u32, parent_space: SpaceId, frame: &Syscall
 fn process_spawn_syscall(caller: u32, parent_space: SpaceId, frame: &SyscallFrame) -> i64 {
     if frame.rsi == 0 || frame.rsi > omni8::process::MAX_MODULE_NAME as u64
         || frame.rdx != 0 || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0
-    { return -1; }
-    if !reserve_process_resource_slot() { return -6; }
-    let Some(parent) = (unsafe { PROCESS_TABLE.get().by_abi_thread(caller) }) else { return -3; };
-    if parent.address_space() != parent_space || parent.state() == ProcessState::Exited {
-        return -17;
+    {
+        return -1;
     }
     let mut name = [0u8; omni8::process::MAX_MODULE_NAME];
     if NebulaIpcMemory::copy_in(parent_space, frame.rdi, &mut name[..frame.rsi as usize]).is_err() {
         return -32;
     }
-    let module_name = &name[..frame.rsi as usize];
-    if !omni8::process::valid_module_name(module_name) { return -1; }
-    let Some((module_start, module_len)) = boot_module_range(module_name) else { return -1; };
+    process_spawn_named(caller, parent_space, &name[..frame.rsi as usize])
+}
+
+/// Spawn one boot-module service through the canonical process table, address-space
+/// builder and scheduler. The supervisor supplies only a validated static module name.
+fn process_spawn_named(caller: u32, parent_space: SpaceId, module_name: &[u8]) -> i64 {
+    if !omni8::process::valid_module_name(module_name) {
+        return -1;
+    }
+    if !reserve_process_resource_slot() {
+        return -6;
+    }
+    let Some(parent) = (unsafe { PROCESS_TABLE.get().by_abi_thread(caller) }) else {
+        return -3;
+    };
+    if parent.address_space() != parent_space || parent.state() == ProcessState::Exited {
+        return -17;
+    }
+    let Some((module_start, module_len)) = boot_module_range(module_name) else {
+        return -1;
+    };
     // SAFETY: boot_module_range validates the complete module against the reserved Multiboot
     // range and the identity-mapped RAM ceiling.
     let bytes = unsafe { core::slice::from_raw_parts(module_start as *const u8, module_len) };
@@ -1194,7 +1209,9 @@ fn process_spawn_syscall(caller: u32, parent_space: SpaceId, frame: &SyscallFram
         Ok(image) => image,
         Err(_) => return -1,
     };
-    let Some(space) = allocate_process_space() else { return -6; };
+    let Some(space) = allocate_process_space() else {
+        return -6;
+    };
     let stack_top = USER_WINDOW.end - PAGE_SIZE;
     let pid = match unsafe { PROCESS_TABLE.get().reserve_child(parent.pid(), space, image.entry, stack_top) } {
         Ok(pid) => pid,
@@ -1219,7 +1236,9 @@ fn process_spawn_syscall(caller: u32, parent_space: SpaceId, frame: &SyscallFram
     };
     let ram_top = BOOT_RAM_TOP.load(Ordering::Acquire);
     if build_kernel_map(&mut mapper, ram_top).is_err() {
-        if mapper.destroy_tables().is_err() { fail("Nebula child kernel-map rollback"); }
+        if mapper.destroy_tables().is_err() {
+            fail("Nebula child kernel-map rollback");
+        }
         unsafe { let _ = PROCESS_TABLE.get().cancel_reservation(pid); }
         return -6;
     }
@@ -1252,9 +1271,8 @@ fn process_spawn_syscall(caller: u32, parent_space: SpaceId, frame: &SyscallFram
         unsafe { let _ = PROCESS_TABLE.get().cancel_reservation(pid); }
         return -6;
     }
-    // With IF masked by the SYSCALL entry, the newly runnable thread cannot execute before
-    // its process-table binding is published. The scheduler already atomically bound ABI ID
-    // to the canonical Handle inside create_legacy.
+    // With IF masked by the SYSCALL entry, the new thread cannot run before its
+    // process-table binding is published. The scheduler already bound its ABI identity.
     unsafe {
         PROCESS_TABLE.get().bind_abi_thread(pid, abi_id)
             .unwrap_or_else(|_| fail("Nebula child process identity publication"));
