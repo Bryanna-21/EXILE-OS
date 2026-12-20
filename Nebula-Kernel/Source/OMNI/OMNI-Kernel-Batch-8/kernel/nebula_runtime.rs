@@ -751,8 +751,8 @@ fn reap_supervised_child(
         return false;
     }
     let recorded_status = match unsafe { PROCESS_TABLE.get().peek_wait(parent_pid, child_pid) } {
-        Ok(status) if status == status => status,
-        _ => return false,
+        Ok(recorded) => recorded,
+        Err(_) => return false,
     };
     let Some(resources) = (unsafe {
         PROCESS_RESOURCES.get().iter().flatten()
