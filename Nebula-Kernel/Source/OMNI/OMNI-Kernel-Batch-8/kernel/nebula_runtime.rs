@@ -2,7 +2,7 @@
 //! This is deliberately separate from the legacy Batch 7 runtime until the
 //! Batch 11 IPC/process lifecycle has been migrated.
 use super::*;
-use core::sync::atomic::AtomicU32;
+use core::sync::atomic::{AtomicU16, AtomicU32};
 use omni8::process::ProcessSink;
 use omni8::process_table::{ProcessId, ProcessState, ProcessTable};
 
@@ -27,6 +27,9 @@ static SERVICE_SUPERVISOR: Global<Supervisor> = Global::new(Supervisor::new());
 static SERVICE_SUPERVISION_STARTED: Global<bool> = Global::new(false);
 static SERVICE_PID: Global<u32> = Global::new(0);
 static SERVICE_KILL_REQUESTED: Global<bool> = Global::new(false);
+// Address-space IDs have no generation field in SpaceId. Never recycle an ID during
+// this boot: a stale scheduler/IPC reference must not alias a later process's page tables.
+static NEXT_PROCESS_SPACE: AtomicU16 = AtomicU16::new(1);
 static BOOT_INFO_PTR: AtomicU64 = AtomicU64::new(0);
 static BOOT_RAM_TOP: AtomicU64 = AtomicU64::new(0);
 
@@ -708,7 +711,17 @@ fn remember_process_resources(resource: ProcessResources) -> bool {
     true
 }
 fn allocate_process_space() -> Option<u16> {
-    (1..16u16).find(|space| address_space_root(*space).is_none())
+    loop {
+        let space = NEXT_PROCESS_SPACE.fetch_add(1, Ordering::AcqRel);
+        if space >= 16 {
+            return None;
+        }
+        // Space 7 belongs to PID 1 in the opt-in runtime. Skipped IDs are intentionally
+        // burned rather than returned to the pool; this prevents ABA reuse after reaping.
+        if address_space_root(space).is_none() {
+            return Some(space);
+        }
+    }
 }
 fn take_process_resources(pid: ProcessId) -> Option<ProcessResources> {
     let slots = unsafe { PROCESS_RESOURCES.get() };
