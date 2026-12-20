@@ -118,8 +118,8 @@
     },
     {
       "path": "scripts/verify.sh",
-      "sha256": "1c7af475ae210be9308abc2af6c80917ee1b60e6661bbd7d8b585cbee2472981",
-      "bytes": 9542
+      "sha256": "c71adbdc7b190bf73cf1450a198bb1d3eb4243b806c2a8c9da68f581f6ebcca8",
+      "bytes": 9878
     }
   ]
 }
