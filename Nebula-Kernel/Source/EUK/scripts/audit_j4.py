@@ -72,6 +72,9 @@ def main():
             continue
         if branch in (K3_BRANCH,K4_BRANCH,K5_BRANCH,CLEANUP_BRANCH,FINAL_BRANCH) and rel in k3_manifest.get("modified_paths",[]):
             continue
+        if branch==FINAL_BRANCH and rel=="Nebula-Kernel/Source/EUK/J3_MANIFEST.json":
+            # J3 integrity inventory is refreshed by the final migration audit.
+            continue
         if branch==FINAL_BRANCH:
             unchanged=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--",rel],check=False)
             need(unchanged.returncode==0,"final integration changed inherited J4 installed file "+rel)
@@ -102,6 +105,9 @@ def main():
             continue
         if branch in (K3_BRANCH,K4_BRANCH,K5_BRANCH,CLEANUP_BRANCH,FINAL_BRANCH) and rel in k3_manifest.get("modified_paths",[]):
             # K3's source audit owns the newer cfg-gated address-space module binding.
+            continue
+        if branch==FINAL_BRANCH and rel=="Nebula-Kernel/Source/EUK/J3_MANIFEST.json":
+            # J3 integrity inventory is refreshed by the final migration audit.
             continue
         if branch==FINAL_BRANCH:
             unchanged=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--",rel],check=False)
@@ -147,7 +153,7 @@ def main():
         if branch==FINAL_BRANCH:
             allowed=allowed+(".github/workflows/euk-k-service.yml",".github/workflows/euk-k7-certification.yml","Nebula-Kernel/Source/EUK/K_SERVICE_MANIFEST.json","Nebula-Kernel/Source/EUK/scripts/audit_k_service.py","Nebula-Kernel/Source/EUK/scripts/test_k3.py")
             allowed=allowed+tuple(k5_manifest.get("extension_paths",[]))+tuple(k5_manifest.get("validation_scripts",[]))
-            allowed=allowed+("Nebula-Kernel/scripts/audit_legacy_retirement.py", ".github/workflows/nebula-consolidation.yml", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/guardian-a5.yml")
+            allowed=allowed+("Nebula-Kernel/scripts/audit_legacy_retirement.py", "Nebula-Kernel/Source/EUK/J3_MANIFEST.json", ".github/workflows/nebula-consolidation.yml", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/guardian-a5.yml")
         for path in changed+untracked:
             legacy_retirement_path = branch == FINAL_BRANCH and path.startswith(("ExileKernel/", "OMNI-Kernel/"))
             need(path in allowed or path.startswith("Nebula-Kernel/Source/EUK/src/guardian/") or legacy_retirement_path,"unauthorized path "+path)
