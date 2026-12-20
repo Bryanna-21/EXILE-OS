@@ -605,13 +605,21 @@ impl<const N: usize> Scheduler<N> {
                     to: State::Terminated,
                 });
             }
-            State::Ready => self.queues.remove(h.index())?,
             _ => {}
+        }
+        // Purge any ready-queue membership regardless of the recorded wait state.
+        // A killed blocked/sleeping thread must not retain a stale runnable entry
+        // that can dispatch its saved user context after its address space is reaped.
+        if self.queues.contains(h.index()) {
+            self.queues.remove(h.index())?;
         }
         let t = self.table.get_mut(h)?;
         t.set_state(State::Terminated)?;
         t.exit_status = Some(status);
         t.block_reason = BlockReason::None;
+        t.deadline = 0;
+        t.wake_pending = false;
+        t.wake_reason = WakeReason::None;
         self.wake_joiners(h);
         Ok(())
     }
