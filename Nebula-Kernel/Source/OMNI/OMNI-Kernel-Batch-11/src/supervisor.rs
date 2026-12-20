@@ -365,7 +365,9 @@ impl Supervisor {
         loop {
             let mut changed = false;
             for index in 0..self.entries.len() {
-                let Some(entry) = self.entries[index] else { continue };
+                let Some(entry) = self.entries[index] else {
+                    continue;
+                };
                 if !matches!(entry.state, ServiceState::Pending | ServiceState::Backoff) {
                     continue;
                 }
@@ -377,7 +379,10 @@ impl Supervisor {
                     .any(|dependency| {
                         self.entries.iter().flatten().any(|candidate| {
                             candidate.name == *dependency
-                                && matches!(candidate.state, ServiceState::Failed | ServiceState::Stopped)
+                                && matches!(
+                                    candidate.state,
+                                    ServiceState::Failed | ServiceState::Stopped
+                                )
                         })
                     });
                 if dependency_failed {
@@ -566,7 +571,9 @@ mod tests {
     fn terminal_dependency_failure_propagates_through_pending_chain() {
         let mut supervisor = Supervisor::new();
         supervisor.add(manifest(b"app", &[b"middleware"])).unwrap();
-        supervisor.add(manifest(b"middleware", &[b"network"])).unwrap();
+        supervisor
+            .add(manifest(b"middleware", &[b"network"]))
+            .unwrap();
         supervisor.add(manifest(b"network", &[])).unwrap();
         supervisor.mark_started(b"network", 7, 0).unwrap();
         assert_eq!(
@@ -588,7 +595,10 @@ mod tests {
         supervisor.add(manifest(b"app", &[b"network"])).unwrap();
         supervisor.mark_started(b"network", 1, 0).unwrap();
         supervisor.mark_started(b"app", 2, 0).unwrap();
-        assert_eq!(supervisor.process_exited(b"network", 1, false, 1), Ok(ServiceState::Failed));
+        assert_eq!(
+            supervisor.process_exited(b"network", 1, false, 1),
+            Ok(ServiceState::Failed)
+        );
 
         assert_eq!(supervisor.reconcile_dependency_failures(), 0);
         assert_eq!(supervisor.state(b"app"), Ok(ServiceState::Running));
