@@ -167,6 +167,10 @@ def audit_active_path_references() -> None:
 def main() -> None:
     audit_source_coverage()
     audit_active_path_references()
+    if os.environ.get("NEBULA_REQUIRE_LEGACY_RETIREMENT") == "1":
+        if tree_paths(HEAD, "ExileKernel") or tree_paths(HEAD, "OMNI-Kernel"):
+            fail("legacy roots must be absent from the accepted source tree")
+        print("PASS: ExileKernel/ and OMNI-Kernel/ are fully retired")
     print("LEGACY KERNEL RETIREMENT PASS")
 
 
