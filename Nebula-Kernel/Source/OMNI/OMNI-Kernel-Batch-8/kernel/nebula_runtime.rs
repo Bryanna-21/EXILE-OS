@@ -193,6 +193,16 @@ unsafe extern "C" fn nebula_ipc_syscall_dispatch(frame: *mut SyscallFrame) {
             let _ = unsafe { runtime.preempt_point() };
             return;
         }
+        SYS_SERVICE_STOP_POLL => {
+            frame.rax = service_stop_poll_syscall(caller, frame) as u64;
+            let _ = unsafe { runtime.preempt_point() };
+            return;
+        }
+        SYS_SERVICE_STOP_ACK => {
+            frame.rax = service_stop_ack_syscall(caller, frame) as u64;
+            let _ = unsafe { runtime.preempt_point() };
+            return;
+        }
         _ => {}
     }
     // SAFETY: IDENTITIES is static and its mutable operations are serialized at
@@ -625,6 +635,8 @@ const SYS_PROCESS_SPAWN: u64 = 0x1F9;
 const SYS_PROCESS_WAIT: u64 = 0x1FA;
 const SYS_SERVICE_SUPERVISE: u64 = 0x1FB;
 const SYS_SERVICE_HEARTBEAT: u64 = 0x1FC;
+const SYS_SERVICE_STOP_POLL: u64 = 0x1FD;
+const SYS_SERVICE_STOP_ACK: u64 = 0x1FE;
 const SERVICE_NAME: &[u8] = b"omni-service";
 const SERVICE_HEALTH_TIMEOUT: u64 = 20;
 const SERVICE_MAX_RESTARTS: u8 = 2;
@@ -750,6 +762,54 @@ fn service_heartbeat_syscall(caller: u32, frame: &SyscallFrame) -> i64 {
     let runtime = unsafe { SyscallRuntime::new(&SLOT) };
     let now = runtime.now();
     match unsafe { SERVICE_SUPERVISOR.get().heartbeat(SERVICE_NAME, process.pid().raw(), now) } {
+        Ok(()) => 0,
+        Err(_) => -3,
+    }
+}
+
+/// Authenticated service control poll. Only the process currently registered for
+/// the fixed service identity may observe its stop request.
+fn service_stop_poll_syscall(caller: u32, frame: &SyscallFrame) -> i64 {
+    if frame.rdi != 0 || frame.rsi != 0 || frame.rdx != 0
+        || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0
+    {
+        return -1;
+    }
+    let Some(process) = (unsafe { PROCESS_TABLE.get().by_abi_thread(caller) }) else {
+        return -3;
+    };
+    let pid = process.pid().raw();
+    if !matches!(process.state(), ProcessState::Runnable | ProcessState::Running)
+        || pid == 0 || pid != unsafe { *SERVICE_PID.get() }
+    {
+        return -3;
+    }
+    match unsafe { SERVICE_SUPERVISOR.get().stop_requested(SERVICE_NAME, pid) } {
+        Ok(true) => 1,
+        Ok(false) => 0,
+        Err(_) => -3,
+    }
+}
+
+/// Acknowledgement is accepted only from the registered service PID while its
+/// dependency-aware stop transaction is outstanding. The PID remains live until
+/// normal exit and canonical wait/reap complete.
+fn service_stop_ack_syscall(caller: u32, frame: &SyscallFrame) -> i64 {
+    if frame.rdi != 0 || frame.rsi != 0 || frame.rdx != 0
+        || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0
+    {
+        return -1;
+    }
+    let Some(process) = (unsafe { PROCESS_TABLE.get().by_abi_thread(caller) }) else {
+        return -3;
+    };
+    let pid = process.pid().raw();
+    if process.state() != ProcessState::Running
+        || pid == 0 || pid != unsafe { *SERVICE_PID.get() }
+    {
+        return -3;
+    }
+    match unsafe { SERVICE_SUPERVISOR.get().stop_acknowledged(SERVICE_NAME, pid) } {
         Ok(()) => 0,
         Err(_) => -3,
     }
@@ -889,6 +949,12 @@ fn service_supervise_syscall(caller: u32, parent_space: SpaceId, frame: &Syscall
     let runtime = unsafe { SyscallRuntime::new(&SLOT) };
     loop {
         let now = runtime.now();
+        #[cfg(nebula_graceful_stop_test)]
+        if unsafe { SERVICE_SUPERVISOR.get().state(SERVICE_NAME) } == Ok(ServiceState::Healthy) {
+            // Exercise the real stop-request transport after the service has heartbeated.
+            // The service must poll, clean up, acknowledge, exit, and be canonically reaped.
+            let _ = unsafe { SERVICE_SUPERVISOR.get().next_stop(now) };
+        }
         let active_pid = unsafe { *SERVICE_PID.get() };
         if active_pid == 0 {
             if let Some(name) = unsafe { SERVICE_SUPERVISOR.get().next_startable(now) } {
@@ -922,8 +988,15 @@ fn service_supervise_syscall(caller: u32, parent_space: SpaceId, frame: &Syscall
                 if child.state() != ProcessState::Exited {
                     record_process_exit(child_abi, status as i32);
                 }
+                let stopping = unsafe {
+                    SERVICE_SUPERVISOR.get().stop_requested(SERVICE_NAME, active_pid)
+                }.unwrap_or(false);
+                let acknowledged = unsafe {
+                    SERVICE_SUPERVISOR.get().stop_acknowledged_for(SERVICE_NAME, active_pid)
+                }.unwrap_or(false);
+                let clean_exit = status == 0 && (!stopping || acknowledged);
                 let state = match unsafe {
-                    SERVICE_SUPERVISOR.get().process_exited(SERVICE_NAME, active_pid, status == 0, now)
+                    SERVICE_SUPERVISOR.get().process_exited(SERVICE_NAME, active_pid, clean_exit, now)
                 } {
                     Ok(state) => state,
                     Err(_) => return -17,
