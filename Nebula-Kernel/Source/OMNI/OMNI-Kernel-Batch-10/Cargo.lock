@@ -3,17 +3,15 @@
 version = 4
 
 [[package]]
-name = "omni-kernel-batch10"
-version = "0.10.0"
-dependencies = [
- "omni-kernel-batch7",
- "omni-kernel-batch8",
- "omni-kernel-batch9",
-]
+name = "nebula-scheduler-core"
+version = "0.1.0"
 
 [[package]]
 name = "omni-kernel-batch7"
 version = "0.0.0"
+dependencies = [
+ "nebula-scheduler-core",
+]
 
 [[package]]
 name = "omni-kernel-batch8"
@@ -28,4 +26,13 @@ version = "0.9.0"
 dependencies = [
  "omni-kernel-batch7",
  "omni-kernel-batch8",
+]
+
+[[package]]
+name = "omni-kernel-batch10"
+version = "0.10.0"
+dependencies = [
+ "omni-kernel-batch7",
+ "omni-kernel-batch8",
+ "omni-kernel-batch9",
 ]
