@@ -1,0 +1,16 @@
+# CONTAINS
+OMNI8 BOOT: start
+OMNI8 VARIANT: nebula-supervision
+~NEBULA SUPERVISOR: started omni-service PID [0-9]+
+~NEBULA SUPERVISOR: health deadline expired; terminating PID [0-9]+
+~NEBULA SUPERVISOR: omni-service PID [0-9]+ exited status -128 state Backoff
+~NEBULA SUPERVISOR: started omni-service PID [0-9]+
+~NEBULA SUPERVISOR: health deadline expired; terminating PID [0-9]+
+~NEBULA SUPERVISOR: omni-service PID [0-9]+ exited status -128 state Backoff
+~NEBULA SUPERVISOR: started omni-service PID [0-9]+
+~NEBULA SUPERVISOR: health deadline expired; terminating PID [0-9]+
+~NEBULA SUPERVISOR: omni-service PID [0-9]+ exited status -128 state Failed
+NEBULA SUPERVISOR: restart budget exhausted
+NEBULA SERVICE: supervision/heartbeat/restart/reap passed
+NEBULA RUNTIME: canonical process exit, thread reaping, IPC cleanup and address-space reclamation passed
+OMNI8 TEST PASS
