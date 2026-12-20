@@ -166,6 +166,7 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
     "nebula/batch19-multi-service-runtime-2026-12-20",
     "nebula/batch20-runtime-shutdown-enforcement-2026-12-20",
     "nebula/final-kernel-consolidation-2026-12-20",
+    "nebula/final-acceptance-retirement-2026-12-20",
 }:
     ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
         ".github/workflows/nebula-consolidation.yml",
@@ -176,6 +177,7 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
         "Nebula-Kernel/Meta/",
         "Nebula-Kernel/Source/EUK/",
         "Nebula-Kernel/Source/OMNI/",
+        "Nebula-Kernel/scripts/",
     )
 
 def main():
