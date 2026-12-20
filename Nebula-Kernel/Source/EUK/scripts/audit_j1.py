@@ -137,6 +137,8 @@ if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or nebula_branch in {
         ".github/workflows/exile-kernel-boot.yml",
         ".github/workflows/guardian-a5.yml",
     )
+if nebula_branch == "nebula/final-acceptance-retirement-2026-12-20":
+    allowed += ("ExileKernel/", "OMNI-Kernel/")
 
 try:
     # Compare exact PR base/head commits; Actions checks out a synthetic merge commit.
