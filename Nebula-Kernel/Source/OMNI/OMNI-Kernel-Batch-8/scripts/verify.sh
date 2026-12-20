@@ -270,8 +270,8 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-t
   else bad "protected paths modified:"; echo "$dirty"; fi
   if [ -n "${OMNI_BASE_REF:-}" ]; then
     if git -C "$REPO" rev-parse --verify -q "$OMNI_BASE_REF^{commit}" >/dev/null; then
-      outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" HEAD | grep -v '^OMNI-Kernel/' || true)"
-      if [ -z "$outside" ]; then ok "diff against $OMNI_BASE_REF touches only the consolidated OMNI-Kernel/ tree"
+      outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" HEAD | grep -v '^Nebula-Kernel/Source/OMNI/' || true)"
+      if [ -z "$outside" ]; then ok "diff against $OMNI_BASE_REF touches only the consolidated Nebula-Kernel/Source/OMNI/ tree"
       else bad "diff against $OMNI_BASE_REF touches other paths:"; echo "$outside"; fi
     else bad "OMNI_BASE_REF '$OMNI_BASE_REF' is not a commit"; fi
   else
