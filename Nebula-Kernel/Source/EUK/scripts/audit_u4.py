@@ -37,14 +37,14 @@ for ref in (BASE, UPSTREAM):
 check("no Cargo.toml in ExileKernel and none added since the baseline",
       not any(ROOT.rglob("Cargo.toml")) and "Cargo.toml" not in git("diff", "--name-only", BASE).stdout)
 check("Serenity Kernel/ unchanged versus upstream main", unchanged(UPSTREAM, "Kernel"))
-check("H1 frame_alloc.rs unchanged versus upstream main", unchanged(UPSTREAM, "ExileKernel/src/frame_alloc.rs"))
-check("H2 sources unchanged versus upstream main", unchanged(UPSTREAM, "ExileKernel/src/h2"))
+check("H1 frame_alloc.rs unchanged versus upstream main", unchanged(UPSTREAM, "Nebula-Kernel/Source/EUK/src/frame_alloc.rs"))
+check("H2 sources unchanged versus upstream main", unchanged(UPSTREAM, "Nebula-Kernel/Source/EUK/src/h2"))
 h3_root = REPO / "ExileKernel" / "src" / "h3"
 h3_protected = [p.relative_to(REPO).as_posix() for p in h3_root.rglob("*")
-                if p.is_file() and p.relative_to(REPO).as_posix() != "ExileKernel/src/h3/tests.rs"]
+                if p.is_file() and p.relative_to(REPO).as_posix() != "Nebula-Kernel/Source/EUK/src/h3/tests.rs"]
 check("H3 production and non-test sources unchanged since the baseline",
       unchanged(BASE, *h3_protected))
-h3_diff = git("diff", BASE, "--", "ExileKernel/src/h3/tests.rs").stdout
+h3_diff = git("diff", BASE, "--", "Nebula-Kernel/Source/EUK/src/h3/tests.rs").stdout
 h3_changes = [line for line in h3_diff.splitlines()
               if line.startswith(("+", "-")) and not line.startswith(("+++", "---"))]
 check("H3 host tests only add the missing ReclaimPolicy trait import",
@@ -52,13 +52,13 @@ check("H3 host tests only add the missing ReclaimPolicy trait import",
           "-use super::{candidate::Candidate, policy::ConservativePolicy};",
           "+use super::{candidate::Candidate, policy::{ConservativePolicy, ReclaimPolicy}};",
       ], str(h3_changes))
-adapter_path = "ExileKernel/src/u2/boot_adapter.rs"
-stack_path = "ExileKernel/src/u3/stack_vm.rs"
+adapter_path = "Nebula-Kernel/Source/EUK/src/u2/boot_adapter.rs"
+stack_path = "Nebula-Kernel/Source/EUK/src/u3/stack_vm.rs"
 
 u2_changed = set(git("diff", "--name-only", BASE, "--",
-                     "ExileKernel/src/u2").stdout.splitlines())
+                     "Nebula-Kernel/Source/EUK/src/u2").stdout.splitlines())
 u3_changed = set(git("diff", "--name-only", BASE, "--",
-                     "ExileKernel/src/u3").stdout.splitlines())
+                     "Nebula-Kernel/Source/EUK/src/u3").stdout.splitlines())
 
 check("U2 changes are limited to boot_adapter.rs",
       u2_changed == {adapter_path}, str(u2_changed))
@@ -89,29 +89,29 @@ check("U3 stack VM uses the narrow ownership API",
       and "audit_ownership()" in stack_source
       and "ownership_stats()" in stack_source)
 check("boot assembly and all linker scripts unchanged (default, U1 and U2 boot paths)",
-      unchanged(BASE, "ExileKernel/src/arch/x86_64"))
-check("UEFI loader unchanged", unchanged(BASE, "ExileKernel/src/uefi_boot.rs", "ExileKernel/uefi"))
-check("syscall ABI source unchanged", unchanged(BASE, "ExileKernel/src/syscall.rs"))
-check("idt.rs and gdt.rs unchanged (gate/descriptor encodings)", unchanged(BASE, "ExileKernel/src/idt.rs", "ExileKernel/src/gdt.rs"))
-check("exceptions.S / handler stubs unchanged", unchanged(BASE, "ExileKernel/src/arch"))
+      unchanged(BASE, "Nebula-Kernel/Source/EUK/src/arch/x86_64"))
+check("UEFI loader unchanged", unchanged(BASE, "Nebula-Kernel/Source/EUK/src/uefi_boot.rs", "Nebula-Kernel/Source/EUK/uefi"))
+check("syscall ABI source unchanged", unchanged(BASE, "Nebula-Kernel/Source/EUK/src/syscall.rs"))
+check("idt.rs and gdt.rs unchanged (gate/descriptor encodings)", unchanged(BASE, "Nebula-Kernel/Source/EUK/src/idt.rs", "Nebula-Kernel/Source/EUK/src/gdt.rs"))
+check("exceptions.S / handler stubs unchanged", unchanged(BASE, "Nebula-Kernel/Source/EUK/src/arch"))
 check("previous delivery scripts unchanged (python infrastructure preserved)",
-      unchanged(BASE, *[f"ExileKernel/scripts/{n}" for n in os.listdir(ROOT / "scripts")
+      unchanged(BASE, *[f"Nebula-Kernel/Source/EUK/scripts/{n}" for n in os.listdir(ROOT / "scripts")
                         if (n.startswith(("test_", "audit_", "check", "boot_test", "u3_", "apply_u2", "apply_u3"))
                             and "u4" not in n and n != "audit_u3.py"
-                            and (REPO / "ExileKernel/scripts" / n).exists()
-                            and git("ls-files", "--error-unmatch", f"ExileKernel/scripts/{n}").returncode == 0)]))
-u3_audit_source = read(REPO / "ExileKernel/scripts/audit_u3.py")
+                            and (REPO / "Nebula-Kernel/Source/EUK/scripts" / n).exists()
+                            and git("ls-files", "--error-unmatch", f"Nebula-Kernel/Source/EUK/scripts/{n}").returncode == 0)]))
+u3_audit_source = read(REPO / "Nebula-Kernel/Source/EUK/scripts/audit_u3.py")
 check("U3 audit explicitly constrains the KernelFrames repair",
       "U2 changes are limited to boot_adapter.rs" in u3_audit_source
       and "U3 changes are limited to stack_vm.rs" in u3_audit_source
       and "KernelFrames does not expose raw memory_mut" in u3_audit_source)
 
 # The only edits allowed in existing Rust files, as small additive accessors.
-d = git("diff", BASE, "--", "ExileKernel/src/stacks.rs").stdout
+d = git("diff", BASE, "--", "Nebula-Kernel/Source/EUK/src/stacks.rs").stdout
 check("stacks.rs change is only the read-only layout accessor",
       d.count("\n-") == d.count("\n---") and "bsp_layout" in d and "pub fn install_bsp" not in d.split("+++")[-1].split("bsp_layout")[0],
       "stacks.rs removes lines or touches install_bsp")
-d = git("diff", BASE, "--", "ExileKernel/src/traps.rs").stdout
+d = git("diff", BASE, "--", "Nebula-Kernel/Source/EUK/src/traps.rs").stdout
 check("traps.rs change is only the read-only idt_layout accessor",
       d.count("\n-") == d.count("\n---") and "idt_layout" in d)
 
