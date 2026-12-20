@@ -159,7 +159,10 @@ def main() -> None:
         raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))
     # F6's complete inventory is mandatory on an F6 delivery, not on every
     # unrelated PR that updates this shared audit for a downstream phase.
-    f6_deliverables = F6_PATHS - {"Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py"}
+    f6_deliverables = F6_PATHS - {
+        "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",
+        "Nebula-Kernel/scripts/audit_legacy_retirement.py",
+    }
     if set(changed) & f6_deliverables:
         missing = sorted(f6_deliverables - set(changed))
         if missing:
