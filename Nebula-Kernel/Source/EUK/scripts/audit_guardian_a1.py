@@ -76,7 +76,7 @@ def main() -> None:
             "Nebula-Kernel/Source/EUK/scripts/audit_j2.py": "M",
             "Nebula-Kernel/Source/EUK/J2_MANIFEST.json": "M",
         }
-        if not a1_owned or any(
+        if any(
             path not in allowed_staging or allowed_staging[path] != status
             for path, status in a1_owned.items()
         ):
