@@ -31,7 +31,7 @@ def pr_base_sha():
         except (OSError, json.JSONDecodeError):
             pass
     return subprocess.check_output(
-        ["git", "merge-base", "HEAD", "origin/main"], cwd=ROOT.parent, text=True
+        ["git", "merge-base", "HEAD", "origin/main"], cwd=ROOT.parents[2], text=True
     ).strip()
 
 
@@ -44,11 +44,11 @@ def main():
     # Downstream delivery PRs preserve that provenance; they must not rewrite it to each PR's base.
     baseline_to_base = subprocess.run(
         ["git", "merge-base", "--is-ancestor", manifest["baseline_commit"], main_baseline],
-        cwd=ROOT.parent, check=False,
+        cwd=ROOT.parents[2], check=False,
     )
     baseline_to_head = subprocess.run(
         ["git", "merge-base", "--is-ancestor", manifest["baseline_commit"], "HEAD"],
-        cwd=ROOT.parent, check=False,
+        cwd=ROOT.parents[2], check=False,
     )
     need(
         baseline_to_base.returncode == 0 and baseline_to_head.returncode == 0,
