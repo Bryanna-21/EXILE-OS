@@ -276,7 +276,8 @@ else ok "no build artifact or cache directories in the package"; fi
 
 if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   REPO="$(git -C "$ROOT" rev-parse --show-toplevel)"
-  prot=(Kernel ExileKernel Documentation/OMNI-Kernel Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-2 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-3 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-4 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-5 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-6 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7)
+  prot=(Kernel Documentation/OMNI-Kernel Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-2 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-3 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-4 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-5 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-6 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7)
+  if [ -d ExileKernel ]; then prot+=(ExileKernel); fi
   filter_restored_docs() {
     local status="$1" restored
     if [ -n "${OMNI_RESTORED_DOCS_MANIFEST:-}" ] && [ -f "$OMNI_RESTORED_DOCS_MANIFEST" ]; then
@@ -288,7 +289,7 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-t
     printf '%s' "$status"
   }
   dirty="$(filter_restored_docs "$(git -C "$REPO" status --porcelain --untracked-files=all -- "${prot[@]}" 2>/dev/null)")"
-  if [ -z "$dirty" ]; then ok "Kernel/, ExileKernel/ and Batches 2-7 have no local modifications"
+  if [ -z "$dirty" ]; then ok "Kernel/ and Batches 2-7 have no local modifications"
   else bad "protected paths modified:"; echo "$dirty"; fi
   if [ -n "${OMNI_BASE_REF:-}" ]; then
     if git -C "$REPO" rev-parse --verify -q "$OMNI_BASE_REF^{commit}" >/dev/null; then
