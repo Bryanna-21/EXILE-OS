@@ -273,6 +273,15 @@ def audit_protected():
                 if current == baseline:
                     continue
                 normalized = current
+                # The retirement candidate also relocates the archived EUK root from
+                # ExileKernel to Nebula-Kernel/Source/EUK. Normalize that exact path-only
+                # migration before checking the narrowly scoped PR-base selector change.
+                normalized = normalized.replace(
+                    '"Nebula-Kernel/Source/EUK", "Meta/Exile/platform/src/hal"',
+                    '"ExileKernel", "Meta/Exile/platform/src/hal"', 1)
+                normalized = normalized.replace(
+                    'tmp / "base" / "Nebula-Kernel" / "Source" / "EUK"',
+                    'tmp / "base" / "ExileKernel"', 1)
                 normalized = normalized.replace(
                     "import hashlib\nimport json\n",
                     "import hashlib\n", 1)
