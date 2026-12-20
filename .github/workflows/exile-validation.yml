@@ -6,7 +6,7 @@ on:
     branches: [main, "ci/**", "delivery/euk-k2-final-validation-2026-12-12"]
     paths:
       - "Meta/Exile/**"
-      - "Meta/Experiments/OMNI-Kernel-Batch-*/**"
+      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*/**"
       - "Nebula-Kernel/Source/EUK/**"
       - "Kernel/**"
       - "AK/**"
@@ -16,7 +16,7 @@ on:
   pull_request:
     paths:
       - "Meta/Exile/**"
-      - "Meta/Experiments/OMNI-Kernel-Batch-*/**"
+      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*/**"
       - "Nebula-Kernel/Source/EUK/**"
       - "Kernel/**"
       - "AK/**"
