@@ -40,34 +40,34 @@ def main():
     need(manifest.get("new_file_count") == len(manifest.get("new_paths", [])) == 6,
          "new-file inventory must contain exactly five K5-owned files")
     need(set(manifest.get("extension_paths", [])) == {
-        "ExileKernel/src/k5/boot_auth.rs",
-        "ExileKernel/src/k5/key_policy.rs",
-        "ExileKernel/src/k5/rollback_guard.rs",
-        "ExileKernel/src/k5/update_transaction.rs",
-        "ExileKernel/src/k5/recovery_runtime.rs",
-        "ExileKernel/src/k5/crash_storage.rs",
+        "Nebula-Kernel/Source/EUK/src/k5/boot_auth.rs",
+        "Nebula-Kernel/Source/EUK/src/k5/key_policy.rs",
+        "Nebula-Kernel/Source/EUK/src/k5/rollback_guard.rs",
+        "Nebula-Kernel/Source/EUK/src/k5/update_transaction.rs",
+        "Nebula-Kernel/Source/EUK/src/k5/recovery_runtime.rs",
+        "Nebula-Kernel/Source/EUK/src/k5/crash_storage.rs",
     }, "K5 extension module inventory mismatch")
     need(set(manifest.get("validation_scripts", [])) == {
-        "ExileKernel/scripts/test_k5_auth.py",
-        "ExileKernel/scripts/test_k5_rollback.py",
-        "ExileKernel/scripts/test_reproducible_build.py",
-        "ExileKernel/scripts/test_k5_security_boundary.py",
+        "Nebula-Kernel/Source/EUK/scripts/test_k5_auth.py",
+        "Nebula-Kernel/Source/EUK/scripts/test_k5_rollback.py",
+        "Nebula-Kernel/Source/EUK/scripts/test_reproducible_build.py",
+        "Nebula-Kernel/Source/EUK/scripts/test_k5_security_boundary.py",
     }, "K5 validation script inventory mismatch")
     need(set(manifest.get("modified_paths", [])) == {
-        "ExileKernel/scripts/audit_j1.py",
-        "ExileKernel/scripts/audit_j2.py",
-        "ExileKernel/scripts/audit_j3.py",
-        "ExileKernel/scripts/audit_j4.py",
-        "ExileKernel/scripts/audit_j5.py",
-        "ExileKernel/scripts/audit_i1.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_j1.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_j4.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_j5.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_i1.py",
     }, "predecessor audit compatibility inventory mismatch")
     need(set(manifest["new_paths"]) == {
         ".github/workflows/euk-k5-release-readiness.yml",
-        "ExileKernel/K5_MANIFEST.json",
-        "ExileKernel/scripts/audit_k5.py",
-        "ExileKernel/scripts/test_k5.py",
-        "ExileKernel/src/k5/mod.rs",
-        "ExileKernel/scripts/test_k5_security_boundary.py",
+        "Nebula-Kernel/Source/EUK/K5_MANIFEST.json",
+        "Nebula-Kernel/Source/EUK/scripts/audit_k5.py",
+        "Nebula-Kernel/Source/EUK/scripts/test_k5.py",
+        "Nebula-Kernel/Source/EUK/src/k5/mod.rs",
+        "Nebula-Kernel/Source/EUK/scripts/test_k5_security_boundary.py",
     }, "K5 path inventory mismatch")
     need(set(manifest.get("shared_paths", [])) == {".github/actions/restore-archived-docs/action.yml"},
          "shared CI restore action inventory mismatch")
@@ -117,7 +117,7 @@ def main():
 
     need(manifest.get("documentation_repository") == "Bryanna-21/EXILE-OS-DOCUMENTATION",
          "K5 human documentation must remain in the dedicated documentation repository")
-    need(manifest.get("documentation_path") == "ExileKernel/docs/K5_RELEASE_READINESS.md",
+    need(manifest.get("documentation_path") == "Nebula-Kernel/Source/EUK/docs/K5_RELEASE_READINESS.md",
          "K5 documentation reference mismatch")
 
     for rel in manifest["new_paths"] + manifest.get("shared_paths", []) + manifest.get("extension_paths", []) + manifest.get("validation_scripts", []):
@@ -146,7 +146,7 @@ def main():
         # downstream overlay may add its independently audited Rust modules;
         # do not mistake those paths for unauthorized K5 production changes.
         if branch == manifest["development_branch"]:
-            need(not any(path.startswith("ExileKernel/src/") and path != "ExileKernel/src/kernel.rs" and path != "ExileKernel/src/k5/mod.rs" for path in changed),
+            need(not any(path.startswith("Nebula-Kernel/Source/EUK/src/") and path != "Nebula-Kernel/Source/EUK/src/kernel.rs" and path != "Nebula-Kernel/Source/EUK/src/k5/mod.rs" for path in changed),
                  "K5 changed an unapproved Rust source path")
         # The K5 manifest is authoritative on its own delivery branch. On
         # downstream PRs, retain the protected-path and K5-source checks above,
