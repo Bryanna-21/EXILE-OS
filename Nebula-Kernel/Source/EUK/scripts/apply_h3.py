@@ -2,7 +2,7 @@
 """Safely integrate the dormant H3 module and wire its validation into repository CI.
 
 Run from the repository root:
-    python3 ExileKernel/scripts/apply_h3.py
+    python3 Nebula-Kernel/Source/EUK/scripts/apply_h3.py
 
 The patcher changes only kernel.rs, the two Mission-F host harness module lists,
 and the existing EUK validation workflow. It never activates H3 from the boot path.
@@ -97,9 +97,9 @@ changes = {
             "      - name: Run U2 host tests\n",
             "      - name: Audit and test H3\n"
             "        run: |\n"
-            "          python3 ExileKernel/scripts/audit_h3.py\n"
-            "          python3 ExileKernel/scripts/test_apply_h3.py\n"
-            "          python3 ExileKernel/scripts/test_h3.py\n\n"
+            "          python3 Nebula-Kernel/Source/EUK/scripts/audit_h3.py\n"
+            "          python3 Nebula-Kernel/Source/EUK/scripts/test_apply_h3.py\n"
+            "          python3 Nebula-Kernel/Source/EUK/scripts/test_h3.py\n\n"
             "      - name: Run U2 host tests\n",
         ),
     ),
