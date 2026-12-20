@@ -332,9 +332,8 @@ fn switch_thread(handle: crate::nebula_scheduler_core::thread::Handle, stack_top
     #[cfg(nebula_supervision_test)]
     {
         let abi = IDENTITIES.with_ref(|ids| ids.legacy_id_for(handle).unwrap_or(0));
-        if abi & 0xffff_0000 == CHILD_ABI_PREFIX {
-            out!("NEBULA SWITCH: child abi={} space={} root={:#x}\\n", abi, space, root);
-        }
+        out!("NEBULA SWITCH: handle_slot={} abi={} space={} root={:#x}\n",
+            handle.index(), abi, space, root);
     }
     if read_cr3() != root { write_cr3(root); }
     // SAFETY: switch hook runs on the BSP with IF=0 and the TSS/per-CPU objects are static.
