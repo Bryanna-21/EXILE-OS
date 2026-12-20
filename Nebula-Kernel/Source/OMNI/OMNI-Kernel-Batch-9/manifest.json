@@ -82,7 +82,7 @@
     {
       "path": "scripts/verify.sh",
       "bytes": 13414,
-      "sha256": "3d054b777564cd2029ba71896ee9e4d022ee1671c258a017f02cf5216ebcd006"
+      "sha256": "617c57ee1055809d06a233e0306a08d863138372efa1b93466351407983e6915"
     },
     {
       "path": "src/lib.rs",
