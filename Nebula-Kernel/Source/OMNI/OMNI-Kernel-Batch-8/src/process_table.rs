@@ -588,7 +588,9 @@ mod tests {
         table.bind_abi_thread(init, 3).unwrap();
         let parent = table.reserve_child(init, 4, 0x500000, 0x7fff_e000).unwrap();
         table.bind_abi_thread(parent, 0xA502_0002).unwrap();
-        let child = table.reserve_child(parent, 5, 0x600000, 0x7fff_d000).unwrap();
+        let child = table
+            .reserve_child(parent, 5, 0x600000, 0x7fff_d000)
+            .unwrap();
         table.bind_abi_thread(child, 0xA502_0003).unwrap();
         table.mark_exited_by_pid(parent, 9).unwrap();
 
