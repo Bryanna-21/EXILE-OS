@@ -34,6 +34,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends qemu-system-x86 grub-pc-bin grub-common xorriso mtools \
             nasm lld binutils gcc python3
 
+      - name: Install Zig 0.15.2 for Batches 2-6 regression
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.2
+
       - name: Install pinned Rust toolchain
         run: |
           rustup toolchain install 1.91.1 --profile minimal -c rustfmt -c clippy -t x86_64-unknown-none
