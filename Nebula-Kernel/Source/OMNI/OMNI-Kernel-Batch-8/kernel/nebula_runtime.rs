@@ -590,6 +590,8 @@ extern "C" fn idle(_: u64) -> ! {
                         }
 #[cfg(nebula_process_test)]
                         out!("NEBULA PROCESS: spawn/wait/reap passed\n");
+#[cfg(nebula_supervision_test)]
+                        out!("NEBULA SERVICE: supervision/heartbeat/restart/reap passed\n");
                         out!("NEBULA RUNTIME: canonical process exit, thread reaping, IPC cleanup and address-space reclamation passed\n");
                         finish(true);
                     }
@@ -849,6 +851,7 @@ fn service_supervise_syscall(caller: u32, parent_space: SpaceId, frame: &Syscall
                     *SERVICE_PID.get() = pid;
                     *SERVICE_KILL_REQUESTED.get() = false;
                 }
+                out!("NEBULA SUPERVISOR: started omni-service PID {}\n", pid);
             }
         } else {
             let Some(pid) = ProcessId::from_raw(active_pid) else { return -17; };
@@ -876,8 +879,12 @@ fn service_supervise_syscall(caller: u32, parent_space: SpaceId, frame: &Syscall
                     return -17;
                 }
                 unsafe { *SERVICE_PID.get() = 0; }
+                out!("NEBULA SUPERVISOR: omni-service PID {} exited status {} state {:?}\n", active_pid, status, state);
                 match state {
-                    ServiceState::Failed => return 1,
+                    ServiceState::Failed => {
+                        out!("NEBULA SUPERVISOR: restart budget exhausted\n");
+                        return 1;
+                    }
                     ServiceState::Stopped => return 0,
                     _ => {}
                 }
@@ -891,6 +898,7 @@ fn service_supervise_syscall(caller: u32, parent_space: SpaceId, frame: &Syscall
                 }
                 record_process_exit(child_abi, ABNORMAL_EXIT_STATUS as i32);
                 unsafe { *SERVICE_KILL_REQUESTED.get() = true; }
+                out!("NEBULA SUPERVISOR: health deadline expired; terminating PID {}\n", active_pid);
             }
         }
         // The supervisor sleeps through the canonical dispatcher; timer ticks continue to
