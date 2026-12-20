@@ -4,7 +4,7 @@ from pathlib import Path
 import hashlib, json, os, re, subprocess
 
 ROOT=Path(__file__).resolve().parents[1]
-REPO=ROOT.parent
+REPO=ROOT.parents[2]
 BASE="b85e58a1e12a423cbedba2cf207f6fbfd13efcb6"
 BRANCH="delivery/euk-j5-firmware-interrupt-topology-2026-12-12"
 VALIDATION_BRANCH="delivery/euk-j5-validation-completion"
