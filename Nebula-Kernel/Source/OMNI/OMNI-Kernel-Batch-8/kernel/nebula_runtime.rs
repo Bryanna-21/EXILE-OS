@@ -538,7 +538,7 @@ impl<'a> NebulaProcessSink<'a> {
         Self { mapper: Some(mapper), space, pages: 0, published: false }
     }
     fn root(&self) -> Option<u64> {
-        self.mapper.as_ref().map(Mapper::root)
+        self.mapper.as_ref().map(|mapper| mapper.root())
     }
     fn abort_transaction(&mut self) {
         let Some(mapper) = self.mapper.take() else { return; };
