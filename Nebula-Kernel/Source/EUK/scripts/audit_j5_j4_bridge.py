@@ -10,17 +10,17 @@ REPO = ROOT.parent
 
 EXPECTED = {
     ".github/workflows/euk-j5.yml",
-    "ExileKernel/J4_MANIFEST.json",
-    "ExileKernel/J5_MANIFEST.json",
-    "ExileKernel/scripts/audit_j5_j4_bridge.py",
-    "ExileKernel/scripts/test_j5_integration.py",
-    "ExileKernel/scripts/test_j5_j4_bridge.py",
-    "ExileKernel/src/j4/firmware_bridge.rs",
-    "ExileKernel/src/j4/mod.rs",
-    "ExileKernel/scripts/audit_guardian_b.py",
-    "ExileKernel/scripts/audit_guardian_c.py",
-    "ExileKernel/scripts/audit_guardian_d.py",
-    "ExileKernel/scripts/audit_guardian_f6.py",
+    "Nebula-Kernel/Source/EUK/J4_MANIFEST.json",
+    "Nebula-Kernel/Source/EUK/J5_MANIFEST.json",
+    "Nebula-Kernel/Source/EUK/scripts/audit_j5_j4_bridge.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_j5_integration.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_j5_j4_bridge.py",
+    "Nebula-Kernel/Source/EUK/src/j4/firmware_bridge.rs",
+    "Nebula-Kernel/Source/EUK/src/j4/mod.rs",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_b.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_c.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_d.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",
 }
 
 
@@ -64,7 +64,7 @@ def main():
     need("j5::" not in kernel, "J5 must not enter the default boot path")
 
     j4_bridge = j4_manifest.get("j5_firmware_bridge", {})
-    need(j4_bridge.get("path") == "ExileKernel/src/j4/firmware_bridge.rs",
+    need(j4_bridge.get("path") == "Nebula-Kernel/Source/EUK/src/j4/firmware_bridge.rs",
          "J4 manifest bridge path mismatch")
     need(j4_bridge.get("hardware_operations_supported") is False,
          "J4 manifest must keep hardware disabled")
@@ -95,18 +95,18 @@ def main():
                               capture_output=True, text=True).stdout.strip())
     validation_overlay = {
         ".github/workflows/euk-j5.yml",
-        "ExileKernel/J5_MANIFEST.json",
-        "ExileKernel/scripts/audit_j5.py",
-        "ExileKernel/scripts/audit_j5_j4_bridge.py",
-        "ExileKernel/scripts/audit_guardian_f6.py",
+        "Nebula-Kernel/Source/EUK/J5_MANIFEST.json",
+        "Nebula-Kernel/Source/EUK/scripts/audit_j5.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_j5_j4_bridge.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",
     }
     if head in ("delivery/euk-j5-validation-completion", "delivery/euk-j5-current-main-validation-2026-12-17"):
         expected_overlay = validation_overlay
         if head == "delivery/euk-j5-current-main-validation-2026-12-17":
-            expected_overlay = {".github/workflows/euk-j5.yml", "ExileKernel/J5_MANIFEST.json", "ExileKernel/scripts/audit_j5.py", "ExileKernel/scripts/audit_j5_j4_bridge.py"}
+            expected_overlay = {".github/workflows/euk-j5.yml", "Nebula-Kernel/Source/EUK/J5_MANIFEST.json", "Nebula-Kernel/Source/EUK/scripts/audit_j5.py", "Nebula-Kernel/Source/EUK/scripts/audit_j5_j4_bridge.py"}
         need(changed == expected_overlay,
              "current-main validation overlay scope mismatch: " + repr(sorted(changed ^ validation_overlay)))
-    elif "ExileKernel/J5_MANIFEST.json" in changed:
+    elif "Nebula-Kernel/Source/EUK/J5_MANIFEST.json" in changed:
         need(changed == EXPECTED,
              "changed-path scope mismatch: " + repr(sorted(changed ^ EXPECTED)))
     else:
@@ -119,8 +119,8 @@ def main():
         changed -= deleted_kernel
     need(not any(path.startswith("Kernel/") for path in changed),
          "protected Kernel/ changed")
-    if "ExileKernel/J5_MANIFEST.json" in changed:
-        need(not any(path.startswith("ExileKernel/docs/") for path in changed),
+    if "Nebula-Kernel/Source/EUK/J5_MANIFEST.json" in changed:
+        need(not any(path.startswith("Nebula-Kernel/Source/EUK/docs/") for path in changed),
              "documentation must remain in EXILE-OS-DOCUMENTATION")
     print("J5/J4 firmware bridge audit PASS: read-only candidate plan, no hardware admission, exact code-only scope.")
 
