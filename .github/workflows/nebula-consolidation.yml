@@ -49,6 +49,8 @@ jobs:
           fi
           echo "NEBULA_AUDIT_BASE_SHA=$base" >> "$GITHUB_ENV"
           echo "NEBULA_AUDIT_HEAD_SHA=$head" >> "$GITHUB_ENV"
+      - name: Audit staged source coverage and active legacy references
+        run: python3 Nebula-Kernel/scripts/audit_legacy_retirement.py
       - name: Restore archived documentation required by source audits
         uses: ./.github/actions/restore-archived-docs
       - uses: actions/setup-python@v5
