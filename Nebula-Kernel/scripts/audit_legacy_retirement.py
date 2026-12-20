@@ -126,6 +126,9 @@ def audit_active_path_references() -> None:
         "Nebula-Kernel/Source/EUK/scripts/audit_j4.py": {
             'legacy_retirement_path = branch == FINAL_BRANCH and path.startswith(("ExileKernel/", "OMNI-Kernel/"))',
         },
+        "Nebula-Kernel/Source/EUK/scripts/audit_j2.py": {
+            'allowed += ("ExileKernel/", "OMNI-Kernel/", ".github/workflows/nebula-consolidation.yml",',
+        },
     }
     for path in sorted(set(paths)):
         if "/docs/" in path:
