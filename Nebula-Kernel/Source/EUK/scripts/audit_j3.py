@@ -188,7 +188,7 @@ def main():
     if os.environ.get("GITHUB_ACTIONS") == "true":
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "+refs/heads/main:refs/remotes/origin/main"],
                        check=True, capture_output=True, text=True)
-        main_ref = "FETCH_HEAD"
+        main_ref = "refs/remotes/origin/main"
     else:
         main_ref = "origin/main"
     manifest = json.loads((ROOT / "J3_MANIFEST.json").read_text(encoding="utf-8"))
@@ -311,10 +311,11 @@ def main():
         # The pinned J3 baseline verifies provenance and blob hashes. Scope the
         # changed-path allowlist to the current PR target to avoid unrelated
         # repository changes made after J3 from being treated as J3 modifications.
-        subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
-        # Actions checkouts may be shallow; fetch the pinned J3 ancestor explicitly
-        # before validating historical blobs and the reviewed changed-path scope.
-        subprocess.run(["git", "-C", str(REPO), "fetch", "origin", BASELINE], check=True, capture_output=True, text=True)
+        # The full checkout already contains BASELINE (the merge-base check above
+        # proves it is present). Fetching an arbitrary historical SHA from origin
+        # is not supported by every Git server and is unnecessary. Keep main_ref
+        # pinned to the remote-tracking ref; never rely on FETCH_HEAD, which later
+        # fetches can overwrite.
         changed = subprocess.run(["git", "-C", str(REPO), "diff", "--name-status", f"{main_ref}...HEAD"],
                                  check=True, capture_output=True, text=True).stdout.splitlines()
         untracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--others", "--exclude-standard"],
