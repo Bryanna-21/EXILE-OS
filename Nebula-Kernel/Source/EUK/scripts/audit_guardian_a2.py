@@ -29,7 +29,7 @@ import re
 import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 MANIFEST_REL = "Nebula-Kernel/Source/EUK/GUARDIAN_A2_MANIFEST.json"
 A1_MANIFEST_REL = "Nebula-Kernel/Source/EUK/GUARDIAN_A1_MANIFEST.json"
 SELF_REL = "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a2.py"
