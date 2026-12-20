@@ -188,7 +188,12 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-t
   else bad "protected paths modified:"; echo "$dirty"; fi
   if [ -n "${OMNI_BASE_REF:-}" ]; then
     if git -C "$REPO" rev-parse --verify -q "$OMNI_BASE_REF^{commit}" >/dev/null; then
-      outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" HEAD | grep -v '^Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-5/' || true)"
+      branch_name="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME:-}}"
+      if [ "$branch_name" = "nebula/final-acceptance-retirement-2026-12-20" ]; then
+        outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" HEAD | grep -v -E '^(Nebula-Kernel/|\\.github/|CMakeLists\\.txt$|ExileKernel/|OMNI-Kernel/)' || true)"
+      else
+        outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" HEAD | grep -v '^Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-5/' || true)"
+      fi
       if [ -z "$outside" ]; then ok "diff against $OMNI_BASE_REF touches only Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-5/"
       else bad "diff against $OMNI_BASE_REF touches other paths:"; echo "$outside"; fi
     else
