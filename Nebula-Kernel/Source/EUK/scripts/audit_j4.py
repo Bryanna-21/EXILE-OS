@@ -147,7 +147,7 @@ def main():
         if branch==FINAL_BRANCH:
             allowed=allowed+(".github/workflows/euk-k-service.yml",".github/workflows/euk-k7-certification.yml","Nebula-Kernel/Source/EUK/K_SERVICE_MANIFEST.json","Nebula-Kernel/Source/EUK/scripts/audit_k_service.py","Nebula-Kernel/Source/EUK/scripts/test_k3.py")
             allowed=allowed+tuple(k5_manifest.get("extension_paths",[]))+tuple(k5_manifest.get("validation_scripts",[]))
-            allowed=allowed+("Nebula-Kernel/scripts/audit_legacy_retirement.py",)
+            allowed=allowed+("Nebula-Kernel/scripts/audit_legacy_retirement.py", ".github/workflows/exile-kernel-boot.yml")
         for path in changed+untracked: need(path in allowed or path.startswith("Nebula-Kernel/Source/EUK/src/guardian/"),"unauthorized path "+path);need(not path.startswith("Kernel/"),"protected path changed")
     except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline/branch audit unavailable")
     print("J4 static audit PASS: manifest, source boundaries, baseline ancestry and protected paths verified.")
