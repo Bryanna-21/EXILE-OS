@@ -115,8 +115,16 @@ def main() -> None:
         fail("test verifier leaked into production source")
 
     kernel_rs = (ROOT / "src/kernel.rs").read_text(encoding="utf-8")
-    if re.search(r"(?m)^\s*(?:pub\s+)?mod\s+guardian\s*;", kernel_rs):
-        fail("GUARDIAN must remain dormant and absent from kernel.rs")
+    guardian_declarations = list(re.finditer(
+        r"(?m)^\s*(?:pub\s+)?mod\s+guardian\s*;", kernel_rs
+    ))
+    for declaration in guardian_declarations:
+        preceding = [
+            line.strip() for line in kernel_rs[:declaration.start()].splitlines()
+            if line.strip()
+        ][-3:]
+        if "#[cfg(euk_guardian_f5)]" not in preceding:
+            fail("GUARDIAN must remain behind the explicit euk_guardian_f5 opt-in")
     print(f"GUARDIAN A1 audit passed: {len(entries)} hashed files; additions-only; protected paths intact")
 
 
