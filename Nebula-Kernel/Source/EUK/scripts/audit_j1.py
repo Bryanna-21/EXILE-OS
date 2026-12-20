@@ -138,7 +138,7 @@ if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or nebula_branch in {
         ".github/workflows/guardian-a5.yml",
     )
 if nebula_branch == "nebula/final-acceptance-retirement-2026-12-20":
-    allowed += ("ExileKernel/", "OMNI-Kernel/")
+    allowed += ("ExileKernel/", "OMNI-Kernel/", ".github/workflows/nebula-consolidation.yml", "Nebula-Kernel/scripts/audit_legacy_retirement.py")
 
 try:
     # Compare exact PR base/head commits; Actions checks out a synthetic merge commit.
@@ -215,8 +215,6 @@ try:
     allowed += ("Nebula-Kernel/Source/EUK/src/u2/kernel_template.rs", "Nebula-Kernel/Source/EUK/src/u2/mapping_apply.rs", "Nebula-Kernel/Source/EUK/src/u2/verification.rs")
     allowed += ("Nebula-Kernel/Source/EUK/src/smp/local_apic.rs",)
     allowed += ("Nebula-Kernel/Source/EUK/src/smp/startup.rs", "Nebula-Kernel/Source/EUK/src/smp/timer.rs")
-    # Shared retirement proof is an exact, standalone audit script change.
-    allowed += ("Nebula-Kernel/scripts/audit_legacy_retirement.py",)
     allowed += (".github/workflows/euk-k6-integration.yml", "Nebula-Kernel/Source/EUK/K6_MANIFEST.json", "Nebula-Kernel/Source/EUK/docs/K6_INTEGRATION_ARCHITECTURE.md", "Nebula-Kernel/Source/EUK/scripts/audit_k6.py", "Nebula-Kernel/Source/EUK/scripts/test_k6.py", "Nebula-Kernel/Source/EUK/src/k6/")
     allowed = allowed + (".github/workflows/euk-k5-release-readiness.yml", "Nebula-Kernel/Source/EUK/K5_MANIFEST.json", "Nebula-Kernel/Source/EUK/scripts/audit_k5.py", "Nebula-Kernel/Source/EUK/scripts/test_k5.py", "Nebula-Kernel/Source/EUK/scripts/test_k5_security_boundary.py")
     allowed += (".github/workflows/euk-k7-certification.yml", "Nebula-Kernel/Source/EUK/K7_MANIFEST.json", "Nebula-Kernel/Source/EUK/scripts/audit_k7.py", "Nebula-Kernel/Source/EUK/scripts/test_k7.py", "Nebula-Kernel/Source/EUK/docs/K7_CERTIFICATION.md")

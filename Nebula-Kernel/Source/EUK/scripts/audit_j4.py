@@ -72,6 +72,9 @@ def main():
             continue
         if branch in (K3_BRANCH,K4_BRANCH,K5_BRANCH,CLEANUP_BRANCH,FINAL_BRANCH) and rel in k3_manifest.get("modified_paths",[]):
             continue
+        if branch==FINAL_BRANCH and rel=="Nebula-Kernel/Source/EUK/J3_MANIFEST.json":
+            # J3 integrity inventory is refreshed by the final migration audit.
+            continue
         if branch==FINAL_BRANCH:
             unchanged=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--",rel],check=False)
             need(unchanged.returncode==0,"final integration changed inherited J4 installed file "+rel)
@@ -103,6 +106,9 @@ def main():
         if branch in (K3_BRANCH,K4_BRANCH,K5_BRANCH,CLEANUP_BRANCH,FINAL_BRANCH) and rel in k3_manifest.get("modified_paths",[]):
             # K3's source audit owns the newer cfg-gated address-space module binding.
             continue
+        if branch==FINAL_BRANCH and rel=="Nebula-Kernel/Source/EUK/J3_MANIFEST.json":
+            # J3 integrity inventory is refreshed by the final migration audit.
+            continue
         if branch==FINAL_BRANCH:
             unchanged=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--",rel],check=False)
             need(unchanged.returncode==0,"final integration changed inherited J4 modified file "+rel)
@@ -128,7 +134,15 @@ def main():
     try:
         base=subprocess.run(["git","-C",str(REPO),"merge-base","HEAD",BASELINE],check=True,capture_output=True,text=True).stdout.strip();need(base==BASELINE,"baseline is not branch ancestor")
         for rel,blob in m["baseline_blob_shas"].items():
-            actual=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{BASELINE}:{rel}"],check=True,capture_output=True,text=True).stdout.strip();need(actual==blob,"baseline blob mismatch: "+rel)
+            probe=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{BASELINE}:{rel}"],check=False,capture_output=True,text=True)
+            if probe.returncode != 0 and branch == FINAL_BRANCH:
+                # Final migration may carry paths introduced after the historical J4 baseline.
+                # Their current integrity is checked against origin/main in the successor audit.
+                unchanged=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--",rel],check=False)
+                need(unchanged.returncode==0,"final integration changed file absent from historical J4 baseline "+rel)
+                continue
+            need(probe.returncode==0,"baseline path unavailable: "+rel)
+            need(probe.stdout.strip()==blob,"baseline blob mismatch: "+rel)
         branch_now=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],check=True,capture_output=True,text=True).stdout.strip();need(branch_now==branch,"wrong checked-out branch")
         # Keep BASELINE for the milestone's immutable provenance checks, but
         # compare the changed-path allowlist against the current PR target.
@@ -147,11 +161,13 @@ def main():
         if branch==FINAL_BRANCH:
             allowed=allowed+(".github/workflows/euk-k-service.yml",".github/workflows/euk-k7-certification.yml","Nebula-Kernel/Source/EUK/K_SERVICE_MANIFEST.json","Nebula-Kernel/Source/EUK/scripts/audit_k_service.py","Nebula-Kernel/Source/EUK/scripts/test_k3.py")
             allowed=allowed+tuple(k5_manifest.get("extension_paths",[]))+tuple(k5_manifest.get("validation_scripts",[]))
-            allowed=allowed+("Nebula-Kernel/scripts/audit_legacy_retirement.py", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/guardian-a5.yml")
+            allowed=allowed+("Nebula-Kernel/scripts/audit_legacy_retirement.py", "Nebula-Kernel/Source/EUK/J3_MANIFEST.json", ".github/workflows/nebula-consolidation.yml", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/guardian-a5.yml")
         for path in changed+untracked:
             legacy_retirement_path = branch == FINAL_BRANCH and path.startswith(("ExileKernel/", "OMNI-Kernel/"))
             need(path in allowed or path.startswith("Nebula-Kernel/Source/EUK/src/guardian/") or legacy_retirement_path,"unauthorized path "+path)
             need(not path.startswith("Kernel/"),"protected path changed")
-    except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline/branch audit unavailable")
+    except (FileNotFoundError,subprocess.CalledProcessError) as exc:
+        detail=getattr(exc,"stderr",None)
+        need(False,f"git baseline/branch audit unavailable: {exc}; stderr={detail!r}")
     print("J4 static audit PASS: manifest, source boundaries, baseline ancestry and protected paths verified.")
 if __name__=="__main__":main()

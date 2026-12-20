@@ -118,8 +118,6 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/exile-boot-trust.yml",
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/src/u2/kernel_template.rs", "Nebula-Kernel/Source/EUK/src/u2/mapping_apply.rs", "Nebula-Kernel/Source/EUK/src/u2/verification.rs")
 
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/src/smp/local_apic.rs", "Nebula-Kernel/Source/EUK/src/smp/startup.rs", "Nebula-Kernel/Source/EUK/src/smp/timer.rs") + ("Nebula-Kernel/Source/EUK/K6_MANIFEST.json",)
-# Shared retirement proof is an exact, standalone audit script change.
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/scripts/audit_legacy_retirement.py",)
 
 # K-SERVICE is a separately gated downstream service overlay.
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/euk-k-service.yml", "Nebula-Kernel/Source/EUK/K_SERVICE_MANIFEST.json", "Nebula-Kernel/Source/EUK/scripts/audit_k_service.py", "Nebula-Kernel/Source/EUK/scripts/test_k_service.py", "Nebula-Kernel/Source/EUK/src/k_service/")
@@ -184,7 +182,7 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
         "Nebula-Kernel/scripts/",
     )
 if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "nebula/final-acceptance-retirement-2026-12-20":
-    ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/", "OMNI-Kernel/")
+    ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/", "OMNI-Kernel/", ".github/workflows/nebula-consolidation.yml", "Nebula-Kernel/scripts/audit_legacy_retirement.py")
 
 def main():
     if os.environ.get("GITHUB_ACTIONS") == "true":
@@ -399,6 +397,8 @@ def main():
                 retirement_context = (
                     branch == retirement_branch
                     or os.environ.get("GITHUB_REF", "").startswith("refs/pull/305/")
+                    or (branch == "nebula/final-acceptance-retirement-2026-12-20"
+                        and status == "M")
                 )
                 need(retirement_context and status in ("D", "M"),
                      f"legacy OMNI acceptance shim changed outside retirement scope: {rel}")

@@ -55,13 +55,14 @@ F5_PATHS = {
     ".github/workflows/guardian-a5.yml",
 }
 F6_PATHS = {
-    "Nebula-Kernel/scripts/audit_legacy_retirement.py",
     ".github/workflows/guardian-f6.yml",
     "Nebula-Kernel/Source/EUK/docs/GUARDIAN_F6_ARCHITECTURE.md",
     "Nebula-Kernel/Source/EUK/docs/GUARDIAN_F6_RELEASE_NOTES.md",
     "Nebula-Kernel/Source/EUK/docs/GUARDIAN_F6_VERIFICATION.md",
     "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",
     "Nebula-Kernel/Source/EUK/scripts/test_guardian_f6.py",
+    ".github/workflows/nebula-consolidation.yml",
+    "Nebula-Kernel/scripts/audit_legacy_retirement.py",
 }
 
 PHASE1_PATHS = {
@@ -161,8 +162,11 @@ def main() -> None:
     # unrelated PR that updates this shared audit for a downstream phase.
     f6_deliverables = F6_PATHS - {
         "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",
+        ".github/workflows/nebula-consolidation.yml",
         "Nebula-Kernel/scripts/audit_legacy_retirement.py",
     }
+    # Only enforce the historical F6 bundle when an F6 deliverable itself is
+    # part of this PR. Maintenance/retirement changes do not recreate F6.
     if set(changed) & f6_deliverables:
         missing = sorted(f6_deliverables - set(changed))
         if missing:

@@ -89,8 +89,8 @@ def load_module(path, name):
 
 
 def copy_euk_host_test_tree(repo, work):
-    """Copy EUK plus the shared platform source reached by its relative PCI module path."""
-    src = os.path.join(repo, "ExileKernel")
+    """Copy the maintained EUK tree plus its shared platform PCI dependency."""
+    src = os.path.join(repo, "Nebula-Kernel", "Source", "EUK")
     copy = os.path.join(work, "ExileKernel")
     pci_src = os.path.join(repo, "Meta", "Exile", "platform", "src", "hal", "pci.rs")
     if not os.path.isdir(src):
@@ -494,10 +494,12 @@ class Orchestrator:
                     self.finish(s, PASS if ok else FAIL, f"{passed} passed, {failed} failed" + ("" if passed else " (no tests ran)"))
         s = self.stage("host.euk.tests", "ExileKernel (EUK) portable tests + dependency audit", "host-test")
         if not self.skip_unselected(s):
-            src = os.path.join(self.repo, "ExileKernel")
+            # ExileKernel/ was retired after its maintained EUK source and host
+            # validation scripts moved into Nebula-Kernel/Source/EUK.
+            src = os.path.join(self.repo, "Nebula-Kernel", "Source", "EUK")
             rustc = (self.tools.get("rustc") or {}).get("path") or shutil.which("rustc")
             if not os.path.isdir(src) or not rustc:
-                self.finish(s, BLOCKED, "ExileKernel or rustc missing")
+                self.finish(s, BLOCKED, "maintained EUK source tree or host rustc missing")
             else:
                 try:
                     copy = copy_euk_host_test_tree(self.repo, self.work)

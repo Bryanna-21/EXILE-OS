@@ -296,7 +296,7 @@ class EndToEnd(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="euk-host-copy-") as d:
             repo = os.path.join(d, "repo")
             work = os.path.join(d, "work")
-            os.makedirs(os.path.join(repo, "ExileKernel", "src"))
+            os.makedirs(os.path.join(repo, "Nebula-Kernel", "Source", "EUK", "src"))
             pci = os.path.join(repo, "Meta", "Exile", "platform", "src", "hal", "pci.rs")
             os.makedirs(os.path.dirname(pci))
             with open(pci, "w", encoding="utf-8") as f:
