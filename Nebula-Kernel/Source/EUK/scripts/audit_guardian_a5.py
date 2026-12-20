@@ -8,7 +8,7 @@ import re
 import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 ADDED = {
     "Nebula-Kernel/Source/EUK/src/guardian_a5/mod.rs": "A",
     "Nebula-Kernel/Source/EUK/scripts/test_guardian_a5.py": "A",
