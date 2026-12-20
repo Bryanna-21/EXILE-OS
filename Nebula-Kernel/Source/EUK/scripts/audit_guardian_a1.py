@@ -15,7 +15,7 @@ KERNEL = ROOT / "src/guardian"
 
 
 def git(*args: str) -> str:
-    return subprocess.check_output(["git", *args], cwd=ROOT.parent, text=True).strip()
+    return subprocess.check_output(["git", *args], cwd=ROOT.parents[2], text=True).strip()
 
 
 def fail(message: str) -> None:
@@ -34,7 +34,7 @@ def main() -> None:
         if rel in seen:
             fail(f"duplicate manifest path: {rel}")
         seen.add(rel)
-        path = ROOT.parent / rel
+        path = ROOT.parents[2] / rel
         if not path.is_file():
             fail(f"missing file: {rel}")
         data = path.read_bytes()
@@ -47,7 +47,7 @@ def main() -> None:
     # Kernel/, kernel.rs, existing missions, or any other repository file.
     try:
         subprocess.run(["git", "fetch", "origin", "main", "--depth=1"],
-                       cwd=ROOT.parent, check=True, stdout=subprocess.DEVNULL)
+                       cwd=ROOT.parents[2], check=True, stdout=subprocess.DEVNULL)
         changes = git("diff", "--name-status", "origin/main...HEAD").splitlines()
     except subprocess.CalledProcessError as exc:
         fail(f"cannot compare against origin/main: {exc}")
@@ -76,7 +76,7 @@ def main() -> None:
             continue
         source = path.read_text(encoding="utf-8")
         if forbidden.search(source):
-            fail(f"forbidden production construct in {path.relative_to(ROOT.parent)}")
+            fail(f"forbidden production construct in {path.relative_to(ROOT.parents[2])}")
 
     anchor = (KERNEL / "boot/trust_anchor.rs").read_text(encoding="utf-8")
     if not re.search(r"(?m)^\s*#\[cfg\(test\)\]\s+pub\(super\) fn provision\(", anchor):
