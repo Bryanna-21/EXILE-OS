@@ -1,5 +1,9 @@
 name: Nebula Consolidation Regression Gate
 
+concurrency:
+  group: nebula-consolidation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   pull_request:
     branches: [main]
