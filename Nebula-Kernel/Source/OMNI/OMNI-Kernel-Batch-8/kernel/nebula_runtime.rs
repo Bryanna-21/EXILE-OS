@@ -1166,8 +1166,9 @@ fn service_supervise_syscall(caller: u32, parent_space: SpaceId, frame: &Syscall
                 return -17;
             }
             unsafe { SERVICE_SUPERVISOR.get().reconcile_dependency_failures(); }
-            out!("NEBULA SUPERVISOR: health deadline expired; terminating {} PID {} state {:?}\n",
-                core::str::from_utf8(spec.name).unwrap_or("service"), pid, state);
+            out!("NEBULA SUPERVISOR: health deadline expired; terminating PID {}\n", pid);
+            out!("NEBULA SUPERVISOR: {} PID {} exited status {} state {:?}\n",
+                core::str::from_utf8(spec.name).unwrap_or("service"), pid, ABNORMAL_EXIT_STATUS, state);
         }
 
         // Propagate terminal dependency failure in reverse dependency order. The policy
