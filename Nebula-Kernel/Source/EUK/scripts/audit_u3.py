@@ -40,10 +40,10 @@ check("U2 repair parent exists",
       git("cat-file", "-e", REPAIR_PARENT + "^{commit}").returncode == 0)
 
 repair_files = {
-    "Nebula-Kernel/Source/EUK/src/u2/mapping_transaction.rs",
-    "Nebula-Kernel/Source/EUK/src/u2/mock.rs",
-    "Nebula-Kernel/Source/EUK/src/u2/table_allocator.rs",
-    "Nebula-Kernel/Source/EUK/src/u2/tests.rs",
+    "ExileKernel/src/u2/mapping_transaction.rs",
+    "ExileKernel/src/u2/mock.rs",
+    "ExileKernel/src/u2/table_allocator.rs",
+    "ExileKernel/src/u2/tests.rs",
 }
 repair_diff = git(
     "diff", "--name-only", REPAIR_PARENT, REPAIR
