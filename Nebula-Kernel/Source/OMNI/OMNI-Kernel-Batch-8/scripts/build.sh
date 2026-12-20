@@ -46,7 +46,8 @@ case "$VARIANT" in
     native-init|native-spawn) RUSTCFG+=(--cfg omni8_ring3 --cfg omni8_native_init) ;;
     native-supervision) RUSTCFG+=(--cfg omni8_ring3 --cfg omni8_native_init --cfg omni8_service_supervision) ;;
     preempt) RUSTCFG+=(--cfg omni8_preempt) ;;
-    nebula-runtime) RUSTCFG+=(--cfg nebula_runtime) ;;\n    nebula-spawn) RUSTCFG+=(--cfg nebula_runtime --cfg nebula_process_test) ;;
+    nebula-runtime) RUSTCFG+=(--cfg nebula_runtime) ;;
+    nebula-spawn) RUSTCFG+=(--cfg nebula_runtime --cfg nebula_process_test) ;;
     ring3-fault) RUSTCFG+=(--cfg omni8_ring3 --cfg omni8_user_fault) ;;
     trap-fault) RUSTCFG+=(--cfg omni8_fault_trap) ;;
     magic-fault) ASMDEF+=(-DFAULT_MAGIC) ;;
