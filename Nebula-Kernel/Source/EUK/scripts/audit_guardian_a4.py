@@ -6,24 +6,24 @@ import pathlib, re, subprocess
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
 ADDED = {
-    "ExileKernel/src/guardian_a4/mod.rs",
-    "ExileKernel/src/guardian_a4/tests.rs",
-    "ExileKernel/scripts/test_guardian_a4.py",
-    "ExileKernel/scripts/audit_guardian_a4.py",
-    "ExileKernel/docs/GUARDIAN_A4_EARLY_BOOT_INITIALIZATION.md",
+    "Nebula-Kernel/Source/EUK/src/guardian_a4/mod.rs",
+    "Nebula-Kernel/Source/EUK/src/guardian_a4/tests.rs",
+    "Nebula-Kernel/Source/EUK/scripts/test_guardian_a4.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a4.py",
+    "Nebula-Kernel/Source/EUK/docs/GUARDIAN_A4_EARLY_BOOT_INITIALIZATION.md",
     ".github/workflows/guardian-a4.yml",
 }
 MODIFIED = {
-    "ExileKernel/scripts/audit_j2.py",
-    "ExileKernel/scripts/audit_guardian_d.py",
-    "ExileKernel/scripts/audit_guardian_b.py",
-    "ExileKernel/scripts/audit_guardian_a2.py",
-    "ExileKernel/scripts/audit_guardian_c.py",
-    "ExileKernel/scripts/audit_guardian_f6.py",
-    "ExileKernel/scripts/audit_j1.py",
-    "ExileKernel/scripts/audit_j3.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_d.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_b.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a2.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_c.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_j1.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
     ".github/workflows/guardian-a2.yml",
-    "ExileKernel/GUARDIAN_A2_MANIFEST.json",
+    "Nebula-Kernel/Source/EUK/GUARDIAN_A2_MANIFEST.json",
 }
 FORBIDDEN = re.compile(
     r"\b(?:unsafe|todo!|unimplemented!|panic!|expect\s*\(|unwrap\s*\(|"
