@@ -7,9 +7,9 @@ name: Exile kernel boot (Batch 8 image)
 
 on:
   push:
-    paths: ['Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*/**', '.github/workflows/exile-kernel-boot.yml']
+    paths: ['Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*/**', 'Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json', '.github/workflows/exile-kernel-boot.yml']
   pull_request:
-    paths: ['Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*/**', 'Kernel/Boot/Exile/**', '.github/workflows/exile-kernel-boot.yml']
+    paths: ['Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*/**', 'Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json', 'Kernel/Boot/Exile/**', '.github/workflows/exile-kernel-boot.yml']
   workflow_dispatch:
 
 permissions:
