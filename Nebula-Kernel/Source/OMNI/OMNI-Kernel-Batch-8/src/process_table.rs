@@ -425,7 +425,9 @@ impl ProcessTable {
         if parent.state != ProcessState::Exited {
             return Err(ProcessError::InvalidState);
         }
-        self.by_pid(adopter).ok_or(ProcessError::InvalidParent)?;
+        if self.by_pid(adopter).is_none() {
+            return Err(ProcessError::InvalidParent);
+        }
         if adopter == exited_parent {
             return Err(ProcessError::InvalidParent);
         }
