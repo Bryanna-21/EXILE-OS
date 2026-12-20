@@ -2,26 +2,26 @@
   "schema_version": 1,
   "project": "Nebula Kernel",
   "goal": "Consolidate the Exile Universal Kernel and OMNI kernel work into one authoritative kernel implementation.",
-  "status": "complete-source-consolidation-copy",
+  "status": "final-migration-in-progress",
   "baseline": {
     "branch": "main",
-    "commit": "c3b54f4cc05e2f57283a36d9e28ee8fd29d75b97"
+    "commit": "d4b74671786e50b078cb7e689a3e2f3a935e3605"
   },
   "sources": {
     "exile_universal_kernel": {
       "path": "Nebula-Kernel/Source/EUK/",
-      "tracked_files_at_baseline": 987,
+      "tracked_files_at_baseline": 1043,
       "implementation": "Rust no_std x86-64 kernel with a separate build.py entry point, architecture code, memory/VM, scheduling, traps, process, capability, device and security/recovery subsystems.",
       "known_limitations": [
         "The default boot path does not activate many compiled subsystems.",
         "K5 manifest explicitly says cryptographic boot authentication and anti-rollback are not implemented.",
         "K3 and K4 runtime acceptance remains incomplete."
       ],
-      "original_path_preserved": "ExileKernel/"
+      "original_path_preserved": "ExileKernel/ (pending retirement after hosted and QEMU gates)"
     },
     "omni_kernel": {
       "path": "Nebula-Kernel/Source/OMNI/",
-      "tracked_files_at_baseline": 205,
+      "tracked_files_at_baseline": 260,
       "implementation": "Preserved Batches 2-11; Batches 7-11 contain Rust foundations and Batch 8 supplies the standalone x86-64 boot image.",
       "known_limitations": [
         "Batches 2-6 remain separate Zig projects.",
@@ -31,7 +31,7 @@
         "Batch 11 supervisor is a policy engine; its documentation limits claims about native syscall coverage.",
         "B19 acceptance does not establish that every batch is a unified production kernel."
       ],
-      "original_path_preserved": "OMNI-Kernel/"
+      "original_path_preserved": "OMNI-Kernel/ (pending retirement after hosted and QEMU gates)"
     }
   },
   "initial_findings": [
@@ -70,15 +70,15 @@
     "No unified Nebula boot image exists yet.",
     "No new QEMU or hardware acceptance result is claimed.",
     "No final canonical scheduler, memory manager, trap/interrupt implementation or syscall ABI has been selected.",
-    "Original ExileKernel/ and OMNI-Kernel/ trees remain as preservation copies until Nebula build and regression validation passes."
+    "Original Nebula-Kernel/Source/EUK/ and Nebula-Kernel/Source/OMNI/ trees remain as preservation copies until Nebula build and regression validation passes."
   ],
   "runtime_comparison": {
     "boot_path": {
-      "exile_universal_kernel": "ExileKernel/src/kernel.rs::kernel_main parses Multiboot handoff, initializes physical-frame ownership and heap, then enters after_boot(); UEFI is a separate opt-in entry. The default boot path keeps interrupts disabled and does not start the scheduler.",
+      "exile_universal_kernel": "Nebula-Kernel/Source/EUK/src/kernel.rs::kernel_main parses Multiboot handoff, initializes physical-frame ownership and heap, then enters after_boot(); UEFI is a separate opt-in entry. The default boot path keeps interrupts disabled and does not start the scheduler.",
       "omni": "OMNI Batch 8 is the standalone Multiboot image selected by root CMake and OMNI build.sh; its runtime links Batch 7 scheduler/syscall foundations and Batch 10/11 libraries."
     },
     "scheduler": {
-      "exile": "ExileKernel/src/sched.rs provides a priority/aging policy and ExileKernel/src/dispatch.rs provides a larger kernel dispatcher with stack/FPU state. kernel.rs marks D3/K3 paths opt-in; scheduler is not the default boot scheduler.",
+      "exile": "Nebula-Kernel/Source/EUK/src/sched.rs provides a priority/aging policy and Nebula-Kernel/Source/EUK/src/dispatch.rs provides a larger kernel dispatcher with stack/FPU state. kernel.rs marks D3/K3 paths opt-in; scheduler is not the default boot scheduler.",
       "omni": "Batch 7 provides a fixed-capacity scheduler with saved stacks and context switching; Batch 8 uses it in its bootable runtime. Batch 8 kernel comments and static globals explicitly scope the current runtime to one CPU.",
       "merge_requirement": "Do not select by file count. Reconcile state models, thread IDs/generations, stack layout, FPU state, IRQ locking, per-CPU ownership and switch ABI before selecting one scheduler."
     },
@@ -101,11 +101,11 @@
   "phase_1": {
     "baseline_main": "d26f5147ccad7bd8b08e2f855e8fad8c97fe7009",
     "verified_build_graph": {
-      "root_cmake": "CMakeLists.txt builds OMNI-Kernel/build.sh as the default target.",
-      "omni_entry": "OMNI-Kernel/build.sh delegates to Batch 8 scripts/build.sh; default variant is ring3.",
+      "root_cmake": "CMakeLists.txt invokes Nebula-Kernel/build.sh as the public build entry.",
+      "omni_entry": "Nebula-Kernel/build.sh delegates to Nebula-Kernel/Source/OMNI/build.sh and Batch 8.",
       "omni_dependencies": "Batch 8 uses Batch 7 as its kernel library; Batch 10/11 are linked into the boot runtime by the Batch 8 build script. Batch 10/11 Cargo dependencies are hosted integration dependencies and must not be mistaken for independent boot images.",
-      "exile_entry": "ExileKernel/scripts/build.py independently builds the Exile kernel with many opt-in profiles. The default boot path does not activate the K3 scheduler/process runtime.",
-      "result": "Two independent kernel build products remain. No common Nebula build graph exists yet."
+      "exile_entry": "Nebula-Kernel/Source/EUK/scripts/build.py independently builds the opt-in EUK profiles.",
+      "result": "One public Nebula build entry exists; the OMNI boot candidate and EUK opt-in build profiles remain separate implementations pending final subsystem/runtime unification."
     },
     "subsystem_evidence": {
       "boot_and_initialization": {
@@ -183,22 +183,44 @@
     "purpose": "Stage the existing source trees under Nebula-Kernel without rewriting implementations. This is a migration staging copy, not a claim that the original directories have already been removed or that the build graph is unified."
   },
   "next_actions": [
-    "Inventory all build scripts, manifests, module imports, CI workflows and path-sensitive audits that reference ExileKernel/ or OMNI-Kernel/.",
-    "Redirect the existing EUK and OMNI build/test entry points to the staged Nebula paths without changing implementation behavior.",
-    "Unify subsystem modules and select one authoritative implementation where overlap exists.",
-    "Verify host tests, no_std builds, existing CI audits and QEMU acceptance through the Nebula paths.",
-    "Remove the original ExileKernel/ and OMNI-Kernel/ paths only after references and regressions prove migration completeness."
+    "Complete staged-path migration for every build script, workflow, manifest, audit and package verifier.",
+    "Run the full EUK hosted/no_std/audit matrix and OMNI Zig/Rust hosted matrix from Nebula paths.",
+    "Run EUK K3/K4 QEMU and OMNI B19 QEMU acceptance on pc and q35; preserve evidence by profile.",
+    "Retire duplicate ExileKernel/, OMNI-Kernel/ and Meta/Experiments/OMNI-Kernel-Batch-* source copies only after those gates pass.",
+    "Resolve remaining canonical boot, memory, trap/syscall and service runtime integration gaps without adding parallel production authorities."
   ],
   "source_sync": {
     "method": "Git object tree synchronization; source blobs copied without content transformation",
     "source_revision": "main at b2f3a46131045f96736712ad59cf1111ffee8749",
-    "euk_files": 987,
-    "omni_files": 205,
-    "total_files": 1192,
+    "euk_files": 1043,
+    "omni_files": 260,
+    "total_files": 1303,
     "euk_build_entry": "Nebula-Kernel/Source/EUK/scripts/build.py",
     "omni_build_entry": "Nebula-Kernel/Source/OMNI/build.sh",
     "public_build_entry": "Nebula-Kernel/build.sh",
-    "legacy_source_trees": "Preserved unchanged pending build-path and regression validation",
+    "legacy_source_trees": "Root legacy source copies remain temporarily pending final CI/QEMU proof; all active workflows and staged audits are being redirected to Nebula paths.",
     "runtime_unification": "Not claimed; scheduler, trap, memory and boot runtime still require consolidation"
+  },
+  "final_migration": {
+    "branch": "nebula/final-kernel-consolidation-2026-12-20",
+    "baseline": "d4b74671786e50b078cb7e689a3e2f3a935e3605",
+    "staged_source_counts": {
+      "euk": 1043,
+      "omni": 260,
+      "total": 1303
+    },
+    "path_migration": {
+      "euk_workflows_redirected": 42,
+      "omni_workflows_redirected": 2,
+      "staged_euk_path_references_rewritten": 68
+    },
+    "legacy_retirement_authorized": false,
+    "acceptance_required": [
+      "full hosted tests",
+      "no_std builds",
+      "EUK pc/q35 QEMU",
+      "OMNI pc/q35 QEMU",
+      "repository-wide stale-path audit"
+    ]
   }
 }
