@@ -119,15 +119,13 @@ def audit_active_path_references() -> None:
         },
         "Nebula-Kernel/Source/EUK/scripts/audit_j2.py": {
             'allowed += ("ExileKernel/", "OMNI-Kernel/")',
+            'allowed += ("ExileKernel/", "OMNI-Kernel/", ".github/workflows/nebula-consolidation.yml",',
         },
         "Nebula-Kernel/Source/EUK/scripts/audit_j3.py": {
             'ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/", "OMNI-Kernel/", ".github/workflows/nebula-consolidation.yml", "Nebula-Kernel/scripts/audit_legacy_retirement.py")',
         },
         "Nebula-Kernel/Source/EUK/scripts/audit_j4.py": {
             'legacy_retirement_path = branch == FINAL_BRANCH and path.startswith(("ExileKernel/", "OMNI-Kernel/"))',
-        },
-        "Nebula-Kernel/Source/EUK/scripts/audit_j2.py": {
-            'allowed += ("ExileKernel/", "OMNI-Kernel/", ".github/workflows/nebula-consolidation.yml",',
         },
     }
     for path in sorted(set(paths)):
