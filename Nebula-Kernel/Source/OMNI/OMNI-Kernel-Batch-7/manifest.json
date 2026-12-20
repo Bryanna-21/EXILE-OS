@@ -78,8 +78,8 @@
     },
     {
       "path": "kernel/lib.rs",
-      "sha256": "5f64f0458abaa53fa49a14f0818cee296b622063b7198cb1e3fd61ec30019b56",
-      "bytes": 1493
+      "sha256": "c8032cdec1a5746d453838f04a655c78331f6f1016296e457a245a979c93c881",
+      "bytes": 1492
     },
     {
       "path": "kernel/msr.rs",
