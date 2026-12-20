@@ -49,7 +49,7 @@ def classify(rel):
 README = """# EXILE-OS kernel completion batch (OMNI Batch 11)
 
 Additive overlay for `Bryanna-21/EXILE-OS` at `origin/main` 92ab9921. It adds Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-11/ and
-.github/workflows/omni-kernel.yml. No existing file is modified or removed; `Kernel/` and `ExileKernel/` are untouched.
+.github/workflows/omni-kernel.yml. No existing file is modified or removed; `Kernel/` is untouched; EUK is sourced from its staged Nebula path.
 
 What it contains: enforced capabilities and channel IPC for the Rust OMNI kernel (syscalls 0x100..0x107), 18 hosted tests, an IPC conformance
 checker against the Zig models, the evidence-based gap matrix, the proposed hybrid x86-64/ARM64 architecture and migration plan, a threat model and
