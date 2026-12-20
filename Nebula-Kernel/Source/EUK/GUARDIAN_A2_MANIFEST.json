@@ -10,8 +10,8 @@
   "files": [
     {
       "path": ".github/workflows/guardian-a2.yml",
-      "bytes": 4099,
-      "sha256": "a472e39f014cfdd99d3daaa14bcc4e8cd3faf9d9c2b77c4357091ef3194796b5"
+      "bytes": 4281,
+      "sha256": "3eb272616352a7981db5dacc73c964f0d1831a94486677808145cf5a1bec2353"
     },
     {
       "path": "Nebula-Kernel/Source/EUK/docs/GUARDIAN_A2_ARCHITECTURE.md",
