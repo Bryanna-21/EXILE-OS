@@ -2,7 +2,7 @@
 //! This is deliberately separate from the legacy Batch 7 runtime until the
 //! Batch 11 IPC/process lifecycle has been migrated.
 use super::*;
-use core::sync::atomic::AtomicU32;
+use core::sync::atomic::{AtomicU16, AtomicU32};
 use omni8::process::ProcessSink;
 use omni8::process_table::{ProcessId, ProcessState, ProcessTable};
 
@@ -17,11 +17,19 @@ use crate::nebula_scheduler_core::{
     thread::{Priority, State},
 };
 use omni_kernel7::{msr, sched::SpaceId, syscall::{NebulaSyscallBinding, PerCpu, SyscallFrame, install_nebula_syscall_binding, install_syscall_hook}};
+use omni11::supervisor::{RestartPolicy, ServiceManifest, ServiceState, Supervisor};
 use omni11::sys::{CanonicalIpcScheduler, IpcKernel, IpcUserMemory};
 use omni11::status as ipc_status;
 
 static IPC: IpcKernel<'static> = IpcKernel::new_canonical();
 static PROCESS_TABLE: Global<ProcessTable> = Global::new(ProcessTable::new());
+static SERVICE_SUPERVISOR: Global<Supervisor> = Global::new(Supervisor::new());
+static SERVICE_SUPERVISION_STARTED: Global<bool> = Global::new(false);
+static SERVICE_PID: Global<u32> = Global::new(0);
+static SERVICE_KILL_REQUESTED: Global<bool> = Global::new(false);
+// Address-space IDs have no generation field in SpaceId. Never recycle an ID during
+// this boot: a stale scheduler/IPC reference must not alias a later process's page tables.
+static NEXT_PROCESS_SPACE: AtomicU16 = AtomicU16::new(1);
 static BOOT_INFO_PTR: AtomicU64 = AtomicU64::new(0);
 static BOOT_RAM_TOP: AtomicU64 = AtomicU64::new(0);
 
@@ -175,6 +183,16 @@ unsafe extern "C" fn nebula_ipc_syscall_dispatch(frame: *mut SyscallFrame) {
             let _ = unsafe { runtime.preempt_point() };
             return;
         }
+        SYS_SERVICE_SUPERVISE => {
+            frame.rax = service_supervise_syscall(caller, space, frame) as u64;
+            let _ = unsafe { runtime.preempt_point() };
+            return;
+        }
+        SYS_SERVICE_HEARTBEAT => {
+            frame.rax = service_heartbeat_syscall(caller, frame) as u64;
+            let _ = unsafe { runtime.preempt_point() };
+            return;
+        }
         _ => {}
     }
     // SAFETY: IDENTITIES is static and its mutable operations are serialized at
@@ -220,6 +238,7 @@ static RESCHED: AtomicBool = AtomicBool::new(false);
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static COMPLETED: AtomicU32 = AtomicU32::new(0);
 static USER_ROOT: AtomicU64 = AtomicU64::new(0);
+static USER_ENTRY: AtomicU64 = AtomicU64::new(0);
 struct BindingCell(UnsafeCell<core::mem::MaybeUninit<NebulaSyscallBinding<THREADS, IdentityStackMemory>>>);
 unsafe impl Sync for BindingCell {}
 impl BindingCell {
@@ -307,7 +326,7 @@ unsafe fn fpu_switch(prev: *mut u8, next: *const u8) {
     }
 }
 
-fn switch_thread(_handle: crate::nebula_scheduler_core::thread::Handle, stack_top: u64, space: u16) {
+fn switch_thread(handle: crate::nebula_scheduler_core::thread::Handle, stack_top: u64, space: u16) {
     let root = address_space_root(space)
         .unwrap_or_else(|| fail("Nebula switch selected an unregistered address space"));
     if read_cr3() != root { write_cr3(root); }
@@ -371,7 +390,7 @@ extern "sysv64" fn thread_exit(status: i32) -> ! {
     unsafe { dispatch::exit_current(&SLOT, status) }
 }
 
-#[cfg(nebula_process_test)]
+#[cfg(any(nebula_process_test, nebula_supervision_test))]
 fn build_user_space(ram_top: u64) -> (u64, u64) {
     let (module_start, module_len) = boot_module_range(b"omni-init")
         .unwrap_or_else(|| fail("Nebula process test init module missing"));
@@ -399,11 +418,12 @@ fn build_user_space(ram_top: u64) -> (u64, u64) {
         fail("Nebula process test init publication");
     }
     drop(sink);
+    USER_ENTRY.store(loaded.entry, Ordering::Release);
     USER_ROOT.store(root, Ordering::Release);
     (loaded.entry, loaded.stack_pointer)
 }
 
-#[cfg(not(nebula_process_test))]
+#[cfg(not(any(nebula_process_test, nebula_supervision_test)))]
 fn build_user_space(ram_top: u64) -> (u64, u64) {
     let blob_start = sym!(omni8_nebula_user_blob_start);
     let blob_end = sym!(omni8_nebula_user_blob_end);
@@ -439,6 +459,7 @@ fn build_user_space(ram_top: u64) -> (u64, u64) {
     if !register_address_space(7, root) {
         fail("Nebula user address-space registration");
     }
+    USER_ENTRY.store(USER_CODE, Ordering::Release);
     USER_ROOT.store(root, Ordering::Release);
     (USER_CODE, USER_STACK_TOP)
 }
@@ -575,6 +596,8 @@ extern "C" fn idle(_: u64) -> ! {
                         }
 #[cfg(nebula_process_test)]
                         out!("NEBULA PROCESS: spawn/wait/reap passed\n");
+#[cfg(nebula_supervision_test)]
+                        out!("NEBULA SERVICE: supervision/heartbeat/restart/reap passed\n");
                         out!("NEBULA RUNTIME: canonical process exit, thread reaping, IPC cleanup and address-space reclamation passed\n");
                         finish(true);
                     }
@@ -600,6 +623,14 @@ extern "C" fn idle(_: u64) -> ! {
 
 const SYS_PROCESS_SPAWN: u64 = 0x1F9;
 const SYS_PROCESS_WAIT: u64 = 0x1FA;
+const SYS_SERVICE_SUPERVISE: u64 = 0x1FB;
+const SYS_SERVICE_HEARTBEAT: u64 = 0x1FC;
+const SERVICE_NAME: &[u8] = b"omni-service";
+const SERVICE_HEALTH_TIMEOUT: u64 = 20;
+const SERVICE_MAX_RESTARTS: u8 = 2;
+const SERVICE_INITIAL_BACKOFF: u64 = 2;
+const SERVICE_MAX_BACKOFF: u64 = 4;
+const ABNORMAL_EXIT_STATUS: i64 = -128;
 const CHILD_STACK_PAGES: u64 = 2;
 const MAX_PROCESS_PAGES: usize = 256;
 const CHILD_ABI_PREFIX: u32 = 0xA502_0000;
@@ -683,12 +714,284 @@ fn remember_process_resources(resource: ProcessResources) -> bool {
     true
 }
 fn allocate_process_space() -> Option<u16> {
-    (1..16u16).find(|space| address_space_root(*space).is_none())
+    loop {
+        let space = NEXT_PROCESS_SPACE.fetch_add(1, Ordering::AcqRel);
+        if space >= 16 {
+            return None;
+        }
+        // Space 7 belongs to PID 1 in the opt-in runtime. Skipped IDs are intentionally
+        // burned rather than returned to the pool; this prevents ABA reuse after reaping.
+        if address_space_root(space).is_none() {
+            return Some(space);
+        }
+    }
 }
 fn take_process_resources(pid: ProcessId) -> Option<ProcessResources> {
     let slots = unsafe { PROCESS_RESOURCES.get() };
     let slot = slots.iter_mut().find(|slot| slot.is_some_and(|item| item.pid == pid))?;
     slot.take()
+}
+
+
+fn service_heartbeat_syscall(caller: u32, frame: &SyscallFrame) -> i64 {
+    if frame.rdi != 0 || frame.rsi != 0 || frame.rdx != 0
+        || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0
+    {
+        return -1;
+    }
+    let Some(process) = (unsafe { PROCESS_TABLE.get().by_abi_thread(caller) }) else {
+        return -3;
+    };
+    if !matches!(process.state(), ProcessState::Runnable | ProcessState::Running | ProcessState::Blocked)
+        || process.pid().raw() != unsafe { *SERVICE_PID.get() }
+    {
+        return -3;
+    }
+    let runtime = unsafe { SyscallRuntime::new(&SLOT) };
+    let now = runtime.now();
+    match unsafe { SERVICE_SUPERVISOR.get().heartbeat(SERVICE_NAME, process.pid().raw(), now) } {
+        Ok(()) => 0,
+        Err(_) => -3,
+    }
+}
+
+fn reap_supervised_child(
+    runtime: &SyscallRuntime<'static, THREADS, IdentityStackMemory>,
+    parent_pid: ProcessId,
+    child_pid: ProcessId,
+    child_abi: u32,
+    status: i64,
+) -> bool {
+    let Some(child) = (unsafe { PROCESS_TABLE.get().by_pid(child_pid) }) else { return false; };
+    if child.parent() != Some(parent_pid) || child.state() != ProcessState::Exited {
+        return false;
+    }
+    let recorded_status = match unsafe { PROCESS_TABLE.get().peek_wait(parent_pid, child_pid) } {
+        Ok(recorded) => recorded,
+        Err(_) => return false,
+    };
+    let Some(resources) = (unsafe {
+        PROCESS_RESOURCES.get().iter().flatten()
+            .find(|resource| resource.pid == child_pid).copied()
+    }) else { return false; };
+
+    // PID 1 owns the init image for the entire supervision transaction. Protect
+    // its registered root by identity; do not assume a fixture-specific ELF entry VA.
+    let init_root = USER_ROOT.load(Ordering::Acquire);
+    if init_root == 0 || resources.root == init_root
+        || address_space_root(7) != Some(init_root)
+    {
+        out!("NEBULA SUPERVISOR: refusing unsafe child teardown pid={} child_root={:#x} init_root={:#x} registered={:?}\\n",
+            child_pid.raw(), resources.root, init_root, address_space_root(7));
+        return false;
+    }
+
+    let joined = unsafe {
+        runtime.join_legacy_ptr(IDENTITIES.as_mut_ptr(), USER_PROCESS_ABI_ID, child_abi)
+    };
+    if !matches!(joined, Ok(Some(_))) { return false; }
+
+    // join may block and switch stacks. Validate the resumed caller and its actual
+    // address space only after it returns; a pre-join CR3 check proves nothing.
+    let current_abi = IDENTITIES.with_ref(|ids| runtime.current_legacy_id(ids));
+    if current_abi != Some(USER_PROCESS_ABI_ID) { return false; }
+    let active_space = SLOT.with(|kernel| {
+        let current = kernel.sched().current()?;
+        kernel.sched().address_space_of(current).ok()
+    });
+    let Some(active_space) = active_space else { return false; };
+    if active_space != 7 || address_space_root(active_space) != Some(init_root) {
+        return false;
+    }
+    if read_cr3() != init_root {
+        write_cr3(init_root);
+    }
+    if read_cr3() == resources.root { return false; }
+    if recorded_status != status
+        || unsafe { PROCESS_TABLE.get().commit_wait(parent_pid, child_pid) }.is_err()
+    {
+        return false;
+    }
+    let ipc_scheduler = unsafe { CanonicalIpcScheduler::new(runtime, IDENTITIES.as_mut_ptr()) };
+    IPC.cleanup_space_with_scheduler(resources.space, &ipc_scheduler);
+    let reaped = IDENTITIES.with_mut(|ids| runtime.reap_terminated_legacy_id(ids, child_abi));
+    if reaped != Some(status as i32) { return false; }
+    if !unregister_address_space(resources.space, resources.root)
+        || address_space_root(resources.space).is_some()
+    {
+        return false;
+    }
+    let frames = unsafe { FRAMES.get() };
+    let mut mem = Identity;
+    let mapper = match Mapper::from_root(&mut mem, frames, resources.root, USER_WINDOW) {
+        Ok(mapper) => mapper,
+        Err(_) => return false,
+    };
+    if mapper.destroy_owned_user_space().is_err() { return false; }
+    if address_space_root(7) != Some(init_root) {
+        fail("Nebula child teardown damaged PID 1 address-space registration");
+    }
+    unsafe {
+        if PROCESS_TABLE.get().mark_resources_reclaimed(child_pid).is_err()
+            || PROCESS_TABLE.get().reap(child_pid).is_err()
+        {
+            return false;
+        }
+    }
+    take_process_resources(child_pid).is_some()
+}
+
+/// PID 1 is the only process allowed to install the fixed service manifest and drive
+/// service lifecycle transitions. Every child is launched and reclaimed by the canonical
+/// process path; the policy engine supplies only bounded restart and health decisions.
+fn service_supervise_syscall(caller: u32, parent_space: SpaceId, frame: &SyscallFrame) -> i64 {
+    if caller != USER_PROCESS_ABI_ID || frame.rdi == 0
+        || frame.rsi == 0 || frame.rsi > omni8::process::MAX_MODULE_NAME as u64
+        || frame.rdx != 0 || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0
+    {
+        return -1;
+    }
+    let Some(parent) = (unsafe { PROCESS_TABLE.get().by_abi_thread(caller) }) else { return -3; };
+    if parent.pid() != ProcessId::from_raw(1).unwrap_or_else(|| fail("Nebula init PID"))
+        || parent.address_space() != parent_space
+        || !matches!(parent.state(), ProcessState::Runnable | ProcessState::Running | ProcessState::Blocked)
+    {
+        return -3;
+    }
+    let mut requested = [0u8; omni8::process::MAX_MODULE_NAME];
+    if NebulaIpcMemory::copy_in(parent_space, frame.rdi, &mut requested[..frame.rsi as usize]).is_err() {
+        return -32;
+    }
+    if &requested[..frame.rsi as usize] != SERVICE_NAME
+        || unsafe { *SERVICE_SUPERVISION_STARTED.get() }
+    {
+        return -1;
+    }
+    unsafe { *SERVICE_SUPERVISION_STARTED.get() = true; }
+    let manifest = ServiceManifest {
+        name: SERVICE_NAME,
+        dependencies: &[],
+        restart: RestartPolicy::OnFailure {
+            max_restarts: SERVICE_MAX_RESTARTS,
+            initial_backoff: SERVICE_INITIAL_BACKOFF,
+            max_backoff: SERVICE_MAX_BACKOFF,
+        },
+        health_timeout_ticks: SERVICE_HEALTH_TIMEOUT,
+        shutdown_timeout_ticks: SERVICE_HEALTH_TIMEOUT,
+    };
+    unsafe {
+        if SERVICE_SUPERVISOR.get().add(manifest).is_err()
+            || SERVICE_SUPERVISOR.get().start_order().is_err()
+        {
+            return -17;
+        }
+    }
+    let runtime = unsafe { SyscallRuntime::new(&SLOT) };
+    loop {
+        let now = runtime.now();
+        let active_pid = unsafe { *SERVICE_PID.get() };
+        if active_pid == 0 {
+            if let Some(name) = unsafe { SERVICE_SUPERVISOR.get().next_startable(now) } {
+                if name.as_bytes() != SERVICE_NAME { return -17; }
+                let spawn_frame = SyscallFrame { rdi: frame.rdi, rsi: frame.rsi, ..SyscallFrame::default() };
+                let raw_pid = process_spawn_syscall(caller, parent_space, &spawn_frame);
+                if raw_pid <= 0 { return raw_pid; }
+                let pid = raw_pid as u32;
+                if unsafe { SERVICE_SUPERVISOR.get().mark_started(SERVICE_NAME, pid, now) }.is_err() {
+                    return -17;
+                }
+                unsafe {
+                    *SERVICE_PID.get() = pid;
+                    *SERVICE_KILL_REQUESTED.get() = false;
+                }
+                out!("NEBULA SUPERVISOR: started omni-service PID {}\n", pid);
+            }
+        } else {
+            let Some(pid) = ProcessId::from_raw(active_pid) else { return -17; };
+            let Some(child) = (unsafe { PROCESS_TABLE.get().by_pid(pid) }) else { return -17; };
+            let child_abi = match child.abi_thread_id() {
+                Some(id) => id,
+                None => return -17,
+            };
+            let lifecycle = IDENTITIES.with_ref(|ids| runtime.lifecycle_legacy(ids, child_abi));
+            let exit = match lifecycle {
+                Ok(Some((State::Terminated, Some(status)))) => Some(status as i64),
+                _ => child.exit_status(),
+            };
+            if let Some(status) = exit {
+                if child.state() != ProcessState::Exited {
+                    record_process_exit(child_abi, status as i32);
+                }
+                let state = match unsafe {
+                    SERVICE_SUPERVISOR.get().process_exited(SERVICE_NAME, active_pid, status == 0, now)
+                } {
+                    Ok(state) => state,
+                    Err(_) => return -17,
+                };
+                if !reap_supervised_child(&runtime, parent.pid(), pid, child_abi, status) {
+                    return -17;
+                }
+                unsafe { *SERVICE_PID.get() = 0; }
+                out!("NEBULA SUPERVISOR: omni-service PID {} exited status {} state {:?}\n", active_pid, status, state);
+                match state {
+                    ServiceState::Failed => {
+                        out!("NEBULA SUPERVISOR: restart budget exhausted\n");
+                        return 1;
+                    }
+                    ServiceState::Stopped => return 0,
+                    _ => {}
+                }
+            } else if !unsafe { *SERVICE_KILL_REQUESTED.get() }
+                && unsafe { SERVICE_SUPERVISOR.get().health_timeout(now) }.is_some()
+            {
+                let handle = IDENTITIES.with_ref(|ids| ids.resolve(child_abi));
+                let Some(handle) = handle else { return -17; };
+                if dispatch::kill(&SLOT, handle, ABNORMAL_EXIT_STATUS as i32).is_err() {
+                    return -17;
+                }
+                record_process_exit(child_abi, ABNORMAL_EXIT_STATUS as i32);
+                unsafe { *SERVICE_KILL_REQUESTED.get() = true; }
+                out!("NEBULA SUPERVISOR: health deadline expired; terminating PID {}\n", active_pid);
+
+                // Reap the terminated child before yielding the CPU again. Leaving a killed
+                // service in the supervisor's sleep/retry interval allowed a stale runnable
+                // context to be selected while its address space was being retired.
+                let status = ABNORMAL_EXIT_STATUS as i64;
+                let state = match unsafe {
+                    SERVICE_SUPERVISOR.get().process_exited(
+                        SERVICE_NAME, active_pid, false, now,
+                    )
+                } {
+                    Ok(state) => state,
+                    Err(_) => return -17,
+                };
+                if !reap_supervised_child(&runtime, parent.pid(), pid, child_abi, status) {
+                    return -17;
+                }
+                unsafe {
+                    *SERVICE_PID.get() = 0;
+                    *SERVICE_KILL_REQUESTED.get() = false;
+                }
+                out!("NEBULA SUPERVISOR: omni-service PID {} exited status {} state {:?}\n", active_pid, status, state);
+                match state {
+                    ServiceState::Failed => {
+                        out!("NEBULA SUPERVISOR: restart budget exhausted\n");
+                        return 1;
+                    }
+                    ServiceState::Stopped => return 0,
+                    _ => {}
+                }
+            }
+        }
+        // The supervisor sleeps through the canonical dispatcher; timer ticks continue to
+        // preempt the child and advance the policy's monotonic health/backoff deadlines.
+        if unsafe {
+            runtime.sleep_legacy_translated_ptr(IDENTITIES.as_mut_ptr(), caller, 1)
+        }.is_err()
+        {
+            return -17;
+        }
+    }
 }
 
 fn process_spawn_syscall(caller: u32, parent_space: SpaceId, frame: &SyscallFrame) -> i64 {
@@ -858,6 +1161,16 @@ fn process_wait_syscall(caller: u32, frame: &SyscallFrame) -> i64 {
 pub fn timer_tick() {
     if ACTIVE.load(Ordering::Acquire) {
         let _ = dispatch::tick(&SLOT);
+    }
+}
+
+/// Complete the canonical scheduler preemption point after the timer PIC has been
+/// acknowledged. The interrupt frame remains on the interrupted thread's own stack.
+pub fn timer_preempt_point() {
+    if ACTIVE.load(Ordering::Acquire) {
+        // SAFETY: called by the timer trap after EOI; the IRQ-safe boundary masks IF
+        // and preserves the interrupted thread's stack until it is scheduled again.
+        let _ = unsafe { dispatch::preempt_point_irqsafe(&SLOT) };
     }
 }
 

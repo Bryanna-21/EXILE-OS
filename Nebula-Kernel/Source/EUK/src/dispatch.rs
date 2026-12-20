@@ -746,6 +746,17 @@ mod real {
         Ok(slot.with(|k| k.sched_mut().cancel(h))?)
     }
 
+    /// Terminate a non-current thread through the canonical scheduler.
+    /// This is bookkeeping only; the caller must defer stack/identity reaping until
+    /// the target is confirmed off-CPU by the scheduler lifecycle query.
+    pub fn kill<const N: usize, M: StackMemory>(
+        slot: &KernelSlot<N, M>,
+        h: Handle,
+        status: i32,
+    ) -> Result<(), Error> {
+        Ok(slot.with(|k| k.sched_mut().kill(h, status))?)
+    }
+
     /// Timer tick bookkeeping (time, sleepers, accounting). Returns whether a
     /// reschedule is requested; it never switches.
     pub fn tick<const N: usize, M: StackMemory>(slot: &KernelSlot<N, M>) -> bool {

@@ -510,6 +510,8 @@ pub unsafe extern "C" fn omni8_trap_dispatch(f: *mut TrapFrame) {
         // Lock-free time-slice accounting only: the interrupted thread may hold the scheduler lock.
         PREEMPT.on_tick();
         outb(timer::PIC1_CMD, timer::PIC_EOI);
+        #[cfg(nebula_runtime)]
+        nebula_runtime::timer_preempt_point();
         return;
     }
     if (0x21..=0x2F).contains(&v) {
@@ -2525,7 +2527,9 @@ pub extern "C" fn omni8_main(magic: u32, info: u32) -> ! {
     out!("OMNI8 VARIANT: preempt\n");
     #[cfg(nebula_process_test)]
     out!("OMNI8 VARIANT: nebula-spawn\n");
-    #[cfg(all(nebula_runtime, not(nebula_process_test)))]
+    #[cfg(nebula_supervision_test)]
+    out!("OMNI8 VARIANT: nebula-supervision\n");
+    #[cfg(all(nebula_runtime, not(any(nebula_process_test, nebula_supervision_test))))]
     out!("OMNI8 VARIANT: nebula-runtime\n");
     #[cfg(not(any(omni8_ring3, omni8_preempt, nebula_runtime)))]
     out!("OMNI8 VARIANT: base\n");

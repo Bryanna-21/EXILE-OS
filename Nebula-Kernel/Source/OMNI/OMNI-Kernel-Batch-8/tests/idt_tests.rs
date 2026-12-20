@@ -66,7 +66,12 @@ fn idt_04_ist_assignment() {
     assert_eq!(ist_for_vector(18), IST_MACHINE_CHECK);
     assert_eq!(ist_for_vector(14), IST_FATAL);
     assert_eq!(ist_for_vector(13), IST_FATAL);
-    assert_eq!(ist_for_vector(32), IST_IRQ);
+    assert_eq!(
+        ist_for_vector(TIMER_VECTOR as usize),
+        0,
+        "preemptive timer must use the current thread's TSS.RSP0 stack"
+    );
+    assert_eq!(ist_for_vector(33), IST_IRQ);
     assert_eq!(ist_for_vector(255), IST_IRQ);
     // the four dedicated stacks plus IRQ are distinct and within 1..=7
     let mut s = [
@@ -94,7 +99,7 @@ fn idt_05_validate_requires_all_exception_gates_and_listed_extras() {
         Err(DescError::BadEntry(32)),
         "IRQ gate missing"
     );
-    idt.set(32, gate(0x10_1000, IST_IRQ)).unwrap();
+    idt.set(32, gate(0x10_1000, ist_for_vector(32))).unwrap();
     assert_eq!(idt.validate(&[32]), Ok(()));
     // corrupt one exception gate: not present
     idt.entries[13] = IdtEntry::MISSING;
