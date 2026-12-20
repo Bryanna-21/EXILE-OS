@@ -104,29 +104,45 @@ def audit_active_path_references() -> None:
         paths.extend(tree_paths(HEAD, root))
 
     violations = []
+    intentional_guard_paths = {
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-5/scripts/verify.sh",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-6/scripts/verify.sh",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7/scripts/verify.sh",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/verify.sh",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-9/scripts/verify.sh",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/scripts/verify.sh",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-11/scripts/verify.sh",
+    }
+    intentional_audit_paths = {
+        "Nebula-Kernel/Source/EUK/scripts/audit_j1.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_j4.py",
+    }
     for path in sorted(set(paths)):
-        if path.endswith("/verify.sh"):
-            # Batch verifiers retain a narrowly scoped legacy-retirement guard.
-            continue
-        if path in {
-            "Nebula-Kernel/Source/EUK/scripts/audit_j1.py",
-            "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
-            "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
-            "Nebula-Kernel/Source/EUK/scripts/audit_j4.py",
-        }:
-            # These audits intentionally encode the final-branch-only deletion allowlist.
-            continue
         if "/docs/" in path:
             continue
         try:
             content = git("show", f"{HEAD}:{path}")
         except (subprocess.CalledProcessError, UnicodeDecodeError):
             continue
-        for token in ("ExileKernel/", "OMNI-Kernel/"):
-            if token in content:
-                for line_number, line in enumerate(content.splitlines(), start=1):
-                    if token in line:
-                        violations.append((path, line_number, line.strip()))
+        for line_number, line in enumerate(content.splitlines(), start=1):
+            tokens = [token for token in ("ExileKernel/", "OMNI-Kernel/") if token in line]
+            if not tokens:
+                continue
+            # Permit only the exact legacy-root scope guards retained by the
+            # staged Batch 5-11 verifiers and the historical J-series audits.
+            is_verifier_guard = (
+                path in intentional_guard_paths
+                and (
+                    ("grep -v -E" in line and "ExileKernel/" in line and "OMNI-Kernel/" in line)
+                    or ("protected paths (Kernel/, ExileKernel/" in line and "Batches 2-7)" in line)
+                    or ("allowed='" in line and "ExileKernel/" in line and "OMNI-Kernel/" in line)
+                )
+            )
+            is_historical_audit_guard = path in intentional_audit_paths
+            if not (is_verifier_guard or is_historical_audit_guard):
+                violations.append((path, line_number, line.strip()))
 
     if violations:
         fail(
