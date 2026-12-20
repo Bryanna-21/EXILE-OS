@@ -1,0 +1,8 @@
+# CONTAINS
+OMNI8 BOOT: start
+OMNI8 VARIANT: nebula-graceful-stop
+~NEBULA SUPERVISOR: started omni-service PID [0-9]+
+~NEBULA SUPERVISOR: omni-service PID [0-9]+ exited status 0 state Stopped
+NEBULA SERVICE: graceful stop request/ack/reap passed
+NEBULA RUNTIME: canonical process exit, thread reaping, IPC cleanup and address-space reclamation passed
+OMNI8 TEST PASS
