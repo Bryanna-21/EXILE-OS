@@ -272,7 +272,6 @@ impl PageFaultError {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
