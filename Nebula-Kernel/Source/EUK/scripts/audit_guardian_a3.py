@@ -7,7 +7,7 @@ import re
 import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 EXPECTED = {
     "Nebula-Kernel/Source/EUK/src/guardian_a3/mod.rs",
     "Nebula-Kernel/Source/EUK/src/guardian_a3/authorization.rs",
