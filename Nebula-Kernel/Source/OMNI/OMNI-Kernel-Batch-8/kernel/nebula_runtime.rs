@@ -1005,9 +1005,8 @@ fn reap_supervised_child(
     take_process_resources(child_pid).is_some()
 }
 
-/// PID 1 is the only process allowed to install the fixed service manifest and drive
-/// service lifecycle transitions. Every child is launched and reclaimed by the canonical
-/// process path; the policy engine supplies only bounded restart and health decisions.
+/// PID 1 installs a bounded static service manifest and supervises every service
+/// through canonical spawn, exit, join, IPC cleanup, address-space teardown and reap.
 fn service_supervise_syscall(caller: u32, parent_space: SpaceId, frame: &SyscallFrame) -> i64 {
     if caller != USER_PROCESS_ABI_ID || frame.rdi == 0
         || frame.rsi == 0 || frame.rsi > omni8::process::MAX_MODULE_NAME as u64
@@ -1015,7 +1014,9 @@ fn service_supervise_syscall(caller: u32, parent_space: SpaceId, frame: &Syscall
     {
         return -1;
     }
-    let Some(parent) = (unsafe { PROCESS_TABLE.get().by_abi_thread(caller) }) else { return -3; };
+    let Some(parent) = (unsafe { PROCESS_TABLE.get().by_abi_thread(caller) }) else {
+        return -3;
+    };
     if parent.pid() != ProcessId::from_raw(1).unwrap_or_else(|| fail("Nebula init PID"))
         || parent.address_space() != parent_space
         || !matches!(parent.state(), ProcessState::Runnable | ProcessState::Running | ProcessState::Blocked)
@@ -1031,58 +1032,80 @@ fn service_supervise_syscall(caller: u32, parent_space: SpaceId, frame: &Syscall
     {
         return -1;
     }
-    unsafe { *SERVICE_SUPERVISION_STARTED.get() = true; }
-    let manifest = ServiceManifest {
-        name: SERVICE_NAME,
-        dependencies: &[],
-        restart: RestartPolicy::OnFailure {
-            max_restarts: SERVICE_MAX_RESTARTS,
-            initial_backoff: SERVICE_INITIAL_BACKOFF,
-            max_backoff: SERVICE_MAX_BACKOFF,
-        },
-        health_timeout_ticks: SERVICE_HEALTH_TIMEOUT,
-        shutdown_timeout_ticks: SERVICE_HEALTH_TIMEOUT,
-    };
-    unsafe {
-        if SERVICE_SUPERVISOR.get().add(manifest).is_err()
-            || SERVICE_SUPERVISOR.get().start_order().is_err()
-        {
+
+    if !unsafe { SERVICE_REGISTRY.get().install(SERVICE_SPECS) } {
+        return -17;
+    }
+    for spec in SERVICE_SPECS.iter().copied() {
+        let restart = if cfg!(nebula_multi_service_test) {
+            RestartPolicy::Never
+        } else {
+            RestartPolicy::OnFailure {
+                max_restarts: SERVICE_MAX_RESTARTS,
+                initial_backoff: SERVICE_INITIAL_BACKOFF,
+                max_backoff: SERVICE_MAX_BACKOFF,
+            }
+        };
+        let manifest = ServiceManifest {
+            name: spec.name,
+            dependencies: spec.dependencies,
+            restart,
+            health_timeout_ticks: SERVICE_HEALTH_TIMEOUT,
+            shutdown_timeout_ticks: SERVICE_HEALTH_TIMEOUT,
+        };
+        if unsafe { SERVICE_SUPERVISOR.get().add(manifest) }.is_err() {
             return -17;
         }
     }
+    if unsafe { SERVICE_SUPERVISOR.get().start_order() }.is_err() {
+        return -17;
+    }
+    unsafe { *SERVICE_SUPERVISION_STARTED.get() = true; }
     let runtime = unsafe { SyscallRuntime::new(&SLOT) };
+    let parent_pid = parent.pid();
+
     loop {
         let now = runtime.now();
+
+        // Start every dependency-ready service. The supervisor's topological policy
+        // guarantees providers are running before their dependents are admitted.
+        loop {
+            let next = unsafe { SERVICE_SUPERVISOR.get().next_startable(now) };
+            let Some(name) = next else { break; };
+            let Some(spec) = (unsafe { SERVICE_REGISTRY.get().spec_by_name(name.as_bytes()) }) else {
+                return -17;
+            };
+            let raw_pid = process_spawn_named(caller, parent_space, spec.module);
+            if raw_pid <= 0 {
+                out!("NEBULA SUPERVISOR: spawn failed for {} status {}\n",
+                    core::str::from_utf8(spec.name).unwrap_or("service"), raw_pid);
+                return raw_pid;
+            }
+            let pid = raw_pid as u32;
+            if unsafe { SERVICE_SUPERVISOR.get().mark_started(spec.name, pid, now) }.is_err()
+                || !unsafe { SERVICE_REGISTRY.get().set_pid(spec.name, pid) }
+            {
+                return -17;
+            }
+            out!("NEBULA SUPERVISOR: started {} PID {}\n",
+                core::str::from_utf8(spec.name).unwrap_or("service"), pid);
+        }
+
         #[cfg(nebula_graceful_stop_test)]
         if unsafe { SERVICE_SUPERVISOR.get().state(SERVICE_NAME) } == Ok(ServiceState::Healthy) {
-            // Exercise the real stop-request transport after the service has heartbeated.
-            // The service must poll, clean up, acknowledge, exit, and be canonically reaped.
+            // Exercise the stop ABI after the service reports healthy. The process must
+            // poll, clean up, acknowledge, exit and be canonically reaped.
             let _ = unsafe { SERVICE_SUPERVISOR.get().next_stop(now) };
         }
-        let active_pid = unsafe { *SERVICE_PID.get() };
-        if active_pid == 0 {
-            if let Some(name) = unsafe { SERVICE_SUPERVISOR.get().next_startable(now) } {
-                if name.as_bytes() != SERVICE_NAME { return -17; }
-                let spawn_frame = SyscallFrame { rdi: frame.rdi, rsi: frame.rsi, ..SyscallFrame::default() };
-                let raw_pid = process_spawn_syscall(caller, parent_space, &spawn_frame);
-                if raw_pid <= 0 { return raw_pid; }
-                let pid = raw_pid as u32;
-                if unsafe { SERVICE_SUPERVISOR.get().mark_started(SERVICE_NAME, pid, now) }.is_err() {
-                    return -17;
-                }
-                unsafe {
-                    *SERVICE_PID.get() = pid;
-                    *SERVICE_KILL_REQUESTED.get() = false;
-                }
-                out!("NEBULA SUPERVISOR: started omni-service PID {}\n", pid);
-            }
-        } else {
-            let Some(pid) = ProcessId::from_raw(active_pid) else { return -17; };
+
+        // Reconcile every registered service, not a single global SERVICE_PID. A child
+        // is removed from the registry only after its canonical resources are reaped.
+        let snapshot = unsafe { SERVICE_REGISTRY.get().snapshot() };
+        for item in snapshot.iter().flatten().copied() {
+            if item.pid == 0 { continue; }
+            let Some(pid) = ProcessId::from_raw(item.pid) else { return -17; };
             let Some(child) = (unsafe { PROCESS_TABLE.get().by_pid(pid) }) else { return -17; };
-            let child_abi = match child.abi_thread_id() {
-                Some(id) => id,
-                None => return -17,
-            };
+            let Some(child_abi) = child.abi_thread_id() else { return -17; };
             let lifecycle = IDENTITIES.with_ref(|ids| runtime.lifecycle_legacy(ids, child_abi));
             let exit = match lifecycle {
                 Ok(Some((State::Terminated, Some(status)))) => Some(status as i64),
@@ -1093,79 +1116,114 @@ fn service_supervise_syscall(caller: u32, parent_space: SpaceId, frame: &Syscall
                     record_process_exit(child_abi, status as i32);
                 }
                 let stopping = unsafe {
-                    SERVICE_SUPERVISOR.get().stop_requested(SERVICE_NAME, active_pid)
+                    SERVICE_SUPERVISOR.get().stop_requested(item.spec.name, item.pid)
                 }.unwrap_or(false);
                 let acknowledged = unsafe {
-                    SERVICE_SUPERVISOR.get().stop_acknowledged_for(SERVICE_NAME, active_pid)
+                    SERVICE_SUPERVISOR.get().stop_acknowledged_for(item.spec.name, item.pid)
                 }.unwrap_or(false);
                 let clean_exit = status == 0 && (!stopping || acknowledged);
                 let state = match unsafe {
-                    SERVICE_SUPERVISOR.get().process_exited(SERVICE_NAME, active_pid, clean_exit, now)
+                    SERVICE_SUPERVISOR.get().process_exited(item.spec.name, item.pid, clean_exit, now)
                 } {
                     Ok(state) => state,
                     Err(_) => return -17,
                 };
-                if !reap_supervised_child(&runtime, parent.pid(), pid, child_abi, status) {
+                if !reap_supervised_child(&runtime, parent_pid, pid, child_abi, status) {
                     return -17;
                 }
-                unsafe { *SERVICE_PID.get() = 0; }
-                out!("NEBULA SUPERVISOR: omni-service PID {} exited status {} state {:?}\n", active_pid, status, state);
-                match state {
-                    ServiceState::Failed => {
-                        out!("NEBULA SUPERVISOR: restart budget exhausted\n");
-                        return 1;
-                    }
-                    ServiceState::Stopped => return 0,
-                    _ => {}
-                }
-            } else if !unsafe { *SERVICE_KILL_REQUESTED.get() }
-                && unsafe { SERVICE_SUPERVISOR.get().health_timeout(now) }.is_some()
-            {
-                let handle = IDENTITIES.with_ref(|ids| ids.resolve(child_abi));
-                let Some(handle) = handle else { return -17; };
-                if dispatch::kill(&SLOT, handle, ABNORMAL_EXIT_STATUS as i32).is_err() {
+                if !unsafe { SERVICE_REGISTRY.get().clear_pid(item.spec.name, item.pid) } {
                     return -17;
                 }
-                record_process_exit(child_abi, ABNORMAL_EXIT_STATUS as i32);
-                unsafe { *SERVICE_KILL_REQUESTED.get() = true; }
-                out!("NEBULA SUPERVISOR: health deadline expired; terminating PID {}\n", active_pid);
-
-                // Reap the terminated child before yielding the CPU again. Leaving a killed
-                // service in the supervisor's sleep/retry interval allowed a stale runnable
-                // context to be selected while its address space was being retired.
-                let status = ABNORMAL_EXIT_STATUS as i64;
-                let state = match unsafe {
-                    SERVICE_SUPERVISOR.get().process_exited(
-                        SERVICE_NAME, active_pid, false, now,
-                    )
-                } {
-                    Ok(state) => state,
-                    Err(_) => return -17,
-                };
-                if !reap_supervised_child(&runtime, parent.pid(), pid, child_abi, status) {
-                    return -17;
-                }
-                unsafe {
-                    *SERVICE_PID.get() = 0;
-                    *SERVICE_KILL_REQUESTED.get() = false;
-                }
-                out!("NEBULA SUPERVISOR: omni-service PID {} exited status {} state {:?}\n", active_pid, status, state);
-                match state {
-                    ServiceState::Failed => {
-                        out!("NEBULA SUPERVISOR: restart budget exhausted\n");
-                        return 1;
-                    }
-                    ServiceState::Stopped => return 0,
-                    _ => {}
-                }
+                unsafe { SERVICE_SUPERVISOR.get().reconcile_dependency_failures(); }
+                out!("NEBULA SUPERVISOR: {} PID {} exited status {} state {:?}\n",
+                    core::str::from_utf8(item.spec.name).unwrap_or("service"), item.pid, status, state);
             }
         }
-        // The supervisor sleeps through the canonical dispatcher; timer ticks continue to
-        // preempt the child and advance the policy's monotonic health/backoff deadlines.
-        if unsafe {
-            runtime.sleep_legacy_translated_ptr(IDENTITIES.as_mut_ptr(), caller, 1)
-        }.is_err()
+
+        // Health failure is handled through the canonical scheduler kill followed by
+        // the same wait/join/reap transaction as an ordinary process exit.
+        if let Some((name, pid)) = unsafe { SERVICE_SUPERVISOR.get().health_timeout(now) } {
+            let Some(spec) = (unsafe { SERVICE_REGISTRY.get().spec_by_name(name.as_bytes()) }) else {
+                return -17;
+            };
+            let Some(child_pid) = ProcessId::from_raw(pid) else { return -17; };
+            let Some(child) = (unsafe { PROCESS_TABLE.get().by_pid(child_pid) }) else { return -17; };
+            let Some(child_abi) = child.abi_thread_id() else { return -17; };
+            let Some(handle) = IDENTITIES.with_ref(|ids| ids.resolve(child_abi)) else { return -17; };
+            if dispatch::kill(&SLOT, handle, ABNORMAL_EXIT_STATUS as i32).is_err() {
+                return -17;
+            }
+            record_process_exit(child_abi, ABNORMAL_EXIT_STATUS as i32);
+            let state = match unsafe {
+                SERVICE_SUPERVISOR.get().process_exited(spec.name, pid, false, now)
+            } {
+                Ok(state) => state,
+                Err(_) => return -17,
+            };
+            if !reap_supervised_child(&runtime, parent_pid, child_pid, child_abi, ABNORMAL_EXIT_STATUS as i64)
+                || !unsafe { SERVICE_REGISTRY.get().clear_pid(spec.name, pid) }
+            {
+                return -17;
+            }
+            unsafe { SERVICE_SUPERVISOR.get().reconcile_dependency_failures(); }
+            out!("NEBULA SUPERVISOR: health deadline expired; terminating {} PID {} state {:?}\n",
+                core::str::from_utf8(spec.name).unwrap_or("service"), pid, state);
+        }
+
+        // Propagate terminal dependency failure in reverse dependency order. The policy
+        // emits one request at a time and suppresses duplicates until exit/reap or timeout.
+        if let Some((name, pid, deadline)) =
+            unsafe { SERVICE_SUPERVISOR.get().next_dependency_stop(now) }
         {
+            out!("NEBULA SUPERVISOR: requesting stop {} PID {} deadline {}\n",
+                core::str::from_utf8(name.as_bytes()).unwrap_or("service"), pid, deadline);
+        }
+
+        // A non-acknowledging service is force-terminated only after its own deadline.
+        // Canonical join/reap and address-space teardown happen before policy completion.
+        if let Some((name, pid)) = unsafe { SERVICE_SUPERVISOR.get().shutdown_timeout(now) } {
+            let Some(spec) = (unsafe { SERVICE_REGISTRY.get().spec_by_name(name.as_bytes()) }) else {
+                return -17;
+            };
+            let Some(child_pid) = ProcessId::from_raw(pid) else { return -17; };
+            let Some(child) = (unsafe { PROCESS_TABLE.get().by_pid(child_pid) }) else { return -17; };
+            let Some(child_abi) = child.abi_thread_id() else { return -17; };
+            let Some(handle) = IDENTITIES.with_ref(|ids| ids.resolve(child_abi)) else { return -17; };
+            if dispatch::kill(&SLOT, handle, ABNORMAL_EXIT_STATUS as i32).is_err() {
+                return -17;
+            }
+            record_process_exit(child_abi, ABNORMAL_EXIT_STATUS as i32);
+            if !reap_supervised_child(&runtime, parent_pid, child_pid, child_abi, ABNORMAL_EXIT_STATUS as i64)
+                || !unsafe { SERVICE_REGISTRY.get().clear_pid(spec.name, pid) }
+            {
+                return -17;
+            }
+            if unsafe { SERVICE_SUPERVISOR.get().stop_force_reaped(spec.name, pid) }.is_err() {
+                return -17;
+            }
+            out!("NEBULA SUPERVISOR: force-reaped {} PID {}\n",
+                core::str::from_utf8(spec.name).unwrap_or("service"), pid);
+        }
+
+        if unsafe { SERVICE_SUPERVISOR.get().shutdown_complete() } {
+            let failed = SERVICE_SPECS.iter().any(|spec| {
+                unsafe { SERVICE_SUPERVISOR.get().state(spec.name) } == Ok(ServiceState::Failed)
+            });
+            if failed {
+                #[cfg(nebula_multi_service_test)]
+                out!("NEBULA SUPERVISOR: dependency shutdown complete\n");
+                #[cfg(not(nebula_multi_service_test))]
+                out!("NEBULA SUPERVISOR: restart budget exhausted\n");
+                return 1;
+            }
+            #[cfg(nebula_graceful_stop_test)]
+            out!("NEBULA SUPERVISOR: graceful shutdown complete\n");
+            return 0;
+        }
+
+        // The supervisor sleeps through the canonical dispatcher. Timer ticks continue
+        // to run services and advance monotonic health, restart and shutdown deadlines.
+        if unsafe { runtime.sleep_legacy_translated_ptr(IDENTITIES.as_mut_ptr(), caller, 1) }.is_err() {
             return -17;
         }
     }
