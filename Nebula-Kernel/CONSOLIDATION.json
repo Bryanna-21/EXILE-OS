@@ -17,7 +17,7 @@
         "K5 manifest explicitly says cryptographic boot authentication and anti-rollback are not implemented.",
         "K3 and K4 runtime acceptance remains incomplete."
       ],
-      "original_path_preserved": "ExileKernel/ (pending retirement after hosted and QEMU gates)"
+      "original_path_preserved": "ExileKernel/ retired by PR #350 (merge commit c112994bd71e8b99e168bafc72529e1c96116c95); all 987 baseline paths are preserved under Nebula-Kernel/Source/EUK/."
     },
     "omni_kernel": {
       "path": "Nebula-Kernel/Source/OMNI/",
@@ -31,7 +31,7 @@
         "Batch 11 supervisor is a policy engine; its documentation limits claims about native syscall coverage.",
         "B19 acceptance does not establish that every batch is a unified production kernel."
       ],
-      "original_path_preserved": "OMNI-Kernel/ (pending retirement after hosted and QEMU gates)"
+      "original_path_preserved": "OMNI-Kernel/ retired by PR #350 (merge commit c112994bd71e8b99e168bafc72529e1c96116c95); all 205 baseline paths are preserved under Nebula-Kernel/Source/OMNI/."
     }
   },
   "initial_findings": [
@@ -63,7 +63,7 @@
     "Port or adapt non-duplicated capabilities into the canonical Nebula architecture with explicit interfaces.",
     "Unify the build graph and boot path; remove independent kernel build products only after migration.",
     "Run preserved host tests, no_std builds, QEMU pc/q35 matrices and security/audit suites.",
-    "Retire legacy kernel source trees only after parity and regression gates pass."
+    "Keep the staged EUK and OMNI source snapshots under Nebula until runtime parity and regression evidence supports any further reduction."
   ],
   "not_yet_claimed": [
     "No subsystem runtime migration is complete merely because its source is now under Nebula-Kernel.",
@@ -180,13 +180,13 @@
     "originals_preserved": true,
     "build_paths_redirected": false,
     "independent_builds_not_yet_unified": true,
-    "purpose": "Stage the existing source trees under Nebula-Kernel without rewriting implementations. This is a migration staging copy, not a claim that the original directories have already been removed or that the build graph is unified."
+    "purpose": "Stage the existing source trees under Nebula-Kernel without rewriting implementations. The former top-level ExileKernel/ and OMNI-Kernel/ roots were retired by PR #350 after source-coverage and active-reference audits; this does not claim that the build graph or runtime implementations are fully unified."
   },
   "next_actions": [
     "Complete staged-path migration for every build script, workflow, manifest, audit and package verifier.",
     "Run the full EUK hosted/no_std/audit matrix and OMNI Zig/Rust hosted matrix from Nebula paths.",
     "Run EUK K3/K4 QEMU and OMNI B19 QEMU acceptance on pc and q35; preserve evidence by profile.",
-    "Retire duplicate ExileKernel/, OMNI-Kernel/ and Meta/Experiments/OMNI-Kernel-Batch-* source copies only after those gates pass.",
+    "Audit Meta/Experiments/OMNI-Kernel-Batch-* historical snapshots and retire them only after package manifests, verifier scripts, provenance records and active consumers no longer require them.",
     "Resolve remaining canonical boot, memory, trap/syscall and service runtime integration gaps without adding parallel production authorities."
   ],
   "source_sync": {
@@ -223,5 +223,27 @@
       "OMNI pc/q35 QEMU",
       "repository-wide stale-path audit"
     ]
+  },
+  "legacy_root_retirement": {
+    "status": "complete",
+    "pull_request": 350,
+    "merge_commit": "c112994bd71e8b99e168bafc72529e1c96116c95",
+    "baseline_commit": "8a8c1fdadfb33c43877a5e3fc7e510c5237af4d8",
+    "retired_paths": [
+      "ExileKernel/",
+      "OMNI-Kernel/"
+    ],
+    "staged_destinations": [
+      "Nebula-Kernel/Source/EUK/",
+      "Nebula-Kernel/Source/OMNI/"
+    ],
+    "source_coverage": {
+      "legacy_batch_files": 178,
+      "staged_counterparts_missing": 0,
+      "byte_identical_counterparts": 124,
+      "staged_counterparts_modified": 54,
+      "note": "Modified staged counterparts retain the migrated path but differ from historical snapshots due to integration, build, manifest, lockfile, and verifier updates. Preserve the Meta/Experiments snapshots as historical provenance until their remaining consumers and manifests are explicitly retired."
+    },
+    "remaining_archive_action": "Audit Meta/Experiments/OMNI-Kernel-Batch-2 through Batch-11 separately; do not delete while package manifests, verification scripts, or provenance records still depend on those snapshots."
   }
 }
