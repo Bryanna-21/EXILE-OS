@@ -134,7 +134,15 @@ def main():
     try:
         base=subprocess.run(["git","-C",str(REPO),"merge-base","HEAD",BASELINE],check=True,capture_output=True,text=True).stdout.strip();need(base==BASELINE,"baseline is not branch ancestor")
         for rel,blob in m["baseline_blob_shas"].items():
-            actual=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{BASELINE}:{rel}"],check=True,capture_output=True,text=True).stdout.strip();need(actual==blob,"baseline blob mismatch: "+rel)
+            probe=subprocess.run(["git","-C",str(REPO),"rev-parse",f"{BASELINE}:{rel}"],check=False,capture_output=True,text=True)
+            if probe.returncode != 0 and branch == FINAL_BRANCH:
+                # Final migration may carry paths introduced after the historical J4 baseline.
+                # Their current integrity is checked against origin/main in the successor audit.
+                unchanged=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--",rel],check=False)
+                need(unchanged.returncode==0,"final integration changed file absent from historical J4 baseline "+rel)
+                continue
+            need(probe.returncode==0,"baseline path unavailable: "+rel)
+            need(probe.stdout.strip()==blob,"baseline blob mismatch: "+rel)
         branch_now=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],check=True,capture_output=True,text=True).stdout.strip();need(branch_now==branch,"wrong checked-out branch")
         # Keep BASELINE for the milestone's immutable provenance checks, but
         # compare the changed-path allowlist against the current PR target.
