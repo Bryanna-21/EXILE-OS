@@ -15,7 +15,7 @@
 //! The Rust library is linked into the Batch 8 ring3 compatibility image. The separate
 //! Batch 7 `syscall_entry.S` object remains unlinked; the canonical `nebula-runtime`
 //! profile uses Nebula Core/Scheduler and Batch 11 lifecycle adapters.
- 
+
 #![no_std]
 #![deny(unsafe_op_in_unsafe_fn)]
 // `is_multiple_of` needs Rust 1.90; this crate keeps an MSRV of 1.88.
