@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory(prefix="euk-h3-patcher-") as td:
         "name: EUK F4 and U2 Candidate Validation\n"
         "on:\n  push:\n    branches:\n"
         "      - delivery/euk-f4-clean-2026-12-06\n    paths:\n"
-        "      - \"ExileKernel/**\"\n"
+        "      - \"Nebula-Kernel/Source/EUK/**\"\n"
         "      - \".github/workflows/euk-u2.yml\"\n"
         "      - name: Run U2 host tests\n",
         encoding="utf-8",
@@ -55,7 +55,7 @@ with tempfile.TemporaryDirectory(prefix="euk-h3-patcher-") as td:
 
     workflow = (repo / ".github" / "workflows" / "euk-u2.yml").read_text(encoding="utf-8")
     assert workflow.count("delivery/euk-h3-memory-reclamation-2026-12-07") == 1
-    assert workflow.count("python3 ExileKernel/scripts/test_h3.py") == 1
+    assert workflow.count("python3 Nebula-Kernel/Source/EUK/scripts/test_h3.py") == 1
     first = {
         path: path.read_bytes()
         for path in (
