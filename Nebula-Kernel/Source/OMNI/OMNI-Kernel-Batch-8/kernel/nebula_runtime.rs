@@ -3,6 +3,7 @@
 //! Batch 11 IPC/process lifecycle has been migrated.
 use super::*;
 use core::sync::atomic::AtomicU32;
+use omni8::process::ProcessSink;
 use omni8::process_table::{ProcessId, ProcessState, ProcessTable};
 
 // Keep the ring-3 process ABI identity aligned with the user probe contract.
@@ -762,7 +763,7 @@ fn process_spawn_syscall(caller: u32, parent_space: SpaceId, frame: &SyscallFram
     let params = ThreadParams {
         entry: user_mode_entry as *const () as usize as u64,
         arg: abi_id as u64,
-        priority: Priority::new(4).unwrap_or_else(|| fail("Nebula child priority")),
+        priority: Priority::new(4).unwrap_or_else(|_| fail("Nebula child priority")),
     };
     let runtime = unsafe { SyscallRuntime::new(&SLOT) };
     let created = IDENTITIES.with_mut(|ids| runtime.create_legacy(ids, abi_id, params, space));
