@@ -510,6 +510,8 @@ pub unsafe extern "C" fn omni8_trap_dispatch(f: *mut TrapFrame) {
         // Lock-free time-slice accounting only: the interrupted thread may hold the scheduler lock.
         PREEMPT.on_tick();
         outb(timer::PIC1_CMD, timer::PIC_EOI);
+        #[cfg(nebula_runtime)]
+        nebula_runtime::timer_preempt_point();
         return;
     }
     if (0x21..=0x2F).contains(&v) {
