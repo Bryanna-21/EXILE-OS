@@ -7,22 +7,22 @@ on:
       - euk/mission-b-memory-management-mainline
       - main
     paths:
-      - "ExileKernel/src/**"
-      - "ExileKernel/scripts/test_b.py"
-      - "ExileKernel/scripts/test_b_memory.py"
-      - "ExileKernel/scripts/audit_b_memory.py"
-      - "ExileKernel/docs/B_MEMORY_MANAGEMENT.md"
-      - "ExileKernel/docs/TOOLCHAIN.md"
+      - "Nebula-Kernel/Source/EUK/src/**"
+      - "Nebula-Kernel/Source/EUK/scripts/test_b.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_b_memory.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_b_memory.py"
+      - "Nebula-Kernel/Source/EUK/docs/B_MEMORY_MANAGEMENT.md"
+      - "Nebula-Kernel/Source/EUK/docs/TOOLCHAIN.md"
       - ".github/workflows/euk-b-memory.yml"
   pull_request:
     branches: [main]
     paths:
-      - "ExileKernel/src/**"
-      - "ExileKernel/scripts/test_b.py"
-      - "ExileKernel/scripts/test_b_memory.py"
-      - "ExileKernel/scripts/audit_b_memory.py"
-      - "ExileKernel/docs/B_MEMORY_MANAGEMENT.md"
-      - "ExileKernel/docs/TOOLCHAIN.md"
+      - "Nebula-Kernel/Source/EUK/src/**"
+      - "Nebula-Kernel/Source/EUK/scripts/test_b.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_b_memory.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_b_memory.py"
+      - "Nebula-Kernel/Source/EUK/docs/B_MEMORY_MANAGEMENT.md"
+      - "Nebula-Kernel/Source/EUK/docs/TOOLCHAIN.md"
       - ".github/workflows/euk-b-memory.yml"
 
 permissions:
@@ -67,16 +67,16 @@ jobs:
           echo "EUK_SYSROOT=$(rustc +1.91.1 --print sysroot)" >> "$GITHUB_ENV"
 
       - name: Run B-series audit and behavioural validation ladder
-        run: python3 ExileKernel/scripts/test_b_memory.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_b_memory.py
 
       - name: Build default freestanding x86-64 kernel
         run: |
-          python3 ExileKernel/scripts/build.py --output "$RUNNER_TEMP/euk-b-default" --test-exit
+          python3 Nebula-Kernel/Source/EUK/scripts/build.py --output "$RUNNER_TEMP/euk-b-default" --test-exit
           test -s "$RUNNER_TEMP/euk-b-default/euk.elf"
 
       - name: Build opt-in inactive-root VM self-test image
         run: |
-          python3 ExileKernel/scripts/build.py --output "$RUNNER_TEMP/euk-b-vm-selftest" --vm-selftest --test-exit
+          python3 Nebula-Kernel/Source/EUK/scripts/build.py --output "$RUNNER_TEMP/euk-b-vm-selftest" --vm-selftest --test-exit
           test -s "$RUNNER_TEMP/euk-b-vm-selftest/euk.elf"
 
       - name: Verify protected paths and determine package baseline
@@ -85,7 +85,7 @@ jobs:
         run: |
           set -euo pipefail
           git fetch origin main
-          if git diff --name-only origin/main...HEAD | grep -E '^(Kernel/|Cargo.toml$|ExileKernel/Cargo.toml$)'; then
+          if git diff --name-only origin/main...HEAD | grep -E '^(Kernel/|Cargo.toml$|Nebula-Kernel/Source/EUK/Cargo.toml$)'; then
             echo "A protected or unnecessary path changed." >&2
             exit 1
           fi
@@ -108,27 +108,27 @@ jobs:
           fi
           PR_NUMBER="${PR_NUMBER:-not-created}"
           PKG="$RUNNER_TEMP/euk-b-memory-package"
-          mkdir -p "$PKG/ExileKernel/src" "$PKG/ExileKernel/scripts" "$PKG/ExileKernel/docs" "$PKG/.github/workflows"
+          mkdir -p "$PKG/Nebula-Kernel/Source/EUK/src" "$PKG/Nebula-Kernel/Source/EUK/scripts" "$PKG/Nebula-Kernel/Source/EUK/docs" "$PKG/.github/workflows"
 
           for file in \
             frame_alloc.rs phys_handoff.rs heap.rs heap_backing.rs page_perms.rs virt_addr.rs \
             range.rs early_alloc.rs reserve.rs memmap_norm.rs memory.rs bootinfo.rs kernel.rs vm_selftest.rs
           do
-            cp "ExileKernel/src/$file" "$PKG/ExileKernel/src/$file"
+            cp "Nebula-Kernel/Source/EUK/src/$file" "$PKG/Nebula-Kernel/Source/EUK/src/$file"
           done
 
           for dir in e3 h2 h3 e4 u2
           do
-            cp -a "ExileKernel/src/$dir" "$PKG/ExileKernel/src/$dir"
+            cp -a "Nebula-Kernel/Source/EUK/src/$dir" "$PKG/Nebula-Kernel/Source/EUK/src/$dir"
           done
 
           for file in test_b.py test_b_memory.py audit_b_memory.py test.py test_h2.py test_h3.py test_u2.py test_f4.py audit_h1.py audit_h2.py audit_h3.py build.py check.py boot_test.py
           do
-            cp "ExileKernel/scripts/$file" "$PKG/ExileKernel/scripts/$file"
+            cp "Nebula-Kernel/Source/EUK/scripts/$file" "$PKG/Nebula-Kernel/Source/EUK/scripts/$file"
           done
 
-          cp ExileKernel/docs/B_MEMORY_MANAGEMENT.md "$PKG/ExileKernel/docs/"
-          cp ExileKernel/docs/TOOLCHAIN.md "$PKG/ExileKernel/docs/"
+          cp Nebula-Kernel/Source/EUK/docs/B_MEMORY_MANAGEMENT.md "$PKG/Nebula-Kernel/Source/EUK/docs/"
+          cp Nebula-Kernel/Source/EUK/docs/TOOLCHAIN.md "$PKG/Nebula-Kernel/Source/EUK/docs/"
           cp .github/workflows/euk-b-memory.yml "$PKG/.github/workflows/"
 
           cat > "$PKG/DELIVERY_MANIFEST.txt" <<EOF
