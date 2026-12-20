@@ -198,9 +198,9 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-t
   if grep -rnE '[[:blank:]]+$' --include='*.rs' --include='*.md' --include='*.py' --include='*.sh' --include='*.toml' . >"$TMP/ws.log" 2>&1; then
     bad "trailing whitespace in package files"; head -n 10 "$TMP/ws.log"
   else ok "no trailing whitespace in package files"; fi
-  prot=(Kernel ExileKernel Documentation Meta/Experiments/OMNI-Kernel-Batch-2 Meta/Experiments/OMNI-Kernel-Batch-3
-        Meta/Experiments/OMNI-Kernel-Batch-4 Meta/Experiments/OMNI-Kernel-Batch-5 Meta/Experiments/OMNI-Kernel-Batch-6
-        Meta/Experiments/OMNI-Kernel-Batch-7 Meta/Experiments/OMNI-Kernel-Batch-8 Meta/Experiments/OMNI-Kernel-Batch-9 Meta/Experiments/OMNI-Kernel-Batch-10)
+  prot=(Kernel ExileKernel Documentation Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-2 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-3
+        Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-4 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-5 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-6
+        Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-9 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10)
   # Archived documents are restored only for CI validation. Exclude exactly those
   # paths from workspace hygiene checks; do not broadly ignore Ports/ or docs.
   filter_restored_docs() {
@@ -218,12 +218,12 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-t
   else bad "protected paths modified:"; echo "$dirty"; fi
   # Nothing may differ from HEAD outside Batch 11 and the CI workflow, except
   # the exact documentation files restored from the external archive for CI.
-  other="$(filter_restored_docs "$(git -C "$REPO" status --porcelain --untracked-files=all)" | grep -v -E ' (Meta/Experiments/OMNI-Kernel-Batch-11/?|\.github/workflows/?)' || true)"
-  if [ -z "$other" ]; then ok "the work tree differs from HEAD only under Meta/Experiments/OMNI-Kernel-Batch-11/ and .github/workflows/"
+  other="$(filter_restored_docs "$(git -C "$REPO" status --porcelain --untracked-files=all)" | grep -v -E ' (Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-11/?|\.github/workflows/?)' || true)"
+  if [ -z "$other" ]; then ok "the work tree differs from HEAD only under Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-11/ and .github/workflows/"
   else bad "unexpected changes outside Batch 11 and the CI workflow:"; echo "$other"; fi
   if [ -n "${OMNI_BASE_REF:-}" ]; then
     if git -C "$REPO" rev-parse --verify -q "$OMNI_BASE_REF^{commit}" >/dev/null; then
-      outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" | grep -v -E '^(Meta/Experiments/OMNI-Kernel-Batch-11/|\.github/workflows/omni-kernel\.yml)' || true)"
+      outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" | grep -v -E '^(Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-11/|\.github/workflows/omni-kernel\.yml)' || true)"
       if [ -z "$outside" ]; then ok "tracked files equal $OMNI_BASE_REF outside Batch 11 and the CI workflow"
       else bad "tracked files differ from $OMNI_BASE_REF:"; echo "$outside"; fi
     else bad "OMNI_BASE_REF '$OMNI_BASE_REF' is not a commit"; fi
