@@ -60,7 +60,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 # Install rustup, then the exact compiler, components and freestanding target
-# required by Meta/Experiments/OMNI-Kernel-Batch-10/toolchain.pin.
+# required by Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/toolchain.pin.
 RUN mkdir -p "${CARGO_HOME}/bin" "${RUSTUP_HOME}" \
     && curl --proto '=https' --tlsv1.2 --retry 5 --retry-connrefused -fsSLo /tmp/rustup-init https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init \
     && chmod +x /tmp/rustup-init \
