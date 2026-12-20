@@ -6,7 +6,7 @@ the H3 host tests; no H3 production source or behavior is changed."""
 import os, pathlib, py_compile, re, subprocess, sys, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 BASE = os.environ.get("EUK_U4_BASE", "09bc964c134ad9615a3ea88cafdeec8bf4b5aad9")
 UPSTREAM = os.environ.get("EUK_U4_UPSTREAM", "b08e117f3d87be5bb3dbb26a4236ddc9144030ba")
 U4 = ROOT / "src" / "u4"
