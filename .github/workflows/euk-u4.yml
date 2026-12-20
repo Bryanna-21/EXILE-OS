@@ -7,7 +7,7 @@ on:
       - "repair/euk-u3-h3-integration-2026-12-07"
       - "delivery/euk-u4-**"
     paths:
-      - "ExileKernel/**"
+      - "Nebula-Kernel/Source/EUK/**"
       - ".github/workflows/euk-u4.yml"
 
 permissions:
@@ -40,38 +40,38 @@ jobs:
           targets: x86_64-unknown-none
 
       - name: U4 host tests and no_std compilation (pinned 1.91.1)
-        run: python3 ExileKernel/scripts/test_u4.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_u4.py
 
       - name: apply_u4.py patcher tests
-        run: python3 ExileKernel/scripts/test_apply_u4.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_apply_u4.py
 
       - name: U4 static audit
-        run: python3 ExileKernel/scripts/audit_u4.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/audit_u4.py
 
       - name: Earlier-milestone regression tests (H2, H3, U3)
         run: |
-          python3 ExileKernel/scripts/audit_h2.py
-          python3 ExileKernel/scripts/test_h2.py
-          python3 ExileKernel/scripts/audit_h3.py
-          python3 ExileKernel/scripts/test_apply_h3.py
-          python3 ExileKernel/scripts/test_h3.py
-          python3 ExileKernel/scripts/audit_u3.py
-          python3 ExileKernel/scripts/test_u3.py
+          python3 Nebula-Kernel/Source/EUK/scripts/audit_h2.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h2.py
+          python3 Nebula-Kernel/Source/EUK/scripts/audit_h3.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_apply_h3.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h3.py
+          python3 Nebula-Kernel/Source/EUK/scripts/audit_u3.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_u3.py
 
       - name: Build default, high-half, U3 and U4 kernels (pinned toolchain, x86_64-unknown-none)
         run: |
-          python3 ExileKernel/scripts/build.py --output ExileKernel/build/default --test-exit
-          python3 ExileKernel/scripts/build.py --output ExileKernel/build/high-half --high-half --test-exit
-          python3 ExileKernel/scripts/build.py --output ExileKernel/build/u4 --high-half --u4 --test-exit
-          for d in default high-half u4; do grub-file --is-x86-multiboot ExileKernel/build/$d/euk.elf; done
+          python3 Nebula-Kernel/Source/EUK/scripts/build.py --output Nebula-Kernel/Source/EUK/build/default --test-exit
+          python3 Nebula-Kernel/Source/EUK/scripts/build.py --output Nebula-Kernel/Source/EUK/build/high-half --high-half --test-exit
+          python3 Nebula-Kernel/Source/EUK/scripts/build.py --output Nebula-Kernel/Source/EUK/build/u4 --high-half --u4 --test-exit
+          for d in default high-half u4; do grub-file --is-x86-multiboot Nebula-Kernel/Source/EUK/build/$d/euk.elf; done
 
       - name: QEMU runtime validation (preflight, int3, six fault probes, regressions)
         env:
-          EUK_U4_WORK: ${{ github.workspace }}/ExileKernel/build/u4-qemu
-        run: python3 ExileKernel/scripts/u4_qemu_test.py
+          EUK_U4_WORK: ${{ github.workspace }}/Nebula-Kernel/Source/EUK/build/u4-qemu
+        run: python3 Nebula-Kernel/Source/EUK/scripts/u4_qemu_test.py
 
       - name: Verify the delivery manifest matches the tree
-        run: python3 ExileKernel/scripts/make_u4_manifest.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/make_u4_manifest.py
 
       - name: Upload logs
         if: always()
@@ -79,5 +79,5 @@ jobs:
         with:
           name: euk-u4-logs
           path: |
-            ExileKernel/build/u4-qemu/*.log
+            Nebula-Kernel/Source/EUK/build/u4-qemu/*.log
           if-no-files-found: ignore
