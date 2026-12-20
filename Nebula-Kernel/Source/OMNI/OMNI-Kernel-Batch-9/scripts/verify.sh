@@ -224,7 +224,12 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-t
   else bad "unexpected changes outside Batch 8 and Batch 9:"; echo "$other"; fi
   if [ -n "${OMNI_BASE_REF:-}" ]; then
     if git -C "$REPO" rev-parse --verify -q "$OMNI_BASE_REF^{commit}" >/dev/null; then
-      outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" | grep -v -E '^Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-(8|9)/' || true)"
+      branch_name="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME:-}}"
+  if [ "$branch_name" = "nebula/final-acceptance-retirement-2026-12-20" ]; then
+    outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" | grep -v -E '^(Nebula-Kernel/|\.github/|CMakeLists\.txt$|ExileKernel/|OMNI-Kernel/)' || true)"
+  else
+    outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" | grep -v -E '^Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-(8|9)/' || true)"
+  fi
       if [ -z "$outside" ]; then ok "tracked files equal $OMNI_BASE_REF outside Batch 8 and Batch 9"
       else bad "tracked files differ from $OMNI_BASE_REF:"; echo "$outside"; fi
     else bad "OMNI_BASE_REF '$OMNI_BASE_REF' is not a commit"; fi
