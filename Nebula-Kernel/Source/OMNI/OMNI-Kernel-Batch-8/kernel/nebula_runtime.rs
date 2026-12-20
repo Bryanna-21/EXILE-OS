@@ -608,6 +608,8 @@ extern "C" fn idle(_: u64) -> ! {
                         out!("NEBULA PROCESS: spawn/wait/reap passed\n");
 #[cfg(nebula_supervision_test)]
                         out!("NEBULA SERVICE: supervision/heartbeat/restart/reap passed\n");
+#[cfg(nebula_graceful_stop_test)]
+                        out!("NEBULA SERVICE: graceful stop request/ack/reap passed\n");
                         out!("NEBULA RUNTIME: canonical process exit, thread reaping, IPC cleanup and address-space reclamation passed\n");
                         finish(true);
                     }
