@@ -7,8 +7,8 @@ on:
     paths:
       - "Nebula-Kernel/Source/EUK/**"
       - "Meta/Exile/platform/**"
-      - "Meta/Experiments/OMNI-Kernel-Batch-*/Cargo.toml"
-      - "Meta/Experiments/OMNI-Kernel-Batch-*/Cargo.lock"
+      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*/Cargo.toml"
+      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*/Cargo.lock"
       - "Toolchain/**"
       - ".gitmodules"
       - ".github/workflows/exile-dependency-audit.yml"
@@ -16,8 +16,8 @@ on:
     paths:
       - "Nebula-Kernel/Source/EUK/**"
       - "Meta/Exile/platform/**"
-      - "Meta/Experiments/OMNI-Kernel-Batch-*/Cargo.toml"
-      - "Meta/Experiments/OMNI-Kernel-Batch-*/Cargo.lock"
+      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*/Cargo.toml"
+      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*/Cargo.lock"
       - "Toolchain/**"
       - ".gitmodules"
       - ".github/workflows/exile-dependency-audit.yml"
