@@ -367,7 +367,40 @@ extern "sysv64" fn thread_exit(status: i32) -> ! {
     unsafe { dispatch::exit_current(&SLOT, status) }
 }
 
-fn build_user_space(ram_top: u64) {
+#[cfg(nebula_process_test)]
+fn build_user_space(ram_top: u64) -> (u64, u64) {
+    let (module_start, module_len) = boot_module_range(b"omni-init")
+        .unwrap_or_else(|| fail("Nebula process test init module missing"));
+    // SAFETY: the Multiboot module range was validated against ram_top and the identity map.
+    let bytes = unsafe { core::slice::from_raw_parts(module_start as *const u8, module_len) };
+    let image = omni8::elf::parse(bytes, USER_WINDOW.start, USER_WINDOW.end)
+        .unwrap_or_else(|_| fail("Nebula process test init ELF invalid"));
+    let stack_top = USER_WINDOW.end - PAGE_SIZE;
+    let frames = unsafe { FRAMES.get() };
+    let mut mem = Identity;
+    let mut mapper = Mapper::new(&mut mem, frames, USER_WINDOW)
+        .unwrap_or_else(|_| fail("Nebula process test init root"));
+    if build_kernel_map(&mut mapper, ram_top).is_err() {
+        if mapper.destroy_tables().is_err() { fail("Nebula process test init map rollback"); }
+        fail("Nebula process test init kernel map");
+    }
+    let mut sink = NebulaProcessSink::new(mapper, 7);
+    let loaded = match omni8::process::load_process(bytes, USER_WINDOW, stack_top, CHILD_STACK_PAGES, &mut sink) {
+        Ok(image) => image,
+        Err(_) => { sink.abort(); fail("Nebula process test init load"); }
+    };
+    let root = sink.root().unwrap_or_else(|| fail("Nebula process test init root missing"));
+    if !sink.published || loaded.entry != image.entry {
+        sink.abort();
+        fail("Nebula process test init publication");
+    }
+    drop(sink);
+    USER_ROOT.store(root, Ordering::Release);
+    (loaded.entry, loaded.stack_pointer)
+}
+
+#[cfg(not(nebula_process_test))]
+fn build_user_space(ram_top: u64) -> (u64, u64) {
     let blob_start = sym!(omni8_nebula_user_blob_start);
     let blob_end = sym!(omni8_nebula_user_blob_end);
     let blob_len = usize::try_from(blob_end - blob_start)
@@ -403,6 +436,7 @@ fn build_user_space(ram_top: u64) {
         fail("Nebula user address-space registration");
     }
     USER_ROOT.store(root, Ordering::Release);
+    (USER_CODE, USER_STACK_TOP)
 }
 
 extern "C" fn user_mode_entry(abi_id: u64) -> i32 {
@@ -488,6 +522,8 @@ extern "C" fn idle(_: u64) -> ! {
                                 fail("Nebula process table leaked records");
                             }
                         }
+#[cfg(nebula_process_test)]
+                        out!("NEBULA PROCESS: spawn/wait/reap passed\n");
                         out!("NEBULA RUNTIME: canonical process exit, thread reaping, IPC cleanup and address-space reclamation passed\n");
                         finish(true);
                     }
@@ -809,9 +845,9 @@ pub fn run(ram_top: u64, info_ptr: u64) -> ! {
     SLOT.install(kernel);
     // Install SYSCALL MSRs against the same per-CPU stack selected by switch_thread.
     unsafe { msr::init_syscall(PERCPU.get() as *mut PerCpu); }
-    build_user_space(ram_top);
+    let (init_entry, init_stack) = build_user_space(ram_top);
     let process_pid = unsafe {
-        PROCESS_TABLE.get().reserve_init(7, USER_CODE, USER_STACK_TOP)
+        PROCESS_TABLE.get().reserve_init(7, init_entry, init_stack)
             .unwrap_or_else(|_| fail("Nebula initial process reservation"))
     };
     if process_pid != ProcessId::from_raw(1).unwrap_or_else(|| fail("Nebula initial PID")) {
