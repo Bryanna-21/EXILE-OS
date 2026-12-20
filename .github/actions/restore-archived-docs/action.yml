@@ -29,6 +29,11 @@ runs:
             # Port patch READMEs are unrelated to archived validation inputs and
             # intentionally remain outside the Batch 11 verification workspace.
             [[ "$relative" == Ports/* ]] && continue
+            # Archived EUK documents now belong only under the staged Nebula source.
+            # Do not recreate the retired ExileKernel root in the CI workspace.
+            if [[ "$relative" == ExileKernel/* ]]; then
+              relative="Nebula-Kernel/Source/EUK/${relative#ExileKernel/}"
+            fi
             target="$GITHUB_WORKSPACE/$relative"
             if [[ ! -e "$target" ]]; then
               mkdir -p "$(dirname "$target")"
@@ -40,19 +45,6 @@ runs:
             # excludes only paths named by this archive-derived manifest.
             manifest_path="$(realpath --relative-to="$git_root" "$target")"
             printf '%s\n' "$manifest_path" >> "$restore_manifest"
-            # Nebula keeps a synchronized EUK source tree. Mirror archived
-            # validation inputs there as well; they remain ephemeral CI files.
-            if [[ "$relative" == ExileKernel/* ]]; then
-              local nebula_relative="Nebula-Kernel/Source/EUK/${relative#ExileKernel/}"
-              local nebula_target="$GITHUB_WORKSPACE/$nebula_relative"
-              if [[ ! -e "$nebula_target" ]]; then
-                mkdir -p "$(dirname "$nebula_target")"
-                cp -p "$source" "$nebula_target"
-                restored=$((restored + 1))
-              fi
-              nebula_manifest_path="$(realpath --relative-to="$git_root" "$nebula_target")"
-              printf '%s\n' "$nebula_manifest_path" >> "$restore_manifest"
-            fi
           done < <(find "$source_root" -type f -name "$pattern" -print0)
         }
 
@@ -63,9 +55,9 @@ runs:
           restore_documents "$GITHUB_WORKSPACE/.ci-documentation-archive/EXILE-OS-ROOT" "*.json"
         fi
 
-        test -f ExileKernel/docs/K1_DEPENDENCY_REGISTER.json
-        test -f ExileKernel/docs/K1_SUBSYSTEM_MATRIX.json
-        test -f ExileKernel/docs/H5_IMPLEMENTATION_MANIFEST.json
+        test -f Nebula-Kernel/Source/EUK/docs/K1_DEPENDENCY_REGISTER.json
+        test -f Nebula-Kernel/Source/EUK/docs/K1_SUBSYSTEM_MATRIX.json
+        test -f Nebula-Kernel/Source/EUK/docs/H5_IMPLEMENTATION_MANIFEST.json
         test -f H4_MANIFEST.json
 
         rm -rf .ci-documentation-archive
