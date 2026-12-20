@@ -6,7 +6,7 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "OMNI-Kernel/**"
+      - "Nebula-Kernel/Source/OMNI/**"
       - ".github/workflows/omni-migration-validation.yml"
   push:
     branches:
@@ -45,7 +45,7 @@ on:
       # Include ELF allocation failure and zero-fill checks in CI.
       # ELF64 validation and the boot-path work that follows.
     paths:
-      - "OMNI-Kernel/**"
+      - "Nebula-Kernel/Source/OMNI/**"
       - ".github/workflows/omni-migration-validation.yml"
 
 permissions:
@@ -65,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           for b in 7 8 9 10 11; do
-            d="OMNI-Kernel/OMNI-Kernel-Batch-$b"
+            d="Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-$b"
             cargo fmt --manifest-path "$d/Cargo.toml" -- --check
             cargo clippy --manifest-path "$d/Cargo.toml" --offline --all-targets -- -D warnings
           done
@@ -74,8 +74,8 @@ jobs:
         run: |
           set -euo pipefail
           for b in 7 8 9 10 11; do
-            cargo test --manifest-path "OMNI-Kernel/OMNI-Kernel-Batch-$b/Cargo.toml" --offline --locked
-            cargo test --manifest-path "OMNI-Kernel/OMNI-Kernel-Batch-$b/Cargo.toml" --offline --locked --release
+            cargo test --manifest-path "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-$b/Cargo.toml" --offline --locked
+            cargo test --manifest-path "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-$b/Cargo.toml" --offline --locked --release
           done
 
   zig-hosted:
@@ -91,7 +91,7 @@ jobs:
         run: |
           set -euo pipefail
           for b in 2 3 4 5 6; do
-            (cd "OMNI-Kernel/OMNI-Kernel-Batch-$b" && zig build test --summary all)
+            (cd "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-$b" && zig build test --summary all)
           done
 
   x86-64-qemu:
@@ -109,4 +109,4 @@ jobs:
       - name: Run fail-closed B19 independent build and runtime acceptance
         env:
           OMNI8_QEMU: qemu-system-x86_64
-        run: python3 OMNI-Kernel/scripts/acceptance.py --out "$RUNNER_TEMP/omni-b19-acceptance"
+        run: python3 Nebula-Kernel/Source/OMNI/scripts/acceptance.py --out "$RUNNER_TEMP/omni-b19-acceptance"
