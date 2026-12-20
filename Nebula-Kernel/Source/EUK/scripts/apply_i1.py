@@ -2,7 +2,7 @@
 """Apply the I1 integration to a clean checkout.
 
 Run from the repository root after copying the I1 overlay files into place:
-    python3 ExileKernel/scripts/apply_i1.py [--check]
+    python3 Nebula-Kernel/Source/EUK/scripts/apply_i1.py [--check]
 
 Only two existing files change: `src/kernel.rs` (one cfg-gated, dormant `mod i1;`) and
 `scripts/build.py` (the `--i1` flag and its cfg wiring). Both are verified against the base
