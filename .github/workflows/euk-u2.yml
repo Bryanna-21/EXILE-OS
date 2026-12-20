@@ -13,13 +13,13 @@ on:
       - delivery/euk-k2-final-validation-2026-12-12
       - main
     paths:
-      - "ExileKernel/**"
+      - "Nebula-Kernel/Source/EUK/**"
       - ".github/workflows/euk-u2.yml"
   pull_request:
     branches:
       - main
     paths:
-      - "ExileKernel/**"
+      - "Nebula-Kernel/Source/EUK/**"
       - ".github/workflows/euk-u2.yml"
 
 permissions:
@@ -51,101 +51,101 @@ jobs:
           targets: x86_64-unknown-none
 
       - name: Run focused F4 host tests and no_std check
-        run: python3 ExileKernel/scripts/test_f4.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_f4.py
       - name: Run combined host regression suite (A1-G4, including F2/F3/F4)
-        run: python3 ExileKernel/scripts/test.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test.py
 
       - name: Audit and test H2
         run: |
-          python3 ExileKernel/scripts/audit_h2.py
-          python3 ExileKernel/scripts/test_apply_h2.py
-          python3 ExileKernel/scripts/test_h2.py
+          python3 Nebula-Kernel/Source/EUK/scripts/audit_h2.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_apply_h2.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h2.py
 
       - name: Audit and test H3
         run: |
-          python3 ExileKernel/scripts/audit_h3.py
-          python3 ExileKernel/scripts/test_apply_h3.py
-          python3 ExileKernel/scripts/test_h3.py
+          python3 Nebula-Kernel/Source/EUK/scripts/audit_h3.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_apply_h3.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h3.py
 
       - name: Run U2 host tests
-        run: python3 ExileKernel/scripts/test_u2.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_u2.py
 
       - name: Audit and test U3
         run: |
-          python3 ExileKernel/scripts/audit_u3.py
-          python3 ExileKernel/scripts/test_u3.py
+          python3 Nebula-Kernel/Source/EUK/scripts/audit_u3.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_u3.py
       - name: Build default kernel
         run: |
-          python3 ExileKernel/scripts/build.py --output ExileKernel/build/default --test-exit
+          python3 Nebula-Kernel/Source/EUK/scripts/build.py --output Nebula-Kernel/Source/EUK/build/default --test-exit
 
       - name: Build U2 high-half kernel
         run: |
-          python3 ExileKernel/scripts/build.py --output ExileKernel/build/high-half --high-half --test-exit
+          python3 Nebula-Kernel/Source/EUK/scripts/build.py --output Nebula-Kernel/Source/EUK/build/high-half --high-half --test-exit
 
       - name: Audit Phase 1 VM runtime boundary
-        run: python3 ExileKernel/scripts/audit_vm_runtime.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/audit_vm_runtime.py
       - name: Run per-CPU VM runtime host and no_std checks
-        run: python3 ExileKernel/scripts/test_vm_runtime_backend.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_vm_runtime_backend.py
       - name: Build Phase 1 VM runtime (compile-only; no activation)
-        run: python3 ExileKernel/scripts/build.py --output ExileKernel/build/vm-runtime --high-half --vm-runtime --test-exit
+        run: python3 Nebula-Kernel/Source/EUK/scripts/build.py --output Nebula-Kernel/Source/EUK/build/vm-runtime --high-half --vm-runtime --test-exit
       - name: Verify Phase 1 VM runtime image
         run: |
-          test -f ExileKernel/build/vm-runtime/euk.elf
-          grub-file --is-x86-multiboot ExileKernel/build/vm-runtime/euk.elf
+          test -f Nebula-Kernel/Source/EUK/build/vm-runtime/euk.elf
+          grub-file --is-x86-multiboot Nebula-Kernel/Source/EUK/build/vm-runtime/euk.elf
 
       - name: Build U3 high-half kernel
         run: |
-          python3 ExileKernel/scripts/build.py --output ExileKernel/build/u3 --high-half --u3 --test-exit
+          python3 Nebula-Kernel/Source/EUK/scripts/build.py --output Nebula-Kernel/Source/EUK/build/u3 --high-half --u3 --test-exit
       - name: Verify Multiboot images
         run: |
-          test -f ExileKernel/build/default/euk.elf
-          test -f ExileKernel/build/high-half/euk.elf
-          test -f ExileKernel/build/u3/euk.elf
-          grub-file --is-x86-multiboot ExileKernel/build/default/euk.elf
-          grub-file --is-x86-multiboot ExileKernel/build/high-half/euk.elf
-          grub-file --is-x86-multiboot ExileKernel/build/u3/euk.elf
+          test -f Nebula-Kernel/Source/EUK/build/default/euk.elf
+          test -f Nebula-Kernel/Source/EUK/build/high-half/euk.elf
+          test -f Nebula-Kernel/Source/EUK/build/u3/euk.elf
+          grub-file --is-x86-multiboot Nebula-Kernel/Source/EUK/build/default/euk.elf
+          grub-file --is-x86-multiboot Nebula-Kernel/Source/EUK/build/high-half/euk.elf
+          grub-file --is-x86-multiboot Nebula-Kernel/Source/EUK/build/u3/euk.elf
       - name: Boot default kernel in QEMU
         shell: bash
         run: |
-          mkdir -p ExileKernel/build/default/iso-root/boot/grub
-          cp ExileKernel/build/default/euk.elf ExileKernel/build/default/iso-root/boot/euk.elf
-          printf 'set timeout=0\nset default=0\nmenuentry "EUK" {\n  multiboot /boot/euk.elf\n  boot\n}\n' > ExileKernel/build/default/iso-root/boot/grub/grub.cfg
-          grub-mkrescue -o ExileKernel/build/default/euk.iso ExileKernel/build/default/iso-root
+          mkdir -p Nebula-Kernel/Source/EUK/build/default/iso-root/boot/grub
+          cp Nebula-Kernel/Source/EUK/build/default/euk.elf Nebula-Kernel/Source/EUK/build/default/iso-root/boot/euk.elf
+          printf 'set timeout=0\nset default=0\nmenuentry "EUK" {\n  multiboot /boot/euk.elf\n  boot\n}\n' > Nebula-Kernel/Source/EUK/build/default/iso-root/boot/grub/grub.cfg
+          grub-mkrescue -o Nebula-Kernel/Source/EUK/build/default/euk.iso Nebula-Kernel/Source/EUK/build/default/iso-root
           set +e
-          timeout 30s qemu-system-x86_64 -machine q35 -accel tcg -cpu qemu64 -m 256M -cdrom ExileKernel/build/default/euk.iso -boot d -display none -serial file:ExileKernel/build/default/serial.log -monitor none -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04
+          timeout 30s qemu-system-x86_64 -machine q35 -accel tcg -cpu qemu64 -m 256M -cdrom Nebula-Kernel/Source/EUK/build/default/euk.iso -boot d -display none -serial file:Nebula-Kernel/Source/EUK/build/default/serial.log -monitor none -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04
           status=$?
           set -e
-          cat ExileKernel/build/default/serial.log
+          cat Nebula-Kernel/Source/EUK/build/default/serial.log
           test "$status" -eq 33
-          grep -q 'EUK BOOT_OK' ExileKernel/build/default/serial.log
+          grep -q 'EUK BOOT_OK' Nebula-Kernel/Source/EUK/build/default/serial.log
 
       - name: Boot U2 high-half kernel in QEMU
         shell: bash
         run: |
-          mkdir -p ExileKernel/build/high-half/iso-root/boot/grub
-          cp ExileKernel/build/high-half/euk.elf ExileKernel/build/high-half/iso-root/boot/euk.elf
-          printf 'set timeout=0\nset default=0\nmenuentry "EUK U2" {\n  multiboot /boot/euk.elf\n  boot\n}\n' > ExileKernel/build/high-half/iso-root/boot/grub/grub.cfg
-          grub-mkrescue -o ExileKernel/build/high-half/euk.iso ExileKernel/build/high-half/iso-root
+          mkdir -p Nebula-Kernel/Source/EUK/build/high-half/iso-root/boot/grub
+          cp Nebula-Kernel/Source/EUK/build/high-half/euk.elf Nebula-Kernel/Source/EUK/build/high-half/iso-root/boot/euk.elf
+          printf 'set timeout=0\nset default=0\nmenuentry "EUK U2" {\n  multiboot /boot/euk.elf\n  boot\n}\n' > Nebula-Kernel/Source/EUK/build/high-half/iso-root/boot/grub/grub.cfg
+          grub-mkrescue -o Nebula-Kernel/Source/EUK/build/high-half/euk.iso Nebula-Kernel/Source/EUK/build/high-half/iso-root
           set +e
-          timeout 30s qemu-system-x86_64 -machine q35 -accel tcg -cpu qemu64 -m 256M -cdrom ExileKernel/build/high-half/euk.iso -boot d -display none -serial file:ExileKernel/build/high-half/serial.log -monitor none -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04
+          timeout 30s qemu-system-x86_64 -machine q35 -accel tcg -cpu qemu64 -m 256M -cdrom Nebula-Kernel/Source/EUK/build/high-half/euk.iso -boot d -display none -serial file:Nebula-Kernel/Source/EUK/build/high-half/serial.log -monitor none -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04
           status=$?
           set -e
-          cat ExileKernel/build/high-half/serial.log
+          cat Nebula-Kernel/Source/EUK/build/high-half/serial.log
           test "$status" -eq 33
-          grep -q 'EUK: U2 high-half rip=' ExileKernel/build/high-half/serial.log
-          grep -q ' rsp=' ExileKernel/build/high-half/serial.log
+          grep -q 'EUK: U2 high-half rip=' Nebula-Kernel/Source/EUK/build/high-half/serial.log
+          grep -q ' rsp=' Nebula-Kernel/Source/EUK/build/high-half/serial.log
 
       - name: Boot U3 high-half kernel in QEMU
         shell: bash
         run: |
-          mkdir -p ExileKernel/build/u3/iso-root/boot/grub
-          cp ExileKernel/build/u3/euk.elf ExileKernel/build/u3/iso-root/boot/euk.elf
-          printf 'set timeout=0\nset default=0\nmenuentry "EUK U3" {\n  multiboot /boot/euk.elf\n  boot\n}\n' > ExileKernel/build/u3/iso-root/boot/grub/grub.cfg
-          grub-mkrescue -o ExileKernel/build/u3/euk.iso ExileKernel/build/u3/iso-root
+          mkdir -p Nebula-Kernel/Source/EUK/build/u3/iso-root/boot/grub
+          cp Nebula-Kernel/Source/EUK/build/u3/euk.elf Nebula-Kernel/Source/EUK/build/u3/iso-root/boot/euk.elf
+          printf 'set timeout=0\nset default=0\nmenuentry "EUK U3" {\n  multiboot /boot/euk.elf\n  boot\n}\n' > Nebula-Kernel/Source/EUK/build/u3/iso-root/boot/grub/grub.cfg
+          grub-mkrescue -o Nebula-Kernel/Source/EUK/build/u3/euk.iso Nebula-Kernel/Source/EUK/build/u3/iso-root
           set +e
-          timeout 30s qemu-system-x86_64 -machine q35 -accel tcg -cpu qemu64 -m 256M -cdrom ExileKernel/build/u3/euk.iso -boot d -display none -serial file:ExileKernel/build/u3/serial.log -monitor none -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04
+          timeout 30s qemu-system-x86_64 -machine q35 -accel tcg -cpu qemu64 -m 256M -cdrom Nebula-Kernel/Source/EUK/build/u3/euk.iso -boot d -display none -serial file:Nebula-Kernel/Source/EUK/build/u3/serial.log -monitor none -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04
           status=$?
           set -e
-          cat ExileKernel/build/u3/serial.log
+          cat Nebula-Kernel/Source/EUK/build/u3/serial.log
           test "$status" -eq 33
-          grep -q 'EUK: U3 selftest ok' ExileKernel/build/u3/serial.log
+          grep -q 'EUK: U3 selftest ok' Nebula-Kernel/Source/EUK/build/u3/serial.log
