@@ -163,6 +163,19 @@ unsafe extern "C" fn nebula_ipc_syscall_dispatch(frame: *mut SyscallFrame) {
         frame.rax = ipc_status::INVALID_STATE as u64;
         return;
     };
+    match frame.rax {
+        SYS_PROCESS_SPAWN => {
+            frame.rax = process_spawn_syscall(caller, space, frame) as u64;
+            let _ = unsafe { runtime.preempt_point() };
+            return;
+        }
+        SYS_PROCESS_WAIT => {
+            frame.rax = process_wait_syscall(caller, frame) as u64;
+            let _ = unsafe { runtime.preempt_point() };
+            return;
+        }
+        _ => {}
+    }
     // SAFETY: IDENTITIES is static and its mutable operations are serialized at
     // scheduler boundaries; the adapter never holds a reference across a switch.
     let scheduler = unsafe { CanonicalIpcScheduler::new(&runtime, IDENTITIES.as_mut_ptr()) };
@@ -387,8 +400,10 @@ fn build_user_space(ram_top: u64) {
     USER_ROOT.store(root, Ordering::Release);
 }
 
-extern "C" fn user_mode_entry(_: u64) -> i32 {
-    let frame = omni8::usermode::iret_frame(USER_CODE, USER_STACK_TOP, USER_WINDOW)
+extern "C" fn user_mode_entry(abi_id: u64) -> i32 {
+    let process = unsafe { PROCESS_TABLE.get().by_abi_thread(abi_id as u32) }
+        .unwrap_or_else(|| fail("Nebula ring-3 process record missing"));
+    let frame = omni8::usermode::iret_frame(process.entry(), process.stack_pointer(), USER_WINDOW)
         .unwrap_or_else(|_| fail("Nebula ring-3 IRET frame"));
     // Keep the IRET frame on this scheduler-owned kernel stack; assembly consumes it
     // before switching RSP to the mapped CPL3 stack.
@@ -490,6 +505,261 @@ extern "C" fn idle(_: u64) -> ! {
     }
 }
 
+
+const SYS_PROCESS_SPAWN: u64 = 0x1F9;
+const SYS_PROCESS_WAIT: u64 = 0x1FA;
+const CHILD_STACK_PAGES: u64 = 2;
+const MAX_PROCESS_PAGES: usize = 256;
+const CHILD_ABI_PREFIX: u32 = 0xA502_0000;
+
+#[derive(Clone, Copy)]
+struct ProcessResources {
+    pid: ProcessId,
+    abi_id: u32,
+    space: u16,
+    root: u64,
+}
+static PROCESS_RESOURCES: Global<[Option<ProcessResources>; omni8::process_table::MAX_PROCESSES]> =
+    Global::new([None; omni8::process_table::MAX_PROCESSES]);
+
+struct NebulaProcessSink<'a> {
+    mapper: Option<Mapper<'a, Identity, FrameAllocator>>,
+    space: u16,
+    pages: usize,
+    published: bool,
+}
+impl<'a> NebulaProcessSink<'a> {
+    fn new(mapper: Mapper<'a, Identity, FrameAllocator>, space: u16) -> Self {
+        Self { mapper: Some(mapper), space, pages: 0, published: false }
+    }
+    fn root(&self) -> Option<u64> {
+        self.mapper.as_ref().map(Mapper::root)
+    }
+    fn abort_transaction(&mut self) {
+        let Some(mapper) = self.mapper.take() else { return; };
+        if self.published {
+            if !unregister_address_space(self.space, mapper.root()) {
+                fail("Nebula child address-space rollback");
+            }
+            self.published = false;
+        }
+        if mapper.destroy_owned_user_space().is_err() {
+            fail("Nebula child memory rollback");
+        }
+        self.pages = 0;
+    }
+}
+impl omni8::elf::PageSink for NebulaProcessSink<'_> {
+    fn map_page(&mut self, virtual_page: u64, flags: u32) -> Option<&mut [u8; PAGE_SIZE as usize]> {
+        if self.pages >= MAX_PROCESS_PAGES { return None; }
+        let perms = Perms {
+            write: flags & 2 != 0,
+            exec: flags & 1 != 0,
+            user: true,
+        };
+        let phys = self.mapper.as_mut()?.map_allocated_4k(virtual_page, perms).ok()?;
+        self.pages += 1;
+        // SAFETY: this frame was allocated exclusively for this unpublished address space,
+        // and the kernel identity map covers allocator-managed physical RAM.
+        Some(unsafe { &mut *(phys as *mut [u8; PAGE_SIZE as usize]) })
+    }
+}
+impl omni8::process::ProcessSink for NebulaProcessSink<'_> {
+    fn begin(&mut self) -> bool {
+        self.mapper.is_some() && !self.published && self.pages == 0
+    }
+    fn commit(&mut self, _entry: u64, _stack_pointer: u64) -> bool {
+        let Some(root) = self.root() else { return false; };
+        if register_address_space(self.space, root) {
+            self.published = true;
+            true
+        } else { false }
+    }
+    fn abort(&mut self) { self.abort_transaction(); }
+}
+
+fn reserve_process_resource_slot() -> bool {
+    unsafe { PROCESS_RESOURCES.get().iter().any(Option::is_none) }
+}
+fn remember_process_resources(resource: ProcessResources) -> bool {
+    let slots = unsafe { PROCESS_RESOURCES.get() };
+    if slots.iter().flatten().any(|old| old.pid == resource.pid || old.space == resource.space) {
+        return false;
+    }
+    let Some(slot) = slots.iter_mut().find(|slot| slot.is_none()) else { return false; };
+    *slot = Some(resource);
+    true
+}
+fn allocate_process_space() -> Option<u16> {
+    (1..16u16).find(|space| address_space_root(*space).is_none())
+}
+fn take_process_resources(pid: ProcessId) -> Option<ProcessResources> {
+    let slots = unsafe { PROCESS_RESOURCES.get() };
+    let slot = slots.iter_mut().find(|slot| slot.is_some_and(|item| item.pid == pid))?;
+    slot.take()
+}
+
+fn process_spawn_syscall(caller: u32, parent_space: SpaceId, frame: &SyscallFrame) -> i64 {
+    if frame.rsi == 0 || frame.rsi > omni8::process::MAX_MODULE_NAME as u64
+        || frame.rdx != 0 || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0
+    { return -1; }
+    if !reserve_process_resource_slot() { return -6; }
+    let Some(parent) = (unsafe { PROCESS_TABLE.get().by_abi_thread(caller) }) else { return -3; };
+    if parent.address_space() != parent_space || parent.state() == ProcessState::Exited {
+        return -17;
+    }
+    let mut name = [0u8; omni8::process::MAX_MODULE_NAME];
+    if NebulaIpcMemory::copy_in(parent_space, frame.rdi, &mut name[..frame.rsi as usize]).is_err() {
+        return -32;
+    }
+    let module_name = &name[..frame.rsi as usize];
+    if !omni8::process::valid_module_name(module_name) { return -1; }
+    let Some((module_start, module_len)) = boot_module_range(module_name) else { return -1; };
+    // SAFETY: boot_module_range validates the complete module against the reserved Multiboot
+    // range and the identity-mapped RAM ceiling.
+    let bytes = unsafe { core::slice::from_raw_parts(module_start as *const u8, module_len) };
+    let image = match omni8::elf::parse(bytes, USER_WINDOW.start, USER_WINDOW.end) {
+        Ok(image) => image,
+        Err(_) => return -1,
+    };
+    let Some(space) = allocate_process_space() else { return -6; };
+    let stack_top = USER_WINDOW.end - PAGE_SIZE;
+    let pid = match unsafe { PROCESS_TABLE.get().reserve_child(parent.pid(), space, image.entry, stack_top) } {
+        Ok(pid) => pid,
+        Err(_) => return -6,
+    };
+    let abi_id = CHILD_ABI_PREFIX | pid.raw();
+    if unsafe { PROCESS_TABLE.get().by_abi_thread(abi_id) }.is_some()
+        || IDENTITIES.with_ref(|ids| ids.ensure_id_available(abi_id).is_err())
+    {
+        unsafe { let _ = PROCESS_TABLE.get().cancel_reservation(pid); }
+        return -6;
+    }
+
+    let frames = unsafe { FRAMES.get() };
+    let mut mem = Identity;
+    let mut mapper = match Mapper::new(&mut mem, frames, USER_WINDOW) {
+        Ok(mapper) => mapper,
+        Err(_) => {
+            unsafe { let _ = PROCESS_TABLE.get().cancel_reservation(pid); }
+            return -6;
+        }
+    };
+    let ram_top = BOOT_RAM_TOP.load(Ordering::Acquire);
+    if build_kernel_map(&mut mapper, ram_top).is_err() {
+        if mapper.destroy_tables().is_err() { fail("Nebula child kernel-map rollback"); }
+        unsafe { let _ = PROCESS_TABLE.get().cancel_reservation(pid); }
+        return -6;
+    }
+    let mut sink = NebulaProcessSink::new(mapper, space);
+    let loaded = match omni8::process::load_process(
+        bytes, USER_WINDOW, stack_top, CHILD_STACK_PAGES, &mut sink,
+    ) {
+        Ok(image) => image,
+        Err(_) => {
+            sink.abort();
+            unsafe { let _ = PROCESS_TABLE.get().cancel_reservation(pid); }
+            return -6;
+        }
+    };
+    if loaded.entry != image.entry || sink.pages == 0 {
+        sink.abort();
+        unsafe { let _ = PROCESS_TABLE.get().cancel_reservation(pid); }
+        return -17;
+    }
+
+    let params = ThreadParams {
+        entry: user_mode_entry as *const () as usize as u64,
+        arg: abi_id as u64,
+        priority: Priority::new(4).unwrap_or_else(|| fail("Nebula child priority")),
+    };
+    let runtime = unsafe { SyscallRuntime::new(&SLOT) };
+    let created = IDENTITIES.with_mut(|ids| runtime.create_legacy(ids, abi_id, params, space));
+    if created.is_err() {
+        sink.abort();
+        unsafe { let _ = PROCESS_TABLE.get().cancel_reservation(pid); }
+        return -6;
+    }
+    // With IF masked by the SYSCALL entry, the newly runnable thread cannot execute before
+    // its process-table binding is published. The scheduler already atomically bound ABI ID
+    // to the canonical Handle inside create_legacy.
+    unsafe {
+        PROCESS_TABLE.get().bind_abi_thread(pid, abi_id)
+            .unwrap_or_else(|_| fail("Nebula child process identity publication"));
+    }
+    let root = sink.root().unwrap_or_else(|| fail("Nebula child root missing"));
+    if !remember_process_resources(ProcessResources { pid, abi_id, space, root }) {
+        fail("Nebula child resource registry publication");
+    }
+    drop(sink);
+    pid.raw() as i64
+}
+
+fn process_wait_syscall(caller: u32, frame: &SyscallFrame) -> i64 {
+    if frame.rdi == 0 || frame.rdi > u32::MAX as u64 || frame.rsi == 0
+        || frame.rdx != 0 || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0
+    { return -1; }
+    let Some(parent) = (unsafe { PROCESS_TABLE.get().by_abi_thread(caller) }) else { return -3; };
+    let Some(child_pid) = ProcessId::from_raw(frame.rdi as u32) else { return -1; };
+    let Some(child) = (unsafe { PROCESS_TABLE.get().by_pid(child_pid) }) else { return -1; };
+    if child.parent() != Some(parent.pid()) { return -3; }
+    let Some(child_abi) = child.abi_thread_id() else { return -17; };
+    let runtime = unsafe { SyscallRuntime::new(&SLOT) };
+    // SAFETY: the static identity map remains valid and is serialized while this syscall
+    // blocks; join_legacy_ptr releases all map borrows before switching and revalidates caller.
+    let joined = unsafe { runtime.join_legacy_ptr(IDENTITIES.as_mut_ptr(), caller, child_abi) };
+    if !matches!(joined, Ok(Some(_))) { return -17; }
+
+    let state = IDENTITIES.with_ref(|ids| runtime.lifecycle_legacy(ids, child_abi));
+    let status = match state {
+        Ok(Some((State::Terminated, Some(status)))) => status,
+        _ => return -17,
+    };
+    let current_child = unsafe { PROCESS_TABLE.get().by_pid(child_pid) };
+    if current_child.is_some_and(|record| record.state() != ProcessState::Exited) {
+        unsafe {
+            PROCESS_TABLE.get().mark_exited_by_pid(child_pid, status as i64)
+                .unwrap_or_else(|_| fail("Nebula abnormal child-exit reconciliation"));
+        }
+    }
+    let status = match unsafe { PROCESS_TABLE.get().peek_wait(parent.pid(), child_pid) } {
+        Ok(status) => status,
+        Err(_) => return -17,
+    };
+    if NebulaIpcMemory.copy_out(parent.address_space(), frame.rsi, &status.to_le_bytes()).is_err() {
+        return -32;
+    }
+    if unsafe { PROCESS_TABLE.get().commit_wait(parent.pid(), child_pid) }.is_err() {
+        return -17;
+    }
+
+    let Some(resources) = (unsafe { PROCESS_RESOURCES.get().iter().flatten()
+        .find(|resource| resource.pid == child_pid).copied() }) else {
+        fail("Nebula child resource record missing");
+    };
+    let ipc_scheduler = unsafe { CanonicalIpcScheduler::new(&runtime, IDENTITIES.as_mut_ptr()) };
+    IPC.cleanup_space_with_scheduler(resources.space, &ipc_scheduler);
+    let reaped_status = IDENTITIES.with_mut(|ids| runtime.reap_terminated_legacy_id(ids, resources.abi_id));
+    if reaped_status != Some(status as i32) { fail("Nebula child canonical thread reaping"); }
+    if !unregister_address_space(resources.space, resources.root)
+        || address_space_root(resources.space).is_some()
+    { fail("Nebula child address-space unregister"); }
+    let frames = unsafe { FRAMES.get() };
+    let mut mem = Identity;
+    let mapper = Mapper::from_root(&mut mem, frames, resources.root, USER_WINDOW)
+        .unwrap_or_else(|_| fail("Nebula child teardown mapper"));
+    if mapper.destroy_owned_user_space().is_err() { fail("Nebula child frame reclamation"); }
+    unsafe {
+        PROCESS_TABLE.get().mark_resources_reclaimed(child_pid)
+            .unwrap_or_else(|_| fail("Nebula child resource lifecycle"));
+        PROCESS_TABLE.get().reap(child_pid)
+            .unwrap_or_else(|_| fail("Nebula child process record reap"));
+    }
+    let removed = take_process_resources(child_pid);
+    if removed.is_none() { fail("Nebula child resource registry removal"); }
+    0
+}
+
 pub fn timer_tick() {
     if ACTIVE.load(Ordering::Acquire) {
         let _ = dispatch::tick(&SLOT);
@@ -561,7 +831,7 @@ pub fn run(ram_top: u64, info_ptr: u64) -> ! {
     }
     let user_params = ThreadParams {
         entry: user_mode_entry as *const () as usize as u64,
-        arg: 0,
+        arg: USER_PROCESS_ABI_ID as u64,
         priority: Priority::new(4).unwrap_or_else(|_| fail("Nebula user-thread priority")),
     };
     let runtime = unsafe { SyscallRuntime::new(&SLOT) };
