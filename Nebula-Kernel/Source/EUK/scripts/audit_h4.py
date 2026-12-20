@@ -6,7 +6,7 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 H4 = ROOT / "src" / "h4"
 BASELINE = "0cd7a724cb0ed17810b583102c19b316c0d1a6bf"
 REQUIRED = (
