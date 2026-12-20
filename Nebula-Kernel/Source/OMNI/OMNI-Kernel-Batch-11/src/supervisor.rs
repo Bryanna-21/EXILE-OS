@@ -534,6 +534,21 @@ impl Supervisor {
         Ok(())
     }
 
+    /// Record that the runtime force-terminated and canonically reaped a service
+    /// whose graceful-stop deadline expired. The PID must still match the outstanding
+    /// stop transaction; stale completions cannot advance dependency shutdown.
+    pub fn stop_force_reaped(&mut self, name: &[u8], pid: u32) -> Result<(), Error> {
+        let name = ServiceName::parse(name)?;
+        let index = self.index(name)?;
+        let entry = self.entries[index].as_mut().ok_or(Error::UnknownService)?;
+        if entry.pid != pid || pid == 0 || entry.state != ServiceState::Stopping {
+            return Err(Error::StaleProcess);
+        }
+        entry.pid = 0;
+        entry.state = ServiceState::Stopped;
+        Ok(())
+    }
+
     /// Return a process that exceeded its graceful-shutdown deadline and must be force-stopped.
     pub fn shutdown_timeout(&self, now: u64) -> Option<(ServiceName, u32)> {
         self.entries
@@ -731,6 +746,28 @@ mod tests {
         assert_eq!(name.as_bytes(), b"network");
         supervisor.stop_acknowledged(b"network", 1).unwrap();
         assert!(supervisor.shutdown_complete());
+    }
+
+    #[test]
+    fn forced_stop_must_match_outstanding_pid_before_shutdown_advances() {
+        let mut supervisor = Supervisor::new();
+        supervisor.add(manifest(b"network", &[])).unwrap();
+        supervisor.add(manifest(b"app", &[b"network"])).unwrap();
+        supervisor.mark_started(b"network", 11, 0).unwrap();
+        supervisor.mark_started(b"app", 22, 0).unwrap();
+        assert_eq!(
+            supervisor.process_exited(b"network", 11, false, 1),
+            Ok(ServiceState::Failed)
+        );
+        let (name, pid, deadline) = supervisor.next_dependency_stop(2).unwrap();
+        assert_eq!((name.as_bytes(), pid, deadline), (b"app".as_slice(), 22, 7));
+        assert_eq!(supervisor.shutdown_timeout(6), None);
+        assert_eq!(supervisor.shutdown_timeout(7).unwrap().1, 22);
+        assert_eq!(supervisor.stop_force_reaped(b"app", 23), Err(Error::StaleProcess));
+        assert_eq!(supervisor.next_dependency_stop(8), None);
+        supervisor.stop_force_reaped(b"app", 22).unwrap();
+        assert_eq!(supervisor.state(b"app"), Ok(ServiceState::Stopped));
+        assert_eq!(supervisor.next_dependency_stop(9), None);
     }
 
     #[test]
