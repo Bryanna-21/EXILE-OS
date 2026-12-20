@@ -856,21 +856,22 @@ fn service_heartbeat_syscall(caller: u32, frame: &SyscallFrame) -> i64 {
     let Some(process) = (unsafe { PROCESS_TABLE.get().by_abi_thread(caller) }) else {
         return -3;
     };
-    if !matches!(process.state(), ProcessState::Runnable | ProcessState::Running | ProcessState::Blocked)
-        || process.pid().raw() != unsafe { *SERVICE_PID.get() }
-    {
+    if !matches!(process.state(), ProcessState::Runnable | ProcessState::Running | ProcessState::Blocked) {
         return -3;
     }
+    let pid = process.pid().raw();
+    let Some(spec) = (unsafe { SERVICE_REGISTRY.get().spec_by_pid(pid) }) else {
+        return -3;
+    };
     let runtime = unsafe { SyscallRuntime::new(&SLOT) };
-    let now = runtime.now();
-    match unsafe { SERVICE_SUPERVISOR.get().heartbeat(SERVICE_NAME, process.pid().raw(), now) } {
+    match unsafe { SERVICE_SUPERVISOR.get().heartbeat(spec.name, pid, runtime.now()) } {
         Ok(()) => 0,
         Err(_) => -3,
     }
 }
 
-/// Authenticated service control poll. Only the process currently registered for
-/// the fixed service identity may observe its stop request.
+/// Authenticated service control poll. Only a process currently registered in the
+/// bounded runtime registry may observe its dependency-aware stop request.
 fn service_stop_poll_syscall(caller: u32, frame: &SyscallFrame) -> i64 {
     if frame.rdi != 0 || frame.rsi != 0 || frame.rdx != 0
         || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0
@@ -881,21 +882,21 @@ fn service_stop_poll_syscall(caller: u32, frame: &SyscallFrame) -> i64 {
         return -3;
     };
     let pid = process.pid().raw();
-    if !matches!(process.state(), ProcessState::Runnable | ProcessState::Running)
-        || pid == 0 || pid != unsafe { *SERVICE_PID.get() }
-    {
+    if !matches!(process.state(), ProcessState::Runnable | ProcessState::Running) {
         return -3;
     }
-    match unsafe { SERVICE_SUPERVISOR.get().stop_requested(SERVICE_NAME, pid) } {
+    let Some(spec) = (unsafe { SERVICE_REGISTRY.get().spec_by_pid(pid) }) else {
+        return -3;
+    };
+    match unsafe { SERVICE_SUPERVISOR.get().stop_requested(spec.name, pid) } {
         Ok(true) => 1,
         Ok(false) => 0,
         Err(_) => -3,
     }
 }
 
-/// Acknowledgement is accepted only from the registered service PID while its
-/// dependency-aware stop transaction is outstanding. The PID remains live until
-/// normal exit and canonical wait/reap complete.
+/// Acknowledgement is accepted only from the registered service PID while its stop
+/// transaction is outstanding. The PID remains owned until normal exit and canonical reap.
 fn service_stop_ack_syscall(caller: u32, frame: &SyscallFrame) -> i64 {
     if frame.rdi != 0 || frame.rsi != 0 || frame.rdx != 0
         || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0
@@ -906,12 +907,13 @@ fn service_stop_ack_syscall(caller: u32, frame: &SyscallFrame) -> i64 {
         return -3;
     };
     let pid = process.pid().raw();
-    if process.state() != ProcessState::Running
-        || pid == 0 || pid != unsafe { *SERVICE_PID.get() }
-    {
+    if process.state() != ProcessState::Running {
         return -3;
     }
-    match unsafe { SERVICE_SUPERVISOR.get().stop_acknowledged(SERVICE_NAME, pid) } {
+    let Some(spec) = (unsafe { SERVICE_REGISTRY.get().spec_by_pid(pid) }) else {
+        return -3;
+    };
+    match unsafe { SERVICE_SUPERVISOR.get().stop_acknowledged(spec.name, pid) } {
         Ok(()) => 0,
         Err(_) => -3,
     }
