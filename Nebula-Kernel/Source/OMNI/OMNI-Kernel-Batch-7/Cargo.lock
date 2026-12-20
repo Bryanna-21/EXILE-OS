@@ -3,5 +3,12 @@
 version = 4
 
 [[package]]
+name = "nebula-scheduler-core"
+version = "0.1.0"
+
+[[package]]
 name = "omni-kernel-batch7"
 version = "0.0.0"
+dependencies = [
+ "nebula-scheduler-core",
+]
