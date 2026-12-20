@@ -385,13 +385,11 @@ impl Supervisor {
                                 )
                         })
                     });
-                if dependency_failed {
-                    if let Some(current) = self.entries[index].as_mut() {
-                        current.state = ServiceState::Failed;
-                        current.pid = 0;
-                        failed += 1;
-                        changed = true;
-                    }
+                if dependency_failed && let Some(current) = self.entries[index].as_mut() {
+                    current.state = ServiceState::Failed;
+                    current.pid = 0;
+                    failed += 1;
+                    changed = true;
                 }
             }
             if !changed {
@@ -405,6 +403,88 @@ impl Supervisor {
         Ok(self.entries[self.index(name)?]
             .ok_or(Error::UnknownService)?
             .state)
+    }
+
+    /// Begin orderly shutdown of running services whose dependency chain contains a
+    /// terminally failed or stopped service. Select leaves first so dependents stop before
+    /// the providers they rely on. Repeated calls advance the reverse dependency order.
+    pub fn next_dependency_stop(&mut self, now: u64) -> Option<(ServiceName, u32, u64)> {
+        if self.shutting_down {
+            return None;
+        }
+        let mut affected = [false; MAX_SERVICES];
+        for (index, entry) in self.entries.iter().enumerate() {
+            affected[index] = entry.is_some_and(|entry| {
+                matches!(entry.state, ServiceState::Failed | ServiceState::Stopped)
+            });
+        }
+        // The graph is bounded by MAX_SERVICES. A monotonic fixed-point pass marks every
+        // transitive dependent without allocation or recursion.
+        loop {
+            let mut changed = false;
+            for (index, entry) in self.entries.iter().enumerate() {
+                let Some(entry) = entry else { continue };
+                if affected[index] {
+                    continue;
+                }
+                let depends_on_affected = entry
+                    .dependencies
+                    .iter()
+                    .take(entry.dependency_count as usize)
+                    .flatten()
+                    .any(|dependency| {
+                        self.entries
+                            .iter()
+                            .enumerate()
+                            .any(|(dep_index, candidate)| {
+                                affected[dep_index]
+                                    && candidate
+                                        .is_some_and(|candidate| candidate.name == *dependency)
+                            })
+                    });
+                if depends_on_affected {
+                    affected[index] = true;
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        // Do not issue another stop request while an affected service is already
+        // shutting down. The runtime must acknowledge/reap it (or handle its deadline)
+        // before the next dependent in the reverse-order sequence can be selected.
+        if self.entries.iter().enumerate().any(|(index, entry)| {
+            affected[index] && entry.is_some_and(|entry| entry.state == ServiceState::Stopping)
+        }) {
+            return None;
+        }
+        let selected = self.entries.iter().enumerate().find_map(|(index, entry)| {
+            let entry = entry.as_ref()?;
+            if !affected[index]
+                || !matches!(entry.state, ServiceState::Running | ServiceState::Healthy)
+            {
+                return None;
+            }
+            let has_affected_running_dependent =
+                self.entries.iter().enumerate().any(|(other_index, other)| {
+                    affected[other_index]
+                        && other.is_some_and(|other| {
+                            matches!(other.state, ServiceState::Running | ServiceState::Healthy)
+                                && other
+                                    .dependencies
+                                    .iter()
+                                    .take(other.dependency_count as usize)
+                                    .flatten()
+                                    .any(|dependency| *dependency == entry.name)
+                        })
+                });
+            (!has_affected_running_dependent).then_some(index)
+        })?;
+        let entry = self.entries[selected].as_mut()?;
+        entry.state = ServiceState::Stopping;
+        entry.stop_deadline = now.saturating_add(entry.shutdown_timeout);
+        Some((entry.name, entry.pid, entry.stop_deadline))
     }
 
     /// Stop pending/backoff services and prevent further launches or restart attempts.
@@ -602,6 +682,36 @@ mod tests {
 
         assert_eq!(supervisor.reconcile_dependency_failures(), 0);
         assert_eq!(supervisor.state(b"app"), Ok(ServiceState::Running));
+    }
+
+    #[test]
+    fn failed_dependency_stops_running_dependents_in_reverse_order() {
+        let mut supervisor = Supervisor::new();
+        supervisor.add(manifest(b"network", &[])).unwrap();
+        supervisor
+            .add(manifest(b"middleware", &[b"network"]))
+            .unwrap();
+        supervisor.add(manifest(b"app", &[b"middleware"])).unwrap();
+        supervisor.mark_started(b"network", 1, 0).unwrap();
+        supervisor.mark_started(b"middleware", 2, 0).unwrap();
+        supervisor.mark_started(b"app", 3, 0).unwrap();
+        assert_eq!(
+            supervisor.process_exited(b"network", 1, false, 1),
+            Ok(ServiceState::Failed)
+        );
+
+        let (name, pid, deadline) = supervisor.next_dependency_stop(2).unwrap();
+        assert_eq!(name.as_bytes(), b"app");
+        assert_eq!((pid, deadline), (3, 7));
+        assert_eq!(supervisor.next_dependency_stop(3), None);
+        supervisor.stop_acknowledged(b"app", 3).unwrap();
+
+        let (name, pid, deadline) = supervisor.next_dependency_stop(4).unwrap();
+        assert_eq!(name.as_bytes(), b"middleware");
+        assert_eq!((pid, deadline), (2, 9));
+        supervisor.stop_acknowledged(b"middleware", 2).unwrap();
+        assert_eq!(supervisor.next_dependency_stop(10), None);
+        assert_eq!(supervisor.state(b"network"), Ok(ServiceState::Failed));
     }
 
     #[test]
