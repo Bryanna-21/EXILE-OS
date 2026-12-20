@@ -351,6 +351,55 @@ impl Supervisor {
         Ok(entry.state)
     }
 
+    /// Fail services that can no longer start because a required dependency has
+    /// entered a terminal state. Repeats until stable so failure propagates through
+    /// arbitrarily deep dependency chains in one bounded pass.
+    ///
+    /// Running dependents are deliberately not killed here: the runtime must first
+    /// request their orderly shutdown and reap their processes through canonical APIs.
+    pub fn reconcile_dependency_failures(&mut self) -> usize {
+        if self.shutting_down {
+            return 0;
+        }
+        let mut failed = 0;
+        loop {
+            let mut changed = false;
+            for index in 0..self.entries.len() {
+                let Some(entry) = self.entries[index] else {
+                    continue;
+                };
+                if !matches!(entry.state, ServiceState::Pending | ServiceState::Backoff) {
+                    continue;
+                }
+                let dependency_failed = entry
+                    .dependencies
+                    .iter()
+                    .take(entry.dependency_count as usize)
+                    .flatten()
+                    .any(|dependency| {
+                        self.entries.iter().flatten().any(|candidate| {
+                            candidate.name == *dependency
+                                && matches!(
+                                    candidate.state,
+                                    ServiceState::Failed | ServiceState::Stopped
+                                )
+                        })
+                    });
+                if dependency_failed {
+                    if let Some(current) = self.entries[index].as_mut() {
+                        current.state = ServiceState::Failed;
+                        current.pid = 0;
+                        failed += 1;
+                        changed = true;
+                    }
+                }
+            }
+            if !changed {
+                return failed;
+            }
+        }
+    }
+
     pub fn state(&self, name: &[u8]) -> Result<ServiceState, Error> {
         let name = ServiceName::parse(name)?;
         Ok(self.entries[self.index(name)?]
@@ -516,6 +565,43 @@ mod tests {
             supervisor.process_exited(b"svc", 3, false, 30),
             Ok(ServiceState::Failed)
         );
+    }
+
+    #[test]
+    fn terminal_dependency_failure_propagates_through_pending_chain() {
+        let mut supervisor = Supervisor::new();
+        supervisor.add(manifest(b"app", &[b"middleware"])).unwrap();
+        supervisor
+            .add(manifest(b"middleware", &[b"network"]))
+            .unwrap();
+        supervisor.add(manifest(b"network", &[])).unwrap();
+        supervisor.mark_started(b"network", 7, 0).unwrap();
+        assert_eq!(
+            supervisor.process_exited(b"network", 7, false, 1),
+            Ok(ServiceState::Failed)
+        );
+
+        assert_eq!(supervisor.reconcile_dependency_failures(), 2);
+        assert_eq!(supervisor.state(b"middleware"), Ok(ServiceState::Failed));
+        assert_eq!(supervisor.state(b"app"), Ok(ServiceState::Failed));
+        assert_eq!(supervisor.next_startable(100), None);
+        assert_eq!(supervisor.reconcile_dependency_failures(), 0);
+    }
+
+    #[test]
+    fn dependency_failure_reconciliation_does_not_kill_running_dependents() {
+        let mut supervisor = Supervisor::new();
+        supervisor.add(manifest(b"network", &[])).unwrap();
+        supervisor.add(manifest(b"app", &[b"network"])).unwrap();
+        supervisor.mark_started(b"network", 1, 0).unwrap();
+        supervisor.mark_started(b"app", 2, 0).unwrap();
+        assert_eq!(
+            supervisor.process_exited(b"network", 1, false, 1),
+            Ok(ServiceState::Failed)
+        );
+
+        assert_eq!(supervisor.reconcile_dependency_failures(), 0);
+        assert_eq!(supervisor.state(b"app"), Ok(ServiceState::Running));
     }
 
     #[test]
