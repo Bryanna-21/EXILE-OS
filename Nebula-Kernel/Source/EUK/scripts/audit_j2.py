@@ -135,6 +135,8 @@ try:
  allowed = allowed + (".github/workflows/nebula-scheduler-conformance.yml", "Nebula-Kernel/Source/EUK/scripts/test_nebula_scheduler.py")
 
  head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git", "-C", str(REPO), "branch", "--show-current"], capture_output=True, text=True, check=False).stdout.strip()
+ if head == "nebula/post-retirement-inventory-2026-12-21":
+  allowed += ("Nebula-Kernel/CONSOLIDATION.json",)
  if head == "omni/remove-serenity-kernel-2026-12-18":
   deleted_kernel = set(subprocess.run(
    ["git", "-C", str(REPO), "diff", "--name-only", "--diff-filter=D", "origin/main...HEAD", "--", "Kernel/"],
