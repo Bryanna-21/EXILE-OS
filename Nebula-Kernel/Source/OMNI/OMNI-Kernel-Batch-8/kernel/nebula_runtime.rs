@@ -904,6 +904,35 @@ fn service_supervise_syscall(caller: u32, parent_space: SpaceId, frame: &Syscall
                 record_process_exit(child_abi, ABNORMAL_EXIT_STATUS as i32);
                 unsafe { *SERVICE_KILL_REQUESTED.get() = true; }
                 out!("NEBULA SUPERVISOR: health deadline expired; terminating PID {}\n", active_pid);
+
+                // Reap the terminated child before yielding the CPU again. Leaving a killed
+                // service in the supervisor's sleep/retry interval allowed a stale runnable
+                // context to be selected while its address space was being retired.
+                let status = ABNORMAL_EXIT_STATUS as i64;
+                let state = match unsafe {
+                    SERVICE_SUPERVISOR.get().process_exited(
+                        SERVICE_NAME, active_pid, false, now,
+                    )
+                } {
+                    Ok(state) => state,
+                    Err(_) => return -17,
+                };
+                if !reap_supervised_child(&runtime, parent.pid(), pid, child_abi, status) {
+                    return -17;
+                }
+                unsafe {
+                    *SERVICE_PID.get() = 0;
+                    *SERVICE_KILL_REQUESTED.get() = false;
+                }
+                out!("NEBULA SUPERVISOR: omni-service PID {} exited status {} state {:?}\n", active_pid, status, state);
+                match state {
+                    ServiceState::Failed => {
+                        out!("NEBULA SUPERVISOR: restart budget exhausted\n");
+                        return 1;
+                    }
+                    ServiceState::Stopped => return 0,
+                    _ => {}
+                }
             }
         }
         // The supervisor sleeps through the canonical dispatcher; timer ticks continue to
