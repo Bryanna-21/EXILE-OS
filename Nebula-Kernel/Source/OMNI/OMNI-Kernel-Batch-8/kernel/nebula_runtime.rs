@@ -5,7 +5,8 @@ use super::*;
 use core::sync::atomic::AtomicU32;
 use omni8::process_table::{ProcessId, ProcessState, ProcessTable};
 
-const USER_PROCESS_ABI_ID: u32 = 0xA501_0001;
+// Keep the ring-3 process ABI identity aligned with the user probe contract.
+const USER_PROCESS_ABI_ID: u32 = 3;
 use crate::nebula_scheduler_core::{
     dispatch::{self, CpuHooks, KernelSlot},
     kstack::{GUARD_BYTES, StackPool},
