@@ -144,8 +144,6 @@ try:
   allowed += (".github/workflows/nebula-consolidation.yml", ".github/workflows/nebula-scheduler-unification.yml", ".github/actions/restore-archived-docs/action.yml", "Nebula-Kernel/CONSOLIDATION.json", "Nebula-Kernel/Core/Scheduler/", "Nebula-Kernel/Meta/", "Nebula-Kernel/Source/EUK/", "Nebula-Kernel/Source/OMNI/", "Nebula-Kernel/scripts/")
   allowed += (".github/workflows/euk-i1.yml", ".github/workflows/euk-i1-import.yml", ".github/workflows/nebula-scheduler-conformance.yml", ".github/workflows/exile-kernel-boot.yml")
   if head == "nebula/final-acceptance-retirement-2026-12-20":
-   allowed += ("ExileKernel/", "OMNI-Kernel/")
-  if head == "nebula/final-acceptance-retirement-2026-12-20":
    allowed += ("ExileKernel/", "OMNI-Kernel/", ".github/workflows/nebula-consolidation.yml",
                "Nebula-Kernel/scripts/audit_legacy_retirement.py")
  for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
