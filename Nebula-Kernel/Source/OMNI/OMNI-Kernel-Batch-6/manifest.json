@@ -63,8 +63,8 @@
     },
     {
       "path": "scripts/verify.sh",
-      "sha256": "f1bb1ac252579fa099305238ad914749a0a914f5baf51de2eebc489222540879",
-      "bytes": 9358
+      "sha256": "494ebcd7e26e9458e526dc4a2e33037aa8e77d4956ee720977027e260cec7d28",
+      "bytes": 9696
     },
     {
       "path": "src/arch.zig",
