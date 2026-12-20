@@ -40,10 +40,10 @@ check("U2 repair parent exists",
       git("cat-file", "-e", REPAIR_PARENT + "^{commit}").returncode == 0)
 
 repair_files = {
-    "ExileKernel/src/u2/mapping_transaction.rs",
-    "ExileKernel/src/u2/mock.rs",
-    "ExileKernel/src/u2/table_allocator.rs",
-    "ExileKernel/src/u2/tests.rs",
+    "Nebula-Kernel/Source/EUK/src/u2/mapping_transaction.rs",
+    "Nebula-Kernel/Source/EUK/src/u2/mock.rs",
+    "Nebula-Kernel/Source/EUK/src/u2/table_allocator.rs",
+    "Nebula-Kernel/Source/EUK/src/u2/tests.rs",
 }
 repair_diff = git(
     "diff", "--name-only", REPAIR_PARENT, REPAIR
@@ -62,7 +62,7 @@ successor_branch = branch in (
     "main", k2_branch, u3_repair_branch, "fix/ci-u3-audit-successor-scope"
 ) or phase1_branch
 unrelated_branch = not successor_branch and branch != u3_branch
-protected_boot = ("Kernel", "ExileKernel/src/uefi_boot.rs")
+protected_boot = ("Kernel", "Nebula-Kernel/Source/EUK/src/uefi_boot.rs")
 if branch == u3_branch:
     check("protected legacy Kernel and UEFI boot sources unchanged since U3 baseline",
           unchanged(BASE, *protected_boot))
@@ -70,23 +70,23 @@ else:
     print("SKIP historical legacy Kernel comparison outside the U3 delivery branch: " + branch)
 if branch == u3_branch:
     protected_predecessors = (
-        "ExileKernel/src/frame_alloc.rs",
-        "ExileKernel/src/h2",
-        "ExileKernel/src/e3",
-        "ExileKernel/src/e4",
-        "ExileKernel/src/arch/x86_64",
+        "Nebula-Kernel/Source/EUK/src/frame_alloc.rs",
+        "Nebula-Kernel/Source/EUK/src/h2",
+        "Nebula-Kernel/Source/EUK/src/e3",
+        "Nebula-Kernel/Source/EUK/src/e4",
+        "Nebula-Kernel/Source/EUK/src/arch/x86_64",
     )
     check("H1/H2/E3/E4 and architecture sources unchanged since U3 baseline",
           unchanged(BASE, *protected_predecessors))
 else:
     print("SKIP historical predecessor-isolation comparison outside the U3 delivery branch: " + branch)
 
-adapter_path = "ExileKernel/src/u2/boot_adapter.rs"
-stack_path = "ExileKernel/src/u3/stack_vm.rs"
+adapter_path = "Nebula-Kernel/Source/EUK/src/u2/boot_adapter.rs"
+stack_path = "Nebula-Kernel/Source/EUK/src/u3/stack_vm.rs"
 u2_changed = set(git("diff", "--name-only", BASE, "--",
-                     "ExileKernel/src/u2").stdout.splitlines())
+                     "Nebula-Kernel/Source/EUK/src/u2").stdout.splitlines())
 u3_changed = set(git("diff", "--name-only", BASE, "--",
-                     "ExileKernel/src/u3").stdout.splitlines())
+                     "Nebula-Kernel/Source/EUK/src/u3").stdout.splitlines())
 
 if unrelated_branch:
     print("SKIP historical U2/U3 delivery-diff inventory on unrelated branch " + branch)
@@ -96,9 +96,9 @@ elif branch == u3_branch:
 else:
     successor_u2_paths = {
         adapter_path,
-        "ExileKernel/src/u2/kernel_template.rs",
-        "ExileKernel/src/u2/verification.rs",
-        "ExileKernel/src/u2/mapping_apply.rs",
+        "Nebula-Kernel/Source/EUK/src/u2/kernel_template.rs",
+        "Nebula-Kernel/Source/EUK/src/u2/verification.rs",
+        "Nebula-Kernel/Source/EUK/src/u2/mapping_apply.rs",
     }
     check("U2 successor changes stay within reviewed U2 modules",
           u2_changed <= successor_u2_paths and adapter_path in u2_changed,
@@ -108,12 +108,12 @@ else:
               not u3_changed, str(u3_changed))
     elif successor_branch:
         successor_u3_paths = {
-            "ExileKernel/src/u3/geometry.rs",
-            "ExileKernel/src/u3/hw.rs",
-            "ExileKernel/src/u3/mod.rs",
-            "ExileKernel/src/u3/pt.rs",
-            "ExileKernel/src/u3/stack_vm.rs",
-            "ExileKernel/src/u3/tests.rs",
+            "Nebula-Kernel/Source/EUK/src/u3/geometry.rs",
+            "Nebula-Kernel/Source/EUK/src/u3/hw.rs",
+            "Nebula-Kernel/Source/EUK/src/u3/mod.rs",
+            "Nebula-Kernel/Source/EUK/src/u3/pt.rs",
+            "Nebula-Kernel/Source/EUK/src/u3/stack_vm.rs",
+            "Nebula-Kernel/Source/EUK/src/u3/tests.rs",
         }
         check("U3 successor changes stay within reviewed U3 modules",
               u3_changed <= successor_u3_paths and stack_path in u3_changed,
