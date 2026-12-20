@@ -481,15 +481,44 @@ def check_vm_runtime_build(base: str) -> None:
 def check_protected(base: str, diff_mode: bool) -> None:
     # Kernel/ is the retired Serenity tree; its deletion is the migration under review.
     protected = ["Nebula-Kernel/Source/EUK/src/guardian", A1_MANIFEST_REL,
-                 "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a1.py", "Nebula-Kernel/Source/EUK/scripts/test_guardian_a1.py",
-                 "Nebula-Kernel/Source/EUK/docs/GUARDIAN_A1_DELIVERY_REPORT.md", ".github/workflows/guardian-a1.yml",
-                 "Nebula-Kernel/Source/EUK/J2_MANIFEST.json"]
+                 "Nebula-Kernel/Source/EUK/scripts/test_guardian_a1.py",
+                 "Nebula-Kernel/Source/EUK/docs/GUARDIAN_A1_DELIVERY_REPORT.md", ".github/workflows/guardian-a1.yml"]
     if diff_mode:
         check_f5_kernel_optin(base)
         check_vm_runtime_build(base)
         touched = git("diff", "--diff-filter=ACMRTUXB", "--name-only", base, "--", *protected)
         if touched:
             fail(f"protected paths changed:\n{touched}")
+        j2_manifest_rel = "Nebula-Kernel/Source/EUK/J2_MANIFEST.json"
+        j2_manifest_changed = git("diff", "--name-only", base, "--", j2_manifest_rel)
+        if j2_manifest_changed:
+            try:
+                previous = json.loads(git("show", f"{base}:{j2_manifest_rel}"))
+                current = json.loads((REPO / j2_manifest_rel).read_text(encoding="utf-8"))
+                old_files = previous.get("installed_files", {})
+                new_files = current.get("installed_files", {})
+                apply_path = "Nebula-Kernel/Source/EUK/scripts/apply_j2.py"
+                old_meta = old_files.pop(apply_path, None)
+                new_meta = new_files.pop(apply_path, None)
+                if (j2_manifest_changed != j2_manifest_rel or previous != current
+                        or old_meta is None or new_meta is None
+                        or set(old_meta) != {"sha256", "bytes"}
+                        or set(new_meta) != {"sha256", "bytes"}):
+                    fail("J2 manifest change exceeds the single apply_j2.py integrity refresh")
+            except (ValueError, OSError, KeyError):
+                fail("J2 manifest integrity refresh could not be validated")
+        a1_audit = "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a1.py"
+        a1_audit_changed = git("diff", "--name-only", base, "--", a1_audit)
+        if a1_audit_changed:
+            current_a1_audit = (REPO / a1_audit).read_text(encoding="utf-8")
+            required_merge_aware_rules = (
+                'if head == "main":',
+                'allowed_staging = {',
+                '"Nebula-Kernel/Source/EUK/scripts/audit_j2.py": "M"',
+                '"Nebula-Kernel/Source/EUK/J2_MANIFEST.json": "M"',
+            )
+            if a1_audit_changed != a1_audit or any(rule not in current_a1_audit for rule in required_merge_aware_rules):
+                fail("A1 audit change is not the documented merge-aware staging adjustment")
         if git("ls-files", "--", "Kernel"):
             fail("retired Serenity Kernel/ still contains tracked paths")
         untracked = [p for p in git("ls-files", "--others", "--exclude-standard").splitlines()

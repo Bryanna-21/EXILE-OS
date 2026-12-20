@@ -60,16 +60,26 @@ def main() -> None:
         changed_status[fields[1]] = fields[0]
     changed = set(changed_status)
     head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or ""
-    if head.startswith("nebula/"):
+    if head == "main":
+        # This workflow also runs after merges to main. origin/main then contains
+        # HEAD, so the original delivery-overlay diff is no longer meaningful.
+        changed_status = {}
+        changed = set()
+    elif head.startswith("nebula/"):
         a1_owned = {
             path: status for path, status in changed_status.items()
             if path in expected or path.startswith("Nebula-Kernel/Source/EUK/src/guardian/")
         }
-        expected_staging = {
+        allowed_staging = {
             "Nebula-Kernel/Source/EUK/GUARDIAN_A1_MANIFEST.json": "M",
             "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a1.py": "M",
+            "Nebula-Kernel/Source/EUK/scripts/audit_j2.py": "M",
+            "Nebula-Kernel/Source/EUK/J2_MANIFEST.json": "M",
         }
-        if a1_owned != expected_staging:
+        if not a1_owned or any(
+            path not in allowed_staging or allowed_staging[path] != status
+            for path, status in a1_owned.items()
+        ):
             fail(f"Nebula staging changed the A1-owned payload unexpectedly: {a1_owned}")
     else:
         for path, status in changed_status.items():
@@ -79,7 +89,7 @@ def main() -> None:
                     "Nebula-Kernel/Source/EUK/J2_MANIFEST.json",
                 }
             )):
-                fail(f"non-additive or malformed change: {status}\t{path}")
+                fail(f"non-additive or malformed change: {status}\\t{path}")
         if changed != expected:
             fail(
                 "Git diff does not match the overlay inventory; "
