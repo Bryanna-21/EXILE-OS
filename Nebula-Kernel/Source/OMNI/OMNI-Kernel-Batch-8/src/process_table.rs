@@ -58,6 +58,7 @@ pub struct ProcessRecord {
     exit_status: Option<i64>,
     resources_reclaimed: bool,
     waited: bool,
+    orphaned: bool,
 }
 
 impl ProcessRecord {
@@ -96,6 +97,9 @@ impl ProcessRecord {
     }
     pub const fn was_waited(self) -> bool {
         self.waited
+    }
+    pub const fn was_orphaned(self) -> bool {
+        self.orphaned
     }
 }
 
@@ -177,6 +181,7 @@ impl ProcessTable {
             exit_status: None,
             resources_reclaimed: false,
             waited: false,
+            orphaned: false,
         });
         self.next_pid = next;
         Ok(pid)
@@ -419,6 +424,7 @@ impl ProcessTable {
         for record in self.slots.iter_mut().flatten() {
             if record.parent == Some(exited_parent) {
                 record.parent = Some(adopter);
+                record.orphaned = true;
                 moved += 1;
             }
         }
@@ -433,6 +439,21 @@ impl ProcessTable {
             .flatten()
             .filter(|record| record.parent == Some(parent))
             .count()
+    }
+
+    /// Return an exited child that was reparented to this adopter and no longer has
+    /// a live parent responsible for collecting its wait result.
+    pub fn first_orphaned_exited_child(&self, adopter: ProcessId) -> Option<ProcessRecord> {
+        self.slots
+            .iter()
+            .flatten()
+            .find(|record| {
+                record.parent == Some(adopter)
+                    && record.orphaned
+                    && record.state == ProcessState::Exited
+                    && record.exit_status.is_some()
+            })
+            .copied()
     }
 
     /// Return the first exited, unconsumed direct child in PID/slot order.
