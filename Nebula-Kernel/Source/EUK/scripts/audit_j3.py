@@ -312,6 +312,9 @@ def main():
         # changed-path allowlist to the current PR target to avoid unrelated
         # repository changes made after J3 from being treated as J3 modifications.
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
+        # Actions checkouts may be shallow; fetch the pinned J3 ancestor explicitly
+        # before validating historical blobs and the reviewed changed-path scope.
+        subprocess.run(["git", "-C", str(REPO), "fetch", "origin", BASELINE], check=True, capture_output=True, text=True)
         changed = subprocess.run(["git", "-C", str(REPO), "diff", "--name-status", f"{main_ref}...HEAD"],
                                  check=True, capture_output=True, text=True).stdout.splitlines()
         untracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--others", "--exclude-standard"],
