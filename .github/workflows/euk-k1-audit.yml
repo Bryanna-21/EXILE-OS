@@ -3,12 +3,12 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "ExileKernel/scripts/audit_k1.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_k1.py"
   push:
     branches: ["delivery/euk-k1-integration-audit-2026-12-12"]
     paths:
-      - "ExileKernel/docs/K1_*"
-      - "ExileKernel/scripts/audit_k1.py"
+      - "Nebula-Kernel/Source/EUK/docs/K1_*"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_k1.py"
       - ".github/workflows/euk-k1-audit.yml"
   workflow_dispatch:
 permissions:
@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Validate K1 subsystem inventory and dependency register
-        run: python3 ExileKernel/scripts/audit_k1.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/audit_k1.py
       - name: Verify protected paths and default boot entry remain unchanged
         run: |
           git diff --check origin/main...HEAD
