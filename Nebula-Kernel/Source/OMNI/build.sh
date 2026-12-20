@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Independent OMNI x86-64 image entry point.
-# Defaults to the QEMU-validated ring-3 path (Batch 7 scheduler + Batch 11 IPC).
+# Nebula x86-64 image implementation (OMNI Batch 8).
+# The public entry point is Nebula-Kernel/build.sh; the compatibility ring-3 profile remains the default.
 # Requires the bare-metal Rust target by default; no Serenity CMake/toolchain is used.
 set -euo pipefail
 
