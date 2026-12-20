@@ -33,6 +33,10 @@ runs:
             # Do not recreate the retired ExileKernel root in the CI workspace.
             if [[ "$relative" == ExileKernel/* ]]; then
               relative="Nebula-Kernel/Source/EUK/${relative#ExileKernel/}"
+            elif [[ "$relative" == OMNI-Kernel/* ]]; then
+              relative="Nebula-Kernel/Source/OMNI/${relative#OMNI-Kernel/}"
+            elif [[ "$relative" == Meta/Experiments/OMNI-Kernel-Batch-*/* ]]; then
+              relative="Nebula-Kernel/Source/OMNI/${relative#Meta/Experiments/}"
             fi
             target="$GITHUB_WORKSPACE/$relative"
             if [[ ! -e "$target" ]]; then
@@ -58,6 +62,8 @@ runs:
         test -f Nebula-Kernel/Source/EUK/docs/K1_DEPENDENCY_REGISTER.json
         test -f Nebula-Kernel/Source/EUK/docs/K1_SUBSYSTEM_MATRIX.json
         test -f Nebula-Kernel/Source/EUK/docs/H5_IMPLEMENTATION_MANIFEST.json
+        test -f Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/docs/AUDIT.md
+        test -f Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-11/docs/ARCHITECTURE_AND_MIGRATION.md
         test -f H4_MANIFEST.json
 
         rm -rf .ci-documentation-archive
