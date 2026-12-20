@@ -7,7 +7,7 @@ A2 takes the boot-trust result produced by A1 and keeps watching registered
 memory regions at runtime. It answers one question per region: *is this region
 still what it was baselined as, and may it be relied upon?*
 
-## 1. Module map (`ExileKernel/src/guardian_a2/`)
+## 1. Module map (`Nebula-Kernel/Source/EUK/src/guardian_a2/`)
 
 | File | Role |
 |---|---|
