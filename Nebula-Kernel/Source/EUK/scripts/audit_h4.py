@@ -44,7 +44,7 @@ def main() -> None:
     require("D5_INTEGRATION_ENABLED: bool = false" in source["d5_adapter.rs"],
             "D5 must remain disabled")
     require("FrameAlloc" in source["d5_adapter.rs"] or
-            "FrameAlloc" in (REPO / "ExileKernel/docs/H4_OWNERSHIP_HANDOFF.md").read_text(encoding="utf-8"),
+            "FrameAlloc" in (REPO / "Nebula-Kernel/Source/EUK/docs/H4_OWNERSHIP_HANDOFF.md").read_text(encoding="utf-8"),
             "D5 incompatibility must be documented")
     require("FrameAllocator" not in production and "memory.release" not in production,
             "H4 must not add an allocator or bypass H3 reclamation")
@@ -85,9 +85,9 @@ def main() -> None:
     require(modified == sorted(manifest["modified_files"]), "modified-file inventory differs from manifest")
     changed = [line.split("\t")[-1] for line in changed_status]
     forbidden = (
-        "Kernel/", "Cargo.toml", "ExileKernel/src/virt_addr.rs",
-        "ExileKernel/scripts/test_u2.py", "ExileKernel/scripts/test_h3.py",
-        "ExileKernel/src/dispatch.rs",
+        "Kernel/", "Cargo.toml", "Nebula-Kernel/Source/EUK/src/virt_addr.rs",
+        "Nebula-Kernel/Source/EUK/scripts/test_u2.py", "Nebula-Kernel/Source/EUK/scripts/test_h3.py",
+        "Nebula-Kernel/Source/EUK/src/dispatch.rs",
     )
     require(not any(any(path == item or path.startswith(item) for item in forbidden)
                     for path in changed), "unrelated/protected path changed")
