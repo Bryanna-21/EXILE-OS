@@ -572,6 +572,10 @@ mod tests {
         assert_eq!(table.child_count(parent), 0);
         assert_eq!(table.child_count(init), 2);
         assert_eq!(table.by_pid(child).unwrap().parent(), Some(init));
+        assert!(table.by_pid(child).unwrap().was_orphaned());
+        assert_eq!(table.first_orphaned_exited_child(init), None);
+        table.mark_exited_by_pid(child, 4).unwrap();
+        assert_eq!(table.first_orphaned_exited_child(init).unwrap().pid(), child);
         assert_eq!(table.reparent_children(parent, init), Ok(0));
     }
 
