@@ -385,13 +385,13 @@ impl Supervisor {
                                 )
                         })
                     });
-                if dependency_failed {
-                    if let Some(current) = self.entries[index].as_mut() {
-                        current.state = ServiceState::Failed;
-                        current.pid = 0;
-                        failed += 1;
-                        changed = true;
-                    }
+                if dependency_failed
+                    && let Some(current) = self.entries[index].as_mut()
+                {
+                    current.state = ServiceState::Failed;
+                    current.pid = 0;
+                    failed += 1;
+                    changed = true;
                 }
             }
             if !changed {
