@@ -108,6 +108,14 @@ def audit_active_path_references() -> None:
         if path.endswith("/verify.sh"):
             # Batch verifiers retain a narrowly scoped legacy-retirement guard.
             continue
+        if path in {
+            "Nebula-Kernel/Source/EUK/scripts/audit_j1.py",
+            "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
+            "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
+            "Nebula-Kernel/Source/EUK/scripts/audit_j4.py",
+        }:
+            # These audits intentionally encode the final-branch-only deletion allowlist.
+            continue
         if "/docs/" in path:
             continue
         try:
