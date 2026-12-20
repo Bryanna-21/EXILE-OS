@@ -27,23 +27,17 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use omni_kernel7::sched::Sched;
 #[cfg(not(nebula_runtime))]
 use omni_kernel7::syscall::Kernel;
+#[cfg(any(omni8_ring3, omni8_native_init))]
+use omni_kernel7::syscall::{SyscallFrame, install_syscall_hook};
 use omni_kernel7::uaccess::Perm as UserPerm;
 #[cfg(not(nebula_runtime))]
 use omni_kernel7::uaccess::UserBacking;
-#[cfg(any(omni8_ring3, omni8_native_init))]
-use omni_kernel7::syscall::{install_syscall_hook, SyscallFrame};
-#[cfg(any(omni8_ring3, omni8_native_init))]
-use omni10::abi::AbiMode;
-#[cfg(any(omni8_ring3, omni8_native_init))]
-use omni11::sys::IpcKernel;
 use omni8::desc::{
     GDT_LIMIT, Gdt, IST_DOUBLE_FAULT, IST_FATAL, IST_IRQ, IST_MACHINE_CHECK, IST_NMI,
     SEL_KERNEL_CODE, SEL_TSS, Tss,
 };
 #[cfg(omni8_native_init)]
 use omni8::elf::PageSink;
-#[cfg(omni8_native_init)]
-use omni8::process::{self, ProcessScheduler, ProcessSink};
 use omni8::frames::{CEILING, FRAME_SIZE, FrameAllocator};
 use omni8::idt::{
     IDT_LIMIT, Idt, IdtEntry, TIMER_VECTOR, TrapFrame, VECTOR_USER_TEST, ist_for_vector,
@@ -53,8 +47,14 @@ use omni8::paging::{
     FrameSource, HUGE_SIZE, MapError, Mapper, PAGE_SIZE, Perms, PhysMem, UserWindow, translate,
 };
 use omni8::preempt::Preempt;
+#[cfg(omni8_native_init)]
+use omni8::process::{self, ProcessScheduler, ProcessSink};
 use omni8::selftest::{self, Expectation, Observation, OrderLog};
 use omni8::timer::{self, Ticks};
+#[cfg(any(omni8_ring3, omni8_native_init))]
+use omni10::abi::AbiMode;
+#[cfg(any(omni8_ring3, omni8_native_init))]
+use omni11::sys::IpcKernel;
 
 // ---- global state -----------------------------------------------------------------------
 
@@ -125,7 +125,8 @@ fn register_address_space(space: u16, root: u64) -> bool {
     if space == 0 || root == 0 || root >= CEILING || root & (PAGE_SIZE - 1) != 0 {
         return false;
     }
-    slot.compare_exchange(0, root, Ordering::AcqRel, Ordering::Acquire).is_ok()
+    slot.compare_exchange(0, root, Ordering::AcqRel, Ordering::Acquire)
+        .is_ok()
 }
 
 fn address_space_root(space: u16) -> Option<u64> {
@@ -144,7 +145,8 @@ fn unregister_address_space(space: u16, expected_root: u64) -> bool {
         return false;
     }
     ADDRESS_SPACE_ROOTS.get(space as usize).is_some_and(|slot| {
-        slot.compare_exchange(expected_root, 0, Ordering::AcqRel, Ordering::Acquire).is_ok()
+        slot.compare_exchange(expected_root, 0, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
     })
 }
 
@@ -218,7 +220,9 @@ impl UserBacking for MappedUserBacking {
                 Some(v) => v,
                 None => return false,
             };
-            let Some(t) = translate(&Identity, root, va) else { return false };
+            let Some(t) = translate(&Identity, root, va) else {
+                return false;
+            };
             let n = core::cmp::min(
                 (PAGE_SIZE - (va & (PAGE_SIZE - 1))) as usize,
                 data.len() - copied,
@@ -226,11 +230,7 @@ impl UserBacking for MappedUserBacking {
             // SAFETY: the complete range was prevalidated page-by-page as present, USER and
             // writable; the physical range is in the kernel's identity-mapped RAM window.
             unsafe {
-                core::ptr::copy_nonoverlapping(
-                    data.as_ptr().add(copied),
-                    t.phys as *mut u8,
-                    n,
-                );
+                core::ptr::copy_nonoverlapping(data.as_ptr().add(copied), t.phys as *mut u8, n);
             }
             copied += n;
         }
@@ -254,7 +254,13 @@ unsafe extern "C" fn omni8_ipc_syscall_dispatch(frame: *mut SyscallFrame) {
     #[cfg(omni8_native_init)]
     let tracked = native_init_stage::before_syscall(unsafe { &*frame });
     #[cfg(omni8_native_init)]
-    if matches!(unsafe { (*frame).rax }, native_init_stage::SYS_PROCESS_SPAWN | native_init_stage::SYS_PROCESS_WAIT | native_init_stage::SYS_SERVICE_SUPERVISE | native_init_stage::SYS_SERVICE_HEARTBEAT) {
+    if matches!(
+        unsafe { (*frame).rax },
+        native_init_stage::SYS_PROCESS_SPAWN
+            | native_init_stage::SYS_PROCESS_WAIT
+            | native_init_stage::SYS_SERVICE_SUPERVISE
+            | native_init_stage::SYS_SERVICE_HEARTBEAT
+    ) {
         native_init_stage::process_syscall(unsafe { &mut *frame });
     } else {
         IPC.syscall(AbiMode::Omni, unsafe { &mut *frame });
@@ -797,13 +803,9 @@ fn init_memory(info_ptr: u64) -> u64 {
     // Keep every loader-owned handoff range mapped even when GRUB places modules or names
     // above the highest post-reservation usable fragment. Those ranges remain excluded from
     // the allocator; the mapping ceiling only controls identity-map coverage.
-    let ram_top = multiboot::mapped_ram_top(
-        &regions[..nreg],
-        &reserved[..nres + 1],
-        CEILING,
-        HUGE_SIZE,
-    )
-    .unwrap_or_else(|| fail("physical mapping ceiling"));
+    let ram_top =
+        multiboot::mapped_ram_top(&regions[..nreg], &reserved[..nres + 1], CEILING, HUGE_SIZE)
+            .unwrap_or_else(|| fail("physical mapping ceiling"));
     for &(s, e) in &usable[..nuse] {
         if s < ram_top {
             frames.add_range(s, e.min(ram_top));
@@ -872,14 +874,19 @@ fn selftest_page_table_reclamation() {
     // SAFETY: single CPU, main flow only; this temporary root is never loaded into CR3.
     let frames = unsafe { FRAMES.get() };
     let before = frames.free_frames();
-    let leaf = frames.alloc().unwrap_or_else(|| fail("reclaim leaf allocation"));
+    let leaf = frames
+        .alloc()
+        .unwrap_or_else(|| fail("reclaim leaf allocation"));
     let result = {
         let mut mem = Identity;
         let mut mapper = match Mapper::new(&mut mem, frames, USER_WINDOW) {
             Ok(mapper) => mapper,
             Err(_) => fail("reclaim temporary root"),
         };
-        if mapper.map_4k(USER_WINDOW.start, leaf, Perms::USER_RW).is_err() {
+        if mapper
+            .map_4k(USER_WINDOW.start, leaf, Perms::USER_RW)
+            .is_err()
+        {
             fail("reclaim user map");
         }
         if mapper.translate(USER_WINDOW.start).map(|t| t.phys) != Some(leaf) {
@@ -1421,9 +1428,9 @@ mod native_init_stage {
     use omni_kernel7::msr;
     use omni_kernel7::sched::RunExit;
     use omni_kernel7::syscall::{PerCpu, SYS_EXIT, SYS_SLEEP, SYS_YIELD, install_kernel};
+    use omni8::process_table::{MAX_PROCESSES, ProcessId, ProcessState, ProcessTable};
     use omni11::caps::{ObjectType, Rights};
     use omni11::supervisor::{RestartPolicy, ServiceManifest, ServiceState, Supervisor};
-    use omni8::process_table::{MAX_PROCESSES, ProcessId, ProcessState, ProcessTable};
 
     const INIT_SPACE: u16 = 3;
     const MAX_PROCESS_PAGES: usize = 256;
@@ -1482,7 +1489,10 @@ mod native_init_stage {
             if process.entry() != entry || process.stack_pointer() != stack_pointer {
                 return Err(omni_kernel7::sched::SchedError::InvalidState);
             }
-            let thread = match KERNEL.sched.spawn(space, init_thread, process.pid().raw() as usize) {
+            let thread = match KERNEL
+                .sched
+                .spawn(space, init_thread, process.pid().raw() as usize)
+            {
                 Ok(thread) => thread,
                 Err(error) => {
                     if unsafe { PROCESS_TABLE.get().cancel_reservation(process.pid()) }.is_err() {
@@ -1592,14 +1602,15 @@ mod native_init_stage {
     }
 
     fn space_hook(space: u16) {
-        let root = address_space_root(space)
-            .unwrap_or_else(|| fail("init: unknown address space"));
+        let root = address_space_root(space).unwrap_or_else(|| fail("init: unknown address space"));
         write_cr3(root);
     }
 
     fn thread_hook(thread: omni_kernel7::sched::ThreadId, _space: u16) {
         unsafe {
-            PROCESS_TABLE.get().mark_running(thread.raw())
+            PROCESS_TABLE
+                .get()
+                .mark_running(thread.raw())
                 .unwrap_or_else(|_| fail("init: process lifecycle transition"));
         }
         let rsp = KERNEL
@@ -1632,7 +1643,9 @@ mod native_init_stage {
         unsafe { omni8_enter_user(frame.as_ptr()) }
     }
 
-    pub(super) fn before_syscall(frame: &SyscallFrame) -> Option<(u64, omni_kernel7::sched::ThreadId)> {
+    pub(super) fn before_syscall(
+        frame: &SyscallFrame,
+    ) -> Option<(u64, omni_kernel7::sched::ThreadId)> {
         let thread = KERNEL.sched.current()?;
         // The shared IPC dispatcher also serves the earlier ring-3 regression fixture.
         // Only native processes registered in this process table participate in B16 lifecycle
@@ -1642,15 +1655,21 @@ mod native_init_stage {
         }
         match frame.rax {
             SYS_EXIT => unsafe {
-                PROCESS_TABLE.get().mark_exited(thread.raw(), frame.rdi as i64)
+                PROCESS_TABLE
+                    .get()
+                    .mark_exited(thread.raw(), frame.rdi as i64)
                     .unwrap_or_else(|_| fail("init: process exit transition"));
             },
             SYS_YIELD => unsafe {
-                PROCESS_TABLE.get().mark_runnable(thread.raw())
+                PROCESS_TABLE
+                    .get()
+                    .mark_runnable(thread.raw())
                     .unwrap_or_else(|_| fail("init: process yield transition"));
             },
             SYS_SLEEP | omni11::sys::SYS_RECV | SYS_PROCESS_WAIT => unsafe {
-                PROCESS_TABLE.get().mark_blocked(thread.raw())
+                PROCESS_TABLE
+                    .get()
+                    .mark_blocked(thread.raw())
                     .unwrap_or_else(|_| fail("init: process block transition"));
             },
             _ => {}
@@ -1659,11 +1678,15 @@ mod native_init_stage {
     }
 
     pub(super) fn after_syscall(number: u64, thread: omni_kernel7::sched::ThreadId) {
-        if matches!(number, SYS_YIELD | SYS_SLEEP | omni11::sys::SYS_RECV | SYS_PROCESS_WAIT)
-            && KERNEL.sched.current() == Some(thread)
+        if matches!(
+            number,
+            SYS_YIELD | SYS_SLEEP | omni11::sys::SYS_RECV | SYS_PROCESS_WAIT
+        ) && KERNEL.sched.current() == Some(thread)
         {
             unsafe {
-                PROCESS_TABLE.get().mark_running(thread.raw())
+                PROCESS_TABLE
+                    .get()
+                    .mark_running(thread.raw())
                     .unwrap_or_else(|_| fail("init: process wake transition"));
             }
         }
@@ -1675,7 +1698,11 @@ mod native_init_stage {
 
     fn remember_resources(resources: ProcessResources) -> bool {
         let slots = unsafe { PROCESS_RESOURCES.get() };
-        if slots.iter().flatten().any(|item| item.space == resources.space) {
+        if slots
+            .iter()
+            .flatten()
+            .any(|item| item.space == resources.space)
+        {
             return false;
         }
         let Some(slot) = slots.iter_mut().find(|slot| slot.is_none()) else {
@@ -1686,8 +1713,7 @@ mod native_init_stage {
     }
 
     fn allocate_space_id() -> Option<u16> {
-        (4..MAX_ADDRESS_SPACES as u16)
-            .find(|space| address_space_root(*space).is_none())
+        (4..MAX_ADDRESS_SPACES as u16).find(|space| address_space_root(*space).is_none())
     }
 
     fn spawn_syscall(frame: &SyscallFrame) -> i64 {
@@ -1732,7 +1758,11 @@ mod native_init_stage {
             return -1;
         }
         let (info_ptr, ram_top) = unsafe { *INITRD_INFO.get() };
-        if info_ptr < PAGE_SIZE || info_ptr.checked_add(INFO_BYTES as u64).is_none_or(|end| end > CEILING) {
+        if info_ptr < PAGE_SIZE
+            || info_ptr
+                .checked_add(INFO_BYTES as u64)
+                .is_none_or(|end| end > CEILING)
+        {
             return -16;
         }
         // SAFETY: the boot information range was validated before PID 1 entered user mode.
@@ -1761,12 +1791,9 @@ mod native_init_stage {
             return -6;
         };
         let pid = match unsafe {
-            PROCESS_TABLE.get().reserve_child(
-                parent.pid(),
-                space_id,
-                image.entry,
-                STACK_TOP,
-            )
+            PROCESS_TABLE
+                .get()
+                .reserve_child(parent.pid(), space_id, image.entry, STACK_TOP)
         } {
             Ok(pid) => pid,
             Err(_) => return -6,
@@ -1774,14 +1801,18 @@ mod native_init_stage {
         let stack_bytes = match STACK_PAGES.checked_mul(PAGE_SIZE) {
             Some(length) => length,
             None => {
-                unsafe { let _ = PROCESS_TABLE.get().cancel_reservation(pid); }
+                unsafe {
+                    let _ = PROCESS_TABLE.get().cancel_reservation(pid);
+                }
                 return -1;
             }
         };
         let stack_start = match STACK_TOP.checked_sub(stack_bytes) {
             Some(start) => start,
             None => {
-                unsafe { let _ = PROCESS_TABLE.get().cancel_reservation(pid); }
+                unsafe {
+                    let _ = PROCESS_TABLE.get().cancel_reservation(pid);
+                }
                 return -1;
             }
         };
@@ -1792,7 +1823,9 @@ mod native_init_stage {
             stack_pages: STACK_PAGES,
         };
         if !install_space_metadata(space_id, &image, loaded) {
-            unsafe { let _ = PROCESS_TABLE.get().cancel_reservation(pid); }
+            unsafe {
+                let _ = PROCESS_TABLE.get().cancel_reservation(pid);
+            }
             return -6;
         }
         let frames = unsafe { FRAMES.get() };
@@ -1801,7 +1834,9 @@ mod native_init_stage {
             Ok(mapper) => mapper,
             Err(_) => {
                 let _ = KERNEL.spaces.lock().destroy(space_id);
-                unsafe { let _ = PROCESS_TABLE.get().cancel_reservation(pid); }
+                unsafe {
+                    let _ = PROCESS_TABLE.get().cancel_reservation(pid);
+                }
                 return -6;
             }
         };
@@ -1811,7 +1846,9 @@ mod native_init_stage {
                 fail("B17: rollback child kernel mappings");
             }
             let _ = KERNEL.spaces.lock().destroy(space_id);
-            unsafe { let _ = PROCESS_TABLE.get().cancel_reservation(pid); }
+            unsafe {
+                let _ = PROCESS_TABLE.get().cancel_reservation(pid);
+            }
             return -6;
         }
         let mut sink = PhysicalProcessSink::new(mapper, space_id);
@@ -1828,7 +1865,9 @@ mod native_init_stage {
             Ok(launched) => launched,
             Err(process::LaunchError::Load(_)) => {
                 let _ = KERNEL.spaces.lock().destroy(space_id);
-                unsafe { let _ = PROCESS_TABLE.get().cancel_reservation(pid); }
+                unsafe {
+                    let _ = PROCESS_TABLE.get().cancel_reservation(pid);
+                }
                 return -6;
             }
             // InitScheduler rolls back the process reservation if scheduler publication fails.
@@ -1847,13 +1886,22 @@ mod native_init_stage {
         if launched.thread.raw() == 0 || launched.image.entry != image.entry {
             fail("B17: child scheduler publication mismatch");
         }
-        out!("OMNI8 PROCESS: spawned PID {} in address space {}\n", pid.raw(), space_id);
+        out!(
+            "OMNI8 PROCESS: spawned PID {} in address space {}\n",
+            pid.raw(),
+            space_id
+        );
         pid.raw() as i64
     }
 
     fn wait_syscall(frame: &SyscallFrame) -> i64 {
-        if frame.rdi == 0 || frame.rdi > u32::MAX as u64
-            || frame.rsi == 0 || frame.rdx != 0 || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0
+        if frame.rdi == 0
+            || frame.rdi > u32::MAX as u64
+            || frame.rsi == 0
+            || frame.rdx != 0
+            || frame.r10 != 0
+            || frame.r8 != 0
+            || frame.r9 != 0
         {
             return -1;
         }
@@ -1879,7 +1927,9 @@ mod native_init_stage {
                     if let Some(thread_id) = omni_kernel7::sched::ThreadId::from_raw(raw_thread) {
                         if let Some(status) = KERNEL.sched.exit_code_of(thread_id) {
                             unsafe {
-                                PROCESS_TABLE.get().mark_exited_by_pid(child_pid, status)
+                                PROCESS_TABLE
+                                    .get()
+                                    .mark_exited_by_pid(child_pid, status)
                                     .unwrap_or_else(|_| fail("B17: reconcile waited child exit"));
                             }
                             child = unsafe { PROCESS_TABLE.get().by_pid(child_pid) }
@@ -1889,9 +1939,8 @@ mod native_init_stage {
                 }
             }
             if child.state() == ProcessState::Exited {
-                let status = match unsafe {
-                    PROCESS_TABLE.get().peek_wait(parent.pid(), child_pid)
-                } {
+                let status = match unsafe { PROCESS_TABLE.get().peek_wait(parent.pid(), child_pid) }
+                {
                     Ok(status) => status,
                     Err(_) => return -17,
                 };
@@ -1913,7 +1962,11 @@ mod native_init_stage {
                 if unsafe { PROCESS_TABLE.get().commit_wait(parent.pid(), child_pid) }.is_err() {
                     return -17;
                 }
-                out!("OMNI8 PROCESS: child PID {} exited with status {}\n", child_pid.raw(), status);
+                out!(
+                    "OMNI8 PROCESS: child PID {} exited with status {}\n",
+                    child_pid.raw(),
+                    status
+                );
                 return 0;
             }
             if KERNEL.sched.sleep_ticks(1).is_err() {
@@ -1933,12 +1986,18 @@ mod native_init_stage {
     }
 
     fn service_heartbeat_syscall(frame: &SyscallFrame) -> i64 {
-        if frame.rdi != 0 || frame.rsi != 0 || frame.rdx != 0
-            || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0
+        if frame.rdi != 0
+            || frame.rsi != 0
+            || frame.rdx != 0
+            || frame.r10 != 0
+            || frame.r8 != 0
+            || frame.r9 != 0
         {
             return -1;
         }
-        let Some(thread) = KERNEL.sched.current() else { return -17; };
+        let Some(thread) = KERNEL.sched.current() else {
+            return -17;
+        };
         let Some(process) = (unsafe { PROCESS_TABLE.get().by_thread(thread.raw()) }) else {
             return -3;
         };
@@ -1946,12 +2005,19 @@ mod native_init_stage {
             return -17;
         }
         let now = KERNEL.sched.ticks();
-        match unsafe { SERVICE_SUPERVISOR.get().heartbeat(SERVICE_NAME, process.pid().raw(), now) } {
+        match unsafe {
+            SERVICE_SUPERVISOR
+                .get()
+                .heartbeat(SERVICE_NAME, process.pid().raw(), now)
+        } {
             Ok(()) => 0,
             Err(_) => {
-                out!("OMNI8 SUPERVISOR: rejected heartbeat from PID {}\n", process.pid().raw());
+                out!(
+                    "OMNI8 SUPERVISOR: rejected heartbeat from PID {}\n",
+                    process.pid().raw()
+                );
                 -3
-            },
+            }
         }
     }
 
@@ -1979,28 +2045,41 @@ mod native_init_stage {
     /// The selected module is an exact bootloader-provided Multiboot identifier. A bounded
     /// restart budget and monotonic-tick backoff prevent an uncontrolled respawn loop.
     fn service_supervise_syscall(frame: &SyscallFrame) -> i64 {
-        if frame.rdi == 0 || frame.rsi == 0 || frame.rsi > omni8::process::MAX_MODULE_NAME as u64
-            || frame.rdx != 0 || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0
+        if frame.rdi == 0
+            || frame.rsi == 0
+            || frame.rsi > omni8::process::MAX_MODULE_NAME as u64
+            || frame.rdx != 0
+            || frame.r10 != 0
+            || frame.r8 != 0
+            || frame.r9 != 0
         {
             return -1;
         }
-        let Some(parent_thread) = KERNEL.sched.current() else { return -17; };
+        let Some(parent_thread) = KERNEL.sched.current() else {
+            return -17;
+        };
         let Some(parent) = (unsafe { PROCESS_TABLE.get().by_thread(parent_thread.raw()) }) else {
             return -3;
         };
-        if parent.pid().raw() != 1 || parent.state() != ProcessState::Running
+        if parent.pid().raw() != 1
+            || parent.state() != ProcessState::Running
             || KERNEL.sched.space_of(parent_thread) != Some(parent.address_space())
         {
             return -3;
         }
         let mut requested_module = [0u8; omni8::process::MAX_MODULE_NAME];
-        if KERNEL.spaces.lock().copy_from_user(
-            &USER_BACKING,
-            parent.address_space(),
-            KERNEL.sched.loaded_space(),
-            frame.rdi,
-            &mut requested_module[..frame.rsi as usize],
-        ).is_err() {
+        if KERNEL
+            .spaces
+            .lock()
+            .copy_from_user(
+                &USER_BACKING,
+                parent.address_space(),
+                KERNEL.sched.loaded_space(),
+                frame.rdi,
+                &mut requested_module[..frame.rsi as usize],
+            )
+            .is_err()
+        {
             return -32;
         }
         if &requested_module[..frame.rsi as usize] != SERVICE_NAME {
@@ -2009,7 +2088,9 @@ mod native_init_stage {
         if unsafe { *SERVICE_SUPERVISION_STARTED.get() } {
             return -17;
         }
-        unsafe { *SERVICE_SUPERVISION_STARTED.get() = true; }
+        unsafe {
+            *SERVICE_SUPERVISION_STARTED.get() = true;
+        }
         {
             let supervisor = unsafe { SERVICE_SUPERVISOR.get() };
             let manifest = ServiceManifest {
@@ -2043,11 +2124,20 @@ mod native_init_stage {
                     };
                     let raw_pid = spawn_syscall(&spawn_frame);
                     if raw_pid <= 0 {
-                        out!("OMNI8 SUPERVISOR: service spawn failed status {}\n", raw_pid);
+                        out!(
+                            "OMNI8 SUPERVISOR: service spawn failed status {}\n",
+                            raw_pid
+                        );
                         return raw_pid;
                     }
                     let pid = raw_pid as u32;
-                    if unsafe { SERVICE_SUPERVISOR.get().mark_started(SERVICE_NAME, pid, now) }.is_err() {
+                    if unsafe {
+                        SERVICE_SUPERVISOR
+                            .get()
+                            .mark_started(SERVICE_NAME, pid, now)
+                    }
+                    .is_err()
+                    {
                         out!("OMNI8 SUPERVISOR: policy refused started PID {}\n", pid);
                         return -17;
                     }
@@ -2055,7 +2145,11 @@ mod native_init_stage {
                         *SERVICE_PID.get() = pid;
                         *SERVICE_KILL_REQUESTED.get() = false;
                     }
-                    out!("OMNI8 SUPERVISOR: started {} PID {}\n", core::str::from_utf8(SERVICE_NAME).unwrap_or("service"), pid);
+                    out!(
+                        "OMNI8 SUPERVISOR: started {} PID {}\n",
+                        core::str::from_utf8(SERVICE_NAME).unwrap_or("service"),
+                        pid
+                    );
                 }
             } else {
                 let Some(pid) = ProcessId::from_raw(active_pid) else {
@@ -2065,22 +2159,34 @@ mod native_init_stage {
                 let mut record = match unsafe { PROCESS_TABLE.get().by_pid(pid) } {
                     Some(record) => record,
                     None => {
-                        out!("OMNI8 SUPERVISOR: active process record missing PID {}\n", active_pid);
+                        out!(
+                            "OMNI8 SUPERVISOR: active process record missing PID {}\n",
+                            active_pid
+                        );
                         return -17;
                     }
                 };
                 if record.state() != ProcessState::Exited {
                     if let Some(raw_thread) = record.thread_id() {
-                        if let Some(thread_id) = omni_kernel7::sched::ThreadId::from_raw(raw_thread) {
+                        if let Some(thread_id) = omni_kernel7::sched::ThreadId::from_raw(raw_thread)
+                        {
                             if let Some(status) = KERNEL.sched.exit_code_of(thread_id) {
-                                if unsafe { PROCESS_TABLE.get().mark_exited_by_pid(pid, status) }.is_err() {
-                                    out!("OMNI8 SUPERVISOR: exit reconciliation failed PID {}\n", active_pid);
+                                if unsafe { PROCESS_TABLE.get().mark_exited_by_pid(pid, status) }
+                                    .is_err()
+                                {
+                                    out!(
+                                        "OMNI8 SUPERVISOR: exit reconciliation failed PID {}\n",
+                                        active_pid
+                                    );
                                     return -17;
                                 }
                                 record = match unsafe { PROCESS_TABLE.get().by_pid(pid) } {
                                     Some(record) => record,
                                     None => {
-                                        out!("OMNI8 SUPERVISOR: reconciled process vanished PID {}\n", active_pid);
+                                        out!(
+                                            "OMNI8 SUPERVISOR: reconciled process vanished PID {}\n",
+                                            active_pid
+                                        );
                                         return -17;
                                     }
                                 };
@@ -2090,28 +2196,55 @@ mod native_init_stage {
                 }
                 if record.state() == ProcessState::Exited {
                     let status = record.exit_status().unwrap_or(ABNORMAL_EXIT_STATUS);
-                    let state = match unsafe { SERVICE_SUPERVISOR.get().process_exited(SERVICE_NAME, active_pid, status == 0, now) } {
+                    let state = match unsafe {
+                        SERVICE_SUPERVISOR.get().process_exited(
+                            SERVICE_NAME,
+                            active_pid,
+                            status == 0,
+                            now,
+                        )
+                    } {
                         Ok(state) => state,
                         Err(_) => {
-                            out!("OMNI8 SUPERVISOR: policy rejected exit PID {}\n", active_pid);
+                            out!(
+                                "OMNI8 SUPERVISOR: policy rejected exit PID {}\n",
+                                active_pid
+                            );
                             return -17;
                         }
                     };
                     if unsafe { PROCESS_TABLE.get().claim_wait(parent.pid(), pid) }.is_err() {
-                        out!("OMNI8 SUPERVISOR: child wait claim failed PID {}\n", active_pid);
+                        out!(
+                            "OMNI8 SUPERVISOR: child wait claim failed PID {}\n",
+                            active_pid
+                        );
                         return -17;
                     }
                     reclaim_child_resources(record.address_space());
                     if unsafe { PROCESS_TABLE.get().mark_resources_reclaimed(pid) }.is_err() {
-                        out!("OMNI8 SUPERVISOR: resource reclamation state failed PID {}\n", active_pid);
+                        out!(
+                            "OMNI8 SUPERVISOR: resource reclamation state failed PID {}\n",
+                            active_pid
+                        );
                         return -17;
                     }
                     if unsafe { PROCESS_TABLE.get().reap(pid) }.is_err() {
-                        out!("OMNI8 SUPERVISOR: process reaping failed PID {}\n", active_pid);
+                        out!(
+                            "OMNI8 SUPERVISOR: process reaping failed PID {}\n",
+                            active_pid
+                        );
                         return -17;
                     }
-                    unsafe { *SERVICE_PID.get() = 0; }
-                    out!("OMNI8 SUPERVISOR: {} PID {} exited status {} state {:?}\n", core::str::from_utf8(SERVICE_NAME).unwrap_or("service"), active_pid, status, state);
+                    unsafe {
+                        *SERVICE_PID.get() = 0;
+                    }
+                    out!(
+                        "OMNI8 SUPERVISOR: {} PID {} exited status {} state {:?}\n",
+                        core::str::from_utf8(SERVICE_NAME).unwrap_or("service"),
+                        active_pid,
+                        status,
+                        state
+                    );
                     match state {
                         ServiceState::Failed => {
                             out!("OMNI8 SUPERVISOR: restart budget exhausted\n");
@@ -2124,13 +2257,22 @@ mod native_init_stage {
                     && unsafe { SERVICE_SUPERVISOR.get().health_timeout(now) }.is_some()
                 {
                     if let Some(raw_thread) = record.thread_id() {
-                        if let Some(thread_id) = omni_kernel7::sched::ThreadId::from_raw(raw_thread) {
+                        if let Some(thread_id) = omni_kernel7::sched::ThreadId::from_raw(raw_thread)
+                        {
                             if KERNEL.sched.kill(thread_id).is_err() {
-                                out!("OMNI8 SUPERVISOR: scheduler kill failed PID {}\n", active_pid);
+                                out!(
+                                    "OMNI8 SUPERVISOR: scheduler kill failed PID {}\n",
+                                    active_pid
+                                );
                                 return -17;
                             }
-                            unsafe { *SERVICE_KILL_REQUESTED.get() = true; }
-                            out!("OMNI8 SUPERVISOR: health deadline expired; terminating PID {}\n", active_pid);
+                            unsafe {
+                                *SERVICE_KILL_REQUESTED.get() = true;
+                            }
+                            out!(
+                                "OMNI8 SUPERVISOR: health deadline expired; terminating PID {}\n",
+                                active_pid
+                            );
                         }
                     }
                 }
@@ -2168,7 +2310,10 @@ mod native_init_stage {
         }
         reclaim_address_space(resources);
         let slots = unsafe { PROCESS_RESOURCES.get() };
-        let Some(slot) = slots.iter_mut().find(|slot| slot.is_some_and(|item| item.space == space_id)) else {
+        let Some(slot) = slots
+            .iter_mut()
+            .find(|slot| slot.is_some_and(|item| item.space == space_id))
+        else {
             fail("B17: child resource record vanished");
         };
         *slot = None;
@@ -2183,20 +2328,26 @@ mod native_init_stage {
             }
             if record.state() != ProcessState::Exited {
                 unsafe {
-                    PROCESS_TABLE.get().mark_exited_by_pid(record.pid(), ABNORMAL_EXIT_STATUS)
+                    PROCESS_TABLE
+                        .get()
+                        .mark_exited_by_pid(record.pid(), ABNORMAL_EXIT_STATUS)
                         .unwrap_or_else(|_| fail("B17: reconcile child exit"));
                 }
             }
             reclaim_child_resources(record.address_space());
             unsafe {
-                PROCESS_TABLE.get().mark_resources_reclaimed(record.pid())
+                PROCESS_TABLE
+                    .get()
+                    .mark_resources_reclaimed(record.pid())
                     .unwrap_or_else(|_| fail("B17: mark child resources reclaimed"));
             }
         }
         for record in snapshot.iter().rev().flatten().copied() {
             if record.pid() != init_pid {
                 unsafe {
-                    PROCESS_TABLE.get().reap(record.pid())
+                    PROCESS_TABLE
+                        .get()
+                        .reap(record.pid())
                         .unwrap_or_else(|_| fail("B17: child reaping order"));
                 }
             }
@@ -2257,10 +2408,16 @@ mod native_init_stage {
     }
 
     pub fn run(ram_top: u64, info_ptr: u64) {
-        if info_ptr < PAGE_SIZE || info_ptr.checked_add(INFO_BYTES as u64).is_none_or(|end| end > CEILING) {
+        if info_ptr < PAGE_SIZE
+            || info_ptr
+                .checked_add(INFO_BYTES as u64)
+                .is_none_or(|end| end > CEILING)
+        {
             fail("init: multiboot info bounds");
         }
-        unsafe { *INITRD_INFO.get() = (info_ptr, ram_top); }
+        unsafe {
+            *INITRD_INFO.get() = (info_ptr, ram_top);
+        }
         let info = unsafe { core::slice::from_raw_parts(info_ptr as *const u8, INFO_BYTES) };
         let module = match omni8::modules::find_named(
             info,
@@ -2284,7 +2441,9 @@ mod native_init_stage {
             Err(_) => fail("init: ELF64 validation"),
         };
         let pid = unsafe {
-            PROCESS_TABLE.get().reserve_init(INIT_SPACE, image.entry, STACK_TOP)
+            PROCESS_TABLE
+                .get()
+                .reserve_init(INIT_SPACE, image.entry, STACK_TOP)
                 .unwrap_or_else(|_| fail("init: reserve PID 1"))
         };
         if pid.raw() != 1 {
@@ -2317,7 +2476,9 @@ mod native_init_stage {
             Ok(launched) => launched,
             Err(process::LaunchError::Load(_)) => {
                 unsafe {
-                    PROCESS_TABLE.get().cancel_reservation(pid)
+                    PROCESS_TABLE
+                        .get()
+                        .cancel_reservation(pid)
                         .unwrap_or_else(|_| fail("init: rollback PID 1 reservation"));
                 }
                 fail("init: transactional ELF load");
@@ -2339,8 +2500,8 @@ mod native_init_stage {
         if !entry_mapping.user || !entry_mapping.exec {
             fail("init: ELF entry permissions");
         }
-        let registered_root = address_space_root(INIT_SPACE)
-            .unwrap_or_else(|| fail("init: committed root missing"));
+        let registered_root =
+            address_space_root(INIT_SPACE).unwrap_or_else(|| fail("init: committed root missing"));
         if registered_root != mapper.root() {
             fail("init: committed root mismatch");
         }
@@ -2367,7 +2528,10 @@ mod native_init_stage {
         if !USER_BACKING.write(INIT_SPACE, STACK_TOP - 4, &authority.0.to_le_bytes()) {
             fail("init: pass service authority");
         }
-        let cancel_handle = IPC.state.lock().create_cancel(INIT_SPACE)
+        let cancel_handle = IPC
+            .state
+            .lock()
+            .create_cancel(INIT_SPACE)
             .unwrap_or_else(|_| fail("init: shutdown cancellation capability"));
         if !USER_BACKING.write(INIT_SPACE, STACK_TOP - 8, &cancel_handle.0.to_le_bytes()) {
             fail("init: pass shutdown cancellation capability");
@@ -2408,12 +2572,18 @@ mod native_init_stage {
         #[cfg(test_exit)]
         let start_ticks = KERNEL.sched.ticks();
         #[cfg(test_exit)]
-        let shutdown_after_ticks = if cfg!(omni8_service_supervision) { 100 } else { 3 };
+        let shutdown_after_ticks = if cfg!(omni8_service_supervision) {
+            100
+        } else {
+            3
+        };
         #[cfg(test_exit)]
         let mut test_shutdown_sent = false;
         let exit = KERNEL.sched.run(|sched| {
             #[cfg(test_exit)]
-            if !test_shutdown_sent && sched.ticks().saturating_sub(start_ticks) >= shutdown_after_ticks {
+            if !test_shutdown_sent
+                && sched.ticks().saturating_sub(start_ticks) >= shutdown_after_ticks
+            {
                 let record = unsafe { PROCESS_TABLE.get().by_pid(pid) }
                     .unwrap_or_else(|| fail("init: PID 1 record vanished"));
                 if record.state() != ProcessState::Blocked || sched.live() != 1 {
@@ -2425,12 +2595,14 @@ mod native_init_stage {
                 out!("OMNI8 INIT: PID 1 registered its service from ring 3\n");
                 out!("OMNI8 INIT: PID 1 persisted while awaiting IPC\n");
                 let mut state = IPC.state.lock();
-                let (object, _) = state.resolve(
-                    INIT_SPACE,
-                    cancel_handle,
-                    ObjectType::Cancellation,
-                    Rights::SIGNAL,
-                ).unwrap_or_else(|_| fail("init: resolve shutdown capability"));
+                let (object, _) = state
+                    .resolve(
+                        INIT_SPACE,
+                        cancel_handle,
+                        ObjectType::Cancellation,
+                        Rights::SIGNAL,
+                    )
+                    .unwrap_or_else(|_| fail("init: resolve shutdown capability"));
                 state.signal_cancel(object, &KERNEL.sched);
                 test_shutdown_sent = true;
             }
@@ -2454,16 +2626,21 @@ mod native_init_stage {
         // switches away. Consult the scheduler's bounded exit log only for abnormal exits
         // (faults/kills) that bypass that syscall transition.
         let scheduler_exit = if before_reconcile.state() == ProcessState::Exited {
-            before_reconcile.exit_status()
+            before_reconcile
+                .exit_status()
                 .unwrap_or_else(|| fail("init: normal process exit status missing"))
         } else {
-            KERNEL.sched.exit_code_of(thread)
+            KERNEL
+                .sched
+                .exit_code_of(thread)
                 .unwrap_or_else(|| fail("init: scheduler exit record missing"))
         };
         if before_reconcile.state() != ProcessState::Exited {
             // Trap faults and scheduler kills bypass the ordinary SYS_EXIT syscall hook.
             unsafe {
-                PROCESS_TABLE.get().mark_exited(thread.raw(), scheduler_exit)
+                PROCESS_TABLE
+                    .get()
+                    .mark_exited(thread.raw(), scheduler_exit)
                     .unwrap_or_else(|_| fail("init: reconcile abnormal process exit"));
             }
         }
@@ -2491,9 +2668,13 @@ mod native_init_stage {
             fail("init: address-space root leaked");
         }
         unsafe {
-            PROCESS_TABLE.get().mark_resources_reclaimed(pid)
+            PROCESS_TABLE
+                .get()
+                .mark_resources_reclaimed(pid)
                 .unwrap_or_else(|_| fail("init: mark PID 1 resources reclaimed"));
-            let reaped = PROCESS_TABLE.get().reap(pid)
+            let reaped = PROCESS_TABLE
+                .get()
+                .reap(pid)
                 .unwrap_or_else(|_| fail("init: reap PID 1"));
             if reaped.exit_status() != Some(42) || PROCESS_TABLE.get().process_count() != 0 {
                 fail("init: process table cleanup");
@@ -2533,7 +2714,15 @@ pub extern "C" fn omni8_main(magic: u32, info: u32) -> ! {
     out!("OMNI8 VARIANT: nebula-graceful-stop\n");
     #[cfg(nebula_multi_service_test)]
     out!("OMNI8 VARIANT: nebula-multi-service\n");
-    #[cfg(all(nebula_runtime, not(any(nebula_process_test, nebula_supervision_test, nebula_graceful_stop_test, nebula_multi_service_test))))]
+    #[cfg(all(
+        nebula_runtime,
+        not(any(
+            nebula_process_test,
+            nebula_supervision_test,
+            nebula_graceful_stop_test,
+            nebula_multi_service_test
+        ))
+    ))]
     out!("OMNI8 VARIANT: nebula-runtime\n");
     #[cfg(not(any(omni8_ring3, omni8_preempt, nebula_runtime)))]
     out!("OMNI8 VARIANT: base\n");
