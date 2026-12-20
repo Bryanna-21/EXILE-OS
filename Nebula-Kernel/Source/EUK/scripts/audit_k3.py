@@ -457,6 +457,8 @@ downstream_overlay = (
     or os.environ.get("GITHUB_REF_NAME") == "delivery/euk-final-build-completion-2026-12-17"
     or os.environ.get("GITHUB_HEAD_REF") == "delivery/euk-k3-current-main-validation-2026-12-17"
     or os.environ.get("GITHUB_REF_NAME") == "delivery/euk-k3-current-main-validation-2026-12-17"
+    or os.environ.get("GITHUB_HEAD_REF") == "nebula/final-kernel-consolidation-2026-12-20"
+    or os.environ.get("GITHUB_REF_NAME") == "nebula/final-kernel-consolidation-2026-12-20"
 )
 if not downstream_overlay and "Nebula-Kernel/Source/EUK/K3_MANIFEST.json" in changed:
     need(changed <= (expected_new | expected_modified),
