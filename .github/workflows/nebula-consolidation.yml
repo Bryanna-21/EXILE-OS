@@ -76,6 +76,24 @@ jobs:
         run: python3 Nebula-Kernel/Source/EUK/scripts/test_k3_ring3_qemu.py
       - name: Run EUK K4 policy and compile regressions from Nebula
         run: python3 Nebula-Kernel/Source/EUK/scripts/test_k4.py
+
+      - name: Run EUK H5 pressure-coordination regressions from Nebula
+        run: |
+          python3 Nebula-Kernel/Source/EUK/scripts/apply_h5.py
+          python3 Nebula-Kernel/Source/EUK/scripts/audit_h5.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h5.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h5_integration.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h5_recovery.py
+          python3 Nebula-Kernel/Source/EUK/scripts/audit_h1.py
+          python3 Nebula-Kernel/Source/EUK/scripts/audit_h2.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h2.py
+          python3 Nebula-Kernel/Source/EUK/scripts/audit_h3.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h4.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h4_failure_recovery.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h4_nostd.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h5_nostd.py
+          python3 Nebula-Kernel/Source/EUK/scripts/build.py --output "$RUNNER_TEMP/nebula-h5-default" --test-exit
+          python3 Nebula-Kernel/Source/EUK/scripts/build.py --output "$RUNNER_TEMP/nebula-h5-opt-in" --h5
       - name: Run EUK K5 security and release-boundary regressions from Nebula
         run: python3 Nebula-Kernel/Source/EUK/scripts/test_k5.py
 
