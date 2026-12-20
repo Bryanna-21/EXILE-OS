@@ -5,7 +5,7 @@ Layout expected next to this script (the delivery zip):  u4_manifest.json, paylo
 Run from anywhere:  python3 apply_u4.py --repo <checkout root> [--check]
 
 Rules:
-  * the checkout must contain ExileKernel/src/kernel.rs; every `modified` file must match the
+  * the checkout must contain Nebula-Kernel/Source/EUK/src/kernel.rs; every `modified` file must match the
     baseline hash in the manifest (or already match the delivered hash); anything else is an
     unexpected version and the whole run is rejected before a byte is written;
   * every `new` file must be absent or already identical; a different existing file is a user
@@ -51,8 +51,8 @@ def main():
     ap.add_argument("--check", action="store_true", help="verify and report only; write nothing")
     a = ap.parse_args()
     repo = pathlib.Path(a.repo).resolve()
-    if not (repo / "ExileKernel/src/kernel.rs").is_file():
-        fail(f"{repo} is not an EXILE-OS checkout (ExileKernel/src/kernel.rs missing)")
+    if not (repo / "Nebula-Kernel/Source/EUK/src/kernel.rs").is_file():
+        fail(f"{repo} is not an EXILE-OS checkout (Nebula-Kernel/Source/EUK/src/kernel.rs missing)")
     mpath = locate_manifest()
     manifest = json.loads(mpath.read_text(encoding="utf-8"))
     if manifest.get("schema") != 1:
@@ -98,7 +98,7 @@ def main():
             print("apply_u4: REFUSED: " + p, file=sys.stderr)
         fail(f"{len(problems)} problem(s); nothing was changed")
     if not plan:
-        mcopy = repo / "ExileKernel/u4_manifest.json"
+        mcopy = repo / "Nebula-Kernel/Source/EUK/u4_manifest.json"
         if not mcopy.exists() and not a.check:
             mcopy.write_bytes(mpath.read_bytes())
         print(f"U4 already applied ({already} files identical); nothing to do")
@@ -149,7 +149,7 @@ def main():
         fail(f"failed ({exc}); rolled back {len(done)} file(s)")
     shutil.rmtree(stage, ignore_errors=True)
     # Keep a copy of the manifest in the tree so audit_u4.py / make_u4_manifest.py can verify it later.
-    mcopy = repo / "ExileKernel/u4_manifest.json"
+    mcopy = repo / "Nebula-Kernel/Source/EUK/u4_manifest.json"
     if not mcopy.exists():
         mcopy.write_bytes(mpath.read_bytes())
     print(f"U4 applied: {len(plan)} file(s) written, {already} already in place"
