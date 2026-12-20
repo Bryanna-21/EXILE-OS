@@ -25,8 +25,7 @@ static IPC: IpcKernel<'static> = IpcKernel::new_canonical();
 static PROCESS_TABLE: Global<ProcessTable> = Global::new(ProcessTable::new());
 static SERVICE_SUPERVISOR: Global<Supervisor> = Global::new(Supervisor::new());
 static SERVICE_SUPERVISION_STARTED: Global<bool> = Global::new(false);
-static SERVICE_PID: Global<u32> = Global::new(0);
-static SERVICE_KILL_REQUESTED: Global<bool> = Global::new(false);
+static SERVICE_REGISTRY: Global<ServiceRegistry> = Global::new(ServiceRegistry::new());
 // Address-space IDs have no generation field in SpaceId. Never recycle an ID during
 // this boot: a stale scheduler/IPC reference must not alias a later process's page tables.
 static NEXT_PROCESS_SPACE: AtomicU16 = AtomicU16::new(1);
@@ -641,6 +640,107 @@ const SYS_SERVICE_STOP_POLL: u64 = 0x1FD;
 const SYS_SERVICE_STOP_ACK: u64 = 0x1FE;
 const SERVICE_NAME: &[u8] = b"omni-service";
 const SERVICE_HEALTH_TIMEOUT: u64 = 20;
+const MAX_RUNTIME_SERVICES: usize = 8;
+
+#[derive(Clone, Copy)]
+struct ServiceSpec {
+    name: &'static [u8],
+    module: &'static [u8],
+    dependencies: &'static [&'static [u8]],
+}
+
+#[derive(Clone, Copy)]
+struct RuntimeServiceEntry {
+    spec: ServiceSpec,
+    pid: u32,
+}
+
+struct ServiceRegistry {
+    entries: [Option<RuntimeServiceEntry>; MAX_RUNTIME_SERVICES],
+    len: usize,
+}
+
+impl ServiceRegistry {
+    const fn new() -> Self {
+        Self { entries: [None; MAX_RUNTIME_SERVICES], len: 0 }
+    }
+
+    fn install(&mut self, specs: &[ServiceSpec]) -> bool {
+        if self.len != 0 || specs.is_empty() || specs.len() > MAX_RUNTIME_SERVICES {
+            return false;
+        }
+        for spec in specs.iter().copied() {
+            if spec.name.is_empty() || spec.module.is_empty()
+                || !omni8::process::valid_module_name(spec.module)
+                || self.entries[..self.len].iter().flatten().any(|entry| entry.spec.name == spec.name)
+            {
+                return false;
+            }
+            self.entries[self.len] = Some(RuntimeServiceEntry { spec, pid: 0 });
+            self.len += 1;
+        }
+        true
+    }
+
+    fn spec_by_name(&self, name: &[u8]) -> Option<ServiceSpec> {
+        self.entries[..self.len].iter().flatten()
+            .find(|entry| entry.spec.name == name)
+            .map(|entry| entry.spec)
+    }
+
+    fn spec_by_pid(&self, pid: u32) -> Option<ServiceSpec> {
+        if pid == 0 { return None; }
+        self.entries[..self.len].iter().flatten()
+            .find(|entry| entry.pid == pid)
+            .map(|entry| entry.spec)
+    }
+
+    fn pid_by_name(&self, name: &[u8]) -> Option<u32> {
+        self.entries[..self.len].iter().flatten()
+            .find(|entry| entry.spec.name == name)
+            .map(|entry| entry.pid)
+    }
+
+    fn set_pid(&mut self, name: &[u8], pid: u32) -> bool {
+        let Some(entry) = self.entries[..self.len].iter_mut().flatten()
+            .find(|entry| entry.spec.name == name) else { return false; };
+        if pid == 0 || entry.pid != 0 { return false; }
+        entry.pid = pid;
+        true
+    }
+
+    fn clear_pid(&mut self, name: &[u8], pid: u32) -> bool {
+        let Some(entry) = self.entries[..self.len].iter_mut().flatten()
+            .find(|entry| entry.spec.name == name) else { return false; };
+        if pid == 0 || entry.pid != pid { return false; }
+        entry.pid = 0;
+        true
+    }
+
+    fn snapshot(&self) -> [Option<RuntimeServiceEntry>; MAX_RUNTIME_SERVICES] {
+        self.entries
+    }
+
+    fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+}
+
+const NO_DEPENDENCIES: &[&[u8]] = &[];
+const NETWORK_DEPENDENCIES: &[&[u8]] = &[b"network"];
+const MIDDLEWARE_DEPENDENCIES: &[&[u8]] = &[b"middleware"];
+
+#[cfg(nebula_multi_service_test)]
+const SERVICE_SPECS: &[ServiceSpec] = &[
+    ServiceSpec { name: b"network", module: b"network", dependencies: NO_DEPENDENCIES },
+    ServiceSpec { name: b"middleware", module: b"middleware", dependencies: NETWORK_DEPENDENCIES },
+    ServiceSpec { name: b"app", module: b"app", dependencies: MIDDLEWARE_DEPENDENCIES },
+];
+
+#[cfg(not(nebula_multi_service_test))]
+const SERVICE_SPECS: &[ServiceSpec] = &[
+    ServiceSpec { name: SERVICE_NAME, module: SERVICE_NAME, dependencies: NO_DEPENDENCIES },
+];
 const SERVICE_MAX_RESTARTS: u8 = 2;
 const SERVICE_INITIAL_BACKOFF: u64 = 2;
 const SERVICE_MAX_BACKOFF: u64 = 4;
