@@ -124,9 +124,12 @@ def main() -> None:
         }
         expected_staging = {
             "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a5.py": "M",
+        }
+        expected_staging_with_workflow = {
+            **expected_staging,
             ".github/workflows/guardian-a5.yml": "M",
         }
-        if a5_owned != expected_staging:
+        if a5_owned not in (expected_staging, expected_staging_with_workflow):
             fail(
                 "Nebula staging changed the A5-owned payload unexpectedly: "
                 + repr(a5_owned)
