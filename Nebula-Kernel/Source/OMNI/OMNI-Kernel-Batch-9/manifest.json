@@ -257,7 +257,7 @@
       "detail": "no trailing whitespace in package files"
     },
     {
-      "name": "protected paths (Kernel/, ExileKernel/, Documentation/, Batc",
+      "name": "protected paths (Kernel/, Documentation/, Batch 2-7)",
       "result": "PASS",
       "detail": "protected paths (Kernel/, Documentation/, Batches 2-7) have no local modifications"
     },
