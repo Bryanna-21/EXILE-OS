@@ -113,11 +113,19 @@ def audit_active_path_references() -> None:
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/scripts/verify.sh",
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-11/scripts/verify.sh",
     }
-    intentional_audit_paths = {
-        "Nebula-Kernel/Source/EUK/scripts/audit_j1.py",
-        "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
-        "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
-        "Nebula-Kernel/Source/EUK/scripts/audit_j4.py",
+    intentional_audit_guards = {
+        "Nebula-Kernel/Source/EUK/scripts/audit_j1.py": {
+            'allowed += ("ExileKernel/", "OMNI-Kernel/")',
+        },
+        "Nebula-Kernel/Source/EUK/scripts/audit_j2.py": {
+            'allowed += ("ExileKernel/", "OMNI-Kernel/")',
+        },
+        "Nebula-Kernel/Source/EUK/scripts/audit_j3.py": {
+            'ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/", "OMNI-Kernel/")',
+        },
+        "Nebula-Kernel/Source/EUK/scripts/audit_j4.py": {
+            'legacy_retirement_path = branch == FINAL_BRANCH and path.startswith(("ExileKernel/", "OMNI-Kernel/"))',
+        },
     }
     for path in sorted(set(paths)):
         if "/docs/" in path:
@@ -140,7 +148,10 @@ def audit_active_path_references() -> None:
                     or ("allowed='" in line and "ExileKernel/" in line and "OMNI-Kernel/" in line)
                 )
             )
-            is_historical_audit_guard = path in intentional_audit_paths
+            is_historical_audit_guard = (
+                path in intentional_audit_guards
+                and line.strip() in intentional_audit_guards[path]
+            )
             if not (is_verifier_guard or is_historical_audit_guard):
                 violations.append((path, line_number, line.strip()))
 
