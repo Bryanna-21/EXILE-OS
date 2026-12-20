@@ -62,11 +62,16 @@ pub const fn has_error_code(vector: usize) -> bool {
     matches!(vector, 8 | 10 | 11 | 12 | 13 | 14 | 17 | 21 | 29 | 30)
 }
 
-/// IST stack used by a vector. Exceptions share the fatal stack except the ones that can
-/// arrive on a corrupt stack; IRQs use their own so the red zone of interrupted code is
-/// never overwritten regardless of how the interrupted code was compiled.
+/// IST stack used by a vector.
+///
+/// The scheduler switches threads from the timer interrupt. That vector must therefore
+/// enter on the interrupted thread's TSS.RSP0 stack (IST=0), not on the shared IRQ IST:
+/// otherwise suspended interrupt frames from different threads alias one physical stack.
+/// Kernel code is built without the x86-64 red zone, so the timer can safely use the
+/// current kernel stack when interrupting ring 0 as well. Other external IRQs retain IST_IRQ.
 pub const fn ist_for_vector(vector: usize) -> usize {
     match vector {
+        v if v == TIMER_VECTOR as usize => 0,
         8 => IST_DOUBLE_FAULT,
         2 => IST_NMI,
         18 => IST_MACHINE_CHECK,
@@ -264,5 +269,25 @@ impl PageFaultError {
             protection_key: code & 32 != 0,
             shadow_stack: code & 64 != 0,
         }
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scheduler_timer_uses_per_thread_tss_stack_not_shared_ist() {
+        assert_eq!(ist_for_vector(TIMER_VECTOR as usize), 0);
+        assert_ne!(ist_for_vector(0x21), 0);
+    }
+
+    #[test]
+    fn fatal_exceptions_keep_dedicated_ist_stacks() {
+        assert_eq!(ist_for_vector(8), IST_DOUBLE_FAULT);
+        assert_eq!(ist_for_vector(2), IST_NMI);
+        assert_eq!(ist_for_vector(18), IST_MACHINE_CHECK);
+        assert_eq!(ist_for_vector(14), IST_FATAL);
     }
 }
