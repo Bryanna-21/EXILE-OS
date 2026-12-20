@@ -451,6 +451,14 @@ impl Supervisor {
                 break;
             }
         }
+        // Do not issue another stop request while an affected service is already
+        // shutting down. The runtime must acknowledge/reap it (or handle its deadline)
+        // before the next dependent in the reverse-order sequence can be selected.
+        if self.entries.iter().enumerate().any(|(index, entry)| {
+            affected[index] && entry.is_some_and(|entry| entry.state == ServiceState::Stopping)
+        }) {
+            return None;
+        }
         let selected = self.entries.iter().enumerate().find_map(|(index, entry)| {
             let entry = entry.as_ref()?;
             if !affected[index]
