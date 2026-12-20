@@ -507,7 +507,12 @@ impl Supervisor {
     /// Begin reverse-dependency shutdown. The caller sends the returned stop request over IPC.
     pub fn next_stop(&mut self, now: u64) -> Option<(ServiceName, u32, u64)> {
         self.begin_shutdown();
-        if self.entries.iter().flatten().any(|entry| entry.state == ServiceState::Stopping) {
+        if self
+            .entries
+            .iter()
+            .flatten()
+            .any(|entry| entry.state == ServiceState::Stopping)
+        {
             return None;
         }
         let selected = self.entries.iter().enumerate().find_map(|(index, entry)| {
@@ -757,14 +762,20 @@ mod tests {
         assert_eq!(supervisor.stop_acknowledged_for(b"app", 3), Ok(true));
         assert_eq!(supervisor.state(b"app"), Ok(ServiceState::Stopping));
         assert_eq!(supervisor.next_dependency_stop(4), None);
-        assert_eq!(supervisor.process_exited(b"app", 3, true, 4), Ok(ServiceState::Stopped));
+        assert_eq!(
+            supervisor.process_exited(b"app", 3, true, 4),
+            Ok(ServiceState::Stopped)
+        );
 
         let (name, pid, deadline) = supervisor.next_dependency_stop(5).unwrap();
         assert_eq!(name.as_bytes(), b"middleware");
         assert_eq!((pid, deadline), (2, 10));
         supervisor.stop_acknowledged(b"middleware", 2).unwrap();
         assert_eq!(supervisor.next_dependency_stop(10), None);
-        assert_eq!(supervisor.process_exited(b"middleware", 2, true, 11), Ok(ServiceState::Stopped));
+        assert_eq!(
+            supervisor.process_exited(b"middleware", 2, true, 11),
+            Ok(ServiceState::Stopped)
+        );
         assert_eq!(supervisor.next_dependency_stop(12), None);
         assert_eq!(supervisor.state(b"network"), Ok(ServiceState::Failed));
     }
@@ -783,11 +794,17 @@ mod tests {
         assert_eq!(supervisor.shutdown_timeout(15).unwrap().1, 2);
         supervisor.stop_acknowledged(b"app", 2).unwrap();
         assert_eq!(supervisor.next_stop(16), None);
-        assert_eq!(supervisor.process_exited(b"app", 2, true, 16), Ok(ServiceState::Stopped));
+        assert_eq!(
+            supervisor.process_exited(b"app", 2, true, 16),
+            Ok(ServiceState::Stopped)
+        );
         let (name, pid, _) = supervisor.next_stop(17).unwrap();
         assert_eq!((name.as_bytes(), pid), (b"network".as_slice(), 1));
         supervisor.stop_acknowledged(b"network", 1).unwrap();
-        assert_eq!(supervisor.process_exited(b"network", 1, true, 18), Ok(ServiceState::Stopped));
+        assert_eq!(
+            supervisor.process_exited(b"network", 1, true, 18),
+            Ok(ServiceState::Stopped)
+        );
         assert!(supervisor.shutdown_complete());
     }
 
@@ -798,14 +815,23 @@ mod tests {
         supervisor.mark_started(b"svc", 44, 0).unwrap();
         let (_, pid, _) = supervisor.next_stop(1).unwrap();
         assert_eq!(pid, 44);
-        assert_eq!(supervisor.stop_acknowledged(b"svc", 45), Err(Error::StaleProcess));
+        assert_eq!(
+            supervisor.stop_acknowledged(b"svc", 45),
+            Err(Error::StaleProcess)
+        );
         supervisor.stop_acknowledged(b"svc", 44).unwrap();
-        assert_eq!(supervisor.stop_acknowledged(b"svc", 44), Err(Error::InvalidState));
+        assert_eq!(
+            supervisor.stop_acknowledged(b"svc", 44),
+            Err(Error::InvalidState)
+        );
         assert_eq!(supervisor.stop_acknowledged_for(b"svc", 44), Ok(true));
         assert_eq!(supervisor.stop_requested(b"svc", 44), Ok(true));
         assert_eq!(supervisor.state(b"svc"), Ok(ServiceState::Stopping));
         assert_eq!(supervisor.shutdown_complete(), false);
-        assert_eq!(supervisor.process_exited(b"svc", 44, true, 2), Ok(ServiceState::Stopped));
+        assert_eq!(
+            supervisor.process_exited(b"svc", 44, true, 2),
+            Ok(ServiceState::Stopped)
+        );
         assert_eq!(supervisor.shutdown_complete(), true);
     }
 
