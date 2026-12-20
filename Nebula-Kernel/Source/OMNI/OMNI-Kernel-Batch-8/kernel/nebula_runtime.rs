@@ -333,8 +333,11 @@ fn record_process_exit(abi_id: u32, status: i32) {
         unsafe {
             let pid = PROCESS_TABLE.get().mark_exited_by_abi_thread(abi_id, status as i64)
                 .unwrap_or_else(|_| fail("Nebula process exit reconciliation"));
-            if pid != ProcessId::from_raw(1).unwrap_or_else(|| fail("Nebula init PID")) {
-                let init = ProcessId::from_raw(1).unwrap_or_else(|| fail("Nebula init PID"));
+            let init = ProcessId::from_raw(1).unwrap_or_else(|| fail("Nebula init PID"));
+            if pid == init {
+                PROCESS_TABLE.get().mark_children_orphaned(pid)
+                    .unwrap_or_else(|_| fail("Nebula init orphan marking"));
+            } else {
                 PROCESS_TABLE.get().reparent_children(pid, init)
                     .unwrap_or_else(|_| fail("Nebula orphan reparenting"));
             }
