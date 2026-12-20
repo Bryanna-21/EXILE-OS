@@ -2523,7 +2523,9 @@ pub extern "C" fn omni8_main(magic: u32, info: u32) -> ! {
     out!("OMNI8 VARIANT: ring3\n");
     #[cfg(omni8_preempt)]
     out!("OMNI8 VARIANT: preempt\n");
-    #[cfg(nebula_runtime)]
+    #[cfg(nebula_process_test)]
+    out!("OMNI8 VARIANT: nebula-spawn\n");
+    #[cfg(all(nebula_runtime, not(nebula_process_test)))]
     out!("OMNI8 VARIANT: nebula-runtime\n");
     #[cfg(not(any(omni8_ring3, omni8_preempt, nebula_runtime)))]
     out!("OMNI8 VARIANT: base\n");
