@@ -763,7 +763,10 @@ mod tests {
         assert_eq!((name.as_bytes(), pid, deadline), (b"app".as_slice(), 22, 7));
         assert_eq!(supervisor.shutdown_timeout(6), None);
         assert_eq!(supervisor.shutdown_timeout(7).unwrap().1, 22);
-        assert_eq!(supervisor.stop_force_reaped(b"app", 23), Err(Error::StaleProcess));
+        assert_eq!(
+            supervisor.stop_force_reaped(b"app", 23),
+            Err(Error::StaleProcess)
+        );
         assert_eq!(supervisor.next_dependency_stop(8), None);
         supervisor.stop_force_reaped(b"app", 22).unwrap();
         assert_eq!(supervisor.state(b"app"), Ok(ServiceState::Stopped));
