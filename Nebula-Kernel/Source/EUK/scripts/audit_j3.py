@@ -162,6 +162,7 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
     "nebula/batch16-canonical-spawn-loader-2026-12-20",
     "nebula/batch16-canonical-process-lifecycle-2026-12-20",
     "nebula/batch17-canonical-service-supervision-2026-12-20",
+    "nebula/batch18-service-dependency-failure-2026-12-20",
 }:
     ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
         ".github/workflows/nebula-consolidation.yml",
