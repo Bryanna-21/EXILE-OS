@@ -286,7 +286,7 @@ def audit_protected():
                     "        # The legacy ExileKernel root was retired; the immutable base now stores EUK under Nebula-Kernel.\n",
                     "", 1)
                 normalized = normalized.replace(
-                    'subprocess.run(["git", "-C", str(REPO), "archive", "-o", str(tar), BASE, "Nebula-Kernel/Source/EUK", "Meta/Exile/platform/src/hal"], check=True)',
+                    'subprocess.run(["git", "-C", str(REPO), "archive", "-o", str(tar), BASE, "ExileKernel", "Meta/Exile/platform/src/hal"], check=True)',
                     'subprocess.run([ "git", "-C", str(REPO), "archive", "-o", str(tar), BASE, "ExileKernel", "Meta/Exile/platform/src/hal"], check=True)', 1)
                 normalized = normalized.replace(
                     "import hashlib\nimport json\n",
