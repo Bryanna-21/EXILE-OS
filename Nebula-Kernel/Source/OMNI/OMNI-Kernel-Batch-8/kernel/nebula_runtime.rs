@@ -761,6 +761,9 @@ fn process_wait_syscall(caller: u32, frame: &SyscallFrame) -> i64 {
         unsafe {
             PROCESS_TABLE.get().mark_exited_by_pid(child_pid, status as i64)
                 .unwrap_or_else(|_| fail("Nebula abnormal child-exit reconciliation"));
+            let init = ProcessId::from_raw(1).unwrap_or_else(|| fail("Nebula init PID"));
+            PROCESS_TABLE.get().reparent_children(child_pid, init)
+                .unwrap_or_else(|_| fail("Nebula abnormal-exit orphan reparenting"));
         }
     }
     let status = match unsafe { PROCESS_TABLE.get().peek_wait(parent.pid(), child_pid) } {
