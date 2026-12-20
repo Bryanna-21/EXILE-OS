@@ -2,7 +2,7 @@
   "manifest_schema_version": "1.0",
   "package_name": "OMNI-Kernel-Batch-7",
   "batch_id": "batch-7",
-  "batch_scope": "x86-64 no_std Rust and assembly: real context switch, cooperative uniprocessor scheduler, SYSCALL entry stub and dispatch, user-address validation. Tests execute on a Linux x86-64 host only. Not integrated into ExileKernel/ or Kernel/; not built for x86_64-unknown-none; not booted; the SYSCALL stub has never been executed; no ARM64; IPC not connected.",
+  "batch_scope": "Batch 7 scheduler, context-switch and syscall-dispatch library. Its Rust modules are linked into the Batch 8 ring3 compatibility profile and exercised by the QEMU CPL3 syscall test. The Batch 7-specific arch/x86_64/syscall_entry.S remains assembled and byte-checked but is not linked; Batch 8 uses its own arch/x86_64/isr.S entry. The canonical nebula-runtime profile uses Nebula Core/Scheduler and Batch 11 lifecycle adapters.",
   "checksum_algorithm": "SHA-256",
   "checksum_statement": "Checksums and byte sizes cover the exact bytes of each listed file as extracted from the archive.",
   "files": [
