@@ -731,7 +731,7 @@ fn read_phys_u32(addr: u64) -> Option<u32> {
     Some(unsafe { core::ptr::read_volatile(addr as *const u32) })
 }
 
-#[cfg(omni8_native_init)]
+#[cfg(any(omni8_native_init, nebula_runtime))]
 fn read_phys_u8(addr: u64) -> Option<u8> {
     if addr < PAGE_SIZE || addr >= CEILING {
         return None;
@@ -2545,7 +2545,7 @@ pub extern "C" fn omni8_main(magic: u32, info: u32) -> ! {
     selftest_sched();
     selftest_timer();
     #[cfg(nebula_runtime)]
-    nebula_runtime::run(ram_top);
+    nebula_runtime::run(ram_top, info as u64);
     #[cfg(omni8_preempt)]
     preempt_stage::run();
     #[cfg(omni8_ring3)]

@@ -21,6 +21,39 @@ use omni11::status as ipc_status;
 
 static IPC: IpcKernel<'static> = IpcKernel::new_canonical();
 static PROCESS_TABLE: Global<ProcessTable> = Global::new(ProcessTable::new());
+static BOOT_INFO_PTR: AtomicU64 = AtomicU64::new(0);
+static BOOT_RAM_TOP: AtomicU64 = AtomicU64::new(0);
+
+/// Resolve one validated Multiboot payload using the boot identity-map readers.
+/// The returned physical range remains reserved by init_memory and mapped below CEILING.
+fn boot_module_range(name: &[u8]) -> Option<(u64, usize)> {
+    let info_ptr = BOOT_INFO_PTR.load(Ordering::Acquire);
+    let ram_top = BOOT_RAM_TOP.load(Ordering::Acquire);
+    if info_ptr < PAGE_SIZE
+        || info_ptr % 4 != 0
+        || info_ptr.checked_add(omni8::multiboot::INFO_BYTES as u64)? > CEILING
+        || ram_top <= PAGE_SIZE
+        || ram_top > CEILING
+    {
+        return None;
+    }
+    // SAFETY: omni8_main validated this exact handoff structure before entering the runtime;
+    // init_memory reserves the information block and its module metadata from frame allocation.
+    let info = unsafe {
+        core::slice::from_raw_parts(info_ptr as *const u8, omni8::multiboot::INFO_BYTES)
+    };
+    let module = omni8::modules::find_named(
+        info,
+        ram_top,
+        name,
+        read_phys_u32,
+        read_phys_u8,
+    ).ok()?;
+    let length = usize::try_from(module.len()).ok()?;
+    if length == 0 { return None; }
+    Some((module.start, length))
+}
+
 
 struct NebulaIpcMemory;
 
@@ -463,7 +496,9 @@ pub fn timer_tick() {
     }
 }
 
-pub fn run(ram_top: u64) -> ! {
+pub fn run(ram_top: u64, info_ptr: u64) -> ! {
+    BOOT_INFO_PTR.store(info_ptr, Ordering::Release);
+    BOOT_RAM_TOP.store(ram_top, Ordering::Release);
     // Enable architectural FXSAVE/FXRSTOR support before installing dispatcher hooks.
     let mut cr0: u64;
     let mut cr4: u64;
