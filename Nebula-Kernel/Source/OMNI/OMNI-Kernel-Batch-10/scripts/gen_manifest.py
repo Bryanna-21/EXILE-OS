@@ -41,7 +41,7 @@ def main():
         "manifest_schema_version": "1.0",
         "package_name": "OMNI-Kernel-Batch-10",
         "package_version": "0.10.0",
-        "overlay_root": "Meta/Experiments/OMNI-Kernel-Batch-10/",
+        "overlay_root": "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/",
         "repository": "Bryanna-21/EXILE-OS",
         "base_commit": "686eecaf6598f34c84b06f783f508ab35f764398",
         "batch8_dependency": {
@@ -62,7 +62,7 @@ def main():
         "modified_files": [],
         "removed_files": [],
         "test_commands": [
-            "cd Meta/Experiments/OMNI-Kernel-Batch-10 && scripts/verify.sh",
+            "cd Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10 && scripts/verify.sh",
             "cargo test --offline --locked",
             "cargo test --offline --locked --release",
             "cargo clippy --offline --all-targets --features x86-ring0 -- -D warnings",
