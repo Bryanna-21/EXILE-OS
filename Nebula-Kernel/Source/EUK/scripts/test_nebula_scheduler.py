@@ -16,8 +16,8 @@ import tempfile
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
-OMNI_MANIFEST = REPO / "OMNI-Kernel" / "OMNI-Kernel-Batch-7" / "Cargo.toml"
+REPO = ROOT.parents[2]
+OMNI_MANIFEST = REPO / "Nebula-Kernel" / "Source" / "OMNI" / "OMNI-Kernel-Batch-7" / "Cargo.toml"
 
 
 def command_from_env(name: str, default: str) -> list[str]:

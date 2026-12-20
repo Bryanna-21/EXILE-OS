@@ -7,9 +7,9 @@ import argparse, hashlib, json, shutil, subprocess, sys
 BASELINE = "41f3e5d72410ff125b400ba347de4e73333696f5"
 BRANCH = "delivery/euk-j3-interrupt-delivery-2026-12-11"
 MODIFIED_BLOBS = {
-    "ExileKernel/src/kernel.rs": "638ba9a8953cd8d9af56ed6b0a0e53bb1b00744d",
-    "ExileKernel/scripts/build.py": "28bd034b76b796d83557f78b8ee020285c9a6785",
-    "ExileKernel/src/j2/handle.rs": "b1b8373b48dda473fe40aded463186cab194d7b9",
+    "Nebula-Kernel/Source/EUK/src/kernel.rs": "638ba9a8953cd8d9af56ed6b0a0e53bb1b00744d",
+    "Nebula-Kernel/Source/EUK/scripts/build.py": "28bd034b76b796d83557f78b8ee020285c9a6785",
+    "Nebula-Kernel/Source/EUK/src/j2/handle.rs": "b1b8373b48dda473fe40aded463186cab194d7b9",
 }
 KERNEL_OLD = (
     "#[cfg(euk_j2)]\n"
@@ -70,7 +70,7 @@ def main():
         raise SystemExit("package manifest baseline/branch mismatch")
     if set(manifest.get("modified_files", {})) != set(MODIFIED_BLOBS):
         raise SystemExit("modified-file inventory mismatch")
-    if set(manifest.get("installed_files", {})) | {"ExileKernel/J3_MANIFEST.json"} != set(manifest.get("new_paths", [])):
+    if set(manifest.get("installed_files", {})) | {"Nebula-Kernel/Source/EUK/J3_MANIFEST.json"} != set(manifest.get("new_paths", [])):
         raise SystemExit("new-file inventory mismatch")
 
     # Verify exact Git blob preconditions before reading or preparing any changes.
@@ -82,8 +82,8 @@ def main():
 
     payload = manifest["installed_files"]
     declared_ops = {
-        "ExileKernel/src/kernel.rs": [{"kind": "replace_once", "label": "kernel cfg", "old": KERNEL_OLD, "new": KERNEL_NEW}],
-        "ExileKernel/scripts/build.py": [
+        "Nebula-Kernel/Source/EUK/src/kernel.rs": [{"kind": "replace_once", "label": "kernel cfg", "old": KERNEL_OLD, "new": KERNEL_NEW}],
+        "Nebula-Kernel/Source/EUK/scripts/build.py": [
             {"kind": "replace_once", "label": "build option", "old": BUILD_ARG_OLD, "new": BUILD_ARG_NEW},
             {"kind": "replace_once", "label": "build dependency", "old": BUILD_DEP_OLD, "new": BUILD_DEP_NEW},
             {"kind": "replace_once", "label": "build cfg", "old": BUILD_CFG_OLD, "new": BUILD_CFG_NEW},
@@ -107,26 +107,26 @@ def main():
             raise SystemExit(f"refusing to overwrite existing path: {rel}")
         prepared[rel] = raw
 
-    manifest_rel = "ExileKernel/J3_MANIFEST.json"
+    manifest_rel = "Nebula-Kernel/Source/EUK/J3_MANIFEST.json"
     manifest_dst = repo / manifest_rel
     if manifest_dst.exists():
         raise SystemExit("refusing to overwrite existing J3_MANIFEST.json")
 
     # Prepare the two text patches in memory; no file is written until every precondition passes.
-    kernel_path = repo / "ExileKernel/src/kernel.rs"
-    build_path = repo / "ExileKernel/scripts/build.py"
+    kernel_path = repo / "Nebula-Kernel/Source/EUK/src/kernel.rs"
+    build_path = repo / "Nebula-Kernel/Source/EUK/scripts/build.py"
     kernel_text = kernel_path.read_text(encoding="utf-8")
     build_text = build_path.read_text(encoding="utf-8")
     kernel_text = replace_once(kernel_text, KERNEL_OLD, KERNEL_NEW, "kernel cfg")
     build_text = replace_once(build_text, BUILD_ARG_OLD, BUILD_ARG_NEW, "build option")
     build_text = replace_once(build_text, BUILD_DEP_OLD, BUILD_DEP_NEW, "build dependency")
     build_text = replace_once(build_text, BUILD_CFG_OLD, BUILD_CFG_NEW, "build cfg")
-    prepared["ExileKernel/src/kernel.rs"] = kernel_text.encode("utf-8")
-    prepared["ExileKernel/scripts/build.py"] = build_text.encode("utf-8")
-    prepared["ExileKernel/src/j2/handle.rs"] = (stage / "ExileKernel/src/j2/handle.rs").read_bytes()
-    j2_meta = manifest["modified_files"]["ExileKernel/src/j2/handle.rs"]
-    if (len(prepared["ExileKernel/src/j2/handle.rs"]) != j2_meta["bytes"]
-            or hashlib.sha256(prepared["ExileKernel/src/j2/handle.rs"]).hexdigest() != j2_meta["sha256"]):
+    prepared["Nebula-Kernel/Source/EUK/src/kernel.rs"] = kernel_text.encode("utf-8")
+    prepared["Nebula-Kernel/Source/EUK/scripts/build.py"] = build_text.encode("utf-8")
+    prepared["Nebula-Kernel/Source/EUK/src/j2/handle.rs"] = (stage / "Nebula-Kernel/Source/EUK/src/j2/handle.rs").read_bytes()
+    j2_meta = manifest["modified_files"]["Nebula-Kernel/Source/EUK/src/j2/handle.rs"]
+    if (len(prepared["Nebula-Kernel/Source/EUK/src/j2/handle.rs"]) != j2_meta["bytes"]
+            or hashlib.sha256(prepared["Nebula-Kernel/Source/EUK/src/j2/handle.rs"]).hexdigest() != j2_meta["sha256"]):
         raise SystemExit("J2 handle overlay hash mismatch")
 
     # Ensure the patch-created content still contains only the intended opt-in additions.
@@ -166,9 +166,9 @@ def main():
 
     print("J3 overlay applied to the verified baseline.")
     print("No commit, push, pull request, or merge was performed.")
-    print("Run: python3 ExileKernel/scripts/audit_j3.py")
-    print("Run: python3 ExileKernel/scripts/test_j3.py")
-    print("Run: python3 ExileKernel/scripts/test_j3_integration.py")
+    print("Run: python3 Nebula-Kernel/Source/EUK/scripts/audit_j3.py")
+    print("Run: python3 Nebula-Kernel/Source/EUK/scripts/test_j3.py")
+    print("Run: python3 Nebula-Kernel/Source/EUK/scripts/test_j3_integration.py")
 
 if __name__ == "__main__":
     main()

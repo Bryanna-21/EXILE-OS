@@ -25,12 +25,12 @@
     "K2-MEM": {
       "accepted": true,
       "status": "Current-main host/no_std, H2 ownership, U2/U3 protection and E3 mapping tests passed; default pc/q35 boot and active E3 root pc/q35 passed; BSP-only with no SMP shootdown or physical-hardware claim.",
-      "evidence": "Workflow 50059889063, tested commit c68704b547a808a5279da86f70b28c6f40334de3, base main a5827712537e7afb0e243c93be449f7d36d1439b; ExileKernel/K2_MEMORY_MANIFEST.json validation.current_main_*."
+      "evidence": "Workflow 50059889063, tested commit c68704b547a808a5279da86f70b28c6f40334de3, base main a5827712537e7afb0e243c93be449f7d36d1439b; Nebula-Kernel/Source/EUK/K2_MEMORY_MANIFEST.json validation.current_main_*."
     },
     "K2-TRAP-SCHED": {
       "accepted": true,
       "status": "Current-main pc/q35 trap, PIC/PIT IRQ, APIC/IOAPIC/HPET timer delivery, IRQ-return scheduler preemption and x87/MXCSR context isolation matrix passed; opt-in only, BSP runtime, not physical hardware.",
-      "evidence": "Workflow 50059817908, tested commit 18254755cc4c0bf081ed651d0edba9e865bb0569, base main a5827712537e7afb0e243c93be449f7d36d1439b; ExileKernel/K2_RUNTIME_MANIFEST.json validation.current_main_*."
+      "evidence": "Workflow 50059817908, tested commit 18254755cc4c0bf081ed651d0edba9e865bb0569, base main a5827712537e7afb0e243c93be449f7d36d1439b; Nebula-Kernel/Source/EUK/K2_RUNTIME_MANIFEST.json validation.current_main_*."
     },
     "K3": {
       "accepted": false,
@@ -43,7 +43,7 @@
     "K-SERVICE": {
       "accepted": false,
       "status": "K-SERVICE implementation foundation is merged on current main (PR #252, merged 2026-12-15); independent ring-3 service IPC, capability policy, supervised restart runtime and pc/q35 acceptance remain pending.",
-      "evidence": "PR https://github.com/Bryanna-21/EXILE-OS/pull/252 (merged) and ExileKernel/K_SERVICE_MANIFEST.json at baseline 9ab04963eb5f874f7ee59c04b50153a7c87e775f"
+      "evidence": "PR https://github.com/Bryanna-21/EXILE-OS/pull/252 (merged) and Nebula-Kernel/Source/EUK/K_SERVICE_MANIFEST.json at baseline 9ab04963eb5f874f7ee59c04b50153a7c87e775f"
     },
     "K5": {
       "accepted": false,
@@ -74,14 +74,14 @@
     "Full K6 pc/q35 and hardware validation"
   ],
   "modified_paths": [
-    "ExileKernel/K6_MANIFEST.json",
-    "ExileKernel/src/k6/mod.rs",
-    "ExileKernel/src/kernel.rs",
-    "ExileKernel/scripts/build.py",
-    "ExileKernel/scripts/audit_k6.py",
-    "ExileKernel/scripts/test_k6.py",
+    "Nebula-Kernel/Source/EUK/K6_MANIFEST.json",
+    "Nebula-Kernel/Source/EUK/src/k6/mod.rs",
+    "Nebula-Kernel/Source/EUK/src/kernel.rs",
+    "Nebula-Kernel/Source/EUK/scripts/build.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_k6.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_k6.py",
     ".github/workflows/euk-k6-integration.yml",
-    "ExileKernel/docs/K6_INTEGRATION_ARCHITECTURE.md"
+    "Nebula-Kernel/Source/EUK/docs/K6_INTEGRATION_ARCHITECTURE.md"
   ],
   "hardware_acceptance": "not claimed"
 }

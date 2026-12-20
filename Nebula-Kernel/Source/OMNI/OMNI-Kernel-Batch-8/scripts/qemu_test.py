@@ -33,6 +33,8 @@ CASES = {
     "nebula-runtime": ("nebula-runtime", PASS_STATUS),
     "nebula-spawn": ("nebula-spawn", PASS_STATUS),
     "nebula-supervision": ("nebula-supervision", PASS_STATUS),
+    "nebula-graceful-stop": ("nebula-graceful-stop", PASS_STATUS),
+    "nebula-multi-service": ("nebula-multi-service", PASS_STATUS),
     "ring3-fault": ("ring3-fault", FAIL_STATUS),
     "trap-fault": ("trap-fault", FAIL_STATUS),
     "magic-fault": ("magic-fault", FAIL_STATUS),
@@ -157,13 +159,13 @@ def run_case(name, qemu, grub, out, timeout):
     os.makedirs(os.path.join(stage, "boot", "grub"), exist_ok=True)
     shutil.copy(elf, os.path.join(stage, "boot", "omni8.elf"))
     grub_cfg = open(os.path.join(ROOT, "boot", "grub.cfg")).read()
-    if name in ("native-init", "native-spawn", "native-supervision", "nebula-spawn", "nebula-supervision"):
+    if name in ("native-init", "native-spawn", "native-supervision", "nebula-spawn", "nebula-supervision", "nebula-graceful-stop", "nebula-multi-service"):
         fixture = os.path.join(ROOT, "tests", "fixtures")
         init_obj = os.path.join(work, "omni-init.o")
         init_elf = os.path.join(work, "omni-init.elf")
         assemble = subprocess.run(
             ["gcc", "-m64", "-c", "-ffreestanding", "-fno-pie",
-             os.path.join(fixture, "omni-init-b16.S" if name == "native-init" else ("omni-init-b18.S" if name == "native-supervision" else ("nebula-init.S" if name == "nebula-spawn" else ("nebula-init-supervision.S" if name == "nebula-supervision" else "omni-init.S")))), "-o", init_obj],
+             os.path.join(fixture, "omni-init-b16.S" if name == "native-init" else ("omni-init-b18.S" if name == "native-supervision" else ("nebula-init.S" if name == "nebula-spawn" else ("nebula-init-supervision.S" if name == "nebula-supervision" else ("nebula-init-graceful.S" if name == "nebula-graceful-stop" else ("nebula-init-multi.S" if name == "nebula-multi-service" else "omni-init.S")))))), "-o", init_obj],
             capture_output=True, text=True,
         )
         if assemble.returncode != 0:
@@ -177,9 +179,39 @@ def run_case(name, qemu, grub, out, timeout):
             return "FAIL", f"init fixture link failed:\n{link.stderr[-2000:]}"
         shutil.copy(init_elf, os.path.join(stage, "boot", "omni-init.elf"))
 
-        if name in ("native-spawn", "native-supervision", "nebula-spawn", "nebula-supervision"):
-            child_source = "omni-service.S" if name == "native-supervision" else ("nebula-service.S" if name == "nebula-supervision" else "omni-child.S")
-            child_module = "omni-service" if name in ("native-supervision", "nebula-supervision") else "omni-child"
+        if name == "nebula-multi-service":
+            modules = [
+                ("network", "nebula-network.S"),
+                ("middleware", "nebula-middleware.S"),
+                ("app", "nebula-app.S"),
+            ]
+            module_commands = ""
+            for module_name, source_name in modules:
+                child_obj = os.path.join(work, module_name + ".o")
+                child_elf = os.path.join(work, module_name + ".elf")
+                assemble_child = subprocess.run(
+                    ["gcc", "-m64", "-c", "-ffreestanding", "-fno-pie",
+                     os.path.join(fixture, source_name), "-o", child_obj],
+                    capture_output=True, text=True,
+                )
+                if assemble_child.returncode != 0:
+                    return "FAIL", "service fixture assembly failed: " + assemble_child.stderr[-2000:]
+                link_child = subprocess.run(
+                    ["ld", "-nostdlib", "-static", "--build-id=none", "-z", "max-page-size=4096",
+                     "-T", os.path.join(fixture, "omni-child.ld"), "-o", child_elf, child_obj],
+                    capture_output=True, text=True,
+                )
+                if link_child.returncode != 0:
+                    return "FAIL", "service fixture link failed: " + link_child.stderr[-2000:]
+                shutil.copy(child_elf, os.path.join(stage, "boot", module_name + ".elf"))
+                module_commands += "    module /boot/" + module_name + ".elf " + module_name + "\n"
+            grub_cfg = grub_cfg.replace(
+                "    boot",
+                "    module /boot/omni-init.elf omni-init\n" + module_commands + "    boot",
+            )
+        elif name in ("native-spawn", "native-supervision", "nebula-spawn", "nebula-supervision", "nebula-graceful-stop"):
+            child_source = "omni-service.S" if name == "native-supervision" else ("nebula-service.S" if name == "nebula-supervision" else ("nebula-service-graceful.S" if name == "nebula-graceful-stop" else "omni-child.S"))
+            child_module = "omni-service" if name in ("native-supervision", "nebula-supervision", "nebula-graceful-stop") else "omni-child"
             child_obj = os.path.join(work, "omni-child.o")
             child_elf = os.path.join(work, child_module + ".elf")
             assemble_child = subprocess.run(
@@ -208,7 +240,7 @@ def run_case(name, qemu, grub, out, timeout):
                 "    boot",
                 "    module /boot/omni-init.elf omni-init\n    boot",
             )
-    if name in ("native-init", "native-spawn", "native-supervision", "nebula-spawn", "nebula-supervision") and "module /boot/omni-init.elf omni-init" not in grub_cfg:
+    if name in ("native-init", "native-spawn", "native-supervision", "nebula-spawn", "nebula-supervision", "nebula-graceful-stop", "nebula-multi-service") and "module /boot/omni-init.elf omni-init" not in grub_cfg:
         return "FAIL", "native-init module command missing from generated GRUB configuration"
     with open(os.path.join(stage, "boot", "grub", "grub.cfg"), "w") as config:
         config.write(grub_cfg)

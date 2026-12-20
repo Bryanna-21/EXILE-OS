@@ -17,122 +17,122 @@ MODULES = (
     "request.rs", "statistics.rs", "tests.rs", "timeout.rs", "types.rs", "validation.rs",
 )
 ALLOWED_PREFIXES = (
-    "ExileKernel/src/j3/", "ExileKernel/src/j2/handle.rs", "ExileKernel/src/k5/","ExileKernel/src/kernel.rs",
-    "ExileKernel/scripts/build.py", "ExileKernel/scripts/apply_j3.py",
-    "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/j3_common.py",
-    "ExileKernel/scripts/test_j3.py", "ExileKernel/scripts/test_j3_integration.py",
-    "ExileKernel/docs/J3_", "ExileKernel/J3_MANIFEST.json", ".github/workflows/euk-j3.yml",
-"ExileKernel/scripts/audit_j1.py", "ExileKernel/scripts/audit_j2.py",
-"ExileKernel/scripts/audit_j5_j4_bridge.py", "ExileKernel/scripts/test_f4_guards.py",
-"ExileKernel/scripts/test_i1_integration.py", ".github/workflows/j3-format-once.yml",
-"ExileKernel/J2_MANIFEST.json", "ExileKernel/I1_MANIFEST.json",
-    "ExileKernel/src/j4/", "ExileKernel/docs/J4_", "ExileKernel/J4_MANIFEST.json",
-    "ExileKernel/scripts/apply_j4.py", "ExileKernel/scripts/audit_j4.py",
-    "ExileKernel/scripts/j4_common.py", "ExileKernel/scripts/test_j4.py",
-    "ExileKernel/scripts/test_j4_integration.py", ".github/workflows/euk-j4.yml",
-    "ExileKernel/src/j5/", "ExileKernel/docs/J5_", "ExileKernel/J5_MANIFEST.json",
-    "ExileKernel/scripts/audit_j5.py", "ExileKernel/scripts/j5_common.py",
-    "ExileKernel/scripts/test_j5.py", "ExileKernel/scripts/test_j5_integration.py", ".github/workflows/euk-j5.yml",
-    ".github/workflows/guardian-a1.yml", "ExileKernel/GUARDIAN_A1_",
-    "ExileKernel/docs/GUARDIAN_A1_", "ExileKernel/scripts/audit_guardian_a1.py",
-    "ExileKernel/scripts/test_guardian_a1.py", "ExileKernel/src/guardian/",
-    ".github/workflows/euk-k1-audit.yml", "ExileKernel/docs/K1_", "ExileKernel/scripts/audit_k1.py",
-    "ExileKernel/src/arch/x86_64/entry.S",
-    "ExileKernel/K3_MANIFEST.json", "ExileKernel/docs/K3_",
-    "ExileKernel/scripts/audit_k3.py", "ExileKernel/scripts/test_k3.py",
-    "ExileKernel/K4_MANIFEST.json", "ExileKernel/docs/K4_",
-    "ExileKernel/scripts/audit_k4.py", "ExileKernel/scripts/test_k4.py",
+    "Nebula-Kernel/Source/EUK/src/j3/", "Nebula-Kernel/Source/EUK/src/j2/handle.rs", "Nebula-Kernel/Source/EUK/src/k5/","Nebula-Kernel/Source/EUK/src/kernel.rs",
+    "Nebula-Kernel/Source/EUK/scripts/build.py", "Nebula-Kernel/Source/EUK/scripts/apply_j3.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_j3.py", "Nebula-Kernel/Source/EUK/scripts/j3_common.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_j3.py", "Nebula-Kernel/Source/EUK/scripts/test_j3_integration.py",
+    "Nebula-Kernel/Source/EUK/docs/J3_", "Nebula-Kernel/Source/EUK/J3_MANIFEST.json", ".github/workflows/euk-j3.yml",
+"Nebula-Kernel/Source/EUK/scripts/audit_j1.py", "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
+"Nebula-Kernel/Source/EUK/scripts/audit_j5_j4_bridge.py", "Nebula-Kernel/Source/EUK/scripts/test_f4_guards.py",
+"Nebula-Kernel/Source/EUK/scripts/test_i1_integration.py", ".github/workflows/j3-format-once.yml",
+"Nebula-Kernel/Source/EUK/J2_MANIFEST.json", "Nebula-Kernel/Source/EUK/I1_MANIFEST.json",
+    "Nebula-Kernel/Source/EUK/src/j4/", "Nebula-Kernel/Source/EUK/docs/J4_", "Nebula-Kernel/Source/EUK/J4_MANIFEST.json",
+    "Nebula-Kernel/Source/EUK/scripts/apply_j4.py", "Nebula-Kernel/Source/EUK/scripts/audit_j4.py",
+    "Nebula-Kernel/Source/EUK/scripts/j4_common.py", "Nebula-Kernel/Source/EUK/scripts/test_j4.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_j4_integration.py", ".github/workflows/euk-j4.yml",
+    "Nebula-Kernel/Source/EUK/src/j5/", "Nebula-Kernel/Source/EUK/docs/J5_", "Nebula-Kernel/Source/EUK/J5_MANIFEST.json",
+    "Nebula-Kernel/Source/EUK/scripts/audit_j5.py", "Nebula-Kernel/Source/EUK/scripts/j5_common.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_j5.py", "Nebula-Kernel/Source/EUK/scripts/test_j5_integration.py", ".github/workflows/euk-j5.yml",
+    ".github/workflows/guardian-a1.yml", "Nebula-Kernel/Source/EUK/GUARDIAN_A1_",
+    "Nebula-Kernel/Source/EUK/docs/GUARDIAN_A1_", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a1.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_guardian_a1.py", "Nebula-Kernel/Source/EUK/src/guardian/",
+    ".github/workflows/euk-k1-audit.yml", "Nebula-Kernel/Source/EUK/docs/K1_", "Nebula-Kernel/Source/EUK/scripts/audit_k1.py",
+    "Nebula-Kernel/Source/EUK/src/arch/x86_64/entry.S",
+    "Nebula-Kernel/Source/EUK/K3_MANIFEST.json", "Nebula-Kernel/Source/EUK/docs/K3_",
+    "Nebula-Kernel/Source/EUK/scripts/audit_k3.py", "Nebula-Kernel/Source/EUK/scripts/test_k3.py",
+    "Nebula-Kernel/Source/EUK/K4_MANIFEST.json", "Nebula-Kernel/Source/EUK/docs/K4_",
+    "Nebula-Kernel/Source/EUK/scripts/audit_k4.py", "Nebula-Kernel/Source/EUK/scripts/test_k4.py",
     ".github/workflows/exile-validation.yml",
     ".github/workflows/exile-os-build.yml",
-    "ExileKernel/scripts/test_b4.py", "ExileKernel/scripts/audit_j1.py",
-    "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/audit_j4.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_b4.py", "Nebula-Kernel/Source/EUK/scripts/audit_j1.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_j3.py", "Nebula-Kernel/Source/EUK/scripts/audit_j4.py",
     ".github/workflows/euk-k3-user-execution.yml",
     ".github/workflows/euk-k4-integration.yml",
-    ".github/workflows/euk-k5-release-readiness.yml", ".github/workflows/euk-k6-integration.yml", ".github/actions/restore-archived-docs/action.yml", "ExileKernel/K5_MANIFEST.json",
-    "ExileKernel/docs/K5_", "ExileKernel/scripts/audit_k5.py", "ExileKernel/scripts/test_k5.py", "ExileKernel/scripts/test_k5_security_boundary.py",
+    ".github/workflows/euk-k5-release-readiness.yml", ".github/workflows/euk-k6-integration.yml", ".github/actions/restore-archived-docs/action.yml", "Nebula-Kernel/Source/EUK/K5_MANIFEST.json",
+    "Nebula-Kernel/Source/EUK/docs/K5_", "Nebula-Kernel/Source/EUK/scripts/audit_k5.py", "Nebula-Kernel/Source/EUK/scripts/test_k5.py", "Nebula-Kernel/Source/EUK/scripts/test_k5_security_boundary.py",
 )
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Userland/Services/StorageMonitor/main.cpp", "ExileKernel/scripts/audit_i1.py",
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Userland/Services/StorageMonitor/main.cpp", "Nebula-Kernel/Source/EUK/scripts/audit_i1.py",
 ".github/workflows/euk-i1.yml", "README.md")
 # GUARDIAN A4 is an independently audited dormant downstream overlay.
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/guardian-a4.yml", "ExileKernel/docs/GUARDIAN_A4_", "ExileKernel/scripts/audit_guardian_a4.py", "ExileKernel/scripts/test_guardian_a4.py", "ExileKernel/src/guardian_a4/")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/guardian-a4.yml", "Nebula-Kernel/Source/EUK/docs/GUARDIAN_A4_", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a4.py", "Nebula-Kernel/Source/EUK/scripts/test_guardian_a4.py", "Nebula-Kernel/Source/EUK/src/guardian_a4/")
 # B-series memory-management delivery is an independent downstream change;
 # permit its complete audited file inventory without relaxing J3 source checks.
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
     ".github/workflows/euk-b-memory.yml",
-    "ExileKernel/docs/B_MEMORY_MANAGEMENT.md",
-    "ExileKernel/docs/TOOLCHAIN.md",
-    "ExileKernel/scripts/audit_b_memory.py",
-    "ExileKernel/scripts/test_b.py",
-    "ExileKernel/scripts/test_b_memory.py",
+    "Nebula-Kernel/Source/EUK/docs/B_MEMORY_MANAGEMENT.md",
+    "Nebula-Kernel/Source/EUK/docs/TOOLCHAIN.md",
+    "Nebula-Kernel/Source/EUK/scripts/audit_b_memory.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_b.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_b_memory.py",
 )
 K2_ALLOWED_PREFIXES = (
     ".github/workflows/euk-j1.yml", ".github/workflows/euk-h5.yml", ".github/workflows/euk-smp-stress.yml", ".github/workflows/exile-native-kernel-build.yml", ".github/workflows/exile-dependency-audit.yml", ".github/workflows/exile-lint.yml", ".github/workflows/exile-unit-tests.yml", ".github/workflows/exile-validation.yml",
     ".github/workflows/euk-j2.yml", ".github/workflows/euk-k2-",
-    "ExileKernel/scripts/test_u2.py", ".github/workflows/euk-u2.yml", "ExileKernel/scripts/audit_u3.py", "ExileKernel/K2_", "ExileKernel/docs/K2_", "ExileKernel/scripts/audit_k2_", "ExileKernel/scripts/test_k2_", "ExileKernel/scripts/test_f3_config.py", "ExileKernel/src/arch/x86_64/entry.S",
-    "ExileKernel/scripts/audit_j2.py", "ExileKernel/scripts/audit_j4.py", "ExileKernel/scripts/audit_j5.py",
-    "ExileKernel/src/address_space.rs", "ExileKernel/src/apic.rs", "ExileKernel/src/arch/x86_64/entry.S",
-    "ExileKernel/src/d3_demo.rs", "ExileKernel/src/k2_sched_demo.rs", "ExileKernel/src/ioapic.rs", "ExileKernel/src/k2_ioapic.rs", "ExileKernel/src/u2/boot_adapter.rs",
-    "ExileKernel/src/u3/stack_vm.rs", "ExileKernel/src/u3/tests.rs","ExileKernel/J2_MANIFEST.json","ExileKernel/J4_MANIFEST.json","ExileKernel/J5_MANIFEST.json",
+    "Nebula-Kernel/Source/EUK/scripts/test_u2.py", ".github/workflows/euk-u2.yml", "Nebula-Kernel/Source/EUK/scripts/audit_u3.py", "Nebula-Kernel/Source/EUK/K2_", "Nebula-Kernel/Source/EUK/docs/K2_", "Nebula-Kernel/Source/EUK/scripts/audit_k2_", "Nebula-Kernel/Source/EUK/scripts/test_k2_", "Nebula-Kernel/Source/EUK/scripts/test_f3_config.py", "Nebula-Kernel/Source/EUK/src/arch/x86_64/entry.S",
+    "Nebula-Kernel/Source/EUK/scripts/audit_j2.py", "Nebula-Kernel/Source/EUK/scripts/audit_j4.py", "Nebula-Kernel/Source/EUK/scripts/audit_j5.py",
+    "Nebula-Kernel/Source/EUK/src/address_space.rs", "Nebula-Kernel/Source/EUK/src/apic.rs", "Nebula-Kernel/Source/EUK/src/arch/x86_64/entry.S",
+    "Nebula-Kernel/Source/EUK/src/d3_demo.rs", "Nebula-Kernel/Source/EUK/src/k2_sched_demo.rs", "Nebula-Kernel/Source/EUK/src/ioapic.rs", "Nebula-Kernel/Source/EUK/src/k2_ioapic.rs", "Nebula-Kernel/Source/EUK/src/u2/boot_adapter.rs",
+    "Nebula-Kernel/Source/EUK/src/u3/stack_vm.rs", "Nebula-Kernel/Source/EUK/src/u3/tests.rs","Nebula-Kernel/Source/EUK/J2_MANIFEST.json","Nebula-Kernel/Source/EUK/J4_MANIFEST.json","Nebula-Kernel/Source/EUK/J5_MANIFEST.json",
     "Toolchain/Patches/gcc/",
 )
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + K2_ALLOWED_PREFIXES + ("ExileKernel/scripts/test_vm_runtime_backend.py",)
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + K2_ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/scripts/test_vm_runtime_backend.py",)
 # GUARDIAN A2 is an independent, dormant overlay; permit its isolated inventory
 # and dedicated validation workflow in downstream repository-wide audits.
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
-    "ExileKernel/src/guardian_a2/", "ExileKernel/GUARDIAN_A2_",
-    "ExileKernel/docs/GUARDIAN_A2_", "ExileKernel/scripts/audit_guardian_a2.py",
-    "ExileKernel/scripts/test_guardian_a2.py", ".github/workflows/guardian-a2.yml",
+    "Nebula-Kernel/Source/EUK/src/guardian_a2/", "Nebula-Kernel/Source/EUK/GUARDIAN_A2_",
+    "Nebula-Kernel/Source/EUK/docs/GUARDIAN_A2_", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a2.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_guardian_a2.py", ".github/workflows/guardian-a2.yml",
 )
 
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_d/","ExileKernel/docs/GUARDIAN_D_","ExileKernel/scripts/audit_guardian_d.py","ExileKernel/scripts/test_guardian_d.py",".github/workflows/guardian-d.yml")
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/k4/device_admission.rs", "ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py", "ExileKernel/scripts/test_k4_device_boundaries.py")
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_b/","ExileKernel/src/guardian_c/","ExileKernel/docs/GUARDIAN_B_","ExileKernel/docs/GUARDIAN_C_","ExileKernel/scripts/audit_guardian_b.py","ExileKernel/scripts/test_guardian_b.py","ExileKernel/scripts/audit_guardian_c.py","ExileKernel/scripts/test_guardian_c.py",".github/workflows/guardian-b.yml",".github/workflows/guardian-c.yml")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/src/guardian_d/","Nebula-Kernel/Source/EUK/docs/GUARDIAN_D_","Nebula-Kernel/Source/EUK/scripts/audit_guardian_d.py","Nebula-Kernel/Source/EUK/scripts/test_guardian_d.py",".github/workflows/guardian-d.yml")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/src/k4/device_admission.rs", "Nebula-Kernel/Source/EUK/src/k4/device_capabilities.rs", "Nebula-Kernel/Source/EUK/src/k4/dma_policy.rs", "Nebula-Kernel/Source/EUK/scripts/test_k4.py", "Nebula-Kernel/Source/EUK/scripts/test_k4_device_boundaries.py")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/src/guardian_b/","Nebula-Kernel/Source/EUK/src/guardian_c/","Nebula-Kernel/Source/EUK/docs/GUARDIAN_B_","Nebula-Kernel/Source/EUK/docs/GUARDIAN_C_","Nebula-Kernel/Source/EUK/scripts/audit_guardian_b.py","Nebula-Kernel/Source/EUK/scripts/test_guardian_b.py","Nebula-Kernel/Source/EUK/scripts/audit_guardian_c.py","Nebula-Kernel/Source/EUK/scripts/test_guardian_c.py",".github/workflows/guardian-b.yml",".github/workflows/guardian-c.yml")
 
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Tests/SystemServer/TestServiceStartupOrder.cpp", "ExileKernel/src/guardian_e/","ExileKernel/docs/GUARDIAN_E_","ExileKernel/scripts/audit_guardian_e.py","ExileKernel/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Tests/SystemServer/TestServiceStartupOrder.cpp", "Nebula-Kernel/Source/EUK/src/guardian_e/","Nebula-Kernel/Source/EUK/docs/GUARDIAN_E_","Nebula-Kernel/Source/EUK/scripts/audit_guardian_e.py","Nebula-Kernel/Source/EUK/scripts/test_guardian_e.py",".github/workflows/guardian-e.yml")
 
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_f5/","ExileKernel/docs/GUARDIAN_F5_","ExileKernel/scripts/audit_guardian_f5.py","ExileKernel/scripts/test_guardian_f5.py",".github/workflows/guardian-f5.yml")
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/guardian-f6.yml","ExileKernel/docs/GUARDIAN_F6_","ExileKernel/scripts/audit_guardian_f6.py","ExileKernel/scripts/test_guardian_f6.py")
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_a3/","ExileKernel/scripts/audit_guardian_a3.py","ExileKernel/scripts/test_guardian_a3.py",".github/workflows/guardian-a3.yml")
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_f/event.rs","ExileKernel/src/guardian_f/integration.rs")
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/scripts/audit_vm_runtime.py", "ExileKernel/src/runtime/", "ExileKernel/src/k3/", "ExileKernel/scripts/test_k3_ring3_qemu.py", "ExileKernel/scripts/test_k3_ipc_runtime.py")
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/src/guardian_f5/","Nebula-Kernel/Source/EUK/docs/GUARDIAN_F5_","Nebula-Kernel/Source/EUK/scripts/audit_guardian_f5.py","Nebula-Kernel/Source/EUK/scripts/test_guardian_f5.py",".github/workflows/guardian-f5.yml")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/guardian-f6.yml","Nebula-Kernel/Source/EUK/docs/GUARDIAN_F6_","Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py","Nebula-Kernel/Source/EUK/scripts/test_guardian_f6.py")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/src/guardian_a3/","Nebula-Kernel/Source/EUK/scripts/audit_guardian_a3.py","Nebula-Kernel/Source/EUK/scripts/test_guardian_a3.py",".github/workflows/guardian-a3.yml")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/src/guardian_f/event.rs","Nebula-Kernel/Source/EUK/src/guardian_f/integration.rs")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/scripts/audit_vm_runtime.py", "Nebula-Kernel/Source/EUK/src/runtime/", "Nebula-Kernel/Source/EUK/src/k3/", "Nebula-Kernel/Source/EUK/scripts/test_k3_ring3_qemu.py", "Nebula-Kernel/Source/EUK/scripts/test_k3_ipc_runtime.py")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/src/k4/device_capabilities.rs", "Nebula-Kernel/Source/EUK/src/k4/dma_policy.rs", "Nebula-Kernel/Source/EUK/scripts/test_k4.py")
 
 def need(ok, message):
     if not ok: raise SystemExit("J3 audit failed: " + message)
 
 # K3 dispatcher stack-switch integration is an explicitly audited downstream overlay.
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/dispatch.rs", "ExileKernel/src/k4/per_cpu_scheduler.rs", "ExileKernel/scripts/boot_test.py", "ExileKernel/src/smp/ipi.rs")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/src/dispatch.rs", "Nebula-Kernel/Source/EUK/src/k4/per_cpu_scheduler.rs", "Nebula-Kernel/Source/EUK/scripts/boot_test.py", "Nebula-Kernel/Source/EUK/src/smp/ipi.rs")
 
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/scripts/audit_guardian_a2.py", "ExileKernel/scripts/audit_k1.py", "ExileKernel/scripts/audit_guardian_b.py", "ExileKernel/scripts/audit_guardian_c.py", "ExileKernel/scripts/audit_guardian_d.py", "ExileKernel/scripts/audit_guardian_f6.py", "ExileKernel/scripts/audit_j1.py", "ExileKernel/scripts/audit_j2.py", "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/audit_k5.py", "ExileKernel/src/d5/usermode.rs", "ExileKernel/src/d5/process.rs")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/scripts/audit_guardian_a2.py", "Nebula-Kernel/Source/EUK/scripts/audit_k1.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_b.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_c.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_d.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py", "Nebula-Kernel/Source/EUK/scripts/audit_j1.py", "Nebula-Kernel/Source/EUK/scripts/audit_j2.py", "Nebula-Kernel/Source/EUK/scripts/audit_j3.py", "Nebula-Kernel/Source/EUK/scripts/audit_k5.py", "Nebula-Kernel/Source/EUK/src/d5/usermode.rs", "Nebula-Kernel/Source/EUK/src/d5/process.rs")
 
 
 # The OMNI-only superbuild correction is a single reviewed build-system path.
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Meta/CMake/Superbuild/CMakeLists.txt", "CMakeLists.txt")
 
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/guardian_a5/", "ExileKernel/scripts/audit_guardian_a5.py", "ExileKernel/scripts/test_guardian_a5.py")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/src/guardian_a5/", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a5.py", "Nebula-Kernel/Source/EUK/scripts/test_guardian_a5.py")
 
 # Exact legacy boot workflows retired by the Serenity removal PR.
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/exile-boot-trust.yml", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/kernel-preemption-boot.yml")
 
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/u2/kernel_template.rs", "ExileKernel/src/u2/mapping_apply.rs", "ExileKernel/src/u2/verification.rs")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/src/u2/kernel_template.rs", "Nebula-Kernel/Source/EUK/src/u2/mapping_apply.rs", "Nebula-Kernel/Source/EUK/src/u2/verification.rs")
 
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/src/smp/local_apic.rs", "ExileKernel/src/smp/startup.rs", "ExileKernel/src/smp/timer.rs") + ("ExileKernel/K6_MANIFEST.json",)
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/src/smp/local_apic.rs", "Nebula-Kernel/Source/EUK/src/smp/startup.rs", "Nebula-Kernel/Source/EUK/src/smp/timer.rs") + ("Nebula-Kernel/Source/EUK/K6_MANIFEST.json",)
 
 # K-SERVICE is a separately gated downstream service overlay.
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/euk-k-service.yml", "ExileKernel/K_SERVICE_MANIFEST.json", "ExileKernel/scripts/audit_k_service.py", "ExileKernel/scripts/test_k_service.py", "ExileKernel/src/k_service/")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/euk-k-service.yml", "Nebula-Kernel/Source/EUK/K_SERVICE_MANIFEST.json", "Nebula-Kernel/Source/EUK/scripts/audit_k_service.py", "Nebula-Kernel/Source/EUK/scripts/test_k_service.py", "Nebula-Kernel/Source/EUK/src/k_service/")
 
 # K7 certification workflow is an independently gated downstream verification overlay.
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
     ".github/workflows/euk-k7-certification.yml",
-    "ExileKernel/K7_MANIFEST.json",
-    "ExileKernel/scripts/audit_k7.py",
-    "ExileKernel/scripts/test_k7.py",
-    "ExileKernel/docs/K7_CERTIFICATION.md",
+    "Nebula-Kernel/Source/EUK/K7_MANIFEST.json",
+    "Nebula-Kernel/Source/EUK/scripts/audit_k7.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_k7.py",
+    "Nebula-Kernel/Source/EUK/docs/K7_CERTIFICATION.md",
 )
 
 
 # Nebula Phase 4 adds a dedicated host/no_std scheduler conformance gate.
-ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/nebula-scheduler-conformance.yml", "ExileKernel/scripts/test_nebula_scheduler.py")
+ALLOWED_PREFIXES = ALLOWED_PREFIXES + (".github/workflows/nebula-scheduler-conformance.yml", "Nebula-Kernel/Source/EUK/scripts/test_nebula_scheduler.py")
 
 # Nebula source staging is permitted only on its dedicated branches.
 if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
@@ -165,6 +165,7 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
     "nebula/batch18-service-dependency-failure-2026-12-20",
     "nebula/batch19-multi-service-runtime-2026-12-20",
     "nebula/batch20-runtime-shutdown-enforcement-2026-12-20",
+    "nebula/final-kernel-consolidation-2026-12-20",
 }:
     ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
         ".github/workflows/nebula-consolidation.yml",
@@ -188,7 +189,7 @@ def main():
     need(manifest["base_commit"] == BASELINE, "manifest baseline mismatch")
     need(manifest["target_branch"] == EXPECTED_BRANCH, "target branch mismatch")
     need(len(manifest["new_paths"]) == manifest["new_file_count"], "new-file count mismatch")
-    need(set(manifest["installed_files"]) | {"ExileKernel/J3_MANIFEST.json"} == set(manifest["new_paths"]), "new-path inventory mismatch")
+    need(set(manifest["installed_files"]) | {"Nebula-Kernel/Source/EUK/J3_MANIFEST.json"} == set(manifest["new_paths"]), "new-path inventory mismatch")
     for name in MODULES:
         path = SRC / name
         need(path.is_file() and path.stat().st_size > 100, f"missing/trivial Rust module {name}")
@@ -245,7 +246,7 @@ def main():
         meta = j5_modified.get(rel, meta)
         # J3's pinned manifest retains historical ExileKernel-relative paths.
         # Resolve them inside the synchronized Nebula EUK source tree.
-        path = (ROOT / rel[len("ExileKernel/"):]) if rel.startswith("ExileKernel/") else (REPO / rel)
+        path = (ROOT / rel[len("Nebula-Kernel/Source/EUK/"):]) if rel.startswith("Nebula-Kernel/Source/EUK/") else (REPO / rel)
         need(path.is_file(), f"manifest path missing: {rel}")
         raw = path.read_bytes()
         need(len(raw) == meta["bytes"], f"byte count mismatch: {rel}")
@@ -283,7 +284,7 @@ def main():
         # A verified J4 successor owns current hashes for shared integration files.
         meta = successor_modified.get(rel, meta)
         meta = j5_modified.get(rel, meta)
-        path = (ROOT / rel[len("ExileKernel/"):]) if rel.startswith("ExileKernel/") else (REPO / rel)
+        path = (ROOT / rel[len("Nebula-Kernel/Source/EUK/"):]) if rel.startswith("Nebula-Kernel/Source/EUK/") else (REPO / rel)
         need(path.is_file(), f"modified file missing: {rel}")
         raw = path.read_bytes()
         need(len(raw) == meta["bytes"], f"modified file byte count mismatch: {rel}")

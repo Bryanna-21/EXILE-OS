@@ -2,7 +2,7 @@
 """Apply the five narrowly scoped G2 integration edits to an EUK checkout.
 
 Run from the repository root:
-  python3 ExileKernel/scripts/apply_g2_overlay.py .
+  python3 Nebula-Kernel/Source/EUK/scripts/apply_g2_overlay.py .
 The script validates every anchor before writing and is safe to re-run.
 """
 import os
@@ -37,11 +37,11 @@ def main() -> None:
             f"{expected_base}; current HEAD is {head}. Create/use the G2 branch at that exact commit."
         )
 
-    kernel = root / "ExileKernel/src/kernel.rs"
-    build = root / "ExileKernel/scripts/build.py"
-    tests = root / "ExileKernel/scripts/test.py"
-    entry = root / "ExileKernel/src/e3/vm/entry.rs"
-    vm_map = root / "ExileKernel/src/e3/vm/map.rs"
+    kernel = root / "Nebula-Kernel/Source/EUK/src/kernel.rs"
+    build = root / "Nebula-Kernel/Source/EUK/scripts/build.py"
+    tests = root / "Nebula-Kernel/Source/EUK/scripts/test.py"
+    entry = root / "Nebula-Kernel/Source/EUK/src/e3/vm/entry.rs"
+    vm_map = root / "Nebula-Kernel/Source/EUK/src/e3/vm/map.rs"
     for path in (kernel, build, tests, entry, vm_map):
         if not path.is_file():
             raise SystemExit(f"Missing required baseline file: {path}")

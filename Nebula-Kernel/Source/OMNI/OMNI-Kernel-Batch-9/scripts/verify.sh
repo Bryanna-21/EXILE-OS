@@ -211,19 +211,19 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-t
   if grep -rnE '[[:blank:]]+$' --include='*.rs' --include='*.md' --include='*.py' --include='*.sh' --include='*.toml' . >"$TMP/ws.log" 2>&1; then
     bad "trailing whitespace in package files"; head -n 10 "$TMP/ws.log"
   else ok "no trailing whitespace in package files"; fi
-  prot=(Kernel ExileKernel Documentation Meta/Experiments/OMNI-Kernel-Batch-2 Meta/Experiments/OMNI-Kernel-Batch-3
-        Meta/Experiments/OMNI-Kernel-Batch-4 Meta/Experiments/OMNI-Kernel-Batch-5 Meta/Experiments/OMNI-Kernel-Batch-6
-        Meta/Experiments/OMNI-Kernel-Batch-7)
+  prot=(Kernel ExileKernel Documentation Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-2 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-3
+        Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-4 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-5 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-6
+        Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7)
   dirty="$(git -C "$REPO" status --porcelain -- "${prot[@]}" 2>/dev/null)"
   if [ -z "$dirty" ]; then ok "protected paths (Kernel/, ExileKernel/, Documentation/, Batches 2-7) have no local modifications"
   else bad "protected paths modified:"; echo "$dirty"; fi
   # Batch 8 may be present as staged dependency; nothing else may differ outside Batch 9.
-  other="$(git -C "$REPO" status --porcelain --untracked-files=normal | grep -v -E ' Meta/Experiments/OMNI-Kernel-Batch-(8|9)/?' || true)"
-  if [ -z "$other" ]; then ok "the work tree differs from HEAD only under Meta/Experiments/OMNI-Kernel-Batch-8/ and -9/"
+  other="$(git -C "$REPO" status --porcelain --untracked-files=normal | grep -v -E ' Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-(8|9)/?' || true)"
+  if [ -z "$other" ]; then ok "the work tree differs from HEAD only under Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/ and -9/"
   else bad "unexpected changes outside Batch 8 and Batch 9:"; echo "$other"; fi
   if [ -n "${OMNI_BASE_REF:-}" ]; then
     if git -C "$REPO" rev-parse --verify -q "$OMNI_BASE_REF^{commit}" >/dev/null; then
-      outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" | grep -v -E '^Meta/Experiments/OMNI-Kernel-Batch-(8|9)/' || true)"
+      outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" | grep -v -E '^Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-(8|9)/' || true)"
       if [ -z "$outside" ]; then ok "tracked files equal $OMNI_BASE_REF outside Batch 8 and Batch 9"
       else bad "tracked files differ from $OMNI_BASE_REF:"; echo "$outside"; fi
     else bad "OMNI_BASE_REF '$OMNI_BASE_REF' is not a commit"; fi

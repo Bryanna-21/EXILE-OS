@@ -9,8 +9,8 @@ on:
       - "Meta/Exile/validation/**"
       - "Meta/Exile/installer/**"
       - "Meta/Exile/platform/**"
-      - "ExileKernel/src/**"
-      - "ExileKernel/scripts/**"
+      - "Nebula-Kernel/Source/EUK/src/**"
+      - "Nebula-Kernel/Source/EUK/scripts/**"
       - ".github/workflows/exile-unit-tests.yml"
   pull_request:
     paths:
@@ -18,8 +18,8 @@ on:
       - "Meta/Exile/validation/**"
       - "Meta/Exile/installer/**"
       - "Meta/Exile/platform/**"
-      - "ExileKernel/src/**"
-      - "ExileKernel/scripts/**"
+      - "Nebula-Kernel/Source/EUK/src/**"
+      - "Nebula-Kernel/Source/EUK/scripts/**"
       - ".github/workflows/exile-unit-tests.yml"
 
 permissions:
@@ -83,13 +83,13 @@ jobs:
 
       - name: Audit and test EUK ownership foundations
         run: |
-          python3 ExileKernel/scripts/audit.py
-          python3 ExileKernel/scripts/test_h2.py
-          python3 ExileKernel/scripts/test_f5.py
+          python3 Nebula-Kernel/Source/EUK/scripts/audit.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h2.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_f5.py
       - name: Audit and test EUK I2 interrupt management
         if: (github.event_name == 'push' && github.ref_name == 'delivery/euk-i2-interrupt-management-rebuild-2026-12-16') || (github.event_name == 'pull_request' && github.head_ref == 'delivery/euk-i2-interrupt-management-rebuild-2026-12-16')
         run: |
-          python3 ExileKernel/scripts/audit_i2.py --write-manifest
-          python3 ExileKernel/scripts/audit_i2.py
-          python3 ExileKernel/scripts/test_i2.py
-          python3 ExileKernel/scripts/test_i2_integration.py
+          python3 Nebula-Kernel/Source/EUK/scripts/audit_i2.py --write-manifest
+          python3 Nebula-Kernel/Source/EUK/scripts/audit_i2.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_i2.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_i2_integration.py

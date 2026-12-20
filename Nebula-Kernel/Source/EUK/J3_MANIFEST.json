@@ -13,19 +13,19 @@
   },
   "j1_dependency_commit": "a34926b4ea4c7e4177184e71d9879b40a363df82",
   "baseline_blob_shas": {
-    "ExileKernel/src/kernel.rs": "638ba9a8953cd8d9af56ed6b0a0e53bb1b00744d",
-    "ExileKernel/scripts/build.py": "28bd034b76b796d83557f78b8ee020285c9a6785",
-    "ExileKernel/src/j2/handle.rs": "b1b8373b48dda473fe40aded463186cab194d7b9",
-    "ExileKernel/src/j2/mod.rs": "6297306ad55a0ba19f51c2f785678a9a3f8c53dd",
-    "ExileKernel/src/j2/registry.rs": "74310f5867b695f1cc9ecc1fbff8eb8357f54b3a",
-    "ExileKernel/src/irq.rs": "404ba18293a15f56553e3cc979abe4fbd5ba651d",
-    "ExileKernel/src/j1/registry.rs": "89e43d6db4143b40aff5fa5ebfab90dd62ed5105",
-    "ExileKernel/src/j1/snapshot.rs": "6d75fc299f3f8a41bcb058974063b92d5abc587d",
-    "ExileKernel/src/g3/interrupt.rs": "b444884857642ef8c6ac56c00debac4e74187a26",
-    "ExileKernel/src/i1/device.rs": "79ebd6d2ae78cb8180610cc93585bd31977df3b4"
+    "Nebula-Kernel/Source/EUK/src/kernel.rs": "638ba9a8953cd8d9af56ed6b0a0e53bb1b00744d",
+    "Nebula-Kernel/Source/EUK/scripts/build.py": "28bd034b76b796d83557f78b8ee020285c9a6785",
+    "Nebula-Kernel/Source/EUK/src/j2/handle.rs": "b1b8373b48dda473fe40aded463186cab194d7b9",
+    "Nebula-Kernel/Source/EUK/src/j2/mod.rs": "6297306ad55a0ba19f51c2f785678a9a3f8c53dd",
+    "Nebula-Kernel/Source/EUK/src/j2/registry.rs": "74310f5867b695f1cc9ecc1fbff8eb8357f54b3a",
+    "Nebula-Kernel/Source/EUK/src/irq.rs": "404ba18293a15f56553e3cc979abe4fbd5ba651d",
+    "Nebula-Kernel/Source/EUK/src/j1/registry.rs": "89e43d6db4143b40aff5fa5ebfab90dd62ed5105",
+    "Nebula-Kernel/Source/EUK/src/j1/snapshot.rs": "6d75fc299f3f8a41bcb058974063b92d5abc587d",
+    "Nebula-Kernel/Source/EUK/src/g3/interrupt.rs": "b444884857642ef8c6ac56c00debac4e74187a26",
+    "Nebula-Kernel/Source/EUK/src/i1/device.rs": "79ebd6d2ae78cb8180610cc93585bd31977df3b4"
   },
   "modified_files": {
-    "ExileKernel/src/kernel.rs": {
+    "Nebula-Kernel/Source/EUK/src/kernel.rs": {
       "baseline_blob_sha": "638ba9a8953cd8d9af56ed6b0a0e53bb1b00744d",
       "operations": [
         {
@@ -38,7 +38,7 @@
       "patch_sha256": "c04b833c608cb83a949dce79ab717fcb8c7c4663e1b09d5b26f8dea9bc4ed6d4",
       "patch_bytes": 285
     },
-    "ExileKernel/scripts/build.py": {
+    "Nebula-Kernel/Source/EUK/scripts/build.py": {
       "baseline_blob_sha": "28bd034b76b796d83557f78b8ee020285c9a6785",
       "operations": [
         {
@@ -63,60 +63,60 @@
       "patch_sha256": "9507474ba1eeeab2642f51ea95fbb4a6710b15a4a157b04faf922f9a05ccb330",
       "patch_bytes": 1006
     },
-    "ExileKernel/src/j2/handle.rs": {
+    "Nebula-Kernel/Source/EUK/src/j2/handle.rs": {
       "baseline_blob_sha": "b1b8373b48dda473fe40aded463186cab194d7b9",
       "sha256": "edd5e5a3c2d7850509b07b9fa57ae2b3e307871767e9d54adb7d7cb64d76ca3b",
       "bytes": 520,
-      "source": "ExileKernel/src/j2/handle.rs"
+      "source": "Nebula-Kernel/Source/EUK/src/j2/handle.rs"
     }
   },
   "new_paths": [
     ".github/workflows/euk-j3.yml",
-    "ExileKernel/J3_MANIFEST.json",
-    "ExileKernel/docs/J3_API.md",
-    "ExileKernel/docs/J3_ARCHITECTURE.md",
-    "ExileKernel/docs/J3_BASELINE_REPORT.md",
-    "ExileKernel/docs/J3_BUILD_PATCHES.md",
-    "ExileKernel/docs/J3_FAILURE_RECOVERY.md",
-    "ExileKernel/docs/J3_FILE_INVENTORY.md",
-    "ExileKernel/docs/J3_TESTING_ACCEPTANCE.md",
-    "ExileKernel/scripts/apply_j3.py",
-    "ExileKernel/scripts/audit_j3.py",
-    "ExileKernel/scripts/j3_common.py",
-    "ExileKernel/scripts/test_j3.py",
-    "ExileKernel/scripts/test_j3_integration.py",
-    "ExileKernel/src/j3/acknowledgement.rs",
-    "ExileKernel/src/j3/admission.rs",
-    "ExileKernel/src/j3/audit.rs",
-    "ExileKernel/src/j3/cancellation.rs",
-    "ExileKernel/src/j3/completion.rs",
-    "ExileKernel/src/j3/completion_token.rs",
-    "ExileKernel/src/j3/deferred.rs",
-    "ExileKernel/src/j3/delivery.rs",
-    "ExileKernel/src/j3/dispatch.rs",
-    "ExileKernel/src/j3/error.rs",
-    "ExileKernel/src/j3/generation.rs",
-    "ExileKernel/src/j3/identity.rs",
-    "ExileKernel/src/j3/inflight.rs",
-    "ExileKernel/src/j3/irq_adapter.rs",
-    "ExileKernel/src/j3/j2_adapter.rs",
-    "ExileKernel/src/j3/mock.rs",
-    "ExileKernel/src/j3/mod.rs",
-    "ExileKernel/src/j3/policy.rs",
-    "ExileKernel/src/j3/queue.rs",
-    "ExileKernel/src/j3/recovery.rs",
-    "ExileKernel/src/j3/registry.rs",
-    "ExileKernel/src/j3/request.rs",
-    "ExileKernel/src/j3/statistics.rs",
-    "ExileKernel/src/j3/tests.rs",
-    "ExileKernel/src/j3/timeout.rs",
-    "ExileKernel/src/j3/types.rs",
-    "ExileKernel/src/j3/validation.rs"
+    "Nebula-Kernel/Source/EUK/J3_MANIFEST.json",
+    "Nebula-Kernel/Source/EUK/docs/J3_API.md",
+    "Nebula-Kernel/Source/EUK/docs/J3_ARCHITECTURE.md",
+    "Nebula-Kernel/Source/EUK/docs/J3_BASELINE_REPORT.md",
+    "Nebula-Kernel/Source/EUK/docs/J3_BUILD_PATCHES.md",
+    "Nebula-Kernel/Source/EUK/docs/J3_FAILURE_RECOVERY.md",
+    "Nebula-Kernel/Source/EUK/docs/J3_FILE_INVENTORY.md",
+    "Nebula-Kernel/Source/EUK/docs/J3_TESTING_ACCEPTANCE.md",
+    "Nebula-Kernel/Source/EUK/scripts/apply_j3.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
+    "Nebula-Kernel/Source/EUK/scripts/j3_common.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_j3.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_j3_integration.py",
+    "Nebula-Kernel/Source/EUK/src/j3/acknowledgement.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/admission.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/audit.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/cancellation.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/completion.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/completion_token.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/deferred.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/delivery.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/dispatch.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/error.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/generation.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/identity.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/inflight.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/irq_adapter.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/j2_adapter.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/mock.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/mod.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/policy.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/queue.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/recovery.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/registry.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/request.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/statistics.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/tests.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/timeout.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/types.rs",
+    "Nebula-Kernel/Source/EUK/src/j3/validation.rs"
   ],
   "modified_paths": [
-    "ExileKernel/scripts/build.py",
-    "ExileKernel/src/j2/handle.rs",
-    "ExileKernel/src/kernel.rs"
+    "Nebula-Kernel/Source/EUK/scripts/build.py",
+    "Nebula-Kernel/Source/EUK/src/j2/handle.rs",
+    "Nebula-Kernel/Source/EUK/src/kernel.rs"
   ],
   "new_file_count": 41,
   "modified_file_count": 3,
@@ -265,20 +265,20 @@
     "This does not establish J3 SMP safety"
   ],
   "validation_commands": [
-    "python3 ExileKernel/scripts/audit_j3.py",
-    "python3 ExileKernel/scripts/test_j3.py",
-    "python3 ExileKernel/scripts/audit_j2.py",
-    "python3 ExileKernel/scripts/test_j2.py",
-    "python3 ExileKernel/scripts/test_j2_integration.py",
-    "python3 ExileKernel/scripts/test_j1.py",
-    "python3 ExileKernel/scripts/test_j1_integration.py",
-    "python3 ExileKernel/scripts/test_i1.py",
-    "python3 ExileKernel/scripts/test_i1_integration.py",
-    "python3 ExileKernel/scripts/test_g3.py",
-    "python3 ExileKernel/scripts/test_h5.py",
-    "python3 ExileKernel/scripts/test_h5_integration.py",
-    "python3 ExileKernel/scripts/test_h5_recovery.py",
-    "python3 ExileKernel/scripts/test_j3_integration.py"
+    "python3 Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
+    "python3 Nebula-Kernel/Source/EUK/scripts/test_j3.py",
+    "python3 Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
+    "python3 Nebula-Kernel/Source/EUK/scripts/test_j2.py",
+    "python3 Nebula-Kernel/Source/EUK/scripts/test_j2_integration.py",
+    "python3 Nebula-Kernel/Source/EUK/scripts/test_j1.py",
+    "python3 Nebula-Kernel/Source/EUK/scripts/test_j1_integration.py",
+    "python3 Nebula-Kernel/Source/EUK/scripts/test_i1.py",
+    "python3 Nebula-Kernel/Source/EUK/scripts/test_i1_integration.py",
+    "python3 Nebula-Kernel/Source/EUK/scripts/test_g3.py",
+    "python3 Nebula-Kernel/Source/EUK/scripts/test_h5.py",
+    "python3 Nebula-Kernel/Source/EUK/scripts/test_h5_integration.py",
+    "python3 Nebula-Kernel/Source/EUK/scripts/test_h5_recovery.py",
+    "python3 Nebula-Kernel/Source/EUK/scripts/test_j3_integration.py"
   ],
   "validation_status": {
     "repository_baseline_and_source_api_inspection": "PASS",
@@ -307,159 +307,159 @@
       "sha256": "f16722c1367e4c99239184f4b664631ffb47cf95f1f783f1f7abe0c8b956a364",
       "bytes": 3647
     },
-    "ExileKernel/docs/J3_API.md": {
+    "Nebula-Kernel/Source/EUK/docs/J3_API.md": {
       "sha256": "9626b45fa154b3dfef782f9a11ec1502095424ba15b546cd120b93671d776936",
       "bytes": 1873
     },
-    "ExileKernel/docs/J3_ARCHITECTURE.md": {
+    "Nebula-Kernel/Source/EUK/docs/J3_ARCHITECTURE.md": {
       "sha256": "cea3644d7d8fcbb229645eaedc8624cd60fae35cc824bf6efc54be70857d5f32",
       "bytes": 4023
     },
-    "ExileKernel/docs/J3_BASELINE_REPORT.md": {
+    "Nebula-Kernel/Source/EUK/docs/J3_BASELINE_REPORT.md": {
       "sha256": "f57979a66b7f04ff8724d9dcefc93e06c824542402956ce2f3bfee3e55682a15",
       "bytes": 1328
     },
-    "ExileKernel/docs/J3_BUILD_PATCHES.md": {
+    "Nebula-Kernel/Source/EUK/docs/J3_BUILD_PATCHES.md": {
       "sha256": "e170e3676455d02f54295c4976a41c91e20adce46b32042c848296f032871840",
       "bytes": 894
     },
-    "ExileKernel/docs/J3_FAILURE_RECOVERY.md": {
+    "Nebula-Kernel/Source/EUK/docs/J3_FAILURE_RECOVERY.md": {
       "sha256": "b69dc7236c6bc5927949d2d6a72d68520796831c84737e442ac62f6ccde395f3",
       "bytes": 2286
     },
-    "ExileKernel/docs/J3_FILE_INVENTORY.md": {
+    "Nebula-Kernel/Source/EUK/docs/J3_FILE_INVENTORY.md": {
       "sha256": "2f04dbcaecd10ef53e60cd7e0c91c7bcd2d2992df05d22dbc13c44c2a0f97ce6",
       "bytes": 683
     },
-    "ExileKernel/docs/J3_TESTING_ACCEPTANCE.md": {
+    "Nebula-Kernel/Source/EUK/docs/J3_TESTING_ACCEPTANCE.md": {
       "sha256": "a884f0f60f69efe3065895b5a7874c3e451854a380f7d42f9c50c7b1580fb779",
       "bytes": 1168
     },
-    "ExileKernel/scripts/apply_j3.py": {
+    "Nebula-Kernel/Source/EUK/scripts/apply_j3.py": {
       "sha256": "51c9cad18bd6fa792fd1cee5380b975f4d71f9873f6dc7f486f12660b25ec7de",
       "bytes": 8754
     },
-    "ExileKernel/scripts/audit_j3.py": {
+    "Nebula-Kernel/Source/EUK/scripts/audit_j3.py": {
       "bytes": 11534,
       "sha256": "28c70e9a4c90746b54d0bf09a5b02280d54be12e962c7f904552d031fb87d384"
     },
-    "ExileKernel/scripts/j3_common.py": {
+    "Nebula-Kernel/Source/EUK/scripts/j3_common.py": {
       "sha256": "7760beb2504a9ac5eb5351cbc44480d605af354f9597adcf96f69bf003bf3ce0",
       "bytes": 1171
     },
-    "ExileKernel/scripts/test_j3.py": {
+    "Nebula-Kernel/Source/EUK/scripts/test_j3.py": {
       "sha256": "3715703cffc27441455b1e654b6760a804e80530c411faf4427ee5ca9d8dc013",
       "bytes": 3101
     },
-    "ExileKernel/scripts/test_j3_integration.py": {
+    "Nebula-Kernel/Source/EUK/scripts/test_j3_integration.py": {
       "sha256": "4f9067a602c690be43e4018b7ce0923afb3ea7405160cf99ad079ff6ff315f0f",
       "bytes": 2391
     },
-    "ExileKernel/src/j3/acknowledgement.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/acknowledgement.rs": {
       "sha256": "3a4d72b9aec9a3f71515c4f70e02abac79173e6cfef649703a9d1ff2c00fa933",
       "bytes": 511
     },
-    "ExileKernel/src/j3/admission.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/admission.rs": {
       "sha256": "7f7fda05b4d7cb4b73b5efc7b490afffe454cbbe4f1c9b800a7c2566b1df3da0",
       "bytes": 1480
     },
-    "ExileKernel/src/j3/audit.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/audit.rs": {
       "sha256": "6c0bfe5f42028957ba665fb02f6646fe25f5ce43af0c87a9de86b24890711ba1",
       "bytes": 4060
     },
-    "ExileKernel/src/j3/cancellation.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/cancellation.rs": {
       "sha256": "8341d92a1abf4a7a0efe626f805949b3d0c2a78fb0702bcde3cf3c8f1b2ced35",
       "bytes": 752
     },
-    "ExileKernel/src/j3/completion.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/completion.rs": {
       "sha256": "cdc536c604ba946316e7978d93bd1d29d15d584bf68a974a56c880f59a4aff39",
       "bytes": 1142
     },
-    "ExileKernel/src/j3/completion_token.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/completion_token.rs": {
       "sha256": "2e0c0307ad3d48b45e77778cd07b5bdfea4575f4c51f7a6382bf4014f714c5ea",
       "bytes": 452
     },
-    "ExileKernel/src/j3/deferred.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/deferred.rs": {
       "sha256": "ec176d0b91adde92ebc74dba038ec71714f3ad9c2f6ab0b0c0aa02233a534294",
       "bytes": 966
     },
-    "ExileKernel/src/j3/delivery.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/delivery.rs": {
       "sha256": "6ba5594f1fe2c2f884955639483d4dbf51a699ae8fa5522f7194156b4909bb37",
       "bytes": 655
     },
-    "ExileKernel/src/j3/dispatch.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/dispatch.rs": {
       "sha256": "477236dcfe0bb97907c2635ab0843ad2b4374bda8dafed969e5ad04e8242f564",
       "bytes": 430
     },
-    "ExileKernel/src/j3/error.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/error.rs": {
       "sha256": "e4b8d0eada0e1ac59a702cf1fa02893c878ad89adad0fbd51e06f1e101bc83bf",
       "bytes": 616
     },
-    "ExileKernel/src/j3/generation.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/generation.rs": {
       "sha256": "0bdb332f413978ecbcfeec50d84009393fcf45cca81d4d7c99744c1f85741fa2",
       "bytes": 780
     },
-    "ExileKernel/src/j3/identity.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/identity.rs": {
       "sha256": "1b81b120fc30908501b80b943af836c616fc7766c7976fb49065a468c833c7e6",
       "bytes": 876
     },
-    "ExileKernel/src/j3/inflight.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/inflight.rs": {
       "sha256": "f739fbd2c18cf41f33be9f5c213632bc454c7dbe9e5e1090896a1d07adf1533a",
       "bytes": 542
     },
-    "ExileKernel/src/j3/irq_adapter.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/irq_adapter.rs": {
       "sha256": "fc1a2c61ec8d6d0ffc5ff5a279f9a3ba4dddad41b2098bfe40fb010493018297",
       "bytes": 562
     },
-    "ExileKernel/src/j3/j2_adapter.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/j2_adapter.rs": {
       "sha256": "e10d7969a110ea96f3e16d2af029312b31e270ee8527841046d85150530772df",
       "bytes": 1324
     },
-    "ExileKernel/src/j3/mock.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/mock.rs": {
       "sha256": "f7ef9280ea982398aaf826a2b22fa759259ca346eb488a24b900d9eb8242a8eb",
       "bytes": 236
     },
-    "ExileKernel/src/j3/mod.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/mod.rs": {
       "sha256": "78dcd89cb5691cb4f5ad0fd8413ef4cecc84a6350d846a100af15804c7176e98",
       "bytes": 1144
     },
-    "ExileKernel/src/j3/policy.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/policy.rs": {
       "sha256": "8bc65902edfcfee19190bc8193582b06ce9ae5da971373a028d200fdf5c5feac",
       "bytes": 1692
     },
-    "ExileKernel/src/j3/queue.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/queue.rs": {
       "sha256": "f2ab66a1d48173a3b91a0d86f2ca89a338f8582ad74036fbef142b2a35453677",
       "bytes": 511
     },
-    "ExileKernel/src/j3/recovery.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/recovery.rs": {
       "sha256": "0a537bc0e74000669feee2028fe829ebf44f7ed9812e12ac155d6a8b2e456521",
       "bytes": 1046
     },
-    "ExileKernel/src/j3/registry.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/registry.rs": {
       "sha256": "e67c4854557a4af5753f09a730a2f3184bb1eb319bc616dd218478757a1226b6",
       "bytes": 19156
     },
-    "ExileKernel/src/j3/request.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/request.rs": {
       "sha256": "de03c1edd919199be3a15524784506d0587e8cb49c75ff66c5e492c7ff4b3c02",
       "bytes": 586
     },
-    "ExileKernel/src/j3/statistics.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/statistics.rs": {
       "sha256": "4911380c62ed8b66de64bbc9461aa986f19f9f1f70b4d4621cc3db2c2d923bd1",
       "bytes": 563
     },
-    "ExileKernel/src/j3/tests.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/tests.rs": {
       "sha256": "beeb444821410238dbe5a1ea485221392c1a907f9b24c7856839be6a2c00a32e",
       "bytes": 18642
     },
-    "ExileKernel/src/j3/timeout.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/timeout.rs": {
       "sha256": "aee5095712e7dbc192a6ebc0780ece7d54a0212b731456874d6e64f8a0e95c6c",
       "bytes": 132
     },
-    "ExileKernel/src/j3/types.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/types.rs": {
       "sha256": "6e90a337d1bf2d88c582e62ee5473fec206a42f296b7c0969d66a6803ec13d8a",
       "bytes": 1285
     },
-    "ExileKernel/src/j3/validation.rs": {
+    "Nebula-Kernel/Source/EUK/src/j3/validation.rs": {
       "sha256": "3073b9fcfe749b6a69024195874ee8da413e626542202552f64128bdb23e3594",
       "bytes": 490
     }
@@ -472,15 +472,15 @@
     "SHA256SUMS.txt"
   ],
   "applied_file_hashes": {
-    "ExileKernel/src/j2/handle.rs": {
+    "Nebula-Kernel/Source/EUK/src/j2/handle.rs": {
       "sha256": "d4a8ec81da4d9d890c97452526a4bb16d6f048574e8f93ce0e22f20891f0fbf0",
       "bytes": 519
     },
-    "ExileKernel/scripts/build.py": {
+    "Nebula-Kernel/Source/EUK/scripts/build.py": {
       "sha256": "e20e22ce34a73f83e283865b4e46dcb5fd1bc6668bc3e967f4ae1ba520997c3a",
       "bytes": 12686
     },
-    "ExileKernel/src/kernel.rs": {
+    "Nebula-Kernel/Source/EUK/src/kernel.rs": {
       "sha256": "78f21f105a709220ef5b6c5e8dba02a25ce989adb0bed5015521991ede7f63aa",
       "bytes": 88291
     }

@@ -2,7 +2,7 @@
 """I2 opt-in isolation and base-image regression checks."""
 import hashlib, os, pathlib, shutil, subprocess, sys, tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 env = dict(os.environ)
 env.setdefault("EUK_ALLOW_UNPINNED_RUSTC", "1")
 

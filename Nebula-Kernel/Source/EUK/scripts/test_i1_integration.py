@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """I1 integration tests: real G1/G2/G3 composition, build-flag isolation, default-image identity.
 
-    python3 ExileKernel/scripts/test_i1_integration.py [--regressions]
+    python3 Nebula-Kernel/Source/EUK/scripts/test_i1_integration.py [--regressions]
 
 Every step is reported separately. A step that cannot run here prints SKIPPED with the reason;
 it is never reported as passed.

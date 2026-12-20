@@ -25,14 +25,14 @@ def snapshot(repo):
 def make(tmp, files=None):
     """Returns (repo, delivery). Baseline kernel.rs/build.py; delivery adds u4 files."""
     repo, deliv = tmp / "repo", tmp / "deliv"
-    (repo / "ExileKernel/src").mkdir(parents=True)
-    (repo / "ExileKernel/src/kernel.rs").write_bytes(b"base kernel\n")
-    (repo / "ExileKernel/src/traps.rs").write_bytes(b"base traps\n")
+    (repo / "Nebula-Kernel/Source/EUK/src").mkdir(parents=True)
+    (repo / "Nebula-Kernel/Source/EUK/src/kernel.rs").write_bytes(b"base kernel\n")
+    (repo / "Nebula-Kernel/Source/EUK/src/traps.rs").write_bytes(b"base traps\n")
     spec = files or [
-        ("ExileKernel/src/kernel.rs", "modified", b"new kernel\n", b"base kernel\n"),
-        ("ExileKernel/src/traps.rs", "modified", b"new traps\n", b"base traps\n"),
-        ("ExileKernel/src/u4/mod.rs", "new", b"pub mod a;\n", None),
-        ("ExileKernel/scripts/x_u4.py", "new", b"#!/usr/bin/env python3\n", None),
+        ("Nebula-Kernel/Source/EUK/src/kernel.rs", "modified", b"new kernel\n", b"base kernel\n"),
+        ("Nebula-Kernel/Source/EUK/src/traps.rs", "modified", b"new traps\n", b"base traps\n"),
+        ("Nebula-Kernel/Source/EUK/src/u4/mod.rs", "new", b"pub mod a;\n", None),
+        ("Nebula-Kernel/Source/EUK/scripts/x_u4.py", "new", b"#!/usr/bin/env python3\n", None),
     ]
     entries = []
     for rel, kind, new, old in spec:
@@ -62,11 +62,11 @@ with tempfile.TemporaryDirectory(prefix="u4-apply-") as t:
     check("--check succeeds and writes nothing", code == 0 and snapshot(repo) == before and "can be applied" in out, out)
     code, out = run(deliv, repo)
     check("clean apply exits 0", code == 0 and "U4 applied: 4" in out, out)
-    check("modified files updated, new files created", (repo / "ExileKernel/src/kernel.rs").read_bytes() == b"new kernel\n"
-          and (repo / "ExileKernel/src/u4/mod.rs").exists())
-    bk = list((repo / ".u4-apply-backup").glob("*/ExileKernel/src/kernel.rs"))
+    check("modified files updated, new files created", (repo / "Nebula-Kernel/Source/EUK/src/kernel.rs").read_bytes() == b"new kernel\n"
+          and (repo / "Nebula-Kernel/Source/EUK/src/u4/mod.rs").exists())
+    bk = list((repo / ".u4-apply-backup").glob("*/Nebula-Kernel/Source/EUK/src/kernel.rs"))
     check("originals of modified files are backed up", len(bk) == 1 and bk[0].read_bytes() == b"base kernel\n")
-    check("executable bit follows the manifest", os.access(repo / "ExileKernel/scripts/x_u4.py", os.X_OK))
+    check("executable bit follows the manifest", os.access(repo / "Nebula-Kernel/Source/EUK/scripts/x_u4.py", os.X_OK))
     after = snapshot(repo)
     code, out = run(deliv, repo)
     check("second run is idempotent (exit 0, nothing changes)", code == 0 and "already applied" in out and snapshot(repo) == after, out)
@@ -75,7 +75,7 @@ with tempfile.TemporaryDirectory(prefix="u4-apply-") as t:
 
     # unexpected baseline
     repo, deliv = make(t / "b")
-    (repo / "ExileKernel/src/kernel.rs").write_bytes(b"someone else's kernel\n")
+    (repo / "Nebula-Kernel/Source/EUK/src/kernel.rs").write_bytes(b"someone else's kernel\n")
     before = snapshot(repo)
     code, out = run(deliv, repo)
     check("unexpected baseline version is rejected, nothing written", code == 1 and "neither the baseline" in out and snapshot(repo) == before, out)
@@ -83,22 +83,22 @@ with tempfile.TemporaryDirectory(prefix="u4-apply-") as t:
 
     # user-modified new file
     repo, deliv = make(t / "c")
-    (repo / "ExileKernel/src/u4").mkdir(parents=True)
-    (repo / "ExileKernel/src/u4/mod.rs").write_bytes(b"user work\n")
+    (repo / "Nebula-Kernel/Source/EUK/src/u4").mkdir(parents=True)
+    (repo / "Nebula-Kernel/Source/EUK/src/u4/mod.rs").write_bytes(b"user work\n")
     before = snapshot(repo)
     code, out = run(deliv, repo)
     check("existing different new file is never overwritten", code == 1 and "refusing to overwrite" in out and snapshot(repo) == before, out)
 
     # corrupted payload
     repo, deliv = make(t / "d")
-    (deliv / "payload/ExileKernel/src/traps.rs").write_bytes(b"tampered\n")
+    (deliv / "payload/Nebula-Kernel/Source/EUK/src/traps.rs").write_bytes(b"tampered\n")
     before = snapshot(repo)
     code, out = run(deliv, repo)
     check("corrupted payload is rejected before writing", code == 1 and "hash mismatch" in out and snapshot(repo) == before, out)
 
     # missing payload file
     repo, deliv = make(t / "e")
-    (deliv / "payload/ExileKernel/src/u4/mod.rs").unlink()
+    (deliv / "payload/Nebula-Kernel/Source/EUK/src/u4/mod.rs").unlink()
     code, out = run(deliv, repo)
     check("missing payload file is rejected", code == 1 and "payload file missing" in out)
 
@@ -108,11 +108,11 @@ with tempfile.TemporaryDirectory(prefix="u4-apply-") as t:
 
     # rollback: a new file whose parent path is a regular file fails after the two modified files were written
     repo, deliv = make(t / "f", [
-        ("ExileKernel/src/kernel.rs", "modified", b"new kernel\n", b"base kernel\n"),
-        ("ExileKernel/src/traps.rs", "modified", b"new traps\n", b"base traps\n"),
-        ("ExileKernel/src/blocker/mod.rs", "new", b"x\n", None),
+        ("Nebula-Kernel/Source/EUK/src/kernel.rs", "modified", b"new kernel\n", b"base kernel\n"),
+        ("Nebula-Kernel/Source/EUK/src/traps.rs", "modified", b"new traps\n", b"base traps\n"),
+        ("Nebula-Kernel/Source/EUK/src/blocker/mod.rs", "new", b"x\n", None),
     ])
-    (repo / "ExileKernel/src/blocker").write_bytes(b"a regular file in the way\n")
+    (repo / "Nebula-Kernel/Source/EUK/src/blocker").write_bytes(b"a regular file in the way\n")
     before = snapshot(repo)
     code, out = run(deliv, repo)
     check("mid-way failure exits non-zero and rolls back every written file",
@@ -129,7 +129,7 @@ with tempfile.TemporaryDirectory(prefix="u4-apply-") as t:
     # path traversal in manifest
     repo, deliv = make(t / "h")
     m = json.loads((deliv / "u4_manifest.json").read_text())
-    m["files"][2]["path"] = "ExileKernel/../../evil.rs"
+    m["files"][2]["path"] = "Nebula-Kernel/Source/EUK/../../evil.rs"
     (deliv / "u4_manifest.json").write_text(json.dumps(m))
     code, out = run(deliv, repo)
     check("path traversal in the manifest is rejected", code == 1 and "unsafe path" in out and not (t / "h/evil.rs").exists() and not (t / "evil.rs").exists(), out)

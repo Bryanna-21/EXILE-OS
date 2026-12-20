@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 MATRIX = ROOT / "docs" / "K1_SUBSYSTEM_MATRIX.json"
 DEPENDENCIES = ROOT / "docs" / "K1_DEPENDENCY_REGISTER.json"
 ALLOWED_STATUSES = {
@@ -65,9 +65,9 @@ def main() -> None:
     if result.returncode == 0:
         changed = result.stdout.splitlines()
         need(not any(p.startswith("Kernel/") for p in changed), "protected Kernel/ path changed")
-        if "ExileKernel/src/kernel.rs" in changed:
+        if "Nebula-Kernel/Source/EUK/src/kernel.rs" in changed:
             base_kernel = subprocess.run(
-                ["git", "-C", str(REPO), "show", "origin/main:ExileKernel/src/kernel.rs"],
+                ["git", "-C", str(REPO), "show", "origin/main:Nebula-Kernel/Source/EUK/src/kernel.rs"],
                 capture_output=True, text=True, check=True,
             ).stdout.rstrip("\n")
             f5_block = r"""// GUARDIAN F5 and its A1/A2, B–F dependencies are compiled only by the

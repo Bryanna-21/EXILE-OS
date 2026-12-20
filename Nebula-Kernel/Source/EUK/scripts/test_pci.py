@@ -6,7 +6,7 @@ import subprocess
 import shutil
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 BUILD = pathlib.Path(os.environ.get("EUK_G1_TEST_BUILD", ROOT / "build" / "g1-host")).resolve()
 BUILD.mkdir(parents=True, exist_ok=True)
 RUSTC = os.environ.get("EUK_HOST_RUSTC", "rustc")

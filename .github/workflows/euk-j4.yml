@@ -4,21 +4,21 @@ on:
   push:
     branches: ["delivery/euk-j4-interrupt-controller-abstraction-2026-12-12", "delivery/euk-k2-final-validation-2026-12-12", "delivery/euk-remaining-roadmap-implementation-2026-12-13"]
     paths:
-      - "ExileKernel/src/j4/**"
-      - "ExileKernel/src/kernel.rs"
-      - "ExileKernel/scripts/build.py"
-      - "ExileKernel/scripts/*j4*.py"
-      - "ExileKernel/docs/J4_*"
-      - "ExileKernel/J4_MANIFEST.json"
+      - "Nebula-Kernel/Source/EUK/src/j4/**"
+      - "Nebula-Kernel/Source/EUK/src/kernel.rs"
+      - "Nebula-Kernel/Source/EUK/scripts/build.py"
+      - "Nebula-Kernel/Source/EUK/scripts/*j4*.py"
+      - "Nebula-Kernel/Source/EUK/docs/J4_*"
+      - "Nebula-Kernel/Source/EUK/J4_MANIFEST.json"
       - ".github/workflows/euk-j4.yml"
   pull_request:
     branches: [main]
     paths:
-      - "ExileKernel/src/j4/**"
-      - "ExileKernel/src/kernel.rs"
-      - "ExileKernel/scripts/build.py"
-      - "ExileKernel/scripts/*j4*.py"
-      - "ExileKernel/J4_MANIFEST.json"
+      - "Nebula-Kernel/Source/EUK/src/j4/**"
+      - "Nebula-Kernel/Source/EUK/src/kernel.rs"
+      - "Nebula-Kernel/Source/EUK/scripts/build.py"
+      - "Nebula-Kernel/Source/EUK/scripts/*j4*.py"
+      - "Nebula-Kernel/Source/EUK/J4_MANIFEST.json"
 permissions:
   contents: read
 env:
@@ -45,42 +45,42 @@ jobs:
           gcc --version
           ld --version
       - name: J4 manifest, architecture, baseline and protected-path audit
-        run: python3 ExileKernel/scripts/audit_j4.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/audit_j4.py
       - name: Rust formatting (check only)
-        run: rustfmt --edition 2024 --check --config skip_children=true ExileKernel/src/j4/*.rs
+        run: rustfmt --edition 2024 --check --config skip_children=true Nebula-Kernel/Source/EUK/src/j4/*.rs
       - name: Python syntax
-        run: python3 -m py_compile ExileKernel/scripts/apply_j4.py ExileKernel/scripts/audit_j4.py ExileKernel/scripts/j4_common.py ExileKernel/scripts/test_j4.py ExileKernel/scripts/test_j4_integration.py
+        run: python3 -m py_compile Nebula-Kernel/Source/EUK/scripts/apply_j4.py Nebula-Kernel/Source/EUK/scripts/audit_j4.py Nebula-Kernel/Source/EUK/scripts/j4_common.py Nebula-Kernel/Source/EUK/scripts/test_j4.py Nebula-Kernel/Source/EUK/scripts/test_j4_integration.py
       - name: J4 actual-source host tests and no_std closure
-        run: python3 ExileKernel/scripts/test_j4.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_j4.py
       - name: Default and J4 opt-in kernel builds
-        run: python3 ExileKernel/scripts/test_j4_integration.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_j4_integration.py
       - name: J3, J2, J1, I1 and G3 predecessor regressions
         run: |
-          python3 ExileKernel/scripts/test_j3.py
-          python3 ExileKernel/scripts/test_j3_integration.py
-          python3 ExileKernel/scripts/test_j2.py
-          python3 ExileKernel/scripts/test_j2_integration.py
-          python3 ExileKernel/scripts/test_j1.py
-          python3 ExileKernel/scripts/test_j1_integration.py
-          python3 ExileKernel/scripts/test_i1.py
-          python3 ExileKernel/scripts/test_i1_integration.py
-          python3 ExileKernel/scripts/test_g3.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_j3.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_j3_integration.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_j2.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_j2_integration.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_j1.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_j1_integration.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_i1.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_i1_integration.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_g3.py
       - name: H1-H3 predecessor static audits
         run: |
-          python3 ExileKernel/scripts/audit_h1.py
-          python3 ExileKernel/scripts/audit_h2.py
-          python3 ExileKernel/scripts/audit_h3.py
+          python3 Nebula-Kernel/Source/EUK/scripts/audit_h1.py
+          python3 Nebula-Kernel/Source/EUK/scripts/audit_h2.py
+          python3 Nebula-Kernel/Source/EUK/scripts/audit_h3.py
       - name: H1-H5 predecessor regressions
         run: |
-          python3 ExileKernel/scripts/test_h2.py
-          python3 ExileKernel/scripts/test_h3.py
-          python3 ExileKernel/scripts/test_h4.py
-          python3 ExileKernel/scripts/test_h4_integration.py
-          python3 ExileKernel/scripts/test_h4_failure_recovery.py
-          python3 ExileKernel/scripts/test_h4_nostd.py
-          python3 ExileKernel/scripts/test_h5.py
-          python3 ExileKernel/scripts/test_h5_integration.py
-          python3 ExileKernel/scripts/test_h5_recovery.py
-          python3 ExileKernel/scripts/test_h5_nostd.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h2.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h3.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h4.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h4_integration.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h4_failure_recovery.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h4_nostd.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h5.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h5_integration.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h5_recovery.py
+          python3 Nebula-Kernel/Source/EUK/scripts/test_h5_nostd.py
       - name: Whitespace validation
         run: git diff --check origin/main...HEAD

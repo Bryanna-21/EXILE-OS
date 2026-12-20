@@ -2,18 +2,18 @@ name: GUARDIAN A5 Boot Attack Protection
 on:
   pull_request:
     paths:
-      - "ExileKernel/src/guardian_a5/**"
-      - "ExileKernel/scripts/audit_guardian_a5.py"
-      - "ExileKernel/scripts/test_guardian_a5.py"
+      - "Nebula-Kernel/Source/EUK/src/guardian_a5/**"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a5.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_guardian_a5.py"
       - ".github/workflows/guardian-a5.yml"
   push:
     branches:
       - main
       - "feat/guardian-a5-boot-attack-protection-2026-12-13"
     paths:
-      - "ExileKernel/src/guardian_a5/**"
-      - "ExileKernel/scripts/audit_guardian_a5.py"
-      - "ExileKernel/scripts/test_guardian_a5.py"
+      - "Nebula-Kernel/Source/EUK/src/guardian_a5/**"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a5.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_guardian_a5.py"
       - ".github/workflows/guardian-a5.yml"
 permissions:
   contents: read
@@ -32,6 +32,6 @@ jobs:
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PUSH_BASE_SHA: ${{ github.event.before }}
-        run: python3 ExileKernel/scripts/audit_guardian_a5.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/audit_guardian_a5.py
       - name: Compile no_std and run host tests
-        run: python3 ExileKernel/scripts/test_guardian_a5.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_guardian_a5.py

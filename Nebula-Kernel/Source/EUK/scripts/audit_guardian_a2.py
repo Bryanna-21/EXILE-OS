@@ -29,14 +29,14 @@ import re
 import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
-MANIFEST_REL = "ExileKernel/GUARDIAN_A2_MANIFEST.json"
-A1_MANIFEST_REL = "ExileKernel/GUARDIAN_A1_MANIFEST.json"
-SELF_REL = "ExileKernel/scripts/audit_guardian_a2.py"
-J1_REL = "ExileKernel/scripts/audit_j1.py"
-J2_REL = "ExileKernel/scripts/audit_j2.py"
-J3_REL = "ExileKernel/scripts/audit_j3.py"
-A2_SRC = "ExileKernel/src/guardian_a2/"
+REPO = ROOT.parents[2]
+MANIFEST_REL = "Nebula-Kernel/Source/EUK/GUARDIAN_A2_MANIFEST.json"
+A1_MANIFEST_REL = "Nebula-Kernel/Source/EUK/GUARDIAN_A1_MANIFEST.json"
+SELF_REL = "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a2.py"
+J1_REL = "Nebula-Kernel/Source/EUK/scripts/audit_j1.py"
+J2_REL = "Nebula-Kernel/Source/EUK/scripts/audit_j2.py"
+J3_REL = "Nebula-Kernel/Source/EUK/scripts/audit_j3.py"
+A2_SRC = "Nebula-Kernel/Source/EUK/src/guardian_a2/"
 
 PRODUCTION_RS = (
     "audit", "baseline", "boundary", "enforcement", "error", "event", "handoff",
@@ -46,26 +46,26 @@ PRODUCTION_RS = (
 TEST_RS = ("tests", "host_adapter")
 RS_FILES = tuple(f"{A2_SRC}{name}.rs" for name in PRODUCTION_RS + TEST_RS)
 DOC_FILES = (
-    "ExileKernel/docs/GUARDIAN_A2_ARCHITECTURE.md",
-    "ExileKernel/docs/GUARDIAN_A2_THREAT_MODEL.md",
-    "ExileKernel/docs/GUARDIAN_A2_VERIFICATION.md",
+    "Nebula-Kernel/Source/EUK/docs/GUARDIAN_A2_ARCHITECTURE.md",
+    "Nebula-Kernel/Source/EUK/docs/GUARDIAN_A2_THREAT_MODEL.md",
+    "Nebula-Kernel/Source/EUK/docs/GUARDIAN_A2_VERIFICATION.md",
 )
-PY_FILES = ("ExileKernel/scripts/test_guardian_a2.py", SELF_REL)
+PY_FILES = ("Nebula-Kernel/Source/EUK/scripts/test_guardian_a2.py", SELF_REL)
 WORKFLOW = ".github/workflows/guardian-a2.yml"
 
 # Hashed by the manifest: everything except the manifest, this script, and the
 # separately verified audit_j1.py / audit_j2.py edits.
 HASHED = set(RS_FILES) | set(DOC_FILES) | {PY_FILES[0], WORKFLOW}
 EXPECTED_ADDED = HASHED | {MANIFEST_REL, SELF_REL}
-K5_AUDIT_REL = "ExileKernel/scripts/audit_k5.py"
+K5_AUDIT_REL = "Nebula-Kernel/Source/EUK/scripts/audit_k5.py"
 K5_WORKFLOW_REL = ".github/workflows/euk-k5-release-readiness.yml"
 EXPECTED_MODIFIED = {J1_REL, J2_REL, J3_REL, K5_AUDIT_REL, K5_WORKFLOW_REL}
 
 ALLOWLIST_OLD = 'allowed = allowed + ("Userland/Services/StorageMonitor/main.cpp",)\n'
 ALLOWLIST_NEW = ALLOWLIST_OLD + (
-    'allowed = allowed + ("ExileKernel/src/guardian_a2/","ExileKernel/GUARDIAN_A2_",'
-    '"ExileKernel/scripts/audit_guardian_a2.py","ExileKernel/scripts/test_guardian_a2.py",'
-    '"ExileKernel/docs/GUARDIAN_A2_",".github/workflows/guardian-a2.yml")\n'
+    'allowed = allowed + ("Nebula-Kernel/Source/EUK/src/guardian_a2/","Nebula-Kernel/Source/EUK/GUARDIAN_A2_",'
+    '"Nebula-Kernel/Source/EUK/scripts/audit_guardian_a2.py","Nebula-Kernel/Source/EUK/scripts/test_guardian_a2.py",'
+    '"Nebula-Kernel/Source/EUK/docs/GUARDIAN_A2_",".github/workflows/guardian-a2.yml")\n'
 )
 
 MIN_TOTAL_FILES = 20
@@ -205,9 +205,9 @@ def check_inventory(base: str) -> bool:
     for rel in sorted(EXPECTED_MODIFIED):
         if rel == J3_REL:
             j3_text = (REPO / rel).read_text(encoding="utf-8")
-            for required in ("ExileKernel/src/guardian_a2/", "ExileKernel/GUARDIAN_A2_",
-                             "ExileKernel/scripts/audit_guardian_a2.py", "ExileKernel/scripts/test_guardian_a2.py",
-                             "ExileKernel/docs/GUARDIAN_A2_", ".github/workflows/guardian-a2.yml"):
+            for required in ("Nebula-Kernel/Source/EUK/src/guardian_a2/", "Nebula-Kernel/Source/EUK/GUARDIAN_A2_",
+                             "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a2.py", "Nebula-Kernel/Source/EUK/scripts/test_guardian_a2.py",
+                             "Nebula-Kernel/Source/EUK/docs/GUARDIAN_A2_", ".github/workflows/guardian-a2.yml"):
                 if required not in j3_text:
                     fail(f"{J3_REL} is missing the GUARDIAN A2 scope allowlist entry: {required}")
             continue
@@ -261,7 +261,7 @@ def check_a1_manifest(base: str) -> None:
 
 
 def check_f5_kernel_optin(base: str) -> None:
-    base_text = git("show", f"{base}:ExileKernel/src/kernel.rs").rstrip("\n")
+    base_text = git("show", f"{base}:Nebula-Kernel/Source/EUK/src/kernel.rs").rstrip("\n")
     f5_block = """// GUARDIAN F5 and its A1/A2, B–F dependencies are compiled only by the
 // explicit euk_guardian_f5 configuration. No module is invoked by default boot.
 #[cfg(euk_guardian_f5)]
@@ -413,8 +413,8 @@ def check_vm_runtime_build(base: str) -> None:
         # Downstream PRs inherit the current main build driver. A2 historical
         # opt-in additions are already part of that baseline; compare only the
         # downstream delta and never reapply A2 historical patch accounting.
-        baseline = git("show", "origin/main:ExileKernel/scripts/build.py") + "\n"
-        current = (REPO / "ExileKernel/scripts/build.py").read_text(encoding="utf-8")
+        baseline = git("show", "origin/main:Nebula-Kernel/Source/EUK/scripts/build.py") + "\n"
+        current = (REPO / "Nebula-Kernel/Source/EUK/scripts/build.py").read_text(encoding="utf-8")
         # The K3 build profile is already part of current main. In that case
         # there is no downstream build-driver delta to normalize or reapply.
         # Keep the check fail-closed: any actual difference still enters the
@@ -461,8 +461,8 @@ def check_vm_runtime_build(base: str) -> None:
         if current != baseline:
             fail("downstream build.py differs from fetched main beyond the exact K3 opt-in profile")
         return
-    baseline = git("show", f"{base}:ExileKernel/scripts/build.py") + "\n"
-    current = (REPO / "ExileKernel/scripts/build.py").read_text(encoding="utf-8")
+    baseline = git("show", f"{base}:Nebula-Kernel/Source/EUK/scripts/build.py") + "\n"
+    current = (REPO / "Nebula-Kernel/Source/EUK/scripts/build.py").read_text(encoding="utf-8")
     additions = (
         "p.add_argument('--vm-runtime', action='store_true', help='Phase 1: compile the dormant H2-backed process VM runtime; requires --high-half')\n",
         "if a.vm_runtime and not a.high_half:\n    p.error('--vm-runtime requires --high-half')\n",
@@ -480,10 +480,10 @@ def check_vm_runtime_build(base: str) -> None:
 
 def check_protected(base: str, diff_mode: bool) -> None:
     # Kernel/ is the retired Serenity tree; its deletion is the migration under review.
-    protected = ["ExileKernel/src/guardian", A1_MANIFEST_REL,
-                 "ExileKernel/scripts/audit_guardian_a1.py", "ExileKernel/scripts/test_guardian_a1.py",
-                 "ExileKernel/docs/GUARDIAN_A1_DELIVERY_REPORT.md", ".github/workflows/guardian-a1.yml",
-                 "ExileKernel/J2_MANIFEST.json"]
+    protected = ["Nebula-Kernel/Source/EUK/src/guardian", A1_MANIFEST_REL,
+                 "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a1.py", "Nebula-Kernel/Source/EUK/scripts/test_guardian_a1.py",
+                 "Nebula-Kernel/Source/EUK/docs/GUARDIAN_A1_DELIVERY_REPORT.md", ".github/workflows/guardian-a1.yml",
+                 "Nebula-Kernel/Source/EUK/J2_MANIFEST.json"]
     if diff_mode:
         check_f5_kernel_optin(base)
         check_vm_runtime_build(base)
@@ -493,7 +493,7 @@ def check_protected(base: str, diff_mode: bool) -> None:
         if git("ls-files", "--", "Kernel"):
             fail("retired Serenity Kernel/ still contains tracked paths")
         untracked = [p for p in git("ls-files", "--others", "--exclude-standard").splitlines()
-                     if p.startswith("ExileKernel/src/guardian/")]
+                     if p.startswith("Nebula-Kernel/Source/EUK/src/guardian/")]
         if untracked:
             fail(f"untracked files inside protected paths: {untracked}")
 
@@ -506,18 +506,18 @@ def check_protected(base: str, diff_mode: bool) -> None:
     # A2 must stay dormant: nothing outside the guardian trees may reference it,
     # and the default build must not mention GUARDIAN.
     allowed_a2_adapters = {
-        "ExileKernel/src/kernel.rs",
-        "ExileKernel/src/guardian_b/a1_adapter.rs",
-        "ExileKernel/src/guardian_b/a2_adapter.rs",
-        "ExileKernel/src/guardian_b/engine.rs",
-        "ExileKernel/src/guardian_a4/mod.rs",
+        "Nebula-Kernel/Source/EUK/src/kernel.rs",
+        "Nebula-Kernel/Source/EUK/src/guardian_b/a1_adapter.rs",
+        "Nebula-Kernel/Source/EUK/src/guardian_b/a2_adapter.rs",
+        "Nebula-Kernel/Source/EUK/src/guardian_b/engine.rs",
+        "Nebula-Kernel/Source/EUK/src/guardian_a4/mod.rs",
     }
     for path in (ROOT / "src").rglob("*.rs"):
         rel = path.relative_to(REPO).as_posix()
-        if rel.startswith(("ExileKernel/src/guardian/", A2_SRC)):
+        if rel.startswith(("Nebula-Kernel/Source/EUK/src/guardian/", A2_SRC)):
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
-        if rel == "ExileKernel/src/kernel.rs":
+        if rel == "Nebula-Kernel/Source/EUK/src/kernel.rs":
             continue  # Exact cfg-gated F5 declarations were verified above.
         if re.search(r"^\s*(?:pub\s+)?mod\s+guardian\s*;", text, re.M):
             fail(f"boot-path activation: {rel} declares the GUARDIAN root module")

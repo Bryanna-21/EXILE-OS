@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 SRC = ROOT / "src"
 
 
@@ -148,7 +148,7 @@ except (FileNotFoundError, subprocess.CalledProcessError):
 for path in changed:
     require(not path.startswith("Kernel/"),
             f"legacy Kernel/ tree modified: {path}")
-    require(path != "Cargo.toml" and path != "ExileKernel/Cargo.toml",
+    require(path != "Cargo.toml" and path != "Nebula-Kernel/Source/EUK/Cargo.toml",
             f"unnecessary Cargo manifest change: {path}")
     require(not path.endswith(".bak") and ".bak." not in path,
             f"backup file included: {path}")

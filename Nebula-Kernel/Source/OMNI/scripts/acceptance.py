@@ -27,6 +27,8 @@ CASES = (
     "nebula-runtime",
     "nebula-spawn",
     "nebula-supervision",
+    "nebula-graceful-stop",
+    "nebula-multi-service",
     "ring3-fault",
     "trap-fault",
     "magic-fault",

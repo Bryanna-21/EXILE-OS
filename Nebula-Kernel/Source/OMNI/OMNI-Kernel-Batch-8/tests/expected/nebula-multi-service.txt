@@ -1,0 +1,15 @@
+# CONTAINS
+OMNI8 BOOT: start
+OMNI8 VARIANT: nebula-multi-service
+~NEBULA SUPERVISOR: started network PID [0-9]+
+~NEBULA SUPERVISOR: started middleware PID [0-9]+
+~NEBULA SUPERVISOR: started app PID [0-9]+
+~NEBULA SUPERVISOR: network PID [0-9]+ exited status 1 state Failed
+~NEBULA SUPERVISOR: requesting stop app PID [0-9]+ deadline [0-9]+
+~NEBULA SUPERVISOR: app PID [0-9]+ exited status 0 state Stopped
+~NEBULA SUPERVISOR: requesting stop middleware PID [0-9]+ deadline [0-9]+
+~NEBULA SUPERVISOR: force-reaped middleware PID [0-9]+
+NEBULA SUPERVISOR: dependency shutdown complete
+NEBULA SERVICE: multi-service dependency shutdown/reap passed
+NEBULA RUNTIME: canonical process exit, thread reaping, IPC cleanup and address-space reclamation passed
+OMNI8 TEST PASS

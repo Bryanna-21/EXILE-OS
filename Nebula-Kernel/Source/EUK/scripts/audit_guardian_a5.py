@@ -8,38 +8,38 @@ import re
 import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 ADDED = {
-    "ExileKernel/src/guardian_a5/mod.rs": "A",
-    "ExileKernel/scripts/test_guardian_a5.py": "A",
-    "ExileKernel/scripts/audit_guardian_a5.py": "A",
+    "Nebula-Kernel/Source/EUK/src/guardian_a5/mod.rs": "A",
+    "Nebula-Kernel/Source/EUK/scripts/test_guardian_a5.py": "A",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a5.py": "A",
     ".github/workflows/guardian-a5.yml": "A",
 }
 MODIFIED = {
-    "ExileKernel/scripts/audit_guardian_d.py": "M",
-    "ExileKernel/scripts/audit_guardian_b.py": "M",
-    "ExileKernel/scripts/audit_guardian_c.py": "M",
-    "ExileKernel/scripts/audit_guardian_f6.py": "M",
-    "ExileKernel/scripts/audit_j2.py": "M",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_d.py": "M",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_b.py": "M",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_c.py": "M",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py": "M",
+    "Nebula-Kernel/Source/EUK/scripts/audit_j2.py": "M",
 }
 EXPECTED = {**ADDED, **MODIFIED}
 # Narrow maintenance scope after the original overlay has been merged.
 MAINTENANCE_EXPECTED = {
-    "ExileKernel/src/guardian_a5/mod.rs": "M",
-    "ExileKernel/scripts/audit_guardian_a5.py": "M",
+    "Nebula-Kernel/Source/EUK/src/guardian_a5/mod.rs": "M",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a5.py": "M",
     ".github/workflows/guardian-a5.yml": "M",
     ".github/workflows/repairs.yml": "M",
     ".github/workflows/import-euk-i2.yml": "D",
 }
 TRUST_BINDING_EXPECTED = {
-    "ExileKernel/src/guardian_a5/mod.rs": "M",
-    "ExileKernel/scripts/test_guardian_a5.py": "M",
-    "ExileKernel/scripts/audit_guardian_a5.py": "M",
+    "Nebula-Kernel/Source/EUK/src/guardian_a5/mod.rs": "M",
+    "Nebula-Kernel/Source/EUK/scripts/test_guardian_a5.py": "M",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a5.py": "M",
 }
 TRUST_BINDING_WITH_AUDIT_ALLOWLIST_EXPECTED = {
     **TRUST_BINDING_EXPECTED,
-    "ExileKernel/scripts/audit_j1.py": "M",
-    "ExileKernel/scripts/audit_j3.py": "M",
+    "Nebula-Kernel/Source/EUK/scripts/audit_j1.py": "M",
+    "Nebula-Kernel/Source/EUK/scripts/audit_j3.py": "M",
 }
 FORBIDDEN = re.compile(
     r"\b(?:unsafe|todo!|unimplemented!|panic!|expect\s*\(|unwrap\s*\(|"

@@ -56,8 +56,8 @@ echo "root: $ROOT"
 required=(
   README.md REPORT.md EXILE-OS-STATUS.md manifest.json Cargo.toml Cargo.lock
   src/lib.rs src/desc.rs src/idt.rs src/multiboot.rs src/frames.rs src/paging.rs
-  src/report.rs src/selftest.rs src/timer.rs src/usermode.rs src/process.rs src/process_table.rs
-  kernel/main.rs link/linker.ld boot/grub.cfg
+  src/report.rs src/selftest.rs src/timer.rs src/usermode.rs src/process.rs src/process_table.rs src/modules.rs
+  kernel/main.rs kernel/nebula_runtime.rs link/linker.ld boot/grub.cfg
   arch/x86_64/boot.S arch/x86_64/isr.S arch/x86_64/probe.S
   tests/desc_tests.rs tests/idt_tests.rs tests/paging_tests.rs tests/frames_tests.rs
   tests/multiboot_tests.rs tests/timer_usermode_tests.rs tests/selftest_tests.rs
@@ -65,8 +65,13 @@ required=(
   tests/expected/base.txt tests/expected/ring3.txt tests/expected/preempt.txt tests/expected/ring3-fault.txt
   tests/expected/trap-fault.txt tests/expected/magic-fault.txt tests/expected/cpu-fault.txt
   tests/expected/native-init.txt tests/expected/native-spawn.txt tests/expected/native-supervision.txt
+  tests/expected/nebula-runtime.txt tests/expected/nebula-spawn.txt tests/expected/nebula-supervision.txt
+  tests/expected/nebula-graceful-stop.txt tests/expected/nebula-multi-service.txt
   tests/fixtures/omni-init.S tests/fixtures/omni-init-b16.S tests/fixtures/omni-init.ld
   tests/fixtures/omni-child.S tests/fixtures/omni-child.ld tests/fixtures/omni-init-b18.S tests/fixtures/omni-service.S
+  tests/fixtures/omni-init.ld tests/fixtures/nebula-init.S tests/fixtures/nebula-init-supervision.S
+  tests/fixtures/nebula-init-graceful.S tests/fixtures/nebula-init-multi.S tests/fixtures/nebula-service.S
+  tests/fixtures/nebula-service-graceful.S tests/fixtures/nebula-network.S tests/fixtures/nebula-middleware.S tests/fixtures/nebula-app.S
   scripts/build.sh scripts/check_image.py scripts/check_asm.py scripts/gen_isr.py
   scripts/qemu_test.py scripts/verify.sh
   docs/AUDIT.md docs/BOOT.md docs/PROCESS-SPAWN.md docs/GDT-TSS.md docs/IDT-EXCEPTIONS.md docs/MEMORY.md
@@ -192,29 +197,46 @@ else
 fi
 
 if python3 -I - "$ROOT" <<'PY'
-import hashlib, json, os, sys
+import json, os, subprocess, sys
 root = sys.argv[1]
-m = json.load(open(os.path.join(root, "manifest.json"), encoding="utf-8"))
-bad = 0
-listed = set()
-for e in m["files"]:
-    p = e["path"]; listed.add(p)
-    path = os.path.join(root, p)
-    if not os.path.isfile(path):
-        print("  missing:", p); bad += 1; continue
-    data = open(path, "rb").read()
-    if hashlib.sha256(data).hexdigest() != e["sha256"]: print("  sha256 mismatch:", p); bad += 1
-    if len(data) != e["bytes"]: print("  size mismatch:", p); bad += 1
+manifest_path = os.path.join(root, "manifest.json")
+overlay_path = os.path.join(root, "..", "NEBULA-BATCH8-OVERLAY.json")
+manifest = json.load(open(manifest_path, encoding="utf-8"))
+overlay = json.load(open(overlay_path, encoding="utf-8"))
+manifest_blob = subprocess.check_output(["git", "hash-object", manifest_path], text=True).strip()
+if manifest_blob != overlay.get("base_manifest_git_blob_sha"):
+    print("  original manifest.json blob does not match the pinned migration overlay")
+    sys.exit(1)
+baseline = {entry["path"] for entry in manifest["files"]}
+expected = {entry["path"]: entry for entry in overlay["files"]}
+missing_baseline = sorted(baseline - set(expected))
+if missing_baseline:
+    print("  migration overlay omits original manifest paths:", ", ".join(missing_baseline))
+    sys.exit(1)
 actual = set()
-for d, _, fs in os.walk(root):
-    for f in fs:
-        rel = os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/")
-        if rel != "manifest.json": actual.add(rel)
-for extra in sorted(actual - listed): print("  not in manifest:", extra); bad += 1
-if "manifest.json" in listed: print("  manifest lists itself"); bad += 1
+for directory, _, names in os.walk(root):
+    for name in names:
+        path = os.path.join(directory, name)
+        relative = os.path.relpath(path, root).replace(os.sep, "/")
+        if relative != "manifest.json":
+            actual.add(relative)
+bad = 0
+for relative in sorted(set(expected) | actual):
+    entry = expected.get(relative)
+    path = os.path.join(root, relative)
+    if entry is None:
+        print("  not in migration overlay:", relative); bad += 1; continue
+    if relative not in actual or not os.path.isfile(path):
+        print("  missing:", relative); bad += 1; continue
+    data = open(path, "rb").read()
+    blob = subprocess.check_output(["git", "hash-object", path], text=True).strip()
+    if blob != entry["git_blob_sha"]:
+        print("  Git blob mismatch:", relative); bad += 1
+    if len(data) != entry["bytes"]:
+        print("  size mismatch:", relative); bad += 1
 sys.exit(1 if bad else 0)
 PY
-then ok "manifest.json matches package files (no missing, mismatched or unlisted files)"; else bad "manifest.json does not match the package files"; fi
+then ok "original manifest pinned and Nebula migration overlay matches every package file"; else bad "package integrity manifest/overlay mismatch"; fi
 
 if python3 -I - "$ROOT" <<'PY'
 # No machine-specific absolute paths, AI-session links, generated-by watermarks or purple in the package.
@@ -254,7 +276,7 @@ else ok "no build artifact or cache directories in the package"; fi
 
 if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   REPO="$(git -C "$ROOT" rev-parse --show-toplevel)"
-  prot=(Kernel ExileKernel Documentation/OMNI-Kernel Meta/Experiments/OMNI-Kernel-Batch-2 Meta/Experiments/OMNI-Kernel-Batch-3 Meta/Experiments/OMNI-Kernel-Batch-4 Meta/Experiments/OMNI-Kernel-Batch-5 Meta/Experiments/OMNI-Kernel-Batch-6 Meta/Experiments/OMNI-Kernel-Batch-7)
+  prot=(Kernel ExileKernel Documentation/OMNI-Kernel Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-2 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-3 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-4 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-5 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-6 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7)
   filter_restored_docs() {
     local status="$1" restored
     if [ -n "${OMNI_RESTORED_DOCS_MANIFEST:-}" ] && [ -f "$OMNI_RESTORED_DOCS_MANIFEST" ]; then
@@ -270,8 +292,8 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-t
   else bad "protected paths modified:"; echo "$dirty"; fi
   if [ -n "${OMNI_BASE_REF:-}" ]; then
     if git -C "$REPO" rev-parse --verify -q "$OMNI_BASE_REF^{commit}" >/dev/null; then
-      outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" HEAD | grep -v '^OMNI-Kernel/' || true)"
-      if [ -z "$outside" ]; then ok "diff against $OMNI_BASE_REF touches only the consolidated OMNI-Kernel/ tree"
+      outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" HEAD | grep -v '^Nebula-Kernel/Source/OMNI/' || true)"
+      if [ -z "$outside" ]; then ok "diff against $OMNI_BASE_REF touches only the consolidated Nebula-Kernel/Source/OMNI/ tree"
       else bad "diff against $OMNI_BASE_REF touches other paths:"; echo "$outside"; fi
     else bad "OMNI_BASE_REF '$OMNI_BASE_REF' is not a commit"; fi
   else

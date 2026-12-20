@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 MANIFESTS = {
     "K2-MEM": ("K2_MEMORY_MANIFEST.json", "K2-MEM"),
     "K2-TRAP-SCHED": ("K2_RUNTIME_MANIFEST.json", "K2-TRAP+K2-SCHED"),

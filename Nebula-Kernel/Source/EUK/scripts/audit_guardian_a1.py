@@ -15,7 +15,7 @@ KERNEL = ROOT / "src/guardian"
 
 
 def git(*args: str) -> str:
-    return subprocess.check_output(["git", *args], cwd=ROOT.parent, text=True).strip()
+    return subprocess.check_output(["git", *args], cwd=ROOT.parents[2], text=True).strip()
 
 
 def fail(message: str) -> None:
@@ -34,7 +34,7 @@ def main() -> None:
         if rel in seen:
             fail(f"duplicate manifest path: {rel}")
         seen.add(rel)
-        path = ROOT.parent / rel
+        path = ROOT.parents[2] / rel
         if not path.is_file():
             fail(f"missing file: {rel}")
         data = path.read_bytes()
@@ -42,19 +42,19 @@ def main() -> None:
         if digest != entry["sha256"] or len(data) != entry["bytes"]:
             fail(f"integrity mismatch: {rel}")
 
-    expected = seen | {"ExileKernel/GUARDIAN_A1_MANIFEST.json", "ExileKernel/scripts/audit_guardian_a1.py", "ExileKernel/scripts/audit_j2.py", "ExileKernel/J2_MANIFEST.json"}
+    expected = seen | {"Nebula-Kernel/Source/EUK/GUARDIAN_A1_MANIFEST.json", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a1.py", "Nebula-Kernel/Source/EUK/scripts/audit_j2.py", "Nebula-Kernel/Source/EUK/J2_MANIFEST.json"}
     # A PR/push must contain additions only. This rejects accidental edits to
     # Kernel/, kernel.rs, existing missions, or any other repository file.
     try:
         subprocess.run(["git", "fetch", "origin", "main", "--depth=1"],
-                       cwd=ROOT.parent, check=True, stdout=subprocess.DEVNULL)
+                       cwd=ROOT.parents[2], check=True, stdout=subprocess.DEVNULL)
         changes = git("diff", "--name-status", "origin/main...HEAD").splitlines()
     except subprocess.CalledProcessError as exc:
         fail(f"cannot compare against origin/main: {exc}")
     changed: set[str] = set()
     for line in changes:
         fields = line.split("\t")
-        if len(fields) != 2 or not (fields[0] == "A" or (fields[0] == "M" and fields[1] in {"ExileKernel/scripts/audit_j2.py", "ExileKernel/J2_MANIFEST.json"})):
+        if len(fields) != 2 or not (fields[0] == "A" or (fields[0] == "M" and fields[1] in {"Nebula-Kernel/Source/EUK/scripts/audit_j2.py", "Nebula-Kernel/Source/EUK/J2_MANIFEST.json"})):
             fail(f"non-additive or malformed change: {line}")
         changed.add(fields[1])
     if changed != expected:
@@ -64,7 +64,7 @@ def main() -> None:
         )
     if any(p == "Kernel" or p.startswith("Kernel/") for p in changed):
         fail("protected Kernel/ path changed")
-    if "ExileKernel/src/kernel.rs" in changed:
+    if "Nebula-Kernel/Source/EUK/src/kernel.rs" in changed:
         fail("default kernel entry/module wiring changed")
 
     production = sorted(KERNEL.glob("boot/*.rs"))
@@ -76,7 +76,7 @@ def main() -> None:
             continue
         source = path.read_text(encoding="utf-8")
         if forbidden.search(source):
-            fail(f"forbidden production construct in {path.relative_to(ROOT.parent)}")
+            fail(f"forbidden production construct in {path.relative_to(ROOT.parents[2])}")
 
     anchor = (KERNEL / "boot/trust_anchor.rs").read_text(encoding="utf-8")
     if not re.search(r"(?m)^\s*#\[cfg\(test\)\]\s+pub\(super\) fn provision\(", anchor):

@@ -1,0 +1,36 @@
+name: Nebula Batch 8 Rustfmt Repair
+
+on:
+  push:
+    branches:
+      - nebula/final-kernel-consolidation-2026-12-20
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.ref_name }}
+      - name: Install pinned Rust formatter
+        uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          components: rustfmt
+      - name: Format Batch 8 Rust sources
+        working-directory: Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8
+        run: |
+          cargo fmt
+          rustfmt --edition 2024 kernel/main.rs
+      - name: Commit formatter output to the active branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/nebula_runtime.rs
+          if ! git diff --cached --quiet; then
+            git commit -m "nebula: format Batch 8 Rust sources"
+            git push origin HEAD:${{ github.ref_name }}
+          fi

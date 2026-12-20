@@ -5,16 +5,16 @@ on:
   push:
     branches: [main, "ci/**", "delivery/euk-k2-final-validation-2026-12-12"]
     paths:
-      - "ExileKernel/**"
-      - "Meta/Experiments/OMNI-Kernel-Batch-*/**"
+      - "Nebula-Kernel/Source/EUK/**"
+      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*/**"
       - "Meta/Exile/platform/**"
       - "Meta/Exile/**/*.py"
       - "Meta/Exile/**/*.sh"
       - ".github/workflows/exile-lint.yml"
   pull_request:
     paths:
-      - "ExileKernel/**"
-      - "Meta/Experiments/OMNI-Kernel-Batch-*/**"
+      - "Nebula-Kernel/Source/EUK/**"
+      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*/**"
       - "Meta/Exile/platform/**"
       - "Meta/Exile/**/*.py"
       - "Meta/Exile/**/*.sh"
@@ -53,8 +53,8 @@ jobs:
           fi
           mapfile -t rust_files < <(
             git diff --name-only "$base" "$GITHUB_SHA" |
-              grep -E '^ExileKernel/src/.*\.rs$' |
-              grep -v '^ExileKernel/src/kernel\.rs$' || true
+              grep -E '^Nebula-Kernel/Source/EUK/src/.*\.rs$' |
+              grep -v '^Nebula-Kernel/Source/EUK/src/kernel\.rs$' || true
           )
           if (("${#rust_files[@]}" > 0)); then
             rustfmt --edition 2024 --config skip_children=true --check "${rust_files[@]}"
@@ -67,17 +67,17 @@ jobs:
         shell: bash
         run: |
           for manifest in \
-            Meta/Experiments/OMNI-Kernel-Batch-7/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-8/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-9/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-10/Cargo.toml \
-            Meta/Experiments/OMNI-Kernel-Batch-11/Cargo.toml \
+            Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7/Cargo.toml \
+            Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/Cargo.toml \
+            Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-9/Cargo.toml \
+            Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/Cargo.toml \
+            Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-11/Cargo.toml \
             Meta/Exile/platform/Cargo.toml; do
             cargo fmt --check --manifest-path "$manifest"
           done
 
       - name: Check Python syntax
-        run: python3 -m compileall -q ExileKernel/scripts Meta/Exile
+        run: python3 -m compileall -q Nebula-Kernel/Source/EUK/scripts Meta/Exile
 
       - name: Check shell syntax
         shell: bash

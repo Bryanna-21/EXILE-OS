@@ -1,11 +1,18 @@
 name: Nebula Consolidation Regression Gate
 
+concurrency:
+  group: nebula-consolidation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   pull_request:
     branches: [main]
     paths:
       - "Nebula-Kernel/**"
       - "CMakeLists.txt"
+      - "ExileKernel/**"
+      - "OMNI-Kernel/**"
+      - "Meta/Experiments/OMNI-Kernel-Batch-*/**"
       - ".github/workflows/nebula-consolidation.yml"
   push:
     branches:
@@ -22,8 +29,6 @@ permissions:
 env:
   RUST_MIN_STACK: "67108864"
   NEBULA_SOURCE_STAGING: "1"
-  NEBULA_AUDIT_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-  NEBULA_AUDIT_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
 jobs:
   nebula-regression:
@@ -33,6 +38,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Resolve immutable audit base and head
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            base="${{ github.event.pull_request.base.sha }}"
+            head="${{ github.event.pull_request.head.sha }}"
+          else
+            git fetch origin main
+            base="$(git merge-base HEAD origin/main)"
+            head="$(git rev-parse HEAD)"
+          fi
+          echo "NEBULA_AUDIT_BASE_SHA=$base" >> "$GITHUB_ENV"
+          echo "NEBULA_AUDIT_HEAD_SHA=$head" >> "$GITHUB_ENV"
       - name: Restore archived documentation required by source audits
         uses: ./.github/actions/restore-archived-docs
       - uses: actions/setup-python@v5

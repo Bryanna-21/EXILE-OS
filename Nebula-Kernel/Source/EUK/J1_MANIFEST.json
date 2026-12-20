@@ -9,10 +9,10 @@
   "rust_test_files": 1,
   "new_file_count": 36,
   "modified_files": [
-    "ExileKernel/src/kernel.rs",
-    "ExileKernel/scripts/build.py",
-    "ExileKernel/scripts/test_i1_integration.py",
-    "ExileKernel/I1_MANIFEST.json"
+    "Nebula-Kernel/Source/EUK/src/kernel.rs",
+    "Nebula-Kernel/Source/EUK/scripts/build.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_i1_integration.py",
+    "Nebula-Kernel/Source/EUK/I1_MANIFEST.json"
   ],
   "hardware_activation_permitted": false,
   "default_boot_path_changed": false,

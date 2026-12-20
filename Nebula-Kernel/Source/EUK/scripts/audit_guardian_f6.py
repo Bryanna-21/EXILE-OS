@@ -7,98 +7,98 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 SRC = ROOT / "src"
 
 F5_PATHS = {
     ".github/workflows/guardian-a2.yml",
     ".github/workflows/euk-k1-audit.yml",
     ".github/workflows/euk-k2-runtime.yml",
-    "ExileKernel/scripts/audit_k1.py",
-    "ExileKernel/scripts/audit_k2_runtime.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_k1.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_k2_runtime.py",
     ".github/workflows/guardian-f5.yml",
-    "ExileKernel/GUARDIAN_A2_MANIFEST.json",
-    "ExileKernel/docs/GUARDIAN_F5_ARCHITECTURE.md",
-    "ExileKernel/docs/GUARDIAN_F5_RELEASE_NOTES.md",
-    "ExileKernel/docs/GUARDIAN_F5_VERIFICATION.md",
-    "ExileKernel/scripts/audit_guardian_a2.py",
-    "ExileKernel/scripts/audit_guardian_b.py",
-    "ExileKernel/scripts/audit_guardian_c.py",
-    "ExileKernel/scripts/audit_guardian_d.py",
-    "ExileKernel/scripts/audit_guardian_f5.py",
-    "ExileKernel/scripts/audit_j1.py",
-    "ExileKernel/scripts/audit_j2.py",
-    "ExileKernel/scripts/audit_j3.py",
-    "ExileKernel/scripts/test_guardian_f5.py",
-    "ExileKernel/src/guardian_f/event.rs",
-    "ExileKernel/src/guardian_f/integration.rs",
-    "ExileKernel/src/guardian_f5/error.rs",
-    "ExileKernel/src/guardian_f5/gate.rs",
-    "ExileKernel/src/guardian_f5/mod.rs",
-    "ExileKernel/src/guardian_f5/tests.rs",
-    "ExileKernel/src/kernel.rs",
-    "ExileKernel/src/guardian_a3/mod.rs",
-    "ExileKernel/src/guardian_a3/authorization.rs",
-    "ExileKernel/src/guardian_a3/tests.rs",
-    "ExileKernel/scripts/audit_guardian_a3.py",
-    "ExileKernel/scripts/test_guardian_a3.py",
+    "Nebula-Kernel/Source/EUK/GUARDIAN_A2_MANIFEST.json",
+    "Nebula-Kernel/Source/EUK/docs/GUARDIAN_F5_ARCHITECTURE.md",
+    "Nebula-Kernel/Source/EUK/docs/GUARDIAN_F5_RELEASE_NOTES.md",
+    "Nebula-Kernel/Source/EUK/docs/GUARDIAN_F5_VERIFICATION.md",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a2.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_b.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_c.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_d.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f5.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_j1.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_guardian_f5.py",
+    "Nebula-Kernel/Source/EUK/src/guardian_f/event.rs",
+    "Nebula-Kernel/Source/EUK/src/guardian_f/integration.rs",
+    "Nebula-Kernel/Source/EUK/src/guardian_f5/error.rs",
+    "Nebula-Kernel/Source/EUK/src/guardian_f5/gate.rs",
+    "Nebula-Kernel/Source/EUK/src/guardian_f5/mod.rs",
+    "Nebula-Kernel/Source/EUK/src/guardian_f5/tests.rs",
+    "Nebula-Kernel/Source/EUK/src/kernel.rs",
+    "Nebula-Kernel/Source/EUK/src/guardian_a3/mod.rs",
+    "Nebula-Kernel/Source/EUK/src/guardian_a3/authorization.rs",
+    "Nebula-Kernel/Source/EUK/src/guardian_a3/tests.rs",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a3.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_guardian_a3.py",
     ".github/workflows/guardian-a3.yml",
-    "ExileKernel/src/guardian_a4/mod.rs",
-    "ExileKernel/src/guardian_a4/tests.rs",
-    "ExileKernel/docs/GUARDIAN_A4_EARLY_BOOT_INITIALIZATION.md",
-    "ExileKernel/scripts/audit_guardian_a4.py",
-    "ExileKernel/scripts/test_guardian_a4.py",
+    "Nebula-Kernel/Source/EUK/src/guardian_a4/mod.rs",
+    "Nebula-Kernel/Source/EUK/src/guardian_a4/tests.rs",
+    "Nebula-Kernel/Source/EUK/docs/GUARDIAN_A4_EARLY_BOOT_INITIALIZATION.md",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a4.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_guardian_a4.py",
     ".github/workflows/guardian-a4.yml",
-    "ExileKernel/src/guardian_a5/mod.rs",
-    "ExileKernel/scripts/audit_guardian_a5.py",
-    "ExileKernel/scripts/test_guardian_a5.py",
+    "Nebula-Kernel/Source/EUK/src/guardian_a5/mod.rs",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a5.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_guardian_a5.py",
     ".github/workflows/guardian-a5.yml",
 }
 F6_PATHS = {
     ".github/workflows/guardian-f6.yml",
-    "ExileKernel/docs/GUARDIAN_F6_ARCHITECTURE.md",
-    "ExileKernel/docs/GUARDIAN_F6_RELEASE_NOTES.md",
-    "ExileKernel/docs/GUARDIAN_F6_VERIFICATION.md",
-    "ExileKernel/scripts/audit_guardian_f6.py",
-    "ExileKernel/scripts/test_guardian_f6.py",
+    "Nebula-Kernel/Source/EUK/docs/GUARDIAN_F6_ARCHITECTURE.md",
+    "Nebula-Kernel/Source/EUK/docs/GUARDIAN_F6_RELEASE_NOTES.md",
+    "Nebula-Kernel/Source/EUK/docs/GUARDIAN_F6_VERIFICATION.md",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_guardian_f6.py",
 }
 
 PHASE1_PATHS = {
     ".github/workflows/euk-u2.yml",
     ".github/workflows/euk-smp-stress.yml",
-    "ExileKernel/scripts/audit_u3.py",
-    "ExileKernel/scripts/audit_vm_runtime.py",
-    "ExileKernel/scripts/build.py",
-    "ExileKernel/scripts/test_f4.py",
-    "ExileKernel/scripts/test_f4_guards.py",
-    "ExileKernel/src/runtime/address_space_activation.rs",
-    "ExileKernel/src/runtime/frame_ownership.rs",
-    "ExileKernel/src/runtime/mod.rs",
-    "ExileKernel/src/runtime/vm_runtime.rs",
+    "Nebula-Kernel/Source/EUK/scripts/audit_u3.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_vm_runtime.py",
+    "Nebula-Kernel/Source/EUK/scripts/build.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_f4.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_f4_guards.py",
+    "Nebula-Kernel/Source/EUK/src/runtime/address_space_activation.rs",
+    "Nebula-Kernel/Source/EUK/src/runtime/frame_ownership.rs",
+    "Nebula-Kernel/Source/EUK/src/runtime/mod.rs",
+    "Nebula-Kernel/Source/EUK/src/runtime/vm_runtime.rs",
 }
-K3_PATHS = {"ExileKernel/src/dispatch.rs", "ExileKernel/src/stacks.rs", "ExileKernel/scripts/audit_guardian_a2.py", "ExileKernel/scripts/audit_k1.py", "ExileKernel/scripts/audit_guardian_b.py", "ExileKernel/scripts/audit_guardian_c.py", "ExileKernel/scripts/audit_guardian_d.py", "ExileKernel/scripts/audit_guardian_f6.py", "ExileKernel/scripts/audit_j1.py", "ExileKernel/scripts/audit_j2.py", "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/audit_k5.py", "ExileKernel/src/d5/usermode.rs", "ExileKernel/I1_MANIFEST.json", "ExileKernel/scripts/audit_i1.py", "ExileKernel/scripts/test_i1_integration.py", "ExileKernel/scripts/audit_guardian_f7.py", ".github/workflows/euk-k3-user-execution.yml", "ExileKernel/K3_MANIFEST.json", "ExileKernel/scripts/audit_k3.py", "ExileKernel/scripts/test_k3.py", "ExileKernel/scripts/build.py", "ExileKernel/src/kernel.rs", "ExileKernel/scripts/test_k3_ring3_qemu.py", "ExileKernel/scripts/test_k3_ipc_runtime.py", "ExileKernel/src/k3/fixtures/ring3_smoke.S", ".github/workflows/euk-j5.yml", "ExileKernel/J4_MANIFEST.json", "ExileKernel/J5_MANIFEST.json", "ExileKernel/scripts/audit_j5_j4_bridge.py", "ExileKernel/scripts/test_j5_integration.py", "ExileKernel/scripts/test_j5_j4_bridge.py", "ExileKernel/src/j4/firmware_bridge.rs", "ExileKernel/src/j4/mod.rs"}
-K3_PREFIXES = {"ExileKernel/src/k3/"}
-K2_PREFIXES = {"ExileKernel/src/e3/vm/"}
-K5_PATHS = {".github/workflows/euk-k5-release-readiness.yml", "ExileKernel/src/k5/recovery_runtime.rs", "ExileKernel/src/k5/boot_auth.rs", "ExileKernel/src/k5/update_transaction.rs", "ExileKernel/scripts/audit_j4.py", "ExileKernel/K5_MANIFEST.json", "ExileKernel/scripts/audit_k5.py", "ExileKernel/scripts/test_k5.py", "ExileKernel/scripts/test_k5_security_boundary.py"}
+K3_PATHS = {"Nebula-Kernel/Source/EUK/src/dispatch.rs", "Nebula-Kernel/Source/EUK/src/stacks.rs", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a2.py", "Nebula-Kernel/Source/EUK/scripts/audit_k1.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_b.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_c.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_d.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py", "Nebula-Kernel/Source/EUK/scripts/audit_j1.py", "Nebula-Kernel/Source/EUK/scripts/audit_j2.py", "Nebula-Kernel/Source/EUK/scripts/audit_j3.py", "Nebula-Kernel/Source/EUK/scripts/audit_k5.py", "Nebula-Kernel/Source/EUK/src/d5/usermode.rs", "Nebula-Kernel/Source/EUK/I1_MANIFEST.json", "Nebula-Kernel/Source/EUK/scripts/audit_i1.py", "Nebula-Kernel/Source/EUK/scripts/test_i1_integration.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f7.py", ".github/workflows/euk-k3-user-execution.yml", "Nebula-Kernel/Source/EUK/K3_MANIFEST.json", "Nebula-Kernel/Source/EUK/scripts/audit_k3.py", "Nebula-Kernel/Source/EUK/scripts/test_k3.py", "Nebula-Kernel/Source/EUK/scripts/build.py", "Nebula-Kernel/Source/EUK/src/kernel.rs", "Nebula-Kernel/Source/EUK/scripts/test_k3_ring3_qemu.py", "Nebula-Kernel/Source/EUK/scripts/test_k3_ipc_runtime.py", "Nebula-Kernel/Source/EUK/src/k3/fixtures/ring3_smoke.S", ".github/workflows/euk-j5.yml", "Nebula-Kernel/Source/EUK/J4_MANIFEST.json", "Nebula-Kernel/Source/EUK/J5_MANIFEST.json", "Nebula-Kernel/Source/EUK/scripts/audit_j5_j4_bridge.py", "Nebula-Kernel/Source/EUK/scripts/test_j5_integration.py", "Nebula-Kernel/Source/EUK/scripts/test_j5_j4_bridge.py", "Nebula-Kernel/Source/EUK/src/j4/firmware_bridge.rs", "Nebula-Kernel/Source/EUK/src/j4/mod.rs"}
+K3_PREFIXES = {"Nebula-Kernel/Source/EUK/src/k3/"}
+K2_PREFIXES = {"Nebula-Kernel/Source/EUK/src/e3/vm/"}
+K5_PATHS = {".github/workflows/euk-k5-release-readiness.yml", "Nebula-Kernel/Source/EUK/src/k5/recovery_runtime.rs", "Nebula-Kernel/Source/EUK/src/k5/boot_auth.rs", "Nebula-Kernel/Source/EUK/src/k5/update_transaction.rs", "Nebula-Kernel/Source/EUK/scripts/audit_j4.py", "Nebula-Kernel/Source/EUK/K5_MANIFEST.json", "Nebula-Kernel/Source/EUK/scripts/audit_k5.py", "Nebula-Kernel/Source/EUK/scripts/test_k5.py", "Nebula-Kernel/Source/EUK/scripts/test_k5_security_boundary.py"}
 I1_PATHS = {".github/workflows/euk-i1.yml"}
-K4_PATHS = {".github/workflows/euk-k4-integration.yml", "ExileKernel/K4_MANIFEST.json", "ExileKernel/scripts/audit_k4.py", "ExileKernel/src/k4/device_admission.rs", "ExileKernel/src/k4/device_capabilities.rs", "ExileKernel/src/k4/dma_policy.rs", "ExileKernel/scripts/test_k4.py", "ExileKernel/scripts/test_k4_device_boundaries.py", "ExileKernel/src/d5/process.rs", "ExileKernel/src/k4/cross_cpu_teardown.rs", "ExileKernel/src/k4/mmio_ownership.rs", "ExileKernel/src/smp/cpu_local.rs", "ExileKernel/src/smp/local_apic.rs", "ExileKernel/src/smp/startup.rs", "ExileKernel/src/smp/timer.rs", "ExileKernel/src/apic.rs", "ExileKernel/src/k4/per_cpu_scheduler.rs", "ExileKernel/scripts/boot_test.py", "ExileKernel/src/smp/ipi.rs"}
-K_SERVICE_PATHS = {".github/workflows/euk-k-service.yml", "ExileKernel/K_SERVICE_MANIFEST.json", "ExileKernel/scripts/audit_k_service.py", "ExileKernel/scripts/test_k_service.py", "ExileKernel/src/k_service/capability.rs", "ExileKernel/src/k_service/mod.rs", "ExileKernel/src/k_service/spawn.rs"}
-K2_PATHS = {".github/workflows/euk-k2-memory.yml", "ExileKernel/K2_MEMORY_MANIFEST.json", "ExileKernel/scripts/audit_k2_memory.py", "ExileKernel/scripts/test_k2_memory_qemu.py", "ExileKernel/scripts/test_vm_runtime_backend.py", "ExileKernel/scripts/test_f3_config.py", "ExileKernel/scripts/audit_j3.py", "ExileKernel/scripts/audit_k5.py", "ExileKernel/src/arch/x86_64/entry.S", "ExileKernel/K2_RUNTIME_MANIFEST.json", "ExileKernel/scripts/test_k2_runtime_qemu.py", "ExileKernel/src/k2_sched_demo.rs", "ExileKernel/src/d3_demo.rs", "ExileKernel/src/ioapic.rs", "ExileKernel/src/k2_ioapic.rs", "ExileKernel/docs/K2_COMPLETION_STATUS.md", "ExileKernel/src/u2/boot_adapter.rs", "ExileKernel/src/vm_selftest.rs", "ExileKernel/src/u2/kernel_template.rs", "ExileKernel/src/u2/mapping_apply.rs", "ExileKernel/src/u2/verification.rs"}
-K2_PREFIXES = {"ExileKernel/src/e3/vm/", "ExileKernel/src/u2/boot_adapter.rs", "ExileKernel/src/vm_selftest.rs"}
+K4_PATHS = {".github/workflows/euk-k4-integration.yml", "Nebula-Kernel/Source/EUK/K4_MANIFEST.json", "Nebula-Kernel/Source/EUK/scripts/audit_k4.py", "Nebula-Kernel/Source/EUK/src/k4/device_admission.rs", "Nebula-Kernel/Source/EUK/src/k4/device_capabilities.rs", "Nebula-Kernel/Source/EUK/src/k4/dma_policy.rs", "Nebula-Kernel/Source/EUK/scripts/test_k4.py", "Nebula-Kernel/Source/EUK/scripts/test_k4_device_boundaries.py", "Nebula-Kernel/Source/EUK/src/d5/process.rs", "Nebula-Kernel/Source/EUK/src/k4/cross_cpu_teardown.rs", "Nebula-Kernel/Source/EUK/src/k4/mmio_ownership.rs", "Nebula-Kernel/Source/EUK/src/smp/cpu_local.rs", "Nebula-Kernel/Source/EUK/src/smp/local_apic.rs", "Nebula-Kernel/Source/EUK/src/smp/startup.rs", "Nebula-Kernel/Source/EUK/src/smp/timer.rs", "Nebula-Kernel/Source/EUK/src/apic.rs", "Nebula-Kernel/Source/EUK/src/k4/per_cpu_scheduler.rs", "Nebula-Kernel/Source/EUK/scripts/boot_test.py", "Nebula-Kernel/Source/EUK/src/smp/ipi.rs"}
+K_SERVICE_PATHS = {".github/workflows/euk-k-service.yml", "Nebula-Kernel/Source/EUK/K_SERVICE_MANIFEST.json", "Nebula-Kernel/Source/EUK/scripts/audit_k_service.py", "Nebula-Kernel/Source/EUK/scripts/test_k_service.py", "Nebula-Kernel/Source/EUK/src/k_service/capability.rs", "Nebula-Kernel/Source/EUK/src/k_service/mod.rs", "Nebula-Kernel/Source/EUK/src/k_service/spawn.rs"}
+K2_PATHS = {".github/workflows/euk-k2-memory.yml", "Nebula-Kernel/Source/EUK/K2_MEMORY_MANIFEST.json", "Nebula-Kernel/Source/EUK/scripts/audit_k2_memory.py", "Nebula-Kernel/Source/EUK/scripts/test_k2_memory_qemu.py", "Nebula-Kernel/Source/EUK/scripts/test_vm_runtime_backend.py", "Nebula-Kernel/Source/EUK/scripts/test_f3_config.py", "Nebula-Kernel/Source/EUK/scripts/audit_j3.py", "Nebula-Kernel/Source/EUK/scripts/audit_k5.py", "Nebula-Kernel/Source/EUK/src/arch/x86_64/entry.S", "Nebula-Kernel/Source/EUK/K2_RUNTIME_MANIFEST.json", "Nebula-Kernel/Source/EUK/scripts/test_k2_runtime_qemu.py", "Nebula-Kernel/Source/EUK/src/k2_sched_demo.rs", "Nebula-Kernel/Source/EUK/src/d3_demo.rs", "Nebula-Kernel/Source/EUK/src/ioapic.rs", "Nebula-Kernel/Source/EUK/src/k2_ioapic.rs", "Nebula-Kernel/Source/EUK/docs/K2_COMPLETION_STATUS.md", "Nebula-Kernel/Source/EUK/src/u2/boot_adapter.rs", "Nebula-Kernel/Source/EUK/src/vm_selftest.rs", "Nebula-Kernel/Source/EUK/src/u2/kernel_template.rs", "Nebula-Kernel/Source/EUK/src/u2/mapping_apply.rs", "Nebula-Kernel/Source/EUK/src/u2/verification.rs"}
+K2_PREFIXES = {"Nebula-Kernel/Source/EUK/src/e3/vm/", "Nebula-Kernel/Source/EUK/src/u2/boot_adapter.rs", "Nebula-Kernel/Source/EUK/src/vm_selftest.rs"}
 F7_PATHS = {
-    "ExileKernel/scripts/audit_guardian_f7.py",
-    "ExileKernel/scripts/test_guardian_f7.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f7.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_guardian_f7.py",
     ".github/workflows/guardian-f7.yml",
 }
 
-K6_PATHS = {"ExileKernel/K6_MANIFEST.json"}
+K6_PATHS = {"Nebula-Kernel/Source/EUK/K6_MANIFEST.json"}
 
 K7_PATHS = {
     ".github/workflows/euk-k7-certification.yml",
-    "ExileKernel/K7_MANIFEST.json",
-    "ExileKernel/docs/K7_CERTIFICATION.md",
-    "ExileKernel/scripts/audit_k7.py",
-    "ExileKernel/scripts/test_k7.py",
+    "Nebula-Kernel/Source/EUK/K7_MANIFEST.json",
+    "Nebula-Kernel/Source/EUK/docs/K7_CERTIFICATION.md",
+    "Nebula-Kernel/Source/EUK/scripts/audit_k7.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_k7.py",
 }
 
 # Nebula scheduler staging is a separate, branch-scoped source overlay.
@@ -115,7 +115,7 @@ NEBULA_STAGING_PATHS = {
 
 # J5 current-main validation updates its own scope audit; allow that single
 # downstream audit file without broadening the GUARDIAN F5/F6 path inventory.
-J5_VALIDATION_PATHS = {"ExileKernel/scripts/audit_j5.py"}
+J5_VALIDATION_PATHS = {"Nebula-Kernel/Source/EUK/scripts/audit_j5.py"}
 
 # The native-build workflow change only installs the pinned Rust bare-metal
 # target required by the independent OMNI build. It does not alter GUARDIAN
@@ -134,7 +134,7 @@ NATIVE_BUILD_TOOLCHAIN_PATHS = {
 # These exact paths do not alter GUARDIAN F5/F6 code, policy, boot wiring or audits.
 NEBULA_CONFORMANCE_PATHS = {
     ".github/workflows/nebula-scheduler-conformance.yml",
-    "ExileKernel/scripts/test_nebula_scheduler.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_nebula_scheduler.py",
 }
 
 
@@ -155,7 +155,7 @@ def main() -> None:
         raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))
     # F6's complete inventory is mandatory on an F6 delivery, not on every
     # unrelated PR that updates this shared audit for a downstream phase.
-    f6_deliverables = F6_PATHS - {"ExileKernel/scripts/audit_guardian_f6.py"}
+    f6_deliverables = F6_PATHS - {"Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py"}
     if set(changed) & f6_deliverables:
         missing = sorted(f6_deliverables - set(changed))
         if missing:

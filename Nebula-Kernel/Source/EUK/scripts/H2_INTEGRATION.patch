@@ -1,5 +1,5 @@
---- a/ExileKernel/src/kernel.rs
-+++ b/ExileKernel/src/kernel.rs
+--- a/Nebula-Kernel/Source/EUK/src/kernel.rs
++++ b/Nebula-Kernel/Source/EUK/src/kernel.rs
 @@
  #[allow(dead_code)]
  mod frame_alloc;
@@ -12,8 +12,8 @@
 +    if h2::lifecycle::boot_self_check(frames).is_err() {
 +        fail("H2 ownership self-check");
 +    }
---- a/ExileKernel/src/e3/vm/mod.rs
-+++ b/ExileKernel/src/e3/vm/mod.rs
+--- a/Nebula-Kernel/Source/EUK/src/e3/vm/mod.rs
++++ b/Nebula-Kernel/Source/EUK/src/e3/vm/mod.rs
 @@
  pub mod frame_source;
 +pub mod h2_provider;

@@ -3,20 +3,20 @@ name: GUARDIAN Phase F7 Security Release Gate
 on:
   pull_request:
     paths:
-      - "ExileKernel/src/guardian_a5/**"
-      - "ExileKernel/scripts/audit_guardian_a5.py"
-      - "ExileKernel/scripts/test_guardian_a5.py"
-      - "ExileKernel/scripts/audit_guardian_f6.py"
-      - "ExileKernel/scripts/test_guardian_f6.py"
-      - "ExileKernel/scripts/audit_guardian_f7.py"
-      - "ExileKernel/scripts/test_guardian_f7.py"
+      - "Nebula-Kernel/Source/EUK/src/guardian_a5/**"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a5.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_guardian_a5.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_guardian_f6.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f7.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_guardian_f7.py"
       - ".github/workflows/guardian-a5.yml"
       - ".github/workflows/guardian-f7.yml"
   push:
     branches:
       - "feat/guardian-f7-security-release-2026-12-13"
     paths:
-      - "ExileKernel/**"
+      - "Nebula-Kernel/Source/EUK/**"
       - ".github/workflows/guardian-f7.yml"
   workflow_dispatch:
 
@@ -35,10 +35,10 @@ jobs:
       - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@1.91.1
       - name: Audit F7 release scope
-        run: python3 ExileKernel/scripts/audit_guardian_f7.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/audit_guardian_f7.py
       - name: Run complete GUARDIAN release acceptance ladder
-        run: python3 ExileKernel/scripts/test_guardian_f7.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_guardian_f7.py
       - name: Validate Python scripts
-        run: python3 -m compileall -q ExileKernel/scripts
+        run: python3 -m compileall -q Nebula-Kernel/Source/EUK/scripts
       - name: Check patch whitespace
         run: git diff --check

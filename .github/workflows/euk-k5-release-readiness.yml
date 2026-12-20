@@ -4,30 +4,30 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "ExileKernel/K3_MANIFEST.json"
-      - "ExileKernel/K4_MANIFEST.json"
-      - "ExileKernel/K5_MANIFEST.json"
-      - "ExileKernel/docs/K1_DEPENDENCY_REGISTER.json"
-      - "ExileKernel/scripts/audit_k1.py"
-      - "ExileKernel/scripts/audit_k2_memory.py"
-      - "ExileKernel/scripts/audit_k2_runtime.py"
-      - "ExileKernel/scripts/audit_j1.py"
-      - "ExileKernel/scripts/audit_j2.py"
-      - "ExileKernel/scripts/audit_j3.py"
-      - "ExileKernel/scripts/audit_j4.py"
-      - "ExileKernel/scripts/audit_j5.py"
-      - "ExileKernel/scripts/audit_k3.py"
-      - "ExileKernel/scripts/audit_k4.py"
-      - "ExileKernel/scripts/audit_k5.py"
-      - "ExileKernel/scripts/test_k5.py"
-      - "ExileKernel/scripts/test_k5_auth.py"
-      - "ExileKernel/scripts/test_k5_rollback.py"
-      - "ExileKernel/scripts/test_reproducible_build.py"
-      - "ExileKernel/scripts/test_k5_security_boundary.py"
-      - "ExileKernel/src/k5/**"
-      - "ExileKernel/src/kernel.rs"
+      - "Nebula-Kernel/Source/EUK/K3_MANIFEST.json"
+      - "Nebula-Kernel/Source/EUK/K4_MANIFEST.json"
+      - "Nebula-Kernel/Source/EUK/K5_MANIFEST.json"
+      - "Nebula-Kernel/Source/EUK/docs/K1_DEPENDENCY_REGISTER.json"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_k1.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_k2_memory.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_k2_runtime.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_j1.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_j2.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_j3.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_j4.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_j5.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_k3.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_k4.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_k5.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_k5.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_k5_auth.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_k5_rollback.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_reproducible_build.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_k5_security_boundary.py"
+      - "Nebula-Kernel/Source/EUK/src/k5/**"
+      - "Nebula-Kernel/Source/EUK/src/kernel.rs"
       - "Userland/Services/StorageMonitor/main.cpp"
-      - "ExileKernel/scripts/build.py"
+      - "Nebula-Kernel/Source/EUK/scripts/build.py"
       - ".github/workflows/euk-k5-release-readiness.yml"
       - ".github/actions/restore-archived-docs/action.yml"
   push:
@@ -35,26 +35,26 @@ on:
       - delivery/euk-k5-release-readiness-2026-12-12
       - delivery/euk-final-build-completion-2026-12-17
     paths:
-      - "ExileKernel/K3_MANIFEST.json"
-      - "ExileKernel/K4_MANIFEST.json"
-      - "ExileKernel/K5_MANIFEST.json"
-      - "ExileKernel/docs/K1_DEPENDENCY_REGISTER.json"
-      - "ExileKernel/scripts/audit_k1.py"
-      - "ExileKernel/scripts/audit_k2_memory.py"
-      - "ExileKernel/scripts/audit_k2_runtime.py"
-      - "ExileKernel/scripts/audit_j1.py"
-      - "ExileKernel/scripts/audit_j2.py"
-      - "ExileKernel/scripts/audit_j3.py"
-      - "ExileKernel/scripts/audit_j4.py"
-      - "ExileKernel/scripts/audit_j5.py"
-      - "ExileKernel/scripts/audit_k3.py"
-      - "ExileKernel/scripts/audit_k4.py"
-      - "ExileKernel/scripts/audit_k5.py"
-      - "ExileKernel/scripts/test_k5.py"
-      - "ExileKernel/scripts/test_k5_auth.py"
-      - "ExileKernel/scripts/test_k5_rollback.py"
-      - "ExileKernel/scripts/test_reproducible_build.py"
-      - "ExileKernel/src/k5/**"
+      - "Nebula-Kernel/Source/EUK/K3_MANIFEST.json"
+      - "Nebula-Kernel/Source/EUK/K4_MANIFEST.json"
+      - "Nebula-Kernel/Source/EUK/K5_MANIFEST.json"
+      - "Nebula-Kernel/Source/EUK/docs/K1_DEPENDENCY_REGISTER.json"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_k1.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_k2_memory.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_k2_runtime.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_j1.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_j2.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_j3.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_j4.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_j5.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_k3.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_k4.py"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_k5.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_k5.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_k5_auth.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_k5_rollback.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_reproducible_build.py"
+      - "Nebula-Kernel/Source/EUK/src/k5/**"
       - ".github/workflows/euk-k5-release-readiness.yml"
       - ".github/actions/restore-archived-docs/action.yml"
   workflow_dispatch:
@@ -89,22 +89,22 @@ jobs:
       - name: Validate K1-K5 dependency and release policy
         env:
           NEBULA_SOURCE_STAGING: "1"
-        run: python3 ExileKernel/scripts/test_k5.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_k5.py
       - name: Run focused K5 boot-auth and key-policy tests
-        run: python3 ExileKernel/scripts/test_k5_auth.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_k5_auth.py
       - name: Run focused K5 rollback and update-transaction tests
-        run: python3 ExileKernel/scripts/test_k5_rollback.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_k5_rollback.py
       - name: Verify reproducible K5 release candidate artifact
-        run: python3 ExileKernel/scripts/test_reproducible_build.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_reproducible_build.py
       - name: Verify K5 production-security boundary and release blockers
-        run: python3 ExileKernel/scripts/test_k5_security_boundary.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_k5_security_boundary.py
       - name: Verify whitespace and protected paths
         run: |
           git diff --check origin/main...HEAD
           retirement_branch="omni/remove-serenity-kernel-2026-12-18"
           current_branch="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
           if [[ "$current_branch" == "$retirement_branch" ]]; then
-            test -z "$(git diff --name-only origin/main...HEAD -- ExileKernel/src/ | grep -Fvx 'ExileKernel/src/k5/mod.rs' || true)"
+            test -z "$(git diff --name-only origin/main...HEAD -- Nebula-Kernel/Source/EUK/src/ | grep -Fvx 'Nebula-Kernel/Source/EUK/src/k5/mod.rs' || true)"
             while IFS=$'\t' read -r status path; do
               if [[ "$path" == Kernel/* ]]; then
                 test "$status" = "D" || { echo "::error::Protected Kernel paths may only be deleted during the exact Serenity retirement"; exit 1; }
@@ -114,5 +114,5 @@ jobs:
             test -z "$(git diff --name-only origin/main...HEAD -- Kernel/)"
           fi
           if [[ "$current_branch" == "delivery/euk-k5-release-readiness-2026-12-12" ]]; then
-            test -z "$(git diff --name-only origin/main...HEAD -- ExileKernel/src/ | grep -Fvx 'ExileKernel/src/k5/mod.rs' || true)"
+            test -z "$(git diff --name-only origin/main...HEAD -- Nebula-Kernel/Source/EUK/src/ | grep -Fvx 'Nebula-Kernel/Source/EUK/src/k5/mod.rs' || true)"
           fi

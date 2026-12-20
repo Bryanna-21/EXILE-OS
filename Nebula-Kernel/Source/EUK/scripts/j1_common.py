@@ -1,6 +1,6 @@
 import os, pathlib, shutil, subprocess
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 RUSTC = os.environ.get("EUK_HOST_RUSTC") or shutil.which("rustc") or "rustc"
 def rpath(p):
     return str(p.resolve()).replace("\\", "\\\\").replace('"', '\\"')

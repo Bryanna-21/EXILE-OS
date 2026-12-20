@@ -4,7 +4,7 @@ from pathlib import Path
 import hashlib, json, re, subprocess, sys
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 SRC = ROOT / "src" / "i2"
 MANIFEST = ROOT / "I2_MANIFEST.json"
 MODULES = (
@@ -14,11 +14,11 @@ MODULES = (
     "msix.rs", "policy.rs", "dispatch.rs", "handler.rs", "registration.rs", "eoi.rs",
     "ownership.rs", "manager.rs", "recovery.rs", "audit.rs", "statistics.rs",
 )
-FILES = ["ExileKernel/src/i2/" + name for name in MODULES]
-FILES += ["ExileKernel/src/i2/tests.rs", "ExileKernel/scripts/i2_common.py", "ExileKernel/scripts/test_i2.py",
-          "ExileKernel/scripts/test_i2_integration.py", "ExileKernel/scripts/audit_i2.py",
+FILES = ["Nebula-Kernel/Source/EUK/src/i2/" + name for name in MODULES]
+FILES += ["Nebula-Kernel/Source/EUK/src/i2/tests.rs", "Nebula-Kernel/Source/EUK/scripts/i2_common.py", "Nebula-Kernel/Source/EUK/scripts/test_i2.py",
+          "Nebula-Kernel/Source/EUK/scripts/test_i2_integration.py", "Nebula-Kernel/Source/EUK/scripts/audit_i2.py",
           ".github/workflows/exile-unit-tests.yml"]
-ALLOWED_MODIFIED = {"ExileKernel/src/kernel.rs", "ExileKernel/scripts/build.py", ".github/workflows/exile-unit-tests.yml", ".github/workflows/euk-i2-rebuild.yml"}
+ALLOWED_MODIFIED = {"Nebula-Kernel/Source/EUK/src/kernel.rs", "Nebula-Kernel/Source/EUK/scripts/build.py", ".github/workflows/exile-unit-tests.yml", ".github/workflows/euk-i2-rebuild.yml"}
 FORBIDDEN = (
     r"\bunsafe\b", r"asm!|core::arch|global_asm", r"read_volatile|write_volatile",
     r"\b(outb|outw|outl|inb|inw|inl)\b", r"\bIRQS\b", r"idt::|\bIdt\b|set_gate|\blidt\b",
@@ -77,7 +77,7 @@ base = git("merge-base", "origin/main", "HEAD")
 if base:
     changed = git("diff", "--name-status", base, "--")
     if changed is not None:
-        allowed_new = set(FILES) | {"ExileKernel/I2_MANIFEST.json"}
+        allowed_new = set(FILES) | {"Nebula-Kernel/Source/EUK/I2_MANIFEST.json"}
         for line in changed.splitlines():
             status, rel = line.split("\t", 1)
             if status.startswith("A"):

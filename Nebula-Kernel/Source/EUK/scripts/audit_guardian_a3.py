@@ -7,22 +7,22 @@ import re
 import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 EXPECTED = {
-    "ExileKernel/src/guardian_a3/mod.rs",
-    "ExileKernel/src/guardian_a3/authorization.rs",
-    "ExileKernel/src/guardian_a3/tests.rs",
-    "ExileKernel/scripts/test_guardian_a3.py",
-    "ExileKernel/scripts/audit_guardian_a3.py",
+    "Nebula-Kernel/Source/EUK/src/guardian_a3/mod.rs",
+    "Nebula-Kernel/Source/EUK/src/guardian_a3/authorization.rs",
+    "Nebula-Kernel/Source/EUK/src/guardian_a3/tests.rs",
+    "Nebula-Kernel/Source/EUK/scripts/test_guardian_a3.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a3.py",
     ".github/workflows/guardian-a3.yml",
-    "ExileKernel/scripts/audit_guardian_a2.py",
-    "ExileKernel/scripts/audit_j1.py",
-    "ExileKernel/scripts/audit_j2.py",
-    "ExileKernel/scripts/audit_j3.py",
-    "ExileKernel/scripts/audit_guardian_b.py",
-    "ExileKernel/scripts/audit_guardian_c.py",
-    "ExileKernel/scripts/audit_guardian_d.py",
-    "ExileKernel/scripts/audit_guardian_f6.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a2.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_j1.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_b.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_c.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_d.py",
+    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",
 }
 FORBIDDEN = re.compile(r"\b(?:unsafe|todo!|unimplemented!|panic!|expect\s*\(|unwrap\s*\()")
 
@@ -49,10 +49,10 @@ def main() -> None:
         if len(fields) != 2 or fields[0] not in {"A", "M"}:
             fail(f"unexpected change type or malformed entry: {line}")
         if fields[0] == "A" and not (
-            fields[1].startswith("ExileKernel/src/guardian_a3/")
+            fields[1].startswith("Nebula-Kernel/Source/EUK/src/guardian_a3/")
             or fields[1] in {
-                "ExileKernel/scripts/test_guardian_a3.py",
-                "ExileKernel/scripts/audit_guardian_a3.py",
+                "Nebula-Kernel/Source/EUK/scripts/test_guardian_a3.py",
+                "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a3.py",
                 ".github/workflows/guardian-a3.yml",
             }
         ):
@@ -64,8 +64,8 @@ def main() -> None:
         fail(f"scope mismatch; missing={sorted(EXPECTED-changed)}, extra={sorted(changed-EXPECTED)}")
 
     for rel in (
-        "ExileKernel/src/guardian_a3/mod.rs",
-        "ExileKernel/src/guardian_a3/authorization.rs",
+        "Nebula-Kernel/Source/EUK/src/guardian_a3/mod.rs",
+        "Nebula-Kernel/Source/EUK/src/guardian_a3/authorization.rs",
     ):
         source = (REPO / rel).read_text(encoding="utf-8")
         if FORBIDDEN.search(source):

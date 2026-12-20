@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Static architecture, inventory and protected-file audit for I1.
 
-    python3 ExileKernel/scripts/audit_i1.py                 # audit
-    python3 ExileKernel/scripts/audit_i1.py --write-manifest # regenerate I1_MANIFEST.json
+    python3 Nebula-Kernel/Source/EUK/scripts/audit_i1.py                 # audit
+    python3 Nebula-Kernel/Source/EUK/scripts/audit_i1.py --write-manifest # regenerate I1_MANIFEST.json
 """
 from pathlib import Path
 import hashlib
@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 I1 = ROOT / "src" / "i1"
 MANIFEST = ROOT / "I1_MANIFEST.json"
 BASE_COMMIT = "0eed7708552eb8480307786c9cf6715e2ab8177f"
@@ -25,24 +25,24 @@ MODULES = (
     "pci_adapter.rs", "resource_table.rs", "recovery.rs",
 )
 DELIVERABLES = (
-    ["ExileKernel/src/i1/" + m for m in MODULES]
+    ["Nebula-Kernel/Source/EUK/src/i1/" + m for m in MODULES]
     + [
-        "ExileKernel/src/i1/tests.rs",
-        "ExileKernel/scripts/i1_common.py",
-        "ExileKernel/scripts/test_i1.py",
-        "ExileKernel/scripts/audit_i1.py",
-        "ExileKernel/scripts/test_i1_integration.py",
-        "ExileKernel/scripts/apply_i1.py",
-        "ExileKernel/scripts/test_apply_i1.py",
-        "ExileKernel/docs/I1_BASELINE_REPORT.md",
-        "ExileKernel/docs/I1_DEVICE_RESOURCE_ARCHITECTURE.md",
-        "ExileKernel/docs/I1_IMPLEMENTATION_PLAN.md",
-        "ExileKernel/docs/I1_IMPLEMENTATION_REPORT.md",
-        "ExileKernel/docs/I1_VALIDATION.md",
+        "Nebula-Kernel/Source/EUK/src/i1/tests.rs",
+        "Nebula-Kernel/Source/EUK/scripts/i1_common.py",
+        "Nebula-Kernel/Source/EUK/scripts/test_i1.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_i1.py",
+        "Nebula-Kernel/Source/EUK/scripts/test_i1_integration.py",
+        "Nebula-Kernel/Source/EUK/scripts/apply_i1.py",
+        "Nebula-Kernel/Source/EUK/scripts/test_apply_i1.py",
+        "Nebula-Kernel/Source/EUK/docs/I1_BASELINE_REPORT.md",
+        "Nebula-Kernel/Source/EUK/docs/I1_DEVICE_RESOURCE_ARCHITECTURE.md",
+        "Nebula-Kernel/Source/EUK/docs/I1_IMPLEMENTATION_PLAN.md",
+        "Nebula-Kernel/Source/EUK/docs/I1_IMPLEMENTATION_REPORT.md",
+        "Nebula-Kernel/Source/EUK/docs/I1_VALIDATION.md",
         ".github/workflows/euk-i1.yml",
     ]
 )
-ALLOWED_MODIFIED = ("ExileKernel/src/kernel.rs", "ExileKernel/scripts/build.py")
+ALLOWED_MODIFIED = ("Nebula-Kernel/Source/EUK/src/kernel.rs", "Nebula-Kernel/Source/EUK/scripts/build.py")
 REQUIRED_TESTS = (
     "zero_length", "overflow", "alignment", "decodes_32bit_io_and_64bit", "malformed_and_unsupported",
     "overlap", "duplicate", "stale", "generation_overflow", "table_exhaustion", "unauthorized_release",
@@ -90,7 +90,7 @@ def protected_files():
     out = []
     for p in sorted((ROOT / "src").rglob("*")):
         rel = p.relative_to(REPO).as_posix()
-        if p.is_file() and "/src/i1/" not in rel and rel != "ExileKernel/src/kernel.rs":
+        if p.is_file() and "/src/i1/" not in rel and rel != "Nebula-Kernel/Source/EUK/src/kernel.rs":
             out.append(p)
     out.append(REPO / "Meta/Exile/platform/src/hal/pci.rs")
     for p in sorted((ROOT / "scripts").glob("*")):
@@ -178,39 +178,39 @@ def audit_protected():
         changed = git("diff", "--name-status", base, "--", ".")
         have_git = changed is not None and git("cat-file", "-e", base + "^{commit}") is not None
         if have_git:
-            allowed = set(DELIVERABLES) | set(ALLOWED_MODIFIED) | {"ExileKernel/I1_MANIFEST.json"}
+            allowed = set(DELIVERABLES) | set(ALLOWED_MODIFIED) | {"Nebula-Kernel/Source/EUK/I1_MANIFEST.json"}
             head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or (git("branch", "--show-current") or "").strip()
             if head == "delivery/euk-k5-release-readiness-2026-12-12":
-                allowed.add("ExileKernel/scripts/audit_i1.py")
+                allowed.add("Nebula-Kernel/Source/EUK/scripts/audit_i1.py")
             if head != m["branch"]:
                 allowed.update({
-                    "ExileKernel/scripts/audit_i1.py",
-                    "ExileKernel/scripts/audit_guardian_a2.py",
-                    "ExileKernel/scripts/audit_guardian_b.py",
-                    "ExileKernel/scripts/audit_guardian_c.py",
-                    "ExileKernel/scripts/audit_guardian_d.py",
-                    "ExileKernel/scripts/audit_j2.py",
-                    "ExileKernel/scripts/audit_k3.py",
-                    "ExileKernel/scripts/test_k3_ring3_qemu.py",
-                    "ExileKernel/src/k3/runtime.rs",
-                    "ExileKernel/scripts/audit_j1.py",
-                    "ExileKernel/scripts/audit_j3.py",
-                    "ExileKernel/src/k5/recovery_runtime.rs",
+                    "Nebula-Kernel/Source/EUK/scripts/audit_i1.py",
+                    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a2.py",
+                    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_b.py",
+                    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_c.py",
+                    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_d.py",
+                    "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
+                    "Nebula-Kernel/Source/EUK/scripts/audit_k3.py",
+                    "Nebula-Kernel/Source/EUK/scripts/test_k3_ring3_qemu.py",
+                    "Nebula-Kernel/Source/EUK/src/k3/runtime.rs",
+                    "Nebula-Kernel/Source/EUK/scripts/audit_j1.py",
+                    "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
+                    "Nebula-Kernel/Source/EUK/src/k5/recovery_runtime.rs",
                     ".github/workflows/euk-k3-user-execution.yml",
                     ".github/workflows/euk-k4-integration.yml",
-                    "ExileKernel/scripts/audit_u3.py",
-                    "ExileKernel/scripts/audit_j5_j4_bridge.py",
-                    "ExileKernel/scripts/audit_guardian_f6.py",
-                    "ExileKernel/scripts/test_f4_guards.py",
-                    "ExileKernel/src/k3/ipc_runtime.rs",
+                    "Nebula-Kernel/Source/EUK/scripts/audit_u3.py",
+                    "Nebula-Kernel/Source/EUK/scripts/audit_j5_j4_bridge.py",
+                    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",
+                    "Nebula-Kernel/Source/EUK/scripts/test_f4_guards.py",
+                    "Nebula-Kernel/Source/EUK/src/k3/ipc_runtime.rs",
                 })
             if head in {"euk/k2-runtime-acceptance-completion", "fix/pr244-post-merge-validation"}:
                 # The current PR merge-base leaves only these three reviewed K2 audit/runtime
                 # changes outside the protected I1 deliverables.
                 allowed.update({
-                    "ExileKernel/scripts/audit_i1.py",
-                    "ExileKernel/scripts/audit_k2_runtime.py",
-                    "ExileKernel/src/k2_ioapic.rs",
+                    "Nebula-Kernel/Source/EUK/scripts/audit_i1.py",
+                    "Nebula-Kernel/Source/EUK/scripts/audit_k2_runtime.py",
+                    "Nebula-Kernel/Source/EUK/src/k2_ioapic.rs",
                 })
             for line in changed.splitlines():
                 status, path = line.split("\t", 1)[0], line.split("\t", 1)[-1]
@@ -264,7 +264,7 @@ def audit_protected():
                 require(unchanged or apt_workaround,
                         "downstream PR changed I1 workflow outside the exact hosted-runner apt workaround")
                 continue
-            if rel == "ExileKernel/scripts/test_i1_integration.py" and head != m["branch"]:
+            if rel == "Nebula-Kernel/Source/EUK/scripts/test_i1_integration.py" and head != m["branch"]:
                 current = f.read_text(encoding="utf-8")
                 baseline = subprocess.check_output(
                     ["git", "-C", str(REPO), "show", f"origin/main:{rel}"],
@@ -300,7 +300,7 @@ BASE = event_base or ((subprocess.run(["git", "-C", str(REPO), "merge-base", "HE
 def write_manifest():
     entries, agg = protected_digest()
     files = {rel: {"sha256": sha256(REPO / rel), "bytes": (REPO / rel).stat().st_size}
-             for rel in DELIVERABLES + ["ExileKernel/I1_MANIFEST.json"] if rel != "ExileKernel/I1_MANIFEST.json"}
+             for rel in DELIVERABLES + ["Nebula-Kernel/Source/EUK/I1_MANIFEST.json"] if rel != "Nebula-Kernel/Source/EUK/I1_MANIFEST.json"}
     manifest = {
         "mission": "EUK I1 - Device Resource Management",
         "base_commit": BASE_COMMIT,

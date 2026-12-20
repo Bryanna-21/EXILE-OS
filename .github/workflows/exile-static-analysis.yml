@@ -8,14 +8,14 @@ on:
       - "Kernel/**"
       - "AK/**"
       - "Meta/Exile/validation/**"
-      - "Meta/Experiments/OMNI-Kernel-Batch-*/**"
+      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*/**"
       - ".github/workflows/exile-static-analysis.yml"
   pull_request:
     paths:
       - "Kernel/**"
       - "AK/**"
       - "Meta/Exile/validation/**"
-      - "Meta/Experiments/OMNI-Kernel-Batch-*/**"
+      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*/**"
       - ".github/workflows/exile-static-analysis.yml"
 
 permissions:

@@ -181,14 +181,14 @@ fi
 
 if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   REPO="$(git -C "$ROOT" rev-parse --show-toplevel)"
-  prot=(Kernel ExileKernel Documentation/OMNI-Kernel Meta/Experiments/OMNI-Kernel-Batch-2 Meta/Experiments/OMNI-Kernel-Batch-3 Meta/Experiments/OMNI-Kernel-Batch-4)
+  prot=(Kernel ExileKernel Documentation/OMNI-Kernel Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-2 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-3 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-4)
   dirty="$(git -C "$REPO" status --porcelain -- "${prot[@]}" 2>/dev/null)"
   if [ -z "$dirty" ]; then ok "earlier batches, Kernel/ and ExileKernel/ have no local modifications"
   else bad "protected paths modified:"; echo "$dirty"; fi
   if [ -n "${OMNI_BASE_REF:-}" ]; then
     if git -C "$REPO" rev-parse --verify -q "$OMNI_BASE_REF^{commit}" >/dev/null; then
-      outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" HEAD | grep -v '^Meta/Experiments/OMNI-Kernel-Batch-5/' || true)"
-      if [ -z "$outside" ]; then ok "diff against $OMNI_BASE_REF touches only Meta/Experiments/OMNI-Kernel-Batch-5/"
+      outside="$(git -C "$REPO" diff --name-only "$OMNI_BASE_REF" HEAD | grep -v '^Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-5/' || true)"
+      if [ -z "$outside" ]; then ok "diff against $OMNI_BASE_REF touches only Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-5/"
       else bad "diff against $OMNI_BASE_REF touches other paths:"; echo "$outside"; fi
     else
       bad "OMNI_BASE_REF '$OMNI_BASE_REF' is not a commit"
