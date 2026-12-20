@@ -78,4 +78,4 @@ jobs:
           python3 Nebula-Kernel/Source/EUK/scripts/build.py --i1
 
       - name: Verify patch whitespace against the recorded base
-        run: git diff --check "$(python3 -c "import json;print(json.load(open('Nebula-Kernel/Source/EUK/I1_MANIFEST.json'))['base_commit'])")" -- ExileKernel .github
+        run: git diff --check "$(python3 -c "import json;print(json.load(open('Nebula-Kernel/Source/EUK/I1_MANIFEST.json'))['base_commit'])")" -- Nebula-Kernel/Source/EUK .github
