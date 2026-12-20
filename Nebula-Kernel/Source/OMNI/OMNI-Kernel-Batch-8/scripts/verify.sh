@@ -203,12 +203,15 @@ manifest_path = os.path.join(root, "manifest.json")
 overlay_path = os.path.join(root, "..", "NEBULA-BATCH8-OVERLAY.json")
 manifest = json.load(open(manifest_path, encoding="utf-8"))
 overlay = json.load(open(overlay_path, encoding="utf-8"))
-manifest_blob = subprocess.check_output(["git", "hash-object", manifest_path], text=True).strip()
+manifest_blob = subprocess.check_output(["git", "hash-object", "--path=manifest.json", manifest_path], text=True).strip()
 if manifest_blob != overlay.get("base_manifest_git_blob_sha"):
     print("  original manifest.json blob does not match the pinned migration overlay")
     sys.exit(1)
 baseline = {entry["path"] for entry in manifest["files"]}
 expected = {entry["path"]: entry for entry in overlay["files"]}
+if overlay.get("file_count") != len(expected):
+    print("  migration overlay file_count does not match its entries")
+    sys.exit(1)
 missing_baseline = sorted(baseline - set(expected))
 if missing_baseline:
     print("  migration overlay omits original manifest paths:", ", ".join(missing_baseline))
@@ -228,12 +231,14 @@ for relative in sorted(set(expected) | actual):
         print("  not in migration overlay:", relative); bad += 1; continue
     if relative not in actual or not os.path.isfile(path):
         print("  missing:", relative); bad += 1; continue
-    data = open(path, "rb").read()
-    blob = subprocess.check_output(["git", "hash-object", path], text=True).strip()
+    blob = subprocess.check_output(
+        ["git", "hash-object", "--path=" + relative, path], text=True
+    ).strip()
     if blob != entry["git_blob_sha"]:
         print("  Git blob mismatch:", relative); bad += 1
-    if len(data) != entry["bytes"]:
-        print("  size mismatch:", relative); bad += 1
+    blob_size = int(subprocess.check_output(["git", "cat-file", "-s", blob], text=True))
+    if blob_size != entry["bytes"]:
+        print("  normalized blob size mismatch:", relative); bad += 1
 sys.exit(1 if bad else 0)
 PY
 then ok "original manifest pinned and Nebula migration overlay matches every package file"; else bad "package integrity manifest/overlay mismatch"; fi
