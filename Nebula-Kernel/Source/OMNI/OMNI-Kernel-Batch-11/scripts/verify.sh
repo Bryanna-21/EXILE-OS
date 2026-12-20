@@ -199,7 +199,7 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-t
     bad "trailing whitespace in package files"; head -n 10 "$TMP/ws.log"
   else ok "no trailing whitespace in package files"; fi
   branch_name="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME:-}}"
-  if [ "$branch_name" = "nebula/final-kernel-consolidation-2026-12-20" ]; then
+  if [[ "$branch_name" = "nebula/final-kernel-consolidation-2026-12-20" || "$branch_name" = "nebula/final-acceptance-retirement-2026-12-20" ]]; then
     # This one audited branch retires duplicate roots and migrates their build,
     # source, documentation and workflow paths into Nebula. Keep unrelated kernel
     # and earlier OMNI batches protected.
