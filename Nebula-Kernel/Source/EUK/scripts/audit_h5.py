@@ -50,8 +50,8 @@ def main():
     changed = subprocess.check_output(
         ["git", "diff", "--name-only", "origin/main...HEAD"], cwd=REPO, text=True
     ).splitlines()
-    forbidden = ("Kernel/", "ExileKernel/src/frame_alloc.rs", "ExileKernel/src/h2/",
-                 "ExileKernel/src/h3/", "ExileKernel/src/h4/")
+    forbidden = ("Kernel/", "Nebula-Kernel/Source/EUK/src/frame_alloc.rs", "Nebula-Kernel/Source/EUK/src/h2/",
+                 "Nebula-Kernel/Source/EUK/src/h3/", "Nebula-Kernel/Source/EUK/src/h4/")
     require(not any(p.startswith(forbidden) for p in changed), "protected H1-H4 path changed")
     print(f"H5 static architecture audit passed: {len(REQUIRED)-1} production Rust modules")
 if __name__ == "__main__":
