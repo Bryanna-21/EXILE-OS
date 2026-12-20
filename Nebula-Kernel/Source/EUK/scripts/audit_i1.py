@@ -283,6 +283,9 @@ def audit_protected():
                     'tmp / "base" / "Nebula-Kernel" / "Source" / "EUK"',
                     'tmp / "base" / "ExileKernel"', 1)
                 normalized = normalized.replace(
+                    "        # The legacy ExileKernel root was retired; the immutable base now stores EUK under Nebula-Kernel.\n",
+                    "", 1)
+                normalized = normalized.replace(
                     "import hashlib\nimport json\n",
                     "import hashlib\n", 1)
                 normalized = normalized.replace(
