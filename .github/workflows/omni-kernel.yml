@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-*/**"
+      - "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json"
       - ".github/workflows/omni-kernel.yml"
       - ".github/actions/restore-archived-docs/action.yml"
   workflow_dispatch:
@@ -40,7 +41,6 @@ jobs:
   qemu-x86:
     runs-on: ubuntu-24.04
     needs: hosted
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - name: Restore archived documentation for validation
