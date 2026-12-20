@@ -138,8 +138,8 @@
     },
     {
       "path": "scripts/check_asm.py",
-      "git_blob_sha": "0fe648188185812d3b69c5fcdf73b60adc699cf9",
-      "bytes": 5443
+      "git_blob_sha": "e71379b919c2e89d42e9d87b553f35ff191b11a5",
+      "bytes": 5433
     },
     {
       "path": "scripts/check_image.py",
