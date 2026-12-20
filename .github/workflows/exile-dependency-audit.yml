@@ -5,7 +5,7 @@ on:
   push:
     branches: [main, "ci/**", "delivery/euk-k2-final-validation-2026-12-12"]
     paths:
-      - "ExileKernel/**"
+      - "Nebula-Kernel/Source/EUK/**"
       - "Meta/Exile/platform/**"
       - "Meta/Experiments/OMNI-Kernel-Batch-*/Cargo.toml"
       - "Meta/Experiments/OMNI-Kernel-Batch-*/Cargo.lock"
@@ -14,7 +14,7 @@ on:
       - ".github/workflows/exile-dependency-audit.yml"
   pull_request:
     paths:
-      - "ExileKernel/**"
+      - "Nebula-Kernel/Source/EUK/**"
       - "Meta/Exile/platform/**"
       - "Meta/Experiments/OMNI-Kernel-Batch-*/Cargo.toml"
       - "Meta/Experiments/OMNI-Kernel-Batch-*/Cargo.lock"
@@ -38,7 +38,7 @@ jobs:
         uses: dtolnay/rust-toolchain@1.91.1
 
       - name: Run EUK source, dependency and license audit
-        run: python3 ExileKernel/scripts/audit.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/audit.py
 
       - name: Validate locked platform dependency graph without network resolution
         run: cargo metadata --locked --offline --manifest-path Meta/Exile/platform/Cargo.toml --format-version 1 > "$RUNNER_TEMP/platform-metadata.json"
