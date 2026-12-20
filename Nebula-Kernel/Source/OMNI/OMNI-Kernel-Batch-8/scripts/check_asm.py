@@ -63,13 +63,13 @@ def main():
     syscall_entry = function_body(text, "omni_syscall_entry")
     syscall_checks = {
         "gs_user_rsp": syscall_entry is not None and re.search(
-            r"\bmovq?\\s+%rsp\\s*,\\s*%gs:0x0*8\\b", syscall_entry
+            r"\bmovq?\s+%rsp\s*,\s*%gs:0x0*8\b", syscall_entry
         ) is not None,
         "gs_kernel_rsp": syscall_entry is not None and re.search(
-            r"\bmovq?\\s+%gs:0x0*0\\s*,\\s*%rsp\\b", syscall_entry
+            r"\bmovq?\s+%gs:0x0*0\s*,\s*%rsp\b", syscall_entry
         ) is not None,
-        "sysretq": syscall_entry is not None and re.search(r"\bsysretq\\b", syscall_entry) is not None,
-        "no_swapgs": syscall_entry is not None and re.search(r"\bswapgs\\b", syscall_entry) is None,
+        "sysretq": syscall_entry is not None and re.search(r"\bsysretq\b", syscall_entry) is not None,
+        "no_swapgs": syscall_entry is not None and re.search(r"\bswapgs\b", syscall_entry) is None,
     }
     check("SYSCALL entry uses pinned per-CPU GS and sysretq",
           all(syscall_checks.values()),
