@@ -511,7 +511,9 @@ mod tests {
         table.bind_abi_thread(first, 0xA501_0002).unwrap();
         let second = table.reserve_child(init, 5, 0x600000, 0x7fff_d000).unwrap();
         table.bind_abi_thread(second, 0xA501_0003).unwrap();
-        let grandchild = table.reserve_child(first, 6, 0x700000, 0x7fff_c000).unwrap();
+        let grandchild = table
+            .reserve_child(first, 6, 0x700000, 0x7fff_c000)
+            .unwrap();
         table.bind_abi_thread(grandchild, 0xA501_0004).unwrap();
 
         assert_eq!(table.child_count(init), 2);
