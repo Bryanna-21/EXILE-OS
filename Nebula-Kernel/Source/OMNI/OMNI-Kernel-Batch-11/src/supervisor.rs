@@ -827,12 +827,12 @@ mod tests {
         assert_eq!(supervisor.stop_acknowledged_for(b"svc", 44), Ok(true));
         assert_eq!(supervisor.stop_requested(b"svc", 44), Ok(true));
         assert_eq!(supervisor.state(b"svc"), Ok(ServiceState::Stopping));
-        assert_eq!(supervisor.shutdown_complete(), false);
+        assert!(!supervisor.shutdown_complete());
         assert_eq!(
             supervisor.process_exited(b"svc", 44, true, 2),
             Ok(ServiceState::Stopped)
         );
-        assert_eq!(supervisor.shutdown_complete(), true);
+        assert!(supervisor.shutdown_complete());
     }
 
     #[test]
