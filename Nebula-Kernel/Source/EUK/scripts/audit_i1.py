@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 I1 = ROOT / "src" / "i1"
 MANIFEST = ROOT / "I1_MANIFEST.json"
 BASE_COMMIT = "0eed7708552eb8480307786c9cf6715e2ab8177f"
