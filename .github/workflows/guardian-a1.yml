@@ -3,16 +3,16 @@ name: GUARDIAN A1 Boot Trust Validation
 on:
   push:
     paths:
-      - "ExileKernel/src/guardian/**/*.rs"
-      - "ExileKernel/GUARDIAN_A1_MANIFEST.json"
-      - "ExileKernel/scripts/audit_guardian_a1.py"
-      - "ExileKernel/scripts/test_guardian_a1.py"
+      - "Nebula-Kernel/Source/EUK/src/guardian/**/*.rs"
+      - "Nebula-Kernel/Source/EUK/GUARDIAN_A1_MANIFEST.json"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a1.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_guardian_a1.py"
   pull_request:
     paths:
-      - "ExileKernel/src/guardian/**/*.rs"
-      - "ExileKernel/GUARDIAN_A1_MANIFEST.json"
-      - "ExileKernel/scripts/audit_guardian_a1.py"
-      - "ExileKernel/scripts/test_guardian_a1.py"
+      - "Nebula-Kernel/Source/EUK/src/guardian/**/*.rs"
+      - "Nebula-Kernel/Source/EUK/GUARDIAN_A1_MANIFEST.json"
+      - "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a1.py"
+      - "Nebula-Kernel/Source/EUK/scripts/test_guardian_a1.py"
   workflow_dispatch:
 
 permissions:
@@ -34,7 +34,7 @@ jobs:
         uses: dtolnay/rust-toolchain@1.91.1
 
       - name: Audit overlay integrity and protected scope
-        run: python3 ExileKernel/scripts/audit_guardian_a1.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/audit_guardian_a1.py
 
       - name: Compile no_std and run host tests
-        run: python3 ExileKernel/scripts/test_guardian_a1.py
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_guardian_a1.py
