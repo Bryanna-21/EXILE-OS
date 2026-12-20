@@ -407,6 +407,14 @@ impl ProcessTable {
         if adopter == exited_parent || adopter_record.state == ProcessState::Exited {
             return Err(ProcessError::InvalidParent);
         }
+        // Refuse adoption by a descendant: that would create a cycle in the process tree.
+        let mut ancestor = Some(adopter);
+        while let Some(current) = ancestor {
+            if current == exited_parent {
+                return Err(ProcessError::InvalidParent);
+            }
+            ancestor = self.by_pid(current).and_then(|record| record.parent);
+        }
         let mut moved = 0;
         for record in self.slots.iter_mut().flatten() {
             if record.parent == Some(exited_parent) {
@@ -544,6 +552,21 @@ mod tests {
         assert_eq!(table.child_count(init), 2);
         assert_eq!(table.by_pid(child).unwrap().parent(), Some(init));
         assert_eq!(table.reparent_children(parent, init), Ok(0));
+    }
+
+    #[test]
+    fn reparenting_to_descendant_is_rejected_without_mutation() {
+        let mut table = ProcessTable::new();
+        let init = table.reserve_init(3, 0x400000, 0x7fff_f000).unwrap();
+        table.bind_abi_thread(init, 3).unwrap();
+        let parent = table.reserve_child(init, 4, 0x500000, 0x7fff_e000).unwrap();
+        table.bind_abi_thread(parent, 0xA502_0002).unwrap();
+        let child = table.reserve_child(parent, 5, 0x600000, 0x7fff_d000).unwrap();
+        table.bind_abi_thread(child, 0xA502_0003).unwrap();
+        table.mark_exited_by_pid(parent, 9).unwrap();
+
+        assert_eq!(table.reparent_children(parent, child), Err(ProcessError::InvalidParent));
+        assert_eq!(table.by_pid(child).unwrap().parent(), Some(parent));
     }
 
     #[test]
