@@ -750,11 +750,10 @@ fn reap_supervised_child(
     if child.parent() != Some(parent_pid) || child.state() != ProcessState::Exited {
         return false;
     }
-    if unsafe { PROCESS_TABLE.get().peek_wait(parent_pid, child_pid) }.is_err()
-        || unsafe { PROCESS_TABLE.get().commit_wait(parent_pid, child_pid) }.is_err()
-    {
-        return false;
-    }
+    let recorded_status = match unsafe { PROCESS_TABLE.get().peek_wait(parent_pid, child_pid) } {
+        Ok(status) if status == status => status,
+        _ => return false,
+    };
     let Some(resources) = (unsafe {
         PROCESS_RESOURCES.get().iter().flatten()
             .find(|resource| resource.pid == child_pid).copied()
@@ -763,6 +762,11 @@ fn reap_supervised_child(
         runtime.join_legacy_ptr(IDENTITIES.as_mut_ptr(), USER_PROCESS_ABI_ID, child_abi)
     };
     if !matches!(joined, Ok(Some(_))) { return false; }
+    if recorded_status != status
+        || unsafe { PROCESS_TABLE.get().commit_wait(parent_pid, child_pid) }.is_err()
+    {
+        return false;
+    }
     let ipc_scheduler = unsafe { CanonicalIpcScheduler::new(runtime, IDENTITIES.as_mut_ptr()) };
     IPC.cleanup_space_with_scheduler(resources.space, &ipc_scheduler);
     let reaped = IDENTITIES.with_mut(|ids| runtime.reap_terminated_legacy_id(ids, child_abi));
