@@ -171,6 +171,7 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
     ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
         ".github/workflows/nebula-consolidation.yml",
         ".github/workflows/nebula-scheduler-unification.yml",
+        ".github/workflows/exile-kernel-boot.yml",
         ".github/actions/restore-archived-docs/action.yml",
         "Nebula-Kernel/CONSOLIDATION.json",
         "Nebula-Kernel/Core/Scheduler/",
