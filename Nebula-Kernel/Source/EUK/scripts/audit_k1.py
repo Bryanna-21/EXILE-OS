@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = ROOT.parent
+REPO = ROOT.parents[2]
 MATRIX = ROOT / "docs" / "K1_SUBSYSTEM_MATRIX.json"
 DEPENDENCIES = ROOT / "docs" / "K1_DEPENDENCY_REGISTER.json"
 ALLOWED_STATUSES = {
