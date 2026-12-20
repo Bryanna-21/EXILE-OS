@@ -28,7 +28,7 @@ The default repository CMake configuration selects the independent OMNI kernel. 
 The standalone build entry point is:
 
 ```sh
-OMNI-Kernel/build.sh --out build/omni
+Nebula-Kernel/Source/OMNI/build.sh --out build/omni
 ```
 
 It requires `rustc`, `gcc`, `ld`, and the `x86_64-unknown-none` Rust target. It builds the Batch 8 x86-64 image with Batch 7 as its kernel library dependency and links the Batch 10/11 integration libraries used by the native runtime. It does not invoke the Serenity CMake graph.
@@ -39,7 +39,7 @@ Run the fail-closed acceptance gate from the repository root:
 
 ```sh
 rustup target add x86_64-unknown-none
-python3 OMNI-Kernel/scripts/acceptance.py --out build/omni-b19
+python3 Nebula-Kernel/Source/OMNI/scripts/acceptance.py --out build/omni-b19
 ```
 
 B19 verifies the default CMake build and standalone OMNI build entry points, checks both outputs are little-endian ELF64 x86-64 images, and boots the complete Batch 8 acceptance matrix on both QEMU `pc` and `q35`. The matrix includes native-init, native-spawn, and B18 native-supervision. Missing QEMU/GRUB tools or a case that does not actually boot is a failure, not a skip. See [B19 acceptance details](docs/B19-ACCEPTANCE.md).
