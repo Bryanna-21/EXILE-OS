@@ -66,8 +66,11 @@ fn idt_04_ist_assignment() {
     assert_eq!(ist_for_vector(18), IST_MACHINE_CHECK);
     assert_eq!(ist_for_vector(14), IST_FATAL);
     assert_eq!(ist_for_vector(13), IST_FATAL);
-    assert_eq!(ist_for_vector(TIMER_VECTOR as usize), 0,
-        "preemptive timer must use the current thread's TSS.RSP0 stack");
+    assert_eq!(
+        ist_for_vector(TIMER_VECTOR as usize),
+        0,
+        "preemptive timer must use the current thread's TSS.RSP0 stack"
+    );
     assert_eq!(ist_for_vector(33), IST_IRQ);
     assert_eq!(ist_for_vector(255), IST_IRQ);
     // the four dedicated stacks plus IRQ are distinct and within 1..=7
