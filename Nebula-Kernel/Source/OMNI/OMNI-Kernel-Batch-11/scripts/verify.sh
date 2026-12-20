@@ -209,9 +209,9 @@ if command -v git >/dev/null 2>&1 && git -C "$ROOT" rev-parse --is-inside-work-t
           Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-9 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10)
   else
     prot=(Kernel Documentation Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-2 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-3
-    if [ -d ExileKernel ]; then prot+=(ExileKernel); fi
           Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-4 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-5 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-6
           Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-9 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10)
+    if [ -d ExileKernel ]; then prot+=(ExileKernel); fi
   fi
   # Archived documents are restored only for CI validation. Exclude exactly those
   # paths from workspace hygiene checks; do not broadly ignore Ports/ or docs.
