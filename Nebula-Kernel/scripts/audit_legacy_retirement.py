@@ -77,10 +77,16 @@ def audit_source_coverage() -> None:
                 f"first mappings: {missing[:10]}"
             )
 
-        print(
-            f"PASS: {len(original)} {legacy_root}/ paths preserved under {staged_root}/; "
-            "legacy root absent"
-        )
+        if remaining:
+            print(
+                f"PASS: {len(original)} {legacy_root}/ paths preserved under {staged_root}/; "
+                "legacy root retained during preflight"
+            )
+        else:
+            print(
+                f"PASS: {len(original)} {legacy_root}/ paths preserved under {staged_root}/; "
+                "legacy root absent"
+            )
 
 
 def audit_active_path_references() -> None:
