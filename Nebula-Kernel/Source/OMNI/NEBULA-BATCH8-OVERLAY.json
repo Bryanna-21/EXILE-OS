@@ -193,8 +193,8 @@
     },
     {
       "path": "src/multiboot.rs",
-      "git_blob_sha": "5671778a8fe91e102c8543bba9c7f6630cc0ef5e",
-      "bytes": 12031
+      "git_blob_sha": "760358186923a132b7ba59f969efbb92751c0087",
+      "bytes": 12044
     },
     {
       "path": "src/paging.rs",
