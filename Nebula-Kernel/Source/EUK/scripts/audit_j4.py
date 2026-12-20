@@ -158,6 +158,8 @@ def main():
             legacy_retirement_path = branch == FINAL_BRANCH and path.startswith(("ExileKernel/", "OMNI-Kernel/"))
             need(path in allowed or path.startswith("Nebula-Kernel/Source/EUK/src/guardian/") or legacy_retirement_path,"unauthorized path "+path)
             need(not path.startswith("Kernel/"),"protected path changed")
-    except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline/branch audit unavailable")
+    except (FileNotFoundError,subprocess.CalledProcessError) as exc:
+        detail=getattr(exc,"stderr",None)
+        need(False,f"git baseline/branch audit unavailable: {exc}; stderr={detail!r}")
     print("J4 static audit PASS: manifest, source boundaries, baseline ancestry and protected paths verified.")
 if __name__=="__main__":main()
