@@ -1,0 +1,455 @@
+{
+  "schema_version": 1,
+  "package": "OMNI-Kernel-Batch-8",
+  "purpose": "Explicit Nebula migration integrity overlay. The original manifest.json is preserved and pinned by its Git blob ID; this overlay authenticates the current staged package files, including runtime integration and archived CI documents.",
+  "base_manifest_git_blob_sha": "6078af1f66e93cb2c563b71c8ae01b9b092ec32c",
+  "hash_algorithm": "Git blob object ID (SHA-1) plus exact byte length",
+  "file_count": 89,
+  "files": [
+    {
+      "path": "arch/x86_64/boot.S",
+      "git_blob_sha": "c415db9bd9508f51d706f55d6e7ca74ddcbed32d",
+      "bytes": 4321
+    },
+    {
+      "path": "arch/x86_64/isr.S",
+      "git_blob_sha": "dfe34d5b6776cc07bd1ee8ec973719335d51be2e",
+      "bytes": 10344
+    },
+    {
+      "path": "arch/x86_64/probe.S",
+      "git_blob_sha": "de053aef7e1d6179addcac17140a957aae5e9a72",
+      "bytes": 22268
+    },
+    {
+      "path": "boot/grub.cfg",
+      "git_blob_sha": "ef356cd95985698a42eea7c44ec2fd72e451ffd3",
+      "bytes": 106
+    },
+    {
+      "path": "Cargo.lock",
+      "git_blob_sha": "912d72ee5e33e4f443a171ba5a82b202bfdef142",
+      "bytes": 263
+    },
+    {
+      "path": "Cargo.toml",
+      "git_blob_sha": "0ce105258b4dd9b5ef6982105b127a8b679060b9",
+      "bytes": 399
+    },
+    {
+      "path": "docs/AUDIT.md",
+      "git_blob_sha": "bfb3200769ba988e5cbc87b349b494b55f6f33d4",
+      "bytes": 4679
+    },
+    {
+      "path": "docs/BOOT.md",
+      "git_blob_sha": "436a955a86ab90c037bf1cd9df6faf41d660738b",
+      "bytes": 4124
+    },
+    {
+      "path": "docs/GDT-TSS.md",
+      "git_blob_sha": "e44aee8651ae66ac303a523b9c4c43b19d7fc72e",
+      "bytes": 1409
+    },
+    {
+      "path": "docs/IDT-EXCEPTIONS.md",
+      "git_blob_sha": "c60a29305d95c86c841f662f876ba583a39867dc",
+      "bytes": 2111
+    },
+    {
+      "path": "docs/MEMORY.md",
+      "git_blob_sha": "01d5e42018caed3cf8949580304453eb3648120d",
+      "bytes": 3196
+    },
+    {
+      "path": "docs/PRIVILEGE-TRANSITION.md",
+      "git_blob_sha": "74adc0aebeda1175b7077cdc5bac50e4d1d081f6",
+      "bytes": 2278
+    },
+    {
+      "path": "docs/PROCESS-SPAWN.md",
+      "git_blob_sha": "58755d7d532e62fb66c2aeef876b4bc0d1e1e088",
+      "bytes": 4770
+    },
+    {
+      "path": "docs/SCHEDULER.md",
+      "git_blob_sha": "f0d10801427fec832b5bb1d094ed9f5f33f3330a",
+      "bytes": 2528
+    },
+    {
+      "path": "docs/SECURITY.md",
+      "git_blob_sha": "219fb7bd4b98bb7d63e9caf0f1e9bb42bc123fba",
+      "bytes": 3007
+    },
+    {
+      "path": "docs/SERVICE-SUPERVISION.md",
+      "git_blob_sha": "9e557d380fdc7b8be230c896248018059b2144d5",
+      "bytes": 4735
+    },
+    {
+      "path": "docs/SYSCALL.md",
+      "git_blob_sha": "27043d17a53fad5c88d29fc5f1551a95c219232e",
+      "bytes": 1078
+    },
+    {
+      "path": "docs/TEST-PLAN.md",
+      "git_blob_sha": "7b182908e26266e4aa0684a38d47feff6478e0db",
+      "bytes": 4423
+    },
+    {
+      "path": "docs/TIMER.md",
+      "git_blob_sha": "bdbcc3293c8db61cfc55af57f5854200eda552c9",
+      "bytes": 1010
+    },
+    {
+      "path": "EXILE-OS-STATUS.md",
+      "git_blob_sha": "bb3fbea0217f693e099451ef9b5f5caf74f5287d",
+      "bytes": 990
+    },
+    {
+      "path": "kernel/main.rs",
+      "git_blob_sha": "c35936a4fe39d8c29eed93be4a4b824bc8bdd8eb",
+      "bytes": 99171
+    },
+    {
+      "path": "kernel/nebula_runtime.rs",
+      "git_blob_sha": "1d730b53e338d4c40f845a685145efd17d9b9e90",
+      "bytes": 67459
+    },
+    {
+      "path": "link/linker.ld",
+      "git_blob_sha": "5b24b83552cda2f575a1e795e40cfaa4d8152ad1",
+      "bytes": 1165
+    },
+    {
+      "path": "README.md",
+      "git_blob_sha": "f5abe02d8e30852034bead3c727689f43e6ed440",
+      "bytes": 3123
+    },
+    {
+      "path": "REPORT.md",
+      "git_blob_sha": "3ed9447969f6b6edfbc9047f35ec8623f8d9ba2c",
+      "bytes": 4737
+    },
+    {
+      "path": "scripts/build.sh",
+      "git_blob_sha": "38fbc1a15c8fbc184d6ab2fc6795165370364acc",
+      "bytes": 6556
+    },
+    {
+      "path": "scripts/check_asm.py",
+      "git_blob_sha": "46da84c4545e50b6eb0442a65490bf8a41a61972",
+      "bytes": 4791
+    },
+    {
+      "path": "scripts/check_image.py",
+      "git_blob_sha": "9b3890a3e979f1b4625d34e5ef1c605fce3644c8",
+      "bytes": 8136
+    },
+    {
+      "path": "scripts/gen_isr.py",
+      "git_blob_sha": "856aac9778e5aca238f15042c60fb9ed8a60a9be",
+      "bytes": 3644
+    },
+    {
+      "path": "scripts/qemu_test.py",
+      "git_blob_sha": "5dd67e04f5ea058c517d89a25401b8127ce46665",
+      "bytes": 16069
+    },
+    {
+      "path": "scripts/verify.sh",
+      "git_blob_sha": "fa7956cc889d18744c5bc1d27947994152cd8aa3",
+      "bytes": 15339
+    },
+    {
+      "path": "src/desc.rs",
+      "git_blob_sha": "ac76598537c5f01f424946d4ab7e33421a75df29",
+      "bytes": 7026
+    },
+    {
+      "path": "src/elf.rs",
+      "git_blob_sha": "50023cc74e29ed859af948d21ea9e9d8fa47467d",
+      "bytes": 10964
+    },
+    {
+      "path": "src/frames.rs",
+      "git_blob_sha": "975352971a645e7b3d53ba38bc617bf55f5643dc",
+      "bytes": 4896
+    },
+    {
+      "path": "src/idt.rs",
+      "git_blob_sha": "b73a2fc2e4e68a3682879e1dbf1999c07a006d17",
+      "bytes": 7978
+    },
+    {
+      "path": "src/lib.rs",
+      "git_blob_sha": "1958139a958a03aa428c172b4c8a34dc0bcd62d0",
+      "bytes": 1117
+    },
+    {
+      "path": "src/modules.rs",
+      "git_blob_sha": "8c9c9dbb7a88997771d7e0a6022d6aa094c60ebf",
+      "bytes": 4110
+    },
+    {
+      "path": "src/multiboot.rs",
+      "git_blob_sha": "5671778a8fe91e102c8543bba9c7f6630cc0ef5e",
+      "bytes": 12031
+    },
+    {
+      "path": "src/paging.rs",
+      "git_blob_sha": "d8fdc6b77af7dc5bb7f4eb1a0c2258f94c812c96",
+      "bytes": 16636
+    },
+    {
+      "path": "src/preempt.rs",
+      "git_blob_sha": "7f69abe641ddb2d41194d02daca1d7b4d5717b9a",
+      "bytes": 3697
+    },
+    {
+      "path": "src/process_table.rs",
+      "git_blob_sha": "b19a2f602f30a5ba92eed620bebeb3790e1e8df5",
+      "bytes": 24694
+    },
+    {
+      "path": "src/process.rs",
+      "git_blob_sha": "53dcc8627f76fa5479d5c0612a9c2a34c3c3d633",
+      "bytes": 5690
+    },
+    {
+      "path": "src/report.rs",
+      "git_blob_sha": "28fe5f4880700f5728243b5dff38764c23a16894",
+      "bytes": 1958
+    },
+    {
+      "path": "src/selftest.rs",
+      "git_blob_sha": "d898c53a53587587f73aa1180a9ec49fcdb6f065",
+      "bytes": 8711
+    },
+    {
+      "path": "src/timer.rs",
+      "git_blob_sha": "6e9ff9b8565b49a85e4a0e89680bf4470c050a4c",
+      "bytes": 2753
+    },
+    {
+      "path": "src/usermode.rs",
+      "git_blob_sha": "2b9fd4c6ff6e8c392197a53b032cb1af4311734a",
+      "bytes": 1368
+    },
+    {
+      "path": "tests/desc_tests.rs",
+      "git_blob_sha": "271bf54e678365f8d5cb70265545911f6acbb4b8",
+      "bytes": 5306
+    },
+    {
+      "path": "tests/elf_tests.rs",
+      "git_blob_sha": "5f92ba907e10f1ee78accfee88f7758ef0582511",
+      "bytes": 12047
+    },
+    {
+      "path": "tests/expected/base.txt",
+      "git_blob_sha": "c51ff8c22fdce9fd5d21e5a829b202216f192bb1",
+      "bytes": 902
+    },
+    {
+      "path": "tests/expected/cpu-fault.txt",
+      "git_blob_sha": "f389a3c25293237b9ee396a61622fc2b26678b32",
+      "bytes": 172
+    },
+    {
+      "path": "tests/expected/magic-fault.txt",
+      "git_blob_sha": "c605f2c8533a7ad8aecd800f8edb37324ec6bd7e",
+      "bytes": 160
+    },
+    {
+      "path": "tests/expected/native-init.txt",
+      "git_blob_sha": "7ee456772c60a21aa4bbe88fbbdc971a7311c23b",
+      "bytes": 1697
+    },
+    {
+      "path": "tests/expected/native-spawn.txt",
+      "git_blob_sha": "59c278e71478de322c62154476840ba796256c5a",
+      "bytes": 1793
+    },
+    {
+      "path": "tests/expected/native-supervision.txt",
+      "git_blob_sha": "43149d2f37567c4457887d651057df36ab1d8218",
+      "bytes": 2234
+    },
+    {
+      "path": "tests/expected/nebula-graceful-stop.txt",
+      "git_blob_sha": "2d8bb03e3dd04f15a0730d7e9687128c385e16f8",
+      "bytes": 366
+    },
+    {
+      "path": "tests/expected/nebula-multi-service.txt",
+      "git_blob_sha": "8a8bae414b648e8e35534ae888c465082a8f864b",
+      "bytes": 765
+    },
+    {
+      "path": "tests/expected/nebula-runtime.txt",
+      "git_blob_sha": "9af182333fa74f168166b42e163817850e6e70b7",
+      "bytes": 421
+    },
+    {
+      "path": "tests/expected/nebula-spawn.txt",
+      "git_blob_sha": "d8bd13c5b4a800b3afd3d65b2d456daef6085fd5",
+      "bytes": 217
+    },
+    {
+      "path": "tests/expected/nebula-supervision.txt",
+      "git_blob_sha": "caa9d135131300831949f6aac6489496312fbf74",
+      "bytes": 876
+    },
+    {
+      "path": "tests/expected/preempt.txt",
+      "git_blob_sha": "f39c07a8916d23ee3891f7ff6be8feb285e91271",
+      "bytes": 945
+    },
+    {
+      "path": "tests/expected/ring3-fault.txt",
+      "git_blob_sha": "126d4122bdda481bdc44448d3dc5b6ee884592d3",
+      "bytes": 482
+    },
+    {
+      "path": "tests/expected/ring3.txt",
+      "git_blob_sha": "dd549bbef33013ab3fb069a3ebc816689a62ba9a",
+      "bytes": 1384
+    },
+    {
+      "path": "tests/expected/trap-fault.txt",
+      "git_blob_sha": "c7e6855282342d711c690fdda0fa051d78e39af2",
+      "bytes": 280
+    },
+    {
+      "path": "tests/fixtures/nebula-app.S",
+      "git_blob_sha": "6103c15866c443631edc984bea27191749a1cafd",
+      "bytes": 1109
+    },
+    {
+      "path": "tests/fixtures/nebula-init-graceful.S",
+      "git_blob_sha": "7891b357b22af8fcaddecdf8fa4d6f45d2e23318",
+      "bytes": 743
+    },
+    {
+      "path": "tests/fixtures/nebula-init-multi.S",
+      "git_blob_sha": "718d4dbcc6fcbd57eccc0ed6a58948a4ab58ca22",
+      "bytes": 744
+    },
+    {
+      "path": "tests/fixtures/nebula-init-supervision.S",
+      "git_blob_sha": "16776200bd9cf689097fe3f5ed679b1f8badc770",
+      "bytes": 745
+    },
+    {
+      "path": "tests/fixtures/nebula-init.S",
+      "git_blob_sha": "ba804fc29b569abf2489fdbb68449edd99d40c7b",
+      "bytes": 996
+    },
+    {
+      "path": "tests/fixtures/nebula-middleware.S",
+      "git_blob_sha": "2d2a0924984febc82abc3ccf79cef81353388e36",
+      "bytes": 545
+    },
+    {
+      "path": "tests/fixtures/nebula-network.S",
+      "git_blob_sha": "903c641ae8b8e25cbc0a577d97dd2f6d241fa185",
+      "bytes": 656
+    },
+    {
+      "path": "tests/fixtures/nebula-service-graceful.S",
+      "git_blob_sha": "f516f93f5a0595fad822b1cfbb75cc3ea3b096ce",
+      "bytes": 1209
+    },
+    {
+      "path": "tests/fixtures/nebula-service.S",
+      "git_blob_sha": "5e4ee42d0db3135904da0716f5e9284a4843468c",
+      "bytes": 371
+    },
+    {
+      "path": "tests/fixtures/omni-child.ld",
+      "git_blob_sha": "5b2cc389b8548f33da1a5ad5a2d1438063ab4041",
+      "bytes": 255
+    },
+    {
+      "path": "tests/fixtures/omni-child.S",
+      "git_blob_sha": "d9ce70433c190d8ad6c4716a800747e59ece9172",
+      "bytes": 355
+    },
+    {
+      "path": "tests/fixtures/omni-init-b16.S",
+      "git_blob_sha": "5bd62950e94eedb66631554e984fa169111ccc6f",
+      "bytes": 1644
+    },
+    {
+      "path": "tests/fixtures/omni-init-b18.S",
+      "git_blob_sha": "fc7992df2ace738a62f42d7f042c72a223f04bbb",
+      "bytes": 1895
+    },
+    {
+      "path": "tests/fixtures/omni-init.ld",
+      "git_blob_sha": "53e43462beaf7c17452d1132f5236ed6f735a2c0",
+      "bytes": 255
+    },
+    {
+      "path": "tests/fixtures/omni-init.S",
+      "git_blob_sha": "34c1d8ba9afd9856f98ed84603015364dc9994d0",
+      "bytes": 2232
+    },
+    {
+      "path": "tests/fixtures/omni-service.S",
+      "git_blob_sha": "1fe4a41c8b9bb80f5daf9f0c80a55590c10eef02",
+      "bytes": 608
+    },
+    {
+      "path": "tests/frames_tests.rs",
+      "git_blob_sha": "a21e59ddfb082f29ae01a15991f590c02d73f382",
+      "bytes": 4207
+    },
+    {
+      "path": "tests/idt_tests.rs",
+      "git_blob_sha": "2d156eab07b548183e66228a91229b140d5917c8",
+      "bytes": 7745
+    },
+    {
+      "path": "tests/modules_tests.rs",
+      "git_blob_sha": "694dccde2967b621ce7578859be78906d092e554",
+      "bytes": 4240
+    },
+    {
+      "path": "tests/multiboot_tests.rs",
+      "git_blob_sha": "6a8603107d5286323da96a9db82dc34a34724238",
+      "bytes": 12990
+    },
+    {
+      "path": "tests/paging_tests.rs",
+      "git_blob_sha": "a9f73ac100e56a9e81fc7639e29952269ed9b5a0",
+      "bytes": 13323
+    },
+    {
+      "path": "tests/preempt_tests.rs",
+      "git_blob_sha": "499b12f55f079b8a5c0237f6c522219da7ebde56",
+      "bytes": 1949
+    },
+    {
+      "path": "tests/process_table_tests.rs",
+      "git_blob_sha": "c4a47d8aa4c80e3fff0e724708fcd1368bfbe87d",
+      "bytes": 11061
+    },
+    {
+      "path": "tests/process_tests.rs",
+      "git_blob_sha": "a52cea5e03f125e4fcad0de1a4f015ff45eabbfe",
+      "bytes": 9610
+    },
+    {
+      "path": "tests/selftest_tests.rs",
+      "git_blob_sha": "3e3e698e70f8127a5409cfdcba0a68fbad6a4e9a",
+      "bytes": 4780
+    },
+    {
+      "path": "tests/timer_usermode_tests.rs",
+      "git_blob_sha": "d5d5911a6bb45f430b7797d3c9838ff395f777d9",
+      "bytes": 5276
+    }
+  ]
+}
