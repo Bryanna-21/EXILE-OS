@@ -758,6 +758,24 @@ fn reap_supervised_child(
         PROCESS_RESOURCES.get().iter().flatten()
             .find(|resource| resource.pid == child_pid).copied()
     }) else { return false; };
+
+    // A process address space may be reclaimed only after the CPU has returned to
+    // the caller's own address space. Reassert that invariant from the canonical
+    // scheduler's current-thread metadata before unregistering or freeing the child
+    // root; this also prevents a stale CR3 from surviving a completed child join.
+    let active_space = SLOT.with(|kernel| {
+        let current = kernel.sched().current()?;
+        kernel.sched().address_space_of(current).ok()
+    });
+    let Some(active_space) = active_space else { return false; };
+    let Some(active_root) = address_space_root(active_space) else { return false; };
+    if read_cr3() != active_root {
+        write_cr3(active_root);
+    }
+    if read_cr3() == resources.root {
+        return false;
+    }
+
     let joined = unsafe {
         runtime.join_legacy_ptr(IDENTITIES.as_mut_ptr(), USER_PROCESS_ABI_ID, child_abi)
     };
