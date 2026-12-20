@@ -391,6 +391,32 @@ impl ProcessTable {
         Ok(status)
     }
 
+    /// Reparent direct children of an exited process to a live adopter (normally PID 1).
+    /// This prevents an exited parent from pinning descendants forever and gives init
+    /// responsibility for their eventual wait/reap lifecycle.
+    pub fn reparent_children(
+        &mut self,
+        exited_parent: ProcessId,
+        adopter: ProcessId,
+    ) -> Result<usize, ProcessError> {
+        let parent = self.by_pid(exited_parent).ok_or(ProcessError::NotFound)?;
+        if parent.state != ProcessState::Exited {
+            return Err(ProcessError::InvalidState);
+        }
+        let adopter_record = self.by_pid(adopter).ok_or(ProcessError::InvalidParent)?;
+        if adopter == exited_parent || adopter_record.state == ProcessState::Exited {
+            return Err(ProcessError::InvalidParent);
+        }
+        let mut moved = 0;
+        for record in self.slots.iter_mut().flatten() {
+            if record.parent == Some(exited_parent) {
+                record.parent = Some(adopter);
+                moved += 1;
+            }
+        }
+        Ok(moved)
+    }
+
     /// Count direct children, including exited children that have not yet been reaped.
     /// A parent cannot be destroyed while this count is nonzero.
     pub fn child_count(&self, parent: ProcessId) -> usize {
@@ -500,6 +526,24 @@ mod tests {
         assert_eq!(record.abi_thread_id(), Some(synthetic_abi_id));
         assert_eq!(table.by_abi_thread(synthetic_abi_id).unwrap().pid(), init);
         assert_eq!(table.by_abi_thread(init.raw()), None);
+    }
+
+    #[test]
+    fn exiting_parent_reparents_children_to_live_init() {
+        let mut table = ProcessTable::new();
+        let init = table.reserve_init(3, 0x400000, 0x7fff_f000).unwrap();
+        table.bind_abi_thread(init, 3).unwrap();
+        let parent = table.reserve_child(init, 4, 0x500000, 0x7fff_e000).unwrap();
+        table.bind_abi_thread(parent, 0xA502_0002).unwrap();
+        let child = table.reserve_child(parent, 5, 0x600000, 0x7fff_d000).unwrap();
+        table.bind_abi_thread(child, 0xA502_0003).unwrap();
+        table.mark_exited_by_pid(parent, 9).unwrap();
+
+        assert_eq!(table.reparent_children(parent, init), Ok(1));
+        assert_eq!(table.child_count(parent), 0);
+        assert_eq!(table.child_count(init), 2);
+        assert_eq!(table.by_pid(child).unwrap().parent(), Some(init));
+        assert_eq!(table.reparent_children(parent, init), Ok(0));
     }
 
     #[test]
