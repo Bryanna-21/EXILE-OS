@@ -212,6 +212,9 @@ fn k3_entry(f: extern "sysv64" fn(u64) -> i32) -> u64 {
     f as *const () as usize as u64
 }
 
+// This runtime owns one static KernelSlot and one pinned ProcessTable/ProcessEnv on the BSP.
+// It is deliberately not a per-CPU K3 runtime. Do not report AP identity as CPU 0: doing so would
+// let an AP enter BSP-owned scheduler/process state without the required ownership protocol.
 fn k3_cpu_id() -> usize {
     0
 }
@@ -265,7 +268,14 @@ fn k3_set_resched() {
 fn k3_take_resched() -> bool {
     K3_RESCHED.swap(false, Ordering::AcqRel)
 }
-fn k3_kick_cpu(_cpu: usize) {}
+// The K3 demo has no AP-side KernelSlot or process runtime. A remote kick cannot be handled
+// safely here; fail closed instead of silently dropping a reschedule request and leaving a
+// process thread asleep. Replace this guard only when K3 state is genuinely per-CPU and AP-ready.
+fn k3_kick_cpu(cpu: usize) {
+    if cpu != 0 {
+        fail("K3 BSP-only runtime received a remote CPU reschedule request");
+    }
+}
 
 static K3_CPU_HOOKS: CpuHooks = CpuHooks {
     cpu_id: k3_cpu_id,
