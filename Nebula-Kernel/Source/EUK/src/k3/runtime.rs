@@ -2708,6 +2708,9 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         release_runtime_state(processes, env);
         drop(state_guard);
 
+        // The AP's exit path performs a remote TLB shootdown that must be acknowledged by BSP.
+        // Keep BSP IPI delivery enabled while the independent AP process runs and is reclaimed.
+        unsafe { core::arch::asm!("sti", options(nomem, nostack)) };
         k3_kick_cpu(ap_cpu);
         let mut ap_process_spins = 0usize;
         while K3_LIVE_PROCESSES.load(Ordering::Acquire) > 2 {
@@ -2720,6 +2723,7 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         if !K3_AP_USER_WRITE_SEEN.load(Ordering::Acquire) {
             fail("K3 AP ring-3 process did not complete its user Write syscall");
         }
+        unsafe { core::arch::asm!("cli", options(nomem, nostack)) };
         crate::serial("EUK: K3 AP ring-3 process and syscall path verified\n");
     }
 
