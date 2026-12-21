@@ -170,11 +170,29 @@ impl<'a, M: PhysMem, A: FrameSource, const N: usize> OmniAddressSpaceBackend<'a,
         Ok(physical)
     }
 
+    /// Reclaims mapper-owned user leaves only after the caller supplies a complete active-root snapshot.
+    pub fn destroy_owned_user_space_checked(
+        self,
+        active_roots: &[FrameAddr],
+    ) -> Result<(), MemoryError> {
+        self.ensure_inactive(active_roots)?;
+        self.mapper.destroy_owned_user_space().map_err(map_error)
+    }
+
+    /// Reclaims page-table frames only after the caller supplies a complete active-root snapshot.
+    pub fn destroy_tables_checked(
+        self,
+        active_roots: &[FrameAddr],
+    ) -> Result<(), MemoryError> {
+        self.ensure_inactive(active_roots)?;
+        self.mapper.destroy_tables().map_err(map_error)
+    }
+
     pub fn destroy_owned_user_space(self) -> Result<(), MemoryError> {
         self.mapper.destroy_owned_user_space().map_err(map_error)
     }
 
-    /// Reclaims the mapper's page-table frames. The caller must first ensure this root is
+    /// Reclaims the mapper's page-table frames. The caller must first ensure this root is The caller must first ensure this root is
     /// inactive on every CPU and that any required TLB invalidations have completed.
     pub fn destroy_tables(self) -> Result<(), MemoryError> {
         self.mapper.destroy_tables().map_err(map_error)
