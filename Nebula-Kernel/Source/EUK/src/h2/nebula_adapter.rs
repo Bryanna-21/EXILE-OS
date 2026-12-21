@@ -8,9 +8,9 @@ use super::{
     constraints::AllocationConstraints,
     error::H2Error,
     handle::H2FrameHandle,
+    nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError},
     owner::FrameOwner,
     ownership::H2Memory,
-    nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError},
 };
 use crate::frame_alloc::FrameError;
 
