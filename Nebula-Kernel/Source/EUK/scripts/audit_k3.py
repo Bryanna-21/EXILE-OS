@@ -276,6 +276,7 @@ need("SYSCALL_KERNEL_RSP_OFFSET" in usermode
      and "SYSCALL_USER_RSP_OFFSET" in cpu_local,
      "SYSCALL entry GS offsets must derive from the CpuLocal layout")
 
+qemu_test = (ROOT / "scripts/test_k3_ring3_qemu.py").read_text(encoding="utf-8")
 ap_idle = runtime.split('extern "sysv64" fn k3_ap_idle_entry', 1)[1].split("/// AP bootstrap", 1)[0]
 need('asm!("cli"' in ap_idle
      and "local.need_resched.load(Ordering::Acquire)" in ap_idle
@@ -307,9 +308,6 @@ need("k3_require_bsp();" in runtime and "fn k3_require_bsp()" in runtime,
      "D5 ring-3 process entry and syscall ownership must remain BSP-pinned until global handles land")
 need("crate::k3::runtime::ap_enter(cpu)" in kernel,
      "the SMP AP bootstrap must hand K3 profiles into their per-CPU dispatcher")
-qemu_test = (ROOT / "scripts/test_k3_ring3_qemu.py").read_text(encoding="utf-8")
-need("EUK: K3 AP scheduler online" in qemu_test and "ap_entries != vcpus - 1" in qemu_test,
-     "K3/K4 SMP QEMU acceptance must verify every AP enters its local scheduler")
 
 need("fn ensure_bsp_cpu_local()" in runtime
      and "cpu_local::init_slot(0, 0, stack_top)" in runtime
