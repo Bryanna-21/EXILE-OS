@@ -497,7 +497,10 @@ mod tests {
         let world = sim_world();
         sim_adopt(world, 0);
         init_slot(0, 0, 0x1000).unwrap();
+        assert_eq!(set_current_kernel_stack(0), Err(SmpError::InvalidState));
+        assert!(super::preempt::irqs_enabled(), "invalid stack update restores IF");
         set_current_kernel_stack(0x8000).unwrap();
+        assert!(super::preempt::irqs_enabled(), "valid stack update restores IF");
         current().syscall_user_rsp.store(0x1234, Ordering::Release);
         sim_set_cpu(1);
         init_slot(1, 1, 0x2000).unwrap();
