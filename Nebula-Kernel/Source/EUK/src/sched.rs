@@ -1550,8 +1550,8 @@ mod tests {
         run(&mut s); // a (higher priority) is now Running and has been dispatched
         assert!(matches!(s.take_unstarted(a), Err(Error::InvalidTransition { .. })));
         assert_eq!(s.find_unstarted(), Some(b));
-        let (entry, arg, prio) = s.take_unstarted(b).unwrap();
-        assert_eq!((entry, arg, prio), (0x20, 9, p(2)));
+        let (entry, arg, prio, address_space) = s.take_unstarted(b).unwrap();
+        assert_eq!((entry, arg, prio, address_space), (0x20, 9, p(2), KERNEL_ADDRESS_SPACE));
         assert_eq!(s.thread(b).unwrap().state(), State::Terminated);
         assert_eq!(s.thread(b).unwrap().exit_status(), Some(MIGRATED_STATUS));
         assert_eq!(s.find_unstarted(), None);
@@ -1589,5 +1589,20 @@ mod address_space_tests {
 
         let kernel = scheduler.reserve(Priority::DEFAULT, 0x2000, 0).unwrap();
         assert_eq!(scheduler.address_space_of(kernel), Ok(KERNEL_ADDRESS_SPACE));
+    }
+
+    #[test]
+    fn taking_unstarted_process_thread_preserves_address_space() {
+        let mut scheduler = Scheduler::<4>::new();
+        let process_thread = scheduler
+            .reserve_in_space(Priority::DEFAULT, 0x3000, 0, 0x42)
+            .unwrap();
+        scheduler.publish(process_thread).unwrap();
+
+        let (entry, arg, priority, address_space) =
+            scheduler.take_unstarted(process_thread).unwrap();
+        assert_eq!((entry, arg, priority, address_space), (0x3000, 0, Priority::DEFAULT, 0x42));
+        assert_eq!(scheduler.address_space_of(process_thread), Ok(0x42));
+        assert_eq!(scheduler.thread(process_thread).unwrap().state(), State::Terminated);
     }
 }
