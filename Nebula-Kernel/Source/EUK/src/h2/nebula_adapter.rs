@@ -8,9 +8,9 @@ use super::{
     constraints::AllocationConstraints,
     error::H2Error,
     handle::H2FrameHandle,
-    nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError},
     owner::FrameOwner,
     ownership::H2Memory,
+    nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError},
 };
 use crate::frame_alloc::FrameError;
 
@@ -76,15 +76,11 @@ impl<const R: usize, const A: usize, const N: usize, const L: usize> FrameProvid
         Ok(address)
     }
 
-    fn release_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
+    fn release_frame(&mut self, frame: PhysAddr) -> Result<(), MemoryError> {
         let slot = self
             .leases
             .iter()
-            .position(|lease| {
-                lease
-                    .as_ref()
-                    .is_some_and(|handle| handle.physical() == frame.get())
-            })
+            .position(|lease| lease.as_ref().is_some_and(|handle| handle.physical() == frame.get()))
             .ok_or(MemoryError::NotAllocated)?;
         let mut handle = self.leases[slot].take().ok_or(MemoryError::NotAllocated)?;
         match self.memory.release(&mut handle) {
@@ -104,9 +100,7 @@ mod tests {
 
     fn allocator() -> FrameAllocator<8, 32> {
         let mut allocator = FrameAllocator::new();
-        allocator
-            .add_range(FrameRange::new(0x20_0000, 32).unwrap())
-            .unwrap();
+        allocator.add_range(FrameRange::new(0x20_0000, 32).unwrap()).unwrap();
         allocator
     }
 
@@ -116,16 +110,12 @@ mod tests {
         let before = allocator.free_pages();
         let mut memory = H2Memory::<8, 32, 16>::new(&mut allocator);
         {
-            let mut provider =
-                H2FrameProvider::<8, 32, 16, 8>::new(&mut memory, FrameOwner::PageTable);
+            let mut provider = H2FrameProvider::<8, 32, 16, 8>::new(&mut memory, FrameOwner::PageTable);
             let frame = provider.allocate_frame().unwrap();
             assert_eq!(provider.live_leases(), 1);
             assert_eq!(provider.release_frame(frame), Ok(()));
             assert_eq!(provider.live_leases(), 0);
-            assert_eq!(
-                provider.release_frame(frame),
-                Err(MemoryError::NotAllocated)
-            );
+            assert_eq!(provider.release_frame(frame), Err(MemoryError::NotAllocated));
         }
         memory.audit().unwrap();
         memory.shutdown().unwrap();
@@ -138,8 +128,7 @@ mod tests {
         let before = allocator.free_pages();
         let mut memory = H2Memory::<8, 32, 16>::new(&mut allocator);
         {
-            let mut provider =
-                H2FrameProvider::<8, 32, 16, 1>::new(&mut memory, FrameOwner::Process(9));
+            let mut provider = H2FrameProvider::<8, 32, 16, 1>::new(&mut memory, FrameOwner::Process(9));
             let _frame = provider.allocate_frame().unwrap();
             assert_eq!(provider.allocate_frame(), Err(MemoryError::OutOfFrames));
         }

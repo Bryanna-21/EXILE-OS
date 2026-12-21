@@ -4,10 +4,7 @@
 
 use crate::{
     address_space::{FrameAlloc, FrameError, MemError, PhysMem},
-    nebula_memory_contract::{
-        AddressSpaceBackend, FrameAddr, FrameProvider, FrameRange, MemoryError, PagePermissions,
-        PhysAddr, PhysicalMemory,
-    },
+    nebula_memory_contract::{AddressSpaceBackend, FrameAddr, FrameProvider, FrameRange, MemoryError, PagePermissions, PhysAddr, PhysicalMemory},
 };
 
 pub struct D5FrameProvider<'a, A: FrameAlloc> {
@@ -15,9 +12,7 @@ pub struct D5FrameProvider<'a, A: FrameAlloc> {
 }
 
 impl<'a, A: FrameAlloc> D5FrameProvider<'a, A> {
-    pub fn new(allocator: &'a mut A) -> Self {
-        Self { allocator }
-    }
+    pub fn new(allocator: &'a mut A) -> Self { Self { allocator } }
 }
 
 fn map_frame_error(error: FrameError) -> MemoryError {
@@ -30,10 +25,7 @@ fn map_frame_error(error: FrameError) -> MemoryError {
 
 impl<A: FrameAlloc> FrameProvider for D5FrameProvider<'_, A> {
     fn allocate_frame(&mut self) -> Result<FrameAddr, MemoryError> {
-        let frame = self
-            .allocator
-            .alloc_frame()
-            .ok_or(MemoryError::OutOfFrames)?;
+        let frame = self.allocator.alloc_frame().ok_or(MemoryError::OutOfFrames)?;
         match FrameAddr::new(frame) {
             Ok(frame) => Ok(frame),
             Err(error) => {
@@ -44,9 +36,7 @@ impl<A: FrameAlloc> FrameProvider for D5FrameProvider<'_, A> {
     }
 
     fn release_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
-        self.allocator
-            .free_frame(frame.get())
-            .map_err(map_frame_error)
+        self.allocator.free_frame(frame.get()).map_err(map_frame_error)
     }
 }
 
@@ -55,9 +45,7 @@ pub struct D5PhysicalMemory<'a, M: PhysMem> {
 }
 
 impl<'a, M: PhysMem> D5PhysicalMemory<'a, M> {
-    pub fn new(memory: &'a mut M) -> Self {
-        Self { memory }
-    }
+    pub fn new(memory: &'a mut M) -> Self { Self { memory } }
 }
 
 impl<M: PhysMem> PhysicalMemory for D5PhysicalMemory<'_, M> {
@@ -66,27 +54,22 @@ impl<M: PhysMem> PhysicalMemory for D5PhysicalMemory<'_, M> {
     }
 
     fn write_u64(&mut self, address: PhysAddr, value: u64) -> Result<(), MemoryError> {
-        self.memory
-            .write_u64(address.get(), value)
-            .map_err(map_mem_error)
+        self.memory.write_u64(address.get(), value).map_err(map_mem_error)
     }
 
     fn read_bytes(&self, address: PhysAddr, output: &mut [u8]) -> Result<(), MemoryError> {
-        self.memory
-            .read_bytes(address.get(), output)
-            .map_err(map_mem_error)
+        self.memory.read_bytes(address.get(), output).map_err(map_mem_error)
     }
 
     fn write_bytes(&mut self, address: PhysAddr, input: &[u8]) -> Result<(), MemoryError> {
-        self.memory
-            .write_bytes(address.get(), input)
-            .map_err(map_mem_error)
+        self.memory.write_bytes(address.get(), input).map_err(map_mem_error)
     }
 
     fn zero_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
         self.memory.zero_page(frame.get()).map_err(map_mem_error)
     }
 }
+
 
 /// Address-space view that keeps D5's page-table ownership and physical-memory rollback
 /// authoritative while exposing the shared contract to canonical runtime callers.
@@ -102,11 +85,7 @@ impl<'a, M: PhysMem, A: FrameAlloc> D5AddressSpaceBackend<'a, M, A> {
         memory: &'a mut M,
         frames: &'a mut A,
     ) -> Self {
-        Self {
-            space,
-            memory,
-            frames,
-        }
+        Self { space, memory, frames }
     }
 }
 
@@ -128,11 +107,11 @@ fn map_space_error(error: crate::address_space::Error) -> MemoryError {
 impl<M: PhysMem, A: FrameAlloc> AddressSpaceBackend for D5AddressSpaceBackend<'_, M, A> {
     type Mapping = FrameRange;
 
-    fn root(&self) -> Result<FrameAddr, MemoryError> {
+    fn root_frame(&self) -> Result<FrameAddr, MemoryError> {
         FrameAddr::new(self.space.cr3_value())
     }
 
-    fn map(
+    fn map_region(
         &mut self,
         virtual_address: u64,
         frames: FrameRange,
@@ -161,12 +140,8 @@ impl<M: PhysMem, A: FrameAlloc> AddressSpaceBackend for D5AddressSpaceBackend<'_
         Ok(frames)
     }
 
-    fn unmap(&mut self, virtual_address: u64) -> Result<FrameRange, MemoryError> {
-        let region = self
-            .space
-            .region_at(virtual_address)
-            .copied()
-            .ok_or(MemoryError::NotMapped)?;
+    fn unmap_region(&mut self, virtual_address: u64) -> Result<FrameRange, MemoryError> {
+        let region = self.space.region_at(virtual_address).copied().ok_or(MemoryError::NotMapped)?;
         if region.owned {
             return Err(MemoryError::OwnershipMismatch);
         }
@@ -184,14 +159,16 @@ impl<M: PhysMem, A: FrameAlloc> AddressSpaceBackend for D5AddressSpaceBackend<'_
         Ok(range)
     }
 
-    fn translate(&self, virtual_address: u64) -> Result<Option<PhysAddr>, MemoryError> {
+    fn translate_phys(&self, virtual_address: u64) -> Result<Option<PhysAddr>, MemoryError> {
         self.space
             .translate(self.memory, virtual_address)
             .map_err(map_space_error)?
             .map(|(physical, _)| PhysAddr::new(physical))
             .transpose()
     }
+
 }
+
 
 fn map_mem_error(_: MemError) -> MemoryError {
     MemoryError::PhysicalAccessFailed

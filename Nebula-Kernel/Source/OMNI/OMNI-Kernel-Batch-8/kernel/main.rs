@@ -36,6 +36,7 @@ use omni8::desc::{
     GDT_LIMIT, Gdt, IST_DOUBLE_FAULT, IST_FATAL, IST_IRQ, IST_MACHINE_CHECK, IST_NMI,
     SEL_KERNEL_CODE, SEL_TSS, Tss,
 };
+use omni8::nebula_address_space::OmniAddressSpaceBackend;
 #[cfg(omni8_native_init)]
 use omni8::elf::PageSink;
 use omni8::frames::{CEILING, FRAME_SIZE, FrameAllocator};
@@ -715,22 +716,43 @@ static KERNEL_ROOT: AtomicU64 = AtomicU64::new(0);
 /// The kernel half of every address space: low memory read/write (not the null page), the
 /// image mapped by section (text RX, rodata R, data+bss RW), then all RAM below `ram_top`
 /// read/write/no-execute. No page is both writable and executable.
-fn build_kernel_map<M: PhysMem, A: FrameSource>(
-    m: &mut Mapper<M, A>,
-    ram_top: u64,
-) -> Result<(), MapError> {
+trait KernelMapper {
+    fn map_kernel_range_4k(&mut self, virtual_address: u64, physical_address: u64, length: u64, permissions: Perms) -> Result<(), MapError>;
+    fn map_kernel_range_best(&mut self, virtual_address: u64, physical_address: u64, length: u64, permissions: Perms) -> Result<(), MapError>;
+}
+
+impl<'a, M: PhysMem, A: FrameSource> KernelMapper for Mapper<'a, M, A> {
+    fn map_kernel_range_4k(&mut self, va: u64, pa: u64, len: u64, perms: Perms) -> Result<(), MapError> {
+        self.map_range_4k(va, pa, len, perms)
+    }
+    fn map_kernel_range_best(&mut self, va: u64, pa: u64, len: u64, perms: Perms) -> Result<(), MapError> {
+        self.map_range_best(va, pa, len, perms)
+    }
+}
+
+impl<'a, M: PhysMem, A: FrameSource, const N: usize> KernelMapper
+    for OmniAddressSpaceBackend<'a, M, A, N>
+{
+    fn map_kernel_range_4k(&mut self, va: u64, pa: u64, len: u64, perms: Perms) -> Result<(), MapError> {
+        OmniAddressSpaceBackend::map_kernel_range_4k(self, va, pa, len, perms)
+    }
+    fn map_kernel_range_best(&mut self, va: u64, pa: u64, len: u64, perms: Perms) -> Result<(), MapError> {
+        OmniAddressSpaceBackend::map_kernel_range_best(self, va, pa, len, perms)
+    }
+}
+
+fn build_kernel_map<M: KernelMapper>(m: &mut M, ram_top: u64) -> Result<(), MapError> {
     let (ts, te) = (sym!(__text_start), sym!(__text_end));
     let (rs, re) = (sym!(__rodata_start), sym!(__rodata_end));
     let (ds, de) = (sym!(__data_start), sym!(__data_end));
     let ie = sym!(__image_end);
-    m.map_range_4k(PAGE_SIZE, PAGE_SIZE, ts - PAGE_SIZE, Perms::KERNEL_RW)?;
-    m.map_range_4k(ts, ts, te - ts, Perms::KERNEL_RX)?;
-    m.map_range_4k(rs, rs, re - rs, Perms::KERNEL_RO)?;
-    m.map_range_4k(ds, ds, de - ds, Perms::KERNEL_RW)?;
-    m.map_range_4k(ie, ie, HUGE_SIZE - ie, Perms::KERNEL_RW)?;
-    m.map_range_best(HUGE_SIZE, HUGE_SIZE, ram_top - HUGE_SIZE, Perms::KERNEL_RW)
+    m.map_kernel_range_4k(PAGE_SIZE, PAGE_SIZE, ts - PAGE_SIZE, Perms::KERNEL_RW)?;
+    m.map_kernel_range_4k(ts, ts, te - ts, Perms::KERNEL_RX)?;
+    m.map_kernel_range_4k(rs, rs, re - rs, Perms::KERNEL_RO)?;
+    m.map_kernel_range_4k(ds, ds, de - ds, Perms::KERNEL_RW)?;
+    m.map_kernel_range_4k(ie, ie, HUGE_SIZE - ie, Perms::KERNEL_RW)?;
+    m.map_kernel_range_best(HUGE_SIZE, HUGE_SIZE, ram_top - HUGE_SIZE, Perms::KERNEL_RW)
 }
-
 fn read_phys_u32(addr: u64) -> Option<u32> {
     if addr % 4 != 0 || addr < PAGE_SIZE || addr + 4 > CEILING {
         return None;
