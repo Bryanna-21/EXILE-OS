@@ -29,9 +29,15 @@ pub struct ProcessThread {
 }
 
 impl ProcessThread {
-    pub const fn pid(self) -> u64 { self.pid }
-    pub const fn address_space(self) -> AddressSpaceId { self.address_space }
-    pub const fn owner(self) -> GHandle { self.owner }
+    pub const fn pid(self) -> u64 {
+        self.pid
+    }
+    pub const fn address_space(self) -> AddressSpaceId {
+        self.address_space
+    }
+    pub const fn owner(self) -> GHandle {
+        self.owner
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,7 +55,11 @@ impl From<ClusterError> for ProcessScheduleError {
 }
 
 fn valid_mask<const C: usize>() -> u64 {
-    if C >= u64::BITS as usize { u64::MAX } else { (1u64 << C) - 1 }
+    if C >= u64::BITS as usize {
+        u64::MAX
+    } else {
+        (1u64 << C) - 1
+    }
 }
 
 fn validate_placement(placement: ProcessPlacement) -> Result<(), ProcessScheduleError> {
@@ -72,7 +82,9 @@ pub fn create_process_thread<const N: usize, M: StackMemory, const C: usize>(
 ) -> Result<ProcessThread, ProcessScheduleError> {
     validate_placement(placement)?;
     let eligible = online_mask & placement.allowed_cpus & valid_mask::<C>();
-    let cpu = cluster.least_loaded(eligible).ok_or(ProcessScheduleError::NoEligibleCpu)?;
+    let cpu = cluster
+        .least_loaded(eligible)
+        .ok_or(ProcessScheduleError::NoEligibleCpu)?;
     let owner = cluster.create_in_space_on(cpu, params, placement.address_space)?;
     Ok(ProcessThread { pid: placement.pid, address_space: placement.address_space, owner })
 }
@@ -86,9 +98,7 @@ pub fn wake_process_thread<const N: usize, M: StackMemory, const C: usize>(
     validate_process_identity(thread.pid, thread.address_space)?;
     match cluster.wake_in_space(thread.owner, thread.address_space) {
         Ok(outcome) => Ok(outcome),
-        Err(ClusterError::AddressSpaceMismatch) => {
-            Err(ProcessScheduleError::AddressSpaceMismatch)
-        }
+        Err(ClusterError::AddressSpaceMismatch) => Err(ProcessScheduleError::AddressSpaceMismatch),
         Err(error) => Err(ProcessScheduleError::Dispatcher(error)),
     }
 }
@@ -133,7 +143,10 @@ mod tests {
             Err(ProcessScheduleError::InvalidProcess)
         );
         assert_eq!(
-            validate_placement(ProcessPlacement { allowed_cpus: 0, ..valid }),
+            validate_placement(ProcessPlacement {
+                allowed_cpus: 0,
+                ..valid
+            }),
             Err(ProcessScheduleError::InvalidProcess)
         );
     }
