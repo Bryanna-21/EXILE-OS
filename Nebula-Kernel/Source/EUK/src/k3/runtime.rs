@@ -1018,7 +1018,22 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 };
                 if reaped_pid.0 != PID_B.load(Ordering::Acquire)
                     || reaped_status != ExitStatus::Code(-1)
-                    || processes.live() != 1
+                {
+                    fail("deferred process-B exit status or reclamation failed");
+                }
+                if let Some(handle_c) = env.handle_c.take() {
+                    let (pid_c, status_c) = match processes.wait_child(handle_a, handle_c) {
+                        Ok(result) => result,
+                        Err(_) => fail("surviving process A could not reap AP process C"),
+                    };
+                    if pid_c.0 != PID_C.load(Ordering::Acquire)
+                        || status_c != ExitStatus::Code(0)
+                        || !K3_AP_USER_WRITE_SEEN.load(Ordering::Acquire)
+                    {
+                        fail("AP ring-3 process exit, output or parent wait status failed");
+                    }
+                }
+                if processes.live() != 1
                     || env.scheduler.check_invariants().is_err()
                 {
                     fail(
