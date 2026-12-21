@@ -1163,6 +1163,49 @@ mod tests {
     }
 
     #[test]
+    fn identical_local_handles_are_distinct_across_cpu_owners() {
+        let mut env = Env::new(128);
+        let mut table = ProcessTable::<8>::new();
+        let root = root(&mut env, &mut table);
+        let (cpu0_process, image0) = child(&mut env, &mut table, root);
+        let (cpu1_process, image1) = child(&mut env, &mut table, root);
+        let local_handle = env.spawn(4);
+
+        table
+            .add_thread_on(cpu0_process, 0, local_handle, None, TlsContext::default())
+            .unwrap();
+        table
+            .add_thread_on(cpu1_process, 1, local_handle, None, TlsContext::default())
+            .unwrap();
+
+        assert_eq!(table.owner_of(local_handle), Some(cpu0_process));
+        assert_eq!(table.owner_of_on(0, local_handle), Some(cpu0_process));
+        assert_eq!(table.owner_of_on(1, local_handle), Some(cpu1_process));
+        assert_eq!(
+            table.live_owner_identity_on(1, local_handle),
+            Some((table.pid(cpu1_process).unwrap().0, cpu1_process.generation))
+        );
+
+        table
+            .prepare_launch_on(cpu0_process, 0, local_handle, &image0, 0)
+            .unwrap();
+        table
+            .prepare_launch_on(cpu1_process, 1, local_handle, &image1, 1)
+            .unwrap();
+        assert_eq!(table.launch_info_on(0, local_handle).unwrap().pid, table.pid(cpu0_process).unwrap());
+        assert_eq!(table.launch_info_on(1, local_handle).unwrap().pid, table.pid(cpu1_process).unwrap());
+        assert_eq!(
+            table.switch_context_for_on(1, local_handle).unwrap().cr3,
+            table.space(cpu1_process).unwrap().unwrap().cr3_value()
+        );
+        assert_eq!(
+            table.add_thread_on(cpu0_process, 0, local_handle, None, TlsContext::default()),
+            Err(Error::ThreadOwned),
+            "CPU-local duplicate registration remains rejected"
+        );
+    }
+
+    #[test]
     fn parent_child_lifecycle_zombie_wait_and_stale_handles() {
         let mut env = Env::new(128);
         let mut t = ProcessTable::<8>::new();
