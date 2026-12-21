@@ -254,7 +254,7 @@ runtime_compact = "".join(runtime.split())
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
 need("D5 remains the sole process identity/ownership authority" in runtime
      and "processes.prepare_launch_on(" in runtime_compact
-     and "static K3_CLUSTER: Cluster<4,K3StackMem" in runtime_compact
+     and "staticK3_CLUSTER:Cluster<4,K3StackMem" in runtime_compact
      and "K3_CLUSTER.install(cpu,kernel)" in runtime_compact
      and "create_in_space_on(" in runtime
      and "thread_exited_on(env,cpuasu32" in runtime_compact,
