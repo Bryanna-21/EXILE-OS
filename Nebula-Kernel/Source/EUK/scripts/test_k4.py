@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory(prefix="euk-k4-") as temporary:
     )
     harness.write_text(c, encoding="utf-8")
     subprocess.run(
-        ["rustc", "--edition=2024", "--test", "-D", "warnings", str(harness), "-o", str(binary)],
+        ["rustc", "--edition=2024", "--test", "--cfg", "euk_k4_policy_harness", "-D", "warnings", str(harness), "-o", str(binary)],
         cwd=ROOT,
         check=True,
     )
