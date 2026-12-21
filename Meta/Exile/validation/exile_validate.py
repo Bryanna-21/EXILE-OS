@@ -100,7 +100,7 @@ def copy_euk_host_test_tree(repo, work):
     os.makedirs(work, exist_ok=True)
     shutil.rmtree(copy, ignore_errors=True)
     shutil.copytree(src, copy, ignore=shutil.ignore_patterns("build", "__pycache__"))
-    pci_dst = os.path.join(work, "Meta", "Exile", "platform", "src", "hal", "pci.rs")
+    pci_dst = os.path.join(os.path.dirname(work), "Meta", "Exile", "platform", "src", "hal", "pci.rs")
     os.makedirs(os.path.dirname(pci_dst), exist_ok=True)
     shutil.copy2(pci_src, pci_dst)
     return copy
