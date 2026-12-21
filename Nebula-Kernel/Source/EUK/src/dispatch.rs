@@ -1857,6 +1857,21 @@ mod cluster_tests {
     }
 
     #[test]
+    fn migration_preserves_process_address_space_identity() {
+        let c = cluster();
+        let original = c
+            .create_in_space_on(0, params(3), 0x42)
+            .expect("create process thread");
+        assert_eq!(c.address_space_of(original), Ok(0x42));
+
+        let moved = c.migrate_unstarted(0, 1).unwrap().expect("movable");
+        assert_eq!(moved.cpu, 1);
+        assert_eq!(c.address_space_of(moved), Ok(0x42));
+        assert_eq!(c.load(0), Some(0));
+        assert_eq!(c.load(1), Some(1));
+    }
+
+    #[test]
     fn migration_into_a_full_destination_keeps_the_thread_on_the_source() {
         let c = cluster();
         for _ in 0..7 {
