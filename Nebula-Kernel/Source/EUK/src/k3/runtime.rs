@@ -2091,7 +2091,12 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
             .live_owner_identity_on(cpu, current)
             .map(|identity| identity.0)
             != Some(PID_B.load(Ordering::Acquire))
-        || processes.live() != if PID_C.load(Ordering::Acquire) != 0 { 3 } else { 2 }
+        || processes.live()
+            != if PID_C.load(Ordering::Acquire) != 0 {
+                3
+            } else {
+                2
+            }
     {
         fail("user-fault containment process/thread ownership invariant failed");
     }
