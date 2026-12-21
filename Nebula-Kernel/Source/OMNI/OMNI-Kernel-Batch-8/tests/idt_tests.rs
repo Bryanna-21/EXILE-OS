@@ -117,11 +117,11 @@ fn idt_06_trap_frame_layout_matches_the_stub() {
     // general registers sit in the reverse of push order (rax pushed first = highest)
     assert_eq!(offset_of!(TrapFrame, r15), 0);
     assert_eq!(offset_of!(TrapFrame, r8), 56);
-    assert_eq!(offset_of!(TrapFrame, rdi), 64);
-    assert_eq!(offset_of!(TrapFrame, rbx), 88);
-    assert_eq!(offset_of!(TrapFrame, rax), 112);
+    assert_eq!(offset_of!(TrapFrame, rbp), 64);
+    assert_eq!(offset_of!(TrapFrame, rdi), 72);
+    assert_eq!(offset_of!(TrapFrame, rbx), 104);
     assert_eq!(offset_of!(TrapFrame, vector), 120);
-    assert_eq!(offset_of!(TrapFrame, error), 128);
+    assert_eq!(offset_of!(TrapFrame, error_code), 128);
     // hardware frame
     assert_eq!(offset_of!(TrapFrame, rip), 136);
     assert_eq!(offset_of!(TrapFrame, cs), 144);
@@ -135,10 +135,10 @@ fn idt_06_trap_frame_layout_matches_the_stub() {
 #[test]
 fn idt_07_page_fault_decoding() {
     let d = PageFaultError::decode(0b0000_0010);
-    assert!(!d.present && d.write && !d.user && !d.instruction_fetch);
+    assert!(!d.protection_violation && d.write && !d.user && !d.instruction_fetch);
     let d = PageFaultError::decode(0b0001_0101);
-    assert!(d.present && !d.write && d.user && d.instruction_fetch);
-    assert!(PageFaultError::decode(8).reserved_bit);
+    assert!(d.protection_violation && !d.write && d.user && d.instruction_fetch);
+    assert!(PageFaultError::decode(8).reserved_bit_set);
     assert!(PageFaultError::decode(32).protection_key);
     assert!(PageFaultError::decode(64).shadow_stack);
 }
@@ -159,7 +159,7 @@ fn idt_08_exception_names() {
 fn idt_09_report_format_is_deterministic() {
     let f = TrapFrame {
         vector: 14,
-        error: 2,
+        error_code: 2,
         rip: 0x10_1234,
         cs: 8,
         rflags: 0x202,
@@ -186,7 +186,7 @@ OMNI8   r12=0x0000000000000000 r13=0x0000000000000000 r14=0x0000000000000000 r15
 fn idt_10_report_for_non_page_fault_and_user_ring() {
     let f = TrapFrame {
         vector: 6,
-        error: 0,
+        error_code: 0,
         cs: 0x23,
         ..Default::default()
     };
