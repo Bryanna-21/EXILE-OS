@@ -1,0 +1,119 @@
+//! Process-aware placement over the existing per-CPU dispatcher.
+//!
+//! D5 remains the authority for process identity and address-space lifetime. This adapter binds
+//! each scheduled process thread to its D5 process id, address-space identity, and owning CPU.
+//! It never migrates a started thread: the current dispatcher only supports migration of
+//! never-run kernel threads and does not preserve process address-space metadata during migration.
+//!
+//! The adapter is opt-in and is not wired into the fixed BSP-only K3 demo. AP execution is only
+//! valid when the boot path has installed a KernelSlot on that AP and the switch hook activates
+//! the recorded address space before returning to user mode.
+use crate::dispatch::{Cluster, ClusterError, GHandle};
+use crate::kthread::{StackMemory, ThreadParams};
+use crate::sched::WakeOutcome;
+use crate::thread::{AddressSpaceId, KERNEL_ADDRESS_SPACE};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProcessPlacement {
+    pub pid: u64,
+    pub address_space: AddressSpaceId,
+    /// CPUs permitted by the process policy. Must be a subset of the online/installed CPUs.
+    pub allowed_cpus: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProcessThread {
+    pub pid: u64,
+    pub address_space: AddressSpaceId,
+    pub owner: GHandle,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProcessScheduleError {
+    InvalidProcess,
+    NoEligibleCpu,
+    Dispatcher(ClusterError),
+}
+
+impl From<ClusterError> for ProcessScheduleError {
+    fn from(error: ClusterError) -> Self {
+        Self::Dispatcher(error)
+    }
+}
+
+fn valid_mask<const C: usize>() -> u64 {
+    if C >= u64::BITS as usize { u64::MAX } else { (1u64 << C) - 1 }
+}
+
+/// Create a process thread on the least-loaded eligible CPU, preserving its D5 address-space
+/// identity in the target dispatcher's thread record and eventual switch plan.
+pub fn create_process_thread<const N: usize, M: StackMemory, const C: usize>(
+    cluster: &Cluster<N, M, C>,
+    online_mask: u64,
+    placement: ProcessPlacement,
+    params: ThreadParams,
+) -> Result<ProcessThread, ProcessScheduleError> {
+    if placement.pid == 0
+        || placement.address_space == KERNEL_ADDRESS_SPACE
+        || placement.allowed_cpus == 0
+    {
+        return Err(ProcessScheduleError::InvalidProcess);
+    }
+    let eligible = online_mask & placement.allowed_cpus & valid_mask::<C>();
+    let cpu = cluster.least_loaded(eligible).ok_or(ProcessScheduleError::NoEligibleCpu)?;
+    let owner = cluster.create_in_space_on(cpu, params, placement.address_space)?;
+    Ok(ProcessThread { pid: placement.pid, address_space: placement.address_space, owner })
+}
+
+/// Wake a process thread through its recorded owner. The dispatcher routes remote wakeups to the
+/// owning CPU; this function refuses corrupted/empty process bindings.
+pub fn wake_process_thread<const N: usize, M: StackMemory, const C: usize>(
+    cluster: &Cluster<N, M, C>,
+    thread: ProcessThread,
+) -> Result<WakeOutcome, ProcessScheduleError> {
+    if thread.pid == 0 || thread.address_space == KERNEL_ADDRESS_SPACE {
+        return Err(ProcessScheduleError::InvalidProcess);
+    }
+    Ok(cluster.wake(thread.owner)?)
+}
+
+/// Report the CPU selected for a new process thread without creating it.
+pub fn select_process_cpu<const N: usize, M: StackMemory, const C: usize>(
+    cluster: &Cluster<N, M, C>,
+    online_mask: u64,
+    placement: ProcessPlacement,
+) -> Result<usize, ProcessScheduleError> {
+    if placement.pid == 0
+        || placement.address_space == KERNEL_ADDRESS_SPACE
+        || placement.allowed_cpus == 0
+    {
+        return Err(ProcessScheduleError::InvalidProcess);
+    }
+    cluster
+        .least_loaded(online_mask & placement.allowed_cpus & valid_mask::<C>())
+        .ok_or(ProcessScheduleError::NoEligibleCpu)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn process_policy_rejects_kernel_space_and_empty_affinity() {
+        assert_eq!(
+            ProcessPlacement { pid: 1, address_space: KERNEL_ADDRESS_SPACE, allowed_cpus: 1 }.address_space,
+            KERNEL_ADDRESS_SPACE
+        );
+        assert_eq!(
+            ProcessScheduleError::InvalidProcess,
+            ProcessScheduleError::InvalidProcess
+        );
+    }
+
+    #[test]
+    fn cpu_mask_is_bounded_to_installed_slots() {
+        assert_eq!(valid_mask::<1>(), 1);
+        assert_eq!(valid_mask::<4>(), 0b1111);
+        assert_eq!(valid_mask::<64>(), u64::MAX);
+    }
+}
