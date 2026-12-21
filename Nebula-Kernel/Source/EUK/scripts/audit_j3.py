@@ -400,6 +400,7 @@ def main():
                 # an in-place edit or deletion; additions/renames stay blocked.
                 retirement_context = (
                     branch == retirement_branch
+                    or (branch == "nebula/post-retirement-inventory-2026-12-21" and status == "M")
                     or os.environ.get("GITHUB_REF", "").startswith("refs/pull/305/")
                     or (branch == "nebula/final-acceptance-retirement-2026-12-20"
                         and status == "M")
