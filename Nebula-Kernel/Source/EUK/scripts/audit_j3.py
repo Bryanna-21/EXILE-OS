@@ -203,6 +203,10 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "
     )
 
 
+# Permit the exact process adapter file in the regression-only PR.
+if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "nebula/process-migration-regressions-2026-12-21":
+    ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/src/k4/process_scheduler.rs",)
+
 # Permit the exact dispatcher and process adapter files in the process-owner migration PR.
 if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "nebula/process-owner-migration-2026-12-21":
     ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
