@@ -169,7 +169,11 @@ impl K3Scheduler {
     ) -> Result<crate::thread::Handle, KThreadError> {
         self.slot.with(|kernel| {
             kernel.create_in_space(
-                ThreadParams { entry, arg, priority },
+                ThreadParams {
+                    entry,
+                    arg,
+                    priority,
+                },
                 address_space,
             )
         })
@@ -212,6 +216,9 @@ fn k3_entry(f: extern "sysv64" fn(u64) -> i32) -> u64 {
     f as *const () as usize as u64
 }
 
+// This runtime owns one static KernelSlot and one pinned ProcessTable/ProcessEnv on the BSP.
+// It is deliberately not a per-CPU K3 runtime. Do not report AP identity as CPU 0: doing so would
+// let an AP enter BSP-owned scheduler/process state without the required ownership protocol.
 fn k3_cpu_id() -> usize {
     0
 }
@@ -265,7 +272,14 @@ fn k3_set_resched() {
 fn k3_take_resched() -> bool {
     K3_RESCHED.swap(false, Ordering::AcqRel)
 }
-fn k3_kick_cpu(_cpu: usize) {}
+// The K3 demo has no AP-side KernelSlot or process runtime. A remote kick cannot be handled
+// safely here; fail closed instead of silently dropping a reschedule request and leaving a
+// process thread asleep. Replace this guard only when K3 state is genuinely per-CPU and AP-ready.
+fn k3_kick_cpu(cpu: usize) {
+    if cpu != 0 {
+        fail("K3 BSP-only runtime received a remote CPU reschedule request");
+    }
+}
 
 static K3_CPU_HOOKS: CpuHooks = CpuHooks {
     cpu_id: k3_cpu_id,
@@ -439,7 +453,11 @@ fn release_runtime_state<'a>(
 #[inline(always)]
 fn release_process_env(_env: &mut K3ProcessEnv<'static>) {}
 
-fn k3_switch_thread(_thread: crate::thread::Handle, stack_top: u64, address_space: crate::thread::AddressSpaceId) {
+fn k3_switch_thread(
+    _thread: crate::thread::Handle,
+    stack_top: u64,
+    address_space: crate::thread::AddressSpaceId,
+) {
     let kernel_root = KERNEL_CR3.load(Ordering::Acquire);
     if kernel_root == 0 {
         fail("K3 switch hook has no kernel root");
@@ -1862,21 +1880,29 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     // The scheduler owns each thread's address-space identity. The architecture hook
     // consumes that identity directly when it activates the corresponding CR3.
     let thread_b = match scheduler.create_in_space(
-        k3_entry(k3_process_entry), 2, priority, K3_ADDRESS_SPACE_B,
+        k3_entry(k3_process_entry),
+        2,
+        priority,
+        K3_ADDRESS_SPACE_B,
     ) {
         Ok(thread) => thread,
         Err(_) => fail("D5 process B thread/stack allocation"),
     };
     let thread_a = match scheduler.create_in_space(
-        k3_entry(k3_process_entry), 1, priority, K3_ADDRESS_SPACE_A,
+        k3_entry(k3_process_entry),
+        1,
+        priority,
+        K3_ADDRESS_SPACE_A,
     ) {
         Ok(thread) => thread,
         Err(_) => fail("D5 process A thread/stack allocation"),
     };
-    let canonical_spaces = K3_KERNEL.with(|kernel| (
-        kernel.address_space_of(thread_a).ok(),
-        kernel.address_space_of(thread_b).ok(),
-    ));
+    let canonical_spaces = K3_KERNEL.with(|kernel| {
+        (
+            kernel.address_space_of(thread_a).ok(),
+            kernel.address_space_of(thread_b).ok(),
+        )
+    });
     if canonical_spaces != (Some(K3_ADDRESS_SPACE_A), Some(K3_ADDRESS_SPACE_B)) {
         fail("K3 canonical scheduler address-space ownership mismatch");
     }
