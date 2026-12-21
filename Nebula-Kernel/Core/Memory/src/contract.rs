@@ -134,7 +134,7 @@ pub trait PhysicalMemory {
 pub trait AddressSpaceBackend {
     type Mapping;
 
-    fn root(&self) -> FrameAddr;
+    fn root(&self) -> Result<FrameAddr, MemoryError>;
     fn map(
         &mut self,
         virtual_address: u64,
