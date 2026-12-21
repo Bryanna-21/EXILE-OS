@@ -76,8 +76,8 @@ downstream_overlay = (
     or os.environ.get("GITHUB_REF_NAME") == "delivery/euk-k3-current-main-validation-2026-12-17"
     or os.environ.get("GITHUB_HEAD_REF") == "delivery/euk-k4-current-main-scheduler-integration-2026-12-17"
     or os.environ.get("GITHUB_REF_NAME") == "delivery/euk-k4-current-main-scheduler-integration-2026-12-17"
-    or os.environ.get("GITHUB_HEAD_REF") in ("nebula/final-kernel-consolidation-2026-12-20", "nebula/final-acceptance-retirement-2026-12-20")
-    or os.environ.get("GITHUB_REF_NAME") in ("nebula/final-kernel-consolidation-2026-12-20", "nebula/final-acceptance-retirement-2026-12-20")
+    or os.environ.get("GITHUB_HEAD_REF") in ("nebula/final-kernel-consolidation-2026-12-20", "nebula/final-acceptance-retirement-2026-12-20", "nebula/per-cpu-runtime-2026-12-21")
+    or os.environ.get("GITHUB_REF_NAME") in ("nebula/final-kernel-consolidation-2026-12-20", "nebula/final-acceptance-retirement-2026-12-20", "nebula/per-cpu-runtime-2026-12-21")
 )
 main_baseline = pr_base_sha()
 if not downstream_overlay:
@@ -226,6 +226,17 @@ j3_audit = (ROOT / "scripts/audit_j3.py").read_text(encoding="utf-8")
 need('"Nebula-Kernel/Source/EUK/src/d5/process.rs"' in j3_audit,
      "J3 downstream path guard must explicitly permit the D5 owner extension")
 process_owner = (ROOT / "src/d5/process.rs").read_text(encoding="utf-8")
+need("pub fn add_thread_on(" in process_owner
+     and "pub fn owner_of_on(" in process_owner
+     and "pub fn live_owner_identity_on(" in process_owner
+     and "pub fn launch_info_on(" in process_owner
+     and "pub fn thread_exited_on(" in process_owner
+     and "record.cpu == cpu && record.handle == t" in process_owner
+     and "identical_local_handles_are_distinct_across_cpu_owners" in process_owner
+     and "fn current_cpu(&self) -> u32" in process_owner
+     and "fn kill_thread_on(" in process_owner
+     and "fn reap_thread_on(" in process_owner,
+     "D5 must distinguish colliding scheduler-local Handles by CPU and reap/kill on the owning dispatcher")
 need("pub fn space_mut(&mut self, h: ProcHandle)" in process_owner,
      "D5 must expose exclusive mutable address-space access for architecture pointer publication")
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
@@ -241,12 +252,13 @@ need("fn sync_counts(&self)" in runtime and "self.scheduler.with(|_|" in runtime
      "K3 D6 sync invariants must be read under scheduler serialization")
 runtime_compact = "".join(runtime.split())
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
-need("D5 ProcessTable owns two processes and two user threads" in runtime
-     and "processes.prepare_launch(" in runtime_compact
-     and "static K3_CLUSTER: Cluster<4, K3StackMem" in runtime
-     and "K3_CLUSTER.install(cpu, kernel)" in runtime
-     and "KernelSlot<4, K3StackMem>" in runtime,
-     "QEMU runtime must register D5 processes with the existing dispatcher-owned scheduler")
+need("D5 remains the sole process identity/ownership authority" in runtime
+     and "processes.prepare_launch_on(" in runtime_compact
+     and "static K3_CLUSTER: Cluster<4,K3StackMem" in runtime_compact
+     and "K3_CLUSTER.install(cpu,kernel)" in runtime_compact
+     and "create_in_space_on(" in runtime
+     and "thread_exited_on(env,cpuas u32" in runtime_compact,
+     "QEMU runtime must register CPU-qualified D5 processes with per-CPU dispatcher slots")
 cpu_local = (ROOT / "src/smp/cpu_local.rs").read_text(encoding="utf-8")
 usermode = (ROOT / "src/d5/usermode.rs").read_text(encoding="utf-8")
 need("pub active_space: AtomicUsize" in cpu_local
@@ -290,8 +302,14 @@ need("K3_AP_SCHEDULERS_ONLINE.fetch_add(1, Ordering::AcqRel)" in runtime
      and "online_mask() & !1u64" in runtime
      and "K3_AP_SCHEDULERS_ONLINE.load(Ordering::Acquire) < expected_ap_schedulers" in runtime
      and "EUK: K3 AP schedulers online" in runtime
-     and "ap_entries != 1" in qemu_test,
-     "the BSP must wait for every online AP dispatcher before reporting K3 SMP readiness")
+     and "ap_entries != 1" in qemu_test
+     and "EUK: K3 AP ring-3 process and syscall path verified" in qemu_test
+     and "ap_ring3 != 1" in qemu_test
+     and "program_syscall(&mut msr, syscall_entry_address(), percpu)" in runtime
+     and "K3_AP_USER_WRITE_SEEN" in runtime
+     and "3 => match frame.rax" in runtime
+     and "user_write(frame, MSG_C, false)" in runtime,
+     "the BSP must verify every AP dispatcher and a real AP ring-3 GetPid/Write/Exit syscall sequence")
 
 need("pub fn ap_enter(cpu: u32) -> !" in runtime
      and "k3_ap_idle_entry" in runtime
@@ -304,8 +322,14 @@ need("let cpu = crate::smp::cpu_local::current_id() as usize" in runtime
      and "[Option<(crate::thread::Handle, ProcHandle, i32)>; crate::smp::MAX_CPUS]" in runtime
      and "(*K3_EXIT_PENDING.0.get())[cpu]" in runtime,
      "deferred exit/reap continuations must be CPU-local because local Handles can collide")
-need("k3_require_bsp();" in runtime and "fn k3_require_bsp()" in runtime,
-     "D5 ring-3 process entry and syscall ownership must remain BSP-pinned until global handles land")
+need("fn k3_require_bsp()" in runtime
+     and "k3_require_bsp();" in runtime
+     and "fn syscall_handler(frame: &mut TrapFrame)" in runtime
+     and "fn k3_process_entry(which: u64)" in runtime
+     and "fn handle_user_fault(frame: &mut TrapFrame, cr2: u64)" in runtime
+     and "k3_require_bsp();" not in runtime.split("fn syscall_handler(frame: &mut TrapFrame)", 1)[1].split("fn handle_user_fault", 1)[0]
+     and "k3_require_bsp();" not in runtime.split('extern "sysv64" fn k3_process_entry', 1)[1].split("fn k3_idle", 1)[0],
+     "D5 process entry and syscalls must be CPU-qualified while the BSP-only timer/idle paths remain guarded")
 need("crate::k3::runtime::ap_enter(cpu)" in kernel,
      "the SMP AP bootstrap must hand K3 profiles into their per-CPU dispatcher")
 
