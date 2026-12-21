@@ -161,6 +161,7 @@ impl<M: PhysMem, A: FrameAlloc> AddressSpaceBackend for D5AddressSpaceBackend<'_
             })
             .transpose()
     }
+}
 
 impl<M: PhysMem, A: FrameAlloc> AddressSpaceLifecycle for D5AddressSpaceBackend<'_, M, A> {
     fn ensure_inactive(&self, active_roots: &[FrameAddr]) -> Result<(), MemoryError> {
@@ -171,9 +172,6 @@ impl<M: PhysMem, A: FrameAlloc> AddressSpaceLifecycle for D5AddressSpaceBackend<
         Ok(())
     }
 }
-
-}
-
 
 /// Adapts EUK's existing local/cluster TLB invalidator to the shared Nebula memory contract.
 ///
