@@ -9,7 +9,7 @@
 //! block/resume path. Both paths converge on the same validated delivery checks.
 //!
 //! This is a fixed two-process service fixture, not a general dynamic service launcher. It
-//! demonstrates live single-BSP process ownership, D6 directory authorization, IPC request/
+//! demonstrates BSP-pinned process ownership, D6 directory authorization, IPC request/
 //! response, capability transfer, service crash cleanup, per-thread kernel stacks and CR3/TSS
 //! handoff. Each CPU owns a dispatcher and kernel-only idle thread; K3 process execution remains
 //! BSP-pinned until CPU-qualified D5 process-thread ownership is integrated.
@@ -236,7 +236,8 @@ fn k3_entry(f: extern "sysv64" fn(u64) -> i32) -> u64 {
     f as *const () as usize as u64
 }
 
-// This runtime owns one static KernelSlot and one pinned ProcessTable/ProcessEnv on the BSP.
+// This runtime owns one per-CPU dispatcher cluster and one pinned ProcessTable/ProcessEnv on
+// the BSP; AP slots run kernel-only idle threads until D5 thread ownership is CPU-qualified.
 // It is deliberately not a per-CPU K3 runtime. Do not report AP identity as CPU 0: doing so would
 // let an AP enter BSP-owned scheduler/process state without the required ownership protocol.
 /// Establishes the BSP CpuLocal/GS contract for both standalone K3 and K3-after-SMP
@@ -850,7 +851,8 @@ fn user_write(frame: &mut TrapFrame, expected: &[u8]) -> i64 {
         fail("user write without an active D5 address space");
     }
     // SAFETY: both address spaces are pinned in run() and remain alive until the
-    // non-returning runtime finishes. Syscalls are serialized on the single BSP.
+    // non-returning runtime finishes. Process syscalls remain BSP-pinned and are serialized by
+    // K3_RUNTIME_LOCK while AP kernel schedulers run independently.
     let space = unsafe { &*pointer };
     let mut buffer = [0u8; 64];
     let physical = DirectPhys;
@@ -2064,8 +2066,8 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     if scheduler.create_idle(k3_entry(k3_idle), 0).is_err() {
         fail("K3 BSP dispatcher idle-thread creation");
     }
-    // SAFETY: K3 is explicitly single-BSP; these static cells are accessed only by this
-    // non-returning runtime and its serialized syscall handler.
+    // SAFETY: D6 process/IPC state remains BSP-owned; AP idle schedulers never touch these cells.
+    // K3_RUNTIME_LOCK serializes process syscalls, switch completion and the BSP timer handler.
     let sync = unsafe { &mut *K3_SYNC_STORAGE.0.get() };
     let ipc = unsafe { &mut *K3_IPC_STORAGE.0.get() };
     if ipc.check_invariants().is_err() || sync.live_objects() != 0 || sync.waiting_threads() != 0 {
@@ -2367,7 +2369,7 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     PROCESS_TABLE_PTR.store(process_table_ptr, Ordering::Release);
     let process_env_ptr = process_env.as_mut().get_mut() as *mut K3ProcessEnv<'_>;
     // SAFETY: run() is non-returning; the pinned stack object and all borrowed owners outlive
-    // every syscall and teardown operation. The pointer is only used on the single BSP.
+    // every syscall and teardown operation. The pointer is used only by BSP-pinned process threads.
     let process_env_ptr: *mut K3ProcessEnv<'static> =
         unsafe { core::mem::transmute(process_env_ptr) };
     PROCESS_ENV_PTR.store(process_env_ptr, Ordering::Release);

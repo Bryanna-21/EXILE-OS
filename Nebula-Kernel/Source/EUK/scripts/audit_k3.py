@@ -276,6 +276,15 @@ need("SYSCALL_KERNEL_RSP_OFFSET" in usermode
      and "SYSCALL_USER_RSP_OFFSET" in cpu_local,
      "SYSCALL entry GS offsets must derive from the CpuLocal layout")
 
+ap_idle = runtime.split('extern "sysv64" fn k3_ap_idle_entry', 1)[1].split("/// AP bootstrap", 1)[0]
+need('asm!("cli"' in ap_idle
+     and "local.need_resched.load(Ordering::Acquire)" in ap_idle
+     and 'asm!("sti", "hlt"' in ap_idle,
+     "K3 AP idle must close the reschedule-IPI check-to-HLT lost-wakeup window")
+ap_bootstrap = runtime.split("pub fn ap_enter(cpu: u32) -> !", 1)[1].split("extern \"sysv64\" fn k3_idle", 1)[0]
+need('asm!("sti"' in ap_bootstrap and 'asm!("cli"' in ap_bootstrap,
+     "K3 AP bootstrap must keep IPIs enabled while waiting and mask IF for initial dispatch")
+
 need("pub fn ap_enter(cpu: u32) -> !" in runtime
      and "k3_ap_idle_entry" in runtime
      and "K3_CLUSTER_READY.store(true, Ordering::Release)" in runtime
