@@ -18,6 +18,9 @@ pub mod desc;
 pub mod elf;
 pub mod frames;
 pub mod idt;
+#[path = "../../../../Core/Memory/src/contract.rs"]
+pub mod nebula_memory_contract;
+pub mod nebula_memory;
 pub mod modules;
 pub mod multiboot;
 pub mod paging;
