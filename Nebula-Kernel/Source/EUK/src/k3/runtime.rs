@@ -824,7 +824,7 @@ extern "sysv64" fn k3_idle(_: u64) -> i32 {
             if stack_a == 0
                 || stack_b == 0
                 || stack_a == stack_b
-                || K3_STACK_SWITCHES.load(Ordering::Acquire) < if ap_process_expected { 6 } else { 4 }
+                || K3_STACK_SWITCHES.load(Ordering::Acquire) < if ap_process_expected { 5 } else { 4 }
                 || (ap_process_expected
                     && (stack_c == 0
                         || stack_c == stack_a

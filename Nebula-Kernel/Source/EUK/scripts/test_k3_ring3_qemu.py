@@ -60,6 +60,7 @@ EXPECTED = (
 K4_EXPECTED = (
     "EUK: K4 remote TLB shootdown acknowledged before address-space reclaim",
     "EUK: K3 AP schedulers online",
+    "EUK: K3 AP ring-3 process and syscall path verified",
 )
 
 
@@ -116,6 +117,11 @@ def boot_profile(out: Path, profile: str, build_args: list[str], vcpus: int,
             if ap_entries != 1:
                 raise SystemExit(
                     f"{profile} reported {ap_entries} AP scheduler barrier completions, expected one on {machine}\n{log}"
+                )
+            ap_ring3 = result.stdout.count(K4_EXPECTED[2])
+            if ap_ring3 != 1:
+                raise SystemExit(
+                    f"{profile} reported {ap_ring3} AP ring-3 process completions, expected one on {machine}\n{log}"
                 )
             ack = K4_EXPECTED[0]
             process_b_reclaim = "EUK: K3 process B deferred reap/reclaim completed"
