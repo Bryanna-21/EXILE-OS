@@ -117,6 +117,7 @@ impl<M: PhysMem, A: FrameAlloc> AddressSpaceBackend for D5AddressSpaceBackend<'_
         frames: FrameRange,
         permissions: PagePermissions,
     ) -> Result<Self::Mapping, MemoryError> {
+        let frames = FrameRange::new(frames.start, frames.pages)?;
         let permissions = permissions.validate()?;
         if !permissions.user {
             return Err(MemoryError::PermissionDenied);
