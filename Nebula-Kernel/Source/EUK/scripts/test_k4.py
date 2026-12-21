@@ -45,13 +45,8 @@ with tempfile.TemporaryDirectory(prefix="euk-k4-") as temporary:
     )
     c = harness.read_text(encoding="utf-8")
     c = c.replace(
-        "\\n", 
-        "\\n",
-        1,
-    )
-    c = c.replace(
         "pub mod k4 {",
-        "#[cfg(test)] mod process_scheduler_integration_tests { use super::*; struct Mem; impl crate::kthread::StackMemory for Mem {} #[test] fn affinity_and_wake_are_bound_to_the_process_address_space() { let cluster = crate::dispatch::Cluster::<1, Mem, 4>::new(3); let thread = crate::k4::process_scheduler::create_process_thread(&cluster, 0b1111, crate::k4::process_scheduler::ProcessPlacement { pid: 9, address_space: 3, allowed_cpus: 0b0100 }, crate::kthread::ThreadParams).unwrap(); assert_eq!(thread.owner().cpu, 2); assert_eq!(crate::k4::process_scheduler::wake_process_thread(&cluster, thread), Ok(crate::sched::WakeOutcome::Woken)); let wrong = crate::dispatch::Cluster::<1, Mem, 4>::new(4); assert_eq!(crate::k4::process_scheduler::wake_process_thread(&wrong, thread), Err(crate::k4::process_scheduler::ProcessScheduleError::AddressSpaceMismatch)); } }\\n pub mod k4 {",
+        "#[cfg(test)] mod process_scheduler_integration_tests { use super::*; struct Mem; impl crate::kthread::StackMemory for Mem {} #[test] fn affinity_and_wake_are_bound_to_the_process_address_space() { let cluster = crate::dispatch::Cluster::<1, Mem, 4>::new(3); let thread = crate::k4::process_scheduler::create_process_thread(&cluster, 0b1111, crate::k4::process_scheduler::ProcessPlacement { pid: 9, address_space: 3, allowed_cpus: 0b0100 }, crate::kthread::ThreadParams).unwrap(); assert_eq!(thread.owner().cpu, 2); assert_eq!(crate::k4::process_scheduler::wake_process_thread(&cluster, thread), Ok(crate::sched::WakeOutcome::Woken)); let wrong = crate::dispatch::Cluster::<1, Mem, 4>::new(4); assert_eq!(crate::k4::process_scheduler::wake_process_thread(&wrong, thread), Err(crate::k4::process_scheduler::ProcessScheduleError::AddressSpaceMismatch)); } }\n pub mod k4 {",
         1,
     )
     harness.write_text(c, encoding="utf-8")
