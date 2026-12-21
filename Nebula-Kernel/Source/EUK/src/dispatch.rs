@@ -594,7 +594,7 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
                         && !thread.on_cpu()
                         && !thread.is_idle())
                     .then_some(handle)
-                    }),
+                }),
                 None => src.sched().find_unstarted(),
             };
             let Some(h) = candidate else {
