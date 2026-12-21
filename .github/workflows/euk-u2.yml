@@ -42,6 +42,14 @@ jobs:
 
       - name: Install build and QEMU tools
         run: |
+          # This job uses Ubuntu packages only; ignore an injected Microsoft feed
+          # that can return HTTP 403 on hosted runners.
+          sudo bash -c 'for source in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            [ -f "$source" ] || continue
+            if grep -q "packages.microsoft.com" "$source"; then
+              mv "$source" "$source.disabled"
+            fi
+          done'
           sudo apt-get update
           sudo apt-get install -y gcc binutils clang lld qemu-system-x86 grub-pc-bin grub-common xorriso mtools
 

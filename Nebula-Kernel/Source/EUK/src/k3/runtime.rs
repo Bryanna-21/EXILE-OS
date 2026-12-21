@@ -220,7 +220,11 @@ fn k3_entry(f: extern "sysv64" fn(u64) -> i32) -> u64 {
 // It is deliberately not a per-CPU K3 runtime. Do not report AP identity as CPU 0: doing so would
 // let an AP enter BSP-owned scheduler/process state without the required ownership protocol.
 fn k3_cpu_id() -> usize {
-    0
+    let cpu = crate::smp::cpu_local::current_id() as usize;
+    if cpu != 0 {
+        fail("K3 BSP-only runtime was entered from an application processor");
+    }
+    cpu
 }
 fn k3_irq_save() -> bool {
     crate::smp::preempt::irq_save()
