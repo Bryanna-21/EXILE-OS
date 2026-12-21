@@ -267,7 +267,9 @@ fn k3_preempt_disable() {
 }
 fn k3_preempt_enable() {
     match crate::smp::preempt::enable() {
-        Ok(true) => crate::smp::cpu_local::current().need_resched.store(true, Ordering::Release),
+        Ok(true) => crate::smp::cpu_local::current()
+            .need_resched
+            .store(true, Ordering::Release),
         Ok(false) => {}
         Err(_) => fail("K3 preemption-enable underflow"),
     }
@@ -299,10 +301,14 @@ unsafe fn k3_fpu_switch(previous: *mut u8, next: *const u8) {
     }
 }
 fn k3_set_resched() {
-    crate::smp::cpu_local::current().need_resched.store(true, Ordering::Release);
+    crate::smp::cpu_local::current()
+        .need_resched
+        .store(true, Ordering::Release);
 }
 fn k3_take_resched() -> bool {
-    crate::smp::cpu_local::current().need_resched.swap(false, Ordering::AcqRel)
+    crate::smp::cpu_local::current()
+        .need_resched
+        .swap(false, Ordering::AcqRel)
 }
 // The K3 demo has no AP-side KernelSlot or process runtime. A remote kick cannot be handled
 // safely here; fail closed instead of silently dropping a reschedule request and leaving a
@@ -965,7 +971,8 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 {
                     fail("ring-3 EchoService response identity, kind, tag or payload mismatch");
                 }
-                let space_ptr = crate::smp::cpu_local::current().active_space() as *mut AddressSpace;
+                let space_ptr =
+                    crate::smp::cpu_local::current().active_space() as *mut AddressSpace;
                 if space_ptr.is_null()
                     || unsafe { &*space_ptr }
                         .copy_to_user(&mut DirectPhys, frame.rdi, message.payload())

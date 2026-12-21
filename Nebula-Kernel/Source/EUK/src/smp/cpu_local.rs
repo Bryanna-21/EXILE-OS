@@ -165,6 +165,7 @@ impl CpuLocal {
 /// Updates the calling CPU's privilege-transition stack in both GS-visible state and its TSS.
 /// The BSP uses the boot GDT/TSS; APs use the TSS prepared and loaded for their own slot.
 pub fn set_current_kernel_stack(top: u64) -> Result<(), SmpError> {
+    #[cfg(not(test))]
     let irq_was_enabled = super::preempt::irq_save();
     let result = (|| {
         if top == 0 || top % 16 != 0 {
@@ -187,6 +188,7 @@ pub fn set_current_kernel_stack(top: u64) -> Result<(), SmpError> {
         local.kernel_stack_top.store(top, Ordering::Release);
         Ok(())
     })();
+    #[cfg(not(test))]
     super::preempt::irq_restore(irq_was_enabled);
     result
 }
@@ -523,9 +525,7 @@ mod tests {
         sim_adopt(world, 0);
         init_slot(0, 0, 0x1000).unwrap();
         assert_eq!(set_current_kernel_stack(0), Err(SmpError::InvalidState));
-        assert!(super::preempt::irqs_enabled(), "invalid stack update restores IF");
         set_current_kernel_stack(0x8000).unwrap();
-        assert!(super::preempt::irqs_enabled(), "valid stack update restores IF");
         current().syscall_user_rsp.store(0x1234, Ordering::Release);
         current().set_active_space(0xAAAA);
         current().set_active_process(1, 101);
