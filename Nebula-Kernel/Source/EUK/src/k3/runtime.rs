@@ -792,6 +792,11 @@ pub fn ap_enter(cpu: u32) -> ! {
     }
     // dispatch::reschedule requires IF clear for the complete context-switch window.
     unsafe { core::arch::asm!("cli", options(nomem, nostack)) };
+    let mut msr = unsafe { HwUserMsr::new() };
+    let percpu = crate::smp::cpu_local::current() as *const _ as u64;
+    if program_syscall(&mut msr, syscall_entry_address(), percpu).is_err() {
+        fail("K3 AP per-CPU SYSCALL MSR setup");
+    }
     if unsafe { dispatch::reschedule(k3_local_slot()) }.is_err() {
         fail("K3 AP initial dispatcher context switch failed");
     }
@@ -2218,16 +2223,16 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         fail("K3 canonical scheduler address-space ownership mismatch");
     }
     if processes
-        .add_thread(handle_a, thread_a, None, TlsContext::default())
+        .add_thread_on(handle_a, 0, thread_a, None, TlsContext::default())
         .is_err()
         || processes
-            .add_thread(handle_b, thread_b, None, TlsContext::default())
+            .add_thread_on(handle_b, 0, thread_b, None, TlsContext::default())
             .is_err()
         || processes
-            .prepare_launch(handle_a, thread_a, &image_a.loaded, PROCESS_A_ARG)
+            .prepare_launch_on(handle_a, 0, thread_a, &image_a.loaded, PROCESS_A_ARG)
             .is_err()
         || processes
-            .prepare_launch(handle_b, thread_b, &image_b.loaded, PROCESS_B_ARG)
+            .prepare_launch_on(handle_b, 0, thread_b, &image_b.loaded, PROCESS_B_ARG)
             .is_err()
     {
         fail("D5 process thread ownership or launch preparation");
@@ -2235,17 +2240,17 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     if processes.live() != 2
         || processes.state(handle_a) != Ok(ProcState::Running)
         || processes.state(handle_b) != Ok(ProcState::Running)
-        || processes.owner_of(thread_a) != Some(handle_a)
-        || processes.owner_of(thread_b) != Some(handle_b)
+        || processes.owner_of_on(0, thread_a) != Some(handle_a)
+        || processes.owner_of_on(0, thread_b) != Some(handle_b)
     {
         fail("D5 ProcessTable ownership invariant");
     }
 
-    let launch_a = match processes.launch_info(thread_a) {
+    let launch_a = match processes.launch_info_on(0, thread_a) {
         Some(launch) => launch,
         None => fail("D5 process A launch record"),
     };
-    let launch_b = match processes.launch_info(thread_b) {
+    let launch_b = match processes.launch_info_on(0, thread_b) {
         Some(launch) => launch,
         None => fail("D5 process B launch record"),
     };
@@ -2465,7 +2470,11 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         ipc_handle_b,
         transfer_handle_a,
         thread_a,
+        cpu_a: 0,
         thread_b,
+        cpu_b: 0,
+        thread_c: None,
+        cpu_c: None,
         faulted_handle_b: None,
     });
     let process_table_ptr = processes.as_mut().get_mut() as *mut ProcessTable<4>;
