@@ -536,7 +536,7 @@ pub unsafe extern "C" fn omni8_trap_dispatch(f: *mut TrapFrame) {
     }
     if v == EXPECT_VECTOR.load(Ordering::SeqCst) && !f.from_user() {
         OBS_VECTOR.store(v, Ordering::SeqCst);
-        OBS_ERROR.store(f.error, Ordering::SeqCst);
+        OBS_ERROR.store(f.error_code, Ordering::SeqCst);
         OBS_CR2.store(read_cr2(), Ordering::SeqCst);
         OBS_USER.store(false, Ordering::SeqCst);
         OBS_VALID.store(true, Ordering::SeqCst);
