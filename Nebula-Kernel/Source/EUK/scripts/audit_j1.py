@@ -147,6 +147,8 @@ if nebula_branch == "nebula/one-kernel-final-consolidation-2026-12-21":
 if nebula_branch == "nebula/post-retirement-inventory-2026-12-21":
     allowed += ("Nebula-Kernel/CONSOLIDATION.json",)
     allowed += ("Meta/Exile/validation/tests/test_exile_validate.py",)
+if nebula_branch == "nebula/per-cpu-runtime-2026-12-21":
+    allowed += ("Nebula-Kernel/Source/EUK/src/k3/runtime.rs",)
 
 try:
     # Compare exact PR base/head commits; Actions checks out a synthetic merge commit.

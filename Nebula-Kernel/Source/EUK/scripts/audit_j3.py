@@ -214,6 +214,13 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
     "Nebula-Kernel/Source/EUK/scripts/test_k3_ring3_qemu.py",
 )
 
+# The K3 per-CPU branch adds the CPU-qualified process runtime and AP user fixture.
+if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "nebula/per-cpu-runtime-2026-12-21":
+    ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
+        "Nebula-Kernel/Source/EUK/src/k3/runtime.rs",
+        "Nebula-Kernel/Source/EUK/src/k3/fixtures/ring3_smoke.S",
+    )
+
 # Permit the exact dispatcher and process adapter files in the process-owner migration PR.
 if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "nebula/process-owner-migration-2026-12-21":
     ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
