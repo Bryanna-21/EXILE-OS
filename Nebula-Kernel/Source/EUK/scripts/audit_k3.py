@@ -327,9 +327,9 @@ need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
      and "K3_LIVE_PROCESSES.load(Ordering::Acquire) == 0" in runtime
      and "K3_LIVE_PROCESSES.fetch_sub(1, Ordering::AcqRel)" in runtime
      and "K3_LIVE_PROCESSES.store(2, Ordering::Release)" in runtime
-     and "dispatch::block_current(&K3_KERNEL" in runtime_compact
-     and "dispatch::reschedule(&K3_KERNEL)" in runtime_compact
-     and "dispatch::exit_current(&K3_KERNEL" in runtime_compact
+     and "dispatch::block_current(k3_local_slot()" in runtime_compact
+     and "dispatch::reschedule(k3_local_slot())" in runtime_compact
+     and "dispatch::exit_current(k3_local_slot()" in runtime_compact
      and "enter_user(&frame)" in runtime_compact
      and "release_runtime_state(processes, env)" in runtime,
      "ring-3 runtime must use D5 ProcessTable ownership, thread records, launch frames and CR3 contexts")
@@ -349,8 +349,8 @@ need("EUK: K3 dual-process CR3 handoff and isolation ok" in runtime,
 need("K3 per-process kernel stacks distinct and switched ok" in runtime
      and "K3_STACK_TOP_A" in runtime and "K3_STACK_TOP_B" in runtime
      and "K3_STACK_SWITCHES" in runtime and "K3StackMem" in runtime
-     and "K3_KERNEL.install(kernel)" in runtime
-     and "K3_KERNEL.with(|kernel| kernel.complete_switch_prev())" in runtime
+     and "K3_CLUSTER.install(cpu, kernel)" in runtime
+     and "k3_local_slot().with(|kernel| kernel.complete_switch_prev())" in runtime
      and "switch_thread: k3_switch_thread" in runtime
      and "switch_complete: k3_switch_complete" in runtime
      and "cpu_local::set_current_kernel_stack(stack_top)" in runtime
@@ -442,12 +442,12 @@ need("crate::CONTROLLER_READY.load(Ordering::Acquire)" in runtime
      and "crate::irq::IRQS" in runtime and "crate::pit::Pit::new" in runtime
      and "pit.start_periodic(100)" in runtime and "K3_TIMER_OWNER" in runtime,
      "K3 must use the shared C3 PIC/IRQ controller and a registered PIT timer")
-need("fn k3_timer_irq" in runtime and "dispatch::tick(&K3_KERNEL)" in runtime
+need("fn k3_timer_irq" in runtime and "dispatch::tick(k3_local_slot())" in runtime
      and "ipc.expire_timeouts(&mut ipc_env)" in runtime
      and "fn install_k3_timer" in runtime and "fn stop_k3_timer" in runtime,
      "K3 timer interrupt must advance scheduler time and expire D6 waits")
 need("sync: *mut SyncDomain<4, 96>" in runtime and "ipc: *mut K3IpcRuntime" in runtime
-     and "dispatch::preempt_point_irqsafe(&K3_KERNEL)" in runtime
+     and "dispatch::preempt_point_irqsafe(k3_local_slot())" in runtime
      and "let is_idle" in runtime,
      "timer-driven IPC must use serialized static state and an idle preemption point")
 need("let sync_ptr = self.sync;" in runtime and "let ipc_ptr = self.ipc;" in runtime
