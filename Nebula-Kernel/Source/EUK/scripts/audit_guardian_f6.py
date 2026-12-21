@@ -223,6 +223,7 @@ def main() -> None:
                                   "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/idt.rs",
                                   ".github/workflows/nebula-consolidation.yml",
                                   "Nebula-Kernel/Source/EUK/src/frame.rs",
+                                  "Nebula-Kernel/Source/EUK/src/d5/nebula_adapter.rs",
                                   "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs",
                                   "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/report.rs",
                                   "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/arch/x86_64/isr.S",
