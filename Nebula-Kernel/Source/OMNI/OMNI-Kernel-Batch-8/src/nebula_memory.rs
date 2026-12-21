@@ -7,7 +7,7 @@
 
 use crate::{
     frames::{FrameAllocator, FrameError},
-    nebula_memory_contract::{FrameProvider, MemoryError, PhysAddr},
+    nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError},
 };
 
 pub struct OmniFrameProvider<'a> {
@@ -29,9 +29,9 @@ fn map_error(error: FrameError) -> MemoryError {
 }
 
 impl FrameProvider for OmniFrameProvider<'_> {
-    fn allocate_frame(&mut self) -> Result<PhysAddr, MemoryError> {
+    fn allocate_frame(&mut self) -> Result<FrameAddr, MemoryError> {
         let frame = self.allocator.alloc().ok_or(MemoryError::OutOfFrames)?;
-        match PhysAddr::new(frame) {
+        match FrameAddr::new(frame) {
             Ok(address) => Ok(address),
             Err(error) => {
                 // Do not leak a frame if the shared contract rejects the backend result.
