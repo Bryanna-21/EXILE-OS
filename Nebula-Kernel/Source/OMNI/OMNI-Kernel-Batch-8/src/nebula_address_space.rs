@@ -8,7 +8,7 @@
 
 use crate::paging::{MapError, Mapper, Perms, PhysMem, FrameSource, Translation, UserWindow, PAGE_SIZE};
 use crate::nebula_memory_contract::{
-    AddressSpaceBackend, AddressSpaceLifecycle, FrameAddr, FrameRange, MemoryError, PagePermissions, PhysAddr, Translation as ContractTranslation,
+    AddressSpaceBackend, AddressSpaceLifecycle, FrameAddr, FrameRange, MemoryError, PagePermissions, PhysAddr, TlbInvalidator, Translation as ContractTranslation,
 };
 
 #[derive(Clone, Copy)]
@@ -170,11 +170,29 @@ impl<'a, M: PhysMem, A: FrameSource, const N: usize> OmniAddressSpaceBackend<'a,
         Ok(physical)
     }
 
+    /// Reclaims mapper-owned user leaves only after the caller supplies a complete active-root snapshot.
+    pub fn destroy_owned_user_space_checked(
+        self,
+        active_roots: &[FrameAddr],
+    ) -> Result<(), MemoryError> {
+        self.ensure_inactive(active_roots)?;
+        self.mapper.destroy_owned_user_space().map_err(map_error)
+    }
+
+    /// Reclaims page-table frames only after the caller supplies a complete active-root snapshot.
+    pub fn destroy_tables_checked(
+        self,
+        active_roots: &[FrameAddr],
+    ) -> Result<(), MemoryError> {
+        self.ensure_inactive(active_roots)?;
+        self.mapper.destroy_tables().map_err(map_error)
+    }
+
     pub fn destroy_owned_user_space(self) -> Result<(), MemoryError> {
         self.mapper.destroy_owned_user_space().map_err(map_error)
     }
 
-    /// Reclaims the mapper's page-table frames. The caller must first ensure this root is
+    /// Reclaims the mapper's page-table frames. The caller must first ensure this root is The caller must first ensure this root is
     /// inactive on every CPU and that any required TLB invalidations have completed.
     pub fn destroy_tables(self) -> Result<(), MemoryError> {
         self.mapper.destroy_tables().map_err(map_error)
@@ -458,7 +476,26 @@ mod tests {
         assert_eq!(translation.physical.get(), second + 17);
         assert_eq!(translation.page_size, PAGE_SIZE);
         assert_eq!(translation.permissions, PagePermissions::USER_RW);
-        assert_eq!(backend.unmap_region(WINDOW_START).unwrap(), range);
+        struct RecordingTlb { root: Option<FrameAddr>, start: u64, pages: u64 }
+        impl TlbInvalidator for RecordingTlb {
+            fn invalidate_range(
+                &mut self,
+                root: FrameAddr,
+                virtual_start: u64,
+                pages: u64,
+            ) -> Result<(), MemoryError> {
+                self.root = Some(root);
+                self.start = virtual_start;
+                self.pages = pages;
+                Ok(())
+            }
+        }
+        let root = backend.root_frame().unwrap();
+        let mut tlb = RecordingTlb { root: None, start: 0, pages: 0 };
+        assert_eq!(backend.unmap_region_with_tlb(WINDOW_START, &mut tlb).unwrap(), range);
+        assert_eq!(tlb.root, Some(root));
+        assert_eq!(tlb.start, WINDOW_START);
+        assert_eq!(tlb.pages, 2);
         backend.destroy_tables().unwrap();
         assert_eq!(frames.free(first), Ok(()));
         assert_eq!(frames.free(second), Ok(()));

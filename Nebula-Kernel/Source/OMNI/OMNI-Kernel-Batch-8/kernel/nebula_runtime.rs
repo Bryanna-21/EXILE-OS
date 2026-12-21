@@ -6,12 +6,63 @@ use super::*;
 use core::sync::atomic::{AtomicU16, AtomicU32};
 use omni8::process::ProcessSink;
 use omni8::nebula_address_space::OmniAddressSpaceBackend;
+use omni8::nebula_memory_contract::{AddressSpaceBackend, FrameAddr, FrameRange, MemoryError, TlbInvalidator};
 use omni8::process_table::{ProcessId, ProcessState, ProcessTable};
 
 // Keep the ring-3 process ABI identity aligned with the user probe contract.
 const USER_PROCESS_ABI_ID: u32 = 3;
 const MAX_RUNTIME_MAPPINGS: usize = 128;
 type NebulaAddressSpace<'a> = OmniAddressSpaceBackend<'a, Identity, FrameAllocator, MAX_RUNTIME_MAPPINGS>;
+
+/// Batch 8 currently runs one CPU. Future SMP activation must replace this with a stable
+/// snapshot from every online CPU before reclaiming any address-space page tables.
+fn current_active_root_snapshot() -> [FrameAddr; 1] {
+    let root = read_cr3() & omni8::paging::ADDR_MASK;
+    [FrameAddr::new(root).unwrap_or_else(|_| fail("Nebula invalid active CR3 root"))]
+}
+
+/// Local x86 TLB invalidator for the current single-CPU Batch 8 runtime.
+/// An inactive root needs no local invalidation; SMP must replace this with a shootdown
+/// implementation that waits for every CPU in the address-space active mask.
+pub struct LocalTlbInvalidator;
+
+impl TlbInvalidator for LocalTlbInvalidator {
+    fn invalidate_range(
+        &mut self,
+        root: FrameAddr,
+        virtual_start: u64,
+        pages: u64,
+    ) -> Result<(), MemoryError> {
+        if pages == 0 {
+            return Err(MemoryError::ZeroLength);
+        }
+        if read_cr3() & omni8::paging::ADDR_MASK != root.get() {
+            return Ok(());
+        }
+        for page in 0..pages {
+            let offset = page
+                .checked_mul(omni8::nebula_memory_contract::PAGE_SIZE)
+                .ok_or(MemoryError::AddressOverflow)?;
+            let address = virtual_start
+                .checked_add(offset)
+                .ok_or(MemoryError::AddressOverflow)?;
+            // SAFETY: INVLPG invalidates the current CPU's translation for this virtual page.
+            unsafe {
+                core::arch::asm!("invlpg [{}]", in(reg) address, options(nostack, preserves_flags));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Canonical runtime entry point for caller-owned region removal. The returned frames are
+/// safe to release only after this function has completed local TLB invalidation.
+pub fn unmap_user_region_with_local_tlb(
+    mapper: &mut NebulaAddressSpace<'_>,
+    virtual_address: u64,
+) -> Result<FrameRange, MemoryError> {
+    mapper.unmap_region_with_tlb(virtual_address, &mut LocalTlbInvalidator)
+}
 use crate::nebula_scheduler_core::{
     dispatch::{self, CpuHooks, KernelSlot},
     kstack::{GUARD_BYTES, StackPool},
@@ -462,7 +513,7 @@ fn build_user_space(ram_top: u64) -> (u64, u64) {
     let mut mapper = NebulaAddressSpace::create(&mut mem, frames, USER_WINDOW)
         .unwrap_or_else(|_| fail("Nebula process test init root"));
     if build_kernel_map(&mut mapper, ram_top).is_err() {
-        if mapper.destroy_tables().is_err() {
+        if mapper.destroy_tables_checked(&current_active_root_snapshot()).is_err() {
             fail("Nebula process test init map rollback");
         }
         fail("Nebula process test init kernel map");
@@ -607,7 +658,7 @@ fn reap_orphaned_children() {
         let mut mem = Identity;
         let mapper = NebulaAddressSpace::from_root(&mut mem, frames, resources.root, USER_WINDOW)
             .unwrap_or_else(|_| fail("Nebula orphan teardown mapper"));
-        if mapper.destroy_owned_user_space().is_err() {
+        if mapper.destroy_owned_user_space_checked(&current_active_root_snapshot()).is_err() {
             fail("Nebula orphan frame reclamation");
         }
         unsafe {
@@ -677,7 +728,7 @@ extern "C" fn idle(_: u64) -> ! {
                         let mut mem = Identity;
                         let mapper = NebulaAddressSpace::from_root(&mut mem, frames, root, USER_WINDOW)
                             .unwrap_or_else(|_| fail("Nebula process teardown mapper"));
-                        if mapper.destroy_owned_user_space().is_err() {
+                        if mapper.destroy_owned_user_space_checked(&current_active_root_snapshot()).is_err() {
                             fail("Nebula process user-frame reclamation");
                         }
                         unsafe {
@@ -921,7 +972,7 @@ impl<'a> NebulaProcessSink<'a> {
             }
             self.published = false;
         }
-        if mapper.destroy_owned_user_space().is_err() {
+        if mapper.destroy_owned_user_space_checked(&current_active_root_snapshot()).is_err() {
             fail("Nebula child memory rollback");
         }
         self.pages = 0;
@@ -1196,7 +1247,7 @@ fn reap_supervised_child(
         Ok(mapper) => mapper,
         Err(_) => return false,
     };
-    if mapper.destroy_owned_user_space().is_err() {
+    if mapper.destroy_owned_user_space_checked(&current_active_root_snapshot()).is_err() {
         return false;
     }
     if address_space_root(7) != Some(init_root) {
@@ -1617,7 +1668,7 @@ fn process_spawn_named(caller: u32, parent_space: SpaceId, module_name: &[u8]) -
     };
     let ram_top = BOOT_RAM_TOP.load(Ordering::Acquire);
     if build_kernel_map(&mut mapper, ram_top).is_err() {
-        if mapper.destroy_tables().is_err() {
+        if mapper.destroy_tables_checked(&current_active_root_snapshot()).is_err() {
             fail("Nebula child kernel-map rollback");
         }
         unsafe {
@@ -1780,7 +1831,7 @@ fn process_wait_syscall(caller: u32, frame: &SyscallFrame) -> i64 {
     let mut mem = Identity;
     let mapper = NebulaAddressSpace::from_root(&mut mem, frames, resources.root, USER_WINDOW)
         .unwrap_or_else(|_| fail("Nebula child teardown mapper"));
-    if mapper.destroy_owned_user_space().is_err() {
+    if mapper.destroy_owned_user_space_checked(&current_active_root_snapshot()).is_err() {
         fail("Nebula child frame reclamation");
     }
     unsafe {
