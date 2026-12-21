@@ -1,6 +1,6 @@
-//! Opt-in two-process ring-3 D5/D6 integration runtime.
+//! Opt-in K3 ring-3 D5/D6 integration runtime with an AP process/syscall smoke path.
 //!
-//! Loads a static ELF into two independently owned D5 address spaces. Process B is registered
+//! Loads a static ELF into two BSP-owned D5 address spaces. Process B is registered
 //! as the D6 "echo" service; process A receives only LOOKUP while B receives only REGISTER.
 //! A connects through the D6 service directory, B accepts the channel, receives the request and
 //! sends a Response from ring 3. B then deliberately faults so D6 service cleanup and D5
@@ -8,11 +8,11 @@
 //! A queued message may be delivered immediately; only an empty endpoint enters the
 //! block/resume path. Both paths converge on the same validated delivery checks.
 //!
-//! This is a fixed two-process service fixture, not a general dynamic service launcher. It
-//! demonstrates BSP-pinned process ownership, D6 directory authorization, IPC request/
-//! response, capability transfer, service crash cleanup, per-thread kernel stacks and CR3/TSS
-//! handoff. Each CPU owns a dispatcher and kernel-only idle thread; K3 process execution remains
-//! BSP-pinned until CPU-qualified D5 process-thread ownership is integrated.
+//! This is a fixed service fixture, not a general dynamic service launcher. It demonstrates
+//! BSP-owned D6 directory authorization and IPC request/
+//! response, capability transfer, service crash cleanup, CPU-qualified D5 thread ownership,
+//! per-CPU kernel stacks/CR3/TSS/syscall state, and an AP ring-3 GetPid/Write/Exit smoke process.
+//! The D6 IPC wait-queue fixture remains BSP-owned; AP process C deliberately does not use IPC.
 use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 
@@ -294,10 +294,9 @@ fn k3_entry(f: extern "sysv64" fn(u64) -> i32) -> u64 {
     f as *const () as usize as u64
 }
 
-// This runtime owns one per-CPU dispatcher cluster and one pinned ProcessTable/ProcessEnv on
-// the BSP; AP slots run kernel-only idle threads until D5 thread ownership is CPU-qualified.
-// It is deliberately not a per-CPU K3 runtime. Do not report AP identity as CPU 0: doing so would
-// let an AP enter BSP-owned scheduler/process state without the required ownership protocol.
+// This runtime owns one per-CPU dispatcher cluster and one pinned, globally serialized D5
+// ProcessTable/ProcessEnv. D6 IPC wait queues remain BSP-owned; AP threads use CPU-qualified D5
+// ownership and their own dispatcher/architecture state.
 /// Establishes the BSP CpuLocal/GS contract for both standalone K3 and K3-after-SMP
 /// startup. The default non-SMP boot path does not otherwise initialize the CPU-local table.
 fn ensure_bsp_cpu_local() {
@@ -329,7 +328,7 @@ fn k3_cpu_id() -> usize {
 
 fn k3_require_bsp() {
     if crate::smp::cpu_local::current_id() != 0 {
-        fail("K3 ring-3 process execution is not enabled on application processors");
+        fail("K3 BSP-only timer or idle path was entered on an application processor");
     }
 }
 fn k3_irq_save() -> bool {
@@ -820,12 +819,19 @@ extern "sysv64" fn k3_idle(_: u64) -> i32 {
             }
             let stack_a = K3_STACK_TOP_A.load(Ordering::Acquire);
             let stack_b = K3_STACK_TOP_B.load(Ordering::Acquire);
+            let stack_c = K3_STACK_TOP_C.load(Ordering::Acquire);
+            let ap_process_expected = PID_C.load(Ordering::Acquire) != 0;
             if stack_a == 0
                 || stack_b == 0
                 || stack_a == stack_b
-                || K3_STACK_SWITCHES.load(Ordering::Acquire) < 4
+                || K3_STACK_SWITCHES.load(Ordering::Acquire) < if ap_process_expected { 6 } else { 4 }
+                || (ap_process_expected
+                    && (stack_c == 0
+                        || stack_c == stack_a
+                        || stack_c == stack_b
+                        || !K3_AP_USER_WRITE_SEEN.load(Ordering::Acquire)))
             {
-                fail("K3 did not switch between distinct per-process kernel stacks");
+                fail("K3 did not switch between distinct per-CPU process kernel stacks");
             }
             if env.scheduler.check_invariants().is_err()
                 || k3_local_slot().with(|kernel| kernel.check_accounting().is_err())
@@ -843,6 +849,9 @@ extern "sysv64" fn k3_idle(_: u64) -> i32 {
             crate::serial("EUK: K3 per-process kernel stacks switched and reclaimed\n");
             crate::serial("EUK: K3 D5 ProcessTable exit/reap/reclaim ok\n");
             crate::serial("EUK: K3 dual-process CR3 handoff and isolation ok\n");
+            if ap_process_expected {
+                crate::serial("EUK: K3 AP ring-3 process and syscall path verified\n");
+            }
             crate::finish(true);
         }
         // Idle is the preemption point: timer ticks wake timed IPC waiters and sleepers, then
@@ -2204,8 +2213,8 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     }
 
     // D5 remains the sole process identity/ownership authority. The D3 Cluster owns one
-    // dispatcher and disjoint kernel-stack arena per CPU; only BSP owns D5 process threads
-    // until process-thread handles become CPU-qualified.
+    // dispatcher and disjoint kernel-stack arena per CPU; D5 records each local Handle with
+    // its owning CPU so identical handles on different schedulers remain distinct.
     if !dispatch::install_hooks(&K3_CPU_HOOKS) {
         fail("K3 dispatcher hooks were already installed");
     }
@@ -2283,8 +2292,8 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     if scheduler.create_idle(k3_entry(k3_idle), 0).is_err() {
         fail("K3 BSP dispatcher idle-thread creation");
     }
-    // SAFETY: D6 process/IPC state remains BSP-owned; AP idle schedulers never touch these cells.
-    // K3_RUNTIME_LOCK serializes process syscalls, switch completion and the BSP timer handler.
+    // SAFETY: D6 IPC/SyncDomain wait-queue state remains BSP-owned. AP process C uses only
+    // D5 GetPid/Write/Exit and never enters these cells; K3_RUNTIME_LOCK serializes D5 state.
     let sync = unsafe { &mut *K3_SYNC_STORAGE.0.get() };
     let ipc = unsafe { &mut *K3_IPC_STORAGE.0.get() };
     if ipc.check_invariants().is_err() || sync.live_objects() != 0 || sync.waiting_threads() != 0 {
