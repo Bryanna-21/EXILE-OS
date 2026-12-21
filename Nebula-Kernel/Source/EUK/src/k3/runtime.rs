@@ -174,7 +174,6 @@ impl K3Scheduler {
                     arg,
                     priority,
                 },
-
                 address_space,
             )
         })
