@@ -262,6 +262,11 @@ impl AddressSpace {
     pub fn cr3_value(&self) -> u64 {
         self.pml4
     }
+
+    /// Reports whether this address space is currently loaded in CR3.
+    pub fn is_active(&self) -> bool {
+        current_cr3().is_some_and(|cr3| cr3 & ADDR_MASK == self.pml4)
+    }
     /// User pages currently mapped.
     pub fn mapped_pages(&self) -> u64 {
         self.mapped
