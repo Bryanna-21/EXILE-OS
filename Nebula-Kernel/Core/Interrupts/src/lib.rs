@@ -3,6 +3,9 @@
 //! backend-owned until their assembly and runtime contracts are migrated.
 #![no_std]
 
+#[cfg(test)]
+extern crate std;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Class {
     Fault,
@@ -76,8 +79,8 @@ pub fn exception_info(vector: u8) -> Option<&'static ExceptionInfo> {
 }
 
 /// True if the CPU pushes an error code for this exception vector.
-pub fn has_error_code(vector: u8) -> bool {
-    exception_info(vector).is_some_and(|info| info.error_code)
+pub const fn has_error_code(vector: u8) -> bool {
+    (vector as usize) < EXCEPTIONS.len() && EXCEPTIONS[vector as usize].error_code
 }
 
 pub const IST_DOUBLE_FAULT: u8 = 1;
