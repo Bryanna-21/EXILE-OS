@@ -677,12 +677,17 @@ pub fn ap_enter(cpu: u32) -> ! {
     if crate::smp::cpu_local::current_id() != cpu {
         fail("K3 AP bootstrap CPU identity mismatch");
     }
+    // Keep AP interrupts live while the BSP builds the cluster; the SMP bootstrap may still
+    // need this CPU to acknowledge TLB-shootdown IPIs before K3 runtime publication.
+    unsafe { core::arch::asm!("sti", options(nomem, nostack)) };
     while !K3_CLUSTER_READY.load(Ordering::Acquire) {
         core::hint::spin_loop();
     }
     if cpu as usize >= crate::smp::cpu_local::MAX_CPUS {
         fail("K3 AP bootstrap CPU index is out of range");
     }
+    // dispatch::reschedule requires IF clear for the complete context-switch window.
+    unsafe { core::arch::asm!("cli", options(nomem, nostack)) };
     if unsafe { dispatch::reschedule(k3_local_slot()) }.is_err() {
         fail("K3 AP initial dispatcher context switch failed");
     }
