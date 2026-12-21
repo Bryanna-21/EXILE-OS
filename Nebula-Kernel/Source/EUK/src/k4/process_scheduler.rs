@@ -45,6 +45,11 @@ fn valid_mask<const C: usize>() -> u64 {
     if C >= u64::BITS as usize { u64::MAX } else { (1u64 << C) - 1 }
 }
 
+fn validate_placement(placement: ProcessPlacement) -> Result<(), ProcessScheduleError> {
+    validate_placement(placement)?;
+    Ok(())
+}
+
 /// Create a process thread on the least-loaded eligible CPU, preserving its D5 address-space
 /// identity in the target dispatcher's thread record and eventual switch plan.
 pub fn create_process_thread<const N: usize, M: StackMemory, const C: usize>(
@@ -99,14 +104,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn process_policy_rejects_kernel_space_and_empty_affinity() {
+    fn process_policy_rejects_zero_pid_kernel_space_and_empty_affinity() {
+        let valid = ProcessPlacement { pid: 7, address_space: 3, allowed_cpus: 0b11 };
+        assert_eq!(validate_placement(valid), Ok(()));
         assert_eq!(
-            ProcessPlacement { pid: 1, address_space: KERNEL_ADDRESS_SPACE, allowed_cpus: 1 }.address_space,
-            KERNEL_ADDRESS_SPACE
+            validate_placement(ProcessPlacement { pid: 0, ..valid }),
+            Err(ProcessScheduleError::InvalidProcess)
         );
         assert_eq!(
-            ProcessScheduleError::InvalidProcess,
-            ProcessScheduleError::InvalidProcess
+            validate_placement(ProcessPlacement { address_space: KERNEL_ADDRESS_SPACE, ..valid }),
+            Err(ProcessScheduleError::InvalidProcess)
+        );
+        assert_eq!(
+            validate_placement(ProcessPlacement { allowed_cpus: 0, ..valid }),
+            Err(ProcessScheduleError::InvalidProcess)
         );
     }
 
