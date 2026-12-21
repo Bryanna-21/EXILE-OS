@@ -168,10 +168,15 @@ def main():
                   "AddressSpaceMismatch", "fn validate_process_identity",
                   "process_identity_rejects_empty_pid_and_kernel_address_space"):
         need(token in process_scheduler, "K4 process-thread ownership validation missing: " + token)
-    need("pub fn wake_in_space(" in read(SRC / "dispatch.rs"),
+    dispatch_source = read(SRC / "dispatch.rs")
+    need("pub fn wake_in_space(" in dispatch_source,
          "dispatcher must atomically validate address-space identity and wake under one owner lock")
-    need('src/k4/process_scheduler.rs' in read(ROOT / "scripts/test_k4.py"),
-         "K4 host runner must compile and execute process-scheduler policy tests")
+    need("process_wake_rejects_address_space_mismatch_before_touching_runqueue" in dispatch_source,
+         "dispatcher must test that mismatched process wake leaves the target runqueue unchanged")
+    k4_runner_source = read(ROOT / "scripts/test_k4.py")
+    need('src/k4/process_scheduler.rs' in k4_runner_source
+         and "affinity_and_wake_are_bound_to_the_process_address_space" in k4_runner_source,
+         "K4 host runner must compile and exercise process-scheduler placement/wake policy")
     need("pub mod process_scheduler" in read(SRC / "k4/mod.rs")
          and "#[cfg(euk_k4_smp)]" in read(SRC / "k4/mod.rs"),
          "process scheduling adapter must remain behind the opt-in K4 SMP cfg")
