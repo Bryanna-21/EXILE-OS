@@ -499,19 +499,38 @@ static SPURIOUS: AtomicU64 = AtomicU64::new(0);
 /// Called by `isr_common` with the saved register frame. Returning resumes the interrupted
 /// context (possibly with a rewritten frame).
 ///
+struct OmniPicController;
+
+impl omni8::nebula_interrupt_contract::InterruptController for OmniPicController {
+    fn kind(&self) -> omni8::nebula_interrupt_contract::ControllerKind {
+        omni8::nebula_interrupt_contract::ControllerKind::Pic8259
+    }
+
+    fn capabilities(&self) -> omni8::nebula_interrupt_contract::ControllerCapabilities {
+        omni8::nebula_interrupt_contract::ControllerCapabilities::ACKNOWLEDGE
+    }
+
+    fn acknowledge(
+        &mut self,
+        vector: u8,
+    ) -> Result<(), omni8::nebula_interrupt_contract::ControllerError> {
+        let irq = vector
+            .checked_sub(0x20)
+            .ok_or(omni8::nebula_interrupt_contract::ControllerError::InvalidVector)?;
+        let plan = omni8::nebula_interrupt_contract::pic_eoi_plan(irq)
+            .map_err(|_| omni8::nebula_interrupt_contract::ControllerError::InvalidIrq)?;
+        if plan.slave {
+            outb(timer::PIC2_CMD, timer::PIC_EOI);
+        }
+        if plan.master {
+            outb(timer::PIC1_CMD, timer::PIC_EOI);
+        }
+        Ok(())
+    }
+}
+
 fn pic_eoi(vector: u8) {
-    let Some(irq) = vector.checked_sub(0x20) else {
-        return;
-    };
-    let Ok(plan) = omni8::nebula_interrupt_contract::pic_eoi_plan(irq) else {
-        return;
-    };
-    if plan.slave {
-        outb(timer::PIC2_CMD, timer::PIC_EOI);
-    }
-    if plan.master {
-        outb(timer::PIC1_CMD, timer::PIC_EOI);
-    }
+    let _ = OmniPicController.acknowledge(vector);
 }
 
 /// # Safety
