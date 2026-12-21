@@ -192,6 +192,30 @@ impl K3Scheduler {
         })
     }
 
+    fn create_in_space_on(
+        &self,
+        cpu: usize,
+        entry: u64,
+        arg: u64,
+        priority: Priority,
+        address_space: crate::thread::AddressSpaceId,
+    ) -> Result<crate::thread::Handle, KThreadError> {
+        let slot = self
+            .cluster
+            .slot(cpu)
+            .unwrap_or_else(|| fail("K3 target CPU has no dispatcher slot"));
+        slot.with(|kernel| {
+            kernel.create_in_space(
+                ThreadParams {
+                    entry,
+                    arg,
+                    priority,
+                },
+                address_space,
+            )
+        })
+    }
+
     fn create_idle(&self, entry: u64, arg: u64) -> Result<crate::thread::Handle, KThreadError> {
         self.local_slot()
             .with(|kernel| kernel.create_idle(entry, arg))
@@ -210,8 +234,33 @@ impl K3Scheduler {
         self.with(|scheduler| scheduler.kill(thread, status))
     }
 
+    fn kill_on(
+        &self,
+        cpu: usize,
+        thread: crate::thread::Handle,
+        status: i32,
+    ) -> Result<(), ThreadError> {
+        let slot = self
+            .cluster
+            .slot(cpu)
+            .unwrap_or_else(|| fail("K3 kill target CPU has no dispatcher slot"));
+        slot.with(|kernel| kernel.sched_mut().kill(thread, status))
+    }
+
     fn reap(&self, thread: crate::thread::Handle) -> Result<i32, KThreadError> {
         self.local_slot().with(|kernel| kernel.destroy(thread))
+    }
+
+    fn reap_on(
+        &self,
+        cpu: usize,
+        thread: crate::thread::Handle,
+    ) -> Result<i32, KThreadError> {
+        let slot = self
+            .cluster
+            .slot(cpu)
+            .unwrap_or_else(|| fail("K3 reap target CPU has no dispatcher slot"));
+        slot.with(|kernel| kernel.destroy(thread))
     }
 
     fn wake(&self, thread: crate::thread::Handle) -> Result<WakeOutcome, ThreadError> {
@@ -392,6 +441,9 @@ impl K3ProcessEnv<'_> {
     }
 
     fn with_ipc<R>(&mut self, f: impl FnOnce(&mut K3IpcRuntime, &mut IpcEnv<'_, 4, 96>) -> R) -> R {
+        if crate::smp::cpu_local::current_id() != 0 {
+            fail("K3 D6 IPC runtime is restricted to its BSP-owned wait queues");
+        }
         let scheduler = self.scheduler;
         let sync_ptr = self.sync;
         let ipc_ptr = self.ipc;
@@ -413,6 +465,10 @@ impl ProcessEnv for K3ProcessEnv<'_> {
 
     fn current_thread(&self) -> Option<crate::thread::Handle> {
         self.scheduler.current()
+    }
+
+    fn current_cpu(&self) -> u32 {
+        crate::smp::cpu_local::current_id()
     }
 
     fn active_cr3(&self) -> u64 {
@@ -470,7 +526,16 @@ impl ProcessEnv for K3ProcessEnv<'_> {
     }
 
     fn kill_thread(&mut self, thread: crate::thread::Handle, status: i32) -> Result<(), EnvError> {
-        match self.scheduler.kill(thread, status) {
+        self.kill_thread_on(self.current_cpu(), thread, status)
+    }
+
+    fn kill_thread_on(
+        &mut self,
+        cpu: u32,
+        thread: crate::thread::Handle,
+        status: i32,
+    ) -> Result<(), EnvError> {
+        match self.scheduler.kill_on(cpu as usize, thread, status) {
             Ok(()) => Ok(()),
             Err(ThreadError::Stale) => Err(EnvError::Gone),
             Err(_) => Err(EnvError::Failed),
@@ -478,7 +543,15 @@ impl ProcessEnv for K3ProcessEnv<'_> {
     }
 
     fn reap_thread(&mut self, thread: crate::thread::Handle) -> Result<(), EnvError> {
-        match self.scheduler.reap(thread) {
+        self.reap_thread_on(self.current_cpu(), thread)
+    }
+
+    fn reap_thread_on(
+        &mut self,
+        cpu: u32,
+        thread: crate::thread::Handle,
+    ) -> Result<(), EnvError> {
+        match self.scheduler.reap_on(cpu as usize, thread) {
             Ok(_) => Ok(()),
             Err(KThreadError::Thread(ThreadError::Stale)) => Err(EnvError::Gone),
             Err(KThreadError::Thread(ThreadError::StillOnCpu)) => Err(EnvError::StillOnCpu),
