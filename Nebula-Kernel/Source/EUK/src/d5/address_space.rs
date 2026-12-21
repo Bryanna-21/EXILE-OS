@@ -33,6 +33,7 @@
 //!   mapped high. Until then only host/model use and `cr3_value()` are meaningful.
 
 use core::cmp::Ordering;
+use crate::nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory};
 
 pub const PAGE: u64 = 4096;
 pub const USER_START: u64 = PAGE;
@@ -88,22 +89,63 @@ pub enum Error {
     Active,
 }
 
-/// Physical memory access. All methods are bounds-checked by the implementation.
-pub trait PhysMem {
-    fn read_u64(&self, pa: u64) -> Result<u64, MemError>;
-    fn write_u64(&mut self, pa: u64, value: u64) -> Result<(), MemError>;
-    fn read_bytes(&self, pa: u64, out: &mut [u8]) -> Result<(), MemError>;
-    fn write_bytes(&mut self, pa: u64, data: &[u8]) -> Result<(), MemError>;
-    /// Zeroes the whole 4 KiB page at `pa` (page aligned).
-    fn zero_page(&mut self, pa: u64) -> Result<(), MemError>;
+/// Compatibility marker over the shared, fallible physical-memory contract.
+pub trait PhysMem: PhysicalMemory {}
+impl<T: PhysicalMemory> PhysMem for T {}
+
+/// Compatibility marker over the shared, lease-aware frame-provider contract.
+pub trait FrameAlloc: FrameProvider {}
+impl<T: FrameProvider> FrameAlloc for T {}
+
+fn map_contract_error(error: MemoryError) -> Error {
+    match error {
+        MemoryError::Misaligned => Error::Misaligned,
+        MemoryError::AddressOutOfRange => Error::BadFrame,
+        MemoryError::AddressOverflow => Error::OutOfUserRange,
+        MemoryError::ZeroLength => Error::ZeroLength,
+        MemoryError::OutOfFrames => Error::NoFrames,
+        MemoryError::NotAllocated | MemoryError::OwnershipMismatch => Error::FreeFailed,
+        MemoryError::PhysicalAccessFailed => Error::Phys,
+        MemoryError::WriteExecuteViolation => Error::Wx,
+        MemoryError::MappingExists => Error::Overlap,
+        MemoryError::NotMapped => Error::NotMapped,
+        MemoryError::PermissionDenied => Error::BadPerms,
+        _ => Error::Phys,
+    }
 }
 
-/// Source of 4 KiB physical frames.
-pub trait FrameAlloc {
-    /// Returns a 4 KiB-aligned frame, or `None` when exhausted.
-    fn alloc_frame(&mut self) -> Option<u64>;
-    /// Returns a frame; double or foreign frees are errors.
-    fn free_frame(&mut self, pa: u64) -> Result<(), FrameError>;
+fn read_phys<M: PhysMem + ?Sized>(mem: &M, pa: u64) -> Result<u64, Error> {
+    read_phys(mem, PhysAddr::new(pa).map_err(map_contract_error)?)
+        .map_err(map_contract_error)
+}
+
+fn write_phys<M: PhysMem + ?Sized>(mem: &mut M, pa: u64, value: u64) -> Result<(), Error> {
+    write_phys(mem, PhysAddr::new(pa).map_err(map_contract_error)?, value)
+        .map_err(map_contract_error)
+}
+
+fn read_bytes_phys<M: PhysMem + ?Sized>(mem: &M, pa: u64, out: &mut [u8]) -> Result<(), Error> {
+    read_bytes_phys(mem, PhysAddr::new(pa).map_err(map_contract_error)?, out)
+        .map_err(map_contract_error)
+}
+
+fn write_bytes_phys<M: PhysMem + ?Sized>(mem: &mut M, pa: u64, data: &[u8]) -> Result<(), Error> {
+    write_bytes_phys(mem, PhysAddr::new(pa).map_err(map_contract_error)?, data)
+        .map_err(map_contract_error)
+}
+
+fn zero_page<M: PhysMem + ?Sized>(mem: &mut M, pa: u64) -> Result<(), Error> {
+    mem.zero_frame(FrameAddr::new(pa).map_err(map_contract_error)?)
+        .map_err(map_contract_error)
+}
+
+fn allocate_frame<A: FrameAlloc + ?Sized>(frames: &mut A) -> Result<u64, Error> {
+    frames.allocate_frame().map(|frame| frame.get()).map_err(map_contract_error)
+}
+
+fn release_frame<A: FrameAlloc + ?Sized>(frames: &mut A, pa: u64) -> Result<(), Error> {
+    frames.release_frame(FrameAddr::new(pa).map_err(map_contract_error)?)
+        .map_err(map_contract_error)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -232,21 +274,21 @@ impl AddressSpace {
         }
         let pml4 = alloc_table(mem, frames)?;
         for i in KERNEL_HALF_FIRST..ENTRIES {
-            let entry = match mem.read_u64(kernel_pml4 + 8 * i as u64) {
+            let entry = match read_phys(mem, kernel_pml4 + 8 * i as u64) {
                 Ok(entry) => entry,
                 Err(_) => {
-                    let _ = frames.free_frame(pml4);
+                    let _ = release_frame(frames, pml4);
                     return Err(Error::Phys);
                 }
             };
             // A user PML4 entry in the copied kernel half would expose every reachable
             // lower-level user-accessible mapping to ring 3.
             if entry & US != 0 {
-                let _ = frames.free_frame(pml4);
+                let _ = release_frame(frames, pml4);
                 return Err(Error::Corrupt);
             }
-            if mem.write_u64(pml4 + 8 * i as u64, entry).is_err() {
-                let _ = frames.free_frame(pml4);
+            if write_phys(mem, pml4 + 8 * i as u64, entry).is_err() {
+                let _ = release_frame(frames, pml4);
                 return Err(Error::Phys);
             }
         }
@@ -294,7 +336,7 @@ impl AddressSpace {
         let mut t = self.pml4;
         let mut l = 4;
         while l > to_level {
-            let e = mem.read_u64(t + 8 * idx(va, l)).map_err(|_| Error::Phys)?;
+            let e = read_phys(mem, t + 8 * idx(va, l)).map_err(|_| Error::Phys)?;
             if e & P == 0 {
                 return Ok(None);
             }
@@ -316,14 +358,14 @@ impl AddressSpace {
         let mut l = 4;
         while l > 1 {
             let slot = t + 8 * idx(va, l);
-            let e = mem.read_u64(slot).map_err(|_| Error::Phys)?;
+            let e = read_phys(mem, slot).map_err(|_| Error::Phys)?;
             if e & P == 0 {
                 if e != 0 {
                     return Err(Error::Corrupt);
                 }
                 let f = alloc_table(mem, frames)?;
-                if mem.write_u64(slot, f | P | RW | US).is_err() {
-                    let _ = frames.free_frame(f);
+                if write_phys(mem, slot, f | P | RW | US).is_err() {
+                    let _ = release_frame(frames, f);
                     return Err(Error::Phys);
                 }
                 self.tables += 1;
@@ -341,7 +383,7 @@ impl AddressSpace {
 
     fn table_is_empty<M: PhysMem + ?Sized>(mem: &M, t: u64) -> Result<bool, Error> {
         for i in 0..ENTRIES as u64 {
-            if mem.read_u64(t + 8 * i).map_err(|_| Error::Phys)? != 0 {
+            if read_phys(mem, t + 8 * i).map_err(|_| Error::Phys)? != 0 {
                 return Ok(false);
             }
         }
@@ -367,15 +409,15 @@ impl AddressSpace {
             while va < end {
                 if let Some(parent) = self.descend(mem, va, child + 1)? {
                     let slot = parent + 8 * idx(va, child + 1);
-                    let e = mem.read_u64(slot).map_err(|_| Error::Phys)?;
+                    let e = read_phys(mem, slot).map_err(|_| Error::Phys)?;
                     if e & P != 0 {
                         let t = e & ADDR_MASK;
                         if Self::table_is_empty(mem, t)? {
-                            mem.write_u64(slot, 0).map_err(|_| Error::Phys)?;
+                            write_phys(mem, slot, 0).map_err(|_| Error::Phys)?;
                             // The active CPU may cache paging-structure references to this
                             // table. Invalidate before returning its physical frame to the allocator.
                             self.flush_if_current();
-                            frames.free_frame(t).map_err(|_| Error::FreeFailed)?;
+                            release_frame(frames, t).map_err(|_| Error::FreeFailed)?;
                             self.tables -= 1;
                         }
                     }
@@ -404,21 +446,21 @@ impl AddressSpace {
                 return Err(Error::Corrupt);
             };
             let slot = pt + 8 * idx(va, 1);
-            let e = mem.read_u64(slot).map_err(|_| Error::Phys)?;
+            let e = read_phys(mem, slot).map_err(|_| Error::Phys)?;
             if e & P == 0 {
                 // A previous attempt may have detached and released this leaf before a later
                 // page failed. Treat it idempotently; the region record remains until all pages
                 // have completed successfully.
                 continue;
             }
-            mem.write_u64(slot, 0).map_err(|_| Error::Phys)?;
+            write_phys(mem, slot, 0).map_err(|_| Error::Phys)?;
             // Never recycle an owned data frame while the active CPU may still have a TLB
             // translation to it.
             self.flush_if_current();
-            if owned && frames.free_frame(e & ADDR_MASK).is_err() {
+            if owned && release_frame(frames, e & ADDR_MASK).is_err() {
                 // FrameAlloc errors must leave the frame allocated. Restore its mapping so the
                 // retained region record still owns a reachable frame and teardown can retry.
-                if mem.write_u64(slot, e).is_err() {
+                if write_phys(mem, slot, e).is_err() {
                     return Err(Error::Corrupt);
                 }
                 self.flush_if_current();
@@ -523,14 +565,14 @@ impl AddressSpace {
         };
         let result = (|| {
             let slot = self.ensure_leaf_slot(mem, frames, va)?;
-            if mem.read_u64(slot).map_err(|_| Error::Phys)? != 0 {
+            if read_phys(mem, slot).map_err(|_| Error::Phys)? != 0 {
                 return Err(Error::Corrupt);
             }
-            mem.write_u64(slot, pte_for(pa, perms))
+            write_phys(mem, slot, pte_for(pa, perms))
                 .map_err(|_| Error::Phys)
         })();
         if result.is_err() && fresh {
-            let _ = frames.free_frame(pa);
+            let _ = release_frame(frames, pa);
         }
         result
     }
@@ -643,7 +685,7 @@ impl AddressSpace {
         for k in 0..n {
             let va = r.start + k * PAGE;
             let pt = self.descend(mem, va, 1)?.ok_or(Error::Corrupt)?;
-            let e = mem.read_u64(pt + 8 * idx(va, 1)).map_err(|_| Error::Phys)?;
+            let e = read_phys(mem, pt + 8 * idx(va, 1)).map_err(|_| Error::Phys)?;
             if e & P == 0 {
                 return Err(Error::Corrupt);
             }
@@ -652,14 +694,14 @@ impl AddressSpace {
             let va = r.start + k * PAGE;
             let pt = self.descend(mem, va, 1)?.ok_or(Error::Corrupt)?;
             let slot = pt + 8 * idx(va, 1);
-            let e = mem.read_u64(slot).map_err(|_| Error::Phys)?;
-            if mem.write_u64(slot, pte_for(e & ADDR_MASK, perms)).is_err() {
+            let e = read_phys(mem, slot).map_err(|_| Error::Phys)?;
+            if write_phys(mem, slot, pte_for(e & ADDR_MASK, perms)).is_err() {
                 for j in 0..k {
                     let vj = r.start + j * PAGE;
                     if let Ok(Some(ptj)) = self.descend(mem, vj, 1) {
                         let sj = ptj + 8 * idx(vj, 1);
-                        if let Ok(ej) = mem.read_u64(sj) {
-                            let _ = mem.write_u64(sj, pte_for(ej & ADDR_MASK, r.perms));
+                        if let Ok(ej) = read_phys(mem, sj) {
+                            let _ = write_phys(mem, sj, pte_for(ej & ADDR_MASK, r.perms));
                         }
                     }
                 }
@@ -683,7 +725,7 @@ impl AddressSpace {
         let Some(pt) = self.descend(mem, va, 1)? else {
             return Ok(None);
         };
-        let e = mem.read_u64(pt + 8 * idx(va, 1)).map_err(|_| Error::Phys)?;
+        let e = read_phys(mem, pt + 8 * idx(va, 1)).map_err(|_| Error::Phys)?;
         if e & P == 0 {
             return Ok(None);
         }
@@ -697,7 +739,7 @@ impl AddressSpace {
         access: Access,
     ) -> Result<u64, Error> {
         let pt = self.descend(mem, va, 1)?.ok_or(Error::NotMapped)?;
-        let e = mem.read_u64(pt + 8 * idx(va, 1)).map_err(|_| Error::Phys)?;
+        let e = read_phys(mem, pt + 8 * idx(va, 1)).map_err(|_| Error::Phys)?;
         if e & P == 0 {
             return Err(Error::NotMapped);
         }
@@ -767,7 +809,7 @@ impl AddressSpace {
             let e = self.page_pte(mem, cur & !(PAGE - 1), Access::Read)?;
             let off = cur & (PAGE - 1);
             let chunk = ((PAGE - off) as usize).min(data.len() - done);
-            mem.write_bytes((e & ADDR_MASK) + off, &data[done..done + chunk])
+            write_bytes_phys(mem, (e & ADDR_MASK) + off, &data[done..done + chunk])
                 .map_err(|_| Error::Phys)?;
             done += chunk;
         }
@@ -788,7 +830,7 @@ impl AddressSpace {
             let e = self.page_pte(mem, cur & !(PAGE - 1), Access::Read)?;
             let off = cur & (PAGE - 1);
             let chunk = ((PAGE - off) as usize).min(out.len() - done);
-            mem.read_bytes((e & ADDR_MASK) + off, &mut out[done..done + chunk])
+            read_bytes_phys(mem, (e & ADDR_MASK) + off, &mut out[done..done + chunk])
                 .map_err(|_| Error::Phys)?;
             done += chunk;
         }
@@ -838,7 +880,7 @@ impl AddressSpace {
 
         let mut first = None;
         for i in 0..KERNEL_HALF_FIRST as u64 {
-            match mem.read_u64(self.pml4 + 8 * i) {
+            match read_phys(mem, self.pml4 + 8 * i) {
                 Ok(e) if e & P != 0 => {
                     if let Err(e) = free_subtree(mem, frames, e & ADDR_MASK, 3, &mut self.tables) {
                         first.get_or_insert(e);
@@ -850,7 +892,7 @@ impl AddressSpace {
                 }
             }
         }
-        if frames.free_frame(self.pml4).is_err() {
+        if release_frame(frames, self.pml4).is_err() {
             first.get_or_insert(Error::FreeFailed);
         }
         self.tables = 0;
@@ -916,13 +958,13 @@ where
     M: PhysMem + ?Sized,
     A: FrameAlloc + ?Sized,
 {
-    let f = frames.alloc_frame().ok_or(Error::NoFrames)?;
+    let f = allocate_frame(frames)?;
     if !frame_ok(f) {
-        let _ = frames.free_frame(f);
+        let _ = release_frame(frames, f);
         return Err(Error::BadFrame);
     }
-    if mem.zero_page(f).is_err() {
-        let _ = frames.free_frame(f);
+    if zero_page(mem, f).is_err() {
+        let _ = release_frame(frames, f);
         return Err(Error::Phys);
     }
     Ok(f)
@@ -941,7 +983,7 @@ where
 {
     let mut first = None;
     for i in 0..ENTRIES as u64 {
-        let e = mem.read_u64(table + 8 * i).map_err(|_| Error::Phys)?;
+        let e = read_phys(mem, table + 8 * i).map_err(|_| Error::Phys)?;
         if e & P == 0 {
             continue;
         }
@@ -956,7 +998,7 @@ where
             first.get_or_insert(Error::Corrupt);
         }
     }
-    if frames.free_frame(table).is_err() {
+    if release_frame(frames, table).is_err() {
         first.get_or_insert(Error::FreeFailed);
     }
     *counter -= 1;
@@ -1067,39 +1109,51 @@ pub(crate) mod fakes {
             Ok(o)
         }
     }
-    impl PhysMem for TestMem {
-        fn read_u64(&self, pa: u64) -> Result<u64, MemError> {
-            if pa % 8 != 0 {
-                return Err(MemError);
-            }
+    impl TestMem {
+        pub fn read_u64(&self, pa: u64) -> Result<u64, MemError> {
+            if pa % 8 != 0 { return Err(MemError); }
             let o = self.off(pa, 8)?;
             Ok(u64::from_le_bytes(self.data[o..o + 8].try_into().unwrap()))
         }
-        fn write_u64(&mut self, pa: u64, v: u64) -> Result<(), MemError> {
-            if pa % 8 != 0 {
-                return Err(MemError);
-            }
+        pub fn write_u64(&mut self, pa: u64, value: u64) -> Result<(), MemError> {
+            if pa % 8 != 0 { return Err(MemError); }
             let o = self.off(pa, 8)?;
-            self.data[o..o + 8].copy_from_slice(&v.to_le_bytes());
+            self.data[o..o + 8].copy_from_slice(&value.to_le_bytes());
             Ok(())
         }
-        fn read_bytes(&self, pa: u64, out: &mut [u8]) -> Result<(), MemError> {
+        pub fn read_bytes(&self, pa: u64, out: &mut [u8]) -> Result<(), MemError> {
             let o = self.off(pa, out.len())?;
             out.copy_from_slice(&self.data[o..o + out.len()]);
             Ok(())
         }
-        fn write_bytes(&mut self, pa: u64, d: &[u8]) -> Result<(), MemError> {
-            let o = self.off(pa, d.len())?;
-            self.data[o..o + d.len()].copy_from_slice(d);
+        pub fn write_bytes(&mut self, pa: u64, data: &[u8]) -> Result<(), MemError> {
+            let o = self.off(pa, data.len())?;
+            self.data[o..o + data.len()].copy_from_slice(data);
             Ok(())
         }
-        fn zero_page(&mut self, pa: u64) -> Result<(), MemError> {
-            if pa % PAGE != 0 {
-                return Err(MemError);
-            }
+        pub fn zero_page(&mut self, pa: u64) -> Result<(), MemError> {
+            if pa % PAGE != 0 { return Err(MemError); }
             let o = self.off(pa, PAGE as usize)?;
             self.data[o..o + PAGE as usize].fill(0);
             Ok(())
+        }
+    }
+
+    impl PhysicalMemory for TestMem {
+        fn read_u64(&self, address: PhysAddr) -> Result<u64, MemoryError> {
+            TestMem::read_u64(self, address.get()).map_err(|_| MemoryError::PhysicalAccessFailed)
+        }
+        fn write_u64(&mut self, address: PhysAddr, value: u64) -> Result<(), MemoryError> {
+            TestMem::write_u64(self, address.get(), value).map_err(|_| MemoryError::PhysicalAccessFailed)
+        }
+        fn read_bytes(&self, address: PhysAddr, out: &mut [u8]) -> Result<(), MemoryError> {
+            TestMem::read_bytes(self, address.get(), out).map_err(|_| MemoryError::PhysicalAccessFailed)
+        }
+        fn write_bytes(&mut self, address: PhysAddr, data: &[u8]) -> Result<(), MemoryError> {
+            TestMem::write_bytes(self, address.get(), data).map_err(|_| MemoryError::PhysicalAccessFailed)
+        }
+        fn zero_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
+            TestMem::zero_page(self, frame.get()).map_err(|_| MemoryError::PhysicalAccessFailed)
         }
     }
 
@@ -1127,34 +1181,41 @@ pub(crate) mod fakes {
             self.used[((pa - ARENA_BASE) / PAGE) as usize]
         }
     }
-    impl FrameAlloc for TestFrames {
-        fn alloc_frame(&mut self) -> Option<u64> {
+    impl TestFrames {
+        pub fn alloc_frame(&mut self) -> Option<u64> {
             let call = self.calls;
             self.calls += 1;
-            if self.fail_at == Some(call) {
-                return None;
-            }
-            let i = self.used.iter().position(|u| !*u)?;
+            if self.fail_at == Some(call) { return None; }
+            let i = self.used.iter().position(|used| !*used)?;
             self.used[i] = true;
             Some(ARENA_BASE + i as u64 * PAGE)
         }
-        fn free_frame(&mut self, pa: u64) -> Result<(), FrameError> {
-            if self.fail_free_at == Some(pa) {
-                return Err(FrameError::NotAllocated);
-            }
-            if pa % PAGE != 0 {
-                return Err(FrameError::Misaligned);
-            }
+        pub fn free_frame(&mut self, pa: u64) -> Result<(), FrameError> {
+            if self.fail_free_at == Some(pa) { return Err(FrameError::NotAllocated); }
+            if pa % PAGE != 0 { return Err(FrameError::Misaligned); }
             let i = pa.checked_sub(ARENA_BASE).ok_or(FrameError::OutOfRange)? / PAGE;
             let i = i as usize;
-            if i >= self.used.len() {
-                return Err(FrameError::OutOfRange);
-            }
-            if !self.used[i] {
-                return Err(FrameError::NotAllocated);
-            }
+            if i >= self.used.len() { return Err(FrameError::OutOfRange); }
+            if !self.used[i] { return Err(FrameError::NotAllocated); }
             self.used[i] = false;
             Ok(())
+        }
+    }
+
+    impl FrameProvider for TestFrames {
+        fn allocate_frame(&mut self) -> Result<FrameAddr, MemoryError> {
+            let pa = self.alloc_frame().ok_or(MemoryError::OutOfFrames)?;
+            match FrameAddr::new(pa) {
+                Ok(frame) => Ok(frame),
+                Err(error) => { let _ = self.free_frame(pa); Err(error) }
+            }
+        }
+        fn release_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
+            self.free_frame(frame.get()).map_err(|error| match error {
+                FrameError::NotAllocated => MemoryError::NotAllocated,
+                FrameError::Misaligned => MemoryError::Misaligned,
+                FrameError::OutOfRange => MemoryError::AddressOutOfRange,
+            })
         }
     }
 
@@ -1884,7 +1945,14 @@ mod tests {
         assert_eq!(second, first + PAGE);
 
         space
-            .map_contiguous_frames(&mut fx.mem, &mut fx.frames, BASE, first, 2, Perms::rw())
+            .map_contiguous_frames(
+                &mut fx.mem,
+                &mut fx.frames,
+                BASE,
+                first,
+                2,
+                Perms::rw(),
+            )
             .unwrap();
         assert_eq!(space.translate(&fx.mem, BASE).unwrap().unwrap().0, first);
         assert_eq!(
@@ -1900,4 +1968,5 @@ mod tests {
         fx.frames.free_frame(second).unwrap();
         space.destroy(&mut fx.mem, &mut fx.frames).unwrap();
     }
+
 }
