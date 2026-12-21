@@ -668,7 +668,7 @@ fn k3_switch_complete(previous: Option<crate::thread::Handle>) {
     }
     let (processes, env) = unsafe { runtime_state(&state_guard) };
     if processes
-        .thread_exited(env, process, thread, status)
+        .thread_exited_on(env, cpu as u32, process, thread, status)
         .is_err()
     {
         fail("K3 D5 thread-exit collection failed after architecture context switch");
@@ -704,7 +704,7 @@ extern "sysv64" fn k3_thread_exit(status: i32) -> ! {
 }
 
 extern "sysv64" fn k3_process_entry(which: u64) -> i32 {
-    k3_require_bsp();
+    let cpu = crate::smp::cpu_local::current_id();
     let state_guard = K3_RUNTIME_LOCK.lock();
     let (processes, env) = unsafe { runtime_state(&state_guard) };
     let thread = match which {
@@ -712,7 +712,7 @@ extern "sysv64" fn k3_process_entry(which: u64) -> i32 {
         2 => env.thread_b,
         _ => fail("K3 process trampoline received an invalid process selector"),
     };
-    let launch = match processes.launch_info(thread) {
+    let launch = match processes.launch_info_on(cpu, thread) {
         Some(launch) => launch,
         None => fail("K3 process trampoline has no D5 launch frame"),
     };
@@ -946,7 +946,7 @@ fn user_write(frame: &mut TrapFrame, expected: &[u8]) -> i64 {
 }
 
 fn syscall_handler(frame: &mut TrapFrame) {
-    k3_require_bsp();
+    let cpu = crate::smp::cpu_local::current_id();
     let state_guard = K3_RUNTIME_LOCK.lock();
     let active = crate::smp::cpu_local::current().active_process();
     if active != 1 && active != 2 {
@@ -964,7 +964,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     Some(thread) => thread,
                     None => fail("surviving process A has no current scheduler thread"),
                 };
-                let handle_a = match processes.owner_of(current) {
+                let handle_a = match processes.owner_of_on(cpu, current) {
                     Some(handle) => handle,
                     None => fail("surviving process A ownership missing at exit"),
                 };
@@ -986,7 +986,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     );
                 }
                 if processes
-                    .live_owner_identity(current)
+                    .live_owner_identity_on(cpu, current)
                     .map(|identity| identity.0)
                     != Some(PID_A.load(Ordering::Acquire))
                 {
@@ -1915,7 +1915,7 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
         }
     };
     let _ = reason;
-    k3_require_bsp();
+    let cpu = crate::smp::cpu_local::current_id();
     let state_guard = K3_RUNTIME_LOCK.lock();
     let (processes, env) = unsafe { runtime_state(&state_guard) };
     let current = env
@@ -1923,14 +1923,14 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
         .current()
         .unwrap_or_else(|| fail("user-fault containment has no current thread"));
     let handle_b = processes
-        .owner_of(current)
+        .owner_of_on(cpu, current)
         .unwrap_or_else(|| fail("user-fault containment cannot identify process B"));
     let handle_a = processes
         .root()
         .unwrap_or_else(|| fail("user-fault containment lost surviving process A"));
-    if processes.owner_of(env.thread_a) != Some(handle_a)
+    if processes.owner_of_on(0, env.thread_a) != Some(handle_a)
         || processes
-            .live_owner_identity(env.thread_a)
+            .live_owner_identity_on(0, env.thread_a)
             .map(|identity| identity.0)
             != Some(PID_A.load(Ordering::Acquire))
         || processes
