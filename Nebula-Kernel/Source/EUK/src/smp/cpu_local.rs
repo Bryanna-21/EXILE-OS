@@ -529,23 +529,27 @@ mod tests {
         current().syscall_user_rsp.store(0x1234, Ordering::Release);
         current().set_active_space(0xAAAA);
         current().set_active_process(1, 101);
+        current().need_resched.store(true, Ordering::Release);
         sim_set_cpu(1);
         init_slot(1, 1, 0x2000).unwrap();
         set_current_kernel_stack(0x9000).unwrap();
         current().syscall_user_rsp.store(0x5678, Ordering::Release);
         current().set_active_space(0xBBBB);
         current().set_active_process(2, 202);
+        current().need_resched.store(false, Ordering::Release);
         assert_eq!(current().kernel_stack_top(), 0x9000);
         assert_eq!(current().syscall_user_rsp.load(Ordering::Acquire), 0x5678);
         assert_eq!(current().active_space(), 0xBBBB);
         assert_eq!(current().active_process(), 2);
         assert_eq!(current().active_pid(), 202);
+        assert!(!current().need_resched.load(Ordering::Acquire));
         sim_set_cpu(0);
         assert_eq!(current().kernel_stack_top(), 0x8000);
         assert_eq!(current().syscall_user_rsp.load(Ordering::Acquire), 0x1234);
         assert_eq!(current().active_space(), 0xAAAA);
         assert_eq!(current().active_process(), 1);
         assert_eq!(current().active_pid(), 101);
+        assert!(current().need_resched.load(Ordering::Acquire));
     }
 
     #[test]

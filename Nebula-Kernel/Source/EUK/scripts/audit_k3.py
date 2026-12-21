@@ -250,10 +250,14 @@ usermode = (ROOT / "src/d5/usermode.rs").read_text(encoding="utf-8")
 need("pub active_space: AtomicUsize" in cpu_local
      and "pub active_process: AtomicU8" in cpu_local
      and "pub active_pid: AtomicU64" in cpu_local
-     and "set_active_process(&self, process: u8, pid: u64)" in cpu_local,
+     and "set_active_process(&self, process: u8, pid: u64)" in cpu_local
+     and "need_resched: AtomicBool" in cpu_local,
      "active process identity and address-space pointers must be CPU-local")
 need("local.set_active_space(space as usize)" in runtime
      and "local.set_active_process(active, pid)" in runtime
+     and "current().need_resched.store(true, Ordering::Release)" in runtime
+     and "current().need_resched.swap(false, Ordering::AcqRel)" in runtime
+     and "K3_RESCHED" not in runtime
      and "current().active_process()" in runtime
      and "ACTIVE_SPACE" not in runtime and "ACTIVE_PROCESS" not in runtime
      and "K3_ACTIVE_CR3" not in runtime,
