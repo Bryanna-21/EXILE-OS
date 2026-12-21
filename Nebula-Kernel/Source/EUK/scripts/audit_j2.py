@@ -141,7 +141,7 @@ try:
   allowed += ("Nebula-Kernel/Core/Memory/", ".github/workflows/nebula-consolidation.yml")
  if head == "nebula/memory-physical-access-bridge-2026-12-21":
   allowed += ("Nebula-Kernel/Source/EUK/src/d5/nebula_adapter.rs", "Nebula-Kernel/Source/EUK/src/kernel.rs", "Nebula-Kernel/Source/EUK/src/h2/nebula_adapter.rs", "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/nebula_memory.rs")
- if head == "nebula/euk-h2-memory-adapter-2026-12-21":
+ if head in ("nebula/euk-h2-memory-adapter-2026-12-21", "nebula/d5-address-space-contract-adapter-2026-12-21"):
   allowed += ("Nebula-Kernel/Source/EUK/src/h2/mod.rs", "Nebula-Kernel/Source/EUK/src/h2/nebula_adapter.rs")
  if head == "nebula/d5-address-space-contract-adapter-2026-12-21":
   allowed += ("Nebula-Kernel/Source/EUK/src/d5/nebula_adapter.rs", "Nebula-Kernel/Source/EUK/src/d5/address_space.rs")
