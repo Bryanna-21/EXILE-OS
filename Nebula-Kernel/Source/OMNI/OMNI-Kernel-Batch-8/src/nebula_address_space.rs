@@ -8,7 +8,7 @@
 
 use crate::paging::{MapError, Mapper, Perms, PhysMem, FrameSource, Translation, UserWindow, PAGE_SIZE};
 use crate::nebula_memory_contract::{
-    AddressSpaceBackend, FrameAddr, FrameRange, MemoryError, PagePermissions, PhysAddr,
+    AddressSpaceBackend, FrameAddr, FrameRange, MemoryError, PagePermissions, PhysAddr, Translation as ContractTranslation,
 };
 
 #[derive(Clone, Copy)]
@@ -127,7 +127,7 @@ impl<'a, M: PhysMem, A: FrameSource, const N: usize> OmniAddressSpaceBackend<'a,
         Ok(range.start.get())
     }
 
-    pub fn translate(&self, virtual_address: u64) -> Option<Translation> {
+    pub fn translate_raw(&self, virtual_address: u64) -> Option<Translation> {
         self.mapper.translate(virtual_address)
     }
 
@@ -277,7 +277,7 @@ impl<M: PhysMem, A: FrameSource, const N: usize> AddressSpaceBackend
         for index in 0..record.frames.pages {
             let va = virtual_address + index * PAGE_SIZE;
             let expected = record.frames.start.get() + index * PAGE_SIZE;
-            let actual = self.mapper.translate(va).ok_or(MemoryError::NotMapped)?.phys;
+            let actual = self.mapper.translate_checked(va).map_err(map_error)?.ok_or(MemoryError::NotMapped)?.phys;
             if actual != expected {
                 return Err(MemoryError::OwnershipMismatch);
             }
@@ -317,12 +317,22 @@ impl<M: PhysMem, A: FrameSource, const N: usize> AddressSpaceBackend
         Ok(record.frames)
     }
 
-    fn translate_phys(&self, virtual_address: u64) -> Result<Option<PhysAddr>, MemoryError> {
+    fn translate(&self, virtual_address: u64) -> Result<Option<ContractTranslation>, MemoryError> {
         self.ensure_healthy()?;
         self.mapper
             .translate_checked(virtual_address)
             .map_err(map_error)?
-            .map(|translation| PhysAddr::new(translation.phys))
+            .map(|translation| {
+                Ok(ContractTranslation {
+                    physical: PhysAddr::new(translation.phys)?,
+                    page_size: translation.size,
+                    permissions: PagePermissions {
+                        writable: translation.write,
+                        executable: translation.exec,
+                        user: translation.user,
+                    },
+                })
+            })
             .transpose()
     }
 }
@@ -410,10 +420,13 @@ mod tests {
         let mut backend = OmniAddressSpaceBackend::<_, _, 8>::new(mapper);
         let range = FrameRange::new(FrameAddr::new(first).unwrap(), 2).unwrap();
         backend.map_region(WINDOW_START, range, PagePermissions::USER_RW).unwrap();
-        assert_eq!(
-            backend.translate_phys(WINDOW_START + PAGE_SIZE + 17).unwrap().unwrap().get(),
-            second + 17
-        );
+        let translation = backend
+            .translate(WINDOW_START + PAGE_SIZE + 17)
+            .unwrap()
+            .unwrap();
+        assert_eq!(translation.physical.get(), second + 17);
+        assert_eq!(translation.page_size, PAGE_SIZE);
+        assert_eq!(translation.permissions, PagePermissions::USER_RW);
         assert_eq!(backend.unmap_region(WINDOW_START).unwrap(), range);
         backend.destroy_tables().unwrap();
         assert_eq!(frames.free(first), Ok(()));

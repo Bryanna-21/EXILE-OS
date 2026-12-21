@@ -144,11 +144,21 @@ impl<M: PhysMem, A: FrameAlloc> AddressSpaceBackend for D5AddressSpaceBackend<'_
         Ok(range)
     }
 
-    fn translate_phys(&self, virtual_address: u64) -> Result<Option<PhysAddr>, MemoryError> {
+    fn translate(&self, virtual_address: u64) -> Result<Option<Translation>, MemoryError> {
         self.space
             .translate(self.memory, virtual_address)
             .map_err(map_space_error)?
-            .map(|(physical, _)| PhysAddr::new(physical))
+            .map(|(physical, permissions)| {
+                Ok(Translation {
+                    physical: PhysAddr::new(physical)?,
+                    page_size: PAGE_SIZE,
+                    permissions: PagePermissions {
+                        writable: permissions.write,
+                        executable: permissions.exec,
+                        user: permissions.user,
+                    },
+                })
+            })
             .transpose()
     }
 
