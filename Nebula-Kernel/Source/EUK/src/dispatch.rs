@@ -465,6 +465,17 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
         Ok(GHandle { cpu, handle })
     }
 
+    /// Resolve the address-space identity recorded in the owning CPU's live thread table.
+    /// This is used by process-aware adapters to reject stale or mismatched remote handles
+    /// before issuing a wake or other cross-CPU operation.
+    pub fn address_space_of(&self, thread: GHandle) -> Result<AddressSpaceId, ClusterError> {
+        let slot = self.slot(thread.cpu).ok_or(ClusterError::BadCpu)?;
+        if !slot.is_installed() {
+            return Err(ClusterError::BadCpu);
+        }
+        Ok(slot.with(|kernel| kernel.address_space_of(thread.handle))?)
+    }
+
     /// Wakes a thread on whichever CPU owns it. Safe from any CPU or interrupt context. If the
     /// target runs on another CPU that CPU is kicked so an idle one notices the new work.
     pub fn wake(&self, g: GHandle) -> Result<WakeOutcome, ClusterError> {
