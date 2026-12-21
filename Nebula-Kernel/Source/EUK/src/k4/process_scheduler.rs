@@ -3,8 +3,8 @@
 //! D5 remains the authority for process identity and address-space lifetime. This adapter binds
 //! each scheduled process thread to its D5 process id, address-space identity, and owning CPU.
 //! It never migrates a started thread: the dispatcher only supports migration of
-//! never-run threads. The dispatcher preserves the thread's address-space identity across that
-//! operation, but this adapter does not yet update its process-level owner handle after migration.
+//! never-run threads. The adapter migrates the exact dispatcher handle and returns the replacement
+//! CPU-qualified owner handle while preserving D5 process and address-space identity.
 //!
 //! The adapter is opt-in and is not wired into the fixed BSP-only K3 demo. AP execution is only
 //! valid when the boot path has installed a KernelSlot on that AP, connected the D5 process owner
@@ -163,9 +163,154 @@ pub fn select_process_cpu<const N: usize, M: StackMemory, const C: usize>(
         .ok_or(ProcessScheduleError::NoEligibleCpu)
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(euk_k4_policy_harness)))]
 mod tests {
     use super::*;
+
+    use crate::dispatch::{Cluster, Kernel};
+    use crate::kstack::{GUARD_BYTES, StackPool};
+    use crate::kthread::{Config, StackMemory};
+    use crate::thread::Priority;
+    use std::vec::Vec;
+
+    const BASE: u64 = 0x20_0000;
+    const STACK: u64 = 16 * 1024;
+    const SLOT: u64 = STACK + GUARD_BYTES;
+    const ENTRY: u64 = 0x10_2000;
+
+    struct Mem(Vec<u8>);
+    impl StackMemory for Mem {
+        fn write(&mut self, addr: u64, data: &[u8]) -> Result<(), crate::kthread::MemError> {
+            let start = addr.checked_sub(BASE).ok_or(crate::kthread::MemError)? as usize;
+            let end = start
+                .checked_add(data.len())
+                .ok_or(crate::kthread::MemError)?;
+            self.0
+                .get_mut(start..end)
+                .ok_or(crate::kthread::MemError)?
+                .copy_from_slice(data);
+            Ok(())
+        }
+        fn zero(&mut self, addr: u64, len: u64) -> Result<(), crate::kthread::MemError> {
+            let start = addr.checked_sub(BASE).ok_or(crate::kthread::MemError)? as usize;
+            let end = start
+                .checked_add(len as usize)
+                .ok_or(crate::kthread::MemError)?;
+            self.0
+                .get_mut(start..end)
+                .ok_or(crate::kthread::MemError)?
+                .fill(0);
+            Ok(())
+        }
+    }
+
+    fn cluster() -> Cluster<8, Mem, 2> {
+        let cluster = Cluster::new();
+        for cpu in 0..2 {
+            let pool = StackPool::new(BASE, 8 * SLOT, STACK, 1 << 30).unwrap();
+            let kernel = Kernel::new(
+                Config {
+                    text_start: 0x10_0000,
+                    text_end: 0x11_0000,
+                    trampoline: 0x10_0100,
+                },
+                pool,
+                Mem(vec![0xAA; (8 * SLOT) as usize]),
+            )
+            .unwrap();
+            cluster.install(cpu, kernel).unwrap();
+            cluster
+                .slot(cpu)
+                .unwrap()
+                .with(|kernel| kernel.create_idle(ENTRY, 0).unwrap());
+        }
+        cluster
+    }
+
+    fn params() -> ThreadParams {
+        ThreadParams {
+            entry: ENTRY,
+            arg: 0,
+            priority: Priority::new(3).unwrap(),
+        }
+    }
+
+    #[test]
+    fn migration_updates_only_the_requested_process_owner() {
+        let cluster = cluster();
+        let placement = ProcessPlacement {
+            pid: 41,
+            address_space: 0x41,
+            allowed_cpus: 0b11,
+        };
+        let requested = create_process_thread(&cluster, 0b01, placement, params()).unwrap();
+        let unrelated_placement = ProcessPlacement {
+            pid: 42,
+            address_space: 0x42,
+            allowed_cpus: 0b11,
+        };
+        let unrelated =
+            create_process_thread(&cluster, 0b01, unrelated_placement, params()).unwrap();
+
+        let moved = migrate_process_thread(&cluster, placement, requested, 1).unwrap();
+        assert_eq!(moved.pid(), 41);
+        assert_eq!(moved.address_space(), 0x41);
+        assert_eq!(moved.owner().cpu, 1);
+        assert_eq!(cluster.address_space_of(moved.owner()), Ok(0x41));
+        assert_eq!(unrelated.owner().cpu, 0);
+        assert_eq!(cluster.address_space_of(unrelated.owner()), Ok(0x42));
+        assert_eq!(cluster.load(0), Some(1));
+        assert_eq!(cluster.load(1), Some(1));
+    }
+
+    #[test]
+    fn migration_rejects_mismatched_identity_and_disallowed_cpu() {
+        let cluster = cluster();
+        let placement = ProcessPlacement {
+            pid: 51,
+            address_space: 0x51,
+            allowed_cpus: 0b01,
+        };
+        let thread = create_process_thread(&cluster, 0b01, placement, params()).unwrap();
+        assert_eq!(
+            migrate_process_thread(
+                &cluster,
+                ProcessPlacement {
+                    pid: 52,
+                    ..placement
+                },
+                thread,
+                1
+            ),
+            Err(ProcessScheduleError::AddressSpaceMismatch)
+        );
+        assert_eq!(
+            migrate_process_thread(&cluster, placement, thread, 1),
+            Err(ProcessScheduleError::MigrationTargetNotAllowed)
+        );
+        assert_eq!(thread.owner().cpu, 0);
+        assert_eq!(cluster.address_space_of(thread.owner()), Ok(0x51));
+    }
+
+    #[test]
+    fn migration_rejects_started_thread_without_substituting_another() {
+        let cluster = cluster();
+        let placement = ProcessPlacement {
+            pid: 61,
+            address_space: 0x61,
+            allowed_cpus: 0b11,
+        };
+        let thread = create_process_thread(&cluster, 0b01, placement, params()).unwrap();
+        cluster.slot(0).unwrap().with(|kernel| {
+            let _ = kernel.sched_mut().schedule();
+        });
+        assert_eq!(
+            migrate_process_thread(&cluster, placement, thread, 1),
+            Err(ProcessScheduleError::MigrationNotPossible)
+        );
+        assert_eq!(thread.owner().cpu, 0);
+        assert_eq!(cluster.address_space_of(thread.owner()), Ok(0x61));
+    }
 
     #[test]
     fn process_policy_rejects_zero_pid_kernel_space_and_empty_affinity() {
