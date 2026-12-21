@@ -526,7 +526,11 @@ mod tests {
         assert_eq!(translation.physical.get(), second + 17);
         assert_eq!(translation.page_size, PAGE_SIZE);
         assert_eq!(translation.permissions, PagePermissions::USER_RW);
-        struct RecordingTlb { root: Option<FrameAddr>, start: u64, pages: u64 }
+        struct RecordingTlb {
+            root: Option<FrameAddr>,
+            start: u64,
+            pages: u64,
+        }
         impl TlbInvalidator for RecordingTlb {
             fn invalidate_range(
                 &mut self,
