@@ -156,7 +156,8 @@ def main() -> None:
     ).splitlines()
     nebula_paths = NEBULA_STAGING_PATHS if __import__("os").environ.get("GITHUB_HEAD_REF") == "nebula/phase-2-scheduler-core-rebased-2026-12-19" or __import__("os").environ.get("GITHUB_REF_NAME") == "nebula/phase-2-scheduler-core-rebased-2026-12-19" else set()
     head = __import__("os").environ.get("GITHUB_HEAD_REF") or __import__("os").environ.get("GITHUB_REF_NAME")
-    inventory_paths = {"Nebula-Kernel/CONSOLIDATION.json"} if head == "nebula/post-retirement-inventory-2026-12-21" else set()
+    inventory_paths = ({"Nebula-Kernel/CONSOLIDATION.json", "Meta/Exile/validation/tests/test_exile_validate.py"}
+                       if head == "nebula/post-retirement-inventory-2026-12-21" else set())
     unexpected = sorted(p for p in set(changed) - nebula_paths - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS - K_SERVICE_PATHS - K6_PATHS - K7_PATHS - J5_VALIDATION_PATHS - NATIVE_BUILD_TOOLCHAIN_PATHS - NEBULA_CONFORMANCE_PATHS - inventory_paths if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES)))
     if unexpected:
         raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))
