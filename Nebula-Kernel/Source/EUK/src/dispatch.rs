@@ -593,7 +593,7 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
                         && thread.dispatches() == 0
                         && !thread.on_cpu()
                         && !thread.is_idle())
-                        .then_some(handle)
+                    .then_some(handle)
                     }),
                 None => src.sched().find_unstarted(),
             };
