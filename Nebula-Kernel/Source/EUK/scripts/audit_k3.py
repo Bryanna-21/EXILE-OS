@@ -257,7 +257,7 @@ need("D5 remains the sole process identity/ownership authority" in runtime
      and "static K3_CLUSTER: Cluster<4,K3StackMem" in runtime_compact
      and "K3_CLUSTER.install(cpu,kernel)" in runtime_compact
      and "create_in_space_on(" in runtime
-     and "thread_exited_on(env,cpuas u32" in runtime_compact,
+     and "thread_exited_on(env,cpuasu32" in runtime_compact,
      "QEMU runtime must register CPU-qualified D5 processes with per-CPU dispatcher slots")
 cpu_local = (ROOT / "src/smp/cpu_local.rs").read_text(encoding="utf-8")
 usermode = (ROOT / "src/d5/usermode.rs").read_text(encoding="utf-8")
