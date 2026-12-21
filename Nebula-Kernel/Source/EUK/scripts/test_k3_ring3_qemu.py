@@ -59,6 +59,7 @@ EXPECTED = (
 )
 K4_EXPECTED = (
     "EUK: K4 remote TLB shootdown acknowledged before address-space reclaim",
+    "EUK: K3 AP scheduler online",
 )
 
 
@@ -111,6 +112,11 @@ def boot_profile(out: Path, profile: str, build_args: list[str], vcpus: int,
                     f"{profile} ring-3 QEMU missing {token!r} on {machine}/{vcpus} vCPUs\n{log}"
                 )
         if profile == "k3-k4-smp":
+            ap_entries = result.stdout.count(K4_EXPECTED[1])
+            if ap_entries != vcpus - 1:
+                raise SystemExit(
+                    f"{profile} entered {ap_entries} AP schedulers, expected {vcpus - 1} on {machine}\n{log}"
+                )
             ack = K4_EXPECTED[0]
             process_b_reclaim = "EUK: K3 process B deferred reap/reclaim completed"
             if result.stdout.count(ack) < 2:
