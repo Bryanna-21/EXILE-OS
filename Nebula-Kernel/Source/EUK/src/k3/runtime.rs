@@ -27,6 +27,7 @@ use crate::d6::ipc_wait::{Context as IpcContext, Env as IpcEnv, RecvStatus};
 use crate::d6::object::Error as IpcError;
 use crate::d6::service::{Access, NoRestart, RestartPolicy, ServiceLimits};
 use crate::dispatch::{self, CpuHooks, Kernel, KernelSlot};
+use crate::smp::ticket_lock::{TicketGuard, TicketLock};
 use crate::frame::TrapFrame;
 use crate::g4::loader;
 use crate::gdt::{USER_CODE, USER_DATA};
@@ -145,6 +146,10 @@ static K3_SCHEDULER: K3Scheduler = K3Scheduler { slot: &K3_KERNEL };
 static K3_RESCHED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 static K3_EXIT_PENDING: StaticCell<Option<(crate::thread::Handle, ProcHandle, i32)>> =
     StaticCell(UnsafeCell::new(None));
+/// Serializes every mutable access to the pinned K3 process table and environment. The ticket
+/// lock masks local IRQs and preemption while held; it must never span a scheduler switch.
+type K3RuntimeGuard = TicketGuard<'static, ()>;
+static K3_RUNTIME_LOCK: TicketLock<()> = TicketLock::new(());
 static K3_ACTIVE_CR3: AtomicU64 = AtomicU64::new(0);
 static K3_CR3_A: AtomicU64 = AtomicU64::new(0);
 static K3_CR3_B: AtomicU64 = AtomicU64::new(0);
@@ -424,23 +429,24 @@ impl ProcessEnv for K3ProcessEnv<'_> {
     }
 }
 
-/// Returns the pinned process table and process environment. The opt-in runtime is single-BSP;
-/// the two objects are disjoint and no other code accesses them after their pointers are published.
+/// Returns the pinned process table and process environment while the caller holds the
+/// global K3 runtime ticket. Returned borrows are tied to that guard.
 ///
 /// # Safety
 /// The pointers are published only by run(), whose stack frame never returns. Callers must end
-/// both mutable borrows before any dispatcher context switch. Timer IRQ code never calls this
-/// function; it borrows the static D6 cells only under the scheduler lock.
-unsafe fn runtime_state() -> (
-    &'static mut ProcessTable<4>,
-    &'static mut K3ProcessEnv<'static>,
+/// both mutable borrows and drop the guard before any dispatcher context switch. Timer IRQ code
+/// never calls this function; it borrows the static D6 cells only under the scheduler lock.
+unsafe fn runtime_state<'a>(_guard: &'a K3RuntimeGuard) -> (
+    &'a mut ProcessTable<4>,
+    &'a mut K3ProcessEnv<'static>,
 ) {
     let processes = PROCESS_TABLE_PTR.load(Ordering::Acquire);
     let env = PROCESS_ENV_PTR.load(Ordering::Acquire);
     if processes.is_null() || env.is_null() {
         fail("K3 process runtime state is not initialized");
     }
-    // SAFETY: see the function contract; the runtime is single-CPU and non-returning.
+    // SAFETY: run() pins both objects for the non-returning runtime, and the required ticket
+    // guard serializes access across CPUs for the lifetime of the returned borrows.
     unsafe { (&mut *processes, &mut *env) }
 }
 
@@ -511,6 +517,7 @@ fn k3_switch_thread(
 
 fn k3_switch_complete(previous: Option<crate::thread::Handle>) {
     let Some(previous) = previous else { return };
+    let state_guard = K3_RUNTIME_LOCK.lock();
     // Only a thread explicitly marked as exiting may be collected here. The callback runs on
     // the incoming thread's stack, after Scheduler::switch_complete cleared on_cpu for previous.
     let pending = unsafe { &mut *K3_EXIT_PENDING.0.get() };
@@ -520,7 +527,7 @@ fn k3_switch_complete(previous: Option<crate::thread::Handle>) {
     if thread != previous {
         return;
     }
-    let (processes, env) = unsafe { runtime_state() };
+    let (processes, env) = unsafe { runtime_state(&state_guard) };
     if processes
         .thread_exited(env, process, thread, status)
         .is_err()
@@ -532,6 +539,8 @@ fn k3_switch_complete(previous: Option<crate::thread::Handle>) {
         fail("K3 live-process accounting underflow");
     }
     *pending = None;
+    release_runtime_state(processes, env);
+    drop(state_guard);
 }
 
 extern "sysv64" fn k3_first_run() {
@@ -556,7 +565,8 @@ extern "sysv64" fn k3_thread_exit(status: i32) -> ! {
 }
 
 extern "sysv64" fn k3_process_entry(which: u64) -> i32 {
-    let (processes, env) = unsafe { runtime_state() };
+    let state_guard = K3_RUNTIME_LOCK.lock();
+    let (processes, env) = unsafe { runtime_state(&state_guard) };
     let thread = match which {
         1 => env.thread_a,
         2 => env.thread_b,
@@ -568,6 +578,7 @@ extern "sysv64" fn k3_process_entry(which: u64) -> i32 {
     };
     let frame = launch.frame;
     release_runtime_state(processes, env);
+    drop(state_guard);
     match unsafe { enter_user(&frame) } {
         Ok(never) => match never {},
         Err(_) => fail("K3 process ring-3 entry rejected"),
@@ -581,7 +592,8 @@ extern "sysv64" fn k3_idle(_: u64) -> i32 {
             // Stop timer delivery before borrowing the mutable process environment for final
             // invariants and cleanup. This idle thread is the only remaining execution context.
             let _interrupts_were_enabled = k3_irq_save();
-            let (processes, env) = unsafe { runtime_state() };
+            let state_guard = K3_RUNTIME_LOCK.lock();
+            let (processes, env) = unsafe { runtime_state(&state_guard) };
             if processes.live() != 0 {
                 fail("K3 process count changed during finalization");
             }
@@ -742,6 +754,7 @@ fn user_write(frame: &mut TrapFrame, expected: &[u8]) -> i64 {
 }
 
 fn syscall_handler(frame: &mut TrapFrame) {
+    let state_guard = K3_RUNTIME_LOCK.lock();
     let active = ACTIVE_PROCESS.load(Ordering::Acquire);
     if active != 1 && active != 2 {
         fail("syscall before K3 runtime activation");
@@ -753,7 +766,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 if frame.rdi != 0 {
                     fail("surviving process A returned a nonzero exit status");
                 }
-                let (processes, env) = unsafe { runtime_state() };
+                let (processes, env) = unsafe { runtime_state(&state_guard) };
                 let current = match env.scheduler.current() {
                     Some(thread) => thread,
                     None => fail("surviving process A has no current scheduler thread"),
@@ -804,11 +817,12 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 crate::serial("EUK: K3 user fault isolated; surviving process A resumed\n");
                 // Release process-state borrows before the incoming stack performs D5 collection.
                 release_runtime_state(processes, env);
+                drop(state_guard);
                 unsafe { dispatch::exit_current(&K3_KERNEL, 0) }
             }
             n if n == Sysno::GetPid as u64 => {
                 require_stage(&STAGE_A, 0, 1, "process A getpid out of order");
-                let (processes, env) = unsafe { runtime_state() };
+                let (processes, env) = unsafe { runtime_state(&state_guard) };
                 let current = env
                     .scheduler
                     .current()
@@ -856,12 +870,13 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     frame.rax = SyscallError::Inval as i64 as u64;
                     return;
                 }
-                let (_, env) = unsafe { runtime_state() };
+                let (_, env) = unsafe { runtime_state(&state_guard) };
                 let current = env
                     .scheduler
                     .current()
                     .unwrap_or_else(|| fail("process A timer sleep has no current thread"));
                 release_process_env(env);
+                drop(state_guard);
                 // Do not retain a mutable process environment borrow while the idle timer handler
                 // and process B run on their own stacks.
                 if !matches!(
@@ -870,13 +885,15 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 ) {
                     fail("process A did not enter the scheduler timed-sleep state");
                 }
-                let (_, env) = unsafe { runtime_state() };
+                let state_guard = K3_RUNTIME_LOCK.lock();
+                let (_, env) = unsafe { runtime_state(&state_guard) };
                 if ACTIVE_PROCESS.load(Ordering::Acquire) != 1
                     || env.scheduler.current() != Some(current)
                 {
                     fail("process A timer sleep resumed on the wrong thread");
                 }
                 release_process_env(env);
+                drop(state_guard);
                 frame.rax = 0;
                 crate::serial("EUK: K3 process A resumed after timed scheduler sleep\n");
             }
@@ -892,7 +909,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     return;
                 }
                 let receiver = Pid(PID_A.load(Ordering::Acquire));
-                let (processes, env) = unsafe { runtime_state() };
+                let (processes, env) = unsafe { runtime_state(&state_guard) };
                 let current = env
                     .scheduler
                     .current()
@@ -951,7 +968,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     fail("process A IPC copy_from_user rejected its message");
                 }
                 let sender = Pid(PID_A.load(Ordering::Acquire));
-                let (processes, env) = unsafe { runtime_state() };
+                let (processes, env) = unsafe { runtime_state(&state_guard) };
                 let current = env
                     .scheduler
                     .current()
@@ -1024,7 +1041,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     return;
                 }
                 let sender = Pid(PID_A.load(Ordering::Acquire));
-                let (processes, env) = unsafe { runtime_state() };
+                let (processes, env) = unsafe { runtime_state(&state_guard) };
                 let current = env
                     .scheduler
                     .current()
@@ -1080,7 +1097,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     fail("process A CANCEL grant receive out of order");
                 }
                 let receiver = Pid(PID_A.load(Ordering::Acquire));
-                let (processes, env) = unsafe { runtime_state() };
+                let (processes, env) = unsafe { runtime_state(&state_guard) };
                 let current = env.scheduler.current().unwrap_or_else(|| {
                     fail("process A CANCEL grant receive has no current thread")
                 });
@@ -1131,7 +1148,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     }
                 };
                 let sender = Pid(PID_A.load(Ordering::Acquire));
-                let (processes, env) = unsafe { runtime_state() };
+                let (processes, env) = unsafe { runtime_state(&state_guard) };
                 let current = env
                     .scheduler
                     .current()
@@ -1178,7 +1195,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     }
                 };
                 let sender = Pid(PID_A.load(Ordering::Acquire));
-                let (processes, env) = unsafe { runtime_state() };
+                let (processes, env) = unsafe { runtime_state(&state_guard) };
                 let current = env.scheduler.current().unwrap_or_else(|| {
                     fail("process A IPC capability close has no current thread")
                 });
@@ -1209,7 +1226,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 {
                     fail("process A private data or syscall result was corrupted");
                 }
-                let (processes, env) = unsafe { runtime_state() };
+                let (processes, env) = unsafe { runtime_state(&state_guard) };
                 let current = env
                     .scheduler
                     .current()
@@ -1225,6 +1242,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     "EUK: K3 process A blocks on IPC handoff using its own kernel stack\n",
                 );
                 release_runtime_state(processes, env);
+                drop(state_guard);
                 // SAFETY: the syscall handler runs in thread context with IF masked by entry.
                 if unsafe {
                     dispatch::block_current(&K3_KERNEL, BlockReason::Event(K3_HANDOFF_EVENT))
@@ -1232,13 +1250,15 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 {
                     fail("dispatcher failed to block process A at IPC handoff");
                 }
-                let (_, env) = unsafe { runtime_state() };
+                let state_guard = K3_RUNTIME_LOCK.lock();
+                let (_, env) = unsafe { runtime_state(&state_guard) };
                 if ACTIVE_PROCESS.load(Ordering::Acquire) != 1
                     || env.scheduler.current() != Some(current)
                 {
                     fail("process A did not resume on its own kernel stack after process B fault");
                 }
                 release_process_env(env);
+                drop(state_guard);
                 frame.rax = 0;
             }
             _ => fail("unexpected syscall from process A"),
@@ -1249,7 +1269,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     fail("process B CANCEL grant send out of order");
                 }
                 let sender = Pid(PID_B.load(Ordering::Acquire));
-                let (processes, env) = unsafe { runtime_state() };
+                let (processes, env) = unsafe { runtime_state(&state_guard) };
                 let current = env
                     .scheduler
                     .current()
@@ -1324,7 +1344,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     return;
                 }
                 let sender = Pid(PID_B.load(Ordering::Acquire));
-                let (processes, env) = unsafe { runtime_state() };
+                let (processes, env) = unsafe { runtime_state(&state_guard) };
                 let current = env
                     .scheduler
                     .current()
@@ -1379,7 +1399,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     frame.rax = SyscallError::Inval as i64 as u64;
                     return;
                 }
-                let (processes, env) = unsafe { runtime_state() };
+                let (processes, env) = unsafe { runtime_state(&state_guard) };
                 let current = env
                     .scheduler
                     .current()
@@ -1407,12 +1427,14 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 }
                 crate::serial("EUK: K3 timed D6 IPC receive blocked on B's private kernel stack\n");
                 release_runtime_state(processes, env);
+                drop(state_guard);
                 // A blocked syscall continuation must not keep mutable process-state borrows
                 // while the timer IRQ and idle scheduler wake the timed receiver.
                 if unsafe { dispatch::reschedule(&K3_KERNEL) }.is_err() {
                     fail("K3 dispatcher failed to schedule away from timed IPC receiver");
                 }
-                let (_, env) = unsafe { runtime_state() };
+                let state_guard = K3_RUNTIME_LOCK.lock();
+                let (_, env) = unsafe { runtime_state(&state_guard) };
                 if ACTIVE_PROCESS.load(Ordering::Acquire) != 2
                     || env.scheduler.current() != Some(current)
                 {
@@ -1441,7 +1463,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     frame.rax = SyscallError::Inval as i64 as u64;
                     return;
                 }
-                let (processes, env) = unsafe { runtime_state() };
+                let (processes, env) = unsafe { runtime_state(&state_guard) };
                 let current = env
                     .scheduler
                     .current()
@@ -1468,12 +1490,14 @@ fn syscall_handler(frame: &mut TrapFrame) {
                             "EUK: K3 D6 IPC receive blocked on B's private kernel stack\n",
                         );
                         release_runtime_state(processes, env);
+                        drop(state_guard);
                         // D6 blocked B in the sole Scheduler; the continuation owns no mutable
                         // process-state borrows while A runs and later wakes it.
                         if unsafe { dispatch::reschedule(&K3_KERNEL) }.is_err() {
                             fail("K3 dispatcher failed to switch away from blocked process B");
                         }
-                        let (_, env) = unsafe { runtime_state() };
+                        let state_guard = K3_RUNTIME_LOCK.lock();
+                        let (_, env) = unsafe { runtime_state(&state_guard) };
                         if ACTIVE_PROCESS.load(Ordering::Acquire) != 2
                             || env.scheduler.current() != Some(current)
                         {
@@ -1568,7 +1592,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
             }
             n if n == Sysno::GetPid as u64 => {
                 require_stage(&STAGE_B, 1, 2, "process B getpid out of order");
-                let (processes, env) = unsafe { runtime_state() };
+                let (processes, env) = unsafe { runtime_state(&state_guard) };
                 let current = env
                     .scheduler
                     .current()
@@ -1615,7 +1639,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 {
                     fail("process B private data or process A isolation was corrupted");
                 }
-                let (processes, env) = unsafe { runtime_state() };
+                let (processes, env) = unsafe { runtime_state(&state_guard) };
                 let current = env
                     .scheduler
                     .current()
@@ -1653,6 +1677,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 // Process A's blocked thread is terminated/reaped by ProcessTable::exit; B's
                 // current stack is reclaimed only after the dispatcher switches to idle.
                 release_runtime_state(processes, env);
+                drop(state_guard);
                 unsafe { dispatch::exit_current(&K3_KERNEL, 0) }
             }
             _ => fail("unexpected syscall from process B"),
@@ -1677,7 +1702,8 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
         }
     };
     let _ = reason;
-    let (processes, env) = unsafe { runtime_state() };
+    let state_guard = K3_RUNTIME_LOCK.lock();
+    let (processes, env) = unsafe { runtime_state(&state_guard) };
     let current = env
         .scheduler
         .current()
@@ -1743,6 +1769,7 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
     // Release process-state borrows before switching to A; the incoming-stack callback performs
     // D5 thread/address-space reclamation after this stack is no longer executing.
     release_runtime_state(processes, env);
+    drop(state_guard);
     // SAFETY: trap entry from ring 3 has IF clear and the dispatcher switches away from B.
     unsafe { dispatch::exit_current(&K3_KERNEL, -1) }
 }
