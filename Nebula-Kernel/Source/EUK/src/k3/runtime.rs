@@ -240,9 +240,7 @@ fn ensure_bsp_cpu_local() {
             fail("K3 could not initialize BSP CpuLocal");
         }
     }
-    if crate::smp::cpu_local::install_gs(0).is_err()
-        || crate::smp::cpu_local::current_id() != 0
-    {
+    if crate::smp::cpu_local::install_gs(0).is_err() || crate::smp::cpu_local::current_id() != 0 {
         fail("K3 could not establish BSP GS ownership");
     }
 }
@@ -990,7 +988,8 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 if len == 0 || len > MAX_PAYLOAD || frame.rsi > MAX_PAYLOAD as u64 {
                     fail("process A IPC payload length rejected");
                 }
-                let space_ptr = crate::smp::cpu_local::current().active_space() as *mut AddressSpace;
+                let space_ptr =
+                    crate::smp::cpu_local::current().active_space() as *mut AddressSpace;
                 if space_ptr.is_null() {
                     fail("process A IPC send has no active address space");
                 }
@@ -1062,7 +1061,8 @@ fn syscall_handler(frame: &mut TrapFrame) {
                         return;
                     }
                 };
-                let space_ptr = crate::smp::cpu_local::current().active_space() as *mut AddressSpace;
+                let space_ptr =
+                    crate::smp::cpu_local::current().active_space() as *mut AddressSpace;
                 if space_ptr.is_null() {
                     fail("process A explicit-handle IPC send has no active address space");
                 }
@@ -1366,7 +1366,8 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     frame.rax = SyscallError::Inval as i64 as u64;
                     return;
                 }
-                let space_ptr = crate::smp::cpu_local::current().active_space() as *mut AddressSpace;
+                let space_ptr =
+                    crate::smp::cpu_local::current().active_space() as *mut AddressSpace;
                 if space_ptr.is_null() {
                     fail("EchoService response has no active address space");
                 }
@@ -1615,7 +1616,8 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 require_stage(&STAGE_B, 0, 1, "process B IPC receive out of order");
                 crate::serial("EUK: K3 denied IPC send with receive-only capability\\n");
                 crate::serial("EUK: K3 live IPC request received; transferred rights verified\\n");
-                let space_ptr = crate::smp::cpu_local::current().active_space() as *mut AddressSpace;
+                let space_ptr =
+                    crate::smp::cpu_local::current().active_space() as *mut AddressSpace;
                 if space_ptr.is_null() {
                     fail("process B address space missing during IPC resume");
                 }
