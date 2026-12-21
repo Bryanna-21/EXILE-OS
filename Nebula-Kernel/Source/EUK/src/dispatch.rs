@@ -579,17 +579,17 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
             let Some(h) = src.sched().find_unstarted() else {
                 return Ok(None);
             };
-            let (entry, arg, priority) = src.sched_mut().take_unstarted(h)?;
+            let (entry, arg, priority, address_space) = src.sched_mut().take_unstarted(h)?;
             src.destroy(h)?; // Terminated and off-CPU: scrubs and frees the stack
             let params = ThreadParams {
                 entry: entry as u64,
                 arg: arg as u64,
                 priority,
             };
-            match dst.create(params) {
+            match dst.create_in_space(params, address_space) {
                 Ok(nh) => Ok(Some(nh)),
                 Err(e) => {
-                    src.create(params)?; // put it back; never lose a thread
+                    src.create_in_space(params, address_space)?; // restore the original binding
                     Err(e)
                 }
             }
