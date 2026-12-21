@@ -10,7 +10,7 @@ use super::{
     handle::H2FrameHandle,
     owner::FrameOwner,
     ownership::H2Memory,
-    nebula_memory_contract::{FrameProvider, MemoryError, PhysAddr},
+    nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError},
 };
 use crate::frame_alloc::FrameError;
 
@@ -51,7 +51,7 @@ impl<'m, 'a, const R: usize, const A: usize, const N: usize, const L: usize>
 impl<const R: usize, const A: usize, const N: usize, const L: usize> FrameProvider
     for H2FrameProvider<'_, '_, R, A, N, L>
 {
-    fn allocate_frame(&mut self) -> Result<PhysAddr, MemoryError> {
+    fn allocate_frame(&mut self) -> Result<FrameAddr, MemoryError> {
         let slot = self
             .leases
             .iter()
@@ -61,7 +61,7 @@ impl<const R: usize, const A: usize, const N: usize, const L: usize> FrameProvid
             .memory
             .allocate(self.owner, AllocationConstraints::new(1))
             .map_err(map_error)?;
-        let address = match PhysAddr::new(handle.physical()) {
+        let address = match FrameAddr::new(handle.physical()) {
             Ok(address) => address,
             Err(error) => {
                 let mut handle = handle;
@@ -73,7 +73,7 @@ impl<const R: usize, const A: usize, const N: usize, const L: usize> FrameProvid
         Ok(address)
     }
 
-    fn release_frame(&mut self, frame: PhysAddr) -> Result<(), MemoryError> {
+    fn release_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
         let slot = self
             .leases
             .iter()
