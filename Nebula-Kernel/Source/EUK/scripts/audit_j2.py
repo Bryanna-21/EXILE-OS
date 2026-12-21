@@ -137,6 +137,7 @@ try:
  head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git", "-C", str(REPO), "branch", "--show-current"], capture_output=True, text=True, check=False).stdout.strip()
  if head == "nebula/post-retirement-inventory-2026-12-21":
   allowed += ("Nebula-Kernel/CONSOLIDATION.json",)
+  allowed += ("Meta/Exile/validation/tests/test_exile_validate.py",)
  if head == "omni/remove-serenity-kernel-2026-12-18":
   deleted_kernel = set(subprocess.run(
    ["git", "-C", str(REPO), "diff", "--name-only", "--diff-filter=D", "origin/main...HEAD", "--", "Kernel/"],
