@@ -211,7 +211,10 @@ mod tests {
             let mut provider = OmniFrameProvider::new(&mut allocator);
             let frame = provider.allocate_frame().unwrap();
             assert_eq!(provider.release_frame(frame), Ok(()));
-            assert_eq!(provider.release_frame(frame), Err(MemoryError::NotAllocated));
+            assert_eq!(
+                provider.release_frame(frame),
+                Err(MemoryError::NotAllocated)
+            );
         }
         assert_eq!(allocator.free_frames(), before);
     }
