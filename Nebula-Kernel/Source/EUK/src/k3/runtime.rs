@@ -81,8 +81,9 @@ const K3_ADDRESS_SPACE_B: crate::thread::AddressSpaceId = 2;
 static DATA_PA_A: AtomicU64 = AtomicU64::new(0);
 static DATA_PA_B: AtomicU64 = AtomicU64::new(0);
 
-// The opt-in K3 runtime is BSP-only. These large D6 tables live in static storage rather than
-// the 16 KiB boot stack, and all access is serialized by the single-CPU syscall path.
+// K3 remains BSP-execution-only until its per-CPU scheduler and active-address-space state are
+// integrated. Large D6 tables live in static storage; process-table/environment access is
+// serialized by K3_RUNTIME_LOCK.
 struct StaticCell<T>(UnsafeCell<T>);
 unsafe impl<T> Sync for StaticCell<T> {}
 

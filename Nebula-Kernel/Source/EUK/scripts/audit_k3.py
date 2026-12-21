@@ -257,6 +257,10 @@ need("SYSCALL_KERNEL_RSP_OFFSET" in usermode
      and "SYSCALL_USER_RSP_OFFSET" in cpu_local,
      "SYSCALL entry GS offsets must derive from the CpuLocal layout")
 
+need("fn ensure_bsp_cpu_local()" in runtime
+     and "cpu_local::init_slot(0, 0, stack_top)" in runtime
+     and "cpu_local::install_gs(0)" in runtime,
+     "standalone K3 boot must establish the BSP CpuLocal/GS contract before syscall entry")
 need("impl ProcessEnv for K3ProcessEnv" in runtime and "PROCESS_ENV_PTR" in runtime
      and "unsafe fn runtime_state<'a>(" in runtime and "K3RuntimeGuard" in runtime
      and "K3_RUNTIME_LOCK: TicketLock<()>" in runtime and "drop(state_guard)" in runtime
