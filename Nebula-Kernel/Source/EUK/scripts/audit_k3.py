@@ -247,6 +247,18 @@ need("D5 ProcessTable owns two processes and two user threads" in runtime
      "QEMU runtime must register D5 processes with the existing dispatcher-owned scheduler")
 cpu_local = (ROOT / "src/smp/cpu_local.rs").read_text(encoding="utf-8")
 usermode = (ROOT / "src/d5/usermode.rs").read_text(encoding="utf-8")
+need("pub active_space: AtomicUsize" in cpu_local
+     and "pub active_process: AtomicU8" in cpu_local
+     and "pub active_pid: AtomicU64" in cpu_local
+     and "set_active_process(&self, process: u8, pid: u64)" in cpu_local,
+     "active process identity and address-space pointers must be CPU-local")
+need("local.set_active_space(space as usize)" in runtime
+     and "local.set_active_process(active, pid)" in runtime
+     and "current().active_process()" in runtime
+     and "ACTIVE_SPACE" not in runtime and "ACTIVE_PROCESS" not in runtime
+     and "K3_ACTIVE_CR3" not in runtime,
+     "K3 active process, address-space and CR3 state must not be shared globals")
+
 need("pub fn set_current_kernel_stack(top: u64)" in cpu_local
      and "pub(super) fn set_kernel_stack(id: CpuId, top: u64)" in cpu_local
      and "pub syscall_user_rsp: AtomicU64" in cpu_local,
@@ -265,7 +277,7 @@ need("impl ProcessEnv for K3ProcessEnv" in runtime and "PROCESS_ENV_PTR" in runt
      and "unsafe fn runtime_state<'a>(" in runtime and "K3RuntimeGuard" in runtime
      and "K3_RUNTIME_LOCK: TicketLock<()>" in runtime and "drop(state_guard)" in runtime
      and "runtime_state(&state_guard)" in runtime
-     and "K3_ACTIVE_CR3.store(cr3, Ordering::Release)" in runtime
+     and "local.set_active_cr3(cr3)" in runtime
      and "KThreadError::Thread(ThreadError::StillOnCpu)" in runtime,
      "live D5 teardown must use the H2-backed environment and refuse stack/address-space reclaim before switch completion")
 timer_handler = runtime.split("fn k3_timer_irq", 1)[1].split("fn install_k3_timer", 1)[0]
@@ -295,7 +307,7 @@ need("PROCESS_A_ARG" in runtime and "PROCESS_B_ARG" in runtime and "DATA_PA_A" i
      and "PID_A" in runtime and "PID_B" in runtime,
      "per-process PID and private memory isolation verification missing")
 need("Sysno::Write" in runtime and "copy_from_user" in runtime and "SyscallError::Fault" in runtime
-     and "ACTIVE_SPACE" in runtime,
+     and "current().active_space() as *mut AddressSpace" in runtime,
      "user-origin write must use the active D5 address space and validate/copy user memory")
 need("EUK: K3 dual-process CR3 handoff and isolation ok" in runtime,
      "dual-process runtime acceptance marker missing")
