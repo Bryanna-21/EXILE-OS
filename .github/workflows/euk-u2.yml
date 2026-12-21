@@ -42,16 +42,14 @@ jobs:
 
       - name: Install build and QEMU tools
         run: |
-          # The hosted runner may inject Microsoft's package feed, which is not
-          # needed by this job and can intermittently return HTTP 403. Keep the
-          # Ubuntu repositories as the authoritative source for these tools.
-          sudo find /etc/apt/sources.list.d -maxdepth 1 -type f \\
-            \\( -name '*.list' -o -name '*.sources' \\) \\
-            -exec sh -c 'for source do
-              if grep -q "packages.microsoft.com" "$source"; then
-                mv "$source" "$source.disabled"
-              fi
-            done' sh {} +
+          # This job uses Ubuntu packages only; ignore an injected Microsoft feed
+          # that can return HTTP 403 on hosted runners.
+          sudo bash -c 'for source in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            [ -f "$source" ] || continue
+            if grep -q "packages.microsoft.com" "$source"; then
+              mv "$source" "$source.disabled"
+            fi
+          done'
           sudo apt-get update
           sudo apt-get install -y gcc binutils clang lld qemu-system-x86 grub-pc-bin grub-common xorriso mtools
 
