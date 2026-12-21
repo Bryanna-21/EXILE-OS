@@ -288,26 +288,6 @@ def audit_protected():
                 normalized = normalized.replace(
                     'subprocess.run(["git", "-C", str(REPO), "archive", "-o", str(tar), BASE, "ExileKernel", "Meta/Exile/platform/src/hal"], check=True)',
                     'subprocess.run([ "git", "-C", str(REPO), "archive", "-o", str(tar), BASE, "ExileKernel", "Meta/Exile/platform/src/hal"], check=True)', 1)
-                normalized = normalized.replace(
-                    "import hashlib\nimport json\n",
-                    "import hashlib\n", 1)
-                normalized = normalized.replace(
-                    '''# Compare against the immutable PR base from the event payload. A merge-base can
-# be substantially older when a downstream candidate selectively syncs newer mainline
-# integration files; that would compare against the wrong kernel image.
-event_path = os.environ.get("GITHUB_EVENT_PATH")
-try:
-    event = json.loads(pathlib.Path(event_path).read_text(encoding="utf-8")) if event_path else {}
-    event_base = event.get("pull_request", {}).get("base", {}).get("sha", "")
-except (OSError, json.JSONDecodeError):
-    event_base = ""
-BASE = event_base or ((subprocess.run(["git", "-C", str(REPO), "merge-base", "HEAD", "FETCH_HEAD"], capture_output=True, text=True).stdout.strip() if shutil.which("git") else "") or "f5e96df6eb381ad7cf3bdc9fbe02bc83122b287f")''',
-                    'BASE = (subprocess.run(["git", "-C", str(REPO), "merge-base", "HEAD", "FETCH_HEAD"], capture_output=True, text=True).stdout.strip() if shutil.which("git") else "") or "f5e96df6eb381ad7cf3bdc9fbe02bc83122b287f"', 1)
-                # Normalize the retired-root archive command exactly; its formatting and
-                # source path are the only additional downstream harness differences.
-                normalized = normalized.replace(
-                    'subprocess.run(["git", "-C", str(REPO), "archive", "-o", str(tar), BASE, "Nebula-Kernel/Source/EUK", "Meta/Exile/platform/src/hal"], check=True)',
-                    'subprocess.run([ "git", "-C", str(REPO), "archive", "-o", str(tar), BASE, "ExileKernel", "Meta/Exile/platform/src/hal"], check=True)', 1)
                 require(normalized != current and normalized == baseline,
                         "downstream I1 harness changed beyond the exact PR-base selector")
                 continue
