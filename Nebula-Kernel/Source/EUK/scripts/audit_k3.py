@@ -293,7 +293,7 @@ need("pub fn ap_enter(cpu: u32) -> !" in runtime
      and "K3_KERNEL" not in runtime,
      "K3 APs must enter CPU-local dispatchers and retain separate kernel-only idle contexts")
 need("let cpu = crate::smp::cpu_local::current_id() as usize" in runtime
-     and "[Option<(crate::thread::Handle, ProcHandle, i32)>; crate::smp::cpu_local::MAX_CPUS]" in runtime
+     and "[Option<(crate::thread::Handle, ProcHandle, i32)>; crate::smp::MAX_CPUS]" in runtime
      and "(*K3_EXIT_PENDING.0.get())[cpu]" in runtime,
      "deferred exit/reap continuations must be CPU-local because local Handles can collide")
 need("k3_require_bsp();" in runtime and "fn k3_require_bsp()" in runtime,

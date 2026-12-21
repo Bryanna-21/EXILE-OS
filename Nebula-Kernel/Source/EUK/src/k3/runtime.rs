@@ -91,7 +91,7 @@ const K3_STACK_SLOTS: usize = 4;
 const K3_STACK_BYTES: u64 = 16 * 1024;
 const K3_STACK_POOL_BYTES_PER_CPU: usize =
     (K3_STACK_SLOTS as u64 * (K3_STACK_BYTES + GUARD_BYTES)) as usize;
-const K3_STACK_POOL_BYTES: usize = K3_STACK_POOL_BYTES_PER_CPU * crate::smp::cpu_local::MAX_CPUS;
+const K3_STACK_POOL_BYTES: usize = K3_STACK_POOL_BYTES_PER_CPU * crate::smp::MAX_CPUS;
 const _: () = assert!(K3_STACK_POOL_BYTES_PER_CPU % 4096 == 0);
 
 #[repr(C, align(4096))]
@@ -136,19 +136,19 @@ impl StackMemory for K3StackMem {
     }
 }
 
-static K3_CLUSTER: Cluster<4, K3StackMem, { crate::smp::cpu_local::MAX_CPUS }> = Cluster::new();
+static K3_CLUSTER: Cluster<4, K3StackMem, { crate::smp::MAX_CPUS }> = Cluster::new();
 static K3_CLUSTER_READY: AtomicBool = AtomicBool::new(false);
 
 struct K3Scheduler {
-    cluster: &'static Cluster<4, K3StackMem, { crate::smp::cpu_local::MAX_CPUS }>,
+    cluster: &'static Cluster<4, K3StackMem, { crate::smp::MAX_CPUS }>,
 }
 
 static K3_SCHEDULER: K3Scheduler = K3Scheduler {
     cluster: &K3_CLUSTER,
 };
 static K3_EXIT_PENDING: StaticCell<
-    [Option<(crate::thread::Handle, ProcHandle, i32)>; crate::smp::cpu_local::MAX_CPUS],
-> = StaticCell(UnsafeCell::new([None; crate::smp::cpu_local::MAX_CPUS]));
+    [Option<(crate::thread::Handle, ProcHandle, i32)>; crate::smp::MAX_CPUS],
+> = StaticCell(UnsafeCell::new([None; crate::smp::MAX_CPUS]));
 /// Serializes every mutable access to the pinned K3 process table and environment. The ticket
 /// lock masks local IRQs and preemption while held; it must never span a scheduler switch.
 type K3RuntimeGuard = TicketGuard<'static, ()>;
@@ -331,7 +331,7 @@ fn k3_take_resched() -> bool {
         .swap(false, Ordering::AcqRel)
 }
 fn k3_kick_cpu(cpu: usize) {
-    if cpu >= crate::smp::cpu_local::MAX_CPUS {
+    if cpu >= crate::smp::MAX_CPUS {
         fail("K3 reschedule target CPU is out of range");
     }
     let local = crate::smp::cpu_local::current();
@@ -582,7 +582,7 @@ fn k3_switch_complete(previous: Option<crate::thread::Handle>) {
     // Only a thread explicitly marked as exiting may be collected here. The callback runs on
     // the incoming thread's stack, after Scheduler::switch_complete cleared on_cpu for previous.
     let cpu = crate::smp::cpu_local::current_id() as usize;
-    if cpu >= crate::smp::cpu_local::MAX_CPUS {
+    if cpu >= crate::smp::MAX_CPUS {
         fail("K3 switch-completion CPU is out of range");
     }
     let pending = unsafe { &mut (*K3_EXIT_PENDING.0.get())[cpu] };
@@ -684,7 +684,7 @@ pub fn ap_enter(cpu: u32) -> ! {
     while !K3_CLUSTER_READY.load(Ordering::Acquire) {
         core::hint::spin_loop();
     }
-    if cpu as usize >= crate::smp::cpu_local::MAX_CPUS {
+    if cpu as usize >= crate::smp::MAX_CPUS {
         fail("K3 AP bootstrap CPU index is out of range");
     }
     // dispatch::reschedule requires IF clear for the complete context-switch window.
@@ -931,7 +931,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 }
                 unsafe {
                     let cpu = crate::smp::cpu_local::current_id() as usize;
-                    if cpu >= crate::smp::cpu_local::MAX_CPUS {
+                    if cpu >= crate::smp::MAX_CPUS {
                         fail("K3 process A exit CPU is out of range");
                     }
                     (*K3_EXIT_PENDING.0.get())[cpu] = Some((current, handle_a, 0));
@@ -1808,7 +1808,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 }
                 unsafe {
                     let cpu = crate::smp::cpu_local::current_id() as usize;
-                    if cpu >= crate::smp::cpu_local::MAX_CPUS {
+                    if cpu >= crate::smp::MAX_CPUS {
                         fail("K3 process B exit CPU is out of range");
                     }
                     (*K3_EXIT_PENDING.0.get())[cpu] = Some((current, handle_b, 0));
@@ -1896,7 +1896,7 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
     env.faulted_handle_b = Some(handle_b);
     unsafe {
         let cpu = crate::smp::cpu_local::current_id() as usize;
-        if cpu >= crate::smp::cpu_local::MAX_CPUS {
+        if cpu >= crate::smp::MAX_CPUS {
             fail("K3 process fault CPU is out of range");
         }
         (*K3_EXIT_PENDING.0.get())[cpu] = Some((current, handle_b, -1));
@@ -2009,7 +2009,7 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         text_end: core::ptr::addr_of!(__text_end) as usize as u64,
         trampoline: switch::trampoline_address(),
     };
-    for cpu in 0..crate::smp::cpu_local::MAX_CPUS {
+    for cpu in 0..crate::smp::MAX_CPUS {
         let offset = match cpu.checked_mul(K3_STACK_POOL_BYTES_PER_CPU) {
             Some(offset) => offset,
             None => fail("K3 per-CPU stack-pool offset overflow"),
