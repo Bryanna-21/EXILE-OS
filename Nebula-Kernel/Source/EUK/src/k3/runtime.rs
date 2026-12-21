@@ -169,7 +169,12 @@ impl K3Scheduler {
     ) -> Result<crate::thread::Handle, KThreadError> {
         self.slot.with(|kernel| {
             kernel.create_in_space(
-                ThreadParams { entry, arg, priority },
+                ThreadParams {
+                    entry,
+                    arg,
+                    priority,
+                },
+
                 address_space,
             )
         })
@@ -449,7 +454,11 @@ fn release_runtime_state<'a>(
 #[inline(always)]
 fn release_process_env(_env: &mut K3ProcessEnv<'static>) {}
 
-fn k3_switch_thread(_thread: crate::thread::Handle, stack_top: u64, address_space: crate::thread::AddressSpaceId) {
+fn k3_switch_thread(
+    _thread: crate::thread::Handle,
+    stack_top: u64,
+    address_space: crate::thread::AddressSpaceId,
+) {
     let kernel_root = KERNEL_CR3.load(Ordering::Acquire);
     if kernel_root == 0 {
         fail("K3 switch hook has no kernel root");
@@ -1872,21 +1881,29 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     // The scheduler owns each thread's address-space identity. The architecture hook
     // consumes that identity directly when it activates the corresponding CR3.
     let thread_b = match scheduler.create_in_space(
-        k3_entry(k3_process_entry), 2, priority, K3_ADDRESS_SPACE_B,
+        k3_entry(k3_process_entry),
+        2,
+        priority,
+        K3_ADDRESS_SPACE_B,
     ) {
         Ok(thread) => thread,
         Err(_) => fail("D5 process B thread/stack allocation"),
     };
     let thread_a = match scheduler.create_in_space(
-        k3_entry(k3_process_entry), 1, priority, K3_ADDRESS_SPACE_A,
+        k3_entry(k3_process_entry),
+        1,
+        priority,
+        K3_ADDRESS_SPACE_A,
     ) {
         Ok(thread) => thread,
         Err(_) => fail("D5 process A thread/stack allocation"),
     };
-    let canonical_spaces = K3_KERNEL.with(|kernel| (
-        kernel.address_space_of(thread_a).ok(),
-        kernel.address_space_of(thread_b).ok(),
-    ));
+    let canonical_spaces = K3_KERNEL.with(|kernel| {
+        (
+            kernel.address_space_of(thread_a).ok(),
+            kernel.address_space_of(thread_b).ok(),
+        )
+    });
     if canonical_spaces != (Some(K3_ADDRESS_SPACE_A), Some(K3_ADDRESS_SPACE_B)) {
         fail("K3 canonical scheduler address-space ownership mismatch");
     }
