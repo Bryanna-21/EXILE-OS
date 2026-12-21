@@ -431,6 +431,7 @@ impl AddressSpace {
         len: u64,
         perms: Perms,
         given: Option<&[u64]>,
+        contiguous: Option<u64>,
     ) -> Result<(), Error>
     where
         M: PhysMem + ?Sized,
@@ -452,17 +453,29 @@ impl AddressSpace {
             .position(Option::is_none)
             .ok_or(Error::NoRegions)?;
         let n = len / PAGE;
+        if given.is_some() && contiguous.is_some() {
+            return Err(Error::BadFrame);
+        }
         if let Some(g) = given {
             if g.len() as u64 != n || !g.iter().all(|&f| frame_ok(f)) {
                 return Err(Error::BadFrame);
             }
         }
-        let owned = given.is_none();
+        if let Some(base) = contiguous {
+            let end = base.checked_add(len).ok_or(Error::BadFrame)?;
+            if !frame_ok(base) || end > PHYS_LIMIT {
+                return Err(Error::BadFrame);
+            }
+        }
+        let owned = given.is_none() && contiguous.is_none();
         let mut done = 0u64;
         let mut failure = None;
         while done < n {
             let va = start + done * PAGE;
-            let step = self.install_page(mem, frames, va, perms, given.map(|g| g[done as usize]));
+            let supplied = given
+                .map(|list| list[done as usize])
+                .or_else(|| contiguous.map(|base| base + done * PAGE));
+            let step = self.install_page(mem, frames, va, perms, supplied);
             match step {
                 Ok(()) => done += 1,
                 Err(e) => {
@@ -530,7 +543,7 @@ impl AddressSpace {
         M: PhysMem + ?Sized,
         A: FrameAlloc + ?Sized,
     {
-        self.map_common(mem, frames, start, len, perms, None)
+        self.map_common(mem, frames, start, len, perms, None, None)
     }
 
     /// Maps caller-owned frames (one per page). They are never freed by this space.
@@ -549,7 +562,26 @@ impl AddressSpace {
         let len = (frame_list.len() as u64)
             .checked_mul(PAGE)
             .ok_or(Error::OutOfUserRange)?;
-        self.map_common(mem, frames, start, len, perms, Some(frame_list))
+        self.map_common(mem, frames, start, len, perms, Some(frame_list), None)
+    }
+
+    /// Maps a contiguous caller-owned physical frame range. Frames remain owned by the
+    /// caller and are never freed by this address space.
+    pub fn map_contiguous_frames<M, A>(
+        &mut self,
+        mem: &mut M,
+        frames: &mut A,
+        start: u64,
+        physical_start: u64,
+        pages: u64,
+        perms: Perms,
+    ) -> Result<(), Error>
+    where
+        M: PhysMem + ?Sized,
+        A: FrameAlloc + ?Sized,
+    {
+        let len = pages.checked_mul(PAGE).ok_or(Error::OutOfUserRange)?;
+        self.map_common(mem, frames, start, len, perms, None, Some(physical_start))
     }
 
     /// Unmaps the whole region starting exactly at `start`.
