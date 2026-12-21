@@ -2,12 +2,14 @@
 //!
 //! D5 remains the authority for process identity and address-space lifetime. This adapter binds
 //! each scheduled process thread to its D5 process id, address-space identity, and owning CPU.
-//! It never migrates a started thread: the current dispatcher only supports migration of
-//! never-run kernel threads and does not preserve process address-space metadata during migration.
+//! It never migrates a started thread: the dispatcher only supports migration of
+//! never-run threads. The dispatcher preserves the thread's address-space identity across that
+//! operation, but this adapter does not yet update its process-level owner handle after migration.
 //!
 //! The adapter is opt-in and is not wired into the fixed BSP-only K3 demo. AP execution is only
-//! valid when the boot path has installed a KernelSlot on that AP and the switch hook activates
-//! the recorded address space before returning to user mode.
+//! valid when the boot path has installed a KernelSlot on that AP, connected the D5 process owner
+//! to the per-CPU thread handle, and the switch hook activates the recorded address space before
+//! returning to user mode.
 use crate::dispatch::{Cluster, ClusterError, GHandle};
 use crate::kthread::{StackMemory, ThreadParams};
 use crate::sched::WakeOutcome;
