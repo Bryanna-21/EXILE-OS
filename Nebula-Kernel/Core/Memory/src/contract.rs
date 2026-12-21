@@ -143,7 +143,6 @@ pub trait AddressSpaceBackend {
     ) -> Result<Self::Mapping, MemoryError>;
     fn unmap(&mut self, virtual_address: u64) -> Result<FrameRange, MemoryError>;
     fn translate(&self, virtual_address: u64) -> Result<Option<PhysAddr>, MemoryError>;
-    fn is_active(&self, root: FrameAddr) -> bool;
 }
 
 #[cfg(test)]
