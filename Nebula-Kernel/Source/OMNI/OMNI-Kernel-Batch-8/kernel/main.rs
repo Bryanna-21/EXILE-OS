@@ -499,6 +499,21 @@ static SPURIOUS: AtomicU64 = AtomicU64::new(0);
 /// Called by `isr_common` with the saved register frame. Returning resumes the interrupted
 /// context (possibly with a rewritten frame).
 ///
+fn pic_eoi(vector: u8) {
+    let Some(irq) = vector.checked_sub(0x20) else {
+        return;
+    };
+    let Ok(plan) = omni8::nebula_interrupt_contract::pic_eoi_plan(irq) else {
+        return;
+    };
+    if plan.slave {
+        outb(timer::PIC2_CMD, timer::PIC_EOI);
+    }
+    if plan.master {
+        outb(timer::PIC1_CMD, timer::PIC_EOI);
+    }
+}
+
 /// # Safety
 /// `f` must point at the frame `isr_common` just built.
 #[unsafe(no_mangle)]
@@ -516,7 +531,7 @@ pub unsafe extern "C" fn omni8_trap_dispatch(f: *mut TrapFrame) {
         nebula_runtime::timer_tick();
         // Lock-free time-slice accounting only: the interrupted thread may hold the scheduler lock.
         PREEMPT.on_tick();
-        outb(timer::PIC1_CMD, timer::PIC_EOI);
+        pic_eoi(TIMER_VECTOR);
         #[cfg(nebula_runtime)]
         nebula_runtime::timer_preempt_point();
         return;
@@ -524,10 +539,7 @@ pub unsafe extern "C" fn omni8_trap_dispatch(f: *mut TrapFrame) {
     if (0x21..=0x2F).contains(&v) {
         // Only IRQ0 is unmasked, so anything else is spurious. Acknowledge and count it.
         SPURIOUS.fetch_add(1, Ordering::Relaxed);
-        if v >= 0x28 {
-            outb(timer::PIC2_CMD, timer::PIC_EOI);
-        }
-        outb(timer::PIC1_CMD, timer::PIC_EOI);
+        pic_eoi(v as u8);
         return;
     }
     if v == VECTOR_USER_TEST as u64 && f.from_user() {

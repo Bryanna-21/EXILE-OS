@@ -30,23 +30,23 @@
 )]
 
 use crate::irq::{ControllerError, InterruptController, LEGACY_BASE};
+use crate::nebula_interrupt_contract::pic_eoi_plan;
+pub use crate::nebula_interrupt_contract::{CASCADE as CASCADE_IRQ, IRQ_COUNT};
 
-pub const MASTER_CMD: u16 = 0x20;
-pub const MASTER_DATA: u16 = 0x21;
-pub const SLAVE_CMD: u16 = 0xA0;
-pub const SLAVE_DATA: u16 = 0xA1;
+pub const MASTER_CMD: u16 = crate::nebula_interrupt_contract::PIC1_CMD;
+pub const MASTER_DATA: u16 = crate::nebula_interrupt_contract::PIC1_DATA;
+pub const SLAVE_CMD: u16 = crate::nebula_interrupt_contract::PIC2_CMD;
+pub const SLAVE_DATA: u16 = crate::nebula_interrupt_contract::PIC2_DATA;
 /// Unused port; a write to it takes about a microsecond on real hardware (classic `io_wait`).
 pub const IO_WAIT_PORT: u16 = 0x80;
 
 const ICW1_INIT: u8 = 0x10;
 const ICW1_ICW4: u8 = 0x01;
 const ICW4_8086: u8 = 0x01;
-const OCW2_EOI: u8 = 0x20;
+const OCW2_EOI: u8 = crate::nebula_interrupt_contract::PIC_EOI;
 const OCW3_READ_IRR: u8 = 0x0A;
 const OCW3_READ_ISR: u8 = 0x0B;
 /// IRQ2 on the master is wired to the slave's INT output.
-pub const CASCADE_IRQ: u8 = 2;
-pub const IRQ_COUNT: u8 = 16;
 
 /// Byte port I/O. `&mut self` because a port read can have side effects.
 pub trait PortIo {
@@ -281,10 +281,15 @@ impl<P: PortIo> Pic<P> {
         if !self.initialized || irq >= IRQ_COUNT {
             return;
         }
-        if irq >= 8 {
+        let Ok(plan) = pic_eoi_plan(irq) else {
+            return;
+        };
+        if plan.slave {
             self.io.outb(SLAVE_CMD, OCW2_EOI);
         }
-        self.io.outb(MASTER_CMD, OCW2_EOI);
+        if plan.master {
+            self.io.outb(MASTER_CMD, OCW2_EOI);
+        }
     }
 
     fn irq_of(&self, vector: u8) -> Option<u8> {

@@ -4,7 +4,7 @@
 #![no_std]
 
 mod pic;
-pub use pic::{CASCADE, IRQ_COUNT, PIC1_CMD, PIC1_DATA, PIC2_CMD, PIC2_DATA, PIC_EOI, PicError, pic_sequence, validate_irq};
+pub use pic::{CASCADE, IRQ_COUNT, PIC1_CMD, PIC1_DATA, PIC2_CMD, PIC2_DATA, PIC_EOI, PicError, PicEoiPlan, pic_eoi_plan, pic_sequence, validate_irq};
 
 #[cfg(test)]
 extern crate std;
