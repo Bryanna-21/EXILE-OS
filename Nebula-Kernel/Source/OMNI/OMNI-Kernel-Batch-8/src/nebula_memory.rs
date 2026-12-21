@@ -56,7 +56,10 @@ pub struct PhysicalWindow {
 
 impl PhysicalWindow {
     pub fn new(start: u64, end: u64) -> Result<Self, MemoryError> {
-        if start >= end || start % 8 != 0 || end % 8 != 0 || end > crate::paging::PHYS_LIMIT {
+        if start >= end || end > crate::paging::PHYS_LIMIT {
+            return Err(MemoryError::AddressOutOfRange);
+        }
+        if start % 8 != 0 || end % 8 != 0 {
             return Err(MemoryError::Misaligned);
         }
         Ok(Self { start, end })
