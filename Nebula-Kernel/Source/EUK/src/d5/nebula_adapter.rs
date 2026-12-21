@@ -78,6 +78,34 @@ impl<'a, M: PhysMem, A: FrameAlloc> D5AddressSpaceBackend<'a, M, A> {
     ) -> Self {
         Self { space, memory, frames }
     }
+
+    /// Production K4 teardown path: serialize activation/reclamation, prove no online CPU
+    /// publishes this root, complete an acknowledged all-CPU TLB shootdown, then reclaim.
+    /// The transition guard remains held until D5 has finished releasing its frames.
+    #[cfg(all(euk_k4_smp, target_arch = "x86_64", not(test)))]
+    pub fn destroy_after_smp_shootdown(self) -> Result<(), MemoryError> {
+        let transition = crate::k4::cross_cpu_teardown::lock_address_space_transitions()
+            .map_err(|_| MemoryError::BackendUnavailable)?;
+        crate::k4::cross_cpu_teardown::invalidate_before_reclaim_locked(
+            &transition,
+            self.space.cr3_value(),
+        )
+        .map_err(|error| match error {
+            crate::k4::cross_cpu_teardown::ReclaimGateError::ActiveOnCpu { .. } => {
+                MemoryError::ActiveAddressSpace
+            }
+            crate::k4::cross_cpu_teardown::ReclaimGateError::Shootdown(_) => {
+                MemoryError::ShootdownFailed
+            }
+            crate::k4::cross_cpu_teardown::ReclaimGateError::TransitionBusy
+            | crate::k4::cross_cpu_teardown::ReclaimGateError::HardwareUnavailable => {
+                MemoryError::BackendUnavailable
+            }
+        })?;
+        self.space
+            .destroy(self.memory, self.frames)
+            .map_err(map_space_error)
+    }
 }
 
 fn map_space_error(error: crate::address_space::Error) -> MemoryError {

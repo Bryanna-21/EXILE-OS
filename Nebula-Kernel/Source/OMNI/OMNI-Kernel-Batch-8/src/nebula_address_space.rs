@@ -6,12 +6,9 @@
 //! reclamation model; callers must ensure the address space is inactive before destruction.
 //! SPDX-License-Identifier: Apache-2.0
 
+use crate::paging::{MapError, Mapper, Perms, PhysMem, FrameSource, Translation, UserWindow, PAGE_SIZE};
 use crate::nebula_memory_contract::{
-    AddressSpaceBackend, AddressSpaceLifecycle, FrameAddr, FrameRange, MemoryError, PagePermissions,
-    PhysAddr, TlbInvalidator, Translation as ContractTranslation,
-};
-use crate::paging::{
-    FrameSource, MapError, Mapper, PAGE_SIZE, Perms, PhysMem, Translation, UserWindow,
+    AddressSpaceBackend, AddressSpaceLifecycle, FrameAddr, FrameRange, MemoryError, PagePermissions, PhysAddr, Translation as ContractTranslation,
 };
 
 #[derive(Clone, Copy)]
@@ -19,10 +16,12 @@ struct MappingRecord {
     virtual_start: u64,
     frames: FrameRange,
     permissions: PagePermissions,
+    owned: bool,
 }
 
-/// Bounded contract view over an OMNI Mapper. It owns no leaf frames; those remain with the
-/// caller. A partial mapping failure poisons the view until the caller destroys its page tables.
+/// Bounded contract view over an OMNI Mapper. It records whether each leaf frame was supplied
+/// by the caller or allocated by this adapter, so teardown cannot free caller-owned frames.
+/// A partial mapping failure poisons the view until checked page-table cleanup.
 pub struct OmniAddressSpaceBackend<'a, M: PhysMem, A: FrameSource, const N: usize> {
     mapper: Mapper<'a, M, A>,
     mappings: [Option<MappingRecord>; N],
@@ -48,9 +47,7 @@ impl<'a, M: PhysMem, A: FrameSource, const N: usize> OmniAddressSpaceBackend<'a,
         frames: &'a mut A,
         window: UserWindow,
     ) -> Result<Self, MemoryError> {
-        Mapper::new(memory, frames, window)
-            .map(Self::new)
-            .map_err(map_error)
+        Mapper::new(memory, frames, window).map(Self::new).map_err(map_error)
     }
 
     /// Reopen a previously registered root for teardown or further mapping.
@@ -60,9 +57,7 @@ impl<'a, M: PhysMem, A: FrameSource, const N: usize> OmniAddressSpaceBackend<'a,
         root: u64,
         window: UserWindow,
     ) -> Result<Self, MemoryError> {
-        Mapper::from_root(memory, frames, root, window)
-            .map(Self::new)
-            .map_err(map_error)
+        Mapper::from_root(memory, frames, root, window).map(Self::new).map_err(map_error)
     }
 
     /// Raw root accessor retained for the existing boot/CR3 registry ABI.
@@ -80,8 +75,10 @@ impl<'a, M: PhysMem, A: FrameSource, const N: usize> OmniAddressSpaceBackend<'a,
         length: u64,
         permissions: Perms,
     ) -> Result<(), MapError> {
-        self.mapper
-            .map_range_4k(virtual_address, physical_address, length, permissions)
+        if permissions.user {
+            return Err(MapError::UserWindow);
+        }
+        self.mapper.map_range_4k(virtual_address, physical_address, length, permissions)
     }
 
     pub fn map_kernel_range_best(
@@ -91,27 +88,22 @@ impl<'a, M: PhysMem, A: FrameSource, const N: usize> OmniAddressSpaceBackend<'a,
         length: u64,
         permissions: Perms,
     ) -> Result<(), MapError> {
-        self.mapper
-            .map_range_best(virtual_address, physical_address, length, permissions)
+        if permissions.user {
+            return Err(MapError::UserWindow);
+        }
+        self.mapper.map_range_best(virtual_address, physical_address, length, permissions)
     }
 
-    pub fn map_4k(
-        &mut self,
-        virtual_address: u64,
-        physical_address: u64,
-        permissions: Perms,
-    ) -> Result<(), MemoryError> {
+    pub fn map_4k(&mut self, virtual_address: u64, physical_address: u64, permissions: Perms)
+        -> Result<(), MemoryError>
+    {
         let frame = FrameAddr::new(physical_address)?;
         let range = FrameRange::new(frame, 1)?;
-        self.map_region(
-            virtual_address,
-            range,
-            PagePermissions {
-                writable: permissions.write,
-                executable: permissions.exec,
-                user: permissions.user,
-            },
-        )?;
+        self.map_region(virtual_address, range, PagePermissions {
+            writable: permissions.write,
+            executable: permissions.exec,
+            user: permissions.user,
+        })?;
         Ok(())
     }
 
@@ -127,15 +119,11 @@ impl<'a, M: PhysMem, A: FrameSource, const N: usize> OmniAddressSpaceBackend<'a,
         }
         let pages = length / PAGE_SIZE;
         let range = FrameRange::new(FrameAddr::new(physical_address)?, pages)?;
-        self.map_region(
-            virtual_address,
-            range,
-            PagePermissions {
-                writable: permissions.write,
-                executable: permissions.exec,
-                user: permissions.user,
-            },
-        )?;
+        self.map_region(virtual_address, range, PagePermissions {
+            writable: permissions.write,
+            executable: permissions.exec,
+            user: permissions.user,
+        })?;
         Ok(())
     }
 
@@ -157,15 +145,9 @@ impl<'a, M: PhysMem, A: FrameSource, const N: usize> OmniAddressSpaceBackend<'a,
         permissions: Perms,
     ) -> Result<u64, MemoryError> {
         self.ensure_healthy()?;
-        let slot = self
-            .mappings
-            .iter()
-            .position(Option::is_none)
+        let slot = self.mappings.iter().position(Option::is_none)
             .ok_or(MemoryError::BackendUnavailable)?;
-        let physical = self
-            .mapper
-            .map_allocated_4k(virtual_address, permissions)
-            .map_err(map_error)?;
+        let physical = self.mapper.map_allocated_4k(virtual_address, permissions).map_err(map_error)?;
         let frame = match FrameAddr::new(physical) {
             Ok(frame) => frame,
             Err(error) => {
@@ -182,54 +164,45 @@ impl<'a, M: PhysMem, A: FrameSource, const N: usize> OmniAddressSpaceBackend<'a,
                 executable: permissions.exec,
                 user: permissions.user,
             },
+            owned: true,
         });
         Ok(physical)
     }
 
     pub fn unmap_release_4k(&mut self, virtual_address: u64) -> Result<u64, MemoryError> {
         self.ensure_healthy()?;
-        let slot = self
-            .mappings
-            .iter()
-            .position(|record| {
-                record.is_some_and(|record| {
-                    record.virtual_start == virtual_address && record.frames.pages == 1
-                })
-            })
-            .ok_or(MemoryError::NotMapped)?;
-        let physical = self
-            .mapper
-            .unmap_release_4k(virtual_address)
-            .map_err(map_error)?;
+        let slot = self.mappings.iter().position(|record|
+            record.is_some_and(|record| record.virtual_start == virtual_address && record.frames.pages == 1)
+        ).ok_or(MemoryError::NotMapped)?;
+        let physical = self.mapper.unmap_release_4k(virtual_address).map_err(map_error)?;
         self.mappings[slot] = None;
         Ok(physical)
     }
 
-    /// Reclaims mapper-owned user leaves only after the caller supplies a complete active-root snapshot.
+    /// Reclaims owned user mappings only after the caller supplies a complete active-root
+    /// snapshot. The backend also rejects a root that appears in that snapshot.
     pub fn destroy_owned_user_space_checked(
         self,
         active_roots: &[FrameAddr],
     ) -> Result<(), MemoryError> {
         self.ensure_inactive(active_roots)?;
+        if self.mappings.iter().flatten().any(|record| !record.owned) {
+            return Err(MemoryError::OwnershipMismatch);
+        }
         self.mapper.destroy_owned_user_space().map_err(map_error)
     }
 
-    /// Reclaims page-table frames only after the caller supplies a complete active-root snapshot.
+    /// Reclaims page-table frames only after the caller supplies a complete active-root
+    /// snapshot. This preflight does not perform TLB shootdown; callers must complete and
+    /// acknowledge shootdown before invoking teardown.
     pub fn destroy_tables_checked(
         self,
         active_roots: &[FrameAddr],
     ) -> Result<(), MemoryError> {
         self.ensure_inactive(active_roots)?;
-        self.mapper.destroy_tables().map_err(map_error)
-    }
-
-    pub fn destroy_owned_user_space(self) -> Result<(), MemoryError> {
-        self.mapper.destroy_owned_user_space().map_err(map_error)
-    }
-
-    /// Reclaims the mapper's page-table frames. The caller must first ensure this root is
-    /// inactive on every CPU and that any required TLB invalidations have completed.
-    pub fn destroy_tables(self) -> Result<(), MemoryError> {
+        if self.mappings.iter().flatten().any(|record| record.owned) {
+            return Err(MemoryError::OwnershipMismatch);
+        }
         self.mapper.destroy_tables().map_err(map_error)
     }
 
@@ -312,6 +285,7 @@ impl<M: PhysMem, A: FrameSource, const N: usize> AddressSpaceBackend
             virtual_start: virtual_address,
             frames,
             permissions,
+            owned: false,
         };
         self.mappings[slot] = Some(record);
         Ok(frames)
@@ -330,12 +304,7 @@ impl<M: PhysMem, A: FrameSource, const N: usize> AddressSpaceBackend
         for index in 0..record.frames.pages {
             let va = virtual_address + index * PAGE_SIZE;
             let expected = record.frames.start.get() + index * PAGE_SIZE;
-            let actual = self
-                .mapper
-                .translate_checked(va)
-                .map_err(map_error)?
-                .ok_or(MemoryError::NotMapped)?
-                .phys;
+            let actual = self.mapper.translate_checked(va).map_err(map_error)?.ok_or(MemoryError::NotMapped)?.phys;
             if actual != expected {
                 return Err(MemoryError::OwnershipMismatch);
             }
@@ -426,9 +395,7 @@ mod tests {
 
     impl FakeMemory {
         fn new() -> Self {
-            Self {
-                bytes: vec![0; 0x10_0000],
-            }
+            Self { bytes: vec![0; 0x10_0000] }
         }
 
         fn offset(&self, address: u64, length: usize) -> usize {
@@ -442,9 +409,7 @@ mod tests {
         fn read_u64(&self, address: PhysAddr) -> Result<u64, MemoryError> {
             let phys = address.get();
             let offset = self.offset(phys, 8);
-            Ok(u64::from_le_bytes(
-                self.bytes[offset..offset + 8].try_into().unwrap(),
-            ))
+            Ok(u64::from_le_bytes(self.bytes[offset..offset + 8].try_into().unwrap()))
         }
 
         fn write_u64(&mut self, address: PhysAddr, value: u64) -> Result<(), MemoryError> {
@@ -490,10 +455,7 @@ mod tests {
         let mapper = Mapper::new(
             &mut memory,
             &mut frames,
-            UserWindow {
-                start: WINDOW_START,
-                end: WINDOW_START + 0x10_000,
-            },
+            UserWindow { start: WINDOW_START, end: WINDOW_START + 0x10_000 },
         )
         .unwrap();
         let backend = OmniAddressSpaceBackend::<_, _, 8>::new(mapper);
@@ -511,17 +473,12 @@ mod tests {
         let mapper = Mapper::new(
             &mut memory,
             &mut frames,
-            UserWindow {
-                start: WINDOW_START,
-                end: WINDOW_START + 0x10_000,
-            },
+            UserWindow { start: WINDOW_START, end: WINDOW_START + 0x10_000 },
         )
         .unwrap();
         let mut backend = OmniAddressSpaceBackend::<_, _, 8>::new(mapper);
         let range = FrameRange::new(FrameAddr::new(first).unwrap(), 2).unwrap();
-        backend
-            .map_region(WINDOW_START, range, PagePermissions::USER_RW)
-            .unwrap();
+        backend.map_region(WINDOW_START, range, PagePermissions::USER_RW).unwrap();
         let translation = backend
             .translate(WINDOW_START + PAGE_SIZE + 17)
             .unwrap()
@@ -529,40 +486,64 @@ mod tests {
         assert_eq!(translation.physical.get(), second + 17);
         assert_eq!(translation.page_size, PAGE_SIZE);
         assert_eq!(translation.permissions, PagePermissions::USER_RW);
-        struct RecordingTlb {
-            root: Option<FrameAddr>,
-            start: u64,
-            pages: u64,
-        }
-        impl TlbInvalidator for RecordingTlb {
-            fn invalidate_range(
-                &mut self,
-                root: FrameAddr,
-                virtual_start: u64,
-                pages: u64,
-            ) -> Result<(), MemoryError> {
-                self.root = Some(root);
-                self.start = virtual_start;
-                self.pages = pages;
-                Ok(())
-            }
-        }
+        assert_eq!(backend.unmap_region(WINDOW_START).unwrap(), range);
         let root = backend.root_frame().unwrap();
-        let mut tlb = RecordingTlb {
-            root: None,
-            start: 0,
-            pages: 0,
-        };
         assert_eq!(
-            backend
-                .unmap_region_with_tlb(WINDOW_START, &mut tlb)
-                .unwrap(),
-            range
+            backend.ensure_inactive(&[root]),
+            Err(MemoryError::ActiveAddressSpace)
         );
-        assert_eq!(tlb.root, Some(root));
-        assert_eq!(tlb.start, WINDOW_START);
-        assert_eq!(tlb.pages, 2);
-        backend.destroy_tables().unwrap();
+        assert_eq!(backend.ensure_inactive(&[]), Ok(()));
+        backend
+            .destroy_tables_checked(&[])
+            .expect("inactive root can be reclaimed after empty complete-root snapshot");
+        assert_eq!(frames.free(first), Ok(()));
+        assert_eq!(frames.free(second), Ok(()));
+    }
+
+    #[test]
+    fn kernel_mapping_helpers_reject_untracked_user_leaves() {
+        let (mut memory, mut frames, first, second) = setup();
+        let mapper = Mapper::new(
+            &mut memory,
+            &mut frames,
+            UserWindow { start: WINDOW_START, end: WINDOW_START + 0x10_000 },
+        )
+        .unwrap();
+        let mut backend = OmniAddressSpaceBackend::<_, _, 8>::new(mapper);
+        assert_eq!(
+            backend.map_kernel_range_4k(WINDOW_START, first, PAGE_SIZE, Perms::USER_RW),
+            Err(MapError::UserWindow)
+        );
+        assert_eq!(
+            backend.map_kernel_range_best(WINDOW_START, first, PAGE_SIZE, Perms::USER_RW),
+            Err(MapError::UserWindow)
+        );
+        backend.destroy_tables_checked(&[]).unwrap();
+        assert_eq!(frames.free(first), Ok(()));
+        assert_eq!(frames.free(second), Ok(()));
+    }
+
+    #[test]
+    fn owned_teardown_refuses_to_release_caller_owned_leaf_frames() {
+        let (mut memory, mut frames, first, second) = setup();
+        let window = UserWindow { start: WINDOW_START, end: WINDOW_START + 0x10_000 };
+        let mapper = Mapper::new(&mut memory, &mut frames, window).unwrap();
+        let mut backend = OmniAddressSpaceBackend::<_, _, 8>::new(mapper);
+        let root = backend.root();
+        let range = FrameRange::new(FrameAddr::new(first).unwrap(), 1).unwrap();
+        backend
+            .map_region(WINDOW_START, range, PagePermissions::USER_RW)
+            .unwrap();
+
+        assert_eq!(
+            backend.destroy_owned_user_space_checked(&[]),
+            Err(MemoryError::OwnershipMismatch)
+        );
+
+        // The failed ownership preflight must leave the page tables and caller-owned leaf intact.
+        let mut mapper = Mapper::from_root(&mut memory, &mut frames, root, window).unwrap();
+        assert_eq!(mapper.unmap_4k(WINDOW_START), Ok(first));
+        mapper.destroy_tables().unwrap();
         assert_eq!(frames.free(first), Ok(()));
         assert_eq!(frames.free(second), Ok(()));
     }
@@ -573,32 +554,20 @@ mod tests {
         let mapper = Mapper::new(
             &mut memory,
             &mut frames,
-            UserWindow {
-                start: WINDOW_START,
-                end: WINDOW_START + 0x10_000,
-            },
+            UserWindow { start: WINDOW_START, end: WINDOW_START + 0x10_000 },
         )
         .unwrap();
         let mut backend = OmniAddressSpaceBackend::<_, _, 8>::new(mapper);
         let existing = FrameRange::new(FrameAddr::new(second).unwrap(), 1).unwrap();
-        backend
-            .map_region(
-                WINDOW_START + PAGE_SIZE,
-                existing,
-                PagePermissions::USER_RW,
-            )
-            .unwrap();
+        backend.map_region(WINDOW_START + PAGE_SIZE, existing, PagePermissions::USER_RW).unwrap();
         let attempt = FrameRange::new(FrameAddr::new(first).unwrap(), 2).unwrap();
         assert_eq!(
             backend.map_region(WINDOW_START, attempt, PagePermissions::USER_RW),
             Err(MemoryError::MappingExists)
         );
         assert!(backend.is_poisoned());
-        assert_eq!(
-            backend.translate_phys(WINDOW_START),
-            Err(MemoryError::BackendUnavailable)
-        );
-        backend.destroy_tables().unwrap();
+        assert_eq!(backend.translate_phys(WINDOW_START), Err(MemoryError::BackendUnavailable));
+        backend.destroy_tables_checked(&[]).unwrap();
         assert_eq!(frames.free(first), Ok(()));
         assert_eq!(frames.free(second), Ok(()));
     }
