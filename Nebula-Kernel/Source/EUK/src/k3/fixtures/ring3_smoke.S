@@ -7,7 +7,12 @@ _start:
     mov rbx, 0x00600000
     mov [rbx], rdi
     cmp rdi, 0xA
-    jne .process_b
+    je .process_a
+    cmp rdi, 0xB
+    je .process_b
+    cmp rdi, 0xC
+    je .process_c
+    jmp .failed
 
 .process_a:
     mov rax, 3
@@ -122,9 +127,6 @@ _start:
     jmp .failed
 
 .process_b:
-    cmp rdi, 0xB
-    jne .failed
-
     ; Invalid copy-out must fail before the receive can consume the queued message.
     mov rax, 6
     mov rdi, 0x0000800000000000
@@ -215,6 +217,25 @@ _start:
 
     ; A deliberate ring-3 #UD tests service crash detection and process-local containment.
     ud2
+
+
+.process_c:
+    ; The AP-only process exercises its CPU-qualified D5 owner and per-CPU SYSCALL stack.
+    ; It deliberately avoids D6 IPC, whose current wait-queue fixture remains BSP-owned.
+    mov rax, 3
+    syscall
+    cmp rax, 3
+    jne .failed
+    mov rax, 4
+    mov rdi, 0x00601000
+    mov rsi, 14
+    syscall
+    cmp rax, 14
+    jne .failed
+    mov rax, 0
+    xor rdi, rdi
+    syscall
+    jmp .failed
 
 .failed:
     ud2
