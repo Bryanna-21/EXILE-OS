@@ -8,7 +8,7 @@
 
 use crate::paging::{MapError, Mapper, Perms, PhysMem, FrameSource, Translation, UserWindow, PAGE_SIZE};
 use crate::nebula_memory_contract::{
-    AddressSpaceBackend, FrameAddr, FrameRange, MemoryError, PagePermissions, PhysAddr, Translation as ContractTranslation,
+    AddressSpaceBackend, AddressSpaceLifecycle, FrameAddr, FrameRange, MemoryError, PagePermissions, PhysAddr, Translation as ContractTranslation,
 };
 
 #[derive(Clone, Copy)]
@@ -337,6 +337,19 @@ impl<M: PhysMem, A: FrameSource, const N: usize> AddressSpaceBackend
     }
 }
 
+impl<M: PhysMem, A: FrameSource, const N: usize> AddressSpaceLifecycle
+    for OmniAddressSpaceBackend<'_, M, A, N>
+{
+    fn ensure_inactive(&self, active_roots: &[FrameAddr]) -> Result<(), MemoryError> {
+        self.ensure_healthy()?;
+        let root = self.root_frame()?;
+        if active_roots.contains(&root) {
+            return Err(MemoryError::ActiveAddressSpace);
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -406,6 +419,24 @@ mod tests {
         let second = frames.alloc().unwrap();
         assert_eq!(second, first + PAGE_SIZE);
         (memory, frames, first, second)
+    }
+
+    #[test]
+    fn teardown_preflight_rejects_any_reported_active_root() {
+        let (mut memory, mut frames, _, _) = setup();
+        let mapper = Mapper::new(
+            &mut memory,
+            &mut frames,
+            UserWindow { start: WINDOW_START, end: WINDOW_START + 0x10_000 },
+        )
+        .unwrap();
+        let backend = OmniAddressSpaceBackend::<_, _, 8>::new(mapper);
+        let root = backend.root_frame().unwrap();
+        assert_eq!(backend.ensure_inactive(&[]), Ok(()));
+        assert_eq!(
+            backend.ensure_inactive(&[root]),
+            Err(MemoryError::ActiveAddressSpace)
+        );
     }
 
     #[test]
