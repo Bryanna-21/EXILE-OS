@@ -189,12 +189,12 @@ pub trait UserMsr {
 
 /// Standalone layout fixture for validating the historical syscall stack fields. The active
 /// syscall entry no longer uses this type; it reads the corresponding fields from CpuLocal.
-#[repr(C)]
 /// GS offsets shared with CpuLocal. The latter has compile-time layout assertions in
 /// smp/cpu_local.rs so changes to either layout fail closed.
 pub const SYSCALL_KERNEL_RSP_OFFSET: usize = 16;
 pub const SYSCALL_USER_RSP_OFFSET: usize = 200;
 
+#[repr(C)]
 pub struct SyscallCpu {
     kernel_rsp: core::sync::atomic::AtomicU64,
     user_rsp: core::sync::atomic::AtomicU64,
