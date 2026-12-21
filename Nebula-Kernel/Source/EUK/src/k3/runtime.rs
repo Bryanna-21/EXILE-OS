@@ -91,8 +91,7 @@ const K3_STACK_SLOTS: usize = 4;
 const K3_STACK_BYTES: u64 = 16 * 1024;
 const K3_STACK_POOL_BYTES_PER_CPU: usize =
     (K3_STACK_SLOTS as u64 * (K3_STACK_BYTES + GUARD_BYTES)) as usize;
-const K3_STACK_POOL_BYTES: usize =
-    K3_STACK_POOL_BYTES_PER_CPU * crate::smp::cpu_local::MAX_CPUS;
+const K3_STACK_POOL_BYTES: usize = K3_STACK_POOL_BYTES_PER_CPU * crate::smp::cpu_local::MAX_CPUS;
 const _: () = assert!(K3_STACK_POOL_BYTES_PER_CPU % 4096 == 0);
 
 #[repr(C, align(4096))]
@@ -137,8 +136,7 @@ impl StackMemory for K3StackMem {
     }
 }
 
-static K3_CLUSTER: Cluster<4, K3StackMem, { crate::smp::cpu_local::MAX_CPUS }> =
-    Cluster::new();
+static K3_CLUSTER: Cluster<4, K3StackMem, { crate::smp::cpu_local::MAX_CPUS }> = Cluster::new();
 static K3_CLUSTER_READY: AtomicBool = AtomicBool::new(false);
 
 struct K3Scheduler {
@@ -194,7 +192,8 @@ impl K3Scheduler {
     }
 
     fn create_idle(&self, entry: u64, arg: u64) -> Result<crate::thread::Handle, KThreadError> {
-        self.local_slot().with(|kernel| kernel.create_idle(entry, arg))
+        self.local_slot()
+            .with(|kernel| kernel.create_idle(entry, arg))
     }
 
     fn current(&self) -> Option<crate::thread::Handle> {
@@ -202,7 +201,8 @@ impl K3Scheduler {
     }
 
     fn check_invariants(&self) -> Result<(), &'static str> {
-        self.local_slot().with(|kernel| kernel.sched().check_invariants())
+        self.local_slot()
+            .with(|kernel| kernel.sched().check_invariants())
     }
 
     fn kill(&self, thread: crate::thread::Handle, status: i32) -> Result<(), ThreadError> {
