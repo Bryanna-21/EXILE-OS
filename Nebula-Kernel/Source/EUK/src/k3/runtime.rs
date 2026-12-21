@@ -948,7 +948,7 @@ fn require_stage(stage: &AtomicU8, expected: u8, next: u8, label: &str) {
     }
 }
 
-fn user_write(frame: &mut TrapFrame, expected: &[u8]) -> i64 {
+fn user_write(frame: &mut TrapFrame, expected: &[u8], report: bool) -> i64 {
     let len = frame.rsi;
     if len == 0 {
         return 0;
@@ -960,9 +960,9 @@ fn user_write(frame: &mut TrapFrame, expected: &[u8]) -> i64 {
     if pointer.is_null() {
         fail("user write without an active D5 address space");
     }
-    // SAFETY: both address spaces are pinned in run() and remain alive until the
-    // non-returning runtime finishes. Process syscalls remain BSP-pinned and are serialized by
-    // K3_RUNTIME_LOCK while AP kernel schedulers run independently.
+    // SAFETY: all process address spaces are pinned in run() and remain alive until the
+    // non-returning runtime finishes. K3_RUNTIME_LOCK serializes shared process metadata while
+    // each CPU copies only from its own active address space.
     let space = unsafe { &*pointer };
     let mut buffer = [0u8; 64];
     let physical = DirectPhys;
@@ -975,9 +975,13 @@ fn user_write(frame: &mut TrapFrame, expected: &[u8]) -> i64 {
     if &buffer[..len as usize] != expected {
         fail("user write copied unexpected process memory");
     }
-    crate::serial("EUK: K3 user write syscall accepted: ");
-    crate::serial(core::str::from_utf8(&buffer[..len as usize]).unwrap_or("invalid UTF-8"));
-    crate::serial("\n");
+    if report {
+        crate::serial("EUK: K3 user write syscall accepted: ");
+        crate::serial(core::str::from_utf8(&buffer[..len as usize]).unwrap_or("invalid UTF-8"));
+        crate::serial("\n");
+    } else {
+        K3_AP_USER_WRITE_SEEN.store(true, Ordering::Release);
+    }
     len as i64
 }
 
@@ -1077,14 +1081,14 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 let stage = STAGE_A.load(Ordering::Acquire);
                 if stage == 2 {
                     require_stage(&STAGE_A, 2, 3, "process A write out of order");
-                    let result = user_write(frame, b"process-A");
+                    let result = user_write(frame, b"process-A", true);
                     if result != b"process-A".len() as i64 {
                         fail("process A user write length mismatch");
                     }
                     frame.rax = result as u64;
                 } else if stage == 3 {
                     require_stage(&STAGE_A, 3, 4, "process A invalid write out of order");
-                    let result = user_write(frame, b"process-A");
+                    let result = user_write(frame, b"process-A", true);
                     if result != SyscallError::Fault as i64 {
                         fail("process A invalid user pointer was not rejected");
                     }
@@ -1859,14 +1863,14 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 let stage = STAGE_B.load(Ordering::Acquire);
                 if stage == 3 {
                     require_stage(&STAGE_B, 3, 4, "process B write out of order");
-                    let result = user_write(frame, b"process-B");
+                    let result = user_write(frame, b"process-B", true);
                     if result != b"process-B".len() as i64 {
                         fail("process B user write length mismatch");
                     }
                     frame.rax = result as u64;
                 } else if stage == 4 {
                     require_stage(&STAGE_B, 4, 5, "process B invalid write out of order");
-                    let result = user_write(frame, b"process-B");
+                    let result = user_write(frame, b"process-B", true);
                     if result != SyscallError::Fault as i64 {
                         fail("process B invalid user pointer was not rejected");
                     }
