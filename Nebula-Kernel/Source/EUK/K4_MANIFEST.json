@@ -97,7 +97,8 @@
     "DMA isolation is not claimed without IOMMU evidence or an explicit trusted-device policy.",
     "The opt-in K3/K4 QEMU profile validates remote invalidation acknowledgements from online APs while K3 user processes remain BSP-scheduled; it does not prove process execution or teardown on APs.",
     "Physical device MMIO acceptance has not been performed; current evidence is source integration and host mapping/rollback tests.",
-    "The process scheduler adapter is an opt-in placement/wake boundary only. It does not yet wire the fixed K3 runtime to per-CPU KernelSlots, make D5 ProcessTable concurrently safe, or prove ring-3 execution on APs."
+    "The process scheduler adapter is an opt-in placement/wake boundary only. It does not yet wire the fixed K3 runtime to per-CPU KernelSlots, make D5 ProcessTable concurrently safe, or prove ring-3 execution on APs.",
+    "Process-aware placement and address-space-bound wake are implemented as an opt-in adapter; the K3 runtime still uses a BSP-only ProcessTable and KernelSlot, so AP ring-3 execution is not accepted."
   ],
   "extension_paths": [
     "Nebula-Kernel/Source/EUK/src/k4/mod.rs",
@@ -136,7 +137,8 @@
     "mmio_mapping_runtime": "K4 mapping delegates page operations to G2::MmioPageMapper; the production E3MmioMapper supplies uncached, supervisor-only, writable NX mappings of borrowed physical frames. Physical hardware validation remains pending.",
     "per_cpu_scheduler_adapter": "passed current-main K4 QEMU matrix 50061801829. K4 adapter delegates to dispatch::Cluster; exercised online-mask selection, least-loaded thread placement, bounded rebalancing/migration of never-run Ready threads, and owner-routed remote wake. Started/running thread migration and user-process scheduling on APs are not implemented or claimed.",
     "ap_offline_recovery": "not implemented; Stop IPI exists but there is no validated scheduler drain/offline/restart lifecycle or recovery matrix.",
-    "ap_user_process_scheduling": "Process-aware adapter added on the K4 SMP cfg: least-loaded placement constrained by per-process allowed CPU mask, address-space identity retained in the dispatcher switch plan, and owner-routed remote wake. Not yet wired into K3 runtime; AP ring-3 execution remains unimplemented and acceptance blocked."
+    "ap_user_process_scheduling": "Process-aware placement adapter binds PID/address-space metadata to per-CPU dispatcher handles and enforces CPU affinity. The dispatcher validates address-space identity and performs remote wake atomically under the owning scheduler lock; K4 host harness and mismatch regression coverage added. Not wired into the fixed BSP-only K3 runtime; AP ring-3 execution remains unimplemented and acceptance blocked.",
+    "process_scheduler_binding": "implemented source boundary; host tests and K4 no_std compile pending hosted CI; no AP user-process runtime claim"
   },
   "qemu_matrix": {
     "runner": "Nebula-Kernel/Source/EUK/scripts/boot_test.py",
