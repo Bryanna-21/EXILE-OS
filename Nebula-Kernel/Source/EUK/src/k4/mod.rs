@@ -25,4 +25,6 @@ pub mod irq_synchronization;
 #[cfg(euk_k4_smp)]
 pub mod per_cpu_scheduler;
 #[cfg(euk_k4_smp)]
+pub mod process_scheduler;
+#[cfg(euk_k4_smp)]
 pub mod tlb_shootdown_runtime;

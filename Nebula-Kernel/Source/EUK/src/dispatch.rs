@@ -80,7 +80,12 @@ static HOOKS: AtomicUsize = AtomicUsize::new(0);
 /// Installs the hooks. First call wins; returns false if hooks were already installed.
 pub fn install_hooks(h: &'static CpuHooks) -> bool {
     HOOKS
-        .compare_exchange(0, h as *const CpuHooks as usize, Ordering::AcqRel, Ordering::Acquire)
+        .compare_exchange(
+            0,
+            h as *const CpuHooks as usize,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        )
         .is_ok()
 }
 
@@ -193,7 +198,9 @@ impl<const N: usize, M: StackMemory> Kernel<N, M> {
         p: ThreadParams,
         address_space: crate::thread::AddressSpaceId,
     ) -> Result<Handle, Error> {
-        let h = self.stacks.create_in_space(&mut self.sched, &mut self.mem, p, address_space)?;
+        let h = self
+            .stacks
+            .create_in_space(&mut self.sched, &mut self.mem, p, address_space)?;
         self.init_fpu(h);
         Ok(h)
     }
@@ -257,9 +264,19 @@ impl<const N: usize, M: StackMemory> Kernel<N, M> {
             Some(p) => self.stacks.saved_sp_slot(p)?,
             None => &mut self.boot_sp as *mut u64,
         };
-        let next_fpu = self.fpu.get(sw.next.index()).ok_or(Error::Corrupt)?.0.as_ptr();
+        let next_fpu = self
+            .fpu
+            .get(sw.next.index())
+            .ok_or(Error::Corrupt)?
+            .0
+            .as_ptr();
         let prev_fpu = match sw.prev {
-            Some(p) => self.fpu.get_mut(p.index()).ok_or(Error::Corrupt)?.0.as_mut_ptr(),
+            Some(p) => self
+                .fpu
+                .get_mut(p.index())
+                .ok_or(Error::Corrupt)?
+                .0
+                .as_mut_ptr(),
             None => self.boot_fpu.0.as_mut_ptr(),
         };
         self.pending_prev = sw.prev;
@@ -373,7 +390,11 @@ impl<const N: usize, M: StackMemory> KernelSlot<N, M> {
         let r = {
             let mut g1 = first.inner.lock();
             let mut g2 = second.inner.lock();
-            let (ka, kb) = if a_first { (g1.as_mut(), g2.as_mut()) } else { (g2.as_mut(), g1.as_mut()) };
+            let (ka, kb) = if a_first {
+                (g1.as_mut(), g2.as_mut())
+            } else {
+                (g2.as_mut(), g1.as_mut())
+            };
             match (ka, kb) {
                 (Some(ka), Some(kb)) => f(ka, kb),
                 _ => panic!("EUK: kernel not installed"),
@@ -401,6 +422,7 @@ pub struct GHandle {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClusterError {
     BadCpu,
+    AddressSpaceMismatch,
     Kernel(Error),
 }
 
@@ -422,7 +444,9 @@ impl<const N: usize, M: StackMemory, const C: usize> Default for Cluster<N, M, C
 
 impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
     pub const fn new() -> Self {
-        Self { slots: [const { KernelSlot::new() }; C] }
+        Self {
+            slots: [const { KernelSlot::new() }; C],
+        }
     }
 
     pub fn slot(&self, cpu: usize) -> Option<&KernelSlot<N, M>> {
@@ -440,7 +464,9 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
     }
 
     pub fn install(&self, cpu: usize, k: Kernel<N, M>) -> Result<(), ClusterError> {
-        self.slot(cpu).ok_or(ClusterError::BadCpu)?.install(k.with_cpu(cpu));
+        self.slot(cpu)
+            .ok_or(ClusterError::BadCpu)?
+            .install(k.with_cpu(cpu));
         Ok(())
     }
 
@@ -465,17 +491,74 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
         Ok(GHandle { cpu, handle })
     }
 
+    /// Creates a thread on a specific CPU while preserving its process address-space identity.
+    /// The target CPU's scheduler lock protects both stack allocation and thread-table insertion.
+    pub fn create_in_space_on(
+        &self,
+        cpu: usize,
+        p: ThreadParams,
+        address_space: AddressSpaceId,
+    ) -> Result<GHandle, ClusterError> {
+        let s = self.slot(cpu).ok_or(ClusterError::BadCpu)?;
+        let handle = s.with(|k| k.create_in_space(p, address_space))?;
+        Ok(GHandle { cpu, handle })
+    }
+
+    /// Resolve the address-space identity recorded in the owning CPU's live thread table.
+    /// This is used by process-aware adapters to reject stale or mismatched remote handles
+    /// before issuing a wake or other cross-CPU operation.
+    pub fn address_space_of(&self, thread: GHandle) -> Result<AddressSpaceId, ClusterError> {
+        let slot = self.slot(thread.cpu).ok_or(ClusterError::BadCpu)?;
+        if !slot.is_installed() {
+            return Err(ClusterError::BadCpu);
+        }
+        Ok(slot.with(|kernel| kernel.address_space_of(thread.handle))?)
+    }
+
     /// Wakes a thread on whichever CPU owns it. Safe from any CPU or interrupt context. If the
     /// target runs on another CPU that CPU is kicked so an idle one notices the new work.
     pub fn wake(&self, g: GHandle) -> Result<WakeOutcome, ClusterError> {
         let s = self.slot(g.cpu).ok_or(ClusterError::BadCpu)?;
-        let out = s.with(|k| k.sched_mut().wake(g.handle)).map_err(Error::from)?;
+        let out = s
+            .with(|k| k.sched_mut().wake(g.handle))
+            .map_err(Error::from)?;
         if out == WakeOutcome::Woken && g.cpu != Self::this_cpu() {
             if let Some(h) = hooks() {
                 (h.kick_cpu)(g.cpu);
             }
         }
         Ok(out)
+    }
+
+    /// Atomically validate a process thread's address-space identity and wake it under the
+    /// owning CPU's scheduler lock. This prevents a stale/reused handle from passing a separate
+    /// identity check and then waking a different thread.
+    pub fn wake_in_space(
+        &self,
+        thread: GHandle,
+        expected: AddressSpaceId,
+    ) -> Result<WakeOutcome, ClusterError> {
+        let slot = self.slot(thread.cpu).ok_or(ClusterError::BadCpu)?;
+        if !slot.is_installed() {
+            return Err(ClusterError::BadCpu);
+        }
+        let outcome = slot.with(|kernel| {
+            let actual = kernel.address_space_of(thread.handle)?;
+            if actual != expected {
+                return Err(ClusterError::AddressSpaceMismatch);
+            }
+            kernel
+                .sched_mut()
+                .wake(thread.handle)
+                .map_err(Error::from)
+                .map_err(ClusterError::from)
+        })?;
+        if outcome == WakeOutcome::Woken && thread.cpu != Self::this_cpu() {
+            if let Some(h) = hooks() {
+                (h.kick_cpu)(thread.cpu);
+            }
+        }
+        Ok(outcome)
     }
 
     /// Moves one never-run Ready thread from `from` to `to`, atomically with respect to both
@@ -498,7 +581,11 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
             };
             let (entry, arg, priority) = src.sched_mut().take_unstarted(h)?;
             src.destroy(h)?; // Terminated and off-CPU: scrubs and frees the stack
-            let params = ThreadParams { entry: entry as u64, arg: arg as u64, priority };
+            let params = ThreadParams {
+                entry: entry as u64,
+                arg: arg as u64,
+                priority,
+            };
             match dst.create(params) {
                 Ok(nh) => Ok(Some(nh)),
                 Err(e) => {
@@ -520,7 +607,11 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
     /// idlest and has an unstarted one, move it. Returns whether a thread moved.
     pub fn rebalance(&self, online_mask: u64) -> Result<bool, ClusterError> {
         let loads: [Option<usize>; C] = core::array::from_fn(|c| {
-            if online_mask & (1 << c) != 0 { self.load(c) } else { None }
+            if online_mask & (1 << c) != 0 {
+                self.load(c)
+            } else {
+                None
+            }
         });
         let busiest = (0..C).filter_map(|c| loads[c].map(|l| (l, c))).max();
         let idlest = (0..C).filter_map(|c| loads[c].map(|l| (l, c))).min();
@@ -831,12 +922,12 @@ mod tests {
     //! Model tests: the plan/complete protocol is driven by a simulated
     //! architecture layer (no assembly runs here). The `real_tests` module below
     //! executes the actual context switch on the x86-64 host.
-    use std::prelude::v1::*;
-    use std::vec;
     use super::*;
     use crate::kstack::GUARD_BYTES;
     use crate::kthread::MemError;
     use crate::thread::{self, Priority};
+    use std::prelude::v1::*;
+    use std::vec;
 
     const BASE: u64 = 0x20_0000;
     const STACK: u64 = 16 * 1024;
@@ -1166,15 +1257,15 @@ mod real_tests {
     //! scheduler really switches between them (cooperatively; the "timer" is a
     //! software tick from the idle thread). This is NOT a bare-metal or emulator
     //! test and does not cover privilege levels, interrupts or the kernel image.
-    use std::prelude::v1::*;
-    use std::{format, vec};
     use super::*;
     use crate::kstack::GUARD_BYTES;
     use crate::kthread::MemError;
     use crate::switch::{self, HOST_SWITCH_LOCK};
     use crate::thread::{self, Priority, WakeReason};
     use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::prelude::v1::*;
     use std::sync::{Mutex, MutexGuard};
+    use std::{format, vec};
 
     struct HostMem {
         lo: usize,
@@ -1679,14 +1770,14 @@ mod real_tests {
 mod cluster_tests {
     //! Multi-CPU bookkeeping: placement, remote wake, migration, FPU plumbing. No assembly runs;
     //! the CPUs are modelled by separate `Kernel`s in one `Cluster`.
-    use std::prelude::v1::*;
-    use std::vec;
-    use std::thread_local;
     use super::*;
     use crate::kstack::GUARD_BYTES;
     use crate::kthread::MemError;
     use crate::thread::Priority;
     use std::cell::{Cell, RefCell};
+    use std::prelude::v1::*;
+    use std::thread_local;
+    use std::vec;
 
     const BASE: u64 = 0x20_0000;
     const STACK: u64 = 16 * 1024;
@@ -1711,17 +1802,27 @@ mod cluster_tests {
 
     fn kernel() -> Kernel<8, Mem> {
         let pool = StackPool::new(BASE, 8 * SLOT, STACK, 1 << 30).unwrap();
-        let cfg = Config { text_start: 0x10_0000, text_end: 0x11_0000, trampoline: 0x10_0100 };
+        let cfg = Config {
+            text_start: 0x10_0000,
+            text_end: 0x11_0000,
+            trampoline: 0x10_0100,
+        };
         Kernel::new(cfg, pool, Mem(vec![0xAA; (8 * SLOT) as usize])).unwrap()
     }
     fn params(prio: u8) -> ThreadParams {
-        ThreadParams { entry: ENTRY, arg: 7, priority: Priority::new(prio).unwrap() }
+        ThreadParams {
+            entry: ENTRY,
+            arg: 7,
+            priority: Priority::new(prio).unwrap(),
+        }
     }
     fn cluster() -> Cluster<8, Mem, 3> {
         let c = Cluster::new();
         for cpu in 0..3 {
             c.install(cpu, kernel()).unwrap();
-            c.slot(cpu).unwrap().with(|k| k.create_idle(ENTRY, 0).unwrap());
+            c.slot(cpu)
+                .unwrap()
+                .with(|k| k.create_idle(ENTRY, 0).unwrap());
         }
         c
     }
@@ -1786,7 +1887,10 @@ mod cluster_tests {
         assert_eq!(c.rebalance(0b111), Ok(false)); // 1 vs 0
         c.create_on(0, params(3)).unwrap();
         assert_eq!(c.rebalance(0b111), Ok(true)); // 2 vs 0
-        assert_eq!((c.load(0), c.load(1), c.load(2)), (Some(1), Some(1), Some(0)));
+        assert_eq!(
+            (c.load(0), c.load(1), c.load(2)),
+            (Some(1), Some(1), Some(0))
+        );
         assert_eq!(c.rebalance(0b111), Ok(false));
     }
 
@@ -1829,21 +1933,39 @@ mod cluster_tests {
         static CPU: Cell<usize> = const { Cell::new(0) };
         static KICKS: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
     }
-    fn h_cpu() -> usize { CPU.with(|c| c.get()) }
-    fn h_save() -> bool { false }
+    fn h_cpu() -> usize {
+        CPU.with(|c| c.get())
+    }
+    fn h_save() -> bool {
+        false
+    }
     fn h_restore(_: bool) {}
     fn h_nop() {}
-    unsafe fn h_init(p: *mut u8) { unsafe { *p = 0x5A } }
+    unsafe fn h_init(p: *mut u8) {
+        unsafe { *p = 0x5A }
+    }
     unsafe fn h_switch(_: *mut u8, _: *const u8) {}
-    fn h_take() -> bool { false }
-    fn h_kick(c: usize) { KICKS.with(|k| k.borrow_mut().push(c)) }
+    fn h_take() -> bool {
+        false
+    }
+    fn h_kick(c: usize) {
+        KICKS.with(|k| k.borrow_mut().push(c))
+    }
     fn h_switch_thread(_: crate::thread::Handle, _: u64, _: AddressSpaceId) {}
     fn h_switch_complete(_: Option<crate::thread::Handle>) {}
     static TEST_HOOKS: CpuHooks = CpuHooks {
-        cpu_id: h_cpu, irq_save: h_save, irq_restore: h_restore,
-        preempt_disable: h_nop, preempt_enable: h_nop, fpu_init: h_init,
-        fpu_switch: h_switch, set_resched: h_nop, take_resched: h_take, kick_cpu: h_kick,
-        switch_thread: h_switch_thread, switch_complete: h_switch_complete,
+        cpu_id: h_cpu,
+        irq_save: h_save,
+        irq_restore: h_restore,
+        preempt_disable: h_nop,
+        preempt_enable: h_nop,
+        fpu_init: h_init,
+        fpu_switch: h_switch,
+        set_resched: h_nop,
+        take_resched: h_take,
+        kick_cpu: h_kick,
+        switch_thread: h_switch_thread,
+        switch_complete: h_switch_complete,
     };
 
     #[test]
@@ -1854,7 +1976,9 @@ mod cluster_tests {
         // Make it Blocked so a wake is a real wake.
         c.slot(1).unwrap().with(|k| {
             let _ = k.sched_mut().schedule();
-            let _ = k.sched_mut().block_current(crate::thread::BlockReason::Sleep);
+            let _ = k
+                .sched_mut()
+                .block_current(crate::thread::BlockReason::Sleep);
         });
         KICKS.with(|k| k.borrow_mut().clear());
         CPU.with(|x| x.set(0));
@@ -1867,7 +1991,25 @@ mod cluster_tests {
         let _ = c.wake(g);
         assert!(KICKS.with(|k| k.borrow().is_empty()), "no self-kick");
         CPU.with(|x| x.set(0));
-        assert_eq!(c.wake(GHandle { cpu: 7, handle: g.handle }), Err(ClusterError::BadCpu));
+        assert_eq!(
+            c.wake(GHandle {
+                cpu: 7,
+                handle: g.handle
+            }),
+            Err(ClusterError::BadCpu)
+        );
+    }
+
+    #[test]
+    fn process_wake_rejects_address_space_mismatch_before_touching_runqueue() {
+        let c = cluster();
+        let thread = c.create_in_space_on(1, params(3), 77).unwrap();
+        assert_eq!(
+            c.wake_in_space(thread, 78),
+            Err(ClusterError::AddressSpaceMismatch)
+        );
+        // The mismatch check did not wake or mutate the still-Ready thread.
+        assert_eq!(c.wake_in_space(thread, 77), Ok(WakeOutcome::AlreadyReady));
     }
 
     #[test]

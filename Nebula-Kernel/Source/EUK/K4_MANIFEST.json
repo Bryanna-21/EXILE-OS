@@ -45,7 +45,8 @@
         "IRQ-safe ticket lock and preemption controls exposed through one K4 boundary",
         "K4 reuses the existing IPI/LAPIC owners; the opt-in SMP runtime exercises IPI delivery and acknowledgement",
         "D5 holds the shared CR3 transition guard across per-CPU active-root checks, acknowledged remote TLB shootdown and final page-table/frame destruction",
-        "Reclamation contract requires all-CPU inactivity and remote TLB acknowledgement before freeing"
+        "Reclamation contract requires all-CPU inactivity and remote TLB acknowledgement before freeing",
+        "Process-aware CPU placement adapter binds D5 pid/address-space identity to dispatcher-owned per-CPU handles, enforces per-process CPU affinity, and routes remote wakes; runtime activation remains gated because K3 ProcessTable/syscall ownership is still BSP-only."
       ]
     },
     "K4-DEV": {
@@ -95,7 +96,9 @@
     "K4-DEV now includes I1-backed BAR MMIO mapping through E3; hardware IRQ programming/revocation, DMA/IOMMU enforcement and isolated driver process/recovery remain outstanding.",
     "DMA isolation is not claimed without IOMMU evidence or an explicit trusted-device policy.",
     "The opt-in K3/K4 QEMU profile validates remote invalidation acknowledgements from online APs while K3 user processes remain BSP-scheduled; it does not prove process execution or teardown on APs.",
-    "Physical device MMIO acceptance has not been performed; current evidence is source integration and host mapping/rollback tests."
+    "Physical device MMIO acceptance has not been performed; current evidence is source integration and host mapping/rollback tests.",
+    "The process scheduler adapter is an opt-in placement/wake boundary only. It does not yet wire the fixed K3 runtime to per-CPU KernelSlots, make D5 ProcessTable concurrently safe, or prove ring-3 execution on APs.",
+    "Process-aware placement and address-space-bound wake are implemented as an opt-in adapter; the K3 runtime still uses a BSP-only ProcessTable and KernelSlot, so AP ring-3 execution is not accepted."
   ],
   "extension_paths": [
     "Nebula-Kernel/Source/EUK/src/k4/mod.rs",
@@ -108,11 +111,12 @@
   ],
   "smp_adapter_paths": [
     "Nebula-Kernel/Source/EUK/src/k4/cpu_lifecycle.rs",
-    "Nebula-Kernel/Source/EUK/src/k4/per_cpu_scheduler.rs",
-    "Nebula-Kernel/Source/EUK/src/k4/irq_synchronization.rs",
+    "Nebula-Kernel/Source/EUK/src/k4/cross_cpu_teardown.rs",
     "Nebula-Kernel/Source/EUK/src/k4/ipi_coordinator.rs",
-    "Nebula-Kernel/Source/EUK/src/k4/tlb_shootdown_runtime.rs",
-    "Nebula-Kernel/Source/EUK/src/k4/cross_cpu_teardown.rs"
+    "Nebula-Kernel/Source/EUK/src/k4/irq_synchronization.rs",
+    "Nebula-Kernel/Source/EUK/src/k4/per_cpu_scheduler.rs",
+    "Nebula-Kernel/Source/EUK/src/k4/process_scheduler.rs",
+    "Nebula-Kernel/Source/EUK/src/k4/tlb_shootdown_runtime.rs"
   ],
   "validation_scripts": [
     "Nebula-Kernel/Source/EUK/scripts/test_k4_device_boundaries.py"
@@ -133,7 +137,8 @@
     "mmio_mapping_runtime": "K4 mapping delegates page operations to G2::MmioPageMapper; the production E3MmioMapper supplies uncached, supervisor-only, writable NX mappings of borrowed physical frames. Physical hardware validation remains pending.",
     "per_cpu_scheduler_adapter": "passed current-main K4 QEMU matrix 50061801829. K4 adapter delegates to dispatch::Cluster; exercised online-mask selection, least-loaded thread placement, bounded rebalancing/migration of never-run Ready threads, and owner-routed remote wake. Started/running thread migration and user-process scheduling on APs are not implemented or claimed.",
     "ap_offline_recovery": "not implemented; Stop IPI exists but there is no validated scheduler drain/offline/restart lifecycle or recovery matrix.",
-    "ap_user_process_scheduling": "not implemented; K3 process runtime remains a fixed two-process BSP fixture. K4 adapter currently schedules kernel threads through dispatch::Cluster."
+    "ap_user_process_scheduling": "Process-aware placement adapter binds PID/address-space metadata to per-CPU dispatcher handles and enforces CPU affinity. The dispatcher validates address-space identity and performs remote wake atomically under the owning scheduler lock; K4 host harness and mismatch regression coverage added. Not wired into the fixed BSP-only K3 runtime; AP ring-3 execution remains unimplemented and acceptance blocked.",
+    "process_scheduler_binding": "implemented source boundary; host tests and K4 no_std compile pending hosted CI; no AP user-process runtime claim"
   },
   "qemu_matrix": {
     "runner": "Nebula-Kernel/Source/EUK/scripts/boot_test.py",

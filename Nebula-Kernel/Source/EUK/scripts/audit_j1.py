@@ -227,6 +227,8 @@ try:
     allowed += ("Nebula-Kernel/Source/EUK/src/smp/ipi.rs",)
     # Nebula Phase 4 adds only the dedicated host/no_std scheduler conformance runner.
     allowed += (".github/workflows/nebula-scheduler-conformance.yml", "Nebula-Kernel/Source/EUK/scripts/test_nebula_scheduler.py")
+    # Exact K4 process-scheduler paths are admitted before the changed-path check.
+    allowed += ("Nebula-Kernel/Source/EUK/src/dispatch.rs", "Nebula-Kernel/Source/EUK/src/k4/mod.rs", "Nebula-Kernel/Source/EUK/src/k4/process_scheduler.rs")
     # Apply the generated-cache exclusion at the final audit boundary as well.
     # This is intentionally narrow: no source or other untracked path is exempt.
     audited_paths = [name for name in changed + untracked

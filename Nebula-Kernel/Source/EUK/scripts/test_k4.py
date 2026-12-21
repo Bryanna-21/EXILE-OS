@@ -21,6 +21,10 @@ with tempfile.TemporaryDirectory(prefix="euk-k4-") as temporary:
 
     harness.write_text(
         "#![allow(dead_code)]\n"
+        + "pub mod thread { pub type AddressSpaceId = u64; pub const KERNEL_ADDRESS_SPACE: u64 = 0; #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub struct Handle(pub u32); }\n"
+        + "pub mod kthread { pub trait StackMemory {} pub struct ThreadParams; }\n"
+        + "pub mod sched { #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum WakeOutcome { Woken, AlreadyRunnable, NotBlocked } }\n"
+        + "pub mod dispatch { use crate::thread::{AddressSpaceId, Handle}; use crate::kthread::{StackMemory, ThreadParams}; use crate::sched::WakeOutcome; #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub struct GHandle { pub cpu: usize, pub handle: Handle } #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum ClusterError { BadCpu, AddressSpaceMismatch } pub struct Cluster<const N: usize, M: StackMemory, const C: usize>{ marker:core::marker::PhantomData<M>, address_space:AddressSpaceId } impl<const N: usize, M: StackMemory, const C: usize> Cluster<N,M,C> { pub fn new(address_space:AddressSpaceId)->Self{Self{marker:core::marker::PhantomData,address_space}} pub fn least_loaded(&self, mask:u64)->Option<usize>{ (0..C).find(|c| mask & (1u64 << c) != 0) } pub fn create_in_space_on(&self,cpu:usize,_p:ThreadParams,_a:AddressSpaceId)->Result<GHandle,ClusterError>{Ok(GHandle{cpu,handle:Handle(1)})} pub fn wake_in_space(&self,_g:GHandle,expected:AddressSpaceId)->Result<WakeOutcome,ClusterError>{if expected != self.address_space {Err(ClusterError::AddressSpaceMismatch)} else {Ok(WakeOutcome::Woken)}} } }\n"
         + "pub mod e4 {\n"
         + f'#[path="{rust_path(ROOT / "src/e4/generation.rs")}"] pub mod generation;\n'
         + f'#[path="{rust_path(ROOT / "src/e4/identity.rs")}"] pub mod identity;\n'
@@ -31,6 +35,7 @@ with tempfile.TemporaryDirectory(prefix="euk-k4-") as temporary:
         + (ROOT / "src" / "dma.rs").read_text(encoding="utf-8").replace("#![no_std]\n", "", 1)
         + "\n}\n"
         + "pub mod k4 {\n"
+        + f'#[path="{rust_path(ROOT / "src/k4/process_scheduler.rs")}"] pub mod process_scheduler;\n'
         + f'#[path="{rust_path(ROOT / "src/k4/dma_policy.rs")}"] pub mod dma_policy;\n'
         + f'#[path="{rust_path(ROOT / "src/k4/driver_lifecycle.rs")}"] pub mod driver_lifecycle;\n'
         + f'#[path="{rust_path(ROOT / "src/k4/driver_fault.rs")}"] pub mod driver_fault;\n'
@@ -38,6 +43,13 @@ with tempfile.TemporaryDirectory(prefix="euk-k4-") as temporary:
         + "}\n",
         encoding="utf-8",
     )
+    c = harness.read_text(encoding="utf-8")
+    c = c.replace(
+        "pub mod k4 {",
+        "#[cfg(test)] mod process_scheduler_integration_tests { struct Mem; impl crate::kthread::StackMemory for Mem {} #[test] fn affinity_and_wake_are_bound_to_the_process_address_space() { let cluster = crate::dispatch::Cluster::<1, Mem, 4>::new(3); let thread = crate::k4::process_scheduler::create_process_thread(&cluster, 0b1111, crate::k4::process_scheduler::ProcessPlacement { pid: 9, address_space: 3, allowed_cpus: 0b0100 }, crate::kthread::ThreadParams).unwrap(); assert_eq!(thread.owner().cpu, 2); assert_eq!(crate::k4::process_scheduler::wake_process_thread(&cluster, thread), Ok(crate::sched::WakeOutcome::Woken)); let wrong = crate::dispatch::Cluster::<1, Mem, 4>::new(4); assert_eq!(crate::k4::process_scheduler::wake_process_thread(&wrong, thread), Err(crate::k4::process_scheduler::ProcessScheduleError::AddressSpaceMismatch)); } }\n pub mod k4 {",
+        1,
+    )
+    harness.write_text(c, encoding="utf-8")
     subprocess.run(
         ["rustc", "--edition=2024", "--test", "-D", "warnings", str(harness), "-o", str(binary)],
         cwd=ROOT,
