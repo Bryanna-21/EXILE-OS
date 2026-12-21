@@ -570,13 +570,34 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
         from: usize,
         to: usize,
     ) -> Result<Option<GHandle>, ClusterError> {
+        self.migrate_unstarted_handle(from, to, None)
+    }
+
+    /// Move a specific never-run thread, preserving its exact process-to-thread ownership.
+    /// Returns Ok(None) when the supplied handle is stale, started, running, or idle.
+    pub fn migrate_unstarted_handle(
+        &self,
+        from: usize,
+        to: usize,
+        source: Option<Handle>,
+    ) -> Result<Option<GHandle>, ClusterError> {
         if from == to {
             return Err(ClusterError::BadCpu);
         }
         let a = self.slot(from).ok_or(ClusterError::BadCpu)?;
         let b = self.slot(to).ok_or(ClusterError::BadCpu)?;
         let moved = KernelSlot::with_two(a, b, |src, dst| -> Result<Option<Handle>, Error> {
-            let Some(h) = src.sched().find_unstarted() else {
+            let candidate = match source {
+                Some(handle) => src.sched().thread(handle).ok().and_then(|thread| {
+                    (thread.state() == crate::thread::State::Ready
+                        && thread.dispatches() == 0
+                        && !thread.on_cpu()
+                        && !thread.is_idle())
+                        .then_some(handle)
+                }),
+                None => src.sched().find_unstarted(),
+            };
+            let Some(h) = candidate else {
                 return Ok(None);
             };
             // Read the complete creation record before changing the source. In particular, if
