@@ -142,7 +142,6 @@ struct K3Scheduler {
 }
 
 static K3_SCHEDULER: K3Scheduler = K3Scheduler { slot: &K3_KERNEL };
-static K3_RESCHED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 static K3_EXIT_PENDING: StaticCell<Option<(crate::thread::Handle, ProcHandle, i32)>> =
     StaticCell(UnsafeCell::new(None));
 /// Serializes every mutable access to the pinned K3 process table and environment. The ticket
