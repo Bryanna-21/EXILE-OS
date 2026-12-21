@@ -58,6 +58,7 @@ const USER_IPC_VA: u64 = 0x0060_2000;
 const IPC_TAG: u64 = 0xCAFE;
 const MSG_A: &[u8] = b"process-A";
 const MSG_B: &[u8] = b"process-B";
+const MSG_C: &[u8] = b"K3 AP USER_OK\n";
 const PROCESS_A_ARG: u64 = 0xA;
 const PROCESS_B_ARG: u64 = 0xB;
 const PROCESS_C_ARG: u64 = 0xC;
@@ -438,6 +439,7 @@ struct K3ProcessEnv<'a> {
     cpu_b: u32,
     thread_c: Option<crate::thread::Handle>,
     cpu_c: Option<u32>,
+    handle_c: Option<ProcHandle>,
     faulted_handle_b: Option<ProcHandle>,
 }
 
@@ -2475,6 +2477,7 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         cpu_b: 0,
         thread_c: None,
         cpu_c: None,
+        handle_c: None,
         faulted_handle_b: None,
     });
     let process_table_ptr = processes.as_mut().get_mut() as *mut ProcessTable<4>;
