@@ -135,9 +135,13 @@ impl<const N: usize> Scheduler<N> {
 
     /// Removes an unstarted Ready thread from this scheduler for migration. The thread is
     /// Terminated here (status `MIGRATED_STATUS`) and must be reaped by the caller; the returned
-    /// `(entry, arg, priority)` recreates it elsewhere. Refuses anything that has run, is running,
-    /// is mid-switch, or is idle, leaving it untouched.
-    pub fn take_unstarted(&mut self, h: Handle) -> Result<(usize, usize, Priority), Error> {
+    /// `(entry, arg, priority, address_space)` recreates it elsewhere without losing its
+    /// process address-space binding. Refuses anything that has run, is running, is mid-switch,
+    /// or is idle, leaving it untouched.
+    pub fn take_unstarted(
+        &mut self,
+        h: Handle,
+    ) -> Result<(usize, usize, Priority, AddressSpaceId), Error> {
         let t = self.table.get(h)?;
         if t.is_idle() {
             return Err(Error::IsIdle);
@@ -147,8 +151,9 @@ impl<const N: usize> Scheduler<N> {
         }
         let (entry, arg) = t.entry();
         let prio = t.priority();
+        let address_space = t.address_space();
         self.kill(h, MIGRATED_STATUS)?;
-        Ok((entry, arg, prio))
+        Ok((entry, arg, prio, address_space))
     }
 
     pub fn current(&self) -> Option<Handle> {
