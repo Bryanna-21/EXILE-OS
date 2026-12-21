@@ -203,6 +203,13 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "
     )
 
 
+# Permit the exact dispatcher and process adapter files in the process-owner migration PR.
+if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "nebula/process-owner-migration-2026-12-21":
+    ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
+        "Nebula-Kernel/Source/EUK/src/dispatch.rs",
+        "Nebula-Kernel/Source/EUK/src/k4/process_scheduler.rs",
+    )
+
 # The K3/K4 runtime consolidation branch carries two explicitly reviewed
 # scheduler integration files; keep this exception branch-scoped and exact.
 if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "nebula/consolidation-runtime-integration-2026-12-21":

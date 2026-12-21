@@ -570,13 +570,34 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
         from: usize,
         to: usize,
     ) -> Result<Option<GHandle>, ClusterError> {
+        self.migrate_unstarted_handle(from, to, None)
+    }
+
+    /// Move a specific never-run thread, preserving its exact process-to-thread ownership.
+    /// Returns Ok(None) when the supplied handle is stale, started, running, or idle.
+    pub fn migrate_unstarted_handle(
+        &self,
+        from: usize,
+        to: usize,
+        source: Option<Handle>,
+    ) -> Result<Option<GHandle>, ClusterError> {
         if from == to {
             return Err(ClusterError::BadCpu);
         }
         let a = self.slot(from).ok_or(ClusterError::BadCpu)?;
         let b = self.slot(to).ok_or(ClusterError::BadCpu)?;
         let moved = KernelSlot::with_two(a, b, |src, dst| -> Result<Option<Handle>, Error> {
-            let Some(h) = src.sched().find_unstarted() else {
+            let candidate = match source {
+                Some(handle) => src.sched().thread(handle).ok().and_then(|thread| {
+                    (thread.state() == crate::thread::State::Ready
+                        && thread.dispatches() == 0
+                        && !thread.on_cpu()
+                        && !thread.is_idle())
+                    .then_some(handle)
+                }),
+                None => src.sched().find_unstarted(),
+            };
+            let Some(h) = candidate else {
                 return Ok(None);
             };
             // Read the complete creation record before changing the source. In particular, if
@@ -1869,6 +1890,34 @@ mod cluster_tests {
         assert_eq!((c.load(0), c.load(1)), (Some(3), Some(1)));
         assert_eq!(total(&c), 4, "no thread lost or duplicated");
         assert_eq!(c.migrate_unstarted(0, 0), Err(ClusterError::BadCpu));
+    }
+
+    #[test]
+    fn targeted_migration_moves_only_the_requested_process_thread() {
+        let c = cluster();
+        let unrelated = c.create_in_space_on(0, params(3), 0x31).unwrap();
+        let requested = c.create_in_space_on(0, params(3), 0x42).unwrap();
+
+        let moved = c
+            .migrate_unstarted_handle(0, 1, Some(requested.handle))
+            .unwrap()
+            .expect("requested thread is movable");
+        assert_eq!(moved.cpu, 1);
+        assert_eq!(c.address_space_of(unrelated), Ok(0x31));
+        assert_eq!(c.address_space_of(moved), Ok(0x42));
+        assert_eq!(c.load(0), Some(1));
+        assert_eq!(c.load(1), Some(1));
+
+        // A started handle is not silently replaced by some other unstarted thread.
+        c.slot(0).unwrap().with(|kernel| {
+            let _ = kernel.sched_mut().schedule();
+        });
+        let remaining = c.create_in_space_on(0, params(3), 0x53).unwrap();
+        assert_eq!(
+            c.migrate_unstarted_handle(0, 1, Some(unrelated.handle)),
+            Ok(None)
+        );
+        assert_eq!(c.address_space_of(remaining), Ok(0x53));
     }
 
     #[test]
