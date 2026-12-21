@@ -333,7 +333,7 @@ need("Sysno::IpcSend" in runtime and "Sysno::IpcReceive" in runtime
      and "Sysno::IpcSendGrant" in runtime and "Sysno::IpcReceiveGrant" in runtime
      and "Sysno::IpcCancel" in runtime and "ipc.cancel_endpoint(" in runtime
      and "IpcError::Cancelled" in runtime and "Rights::CANCEL" in runtime
-     and "let (_, env) = unsafe { runtime_state() };" in runtime
+     and "let (_, env) = unsafe { runtime_state(&state_guard) };" in runtime
      and "SyscallError::TimedOut" in runtime
      and "ipc.send_wire(" in runtime and "ipc.receive_blocking(" in runtime
      and "ipc.receive_resume(" in runtime and "ipc.destroy_process(" in runtime
