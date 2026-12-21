@@ -223,6 +223,33 @@ fn k3_entry(f: extern "sysv64" fn(u64) -> i32) -> u64 {
 // This runtime owns one static KernelSlot and one pinned ProcessTable/ProcessEnv on the BSP.
 // It is deliberately not a per-CPU K3 runtime. Do not report AP identity as CPU 0: doing so would
 // let an AP enter BSP-owned scheduler/process state without the required ownership protocol.
+/// Establishes the BSP CpuLocal/GS contract for both standalone K3 and K3-after-SMP
+/// startup. The default non-SMP boot path does not otherwise initialize the CPU-local table.
+fn ensure_bsp_cpu_local() {
+    let slot = crate::smp::cpu_local::cpu(0)
+        .unwrap_or_else(|| fail("K3 BSP CpuLocal slot is unavailable"));
+    if slot.self_ptr.load(Ordering::Acquire) == 0 {
+        let stack_pointer: u64;
+        // SAFETY: reading the current ring-0 stack pointer is valid in the boot context.
+        unsafe {
+            core::arch::asm!(
+                "mov {}, rsp",
+                out(reg) stack_pointer,
+                options(nomem, nostack, preserves_flags)
+            );
+        }
+        let stack_top = stack_pointer & !0xF;
+        if crate::smp::cpu_local::init_slot(0, 0, stack_top).is_err() {
+            fail("K3 could not initialize BSP CpuLocal");
+        }
+    }
+    if crate::smp::cpu_local::install_gs(0).is_err()
+        || crate::smp::cpu_local::current_id() != 0
+    {
+        fail("K3 could not establish BSP GS ownership");
+    }
+}
+
 fn k3_cpu_id() -> usize {
     let cpu = crate::smp::cpu_local::current_id() as usize;
     if cpu != 0 {
@@ -1789,6 +1816,7 @@ fn syscall_failure(_error: UserError) -> ! {
 /// loaded a verified GDT/TSS/IDT. Both D5 address spaces retain that kernel mapping; the H2
 /// owner and frame adapter remain live for the complete non-returning test.
 pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_root: u64) -> ! {
+    ensure_bsp_cpu_local();
     if USER_ELF.len() < 64 {
         fail("static user ELF missing or truncated");
     }
