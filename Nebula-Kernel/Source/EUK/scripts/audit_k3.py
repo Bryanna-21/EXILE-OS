@@ -258,7 +258,10 @@ need("SYSCALL_KERNEL_RSP_OFFSET" in usermode
      "SYSCALL entry GS offsets must derive from the CpuLocal layout")
 
 need("impl ProcessEnv for K3ProcessEnv" in runtime and "PROCESS_ENV_PTR" in runtime
-     and "runtime_state()" in runtime and "K3_ACTIVE_CR3.store(cr3, Ordering::Release)" in runtime
+     and "unsafe fn runtime_state<'a>(_guard: &'a K3RuntimeGuard)" in runtime
+     and "K3_RUNTIME_LOCK: TicketLock<()>" in runtime and "drop(state_guard)" in runtime
+     and "runtime_state(&state_guard)" in runtime
+     and "K3_ACTIVE_CR3.store(cr3, Ordering::Release)" in runtime
      and "KThreadError::Thread(ThreadError::StillOnCpu)" in runtime,
      "live D5 teardown must use the H2-backed environment and refuse stack/address-space reclaim before switch completion")
 need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
