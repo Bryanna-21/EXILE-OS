@@ -2005,7 +2005,8 @@ fn syscall_handler(frame: &mut TrapFrame) {
 /// saved continuation. A's next syscall collects B's terminated thread and address space,
 /// then reaps B's Zombie process slot through the parent wait path.
 pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
-    if crate::smp::cpu_local::current().active_process() != 2 || !frame.came_from_user() {
+    let active = crate::smp::cpu_local::current().active_process();
+    if (active != 2 && active != 3) || !frame.came_from_user() {
         return false;
     }
     let (reason, address) = match crate::k3::user_fault::classify_user_fault(frame, cr2) {
@@ -2024,6 +2025,31 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
         .scheduler
         .current()
         .unwrap_or_else(|| fail("user-fault containment has no current thread"));
+    if active == 3 {
+        let handle_c = processes
+            .owner_of_on(cpu, current)
+            .unwrap_or_else(|| fail("K3 AP fault containment cannot identify process C"));
+        if processes
+            .live_owner_identity_on(cpu, current)
+            .map(|identity| identity.0)
+            != Some(PID_C.load(Ordering::Acquire))
+        {
+            fail("K3 AP fault containment process identity mismatch");
+        }
+        if processes.exit(env, handle_c, ExitStatus::Code(-1)).is_err() {
+            fail("K3 AP fault containment process exit transition failed");
+        }
+        let index = cpu as usize;
+        if index >= crate::smp::MAX_CPUS {
+            fail("K3 AP fault containment CPU is out of range");
+        }
+        unsafe {
+            (*K3_EXIT_PENDING.0.get())[index] = Some((current, handle_c, -1));
+        }
+        release_runtime_state(processes, env);
+        drop(state_guard);
+        unsafe { dispatch::exit_current(k3_local_slot(), -1) }
+    }
     let handle_b = processes
         .owner_of_on(cpu, current)
         .unwrap_or_else(|| fail("user-fault containment cannot identify process B"));
