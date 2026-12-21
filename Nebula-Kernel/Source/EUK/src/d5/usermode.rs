@@ -18,12 +18,9 @@
 //! `euk_enter_user` (swapgs + iretq), `euk_syscall_entry` (swapgs, stack switch, frame build,
 //! sysretq/iretq), `HwUserMsr` (rdmsr/wrmsr). They are compiled out of `cfg(test)` builds.
 //!
-//! GS convention: while in the kernel `IA32_GS_BASE` holds the kernel's per-CPU pointer
-//! (`SYSCALL_CPU`) and `IA32_KERNEL_GS_BASE` holds the user's GS base (see `tls.rs`).
-//!
-//! The syscall stack is selected per scheduler thread: the dispatcher updates both TSS.RSP0 and
-//! `SYSCALL_CPU` before changing RSP. This module remains single-BSP until the per-CPU syscall
-//! entry state is integrated with K4 CPU-local state.
+//! GS convention: while in the kernel `IA32_GS_BASE` points at the current `CpuLocal` slot,
+//! and `IA32_KERNEL_GS_BASE` holds the user's GS base (see `tls.rs`). The entry assembly uses
+//! offsets derived from the `CpuLocal` layout, so syscall stack and scratch state are CPU-local.
 #![allow(dead_code)]
 
 use crate::frame::{RFLAGS_DF, RFLAGS_IF, TrapFrame};
@@ -190,8 +187,8 @@ pub trait UserMsr {
     fn wrmsr(&mut self, msr: u32, value: u64);
 }
 
-/// Per-CPU data read by the syscall entry through GS. Layout is fixed: offset 0 = kernel stack
-/// top, offset 8 = scratch for the user RSP.
+/// Standalone layout fixture for validating the historical syscall stack fields. The active
+/// syscall entry no longer uses this type; it reads the corresponding fields from CpuLocal.
 #[repr(C)]
 pub struct SyscallCpu {
     kernel_rsp: core::sync::atomic::AtomicU64,
@@ -200,11 +197,6 @@ pub struct SyscallCpu {
 
 const _: () = assert!(core::mem::offset_of!(SyscallCpu, kernel_rsp) == 0);
 const _: () = assert!(core::mem::offset_of!(SyscallCpu, user_rsp) == 8);
-
-pub static SYSCALL_CPU: SyscallCpu = SyscallCpu {
-    kernel_rsp: core::sync::atomic::AtomicU64::new(0),
-    user_rsp: core::sync::atomic::AtomicU64::new(0),
-};
 
 impl SyscallCpu {
     /// Sets the stack the syscall entry switches to. Call on every context switch to a thread
@@ -232,7 +224,7 @@ impl SyscallCpu {
 }
 
 /// Programs EFER.SCE, STAR, LSTAR, FMASK and the kernel GS base. `entry` is the address of
-/// `euk_syscall_entry`; `percpu` is `SYSCALL_CPU.address()`. Verifies EFER.SCE by read-back.
+/// `euk_syscall_entry`; `percpu` is the current CPU's CpuLocal address. Verifies EFER.SCE by read-back.
 pub fn program_syscall<M: UserMsr>(msr: &mut M, entry: u64, percpu: u64) -> Result<(), UserError> {
     if entry == 0 || percpu == 0 {
         return Err(UserError::NullAddress);
@@ -680,7 +672,7 @@ mod bare {
     /// valid until the iretq (it is used as the stack while popping).
     ///
     /// # Safety
-    /// Ring 0, GDT/TSS loaded, the user address space active, `SYSCALL_CPU` kernel stack set, and
+    /// Ring 0, GDT/TSS loaded, the user address space active, the current CpuLocal kernel stack set, and
     /// the GS base convention of the module docs established.
     pub unsafe fn enter_user(frame: &TrapFrame) -> Result<core::convert::Infallible, UserError> {
         validate_return_frame(frame)?;
