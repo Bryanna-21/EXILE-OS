@@ -139,7 +139,7 @@ try:
   allowed += ("Nebula-Kernel/Source/OMNI/build.sh",)
  if head in ("nebula/default-canonical-runtime-2026-12-21", "nebula/memory-contract-abi-2026-12-21", "nebula/euk-h2-memory-adapter-2026-12-21", "nebula/omni-frame-provider-adapter-2026-12-21"):
   allowed += ("Nebula-Kernel/Core/Memory/", ".github/workflows/nebula-consolidation.yml")
- if head == "nebula/euk-h2-memory-adapter-2026-12-21":
+ if head in ("nebula/euk-h2-memory-adapter-2026-12-21", "nebula/omni-frame-provider-adapter-2026-12-21"):
   allowed += ("Nebula-Kernel/Source/EUK/src/h2/mod.rs", "Nebula-Kernel/Source/EUK/src/h2/nebula_adapter.rs")
  if head == "nebula/omni-frame-provider-adapter-2026-12-21":
   allowed += ("Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/lib.rs",
