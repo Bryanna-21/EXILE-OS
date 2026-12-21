@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate arch/x86_64/isr.S from the error-code table in src/idt.rs.
+"""Generate arch/x86_64/isr.S from the shared Core/Interrupts exception table.
 
 Usage: gen_isr.py [--check]   (--check exits 1 if the committed isr.S differs)
 The table is read from `has_error_code` so the stubs cannot drift from the Rust side.
@@ -81,11 +81,18 @@ omni8_isr_table:
 
 
 def error_code_vectors():
-    text = (ROOT / "src/idt.rs").read_text()
-    m = re.search(r"pub const fn has_error_code\(vector: usize\) -> bool \{\s*matches!\(vector, ([0-9 |]+)\)", text)
-    if not m:
-        raise SystemExit("cannot find has_error_code in src/idt.rs")
-    return {int(x) for x in m.group(1).split("|")}
+    metadata = ROOT.parents[2] / "Core/Interrupts/src/lib.rs"
+    text = metadata.read_text()
+    table = re.search(r"pub const EXCEPTIONS: \[ExceptionInfo; 32\] = \[(.*?)\];", text, re.S)
+    if not table:
+        raise SystemExit("cannot find shared EXCEPTIONS table in Core/Interrupts/src/lib.rs")
+    entries = re.findall(
+        r'e\((\d+),\s*"[^"]+",\s*"[^"]+",\s*Class::[A-Za-z]+,\s*(true|false)\)',
+        table.group(1),
+    )
+    if len(entries) != 32:
+        raise SystemExit(f"expected 32 shared exception metadata entries, found {len(entries)}")
+    return {int(vector) for vector, has_error in entries if has_error == "true"}
 
 
 def generate():
