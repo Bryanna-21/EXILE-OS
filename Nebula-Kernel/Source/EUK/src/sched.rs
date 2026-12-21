@@ -1415,7 +1415,10 @@ mod tests {
             s.block_current(BlockReason::Event(10)),
             Ok(BlockOutcome::Continue)
         );
-        assert_eq!(s.thread(blocked).unwrap().wake_reason(), WakeReason::Cancelled);
+        assert_eq!(
+            s.thread(blocked).unwrap().wake_reason(),
+            WakeReason::Cancelled
+        );
         s.check_invariants().unwrap();
     }
 
