@@ -530,7 +530,8 @@ impl omni8::nebula_interrupt_contract::InterruptController for OmniPicController
 }
 
 fn pic_eoi(vector: u8) {
-    let _ = OmniPicController.acknowledge(vector);
+    let mut controller = OmniPicController;
+    let _ = NebulaInterruptController::acknowledge(&mut controller, vector);
 }
 
 /// # Safety
@@ -1182,6 +1183,7 @@ fn selftest_timer() {
 #[cfg(omni8_preempt)]
 mod preempt_stage {
     use super::*;
+use omni8::nebula_interrupt_contract::InterruptController as NebulaInterruptController;
     use core::sync::atomic::AtomicU32;
     use omni_kernel7::sched::{KERNEL_SPACE, RunExit};
 
