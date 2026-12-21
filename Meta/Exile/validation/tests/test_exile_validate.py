@@ -302,7 +302,7 @@ class EndToEnd(unittest.TestCase):
             with open(pci, "w", encoding="utf-8") as f:
                 f.write("pub struct SharedPci;\n")
             copy = ev.copy_euk_host_test_tree(repo, work)
-            include = os.path.normpath(os.path.join(copy, "src", "../../Meta/Exile/platform/src/hal/pci.rs"))
+            include = os.path.normpath(os.path.join(copy, "src", "../../../Meta/Exile/platform/src/hal/pci.rs"))
             self.assertTrue(os.path.isfile(include))
             self.assertEqual(open(include, encoding="utf-8").read(), "pub struct SharedPci;\n")
 
