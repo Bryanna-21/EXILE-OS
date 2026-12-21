@@ -466,6 +466,19 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
         Ok(GHandle { cpu, handle })
     }
 
+    /// Creates a thread on a specific CPU while preserving its process address-space identity.
+    /// The target CPU's scheduler lock protects both stack allocation and thread-table insertion.
+    pub fn create_in_space_on(
+        &self,
+        cpu: usize,
+        p: ThreadParams,
+        address_space: AddressSpaceId,
+    ) -> Result<GHandle, ClusterError> {
+        let s = self.slot(cpu).ok_or(ClusterError::BadCpu)?;
+        let handle = s.with(|k| k.create_in_space(p, address_space))?;
+        Ok(GHandle { cpu, handle })
+    }
+
     /// Resolve the address-space identity recorded in the owning CPU's live thread table.
     /// This is used by process-aware adapters to reject stale or mismatched remote handles
     /// before issuing a wake or other cross-CPU operation.
