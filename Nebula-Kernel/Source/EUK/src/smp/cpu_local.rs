@@ -67,6 +67,19 @@ pub struct CpuLocal {
     pub syscall_user_rsp: AtomicU64,
 }
 
+const _: () = assert!(core::mem::offset_of!(CpuLocal, kernel_stack_top) == 16);
+const _: () = assert!(core::mem::offset_of!(CpuLocal, syscall_user_rsp) == 200);
+#[cfg(any(euk_d6, euk_g4, euk_g5))]
+const _: () = assert!(
+    core::mem::offset_of!(CpuLocal, kernel_stack_top)
+        == crate::usermode::SYSCALL_KERNEL_RSP_OFFSET
+);
+#[cfg(any(euk_d6, euk_g4, euk_g5))]
+const _: () = assert!(
+    core::mem::offset_of!(CpuLocal, syscall_user_rsp)
+        == crate::usermode::SYSCALL_USER_RSP_OFFSET
+);
+
 impl Default for CpuLocal {
     fn default() -> Self {
         Self::new()
@@ -469,6 +482,8 @@ mod tests {
     #[test]
     fn layout_is_what_the_asm_expects() {
         assert_eq!(core::mem::offset_of!(CpuLocal, self_ptr), OFF_SELF);
+        assert_eq!(core::mem::offset_of!(CpuLocal, kernel_stack_top), 16);
+        assert_eq!(core::mem::offset_of!(CpuLocal, syscall_user_rsp), 200);
         assert_eq!(core::mem::align_of::<CpuLocal>(), 64);
         assert_eq!(core::mem::size_of::<CpuLocal>() % 64, 0);
     }
