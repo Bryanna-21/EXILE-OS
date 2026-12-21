@@ -465,23 +465,6 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
         Ok(GHandle { cpu, handle })
     }
 
-    /// Creates a thread on one CPU with explicit address-space ownership metadata.
-    ///
-    /// The address-space identity is carried into the target CPU's switch plan, where the
-    /// architecture hook must activate and publish the corresponding CR3 before the thread runs.
-    /// This does not itself make an address space safe to share: the caller must keep its process
-    /// table and address-space lifetime synchronized across CPUs.
-    pub fn create_in_space_on(
-        &self,
-        cpu: usize,
-        p: ThreadParams,
-        address_space: AddressSpaceId,
-    ) -> Result<GHandle, ClusterError> {
-        let s = self.slot(cpu).ok_or(ClusterError::BadCpu)?;
-        let handle = s.with(|k| k.create_in_space(p, address_space))?;
-        Ok(GHandle { cpu, handle })
-    }
-
     /// Wakes a thread on whichever CPU owns it. Safe from any CPU or interrupt context. If the
     /// target runs on another CPU that CPU is kicked so an idle one notices the new work.
     pub fn wake(&self, g: GHandle) -> Result<WakeOutcome, ClusterError> {
