@@ -78,9 +78,8 @@ const K3_ADDRESS_SPACE_B: crate::thread::AddressSpaceId = 2;
 static DATA_PA_A: AtomicU64 = AtomicU64::new(0);
 static DATA_PA_B: AtomicU64 = AtomicU64::new(0);
 
-// K3 remains BSP-execution-only until its per-CPU scheduler and active-address-space state are
-// integrated. Large D6 tables live in static storage; process-table/environment access is
-// serialized by K3_RUNTIME_LOCK.
+// D5 process ownership remains BSP-pinned until thread handles are CPU-qualified. APs use
+// their own KernelSlot and kernel-only idle thread; shared process/IPC state is ticket-locked.
 struct StaticCell<T>(UnsafeCell<T>);
 unsafe impl<T> Sync for StaticCell<T> {}
 
@@ -383,8 +382,8 @@ struct K3ProcessEnv<'a> {
 impl K3ProcessEnv<'_> {
     fn sync_counts(&self) -> (usize, usize) {
         self.scheduler.with(|_| {
-            // SAFETY: the scheduler lock masks local interrupts and serializes all D6 sync-domain
-            // access performed by the K3 single-BSP runtime.
+            // SAFETY: K3_RUNTIME_LOCK and the local scheduler lock serialize D6 sync-domain access;
+            // the timer handler takes the same runtime ticket before touching these cells.
             let sync = unsafe { &*self.sync };
             (sync.live_objects(), sync.waiting_threads())
         })
@@ -395,8 +394,8 @@ impl K3ProcessEnv<'_> {
         let sync_ptr = self.sync;
         let ipc_ptr = self.ipc;
         scheduler.with(|sched| {
-            // SAFETY: these pointers name static K3 cells. The scheduler lock is held and
-            // local interrupts are masked before creating either mutable reference.
+            // SAFETY: these pointers name static K3 cells. K3_RUNTIME_LOCK and the local scheduler
+            // lock are held, and local interrupts are masked before creating mutable references.
             let sync = unsafe { &mut *sync_ptr };
             let ipc = unsafe { &mut *ipc_ptr };
             let mut ipc_env = IpcEnv { sched, sync };
@@ -740,8 +739,8 @@ fn k3_timer_irq(_vector: u8, _cookie: usize) -> crate::irq::HandlerResult {
     k3_require_bsp();
     let state_guard = K3_RUNTIME_LOCK.lock();
     crate::timer::CLOCK.tick();
-    // K3 remains single-BSP for execution, but timer-side D6 access shares the same ticket as
-    // syscall-side process/IPC/synchronization access before any AP runtime can be enabled.
+    // The PIT remains BSP-owned; timer-side D6 access shares the runtime ticket with syscall-side
+    // process/IPC/synchronization access while AP kernel schedulers run independently.
     let _ = dispatch::tick(k3_local_slot());
     let sync_ptr = K3_SYNC_STORAGE.0.get();
     let ipc_ptr = K3_IPC_STORAGE.0.get();
@@ -1972,9 +1971,9 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         fail("process B private user mappings");
     }
 
-    // D5 remains the sole process identity/ownership authority. The existing D3 dispatcher
-    // owns the one scheduler and KThreadStacks supplies a real kernel stack for every process
-    // thread; no parallel scheduler or process manager is introduced.
+    // D5 remains the sole process identity/ownership authority. The D3 Cluster owns one
+    // dispatcher and disjoint kernel-stack arena per CPU; only BSP owns D5 process threads
+    // until process-thread handles become CPU-qualified.
     if !dispatch::install_hooks(&K3_CPU_HOOKS) {
         fail("K3 dispatcher hooks were already installed");
     }

@@ -243,7 +243,9 @@ runtime_compact = "".join(runtime.split())
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
 need("D5 ProcessTable owns two processes and two user threads" in runtime
      and "processes.prepare_launch(" in runtime_compact
-     and "K3_KERNEL" in runtime and "KernelSlot<4, K3StackMem>" in runtime,
+     and "static K3_CLUSTER: Cluster<4, K3StackMem" in runtime
+     and "K3_CLUSTER.install(cpu, kernel)" in runtime
+     and "KernelSlot<4, K3StackMem>" in runtime,
      "QEMU runtime must register D5 processes with the existing dispatcher-owned scheduler")
 cpu_local = (ROOT / "src/smp/cpu_local.rs").read_text(encoding="utf-8")
 usermode = (ROOT / "src/d5/usermode.rs").read_text(encoding="utf-8")
@@ -273,6 +275,25 @@ need("SYSCALL_KERNEL_RSP_OFFSET" in usermode
      and "SYSCALL_KERNEL_RSP_OFFSET" in cpu_local
      and "SYSCALL_USER_RSP_OFFSET" in cpu_local,
      "SYSCALL entry GS offsets must derive from the CpuLocal layout")
+
+need("pub fn ap_enter(cpu: u32) -> !" in runtime
+     and "k3_ap_idle_entry" in runtime
+     and "K3_CLUSTER_READY.store(true, Ordering::Release)" in runtime
+     and "IpiKind::Reschedule" in runtime
+     and "crate::smp::ipi::send(" in runtime
+     and "K3_KERNEL" not in runtime,
+     "K3 APs must enter CPU-local dispatchers and retain separate kernel-only idle contexts")
+need("let cpu = crate::smp::cpu_local::current_id() as usize" in runtime
+     and "[Option<(crate::thread::Handle, ProcHandle, i32)>; crate::smp::cpu_local::MAX_CPUS]" in runtime
+     and "(*K3_EXIT_PENDING.0.get())[cpu]" in runtime,
+     "deferred exit/reap continuations must be CPU-local because local Handles can collide")
+need("k3_require_bsp();" in runtime and "fn k3_require_bsp()" in runtime,
+     "D5 ring-3 process entry and syscall ownership must remain BSP-pinned until global handles land")
+need("crate::k3::runtime::ap_enter(cpu)" in kernel,
+     "the SMP AP bootstrap must hand K3 profiles into their per-CPU dispatcher")
+qemu_test = (ROOT / "scripts/test_k3_ring3_qemu.py").read_text(encoding="utf-8")
+need("EUK: K3 AP scheduler online" in qemu_test and "ap_entries != vcpus - 1" in qemu_test,
+     "K3/K4 SMP QEMU acceptance must verify every AP enters its local scheduler")
 
 need("fn ensure_bsp_cpu_local()" in runtime
      and "cpu_local::init_slot(0, 0, stack_top)" in runtime
