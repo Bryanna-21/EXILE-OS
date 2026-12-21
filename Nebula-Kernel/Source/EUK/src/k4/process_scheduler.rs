@@ -83,25 +83,23 @@ pub fn wake_process_thread<const N: usize, M: StackMemory, const C: usize>(
     cluster: &Cluster<N, M, C>,
     thread: ProcessThread,
 ) -> Result<WakeOutcome, ProcessScheduleError> {
-    if thread.pid == 0 || thread.address_space == KERNEL_ADDRESS_SPACE {
-        return Err(ProcessScheduleError::InvalidProcess);
+    validate_process_identity(thread.pid, thread.address_space)?;
+    match cluster.wake_in_space(thread.owner, thread.address_space) {
+        Ok(outcome) => Ok(outcome),
+        Err(ClusterError::AddressSpaceMismatch) => {
+            Err(ProcessScheduleError::AddressSpaceMismatch)
+        }
+        Err(error) => Err(ProcessScheduleError::Dispatcher(error)),
     }
-    let actual = cluster.address_space_of(thread.owner)?;
-    validate_thread_binding(thread.pid, thread.address_space, actual)?;
-    Ok(cluster.wake(thread.owner)?)
 }
 
-/// Refuse stale or forged process-thread metadata before routing a wake to a CPU.
-fn validate_thread_binding(
+/// Reject empty or kernel-space process identities before touching a CPU scheduler.
+fn validate_process_identity(
     pid: u64,
     address_space: AddressSpaceId,
-    actual_address_space: AddressSpaceId,
 ) -> Result<(), ProcessScheduleError> {
     if pid == 0 || address_space == KERNEL_ADDRESS_SPACE {
         return Err(ProcessScheduleError::InvalidProcess);
-    }
-    if address_space != actual_address_space {
-        return Err(ProcessScheduleError::AddressSpaceMismatch);
     }
     Ok(())
 }
@@ -141,14 +139,14 @@ mod tests {
     }
 
     #[test]
-    fn process_thread_binding_must_match_dispatcher_address_space() {
-        assert_eq!(validate_thread_binding(7, 3, 3), Ok(()));
+    fn process_identity_rejects_empty_pid_and_kernel_address_space() {
+        assert_eq!(validate_process_identity(7, 3), Ok(()));
         assert_eq!(
-            validate_thread_binding(7, 3, 4),
-            Err(ProcessScheduleError::AddressSpaceMismatch)
+            validate_process_identity(0, 3),
+            Err(ProcessScheduleError::InvalidProcess)
         );
         assert_eq!(
-            validate_thread_binding(0, 3, 3),
+            validate_process_identity(7, KERNEL_ADDRESS_SPACE),
             Err(ProcessScheduleError::InvalidProcess)
         );
     }
