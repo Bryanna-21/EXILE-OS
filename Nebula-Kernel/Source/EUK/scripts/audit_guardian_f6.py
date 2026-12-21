@@ -221,8 +221,17 @@ def main() -> None:
                                   "Nebula-Kernel/Source/EUK/src/idt.rs",
                                   "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/lib.rs",
                                   "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/idt.rs",
-                                  ".github/workflows/nebula-consolidation.yml"}
-                                 if head == "nebula/shared-exception-metadata-contract-2026-12-21" else set())
+                                  ".github/workflows/nebula-consolidation.yml",
+                                  "Nebula-Kernel/Source/EUK/src/frame.rs",
+                                  "Nebula-Kernel/Source/EUK/src/d5/nebula_adapter.rs",
+                                  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs",
+                                  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/report.rs",
+                                  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/arch/x86_64/isr.S",
+                                  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/gen_isr.py",
+                                  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/check_asm.py",
+                                  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/idt_tests.rs"}
+                                 if head in {"nebula/shared-exception-metadata-contract-2026-12-21",
+                                             "nebula/shared-trap-frame-abi-2026-12-21"} else set())
     unexpected = sorted(p for p in set(changed) - consolidation_paths - boot_profile_paths - memory_contract_paths - memory_adapter_paths - omni_memory_adapter_paths - d5_memory_adapter_paths - nebula_paths - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS - K_SERVICE_PATHS - K6_PATHS - K7_PATHS - J5_VALIDATION_PATHS - NATIVE_BUILD_TOOLCHAIN_PATHS - NEBULA_CONFORMANCE_PATHS - inventory_paths - interrupt_contract_paths if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES)))
     if unexpected:
         raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))

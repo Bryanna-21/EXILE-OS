@@ -5,7 +5,10 @@ use crate::desc::{
     DescError, IST_DOUBLE_FAULT, IST_FATAL, IST_IRQ, IST_MACHINE_CHECK, IST_NMI, SEL_KERNEL_CODE,
 };
 use crate::is_canonical;
-pub use crate::nebula_interrupt_contract::{Class, ExceptionInfo, EXCEPTIONS, exception_info};
+pub use crate::nebula_interrupt_contract::{
+    Class, ExceptionInfo, EXCEPTIONS, PageFaultError, TrapFrame, exception_info,
+    TRAP_FRAME_SIZE,
+};
 
 pub const IDT_ENTRIES: usize = 256;
 pub const IDT_LIMIT: u16 = (IDT_ENTRIES * 16 - 1) as u16;
@@ -208,69 +211,6 @@ impl Idt {
             check(v)?;
         }
         Ok(())
-    }
-}
-
-/// Register state as built by `isr.S`: fifteen general registers pushed by the stub, then
-/// the vector and error code (dummy 0 where the CPU pushes none), then the CPU frame.
-#[repr(C)]
-#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
-pub struct TrapFrame {
-    pub r15: u64,
-    pub r14: u64,
-    pub r13: u64,
-    pub r12: u64,
-    pub r11: u64,
-    pub r10: u64,
-    pub r9: u64,
-    pub r8: u64,
-    pub rdi: u64,
-    pub rsi: u64,
-    pub rbp: u64,
-    pub rbx: u64,
-    pub rdx: u64,
-    pub rcx: u64,
-    pub rax: u64,
-    pub vector: u64,
-    pub error: u64,
-    pub rip: u64,
-    pub cs: u64,
-    pub rflags: u64,
-    pub rsp: u64,
-    pub ss: u64,
-}
-
-pub const TRAP_FRAME_SIZE: usize = 22 * 8;
-
-impl TrapFrame {
-    /// Did the trap come from ring 3?
-    pub fn from_user(&self) -> bool {
-        self.cs & 3 == 3
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct PageFaultError {
-    pub present: bool,
-    pub write: bool,
-    pub user: bool,
-    pub reserved_bit: bool,
-    pub instruction_fetch: bool,
-    pub protection_key: bool,
-    pub shadow_stack: bool,
-}
-
-impl PageFaultError {
-    pub fn decode(code: u64) -> PageFaultError {
-        PageFaultError {
-            present: code & 1 != 0,
-            write: code & 2 != 0,
-            user: code & 4 != 0,
-            reserved_bit: code & 8 != 0,
-            instruction_fetch: code & 16 != 0,
-            protection_key: code & 32 != 0,
-            shadow_stack: code & 64 != 0,
-        }
     }
 }
 

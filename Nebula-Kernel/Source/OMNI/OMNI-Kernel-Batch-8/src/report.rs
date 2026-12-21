@@ -16,7 +16,7 @@ pub fn write_page_fault<W: Write>(w: &mut W, err: u64, cr2: u64) -> fmt::Result 
         } else {
             "read"
         },
-        if d.present {
+        if d.protection_violation {
             "protection"
         } else {
             "not-present"
@@ -34,7 +34,7 @@ pub fn write_trap_report<W: Write>(w: &mut W, f: &TrapFrame, cr2: u64, cr3: u64)
         "OMNI8 FATAL EXCEPTION vector={} name={} err={:#018x}",
         f.vector,
         exception_name(f.vector),
-        f.error
+        f.error_code
     )?;
     if f.vector == 14 {
         write_page_fault(w, f.error, cr2)?;

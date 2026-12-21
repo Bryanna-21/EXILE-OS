@@ -5,7 +5,7 @@
  *     [error code (hardware or dummy 0)] [vector]
  * and jumps to isr_common, which saves the general registers and the SSE state, calls
  * omni8_trap_dispatch(TrapFrame *) and returns with iretq. The TrapFrame layout is
- * src/idt.rs::TrapFrame (176 bytes), asserted by the host tests.
+ * Core/Interrupts::TrapFrame (176 bytes), asserted by the host tests.
  *
  * Alignment: every gate uses an IST stack whose top is 16-byte aligned; the CPU aligns rsp
  * to 16 before pushing the frame, the frame + stub pushes are 176 bytes (a multiple of 16),
@@ -349,12 +349,12 @@ omni8_isr_user_test:
     .type isr_common, @function
 isr_common:
     pushq %rax
+    pushq %rbx
     pushq %rcx
     pushq %rdx
-    pushq %rbx
-    pushq %rbp
     pushq %rsi
     pushq %rdi
+    pushq %rbp
     pushq %r8
     pushq %r9
     pushq %r10
@@ -380,12 +380,12 @@ isr_common:
     popq %r10
     popq %r9
     popq %r8
+    popq %rbp
     popq %rdi
     popq %rsi
-    popq %rbp
-    popq %rbx
     popq %rdx
     popq %rcx
+    popq %rbx
     popq %rax
     addq $16, %rsp
     iretq
