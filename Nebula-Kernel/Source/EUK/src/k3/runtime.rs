@@ -664,8 +664,10 @@ const K3_TIMER_OWNER: crate::irq::Owner = match crate::irq::Owner::new(0x4B33_00
 };
 
 fn k3_timer_irq(_vector: u8, _cookie: usize) -> crate::irq::HandlerResult {
+    let state_guard = K3_RUNTIME_LOCK.lock();
     crate::timer::CLOCK.tick();
-    // K3 is single-BSP. The timer is armed only after the dispatcher and D5/D6 state exist.
+    // K3 remains single-BSP for execution, but timer-side D6 access shares the same ticket as
+    // syscall-side process/IPC/synchronization access before any AP runtime can be enabled.
     let _ = dispatch::tick(&K3_KERNEL);
     let sync_ptr = K3_SYNC_STORAGE.0.get();
     let ipc_ptr = K3_IPC_STORAGE.0.get();
@@ -680,6 +682,7 @@ fn k3_timer_irq(_vector: u8, _cookie: usize) -> crate::irq::HandlerResult {
     if expired.is_err() {
         fail("K3 timer could not expire D6 IPC deadlines");
     }
+    drop(state_guard);
     crate::irq::HandlerResult::Handled
 }
 
