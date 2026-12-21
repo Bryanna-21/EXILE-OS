@@ -2611,6 +2611,107 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     }
     if expected_ap_schedulers != 0 {
         crate::serial("EUK: K3 AP schedulers online\n");
+        let online = crate::smp::cpu_local::online_mask();
+        let ap_cpu = (1..crate::smp::MAX_CPUS)
+            .find(|cpu| online & (1u64 << cpu) != 0)
+            .unwrap_or_else(|| fail("K3 AP scheduler count has no online AP target"));
+
+        let state_guard = K3_RUNTIME_LOCK.lock();
+        let (processes, env) = unsafe { runtime_state(&state_guard) };
+        let (space_c, image_c) = {
+            let (physical, frames) = env.phys();
+            let mut space = match AddressSpace::new(physical, frames, kernel_root) {
+                Ok(space) => space,
+                Err(_) => fail("D5 AP process C address-space creation"),
+            };
+            let image = match loader::load(USER_ELF, &mut space, physical, frames) {
+                Ok(image) => image,
+                Err(_) => fail("G4 AP process C ELF load"),
+            };
+            if space
+                .map_anon(physical, frames, USER_DATA_VA, 4096, Perms::rw())
+                .is_err()
+                || space
+                    .map_anon(physical, frames, USER_MSG_VA, 4096, Perms::ro())
+                    .is_err()
+                || space.load_bytes(physical, USER_MSG_VA, MSG_C).is_err()
+            {
+                fail("K3 AP process C private user mappings");
+            }
+            (space, image)
+        };
+        let handle_a = processes
+            .root()
+            .unwrap_or_else(|| fail("K3 AP process C has no parent process A"));
+        let handle_c = match processes.create(Some(handle_a), Limits::DEFAULT, space_c) {
+            Ok(handle) => handle,
+            Err(_) => fail("D5 AP process C registration"),
+        };
+        let thread_c = match scheduler.create_in_space_on(
+            ap_cpu,
+            k3_entry(k3_process_entry),
+            3,
+            priority,
+            K3_ADDRESS_SPACE_C,
+        ) {
+            Ok(thread) => thread,
+            Err(_) => fail("D5 AP process C thread/stack allocation"),
+        };
+        if processes
+            .add_thread_on(handle_c, ap_cpu as u32, thread_c, None, TlsContext::default())
+            .is_err()
+            || processes
+                .prepare_launch_on(
+                    handle_c,
+                    ap_cpu as u32,
+                    thread_c,
+                    &image_c.loaded,
+                    PROCESS_C_ARG,
+                )
+                .is_err()
+        {
+            fail("D5 AP process C thread ownership or launch preparation");
+        }
+        let launch_c = processes
+            .launch_info_on(ap_cpu as u32, thread_c)
+            .unwrap_or_else(|| fail("D5 AP process C launch record"));
+        let canonical_space_c = K3_CLUSTER
+            .slot(ap_cpu)
+            .unwrap_or_else(|| fail("K3 AP process C dispatcher slot missing"))
+            .with(|kernel| kernel.address_space_of(thread_c).ok());
+        if canonical_space_c != Some(K3_ADDRESS_SPACE_C) {
+            fail("K3 AP process C canonical address-space ownership mismatch");
+        }
+        let space_c_ptr = match processes.space_mut(handle_c) {
+            Ok(Some(space)) => space as *mut AddressSpace,
+            _ => fail("K3 AP process C address-space pointer publication"),
+        };
+        if space_c_ptr.is_null() || launch_c.cr3 == 0 {
+            fail("K3 AP process C address-space publication is invalid");
+        }
+        K3_CR3_C.store(launch_c.cr3, Ordering::Release);
+        K3_SPACE_C.store(space_c_ptr, Ordering::Release);
+        PID_C.store(launch_c.pid.0, Ordering::Release);
+        env.thread_c = Some(thread_c);
+        env.cpu_c = Some(ap_cpu as u32);
+        env.handle_c = Some(handle_c);
+        K3_LIVE_PROCESSES.store(3, Ordering::Release);
+        release_runtime_state(processes, env);
+        drop(state_guard);
+
+        k3_kick_cpu(ap_cpu);
+        let mut ap_process_spins = 0usize;
+        while K3_LIVE_PROCESSES.load(Ordering::Acquire) > 2 {
+            if ap_process_spins >= 50_000_000 {
+                fail("K3 AP ring-3 process did not exit");
+            }
+            ap_process_spins += 1;
+            core::hint::spin_loop();
+        }
+        if !K3_AP_USER_WRITE_SEEN.load(Ordering::Acquire) {
+            fail("K3 AP ring-3 process did not complete its user Write syscall");
+        }
+        crate::serial("EUK: K3 AP ring-3 process and syscall path verified\n");
     }
 
     // Install the timer only after the D5/D6 state and its pinned environment are published.
