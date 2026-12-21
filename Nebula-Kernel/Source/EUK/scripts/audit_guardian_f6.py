@@ -169,14 +169,14 @@ def main() -> None:
     boot_profile_paths = ({"Nebula-Kernel/Source/OMNI/build.sh"}
                           if head in {"nebula/default-canonical-runtime-2026-12-21",
                                       "nebula/memory-contract-abi-2026-12-21",
-                                      "nebula/euk-h2-memory-adapter-2026-12-21"} else set())
+                                      "nebula/euk-h2-memory-adapter-2026-12-21", "nebula/omni-frame-provider-adapter-2026-12-21"} else set())
     memory_contract_paths = ({"Nebula-Kernel/Core/Memory/Cargo.toml",
                               "Nebula-Kernel/Core/Memory/src/lib.rs",
                               "Nebula-Kernel/Core/Memory/src/contract.rs",
                               "Nebula-Kernel/Core/Memory/README.md",
                               ".github/workflows/nebula-consolidation.yml"}
                              if head in {"nebula/memory-contract-abi-2026-12-21",
-                                         "nebula/euk-h2-memory-adapter-2026-12-21"} else set())
+                                         "nebula/euk-h2-memory-adapter-2026-12-21", "nebula/omni-frame-provider-adapter-2026-12-21"} else set())
     memory_adapter_paths = ({"Nebula-Kernel/Source/EUK/src/h2/mod.rs",
                              "Nebula-Kernel/Source/EUK/src/h2/nebula_adapter.rs"}
                             if head == "nebula/euk-h2-memory-adapter-2026-12-21" else set())

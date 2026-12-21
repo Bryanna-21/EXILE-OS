@@ -111,6 +111,7 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
     "nebula/default-canonical-runtime-2026-12-21",
     "nebula/memory-contract-abi-2026-12-21",
     "nebula/euk-h2-memory-adapter-2026-12-21",
+    "nebula/omni-frame-provider-adapter-2026-12-21",
 }:
     ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
         "Nebula-Kernel/Source/OMNI/build.sh",
