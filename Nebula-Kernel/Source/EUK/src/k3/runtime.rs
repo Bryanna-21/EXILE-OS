@@ -1462,23 +1462,28 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     frame.rax = SyscallError::Inval as i64 as u64;
                     return;
                 }
-                let (processes, env) = unsafe { runtime_state(&state_guard) };
-                let current = env
-                    .scheduler
-                    .current()
-                    .unwrap_or_else(|| fail("process B IPC receive has no current thread"));
-                if processes
-                    .live_owner_identity(current)
-                    .map(|identity| identity.0)
-                    != Some(PID_B.load(Ordering::Acquire))
-                {
-                    fail("scheduler current thread is not process B");
-                }
-                let endpoint = env.ipc_handle_b;
-                let receiver = Pid(PID_B.load(Ordering::Acquire));
-                let status = env.with_ipc(|ipc, ipc_env| {
-                    ipc.receive_blocking(ipc_env, IpcContext::THREAD, receiver, endpoint, None)
-                });
+                let (status, current, endpoint, receiver) = {
+                    let (processes, env) = unsafe { runtime_state(&state_guard) };
+                    let current = env
+                        .scheduler
+                        .current()
+                        .unwrap_or_else(|| fail("process B IPC receive has no current thread"));
+                    if processes
+                        .live_owner_identity(current)
+                        .map(|identity| identity.0)
+                        != Some(PID_B.load(Ordering::Acquire))
+                    {
+                        fail("scheduler current thread is not process B");
+                    }
+                    let endpoint = env.ipc_handle_b;
+                    let receiver = Pid(PID_B.load(Ordering::Acquire));
+                    let status = env.with_ipc(|ipc, ipc_env| {
+                        ipc.receive_blocking(ipc_env, IpcContext::THREAD, receiver, endpoint, None)
+                    });
+                    release_runtime_state(processes, env);
+                    (status, current, endpoint, receiver)
+                };
+                drop(state_guard);
                 // The peer may have queued the request before B reaches this syscall. In that
                 // case D6 correctly returns the message immediately; only an empty queue creates
                 // a wait record and requires a scheduler handoff/resume.
@@ -1488,10 +1493,8 @@ fn syscall_handler(frame: &mut TrapFrame) {
                         crate::serial(
                             "EUK: K3 D6 IPC receive blocked on B's private kernel stack\n",
                         );
-                        release_runtime_state(processes, env);
-                        drop(state_guard);
-                        // D6 blocked B in the sole Scheduler; the continuation owns no mutable
-                        // process-state borrows while A runs and later wakes it.
+                        // D6 blocked B in the sole Scheduler; no process-state borrow or runtime
+                        // ticket is retained while A runs and later wakes it.
                         if unsafe { dispatch::reschedule(&K3_KERNEL) }.is_err() {
                             fail("K3 dispatcher failed to switch away from blocked process B");
                         }
@@ -1505,6 +1508,8 @@ fn syscall_handler(frame: &mut TrapFrame) {
                         let received = env.with_ipc(|ipc, ipc_env| {
                             ipc.receive_resume(ipc_env, IpcContext::THREAD, receiver, endpoint)
                         });
+                        release_process_env(env);
+                        drop(state_guard);
                         match received {
                             Err(IpcError::Cancelled) => {
                                 frame.rax = SyscallError::Cancelled as i64 as u64;
@@ -1519,6 +1524,8 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     }
                     Err(_) => fail("process B D6 IPC receive failed"),
                 };
+                let state_guard = K3_RUNTIME_LOCK.lock();
+                let (_, env) = unsafe { runtime_state(&state_guard) };
                 let expected_sender = K3IpcRuntime::owner_for(Pid(PID_A.load(Ordering::Acquire)))
                     .unwrap_or_else(|_| fail("K3 IPC process A owner lookup failed"));
                 if message.sender != expected_sender
