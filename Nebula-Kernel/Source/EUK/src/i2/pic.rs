@@ -1,5 +1,6 @@
 //! Policy-only legacy PIC metadata. Hardware operations remain in the existing pic backend.
 use super::error::{I2Error, Result};
+use crate::nebula_interrupt_contract::{ControllerCapabilities, ControllerError, ControllerKind, InterruptController};
 pub use crate::nebula_interrupt_contract::{CASCADE, IRQ_COUNT};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PicLine {
@@ -85,5 +86,49 @@ impl<P: crate::pic::PortIo> super::controller::ControllerBackend for PicBackend<
         } else {
             Err(super::error::I2Error::Unsupported)
         }
+    }
+}
+
+impl<P: crate::pic::PortIo> InterruptController for PicBackend<P> {
+    fn kind(&self) -> ControllerKind {
+        ControllerKind::Pic8259
+    }
+
+    fn capabilities(&self) -> ControllerCapabilities {
+        ControllerCapabilities::ACKNOWLEDGE
+            .union(ControllerCapabilities::MASK)
+            .union(ControllerCapabilities::UNMASK)
+    }
+
+    fn acknowledge(&mut self, vector: u8) -> core::result::Result<(), ControllerError> {
+        if !self.0.is_initialized() {
+            return Err(ControllerError::NotInitialized);
+        }
+        let irq = vector
+            .checked_sub(self.0.base())
+            .filter(|irq| *irq < IRQ_COUNT)
+            .ok_or(ControllerError::InvalidVector)?;
+        self.0.eoi_irq(irq);
+        Ok(())
+    }
+
+    fn mask_irq(&mut self, irq: u8) -> core::result::Result<(), ControllerError> {
+        self.0.mask_irq(irq).map_err(|error| match error {
+            crate::pic::PicError::InvalidIrq | crate::pic::PicError::CascadeLine => {
+                ControllerError::InvalidIrq
+            }
+            crate::pic::PicError::NotInitialized => ControllerError::NotInitialized,
+            _ => ControllerError::HardwareFault,
+        })
+    }
+
+    fn unmask_irq(&mut self, irq: u8) -> core::result::Result<(), ControllerError> {
+        self.0.unmask_irq(irq).map_err(|error| match error {
+            crate::pic::PicError::InvalidIrq | crate::pic::PicError::CascadeLine => {
+                ControllerError::InvalidIrq
+            }
+            crate::pic::PicError::NotInitialized => ControllerError::NotInitialized,
+            _ => ControllerError::HardwareFault,
+        })
     }
 }
