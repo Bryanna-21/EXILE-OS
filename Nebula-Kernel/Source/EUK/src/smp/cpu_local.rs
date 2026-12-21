@@ -63,6 +63,8 @@ pub struct CpuLocal {
     /// Kernel roots are published too; reclamation compares against user-space roots.
     /// Appended to preserve all existing GS-relative field offsets.
     pub active_cr3: AtomicU64,
+    /// SYSCALL entry scratch: saved user RSP. Appended to preserve existing GS offsets.
+    pub syscall_user_rsp: AtomicU64,
 }
 
 impl Default for CpuLocal {
@@ -88,6 +90,7 @@ impl CpuLocal {
             ipi_sent: [const { AtomicU64::new(0) }; 8],
             sched_ticks: AtomicU64::new(0),
             active_cr3: AtomicU64::new(0),
+            syscall_user_rsp: AtomicU64::new(0),
         }
     }
 
@@ -117,6 +120,33 @@ impl CpuLocal {
     pub fn set_active_cr3(&self, cr3: u64) {
         self.active_cr3.store(cr3, Ordering::Release);
     }
+    /// Kernel stack selected for this CPU's next ring-3 privilege transition.
+    pub fn kernel_stack_top(&self) -> u64 {
+        self.kernel_stack_top.load(Ordering::Acquire)
+    }
+}
+
+/// Updates the calling CPU's privilege-transition stack in both GS-visible state and its TSS.
+/// The BSP uses the boot GDT/TSS; APs use the TSS prepared and loaded for their own slot.
+pub fn set_current_kernel_stack(top: u64) -> Result<(), SmpError> {
+    if top == 0 || top % 16 != 0 {
+        return Err(SmpError::InvalidState);
+    }
+    let local = current();
+    let id = local.id();
+    if local.self_ptr.load(Ordering::Acquire) == 0 || id as usize >= MAX_CPUS {
+        return Err(SmpError::InvalidState);
+    }
+    #[cfg(all(target_arch = "x86_64", not(test)))]
+    {
+        if id == 0 {
+            crate::stacks::set_bsp_kernel_stack(top).map_err(|_| SmpError::Hardware)?;
+        } else {
+            hw::set_kernel_stack(id, top)?;
+        }
+    }
+    local.kernel_stack_top.store(top, Ordering::Release);
+    Ok(())
 }
 
 // --- slot table ------------------------------------------------------------------------------
@@ -331,6 +361,22 @@ mod hw {
         Ok(top)
     }
 
+    /// Updates the already-loaded TSS.RSP0 for the calling AP. The slot is CPU-owned after
+    /// `load_this_cpu`; callers must execute on that AP with interrupts disabled.
+    pub(super) fn set_kernel_stack(id: CpuId, top: u64) -> Result<(), SmpError> {
+        let i = id as usize;
+        if i == 0 || i >= MAX_CPUS || !PREPARED[i].load(Ordering::Acquire)
+            || !cpu(id).is_some_and(|slot| slot.is_online())
+            || top == 0 || top % 16 != 0
+        {
+            return Err(SmpError::InvalidState);
+        }
+        // SAFETY: called only by the owning online AP with local interrupts disabled. Its TSS
+        // was fully prepared before startup and is not accessed by another CPU.
+        let tss = unsafe { &mut *(&raw mut TSS[i]) };
+        tss.0.set_rsp0(top).map_err(|_| SmpError::Hardware)
+    }
+
     /// Loads this AP's GDT, TSS and the shared IDT, then points GS at its slot.
     ///
     /// # Safety
@@ -420,8 +466,28 @@ mod tests {
     #[test]
     fn layout_is_what_the_asm_expects() {
         assert_eq!(core::mem::offset_of!(CpuLocal, self_ptr), OFF_SELF);
+        assert_eq!(core::mem::offset_of!(CpuLocal, kernel_stack_top), 16);
+        assert_eq!(core::mem::offset_of!(CpuLocal, syscall_user_rsp) % 8, 0);
         assert_eq!(core::mem::align_of::<CpuLocal>(), 64);
         assert_eq!(core::mem::size_of::<CpuLocal>() % 64, 0);
+    }
+
+    #[test]
+    fn syscall_stack_and_scratch_are_cpu_local() {
+        let world = sim_world();
+        sim_adopt(world, 0);
+        init_slot(0, 0, 0x1000).unwrap();
+        set_current_kernel_stack(0x8000).unwrap();
+        current().syscall_user_rsp.store(0x1234, Ordering::Release);
+        sim_set_cpu(1);
+        init_slot(1, 1, 0x2000).unwrap();
+        set_current_kernel_stack(0x9000).unwrap();
+        current().syscall_user_rsp.store(0x5678, Ordering::Release);
+        assert_eq!(current().kernel_stack_top(), 0x9000);
+        assert_eq!(current().syscall_user_rsp.load(Ordering::Acquire), 0x5678);
+        sim_set_cpu(0);
+        assert_eq!(current().kernel_stack_top(), 0x8000);
+        assert_eq!(current().syscall_user_rsp.load(Ordering::Acquire), 0x1234);
     }
 
     #[test]

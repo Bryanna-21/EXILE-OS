@@ -717,10 +717,10 @@ mod bare {
         ".global euk_syscall_entry",
         "euk_syscall_entry:",
         "swapgs",
-        "mov qword ptr gs:[8], rsp",
-        "mov rsp, qword ptr gs:[0]",
+        "mov qword ptr gs:[{user_rsp}], rsp",
+        "mov rsp, qword ptr gs:[{kernel_rsp}]",
         "push {ss}",
-        "push qword ptr gs:[8]",
+        "push qword ptr gs:[{user_rsp}]",
         "push r11",
         "push {cs}",
         "push rcx",
@@ -754,6 +754,8 @@ mod bare {
         ss = const USER_DATA as u32,
         cs = const USER_CODE as u32,
         vec = const SYSCALL_VECTOR as u32,
+        kernel_rsp = const core::mem::offset_of!(crate::smp::cpu_local::CpuLocal, kernel_stack_top),
+        user_rsp = const core::mem::offset_of!(crate::smp::cpu_local::CpuLocal, syscall_user_rsp),
     );
 }
 

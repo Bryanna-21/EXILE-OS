@@ -47,7 +47,7 @@ use crate::tls::TlsContext;
 use crate::u2::boot_adapter::KernelFrames;
 use crate::u3::hw::DirectPhys;
 use crate::usermode::{
-    HwUserMsr, MAX_SLEEP_TICKS, SYSCALL_CPU, SyscallError, Sysno, USER_END, USER_RFLAGS,
+    HwUserMsr, MAX_SLEEP_TICKS, SyscallError, Sysno, USER_END, USER_RFLAGS,
     USER_START, UserError, enter_user, install_syscall_hooks, program_syscall,
     syscall_entry_address,
 };
@@ -490,11 +490,10 @@ fn k3_switch_thread(
     {
         fail("K3 dispatcher could not activate incoming address space");
     }
-    if SYSCALL_CPU.set_kernel_stack(stack_top).is_err()
-        || crate::stacks::set_bsp_kernel_stack(stack_top).is_err()
-    {
-        fail("K3 dispatcher could not install incoming per-thread kernel stack");
+    if crate::smp::cpu_local::set_current_kernel_stack(stack_top).is_err() {
+        fail("K3 dispatcher could not install incoming per-CPU kernel stack");
     }
+    crate::smp::cpu_local::current().set_active_cr3(cr3);
     K3_ACTIVE_CR3.store(cr3, Ordering::Release);
     ACTIVE_SPACE.store(space, Ordering::Release);
     if active == 1 {
@@ -504,10 +503,8 @@ fn k3_switch_thread(
         K3_STACK_TOP_B.store(stack_top, Ordering::Release);
         K3_STACK_SWITCHES.fetch_add(1, Ordering::AcqRel);
     }
-    if SYSCALL_CPU.kernel_stack() != stack_top
-        || crate::stacks::bsp_kernel_stack_top() != Some(stack_top)
-    {
-        fail("K3 TSS.RSP0 and SYSCALL entry stack do not match incoming dispatcher stack");
+    if crate::smp::cpu_local::current().kernel_stack_top() != stack_top {
+        fail("K3 per-CPU TSS.RSP0 and SYSCALL entry stack do not match incoming dispatcher stack");
     }
     ACTIVE_PROCESS.store(active, Ordering::Release);
     let _ = pid;
@@ -2117,8 +2114,8 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         Some(top) => top,
         None => fail("syscall kernel stack overflow"),
     };
-    if SYSCALL_CPU.set_kernel_stack(kernel_stack_top).is_err() {
-        fail("syscall kernel stack validation");
+    if crate::smp::cpu_local::set_current_kernel_stack(kernel_stack_top).is_err() {
+        fail("per-CPU syscall kernel stack validation");
     }
 
     // --k3-runtime composes the existing C3 IRQ self-test/controller before high-half
@@ -2130,7 +2127,8 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     crate::serial("EUK: K3 legacy PIC controller ready; IRQ lines remain masked\n");
 
     let mut msr = unsafe { HwUserMsr::new() };
-    if program_syscall(&mut msr, syscall_entry_address(), SYSCALL_CPU.address()).is_err() {
+    let percpu = crate::smp::cpu_local::current() as *const _ as u64;
+    if program_syscall(&mut msr, syscall_entry_address(), percpu).is_err() {
         fail("SYSCALL MSR setup");
     }
     install_syscall_hooks(syscall_handler, syscall_failure);
