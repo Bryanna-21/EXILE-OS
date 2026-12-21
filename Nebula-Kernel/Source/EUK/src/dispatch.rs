@@ -1910,6 +1910,18 @@ mod cluster_tests {
     }
 
     #[test]
+    fn process_wake_rejects_address_space_mismatch_before_touching_runqueue() {
+        let c = cluster();
+        let thread = c.create_in_space_on(1, params(3), 77).unwrap();
+        assert_eq!(
+            c.wake_in_space(thread, 78),
+            Err(ClusterError::AddressSpaceMismatch)
+        );
+        // The mismatch check did not wake or mutate the still-Ready thread.
+        assert_eq!(c.wake_in_space(thread, 77), Ok(WakeOutcome::AlreadyReady));
+    }
+
+    #[test]
     fn new_threads_get_a_clean_fpu_image_when_hooks_are_installed() {
         let _ = install_hooks(&TEST_HOOKS);
         let c = cluster();
