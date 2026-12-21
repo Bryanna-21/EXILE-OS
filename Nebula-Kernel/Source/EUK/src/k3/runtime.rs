@@ -856,9 +856,6 @@ extern "sysv64" fn k3_idle(_: u64) -> i32 {
             crate::serial("EUK: K3 per-process kernel stacks switched and reclaimed\n");
             crate::serial("EUK: K3 D5 ProcessTable exit/reap/reclaim ok\n");
             crate::serial("EUK: K3 dual-process CR3 handoff and isolation ok\n");
-            if ap_process_expected {
-                crate::serial("EUK: K3 AP ring-3 process and syscall path verified\n");
-            }
             crate::finish(true);
         }
         // Idle is the preemption point: timer ticks wake timed IPC waiters and sleepers, then
@@ -2094,7 +2091,12 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
             .live_owner_identity_on(cpu, current)
             .map(|identity| identity.0)
             != Some(PID_B.load(Ordering::Acquire))
-        || processes.live() != 2
+        || processes.live()
+            != if PID_C.load(Ordering::Acquire) != 0 {
+                3
+            } else {
+                2
+            }
     {
         fail("user-fault containment process/thread ownership invariant failed");
     }
