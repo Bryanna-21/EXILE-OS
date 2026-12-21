@@ -146,6 +146,7 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/timer.rs",
         "Nebula-Kernel/Core/Interrupts/src/pic.rs",
         "Nebula-Kernel/Source/EUK/src/pic.rs",
+        "Nebula-Kernel/Core/Interrupts/src/controller.rs",
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs",
         "Nebula-Kernel/Source/EUK/src/d5/address_space.rs",
         "Nebula-Kernel/Source/EUK/src/kernel.rs",

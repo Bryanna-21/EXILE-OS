@@ -177,6 +177,7 @@ try:
               "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/timer.rs",
               "Nebula-Kernel/Core/Interrupts/src/pic.rs",
               "Nebula-Kernel/Source/EUK/src/pic.rs",
+              "Nebula-Kernel/Core/Interrupts/src/controller.rs",
               "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs")
  if head == "nebula/post-retirement-inventory-2026-12-21":
   allowed += ("Nebula-Kernel/CONSOLIDATION.json",)

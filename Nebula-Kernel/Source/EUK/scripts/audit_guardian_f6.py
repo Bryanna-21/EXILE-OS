@@ -234,6 +234,7 @@ def main() -> None:
                                   "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/timer.rs",
                                   "Nebula-Kernel/Core/Interrupts/src/pic.rs",
                                   "Nebula-Kernel/Source/EUK/src/pic.rs",
+                                  "Nebula-Kernel/Core/Interrupts/src/controller.rs",
                                   "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs"}
                                  if head in {"nebula/shared-exception-metadata-contract-2026-12-21",
                                              "nebula/shared-trap-frame-abi-2026-12-21",
