@@ -158,7 +158,7 @@ try:
               "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/lib.rs",
               "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/nebula_memory.rs")
 
- if head in ("nebula/shared-exception-metadata-contract-2026-12-21", "nebula/shared-trap-frame-abi-2026-12-21"):
+ if head in ("nebula/shared-exception-metadata-contract-2026-12-21", "nebula/shared-trap-frame-abi-2026-12-21", "nebula/shared-pic-controller-contract-2026-12-21"):
   allowed += ("Nebula-Kernel/Core/Interrupts/",
               "Nebula-Kernel/Source/EUK/src/kernel.rs",
               "Nebula-Kernel/Source/EUK/src/idt.rs",
@@ -172,7 +172,10 @@ try:
               "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/arch/x86_64/isr.S",
               "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/gen_isr.py",
               "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/check_asm.py",
-              "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/idt_tests.rs")
+              "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/idt_tests.rs",
+              "Nebula-Kernel/Source/EUK/src/i2/pic.rs",
+              "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/timer.rs",
+              "Nebula-Kernel/Core/Interrupts/src/pic.rs")
  if head == "nebula/post-retirement-inventory-2026-12-21":
   allowed += ("Nebula-Kernel/CONSOLIDATION.json",)
   allowed += ("Meta/Exile/validation/tests/test_exile_validate.py",)

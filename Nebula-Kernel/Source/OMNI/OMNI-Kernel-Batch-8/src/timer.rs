@@ -43,24 +43,8 @@ pub fn pic_sequence(
     mask1: u8,
     mask2: u8,
 ) -> Result<[(u16, u8); 10], TimerError> {
-    if base1 < 32 || base2 < 32 || base1 % 8 != 0 || base2 % 8 != 0 {
-        return Err(TimerError::Offset);
-    }
-    if base1.abs_diff(base2) < 8 {
-        return Err(TimerError::Offset);
-    }
-    Ok([
-        (PIC1_CMD, 0x11),
-        (PIC2_CMD, 0x11),
-        (PIC1_DATA, base1),
-        (PIC2_DATA, base2),
-        (PIC1_DATA, 4),
-        (PIC2_DATA, 2),
-        (PIC1_DATA, 0x01),
-        (PIC2_DATA, 0x01),
-        (PIC1_DATA, mask1),
-        (PIC2_DATA, mask2),
-    ])
+    crate::nebula_interrupt_contract::pic_sequence(base1, base2, mask1, mask2)
+        .map_err(|_| TimerError::Offset)
 }
 
 /// `(port, value)` writes that start the PIT at `hz`.
