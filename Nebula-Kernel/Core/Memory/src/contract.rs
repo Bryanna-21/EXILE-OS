@@ -162,6 +162,15 @@ pub trait AddressSpaceBackend {
     }
 }
 
+/// Common preflight contract for address-space teardown.
+///
+/// `active_roots` must be a stable, complete snapshot of roots active on every online CPU.
+/// If a caller cannot prove the snapshot is complete, it must fail closed by including the
+/// candidate root. Backends also check any local active-root state they can authoritatively read.
+pub trait AddressSpaceLifecycle {
+    fn ensure_inactive(&self, active_roots: &[FrameAddr]) -> Result<(), MemoryError>;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

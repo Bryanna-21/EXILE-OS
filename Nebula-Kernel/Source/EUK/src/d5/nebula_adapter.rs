@@ -4,7 +4,7 @@
 
 use crate::{
     address_space::{FrameAlloc, PhysMem},
-    nebula_memory_contract::{AddressSpaceBackend, FrameAddr, FrameProvider, FrameRange, MemoryError, PagePermissions, PhysAddr, PhysicalMemory},
+    nebula_memory_contract::{AddressSpaceBackend, AddressSpaceLifecycle, FrameAddr, FrameProvider, FrameRange, MemoryError, PagePermissions, PhysAddr, PhysicalMemory, Translation, PAGE_SIZE},
 };
 
 pub struct D5FrameProvider<'a, A: FrameAlloc> {
@@ -161,5 +161,15 @@ impl<M: PhysMem, A: FrameAlloc> AddressSpaceBackend for D5AddressSpaceBackend<'_
             })
             .transpose()
     }
+
+impl<M: PhysMem, A: FrameAlloc> AddressSpaceLifecycle for D5AddressSpaceBackend<'_, M, A> {
+    fn ensure_inactive(&self, active_roots: &[FrameAddr]) -> Result<(), MemoryError> {
+        let root = self.root_frame()?;
+        if self.space.is_active() || active_roots.contains(&root) {
+            return Err(MemoryError::ActiveAddressSpace);
+        }
+        Ok(())
+    }
+}
 
 }

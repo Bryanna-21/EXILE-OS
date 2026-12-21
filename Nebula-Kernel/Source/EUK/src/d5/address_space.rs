@@ -1259,6 +1259,42 @@ mod tests {
     const BASE: u64 = 0x40_0000;
 
     #[test]
+    fn shared_nebula_backend_reports_d5_translation_and_teardown_policy() {
+        use crate::d5_nebula_adapter::D5AddressSpaceBackend;
+        use crate::nebula_memory_contract::{
+            AddressSpaceBackend, AddressSpaceLifecycle, FrameAddr, FrameRange, MemoryError,
+            PagePermissions, PAGE_SIZE,
+        };
+
+        let mut fx = Fx::new(64);
+        let mut space = fx.space();
+        let root = FrameAddr::new(space.cr3_value()).unwrap();
+        let leaf = fx.frames.alloc_frame().unwrap();
+        let range = FrameRange::new(FrameAddr::new(leaf).unwrap(), 1).unwrap();
+
+        let mut backend =
+            D5AddressSpaceBackend::new(&mut space, &mut fx.mem, &mut fx.frames);
+        backend
+            .map_region(BASE, range, PagePermissions::USER_RX)
+            .unwrap();
+        let translation = backend.translate(BASE + 23).unwrap().unwrap();
+        assert_eq!(translation.physical.get(), leaf + 23);
+        assert_eq!(translation.page_size, PAGE_SIZE);
+        assert_eq!(translation.permissions, PagePermissions::USER_RX);
+        assert_eq!(
+            backend.ensure_inactive(&[root]),
+            Err(MemoryError::ActiveAddressSpace)
+        );
+        assert_eq!(backend.ensure_inactive(&[]), Ok(()));
+        assert_eq!(backend.unmap_region(BASE).unwrap(), range);
+        drop(backend);
+
+        space.destroy(&mut fx.mem, &mut fx.frames).unwrap();
+        assert!(fx.frames.is_used(leaf), "caller-owned leaf frame must survive unmap/destroy");
+        fx.frames.free_frame(leaf).unwrap();
+    }
+
+    #[test]
     fn destroy_refuses_to_free_a_space_loaded_in_cr3() {
         let mut fx = Fx::new(64);
         let mut s = fx.space();
