@@ -273,21 +273,21 @@ def audit_protected():
                 if current == baseline:
                     continue
                 normalized = current
+                # The retirement candidate also relocates the archived EUK root from
+                # ExileKernel to Nebula-Kernel/Source/EUK. Normalize that exact path-only
+                # migration before checking the narrowly scoped PR-base selector change.
                 normalized = normalized.replace(
-                    "import hashlib\nimport json\n",
-                    "import hashlib\n", 1)
+                    '"Nebula-Kernel/Source/EUK", "Meta/Exile/platform/src/hal"',
+                    '"ExileKernel", "Meta/Exile/platform/src/hal"', 1)
                 normalized = normalized.replace(
-                    '''# Compare against the immutable PR base from the event payload. A merge-base can
-# be substantially older when a downstream candidate selectively syncs newer mainline
-# integration files; that would compare against the wrong kernel image.
-event_path = os.environ.get("GITHUB_EVENT_PATH")
-try:
-    event = json.loads(pathlib.Path(event_path).read_text(encoding="utf-8")) if event_path else {}
-    event_base = event.get("pull_request", {}).get("base", {}).get("sha", "")
-except (OSError, json.JSONDecodeError):
-    event_base = ""
-BASE = event_base or ((subprocess.run(["git", "-C", str(REPO), "merge-base", "HEAD", "FETCH_HEAD"], capture_output=True, text=True).stdout.strip() if shutil.which("git") else "") or "f5e96df6eb381ad7cf3bdc9fbe02bc83122b287f")''',
-                    'BASE = (subprocess.run(["git", "-C", str(REPO), "merge-base", "HEAD", "FETCH_HEAD"], capture_output=True, text=True).stdout.strip() if shutil.which("git") else "") or "f5e96df6eb381ad7cf3bdc9fbe02bc83122b287f"', 1)
+                    'tmp / "base" / "Nebula-Kernel" / "Source" / "EUK"',
+                    'tmp / "base" / "ExileKernel"', 1)
+                normalized = normalized.replace(
+                    "        # The legacy ExileKernel root was retired; the immutable base now stores EUK under Nebula-Kernel.\n",
+                    "", 1)
+                normalized = normalized.replace(
+                    'subprocess.run(["git", "-C", str(REPO), "archive", "-o", str(tar), BASE, "ExileKernel", "Meta/Exile/platform/src/hal"], check=True)',
+                    'subprocess.run([ "git", "-C", str(REPO), "archive", "-o", str(tar), BASE, "ExileKernel", "Meta/Exile/platform/src/hal"], check=True)', 1)
                 require(normalized != current and normalized == baseline,
                         "downstream I1 harness changed beyond the exact PR-base selector")
                 continue

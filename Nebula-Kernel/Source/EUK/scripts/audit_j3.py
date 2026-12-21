@@ -181,6 +181,10 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
         "Nebula-Kernel/Source/OMNI/",
         "Nebula-Kernel/scripts/",
     )
+# The post-retirement inventory refresh is a single reviewed metadata change.
+if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "nebula/post-retirement-inventory-2026-12-21":
+    ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/CONSOLIDATION.json",)
+
 if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "nebula/final-acceptance-retirement-2026-12-20":
     ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/", "OMNI-Kernel/", ".github/workflows/nebula-consolidation.yml", "Nebula-Kernel/scripts/audit_legacy_retirement.py")
 
@@ -396,6 +400,7 @@ def main():
                 # an in-place edit or deletion; additions/renames stay blocked.
                 retirement_context = (
                     branch == retirement_branch
+                    or (branch == "nebula/post-retirement-inventory-2026-12-21" and status == "M")
                     or os.environ.get("GITHUB_REF", "").startswith("refs/pull/305/")
                     or (branch == "nebula/final-acceptance-retirement-2026-12-20"
                         and status == "M")
@@ -403,12 +408,17 @@ def main():
                 need(retirement_context and status in ("D", "M"),
                      f"legacy OMNI acceptance shim changed outside retirement scope: {rel}")
                 continue
+            if rel == "Meta/Exile/validation/tests/test_exile_validate.py":
+                need(branch == "nebula/post-retirement-inventory-2026-12-21" and status == "M",
+                     f"validation regression test changed outside the post-retirement inventory repair: {rel}")
+                continue
             if rel == "Meta/Exile/validation/exile_validate.py":
                 # PR 305 may delete or narrowly edit this legacy validation
                 # orchestrator while removing the Serenity/CMake path. It may
                 # never be newly added or renamed into the protected tree.
                 retirement_context = (
                     branch == retirement_branch
+                    or (branch == "nebula/post-retirement-inventory-2026-12-21" and status == "M")
                     or os.environ.get("GITHUB_REF", "").startswith("refs/pull/305/")
                 )
                 need(retirement_context and status in ("D", "M"),

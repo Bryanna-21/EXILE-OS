@@ -302,9 +302,12 @@ class EndToEnd(unittest.TestCase):
             with open(pci, "w", encoding="utf-8") as f:
                 f.write("pub struct SharedPci;\n")
             copy = ev.copy_euk_host_test_tree(repo, work)
-            include = os.path.normpath(os.path.join(copy, "src", "../../Meta/Exile/platform/src/hal/pci.rs"))
+            include = os.path.normpath(os.path.join(copy, "src", "../../../Meta/Exile/platform/src/hal/pci.rs"))
+            g1_test_input = os.path.join(os.path.dirname(os.path.dirname(work)), "Meta", "Exile", "platform", "src", "hal", "pci.rs")
             self.assertTrue(os.path.isfile(include))
+            self.assertTrue(os.path.isfile(g1_test_input))
             self.assertEqual(open(include, encoding="utf-8").read(), "pub struct SharedPci;\n")
+            self.assertEqual(open(g1_test_input, encoding="utf-8").read(), "pub struct SharedPci;\n")
 
     def run_cli(self, extra, env_extra=None, fakes=None, out=None, diagnostic=True, without_tools=()):
         d = tempfile.mkdtemp(prefix="exile-val-test-")
