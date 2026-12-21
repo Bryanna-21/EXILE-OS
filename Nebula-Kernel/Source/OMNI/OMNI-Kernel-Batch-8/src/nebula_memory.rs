@@ -67,7 +67,9 @@ impl PhysicalWindow {
 
     fn contains(&self, address: u64, length: u64) -> bool {
         address >= self.start
-            && address.checked_add(length).is_some_and(|end| end <= self.end)
+            && address
+                .checked_add(length)
+                .is_some_and(|end| end <= self.end)
     }
 }
 
@@ -186,7 +188,9 @@ mod tests {
 
     #[test]
     fn physical_memory_adapter_checks_window_and_supports_byte_offsets() {
-        let mut backing = FakePhysMem { bytes: [0xaa; 8192] };
+        let mut backing = FakePhysMem {
+            bytes: [0xaa; 8192],
+        };
         let window = PhysicalWindow::new(0x1000, 0x3000).unwrap();
         let mut memory = OmniPhysicalMemory::new(&mut backing, window);
         let address = PhysAddr::new(0x1003).unwrap();
@@ -202,12 +206,16 @@ mod tests {
 
     #[test]
     fn physical_memory_adapter_zeros_only_a_checked_frame() {
-        let mut backing = FakePhysMem { bytes: [0xaa; 8192] };
+        let mut backing = FakePhysMem {
+            bytes: [0xaa; 8192],
+        };
         let window = PhysicalWindow::new(0x1000, 0x3000).unwrap();
         let mut memory = OmniPhysicalMemory::new(&mut backing, window);
         memory.zero_frame(FrameAddr::new(0x1000).unwrap()).unwrap();
         let mut output = [1u8; 8];
-        memory.read_bytes(PhysAddr::new(0x1000).unwrap(), &mut output).unwrap();
+        memory
+            .read_bytes(PhysAddr::new(0x1000).unwrap(), &mut output)
+            .unwrap();
         assert_eq!(output, [0; 8]);
         assert_eq!(
             memory.zero_frame(FrameAddr::new(0x3000).unwrap()),
