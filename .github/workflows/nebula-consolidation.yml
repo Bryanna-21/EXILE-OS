@@ -103,6 +103,12 @@ jobs:
           cargo test --manifest-path Nebula-Kernel/Core/Scheduler/Cargo.toml
           cargo test --manifest-path Nebula-Kernel/Core/Scheduler/Cargo.toml --release
 
+      - name: Run Nebula canonical memory-contract tests
+        run: |
+          cargo fmt --manifest-path Nebula-Kernel/Core/Memory/Cargo.toml -- --check
+          cargo test --manifest-path Nebula-Kernel/Core/Memory/Cargo.toml
+          cargo test --manifest-path Nebula-Kernel/Core/Memory/Cargo.toml --release
+
       - name: Run OMNI Rust hosted regressions (Batches 7-11) from Nebula
         shell: bash
         run: |
