@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-closed B19 acceptance for the independent OMNI x86-64 image.
+"""Fail-closed B19 acceptance for the canonical Nebula x86-64 runtime image.
 
 This gate proves the default CMake and standalone build entry points produce the
 same ring-3 OMNI image, then boots every Batch 8 acceptance case on QEMU pc and
@@ -74,14 +74,14 @@ def verify_elf64_x86_64(path: Path) -> None:
         raise AcceptanceError(f"{path} is empty")
 
 
-def verify_build_info(path: Path, label: str) -> None:
+def verify_build_info(path: Path, label: str, variant: str) -> None:
     if not path.is_file():
         raise AcceptanceError(f"{label} did not produce {path}")
     info = path.read_text(encoding="utf-8")
     first = info.splitlines()[0] if info.splitlines() else ""
-    if "variant=ring3" not in first or f"target={TARGET}" not in first:
+    if f"variant={variant}" not in first or f"target={TARGET}" not in first:
         raise AcceptanceError(
-            f"{label} did not use the required ring3/{TARGET} configuration: {first!r}"
+            f"{label} did not use the required {variant}/{TARGET} configuration: {first!r}"
         )
     verify_elf64_x86_64(path.parent / "kernel.elf")
 
@@ -135,15 +135,15 @@ def main() -> int:
         # The root CMake entry point deliberately names the canonical Nebula
         # build output directory; do not look for the retired cmake/omni path.
         cmake_out = cmake_dir / "nebula"
-        verify_build_info(cmake_out / "build-info.txt", "default CMake build")
-        results.append("PASS default CMake -> OMNI ring3 ELF64")
+        verify_build_info(cmake_out / "build-info.txt", "default CMake build", "nebula-runtime")
+        results.append("PASS default CMake -> canonical Nebula runtime ELF64")
 
         direct_out = out / "standalone"
         run("build through standalone OMNI entry point", [
             "bash", str(OMNI / "build.sh"), "--out", str(direct_out),
         ], build_env)
-        verify_build_info(direct_out / "build-info.txt", "standalone OMNI build")
-        results.append("PASS standalone OMNI entry -> ring3 ELF64")
+        verify_build_info(direct_out / "build-info.txt", "standalone Nebula build", "nebula-runtime")
+        results.append("PASS standalone Nebula entry -> canonical runtime ELF64")
 
         env = build_env
         cases = ",".join(CASES)

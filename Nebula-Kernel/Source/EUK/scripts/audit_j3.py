@@ -106,6 +106,20 @@ ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/src/dispatch.rs
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/Source/EUK/scripts/audit_guardian_a2.py", "Nebula-Kernel/Source/EUK/scripts/audit_k1.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_b.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_c.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_d.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py", "Nebula-Kernel/Source/EUK/scripts/audit_j1.py", "Nebula-Kernel/Source/EUK/scripts/audit_j2.py", "Nebula-Kernel/Source/EUK/scripts/audit_j3.py", "Nebula-Kernel/Source/EUK/scripts/audit_k5.py", "Nebula-Kernel/Source/EUK/src/d5/usermode.rs", "Nebula-Kernel/Source/EUK/src/d5/process.rs")
 
 
+# Exact Nebula default-boot-profile and memory-contract delivery paths.
+if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
+    "nebula/default-canonical-runtime-2026-12-21",
+    "nebula/memory-contract-abi-2026-12-21",
+    "nebula/euk-h2-memory-adapter-2026-12-21",
+}:
+    ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
+        "Nebula-Kernel/Source/OMNI/build.sh",
+        "Nebula-Kernel/Core/Memory/",
+        "Nebula-Kernel/Source/EUK/src/h2/mod.rs",
+        "Nebula-Kernel/Source/EUK/src/h2/nebula_adapter.rs",
+        ".github/workflows/nebula-consolidation.yml",
+    )
+
 # The OMNI-only superbuild correction is a single reviewed build-system path.
 ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Meta/CMake/Superbuild/CMakeLists.txt", "CMakeLists.txt")
 

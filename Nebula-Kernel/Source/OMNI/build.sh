@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Nebula x86-64 image implementation (OMNI Batch 8).
-# The public entry point is Nebula-Kernel/build.sh; the compatibility ring-3 profile remains the default.
+# The public entry point is Nebula-Kernel/build.sh; the canonical Nebula scheduler/runtime is the default.
 # Requires the bare-metal Rust target by default; no Serenity CMake/toolchain is used.
 set -euo pipefail
 
@@ -22,7 +22,7 @@ fi
 
 EXTRA_ARGS=()
 if [ "$HAS_VARIANT" -eq 0 ]; then
-    EXTRA_ARGS+=(--variant ring3)
+    EXTRA_ARGS+=(--variant nebula-runtime)
 fi
 if [ "$HAS_TARGET" -eq 0 ]; then
     LIBDIR="$(rustc --print target-libdir --target "$TARGET" 2>/dev/null || true)"
