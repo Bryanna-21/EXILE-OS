@@ -134,15 +134,15 @@ pub trait PhysicalMemory {
 pub trait AddressSpaceBackend {
     type Mapping;
 
-    fn root(&self) -> Result<FrameAddr, MemoryError>;
-    fn map(
+    fn root_frame(&self) -> Result<FrameAddr, MemoryError>;
+    fn map_region(
         &mut self,
         virtual_address: u64,
         frames: FrameRange,
         permissions: PagePermissions,
     ) -> Result<Self::Mapping, MemoryError>;
-    fn unmap(&mut self, virtual_address: u64) -> Result<FrameRange, MemoryError>;
-    fn translate(&self, virtual_address: u64) -> Result<Option<PhysAddr>, MemoryError>;
+    fn unmap_region(&mut self, virtual_address: u64) -> Result<FrameRange, MemoryError>;
+    fn translate_phys(&self, virtual_address: u64) -> Result<Option<PhysAddr>, MemoryError>;
 }
 
 #[cfg(test)]

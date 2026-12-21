@@ -5,10 +5,13 @@
 use super::*;
 use core::sync::atomic::{AtomicU16, AtomicU32};
 use omni8::process::ProcessSink;
+use omni8::nebula_address_space::OmniAddressSpaceBackend;
 use omni8::process_table::{ProcessId, ProcessState, ProcessTable};
 
 // Keep the ring-3 process ABI identity aligned with the user probe contract.
 const USER_PROCESS_ABI_ID: u32 = 3;
+const MAX_RUNTIME_MAPPINGS: usize = 128;
+type NebulaAddressSpace<'a> = OmniAddressSpaceBackend<'a, Identity, FrameAllocator, MAX_RUNTIME_MAPPINGS>;
 use crate::nebula_scheduler_core::{
     dispatch::{self, CpuHooks, KernelSlot},
     kstack::{GUARD_BYTES, StackPool},
@@ -456,7 +459,7 @@ fn build_user_space(ram_top: u64) -> (u64, u64) {
     let stack_top = USER_WINDOW.end - PAGE_SIZE;
     let frames = unsafe { FRAMES.get() };
     let mut mem = Identity;
-    let mut mapper = Mapper::new(&mut mem, frames, USER_WINDOW)
+    let mut mapper = NebulaAddressSpace::create(&mut mem, frames, USER_WINDOW)
         .unwrap_or_else(|_| fail("Nebula process test init root"));
     if build_kernel_map(&mut mapper, ram_top).is_err() {
         if mapper.destroy_tables().is_err() {
@@ -519,7 +522,7 @@ fn build_user_space(ram_top: u64) -> (u64, u64) {
     }
     let root = {
         let mut mem = Identity;
-        let mut mapper = Mapper::new(&mut mem, frames, USER_WINDOW)
+        let mut mapper = NebulaAddressSpace::create(&mut mem, frames, USER_WINDOW)
             .unwrap_or_else(|_| fail("Nebula user page-table root"));
         if build_kernel_map(&mut mapper, ram_top).is_err()
             || mapper.map_4k(USER_CODE, code, Perms::USER_RX).is_err()
@@ -602,7 +605,7 @@ fn reap_orphaned_children() {
         }
         let frames = unsafe { FRAMES.get() };
         let mut mem = Identity;
-        let mapper = Mapper::from_root(&mut mem, frames, resources.root, USER_WINDOW)
+        let mapper = NebulaAddressSpace::from_root(&mut mem, frames, resources.root, USER_WINDOW)
             .unwrap_or_else(|_| fail("Nebula orphan teardown mapper"));
         if mapper.destroy_owned_user_space().is_err() {
             fail("Nebula orphan frame reclamation");
@@ -672,7 +675,7 @@ extern "C" fn idle(_: u64) -> ! {
                         // its canonical thread has terminated and its stack/identity was reaped.
                         let frames = unsafe { FRAMES.get() };
                         let mut mem = Identity;
-                        let mapper = Mapper::from_root(&mut mem, frames, root, USER_WINDOW)
+                        let mapper = NebulaAddressSpace::from_root(&mut mem, frames, root, USER_WINDOW)
                             .unwrap_or_else(|_| fail("Nebula process teardown mapper"));
                         if mapper.destroy_owned_user_space().is_err() {
                             fail("Nebula process user-frame reclamation");
@@ -891,13 +894,13 @@ static PROCESS_RESOURCES: Global<[Option<ProcessResources>; omni8::process_table
     Global::new([None; omni8::process_table::MAX_PROCESSES]);
 
 struct NebulaProcessSink<'a> {
-    mapper: Option<Mapper<'a, Identity, FrameAllocator>>,
+    mapper: Option<NebulaAddressSpace<'a>>,
     space: u16,
     pages: usize,
     published: bool,
 }
 impl<'a> NebulaProcessSink<'a> {
-    fn new(mapper: Mapper<'a, Identity, FrameAllocator>, space: u16) -> Self {
+    fn new(mapper: NebulaAddressSpace<'a>, space: u16) -> Self {
         Self {
             mapper: Some(mapper),
             space,
@@ -1189,7 +1192,7 @@ fn reap_supervised_child(
     }
     let frames = unsafe { FRAMES.get() };
     let mut mem = Identity;
-    let mapper = match Mapper::from_root(&mut mem, frames, resources.root, USER_WINDOW) {
+    let mapper = match NebulaAddressSpace::from_root(&mut mem, frames, resources.root, USER_WINDOW) {
         Ok(mapper) => mapper,
         Err(_) => return false,
     };
@@ -1603,7 +1606,7 @@ fn process_spawn_named(caller: u32, parent_space: SpaceId, module_name: &[u8]) -
 
     let frames = unsafe { FRAMES.get() };
     let mut mem = Identity;
-    let mut mapper = match Mapper::new(&mut mem, frames, USER_WINDOW) {
+    let mut mapper = match NebulaAddressSpace::create(&mut mem, frames, USER_WINDOW) {
         Ok(mapper) => mapper,
         Err(_) => {
             unsafe {
@@ -1775,7 +1778,7 @@ fn process_wait_syscall(caller: u32, frame: &SyscallFrame) -> i64 {
     }
     let frames = unsafe { FRAMES.get() };
     let mut mem = Identity;
-    let mapper = Mapper::from_root(&mut mem, frames, resources.root, USER_WINDOW)
+    let mapper = NebulaAddressSpace::from_root(&mut mem, frames, resources.root, USER_WINDOW)
         .unwrap_or_else(|_| fail("Nebula child teardown mapper"));
     if mapper.destroy_owned_user_space().is_err() {
         fail("Nebula child frame reclamation");
