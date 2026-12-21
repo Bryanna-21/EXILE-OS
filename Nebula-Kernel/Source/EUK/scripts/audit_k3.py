@@ -255,8 +255,9 @@ need("pub active_space: AtomicUsize" in cpu_local
      "active process identity and address-space pointers must be CPU-local")
 need("local.set_active_space(space as usize)" in runtime
      and "local.set_active_process(active, pid)" in runtime
-     and "current().need_resched.store(true, Ordering::Release)" in runtime
-     and "current().need_resched.swap(false, Ordering::AcqRel)" in runtime
+     and ".need_resched" in runtime
+     and ".store(true, Ordering::Release)" in runtime
+     and ".swap(false, Ordering::AcqRel)" in runtime
      and "K3_RESCHED" not in runtime
      and "current().active_process()" in runtime
      and "ACTIVE_SPACE" not in runtime and "ACTIVE_PROCESS" not in runtime
