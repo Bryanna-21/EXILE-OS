@@ -245,6 +245,16 @@ need("D5 ProcessTable owns two processes and two user threads" in runtime
      and "processes.prepare_launch(" in runtime_compact
      and "K3_KERNEL" in runtime and "KernelSlot<4, K3StackMem>" in runtime,
      "QEMU runtime must register D5 processes with the existing dispatcher-owned scheduler")
+cpu_local = (ROOT / "src/smp/cpu_local.rs").read_text(encoding="utf-8")
+usermode = (ROOT / "src/d5/usermode.rs").read_text(encoding="utf-8")
+need("pub fn set_current_kernel_stack(top: u64)" in cpu_local
+     and "pub(super) fn set_kernel_stack(id: CpuId, top: u64)" in cpu_local
+     and "pub syscall_user_rsp: AtomicU64" in cpu_local,
+     "per-CPU syscall stack, TSS.RSP0 and user-RSP scratch ownership must be integrated with CpuLocal")
+need("offset_of!(crate::smp::cpu_local::CpuLocal, kernel_stack_top)" in usermode
+     and "offset_of!(crate::smp::cpu_local::CpuLocal, syscall_user_rsp)" in usermode,
+     "SYSCALL entry GS offsets must derive from the CpuLocal layout")
+
 need("impl ProcessEnv for K3ProcessEnv" in runtime and "PROCESS_ENV_PTR" in runtime
      and "runtime_state()" in runtime and "K3_ACTIVE_CR3.store(cr3, Ordering::Release)" in runtime
      and "KThreadError::Thread(ThreadError::StillOnCpu)" in runtime,
@@ -282,8 +292,9 @@ need("K3 per-process kernel stacks distinct and switched ok" in runtime
      and "K3_KERNEL.with(|kernel| kernel.complete_switch_prev())" in runtime
      and "switch_thread: k3_switch_thread" in runtime
      and "switch_complete: k3_switch_complete" in runtime
-     and "SYSCALL_CPU.set_kernel_stack(stack_top)" in runtime
-     and "stacks::set_bsp_kernel_stack(stack_top)" in runtime
+     and "cpu_local::set_current_kernel_stack(stack_top)" in runtime
+     and "cpu_local::current().kernel_stack_top()" in runtime
+     and "cpu_local::current() as *const _ as u64" in runtime
      and "kernel.destroy(thread)" in runtime
      and "K3_CR3_A.store(launch_a.cr3" in runtime
      and "K3_CR3_B.store(launch_b.cr3" in runtime
