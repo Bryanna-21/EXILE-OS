@@ -408,6 +408,10 @@ def main():
                 need(retirement_context and status in ("D", "M"),
                      f"legacy OMNI acceptance shim changed outside retirement scope: {rel}")
                 continue
+            if rel == "Meta/Exile/validation/tests/test_exile_validate.py":
+                need(branch == "nebula/post-retirement-inventory-2026-12-21" and status == "M",
+                     f"validation regression test changed outside the post-retirement inventory repair: {rel}")
+                continue
             if rel == "Meta/Exile/validation/exile_validate.py":
                 # PR 305 may delete or narrowly edit this legacy validation
                 # orchestrator while removing the Serenity/CMake path. It may
