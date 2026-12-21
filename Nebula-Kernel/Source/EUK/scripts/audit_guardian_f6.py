@@ -142,6 +142,12 @@ NEBULA_CONFORMANCE_PATHS = {
     "Nebula-Kernel/Source/EUK/scripts/test_nebula_scheduler.py",
 }
 
+# Exact scheduler source overlay for the consolidation delivery branch.
+NEBULA_CONSOLIDATION_PATHS = {
+    "Nebula-Kernel/Source/EUK/src/dispatch.rs",
+    "Nebula-Kernel/Source/EUK/src/sched.rs",
+}
+
 
 def main() -> None:
     if __import__("os").environ.get("GITHUB_ACTIONS") == "true":
@@ -158,7 +164,9 @@ def main() -> None:
     head = __import__("os").environ.get("GITHUB_HEAD_REF") or __import__("os").environ.get("GITHUB_REF_NAME")
     inventory_paths = ({"Nebula-Kernel/CONSOLIDATION.json", "Meta/Exile/validation/tests/test_exile_validate.py"}
                        if head == "nebula/post-retirement-inventory-2026-12-21" else set())
-    unexpected = sorted(p for p in set(changed) - nebula_paths - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS - K_SERVICE_PATHS - K6_PATHS - K7_PATHS - J5_VALIDATION_PATHS - NATIVE_BUILD_TOOLCHAIN_PATHS - NEBULA_CONFORMANCE_PATHS - inventory_paths if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES)))
+    consolidation_paths = (NEBULA_CONSOLIDATION_PATHS
+                           if head == "nebula/one-kernel-final-consolidation-2026-12-21" else set())
+    unexpected = sorted(p for p in set(changed) - consolidation_paths - nebula_paths - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS - K_SERVICE_PATHS - K6_PATHS - K7_PATHS - J5_VALIDATION_PATHS - NATIVE_BUILD_TOOLCHAIN_PATHS - NEBULA_CONFORMANCE_PATHS - inventory_paths if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES)))
     if unexpected:
         raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))
     # F6's complete inventory is mandatory on an F6 delivery, not on every
