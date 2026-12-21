@@ -121,11 +121,7 @@ pub fn migrate_process_thread<const N: usize, M: StackMemory, const C: usize>(
         return Err(ProcessScheduleError::MigrationNotPossible);
     }
     let owner = cluster
-        .migrate_unstarted_handle(
-            thread.owner.cpu,
-            destination_cpu,
-            Some(thread.owner.handle),
-        )?
+        .migrate_unstarted_handle(thread.owner.cpu, destination_cpu, Some(thread.owner.handle))?
         .ok_or(ProcessScheduleError::MigrationNotPossible)?;
     Ok(ProcessThread { owner, ..thread })
 }
