@@ -510,7 +510,7 @@ fn pic_eoi(vector: u8) {
         outb(timer::PIC2_CMD, timer::PIC_EOI);
     }
     if plan.master {
-        pic_eoi(TIMER_VECTOR);
+        outb(timer::PIC1_CMD, timer::PIC_EOI);
     }
 }
 
@@ -531,7 +531,7 @@ pub unsafe extern "C" fn omni8_trap_dispatch(f: *mut TrapFrame) {
         nebula_runtime::timer_tick();
         // Lock-free time-slice accounting only: the interrupted thread may hold the scheduler lock.
         PREEMPT.on_tick();
-        outb(timer::PIC1_CMD, timer::PIC_EOI);
+        pic_eoi(TIMER_VECTOR);
         #[cfg(nebula_runtime)]
         nebula_runtime::timer_preempt_point();
         return;
