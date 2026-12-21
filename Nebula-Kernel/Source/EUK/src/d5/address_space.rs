@@ -1875,4 +1875,37 @@ mod tests {
             Err(Error::Corrupt)
         );
     }
+    #[test]
+    fn contiguous_caller_owned_frames_map_and_unmap_without_transferring_ownership() {
+        let mut fx = Fx::new(64);
+        let mut space = fx.space();
+        let first = fx.frames.alloc_frame().unwrap();
+        let second = fx.frames.alloc_frame().unwrap();
+        assert_eq!(second, first + PAGE);
+
+        space
+            .map_contiguous_frames(
+                &mut fx.mem,
+                &mut fx.frames,
+                BASE,
+                first,
+                2,
+                Perms::rw(),
+            )
+            .unwrap();
+        assert_eq!(space.translate(&fx.mem, BASE).unwrap().unwrap().0, first);
+        assert_eq!(
+            space.translate(&fx.mem, BASE + PAGE).unwrap().unwrap().0,
+            second
+        );
+        space
+            .unmap_region(&mut fx.mem, &mut fx.frames, BASE)
+            .unwrap();
+        assert!(fx.frames.is_used(first));
+        assert!(fx.frames.is_used(second));
+        fx.frames.free_frame(first).unwrap();
+        fx.frames.free_frame(second).unwrap();
+        space.destroy(&mut fx.mem, &mut fx.frames).unwrap();
+    }
+
 }
