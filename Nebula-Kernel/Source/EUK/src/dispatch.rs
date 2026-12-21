@@ -1893,6 +1893,34 @@ mod cluster_tests {
     }
 
     #[test]
+    fn targeted_migration_moves_only_the_requested_process_thread() {
+        let c = cluster();
+        let unrelated = c.create_in_space_on(0, params(3), 0x31).unwrap();
+        let requested = c.create_in_space_on(0, params(3), 0x42).unwrap();
+
+        let moved = c
+            .migrate_unstarted_handle(0, 1, Some(requested.handle))
+            .unwrap()
+            .expect("requested thread is movable");
+        assert_eq!(moved.cpu, 1);
+        assert_eq!(c.address_space_of(unrelated), Ok(0x31));
+        assert_eq!(c.address_space_of(moved), Ok(0x42));
+        assert_eq!(c.load(0), Some(1));
+        assert_eq!(c.load(1), Some(1));
+
+        // A started handle is not silently replaced by some other unstarted thread.
+        c.slot(0).unwrap().with(|kernel| {
+            let _ = kernel.sched_mut().schedule();
+        });
+        let remaining = c.create_in_space_on(0, params(3), 0x53).unwrap();
+        assert_eq!(
+            c.migrate_unstarted_handle(0, 1, Some(unrelated.handle)),
+            Ok(None)
+        );
+        assert_eq!(c.address_space_of(remaining), Ok(0x53));
+    }
+
+    #[test]
     fn migration_preserves_process_address_space_identity() {
         let c = cluster();
         let original = c
