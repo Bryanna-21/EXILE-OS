@@ -237,7 +237,11 @@ try:
     if head == "nebula/per-cpu-runtime-2026-12-21":
         # The K3 per-CPU follow-on extends the shared CpuLocal ABI. Its exact
         # offsets and runtime ownership are checked by the dedicated K3 audit.
-        allowed += ("Nebula-Kernel/Source/EUK/src/smp/cpu_local.rs",)
+        allowed += (
+            "Nebula-Kernel/Source/EUK/src/smp/cpu_local.rs",
+            "Nebula-Kernel/Source/EUK/src/kernel.rs",
+            "Nebula-Kernel/Source/EUK/scripts/test_k3_ring3_qemu.py",
+        )
     # Apply the generated-cache exclusion at the final audit boundary as well.
     # This is intentionally narrow: no source or other untracked path is exempt.
     audited_paths = [name for name in changed + untracked

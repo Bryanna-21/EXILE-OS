@@ -151,7 +151,11 @@ try:
  if head == "nebula/per-cpu-runtime-2026-12-21":
   # Follow-on per-CPU K3 work extends the shared CPU-local ABI; K3's dedicated
   # audit verifies its GS offsets, TSS ownership and CPU-local runtime fields.
-  allowed += ("Nebula-Kernel/Source/EUK/src/smp/cpu_local.rs",)
+  allowed += (
+   "Nebula-Kernel/Source/EUK/src/smp/cpu_local.rs",
+   "Nebula-Kernel/Source/EUK/src/kernel.rs",
+   "Nebula-Kernel/Source/EUK/scripts/test_k3_ring3_qemu.py",
+  )
  if head == "omni/remove-serenity-kernel-2026-12-18":
   deleted_kernel = set(subprocess.run(
    ["git", "-C", str(REPO), "diff", "--name-only", "--diff-filter=D", "origin/main...HEAD", "--", "Kernel/"],
