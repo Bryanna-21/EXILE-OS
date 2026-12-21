@@ -227,6 +227,8 @@ try:
     allowed += ("Nebula-Kernel/Source/EUK/src/smp/ipi.rs",)
     # Nebula Phase 4 adds only the dedicated host/no_std scheduler conformance runner.
     allowed += (".github/workflows/nebula-scheduler-conformance.yml", "Nebula-Kernel/Source/EUK/scripts/test_nebula_scheduler.py")
+    # Exact K4 process-scheduler paths are admitted before the changed-path check.
+    allowed += ("Nebula-Kernel/Source/EUK/src/dispatch.rs", "Nebula-Kernel/Source/EUK/src/k4/mod.rs", "Nebula-Kernel/Source/EUK/src/k4/process_scheduler.rs")
     # Apply the generated-cache exclusion at the final audit boundary as well.
     # This is intentionally narrow: no source or other untracked path is exempt.
     audited_paths = [name for name in changed + untracked
@@ -245,10 +247,6 @@ print(f"J1 audit PASS: {len(MODULES)-1} production modules plus tests; boundarie
 # The OMNI-only superbuild disables the legacy install step by default;
 # admit this single build-system correction without broadening J1 source scope.
 allowed += ("Meta/CMake/Superbuild/CMakeLists.txt",)
-
-# Admit only the exact K4 process-scheduler source paths. All other paths remain
-# subject to the same prefix allowlist and downstream audits.
-allowed += ("Nebula-Kernel/Source/EUK/src/dispatch.rs", "Nebula-Kernel/Source/EUK/src/k4/mod.rs", "Nebula-Kernel/Source/EUK/src/k4/process_scheduler.rs")
 
 # K3 dispatcher stack switching is an explicitly reviewed downstream overlay.
 allowed += ("Nebula-Kernel/Source/EUK/src/dispatch.rs", "Nebula-Kernel/Source/EUK/src/stacks.rs", "Nebula-Kernel/Source/EUK/src/ioapic.rs", "Nebula-Kernel/Source/EUK/src/k2_ioapic.rs")
