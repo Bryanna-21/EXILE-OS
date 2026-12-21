@@ -23,9 +23,15 @@ pub struct ProcessPlacement {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProcessThread {
-    pub pid: u64,
-    pub address_space: AddressSpaceId,
-    pub owner: GHandle,
+    pid: u64,
+    address_space: AddressSpaceId,
+    owner: GHandle,
+}
+
+impl ProcessThread {
+    pub const fn pid(self) -> u64 { self.pid }
+    pub const fn address_space(self) -> AddressSpaceId { self.address_space }
+    pub const fn owner(self) -> GHandle { self.owner }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +39,7 @@ pub enum ProcessScheduleError {
     InvalidProcess,
     NoEligibleCpu,
     Dispatcher(ClusterError),
+    AddressSpaceMismatch,
 }
 
 impl From<ClusterError> for ProcessScheduleError {
@@ -79,7 +86,24 @@ pub fn wake_process_thread<const N: usize, M: StackMemory, const C: usize>(
     if thread.pid == 0 || thread.address_space == KERNEL_ADDRESS_SPACE {
         return Err(ProcessScheduleError::InvalidProcess);
     }
+    let actual = cluster.address_space_of(thread.owner)?;
+    validate_thread_binding(thread.pid, thread.address_space, actual)?;
     Ok(cluster.wake(thread.owner)?)
+}
+
+/// Refuse stale or forged process-thread metadata before routing a wake to a CPU.
+fn validate_thread_binding(
+    pid: u64,
+    address_space: AddressSpaceId,
+    actual_address_space: AddressSpaceId,
+) -> Result<(), ProcessScheduleError> {
+    if pid == 0 || address_space == KERNEL_ADDRESS_SPACE {
+        return Err(ProcessScheduleError::InvalidProcess);
+    }
+    if address_space != actual_address_space {
+        return Err(ProcessScheduleError::AddressSpaceMismatch);
+    }
+    Ok(())
 }
 
 /// Report the CPU selected for a new process thread without creating it.
@@ -112,6 +136,19 @@ mod tests {
         );
         assert_eq!(
             validate_placement(ProcessPlacement { allowed_cpus: 0, ..valid }),
+            Err(ProcessScheduleError::InvalidProcess)
+        );
+    }
+
+    #[test]
+    fn process_thread_binding_must_match_dispatcher_address_space() {
+        assert_eq!(validate_thread_binding(7, 3, 3), Ok(()));
+        assert_eq!(
+            validate_thread_binding(7, 3, 4),
+            Err(ProcessScheduleError::AddressSpaceMismatch)
+        );
+        assert_eq!(
+            validate_thread_binding(0, 3, 3),
             Err(ProcessScheduleError::InvalidProcess)
         );
     }
