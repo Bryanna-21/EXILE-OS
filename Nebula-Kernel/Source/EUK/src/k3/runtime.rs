@@ -989,7 +989,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
     let cpu = crate::smp::cpu_local::current_id();
     let state_guard = K3_RUNTIME_LOCK.lock();
     let active = crate::smp::cpu_local::current().active_process();
-    if active != 1 && active != 2 {
+    if active != 1 && active != 2 && active != 3 {
         fail("syscall before K3 runtime activation");
     }
     match active {
@@ -1934,6 +1934,68 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 unsafe { dispatch::exit_current(k3_local_slot(), 0) }
             }
             _ => fail("unexpected syscall from process B"),
+        },
+        3 => match frame.rax {
+            n if n == Sysno::GetPid as u64 => {
+                let (processes, env) = unsafe { runtime_state(&state_guard) };
+                let current = env
+                    .scheduler
+                    .current()
+                    .unwrap_or_else(|| fail("K3 AP process has no current thread"));
+                if processes
+                    .live_owner_identity_on(cpu, current)
+                    .map(|identity| identity.0)
+                    != Some(PID_C.load(Ordering::Acquire))
+                {
+                    fail("K3 AP process D5 owner identity mismatch");
+                }
+                frame.rax = PID_C.load(Ordering::Acquire);
+            }
+            n if n == Sysno::Write as u64 => {
+                let result = user_write(frame, MSG_C, false);
+                if result != MSG_C.len() as i64 {
+                    fail("K3 AP process user write failed");
+                }
+                frame.rax = result as u64;
+            }
+            n if n == Sysno::Exit as u64 => {
+                if frame.rdi != 0 {
+                    fail("K3 AP process returned a nonzero exit status");
+                }
+                let (processes, env) = unsafe { runtime_state(&state_guard) };
+                let current = env
+                    .scheduler
+                    .current()
+                    .unwrap_or_else(|| fail("K3 AP process exit has no current thread"));
+                let handle = processes
+                    .owner_of_on(cpu, current)
+                    .unwrap_or_else(|| fail("K3 AP process owner missing at exit"));
+                if processes
+                    .live_owner_identity_on(cpu, current)
+                    .map(|identity| identity.0)
+                    != Some(PID_C.load(Ordering::Acquire))
+                {
+                    fail("K3 AP process exit identity mismatch");
+                }
+                if processes.exit(env, handle, ExitStatus::Code(0)).is_err() {
+                    fail("K3 AP process exit transition failed");
+                }
+                let index = cpu as usize;
+                if index >= crate::smp::MAX_CPUS {
+                    fail("K3 AP process exit CPU is out of range");
+                }
+                unsafe {
+                    (*K3_EXIT_PENDING.0.get())[index] = Some((current, handle, 0));
+                }
+                release_runtime_state(processes, env);
+                drop(state_guard);
+                unsafe { dispatch::exit_current(k3_local_slot(), 0) }
+            }
+            _ => {
+                // The AP smoke process deliberately has no D6 endpoint; cross-CPU IPC wait
+                // queues remain fail-closed until their waiter identities are CPU-qualified.
+                frame.rax = SyscallError::NoSys as i64 as u64;
+            }
         },
         _ => fail("K3 syscall from unknown active process"),
     }
