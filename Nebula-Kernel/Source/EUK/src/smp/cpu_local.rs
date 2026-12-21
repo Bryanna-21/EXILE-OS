@@ -65,6 +65,12 @@ pub struct CpuLocal {
     pub active_cr3: AtomicU64,
     /// SYSCALL entry scratch: saved user RSP. Appended to preserve existing GS offsets.
     pub syscall_user_rsp: AtomicU64,
+    /// AddressSpace object currently active on this CPU (zero for kernel-only context).
+    pub active_space: AtomicUsize,
+    /// Process selector currently active on this CPU (zero for kernel/idle).
+    pub active_process: AtomicU8,
+    /// PID paired with active_process; zero for kernel/idle.
+    pub active_pid: AtomicU64,
 }
 
 const _: () = assert!(core::mem::offset_of!(CpuLocal, kernel_stack_top) == 16);
@@ -102,6 +108,9 @@ impl CpuLocal {
             sched_ticks: AtomicU64::new(0),
             active_cr3: AtomicU64::new(0),
             syscall_user_rsp: AtomicU64::new(0),
+            active_space: AtomicUsize::new(0),
+            active_process: AtomicU8::new(0),
+            active_pid: AtomicU64::new(0),
         }
     }
 
@@ -134,6 +143,22 @@ impl CpuLocal {
     /// Kernel stack selected for this CPU's next ring-3 privilege transition.
     pub fn kernel_stack_top(&self) -> u64 {
         self.kernel_stack_top.load(Ordering::Acquire)
+    }
+    pub fn active_space(&self) -> usize {
+        self.active_space.load(Ordering::Acquire)
+    }
+    pub fn set_active_space(&self, address: usize) {
+        self.active_space.store(address, Ordering::Release);
+    }
+    pub fn active_process(&self) -> u8 {
+        self.active_process.load(Ordering::Acquire)
+    }
+    pub fn active_pid(&self) -> u64 {
+        self.active_pid.load(Ordering::Acquire)
+    }
+    pub fn set_active_process(&self, process: u8, pid: u64) {
+        self.active_pid.store(pid, Ordering::Release);
+        self.active_process.store(process, Ordering::Release);
     }
 }
 
@@ -502,15 +527,25 @@ mod tests {
         set_current_kernel_stack(0x8000).unwrap();
         assert!(super::preempt::irqs_enabled(), "valid stack update restores IF");
         current().syscall_user_rsp.store(0x1234, Ordering::Release);
+        current().set_active_space(0xAAAA);
+        current().set_active_process(1, 101);
         sim_set_cpu(1);
         init_slot(1, 1, 0x2000).unwrap();
         set_current_kernel_stack(0x9000).unwrap();
         current().syscall_user_rsp.store(0x5678, Ordering::Release);
+        current().set_active_space(0xBBBB);
+        current().set_active_process(2, 202);
         assert_eq!(current().kernel_stack_top(), 0x9000);
         assert_eq!(current().syscall_user_rsp.load(Ordering::Acquire), 0x5678);
+        assert_eq!(current().active_space(), 0xBBBB);
+        assert_eq!(current().active_process(), 2);
+        assert_eq!(current().active_pid(), 202);
         sim_set_cpu(0);
         assert_eq!(current().kernel_stack_top(), 0x8000);
         assert_eq!(current().syscall_user_rsp.load(Ordering::Acquire), 0x1234);
+        assert_eq!(current().active_space(), 0xAAAA);
+        assert_eq!(current().active_process(), 1);
+        assert_eq!(current().active_pid(), 101);
     }
 
     #[test]

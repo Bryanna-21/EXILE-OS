@@ -65,14 +65,12 @@ const UNKNOWN_SYSCALL: u64 = 0xFFFF_FFFF;
 const PROCESS_A_MAGIC: u64 = 0x4B33_5F50_524F_4341;
 const PROCESS_B_MAGIC: u64 = 0x4B33_5F50_524F_4342;
 
-static ACTIVE_PROCESS: AtomicU8 = AtomicU8::new(0);
 static K3_LIVE_PROCESSES: AtomicU8 = AtomicU8::new(0);
 static PID_A: AtomicU64 = AtomicU64::new(0);
 static PID_B: AtomicU64 = AtomicU64::new(0);
 static STAGE_A: AtomicU8 = AtomicU8::new(0);
 static STAGE_B: AtomicU8 = AtomicU8::new(0);
 static KERNEL_CR3: AtomicU64 = AtomicU64::new(0);
-static ACTIVE_SPACE: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mut());
 static PROCESS_TABLE_PTR: AtomicPtr<ProcessTable<4>> = AtomicPtr::new(core::ptr::null_mut());
 static PROCESS_ENV_PTR: AtomicPtr<K3ProcessEnv<'static>> = AtomicPtr::new(core::ptr::null_mut());
 const K3_HANDOFF_EVENT: u32 = 0x4B33_0001;
@@ -151,7 +149,6 @@ static K3_EXIT_PENDING: StaticCell<Option<(crate::thread::Handle, ProcHandle, i3
 /// lock masks local IRQs and preemption while held; it must never span a scheduler switch.
 type K3RuntimeGuard = TicketGuard<'static, ()>;
 static K3_RUNTIME_LOCK: TicketLock<()> = TicketLock::new(());
-static K3_ACTIVE_CR3: AtomicU64 = AtomicU64::new(0);
 static K3_CR3_A: AtomicU64 = AtomicU64::new(0);
 static K3_CR3_B: AtomicU64 = AtomicU64::new(0);
 static K3_SPACE_A: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mut());
@@ -381,7 +378,7 @@ impl ProcessEnv for K3ProcessEnv<'_> {
     }
 
     fn active_cr3(&self) -> u64 {
-        K3_ACTIVE_CR3.load(Ordering::Acquire)
+        crate::smp::cpu_local::current().active_cr3()
     }
 
     #[cfg(euk_k4_smp)]
@@ -525,9 +522,10 @@ fn k3_switch_thread(
     if crate::smp::cpu_local::set_current_kernel_stack(stack_top).is_err() {
         fail("K3 dispatcher could not install incoming per-CPU kernel stack");
     }
-    crate::smp::cpu_local::current().set_active_cr3(cr3);
-    K3_ACTIVE_CR3.store(cr3, Ordering::Release);
-    ACTIVE_SPACE.store(space, Ordering::Release);
+    let local = crate::smp::cpu_local::current();
+    local.set_active_cr3(cr3);
+    local.set_active_space(space as usize);
+    local.set_active_process(active, pid);
     if active == 1 {
         K3_STACK_TOP_A.store(stack_top, Ordering::Release);
         K3_STACK_SWITCHES.fetch_add(1, Ordering::AcqRel);
@@ -538,8 +536,7 @@ fn k3_switch_thread(
     if crate::smp::cpu_local::current().kernel_stack_top() != stack_top {
         fail("K3 per-CPU TSS.RSP0 and SYSCALL entry stack do not match incoming dispatcher stack");
     }
-    ACTIVE_PROCESS.store(active, Ordering::Release);
-    let _ = pid;
+    // Active process identity is published in CpuLocal with the CR3 and address-space pointer.
 }
 
 fn k3_switch_complete(previous: Option<crate::thread::Handle>) {
@@ -639,8 +636,10 @@ extern "sysv64" fn k3_idle(_: u64) -> i32 {
                 fail("K3 final scheduler/stack accounting invariant failed");
             }
             stop_k3_timer();
-            ACTIVE_SPACE.store(core::ptr::null_mut(), Ordering::Release);
-            ACTIVE_PROCESS.store(0, Ordering::Release);
+            let local = crate::smp::cpu_local::current();
+            local.set_active_space(0);
+            local.set_active_process(0, 0);
+            local.set_active_cr3(0);
             PROCESS_TABLE_PTR.store(core::ptr::null_mut(), Ordering::Release);
             PROCESS_ENV_PTR.store(core::ptr::null_mut(), Ordering::Release);
             crate::serial("EUK: K3 per-process kernel stacks distinct and switched ok\n");
@@ -759,7 +758,7 @@ fn user_write(frame: &mut TrapFrame, expected: &[u8]) -> i64 {
     if len > 64 {
         return SyscallError::Inval as i64;
     }
-    let pointer = ACTIVE_SPACE.load(Ordering::Acquire);
+    let pointer = crate::smp::cpu_local::current().active_space() as *mut AddressSpace;
     if pointer.is_null() {
         fail("user write without an active D5 address space");
     }
@@ -785,7 +784,7 @@ fn user_write(frame: &mut TrapFrame, expected: &[u8]) -> i64 {
 
 fn syscall_handler(frame: &mut TrapFrame) {
     let state_guard = K3_RUNTIME_LOCK.lock();
-    let active = ACTIVE_PROCESS.load(Ordering::Acquire);
+    let active = crate::smp::cpu_local::current().active_process();
     if active != 1 && active != 2 {
         fail("syscall before K3 runtime activation");
     }
@@ -917,7 +916,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 }
                 let state_guard = K3_RUNTIME_LOCK.lock();
                 let (_, env) = unsafe { runtime_state(&state_guard) };
-                if ACTIVE_PROCESS.load(Ordering::Acquire) != 1
+                if crate::smp::cpu_local::current().active_process() != 1
                     || env.scheduler.current() != Some(current)
                 {
                     fail("process A timer sleep resumed on the wrong thread");
@@ -967,7 +966,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 {
                     fail("ring-3 EchoService response identity, kind, tag or payload mismatch");
                 }
-                let space_ptr = ACTIVE_SPACE.load(Ordering::Acquire);
+                let space_ptr = crate::smp::cpu_local::current().active_space() as *mut AddressSpace;
                 if space_ptr.is_null()
                     || unsafe { &*space_ptr }
                         .copy_to_user(&mut DirectPhys, frame.rdi, message.payload())
@@ -985,12 +984,12 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 if len == 0 || len > MAX_PAYLOAD || frame.rsi > MAX_PAYLOAD as u64 {
                     fail("process A IPC payload length rejected");
                 }
-                let space_ptr = ACTIVE_SPACE.load(Ordering::Acquire);
+                let space_ptr = crate::smp::cpu_local::current().active_space() as *mut AddressSpace;
                 if space_ptr.is_null() {
                     fail("process A IPC send has no active address space");
                 }
                 let mut payload = [0u8; MAX_PAYLOAD];
-                // SAFETY: ACTIVE_SPACE is switched with the current D5 thread and remains pinned.
+                // SAFETY: the CpuLocal active-space pointer is switched with the current D5 thread and remains pinned.
                 if unsafe { &*space_ptr }
                     .copy_from_user(&DirectPhys, frame.rdi, &mut payload[..len])
                     .is_err()
@@ -1057,12 +1056,12 @@ fn syscall_handler(frame: &mut TrapFrame) {
                         return;
                     }
                 };
-                let space_ptr = ACTIVE_SPACE.load(Ordering::Acquire);
+                let space_ptr = crate::smp::cpu_local::current().active_space() as *mut AddressSpace;
                 if space_ptr.is_null() {
                     fail("process A explicit-handle IPC send has no active address space");
                 }
                 let mut payload = [0u8; MAX_PAYLOAD];
-                // SAFETY: ACTIVE_SPACE is switched with the current D5 thread and remains pinned.
+                // SAFETY: the CpuLocal active-space pointer is switched with the current D5 thread and remains pinned.
                 if unsafe { &*space_ptr }
                     .copy_from_user(&DirectPhys, frame.rdi, &mut payload[..len])
                     .is_err()
@@ -1282,7 +1281,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 }
                 let state_guard = K3_RUNTIME_LOCK.lock();
                 let (_, env) = unsafe { runtime_state(&state_guard) };
-                if ACTIVE_PROCESS.load(Ordering::Acquire) != 1
+                if crate::smp::cpu_local::current().active_process() != 1
                     || env.scheduler.current() != Some(current)
                 {
                     fail("process A did not resume on its own kernel stack after process B fault");
@@ -1361,7 +1360,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     frame.rax = SyscallError::Inval as i64 as u64;
                     return;
                 }
-                let space_ptr = ACTIVE_SPACE.load(Ordering::Acquire);
+                let space_ptr = crate::smp::cpu_local::current().active_space() as *mut AddressSpace;
                 if space_ptr.is_null() {
                     fail("EchoService response has no active address space");
                 }
@@ -1465,7 +1464,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 }
                 let state_guard = K3_RUNTIME_LOCK.lock();
                 let (_, env) = unsafe { runtime_state(&state_guard) };
-                if ACTIVE_PROCESS.load(Ordering::Acquire) != 2
+                if crate::smp::cpu_local::current().active_process() != 2
                     || env.scheduler.current() != Some(current)
                 {
                     fail("process B timed IPC receive resumed on the wrong process/kernel stack");
@@ -1531,7 +1530,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                         }
                         let state_guard = K3_RUNTIME_LOCK.lock();
                         let (_, env) = unsafe { runtime_state(&state_guard) };
-                        if ACTIVE_PROCESS.load(Ordering::Acquire) != 2
+                        if crate::smp::cpu_local::current().active_process() != 2
                             || env.scheduler.current() != Some(current)
                         {
                             fail("process B resumed on the wrong process/kernel stack");
@@ -1610,12 +1609,12 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 require_stage(&STAGE_B, 0, 1, "process B IPC receive out of order");
                 crate::serial("EUK: K3 denied IPC send with receive-only capability\\n");
                 crate::serial("EUK: K3 live IPC request received; transferred rights verified\\n");
-                let space_ptr = ACTIVE_SPACE.load(Ordering::Acquire);
+                let space_ptr = crate::smp::cpu_local::current().active_space() as *mut AddressSpace;
                 if space_ptr.is_null() {
                     fail("process B address space missing during IPC resume");
                 }
                 let mut physical = DirectPhys;
-                // SAFETY: the switch hook has activated B's address space and ACTIVE_SPACE names it.
+                // SAFETY: the switch hook has activated B's address space and CpuLocal names it.
                 if unsafe { &*space_ptr }
                     .copy_to_user(&mut physical, frame.rdi, message.payload())
                     .is_err()
@@ -1727,7 +1726,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
 /// saved continuation. A's next syscall collects B's terminated thread and address space,
 /// then reaps B's Zombie process slot through the parent wait path.
 pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
-    if ACTIVE_PROCESS.load(Ordering::Acquire) != 2 || !frame.came_from_user() {
+    if crate::smp::cpu_local::current().active_process() != 2 || !frame.came_from_user() {
         return false;
     }
     let (reason, address) = match crate::k3::user_fault::classify_user_fault(frame, cr2) {
