@@ -6,12 +6,20 @@ use super::*;
 use core::sync::atomic::{AtomicU16, AtomicU32};
 use omni8::process::ProcessSink;
 use omni8::nebula_address_space::OmniAddressSpaceBackend;
+use omni8::nebula_memory_contract::FrameAddr;
 use omni8::process_table::{ProcessId, ProcessState, ProcessTable};
 
 // Keep the ring-3 process ABI identity aligned with the user probe contract.
 const USER_PROCESS_ABI_ID: u32 = 3;
 const MAX_RUNTIME_MAPPINGS: usize = 128;
 type NebulaAddressSpace<'a> = OmniAddressSpaceBackend<'a, Identity, FrameAllocator, MAX_RUNTIME_MAPPINGS>;
+
+/// Batch 8 currently runs one CPU. Future SMP activation must replace this with a stable
+/// snapshot from every online CPU before reclaiming any address-space page tables.
+fn current_active_root_snapshot() -> [FrameAddr; 1] {
+    let root = read_cr3() & omni8::paging::ADDR_MASK;
+    [FrameAddr::new(root).unwrap_or_else(|_| fail("Nebula invalid active CR3 root"))]
+}
 use crate::nebula_scheduler_core::{
     dispatch::{self, CpuHooks, KernelSlot},
     kstack::{GUARD_BYTES, StackPool},
@@ -462,7 +470,7 @@ fn build_user_space(ram_top: u64) -> (u64, u64) {
     let mut mapper = NebulaAddressSpace::create(&mut mem, frames, USER_WINDOW)
         .unwrap_or_else(|_| fail("Nebula process test init root"));
     if build_kernel_map(&mut mapper, ram_top).is_err() {
-        if mapper.destroy_tables().is_err() {
+        if mapper.destroy_tables_checked(&current_active_root_snapshot()).is_err() {
             fail("Nebula process test init map rollback");
         }
         fail("Nebula process test init kernel map");
@@ -607,7 +615,7 @@ fn reap_orphaned_children() {
         let mut mem = Identity;
         let mapper = NebulaAddressSpace::from_root(&mut mem, frames, resources.root, USER_WINDOW)
             .unwrap_or_else(|_| fail("Nebula orphan teardown mapper"));
-        if mapper.destroy_owned_user_space().is_err() {
+        if mapper.destroy_owned_user_space_checked(&current_active_root_snapshot()).is_err() {
             fail("Nebula orphan frame reclamation");
         }
         unsafe {
@@ -677,7 +685,7 @@ extern "C" fn idle(_: u64) -> ! {
                         let mut mem = Identity;
                         let mapper = NebulaAddressSpace::from_root(&mut mem, frames, root, USER_WINDOW)
                             .unwrap_or_else(|_| fail("Nebula process teardown mapper"));
-                        if mapper.destroy_owned_user_space().is_err() {
+                        if mapper.destroy_owned_user_space_checked(&current_active_root_snapshot()).is_err() {
                             fail("Nebula process user-frame reclamation");
                         }
                         unsafe {
@@ -921,7 +929,7 @@ impl<'a> NebulaProcessSink<'a> {
             }
             self.published = false;
         }
-        if mapper.destroy_owned_user_space().is_err() {
+        if mapper.destroy_owned_user_space_checked(&current_active_root_snapshot()).is_err() {
             fail("Nebula child memory rollback");
         }
         self.pages = 0;
@@ -1196,7 +1204,7 @@ fn reap_supervised_child(
         Ok(mapper) => mapper,
         Err(_) => return false,
     };
-    if mapper.destroy_owned_user_space().is_err() {
+    if mapper.destroy_owned_user_space_checked(&current_active_root_snapshot()).is_err() {
         return false;
     }
     if address_space_root(7) != Some(init_root) {
@@ -1617,7 +1625,7 @@ fn process_spawn_named(caller: u32, parent_space: SpaceId, module_name: &[u8]) -
     };
     let ram_top = BOOT_RAM_TOP.load(Ordering::Acquire);
     if build_kernel_map(&mut mapper, ram_top).is_err() {
-        if mapper.destroy_tables().is_err() {
+        if mapper.destroy_tables_checked(&current_active_root_snapshot()).is_err() {
             fail("Nebula child kernel-map rollback");
         }
         unsafe {
@@ -1780,7 +1788,7 @@ fn process_wait_syscall(caller: u32, frame: &SyscallFrame) -> i64 {
     let mut mem = Identity;
     let mapper = NebulaAddressSpace::from_root(&mut mem, frames, resources.root, USER_WINDOW)
         .unwrap_or_else(|_| fail("Nebula child teardown mapper"));
-    if mapper.destroy_owned_user_space().is_err() {
+    if mapper.destroy_owned_user_space_checked(&current_active_root_snapshot()).is_err() {
         fail("Nebula child frame reclamation");
     }
     unsafe {
