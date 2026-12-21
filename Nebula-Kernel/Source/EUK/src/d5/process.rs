@@ -652,7 +652,11 @@ impl<const P: usize> ProcessTable<P> {
     pub fn launch_info_on(&self, cpu: u32, thread: Handle) -> Option<Launch> {
         let h = self.owner_of_on(cpu, thread)?;
         let p = self.get(h).ok()?;
-        let rec = p.threads.iter().flatten().find(|r| r.cpu == cpu && r.handle == thread)?;
+        let rec = p
+            .threads
+            .iter()
+            .flatten()
+            .find(|r| r.cpu == cpu && r.handle == thread)?;
         Some(Launch {
             pid: p.pid,
             cr3: p.space.as_ref()?.cr3_value(),
@@ -670,7 +674,11 @@ impl<const P: usize> ProcessTable<P> {
     pub fn switch_context_for_on(&self, cpu: u32, thread: Handle) -> Option<SwitchContext> {
         let h = self.owner_of_on(cpu, thread)?;
         let p = self.get(h).ok()?;
-        let rec = p.threads.iter().flatten().find(|r| r.cpu == cpu && r.handle == thread)?;
+        let rec = p
+            .threads
+            .iter()
+            .flatten()
+            .find(|r| r.cpu == cpu && r.handle == thread)?;
         Some(SwitchContext {
             cr3: p.space.as_ref()?.cr3_value(),
             tls: rec.tls_ctx,
@@ -682,12 +690,7 @@ impl<const P: usize> ProcessTable<P> {
         self.save_tls_on(0, thread, ctx)
     }
 
-    pub fn save_tls_on(
-        &mut self,
-        cpu: u32,
-        thread: Handle,
-        ctx: TlsContext,
-    ) -> Result<(), Error> {
+    pub fn save_tls_on(&mut self, cpu: u32, thread: Handle, ctx: TlsContext) -> Result<(), Error> {
         let h = self.owner_of_on(cpu, thread).ok_or(Error::NoSuchThread)?;
         let p = self.get_mut(h)?;
         let rec = p
@@ -1192,8 +1195,14 @@ mod tests {
         table
             .prepare_launch_on(cpu1_process, 1, local_handle, &image1, 1)
             .unwrap();
-        assert_eq!(table.launch_info_on(0, local_handle).unwrap().pid, table.pid(cpu0_process).unwrap());
-        assert_eq!(table.launch_info_on(1, local_handle).unwrap().pid, table.pid(cpu1_process).unwrap());
+        assert_eq!(
+            table.launch_info_on(0, local_handle).unwrap().pid,
+            table.pid(cpu0_process).unwrap()
+        );
+        assert_eq!(
+            table.launch_info_on(1, local_handle).unwrap().pid,
+            table.pid(cpu1_process).unwrap()
+        );
         assert_eq!(
             table.switch_context_for_on(1, local_handle).unwrap().cr3,
             table.space(cpu1_process).unwrap().unwrap().cr3_value()
