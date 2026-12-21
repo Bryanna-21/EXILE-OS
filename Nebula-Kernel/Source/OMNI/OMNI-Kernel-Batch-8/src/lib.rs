@@ -19,10 +19,10 @@ pub mod elf;
 pub mod frames;
 pub mod idt;
 pub mod nebula_address_space;
+pub mod modules;
 pub mod nebula_memory;
 #[path = "../../../../Core/Memory/src/contract.rs"]
 pub mod nebula_memory_contract;
-pub mod modules;
 pub mod multiboot;
 pub mod paging;
 pub mod preempt;
