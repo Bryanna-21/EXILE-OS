@@ -223,19 +223,30 @@ impl<T: crate::e3::vm::tlb::TlbInvalidator> TlbInvalidator for EukClusterTlbAdap
         if virtual_start % PAGE_SIZE != 0 {
             return Err(MemoryError::Misaligned);
         }
-        let bytes = pages.checked_mul(PAGE_SIZE).ok_or(MemoryError::AddressOverflow)?;
-        let end = virtual_start.checked_add(bytes).ok_or(MemoryError::AddressOverflow)?;
+        let bytes = pages
+            .checked_mul(PAGE_SIZE)
+            .ok_or(MemoryError::AddressOverflow)?;
+        let end = virtual_start
+            .checked_add(bytes)
+            .ok_or(MemoryError::AddressOverflow)?;
         if !canonical_address(virtual_start) || !canonical_address(end - 1) {
             return Err(MemoryError::AddressOutOfRange);
         }
 
         // The K4 shootdown implementation normalises large ranges to a full flush.
         if pages > 32 {
-            return self.inner.invalidate_all().map_err(|_| MemoryError::ShootdownFailed);
+            return self
+                .inner
+                .invalidate_all()
+                .map_err(|_| MemoryError::ShootdownFailed);
         }
         for page in 0..pages {
-            let offset = page.checked_mul(PAGE_SIZE).ok_or(MemoryError::AddressOverflow)?;
-            let address = virtual_start.checked_add(offset).ok_or(MemoryError::AddressOverflow)?;
+            let offset = page
+                .checked_mul(PAGE_SIZE)
+                .ok_or(MemoryError::AddressOverflow)?;
+            let address = virtual_start
+                .checked_add(offset)
+                .ok_or(MemoryError::AddressOverflow)?;
             self.inner
                 .invalidate_page(address)
                 .map_err(|_| MemoryError::ShootdownFailed)?;
@@ -278,7 +289,11 @@ mod shared_tlb_tests {
     #[test]
     fn shared_tlb_adapter_batches_small_ranges_and_degrades_large_ranges_to_full_flush() {
         let root = FrameAddr::new(0x1000).unwrap();
-        let fake = FakeTlb { pages: Vec::new(), full_flushes: 0, fail: false };
+        let fake = FakeTlb {
+            pages: Vec::new(),
+            full_flushes: 0,
+            fail: false,
+        };
         let mut adapter = EukClusterTlbAdapter::new(fake);
         adapter.invalidate_range(root, 0x4000, 2).unwrap();
         assert_eq!(adapter.inner().pages, [0x4000, 0x5000]);
@@ -289,10 +304,23 @@ mod shared_tlb_tests {
     #[test]
     fn shared_tlb_adapter_fails_closed_on_bad_ranges_and_hardware_errors() {
         let root = FrameAddr::new(0x1000).unwrap();
-        let fake = FakeTlb { pages: Vec::new(), full_flushes: 0, fail: true };
+        let fake = FakeTlb {
+            pages: Vec::new(),
+            full_flushes: 0,
+            fail: true,
+        };
         let mut adapter = EukClusterTlbAdapter::new(fake);
-        assert_eq!(adapter.invalidate_range(root, 0x4000, 0), Err(MemoryError::ZeroLength));
-        assert_eq!(adapter.invalidate_range(root, 0x4001, 1), Err(MemoryError::Misaligned));
-        assert_eq!(adapter.invalidate_range(root, 0x4000, 1), Err(MemoryError::ShootdownFailed));
+        assert_eq!(
+            adapter.invalidate_range(root, 0x4000, 0),
+            Err(MemoryError::ZeroLength)
+        );
+        assert_eq!(
+            adapter.invalidate_range(root, 0x4001, 1),
+            Err(MemoryError::Misaligned)
+        );
+        assert_eq!(
+            adapter.invalidate_range(root, 0x4000, 1),
+            Err(MemoryError::ShootdownFailed)
+        );
     }
 }
