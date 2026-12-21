@@ -120,6 +120,7 @@ fn idt_06_trap_frame_layout_matches_the_stub() {
     assert_eq!(offset_of!(TrapFrame, rbp), 64);
     assert_eq!(offset_of!(TrapFrame, rdi), 72);
     assert_eq!(offset_of!(TrapFrame, rbx), 104);
+    assert_eq!(offset_of!(TrapFrame, rax), 112);
     assert_eq!(offset_of!(TrapFrame, vector), 120);
     assert_eq!(offset_of!(TrapFrame, error_code), 128);
     // hardware frame
