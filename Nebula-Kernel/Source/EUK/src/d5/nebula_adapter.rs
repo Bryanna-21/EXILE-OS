@@ -4,7 +4,10 @@
 
 use crate::{
     address_space::{FrameAlloc, PhysMem},
-    nebula_memory_contract::{AddressSpaceBackend, AddressSpaceLifecycle, FrameAddr, FrameProvider, FrameRange, MemoryError, PagePermissions, PhysAddr, PhysicalMemory, Translation, PAGE_SIZE},
+    nebula_memory_contract::{
+        AddressSpaceBackend, AddressSpaceLifecycle, FrameAddr, FrameProvider, FrameRange,
+        MemoryError, PagePermissions, PhysAddr, PhysicalMemory, Translation, PAGE_SIZE,
+    },
 };
 
 pub struct D5FrameProvider<'a, A: FrameAlloc> {

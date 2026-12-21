@@ -9,8 +9,8 @@ use super::{
     error::H2Error,
     handle::H2FrameHandle,
     owner::FrameOwner,
-    ownership::H2Memory,
     nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError},
+    ownership::H2Memory,
 };
 use crate::frame_alloc::FrameError;
 
@@ -80,7 +80,11 @@ impl<const R: usize, const A: usize, const N: usize, const L: usize> FrameProvid
         let slot = self
             .leases
             .iter()
-            .position(|lease| lease.as_ref().is_some_and(|handle| handle.physical() == frame.get()))
+            .position(|lease| {
+                lease
+                    .as_ref()
+                    .is_some_and(|handle| handle.physical() == frame.get())
+            })
             .ok_or(MemoryError::NotAllocated)?;
         let mut handle = self.leases[slot].take().ok_or(MemoryError::NotAllocated)?;
         match self.memory.release(&mut handle) {
@@ -110,7 +114,8 @@ mod tests {
         let before = allocator.free_pages();
         let mut memory = H2Memory::<8, 32, 16>::new(&mut allocator);
         {
-            let mut provider = H2FrameProvider::<8, 32, 16, 8>::new(&mut memory, FrameOwner::PageTable);
+            let mut provider =
+                H2FrameProvider::<8, 32, 16, 8>::new(&mut memory, FrameOwner::PageTable);
             let frame = provider.allocate_frame().unwrap();
             assert_eq!(provider.live_leases(), 1);
             assert_eq!(provider.release_frame(frame), Ok(()));
@@ -128,7 +133,8 @@ mod tests {
         let before = allocator.free_pages();
         let mut memory = H2Memory::<8, 32, 16>::new(&mut allocator);
         {
-            let mut provider = H2FrameProvider::<8, 32, 16, 1>::new(&mut memory, FrameOwner::Process(9));
+            let mut provider =
+                H2FrameProvider::<8, 32, 16, 1>::new(&mut memory, FrameOwner::Process(9));
             let frame = provider.allocate_frame().unwrap();
             assert_eq!(provider.allocate_frame(), Err(MemoryError::OutOfFrames));
             assert_eq!(provider.live_leases(), 1);

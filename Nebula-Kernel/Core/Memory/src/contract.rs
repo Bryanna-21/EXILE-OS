@@ -19,7 +19,9 @@ impl PhysAddr {
         Ok(Self(value))
     }
 
-    pub const fn get(self) -> u64 { self.0 }
+    pub const fn get(self) -> u64 {
+        self.0
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -37,8 +39,12 @@ impl FrameAddr {
         Ok(Self(value))
     }
 
-    pub const fn get(self) -> u64 { self.0 }
-    pub const fn as_phys(self) -> PhysAddr { PhysAddr(self.0) }
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+    pub const fn as_phys(self) -> PhysAddr {
+        PhysAddr(self.0)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,7 +55,9 @@ pub struct FrameRange {
 
 impl FrameRange {
     pub const fn new(start: FrameAddr, pages: u64) -> Result<Self, MemoryError> {
-        if pages == 0 { return Err(MemoryError::ZeroLength); }
+        if pages == 0 {
+            return Err(MemoryError::ZeroLength);
+        }
         let bytes = match pages.checked_mul(PAGE_SIZE) {
             Some(value) => value,
             None => return Err(MemoryError::AddressOverflow),
@@ -58,7 +66,9 @@ impl FrameRange {
             Some(value) => value,
             None => return Err(MemoryError::AddressOverflow),
         };
-        if end > PHYSICAL_ADDRESS_LIMIT { return Err(MemoryError::AddressOutOfRange); }
+        if end > PHYSICAL_ADDRESS_LIMIT {
+            return Err(MemoryError::AddressOutOfRange);
+        }
         Ok(Self { start, pages })
     }
 
@@ -102,12 +112,36 @@ pub struct PagePermissions {
 }
 
 impl PagePermissions {
-    pub const KERNEL_RO: Self = Self { writable: false, executable: false, user: false };
-    pub const KERNEL_RW: Self = Self { writable: true, executable: false, user: false };
-    pub const KERNEL_RX: Self = Self { writable: false, executable: true, user: false };
-    pub const USER_RO: Self = Self { writable: false, executable: false, user: true };
-    pub const USER_RW: Self = Self { writable: true, executable: false, user: true };
-    pub const USER_RX: Self = Self { writable: false, executable: true, user: true };
+    pub const KERNEL_RO: Self = Self {
+        writable: false,
+        executable: false,
+        user: false,
+    };
+    pub const KERNEL_RW: Self = Self {
+        writable: true,
+        executable: false,
+        user: false,
+    };
+    pub const KERNEL_RX: Self = Self {
+        writable: false,
+        executable: true,
+        user: false,
+    };
+    pub const USER_RO: Self = Self {
+        writable: false,
+        executable: false,
+        user: true,
+    };
+    pub const USER_RW: Self = Self {
+        writable: true,
+        executable: false,
+        user: true,
+    };
+    pub const USER_RX: Self = Self {
+        writable: false,
+        executable: true,
+        user: true,
+    };
 
     pub const fn validate(self) -> Result<Self, MemoryError> {
         if self.writable && self.executable {
@@ -294,7 +328,10 @@ mod tests {
     #[test]
     fn physical_addresses_allow_byte_offsets_but_enforce_architectural_limit() {
         assert_eq!(PhysAddr::new(0x2001).unwrap().get(), 0x2001);
-        assert_eq!(PhysAddr::new(PHYSICAL_ADDRESS_LIMIT), Err(MemoryError::AddressOutOfRange));
+        assert_eq!(
+            PhysAddr::new(PHYSICAL_ADDRESS_LIMIT),
+            Err(MemoryError::AddressOutOfRange)
+        );
     }
 
     #[test]
@@ -308,9 +345,15 @@ mod tests {
     fn frame_ranges_are_nonempty_and_checked() {
         let start = FrameAddr::new(0x1000).unwrap();
         assert_eq!(FrameRange::new(start, 0), Err(MemoryError::ZeroLength));
-        assert_eq!(FrameRange::new(start, 2).unwrap().end_exclusive().unwrap(), 0x3000);
+        assert_eq!(
+            FrameRange::new(start, 2).unwrap().end_exclusive().unwrap(),
+            0x3000
+        );
         let last = FrameAddr::new(PHYSICAL_ADDRESS_LIMIT - PAGE_SIZE).unwrap();
-        assert_eq!(FrameRange::new(last, 2), Err(MemoryError::AddressOutOfRange));
+        assert_eq!(
+            FrameRange::new(last, 2),
+            Err(MemoryError::AddressOutOfRange)
+        );
     }
 
     #[test]
@@ -327,9 +370,17 @@ mod tests {
 
     #[test]
     fn permission_contract_rejects_write_execute() {
-        assert_eq!(PagePermissions::USER_RW.validate(), Ok(PagePermissions::USER_RW));
         assert_eq!(
-            PagePermissions { writable: true, executable: true, user: true }.validate(),
+            PagePermissions::USER_RW.validate(),
+            Ok(PagePermissions::USER_RW)
+        );
+        assert_eq!(
+            PagePermissions {
+                writable: true,
+                executable: true,
+                user: true,
+            }
+            .validate(),
             Err(MemoryError::WriteExecuteViolation)
         );
     }
@@ -337,6 +388,9 @@ mod tests {
     #[test]
     fn range_arithmetic_rejects_multiplication_overflow() {
         let start = FrameAddr::new(0x1000).unwrap();
-        assert_eq!(FrameRange::new(start, u64::MAX), Err(MemoryError::AddressOverflow));
+        assert_eq!(
+            FrameRange::new(start, u64::MAX),
+            Err(MemoryError::AddressOverflow)
+        );
     }
 }
