@@ -1954,10 +1954,18 @@ mod cluster_tests {
     fn h_switch_thread(_: crate::thread::Handle, _: u64, _: AddressSpaceId) {}
     fn h_switch_complete(_: Option<crate::thread::Handle>) {}
     static TEST_HOOKS: CpuHooks = CpuHooks {
-        cpu_id: h_cpu, irq_save: h_save, irq_restore: h_restore,
-        preempt_disable: h_nop, preempt_enable: h_nop, fpu_init: h_init,
-        fpu_switch: h_switch, set_resched: h_nop, take_resched: h_take, kick_cpu: h_kick,
-        switch_thread: h_switch_thread, switch_complete: h_switch_complete,
+        cpu_id: h_cpu,
+        irq_save: h_save,
+        irq_restore: h_restore,
+        preempt_disable: h_nop,
+        preempt_enable: h_nop,
+        fpu_init: h_init,
+        fpu_switch: h_switch,
+        set_resched: h_nop,
+        take_resched: h_take,
+        kick_cpu: h_kick,
+        switch_thread: h_switch_thread,
+        switch_complete: h_switch_complete,
     };
 
     #[test]
@@ -1968,7 +1976,9 @@ mod cluster_tests {
         // Make it Blocked so a wake is a real wake.
         c.slot(1).unwrap().with(|k| {
             let _ = k.sched_mut().schedule();
-            let _ = k.sched_mut().block_current(crate::thread::BlockReason::Sleep);
+            let _ = k
+                .sched_mut()
+                .block_current(crate::thread::BlockReason::Sleep);
         });
         KICKS.with(|k| k.borrow_mut().clear());
         CPU.with(|x| x.set(0));
@@ -1981,7 +1991,13 @@ mod cluster_tests {
         let _ = c.wake(g);
         assert!(KICKS.with(|k| k.borrow().is_empty()), "no self-kick");
         CPU.with(|x| x.set(0));
-        assert_eq!(c.wake(GHandle { cpu: 7, handle: g.handle }), Err(ClusterError::BadCpu));
+        assert_eq!(
+            c.wake(GHandle {
+                cpu: 7,
+                handle: g.handle
+            }),
+            Err(ClusterError::BadCpu)
+        );
     }
 
     #[test]
