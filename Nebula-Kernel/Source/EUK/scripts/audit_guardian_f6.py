@@ -170,7 +170,10 @@ def main() -> None:
                           if head in {"nebula/default-canonical-runtime-2026-12-21",
                                       "nebula/memory-contract-abi-2026-12-21",
                                       "nebula/euk-h2-memory-adapter-2026-12-21", "nebula/omni-frame-provider-adapter-2026-12-21", "nebula/memory-physical-access-bridge-2026-12-21",
-                                      "nebula/d5-address-space-contract-adapter-2026-12-21"} else set())
+                                      "nebula/d5-address-space-contract-adapter-2026-12-21",
+                                         "nebula/omni-address-space-contract-adapter-2026-12-21",
+                                         "nebula/omni-paging-contract-integration-2026-12-21",
+                                         "nebula/euk-d5-paging-contract-integration-2026-12-21"} else set())
     memory_contract_paths = ({"Nebula-Kernel/Core/Memory/Cargo.toml",
                               "Nebula-Kernel/Core/Memory/src/lib.rs",
                               "Nebula-Kernel/Core/Memory/src/contract.rs",
