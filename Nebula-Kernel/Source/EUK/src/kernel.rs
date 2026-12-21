@@ -1193,6 +1193,9 @@ mod smp_boot {
         let me = cpu_local::current();
         slog!("EUK: SMP AP {} online apic={}", cpu, me.apic());
         let _ = crate::smp::ipi::announce_online(&mut crate::smp::ipi::HwSender);
+        #[cfg(euk_k3_runtime)]
+        crate::k3::runtime::ap_enter(cpu);
+        #[cfg(not(euk_k3_runtime))]
         loop {
             if sched_smp::armed() {
                 sched_smp::enter();

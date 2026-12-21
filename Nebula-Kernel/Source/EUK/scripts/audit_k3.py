@@ -76,8 +76,8 @@ downstream_overlay = (
     or os.environ.get("GITHUB_REF_NAME") == "delivery/euk-k3-current-main-validation-2026-12-17"
     or os.environ.get("GITHUB_HEAD_REF") == "delivery/euk-k4-current-main-scheduler-integration-2026-12-17"
     or os.environ.get("GITHUB_REF_NAME") == "delivery/euk-k4-current-main-scheduler-integration-2026-12-17"
-    or os.environ.get("GITHUB_HEAD_REF") in ("nebula/final-kernel-consolidation-2026-12-20", "nebula/final-acceptance-retirement-2026-12-20")
-    or os.environ.get("GITHUB_REF_NAME") in ("nebula/final-kernel-consolidation-2026-12-20", "nebula/final-acceptance-retirement-2026-12-20")
+    or os.environ.get("GITHUB_HEAD_REF") in ("nebula/final-kernel-consolidation-2026-12-20", "nebula/final-acceptance-retirement-2026-12-20", "nebula/per-cpu-runtime-2026-12-21")
+    or os.environ.get("GITHUB_REF_NAME") in ("nebula/final-kernel-consolidation-2026-12-20", "nebula/final-acceptance-retirement-2026-12-20", "nebula/per-cpu-runtime-2026-12-21")
 )
 main_baseline = pr_base_sha()
 if not downstream_overlay:
@@ -226,6 +226,17 @@ j3_audit = (ROOT / "scripts/audit_j3.py").read_text(encoding="utf-8")
 need('"Nebula-Kernel/Source/EUK/src/d5/process.rs"' in j3_audit,
      "J3 downstream path guard must explicitly permit the D5 owner extension")
 process_owner = (ROOT / "src/d5/process.rs").read_text(encoding="utf-8")
+need("pub fn add_thread_on(" in process_owner
+     and "pub fn owner_of_on(" in process_owner
+     and "pub fn live_owner_identity_on(" in process_owner
+     and "pub fn launch_info_on(" in process_owner
+     and "pub fn thread_exited_on" in process_owner
+     and "record.cpu == cpu && record.handle == t" in process_owner
+     and "identical_local_handles_are_distinct_across_cpu_owners" in process_owner
+     and "fn current_cpu(&self) -> u32" in process_owner
+     and "fn kill_thread_on(" in process_owner
+     and "fn reap_thread_on(" in process_owner,
+     "D5 must distinguish colliding scheduler-local Handles by CPU and reap/kill on the owning dispatcher")
 need("pub fn space_mut(&mut self, h: ProcHandle)" in process_owner,
      "D5 must expose exclusive mutable address-space access for architecture pointer publication")
 runtime = (ROOT / "src/k3/runtime.rs").read_text(encoding="utf-8")
@@ -241,14 +252,103 @@ need("fn sync_counts(&self)" in runtime and "self.scheduler.with(|_|" in runtime
      "K3 D6 sync invariants must be read under scheduler serialization")
 runtime_compact = "".join(runtime.split())
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
-need("D5 ProcessTable owns two processes and two user threads" in runtime
-     and "processes.prepare_launch(" in runtime_compact
-     and "K3_KERNEL" in runtime and "KernelSlot<4, K3StackMem>" in runtime,
-     "QEMU runtime must register D5 processes with the existing dispatcher-owned scheduler")
+need("D5 remains the sole process identity/ownership authority" in runtime
+     and "processes.prepare_launch_on(" in runtime_compact
+     and "static K3_CLUSTER: Cluster<4,K3StackMem" in runtime_compact
+     and "K3_CLUSTER.install(cpu,kernel)" in runtime_compact
+     and "create_in_space_on(" in runtime
+     and "thread_exited_on(env,cpuasu32" in runtime_compact,
+     "QEMU runtime must register CPU-qualified D5 processes with per-CPU dispatcher slots")
+cpu_local = (ROOT / "src/smp/cpu_local.rs").read_text(encoding="utf-8")
+usermode = (ROOT / "src/d5/usermode.rs").read_text(encoding="utf-8")
+need("pub active_space: AtomicUsize" in cpu_local
+     and "pub active_process: AtomicU8" in cpu_local
+     and "pub active_pid: AtomicU64" in cpu_local
+     and "set_active_process(&self, process: u8, pid: u64)" in cpu_local
+     and "need_resched: AtomicBool" in cpu_local,
+     "active process identity and address-space pointers must be CPU-local")
+need("local.set_active_space(space as usize)" in runtime
+     and "local.set_active_process(active, pid)" in runtime
+     and ".need_resched" in runtime
+     and ".store(true, Ordering::Release)" in runtime
+     and ".swap(false, Ordering::AcqRel)" in runtime
+     and "K3_RESCHED" not in runtime
+     and "current().active_process()" in runtime
+     and "ACTIVE_SPACE" not in runtime and "ACTIVE_PROCESS" not in runtime
+     and "K3_ACTIVE_CR3" not in runtime,
+     "K3 active process, address-space and CR3 state must not be shared globals")
+
+need("pub fn set_current_kernel_stack(top: u64)" in cpu_local
+     and "pub(super) fn set_kernel_stack(id: CpuId, top: u64)" in cpu_local
+     and "pub syscall_user_rsp: AtomicU64" in cpu_local,
+     "per-CPU syscall stack, TSS.RSP0 and user-RSP scratch ownership must be integrated with CpuLocal")
+need("SYSCALL_KERNEL_RSP_OFFSET" in usermode
+     and "SYSCALL_USER_RSP_OFFSET" in usermode
+     and "SYSCALL_KERNEL_RSP_OFFSET" in cpu_local
+     and "SYSCALL_USER_RSP_OFFSET" in cpu_local,
+     "SYSCALL entry GS offsets must derive from the CpuLocal layout")
+
+qemu_test = (ROOT / "scripts/test_k3_ring3_qemu.py").read_text(encoding="utf-8")
+ap_idle = runtime.split('extern "sysv64" fn k3_ap_idle_entry', 1)[1].split("/// AP bootstrap", 1)[0]
+need('asm!("cli"' in ap_idle
+     and "local.need_resched.load(Ordering::Acquire)" in ap_idle
+     and 'asm!("sti", "hlt"' in ap_idle,
+     "K3 AP idle must close the reschedule-IPI check-to-HLT lost-wakeup window")
+ap_bootstrap = runtime.split("pub fn ap_enter(cpu: u32) -> !", 1)[1].split("extern \"sysv64\" fn k3_idle", 1)[0]
+need('asm!("sti"' in ap_bootstrap and 'asm!("cli"' in ap_bootstrap,
+     "K3 AP bootstrap must keep IPIs enabled while waiting and mask IF for initial dispatch")
+
+need("K3_AP_SCHEDULERS_ONLINE.fetch_add(1, Ordering::AcqRel)" in runtime
+     and "online_mask() & !1u64" in runtime
+     and "K3_AP_SCHEDULERS_ONLINE.load(Ordering::Acquire) < expected_ap_schedulers" in runtime
+     and "EUK: K3 AP schedulers online" in runtime
+     and "ap_entries != 1" in qemu_test
+     and "EUK: K3 AP ring-3 process and syscall path verified" in qemu_test
+     and "ap_ring3 != 1" in qemu_test
+     and "program_syscall(&mut msr, syscall_entry_address(), percpu)" in runtime
+     and "K3_AP_USER_WRITE_SEEN" in runtime
+     and "3 => match frame.rax" in runtime
+     and "user_write(frame, MSG_C, false)" in runtime,
+     "the BSP must verify every AP dispatcher and a real AP ring-3 GetPid/Write/Exit syscall sequence")
+
+need("pub fn ap_enter(cpu: u32) -> !" in runtime
+     and "k3_ap_idle_entry" in runtime
+     and "K3_CLUSTER_READY.store(true, Ordering::Release)" in runtime
+     and "IpiKind::Reschedule" in runtime
+     and "crate::smp::ipi::send(" in runtime
+     and "K3_KERNEL" not in runtime,
+     "K3 APs must enter CPU-local dispatchers and retain separate kernel-only idle contexts")
+need("let cpu = crate::smp::cpu_local::current_id() as usize" in runtime
+     and "[Option<(crate::thread::Handle, ProcHandle, i32)>; crate::smp::MAX_CPUS]" in runtime
+     and "(*K3_EXIT_PENDING.0.get())[cpu]" in runtime,
+     "deferred exit/reap continuations must be CPU-local because local Handles can collide")
+need("fn k3_require_bsp()" in runtime
+     and "k3_require_bsp();" in runtime
+     and "fn syscall_handler(frame: &mut TrapFrame)" in runtime
+     and "fn k3_process_entry(which: u64)" in runtime
+     and "fn handle_user_fault(frame: &mut TrapFrame, cr2: u64)" in runtime
+     and "k3_require_bsp();" not in runtime.split("fn syscall_handler(frame: &mut TrapFrame)", 1)[1].split("fn handle_user_fault", 1)[0]
+     and "k3_require_bsp();" not in runtime.split('extern "sysv64" fn k3_process_entry', 1)[1].split("fn k3_idle", 1)[0],
+     "D5 process entry and syscalls must be CPU-qualified while the BSP-only timer/idle paths remain guarded")
+need("crate::k3::runtime::ap_enter(cpu)" in kernel,
+     "the SMP AP bootstrap must hand K3 profiles into their per-CPU dispatcher")
+
+need("fn ensure_bsp_cpu_local()" in runtime
+     and "cpu_local::init_slot(0, 0, stack_top)" in runtime
+     and "cpu_local::install_gs(0)" in runtime,
+     "standalone K3 boot must establish the BSP CpuLocal/GS contract before syscall entry")
 need("impl ProcessEnv for K3ProcessEnv" in runtime and "PROCESS_ENV_PTR" in runtime
-     and "runtime_state()" in runtime and "K3_ACTIVE_CR3.store(cr3, Ordering::Release)" in runtime
+     and "unsafe fn runtime_state<'a>(" in runtime and "K3RuntimeGuard" in runtime
+     and "K3_RUNTIME_LOCK: TicketLock<()>" in runtime and "drop(state_guard)" in runtime
+     and "runtime_state(&state_guard)" in runtime
+     and "local.set_active_cr3(cr3)" in runtime
      and "KThreadError::Thread(ThreadError::StillOnCpu)" in runtime,
      "live D5 teardown must use the H2-backed environment and refuse stack/address-space reclaim before switch completion")
+timer_handler = runtime.split("fn k3_timer_irq", 1)[1].split("fn install_k3_timer", 1)[0]
+need("let state_guard = K3_RUNTIME_LOCK.lock()" in timer_handler
+     and "drop(state_guard)" in timer_handler,
+     "K3 timer-side D6 IPC/synchronization access must share the runtime ticket")
+
 need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
      and "processes.create(" in runtime_compact and "processes.add_thread(" in runtime_compact
      and "processes.prepare_launch(" in runtime_compact and "processes.launch_info(" in runtime_compact
@@ -256,9 +356,9 @@ need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
      and "K3_LIVE_PROCESSES.load(Ordering::Acquire) == 0" in runtime
      and "K3_LIVE_PROCESSES.fetch_sub(1, Ordering::AcqRel)" in runtime
      and "K3_LIVE_PROCESSES.store(2, Ordering::Release)" in runtime
-     and "dispatch::block_current(&K3_KERNEL" in runtime_compact
-     and "dispatch::reschedule(&K3_KERNEL)" in runtime_compact
-     and "dispatch::exit_current(&K3_KERNEL" in runtime_compact
+     and "dispatch::block_current(k3_local_slot()" in runtime_compact
+     and "dispatch::reschedule(k3_local_slot())" in runtime_compact
+     and "dispatch::exit_current(k3_local_slot()" in runtime_compact
      and "enter_user(&frame)" in runtime_compact
      and "release_runtime_state(processes, env)" in runtime,
      "ring-3 runtime must use D5 ProcessTable ownership, thread records, launch frames and CR3 contexts")
@@ -271,19 +371,20 @@ need("PROCESS_A_ARG" in runtime and "PROCESS_B_ARG" in runtime and "DATA_PA_A" i
      and "PID_A" in runtime and "PID_B" in runtime,
      "per-process PID and private memory isolation verification missing")
 need("Sysno::Write" in runtime and "copy_from_user" in runtime and "SyscallError::Fault" in runtime
-     and "ACTIVE_SPACE" in runtime,
+     and "current().active_space() as *mut AddressSpace" in runtime,
      "user-origin write must use the active D5 address space and validate/copy user memory")
 need("EUK: K3 dual-process CR3 handoff and isolation ok" in runtime,
      "dual-process runtime acceptance marker missing")
 need("K3 per-process kernel stacks distinct and switched ok" in runtime
      and "K3_STACK_TOP_A" in runtime and "K3_STACK_TOP_B" in runtime
      and "K3_STACK_SWITCHES" in runtime and "K3StackMem" in runtime
-     and "K3_KERNEL.install(kernel)" in runtime
-     and "K3_KERNEL.with(|kernel| kernel.complete_switch_prev())" in runtime
+     and "K3_CLUSTER.install(cpu, kernel)" in runtime
+     and "k3_local_slot().with(|kernel| kernel.complete_switch_prev())" in runtime
      and "switch_thread: k3_switch_thread" in runtime
      and "switch_complete: k3_switch_complete" in runtime
-     and "SYSCALL_CPU.set_kernel_stack(stack_top)" in runtime
-     and "stacks::set_bsp_kernel_stack(stack_top)" in runtime
+     and "cpu_local::set_current_kernel_stack(stack_top)" in runtime
+     and "cpu_local::current().kernel_stack_top()" in runtime
+     and "cpu_local::current() as *const _ as u64" in runtime
      and "kernel.destroy(thread)" in runtime
      and "K3_CR3_A.store(launch_a.cr3" in runtime
      and "K3_CR3_B.store(launch_b.cr3" in runtime
@@ -308,7 +409,7 @@ need("Sysno::IpcSend" in runtime and "Sysno::IpcReceive" in runtime
      and "Sysno::IpcSendGrant" in runtime and "Sysno::IpcReceiveGrant" in runtime
      and "Sysno::IpcCancel" in runtime and "ipc.cancel_endpoint(" in runtime
      and "IpcError::Cancelled" in runtime and "Rights::CANCEL" in runtime
-     and "let (_, env) = unsafe { runtime_state() };" in runtime
+     and "let (_, env) = unsafe { runtime_state(&state_guard) };" in runtime
      and "SyscallError::TimedOut" in runtime
      and "ipc.send_wire(" in runtime and "ipc.receive_blocking(" in runtime
      and "ipc.receive_resume(" in runtime and "ipc.destroy_process(" in runtime
@@ -370,12 +471,12 @@ need("crate::CONTROLLER_READY.load(Ordering::Acquire)" in runtime
      and "crate::irq::IRQS" in runtime and "crate::pit::Pit::new" in runtime
      and "pit.start_periodic(100)" in runtime and "K3_TIMER_OWNER" in runtime,
      "K3 must use the shared C3 PIC/IRQ controller and a registered PIT timer")
-need("fn k3_timer_irq" in runtime and "dispatch::tick(&K3_KERNEL)" in runtime
+need("fn k3_timer_irq" in runtime and "dispatch::tick(k3_local_slot())" in runtime
      and "ipc.expire_timeouts(&mut ipc_env)" in runtime
      and "fn install_k3_timer" in runtime and "fn stop_k3_timer" in runtime,
      "K3 timer interrupt must advance scheduler time and expire D6 waits")
 need("sync: *mut SyncDomain<4, 96>" in runtime and "ipc: *mut K3IpcRuntime" in runtime
-     and "dispatch::preempt_point_irqsafe(&K3_KERNEL)" in runtime
+     and "dispatch::preempt_point_irqsafe(k3_local_slot())" in runtime
      and "let is_idle" in runtime,
      "timer-driven IPC must use serialized static state and an idle preemption point")
 need("let sync_ptr = self.sync;" in runtime and "let ipc_ptr = self.ipc;" in runtime

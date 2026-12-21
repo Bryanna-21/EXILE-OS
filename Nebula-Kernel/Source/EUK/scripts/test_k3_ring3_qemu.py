@@ -59,6 +59,8 @@ EXPECTED = (
 )
 K4_EXPECTED = (
     "EUK: K4 remote TLB shootdown acknowledged before address-space reclaim",
+    "EUK: K3 AP schedulers online",
+    "EUK: K3 AP ring-3 process and syscall path verified",
 )
 
 
@@ -111,12 +113,24 @@ def boot_profile(out: Path, profile: str, build_args: list[str], vcpus: int,
                     f"{profile} ring-3 QEMU missing {token!r} on {machine}/{vcpus} vCPUs\n{log}"
                 )
         if profile == "k3-k4-smp":
+            ap_entries = result.stdout.count(K4_EXPECTED[1])
+            if ap_entries != 1:
+                raise SystemExit(
+                    f"{profile} reported {ap_entries} AP scheduler barrier completions, expected one on {machine}\n{log}"
+                )
+            ap_ring3 = result.stdout.count(K4_EXPECTED[2])
+            if ap_ring3 != 1:
+                raise SystemExit(
+                    f"{profile} reported {ap_ring3} AP ring-3 process completions, expected one on {machine}\n{log}"
+                )
             ack = K4_EXPECTED[0]
             process_b_reclaim = "EUK: K3 process B deferred reap/reclaim completed"
-            if result.stdout.count(ack) < 2:
-                raise SystemExit(f"{profile} expected two remote TLB acknowledgements on {machine}\\n{log}")
-            if result.stdout.index(ack) > result.stdout.index(process_b_reclaim):
-                raise SystemExit(f"{profile} reclaimed process B before remote TLB acknowledgement on {machine}\\n{log}")
+            process_b_index = result.stdout.index(process_b_reclaim)
+            acknowledgements_before_b = result.stdout[:process_b_index].count(ack)
+            if acknowledgements_before_b < 2:
+                raise SystemExit(
+                    f"{profile} expected AP-process and process-B TLB acknowledgements before process-B reclaim on {machine}\\n{log}"
+                )
         if "EUK FAIL" in result.stdout:
             raise SystemExit(f"{profile} ring-3 QEMU reported failure on {machine}\n{log}")
         print(

@@ -63,7 +63,26 @@ pub struct CpuLocal {
     /// Kernel roots are published too; reclamation compares against user-space roots.
     /// Appended to preserve all existing GS-relative field offsets.
     pub active_cr3: AtomicU64,
+    /// SYSCALL entry scratch: saved user RSP. Appended to preserve existing GS offsets.
+    pub syscall_user_rsp: AtomicU64,
+    /// AddressSpace object currently active on this CPU (zero for kernel-only context).
+    pub active_space: AtomicUsize,
+    /// Process selector currently active on this CPU (zero for kernel/idle).
+    pub active_process: AtomicU8,
+    /// PID paired with active_process; zero for kernel/idle.
+    pub active_pid: AtomicU64,
 }
+
+const _: () = assert!(core::mem::offset_of!(CpuLocal, kernel_stack_top) == 16);
+const _: () = assert!(core::mem::offset_of!(CpuLocal, syscall_user_rsp) == 200);
+#[cfg(any(euk_d6, euk_g4, euk_g5))]
+const _: () = assert!(
+    core::mem::offset_of!(CpuLocal, kernel_stack_top) == crate::usermode::SYSCALL_KERNEL_RSP_OFFSET
+);
+#[cfg(any(euk_d6, euk_g4, euk_g5))]
+const _: () = assert!(
+    core::mem::offset_of!(CpuLocal, syscall_user_rsp) == crate::usermode::SYSCALL_USER_RSP_OFFSET
+);
 
 impl Default for CpuLocal {
     fn default() -> Self {
@@ -88,6 +107,10 @@ impl CpuLocal {
             ipi_sent: [const { AtomicU64::new(0) }; 8],
             sched_ticks: AtomicU64::new(0),
             active_cr3: AtomicU64::new(0),
+            syscall_user_rsp: AtomicU64::new(0),
+            active_space: AtomicUsize::new(0),
+            active_process: AtomicU8::new(0),
+            active_pid: AtomicU64::new(0),
         }
     }
 
@@ -117,6 +140,57 @@ impl CpuLocal {
     pub fn set_active_cr3(&self, cr3: u64) {
         self.active_cr3.store(cr3, Ordering::Release);
     }
+    /// Kernel stack selected for this CPU's next ring-3 privilege transition.
+    pub fn kernel_stack_top(&self) -> u64 {
+        self.kernel_stack_top.load(Ordering::Acquire)
+    }
+    pub fn active_space(&self) -> usize {
+        self.active_space.load(Ordering::Acquire)
+    }
+    pub fn set_active_space(&self, address: usize) {
+        self.active_space.store(address, Ordering::Release);
+    }
+    pub fn active_process(&self) -> u8 {
+        self.active_process.load(Ordering::Acquire)
+    }
+    pub fn active_pid(&self) -> u64 {
+        self.active_pid.load(Ordering::Acquire)
+    }
+    pub fn set_active_process(&self, process: u8, pid: u64) {
+        self.active_pid.store(pid, Ordering::Release);
+        self.active_process.store(process, Ordering::Release);
+    }
+}
+
+/// Updates the calling CPU's privilege-transition stack in both GS-visible state and its TSS.
+/// The BSP uses the boot GDT/TSS; APs use the TSS prepared and loaded for their own slot.
+pub fn set_current_kernel_stack(top: u64) -> Result<(), SmpError> {
+    #[cfg(not(test))]
+    let irq_was_enabled = super::preempt::irq_save();
+    let result = (|| {
+        if top == 0 || top % 16 != 0 {
+            return Err(SmpError::InvalidState);
+        }
+        let local = current();
+        let id = local.id();
+        let slot_address = local as *const CpuLocal as usize;
+        if local.self_ptr.load(Ordering::Acquire) != slot_address || id as usize >= MAX_CPUS {
+            return Err(SmpError::InvalidState);
+        }
+        #[cfg(all(target_arch = "x86_64", not(test)))]
+        {
+            if id == 0 {
+                crate::stacks::set_bsp_kernel_stack(top).map_err(|_| SmpError::Hardware)?;
+            } else {
+                hw::set_kernel_stack(id, top)?;
+            }
+        }
+        local.kernel_stack_top.store(top, Ordering::Release);
+        Ok(())
+    })();
+    #[cfg(not(test))]
+    super::preempt::irq_restore(irq_was_enabled);
+    result
 }
 
 // --- slot table ------------------------------------------------------------------------------
@@ -331,6 +405,25 @@ mod hw {
         Ok(top)
     }
 
+    /// Updates the already-loaded TSS.RSP0 for the calling AP. The slot is CPU-owned after
+    /// `load_this_cpu`; callers must execute on that AP with interrupts disabled.
+    pub(super) fn set_kernel_stack(id: CpuId, top: u64) -> Result<(), SmpError> {
+        let i = id as usize;
+        if i == 0
+            || i >= MAX_CPUS
+            || !PREPARED[i].load(Ordering::Acquire)
+            || !cpu(id).is_some_and(|slot| slot.is_online())
+            || top == 0
+            || top % 16 != 0
+        {
+            return Err(SmpError::InvalidState);
+        }
+        // SAFETY: called only by the owning online AP with local interrupts disabled. Its TSS
+        // was fully prepared before startup and is not accessed by another CPU.
+        let tss = unsafe { &mut *(&raw mut TSS[i]) };
+        tss.0.set_rsp0(top).map_err(|_| SmpError::Hardware)
+    }
+
     /// Loads this AP's GDT, TSS and the shared IDT, then points GS at its slot.
     ///
     /// # Safety
@@ -420,8 +513,43 @@ mod tests {
     #[test]
     fn layout_is_what_the_asm_expects() {
         assert_eq!(core::mem::offset_of!(CpuLocal, self_ptr), OFF_SELF);
+        assert_eq!(core::mem::offset_of!(CpuLocal, kernel_stack_top), 16);
+        assert_eq!(core::mem::offset_of!(CpuLocal, syscall_user_rsp), 200);
         assert_eq!(core::mem::align_of::<CpuLocal>(), 64);
         assert_eq!(core::mem::size_of::<CpuLocal>() % 64, 0);
+    }
+
+    #[test]
+    fn syscall_stack_and_scratch_are_cpu_local() {
+        let world = sim_world();
+        sim_adopt(world, 0);
+        init_slot(0, 0, 0x1000).unwrap();
+        assert_eq!(set_current_kernel_stack(0), Err(SmpError::InvalidState));
+        set_current_kernel_stack(0x8000).unwrap();
+        current().syscall_user_rsp.store(0x1234, Ordering::Release);
+        current().set_active_space(0xAAAA);
+        current().set_active_process(1, 101);
+        current().need_resched.store(true, Ordering::Release);
+        sim_set_cpu(1);
+        init_slot(1, 1, 0x2000).unwrap();
+        set_current_kernel_stack(0x9000).unwrap();
+        current().syscall_user_rsp.store(0x5678, Ordering::Release);
+        current().set_active_space(0xBBBB);
+        current().set_active_process(2, 202);
+        current().need_resched.store(false, Ordering::Release);
+        assert_eq!(current().kernel_stack_top(), 0x9000);
+        assert_eq!(current().syscall_user_rsp.load(Ordering::Acquire), 0x5678);
+        assert_eq!(current().active_space(), 0xBBBB);
+        assert_eq!(current().active_process(), 2);
+        assert_eq!(current().active_pid(), 202);
+        assert!(!current().need_resched.load(Ordering::Acquire));
+        sim_set_cpu(0);
+        assert_eq!(current().kernel_stack_top(), 0x8000);
+        assert_eq!(current().syscall_user_rsp.load(Ordering::Acquire), 0x1234);
+        assert_eq!(current().active_space(), 0xAAAA);
+        assert_eq!(current().active_process(), 1);
+        assert_eq!(current().active_pid(), 101);
+        assert!(current().need_resched.load(Ordering::Acquire));
     }
 
     #[test]

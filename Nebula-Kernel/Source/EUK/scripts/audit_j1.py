@@ -147,6 +147,8 @@ if nebula_branch == "nebula/one-kernel-final-consolidation-2026-12-21":
 if nebula_branch == "nebula/post-retirement-inventory-2026-12-21":
     allowed += ("Nebula-Kernel/CONSOLIDATION.json",)
     allowed += ("Meta/Exile/validation/tests/test_exile_validate.py",)
+if nebula_branch == "nebula/per-cpu-runtime-2026-12-21":
+    allowed += ("Nebula-Kernel/Source/EUK/src/k3/runtime.rs",)
 
 try:
     # Compare exact PR base/head commits; Actions checks out a synthetic merge commit.
@@ -234,6 +236,14 @@ try:
     allowed += (".github/workflows/nebula-scheduler-conformance.yml", "Nebula-Kernel/Source/EUK/scripts/test_nebula_scheduler.py")
     # Exact K4 process-scheduler paths are admitted before the changed-path check.
     allowed += ("Nebula-Kernel/Source/EUK/src/dispatch.rs", "Nebula-Kernel/Source/EUK/src/k4/mod.rs", "Nebula-Kernel/Source/EUK/src/k4/process_scheduler.rs")
+    if head == "nebula/per-cpu-runtime-2026-12-21":
+        # The K3 per-CPU follow-on extends the shared CpuLocal ABI. Its exact
+        # offsets and runtime ownership are checked by the dedicated K3 audit.
+        allowed += (
+            "Nebula-Kernel/Source/EUK/src/smp/cpu_local.rs",
+            "Nebula-Kernel/Source/EUK/src/kernel.rs",
+            "Nebula-Kernel/Source/EUK/scripts/test_k3_ring3_qemu.py",
+        )
     # Apply the generated-cache exclusion at the final audit boundary as well.
     # This is intentionally narrow: no source or other untracked path is exempt.
     audited_paths = [name for name in changed + untracked

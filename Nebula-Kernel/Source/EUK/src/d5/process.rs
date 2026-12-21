@@ -33,7 +33,7 @@
 //! [`Limits`]: threads, mapped pages, children. They are checked BEFORE the resource is taken.
 //! [`Usage`] reports live threads, mapped/table pages and children.
 //!
-//! Single CPU: no internal locking; callers serialise (see sched/dispatch locking rules).
+//! No internal locking: SMP callers must serialize all ProcessTable access across CPUs.
 #![allow(dead_code)]
 
 use crate::address_space::{AddressSpace, Error as SpaceError, FrameAlloc, PAGE, Perms, PhysMem};
@@ -188,6 +188,10 @@ impl From<UserError> for Error {
 pub trait ProcessEnv {
     fn phys(&mut self) -> (&mut dyn PhysMem, &mut dyn FrameAlloc);
     fn current_thread(&self) -> Option<Handle>;
+    /// Logical CPU that owns current_thread(). Single-CPU environments default to BSP (0).
+    fn current_cpu(&self) -> u32 {
+        0
+    }
     /// CR3 value currently loaded on this CPU.
     fn active_cr3(&self) -> u64;
     /// Whether any CPU still has this address space active. Single-CPU owners inherit the
@@ -216,8 +220,25 @@ pub trait ProcessEnv {
     }
     /// Terminates a thread that is not running (any other state) and drops its lock/wait state.
     fn kill_thread(&mut self, h: Handle, status: i32) -> Result<(), EnvError>;
+    /// CPU-qualified form used when a process owns threads on more than one dispatcher.
+    /// Legacy single-CPU environments accept only CPU 0.
+    fn kill_thread_on(&mut self, cpu: u32, h: Handle, status: i32) -> Result<(), EnvError> {
+        if cpu == 0 {
+            self.kill_thread(h, status)
+        } else {
+            Err(EnvError::Failed)
+        }
+    }
     /// Reclaims a terminated thread (stack etc.).
     fn reap_thread(&mut self, h: Handle) -> Result<(), EnvError>;
+    /// CPU-qualified form used by the process reaper.
+    fn reap_thread_on(&mut self, cpu: u32, h: Handle) -> Result<(), EnvError> {
+        if cpu == 0 {
+            self.reap_thread(h)
+        } else {
+            Err(EnvError::Failed)
+        }
+    }
     /// Releases the TLS block of the thread identified by `key`.
     fn free_tls(&mut self, key: u64) -> Result<(), EnvError>;
 }
@@ -240,6 +261,8 @@ pub struct Launch {
 
 #[derive(Clone, Copy)]
 struct ThreadRec {
+    /// Logical CPU whose dispatcher owns handle; local Handle values may collide across CPUs.
+    cpu: u32,
     handle: Handle,
     /// Identifies the thread's TLS block; `None` once released.
     tls_key: Option<u64>,
@@ -364,13 +387,17 @@ impl<const P: usize> ProcessTable<P> {
 
     /// Owning process of a scheduler thread, if it belongs to one.
     pub fn owner_of(&self, t: Handle) -> Option<ProcHandle> {
+        self.owner_of_on(0, t)
+    }
+
+    pub fn owner_of_on(&self, cpu: u32, t: Handle) -> Option<ProcHandle> {
         (0..P).find_map(|i| {
             let h = self.handle_at(i)?;
             let p = self.get(h).ok()?;
             p.threads
                 .iter()
                 .flatten()
-                .any(|r| r.handle == t)
+                .any(|r| r.cpu == cpu && r.handle == t)
                 .then_some(h)
         })
     }
@@ -381,6 +408,10 @@ impl<const P: usize> ProcessTable<P> {
     /// no longer accepting execution. The generation is the process-slot generation,
     /// not the scheduler-thread generation.
     pub fn live_owner_identity(&self, t: Handle) -> Option<(u64, u32)> {
+        self.live_owner_identity_on(0, t)
+    }
+
+    pub fn live_owner_identity_on(&self, cpu: u32, t: Handle) -> Option<(u64, u32)> {
         (0..P).find_map(|i| {
             let h = self.handle_at(i)?;
             let p = self.get(h).ok()?;
@@ -390,7 +421,7 @@ impl<const P: usize> ProcessTable<P> {
             p.threads
                 .iter()
                 .flatten()
-                .any(|record| record.handle == t && !record.dead)
+                .any(|record| record.cpu == cpu && record.handle == t && !record.dead)
                 .then_some((p.pid.0, h.generation))
         })
     }
@@ -537,7 +568,20 @@ impl<const P: usize> ProcessTable<P> {
         tls_key: Option<u64>,
         tls_ctx: TlsContext,
     ) -> Result<(), Error> {
-        if self.owner_of(thread).is_some() {
+        self.add_thread_on(h, 0, thread, tls_key, tls_ctx)
+    }
+
+    /// Attaches a scheduler-local handle with its logical CPU owner. Identical Handle values on
+    /// different CPUs are distinct threads and may belong to different processes.
+    pub fn add_thread_on(
+        &mut self,
+        h: ProcHandle,
+        cpu: u32,
+        thread: Handle,
+        tls_key: Option<u64>,
+        tls_ctx: TlsContext,
+    ) -> Result<(), Error> {
+        if self.owner_of_on(cpu, thread).is_some() {
             return Err(Error::ThreadOwned);
         }
         let p = self.get_mut(h)?;
@@ -554,6 +598,7 @@ impl<const P: usize> ProcessTable<P> {
             .find(|t| t.is_none())
             .ok_or(Error::Limit(LimitKind::Threads))?;
         *slot = Some(ThreadRec {
+            cpu,
             handle: thread,
             tls_key,
             tls_ctx,
@@ -574,6 +619,17 @@ impl<const P: usize> ProcessTable<P> {
         img: &LoadedImage,
         arg: u64,
     ) -> Result<(), Error> {
+        self.prepare_launch_on(h, 0, thread, img, arg)
+    }
+
+    pub fn prepare_launch_on(
+        &mut self,
+        h: ProcHandle,
+        cpu: u32,
+        thread: Handle,
+        img: &LoadedImage,
+        arg: u64,
+    ) -> Result<(), Error> {
         let mut f = usermode::build_user_frame(img.entry, img.initial_sp, arg)?;
         f.rsp = img.initial_sp;
         usermode::validate_return_frame(&f)?;
@@ -582,7 +638,7 @@ impl<const P: usize> ProcessTable<P> {
             .threads
             .iter_mut()
             .flatten()
-            .find(|r| r.handle == thread)
+            .find(|r| r.cpu == cpu && r.handle == thread)
             .ok_or(Error::NoSuchThread)?;
         rec.launch = Some(f);
         Ok(())
@@ -590,9 +646,13 @@ impl<const P: usize> ProcessTable<P> {
 
     /// First-entry data for `thread`, when it was prepared with [`prepare_launch`].
     pub fn launch_info(&self, thread: Handle) -> Option<Launch> {
-        let h = self.owner_of(thread)?;
+        self.launch_info_on(0, thread)
+    }
+
+    pub fn launch_info_on(&self, cpu: u32, thread: Handle) -> Option<Launch> {
+        let h = self.owner_of_on(cpu, thread)?;
         let p = self.get(h).ok()?;
-        let rec = p.threads.iter().flatten().find(|r| r.handle == thread)?;
+        let rec = p.threads.iter().flatten().find(|r| r.cpu == cpu && r.handle == thread)?;
         Some(Launch {
             pid: p.pid,
             cr3: p.space.as_ref()?.cr3_value(),
@@ -604,9 +664,13 @@ impl<const P: usize> ProcessTable<P> {
     /// Address space and TLS to load when `thread` is switched in; `None` for kernel threads
     /// (they run on the kernel's own address space).
     pub fn switch_context_for(&self, thread: Handle) -> Option<SwitchContext> {
-        let h = self.owner_of(thread)?;
+        self.switch_context_for_on(0, thread)
+    }
+
+    pub fn switch_context_for_on(&self, cpu: u32, thread: Handle) -> Option<SwitchContext> {
+        let h = self.owner_of_on(cpu, thread)?;
         let p = self.get(h).ok()?;
-        let rec = p.threads.iter().flatten().find(|r| r.handle == thread)?;
+        let rec = p.threads.iter().flatten().find(|r| r.cpu == cpu && r.handle == thread)?;
         Some(SwitchContext {
             cr3: p.space.as_ref()?.cr3_value(),
             tls: rec.tls_ctx,
@@ -615,13 +679,22 @@ impl<const P: usize> ProcessTable<P> {
 
     /// Stores the FS/GS state captured when `thread` was switched out.
     pub fn save_tls(&mut self, thread: Handle, ctx: TlsContext) -> Result<(), Error> {
-        let h = self.owner_of(thread).ok_or(Error::NoSuchThread)?;
+        self.save_tls_on(0, thread, ctx)
+    }
+
+    pub fn save_tls_on(
+        &mut self,
+        cpu: u32,
+        thread: Handle,
+        ctx: TlsContext,
+    ) -> Result<(), Error> {
+        let h = self.owner_of_on(cpu, thread).ok_or(Error::NoSuchThread)?;
         let p = self.get_mut(h)?;
         let rec = p
             .threads
             .iter_mut()
             .flatten()
-            .find(|r| r.handle == thread)
+            .find(|r| r.cpu == cpu && r.handle == thread)
             .ok_or(Error::NoSuchThread)?;
         rec.tls_ctx = ctx;
         Ok(())
@@ -637,6 +710,7 @@ impl<const P: usize> ProcessTable<P> {
         h: ProcHandle,
         status: ExitStatus,
     ) -> Result<(), Error> {
+        let cur_cpu = env.current_cpu();
         let cur = env.current_thread();
         let p = self.get_mut(h)?;
         if p.state == ProcState::Zombie {
@@ -648,10 +722,10 @@ impl<const P: usize> ProcessTable<P> {
         }
         let code = p.exit.map_or(-1, ExitStatus::thread_status);
         for rec in p.threads.iter_mut().flatten() {
-            if rec.dead || Some(rec.handle) == cur {
+            if rec.dead || (rec.cpu == cur_cpu && Some(rec.handle) == cur) {
                 continue;
             }
-            match env.kill_thread(rec.handle, code) {
+            match env.kill_thread_on(rec.cpu, rec.handle, code) {
                 Ok(()) | Err(EnvError::Gone) => rec.dead = true,
                 Err(e) => return Err(Error::Env(e)),
             }
@@ -668,12 +742,23 @@ impl<const P: usize> ProcessTable<P> {
         thread: Handle,
         status: i32,
     ) -> Result<(), Error> {
+        self.thread_exited_on(env, 0, h, thread, status)
+    }
+
+    pub fn thread_exited_on<E: ProcessEnv>(
+        &mut self,
+        env: &mut E,
+        cpu: u32,
+        h: ProcHandle,
+        thread: Handle,
+        status: i32,
+    ) -> Result<(), Error> {
         let p = self.get_mut(h)?;
         let rec = p
             .threads
             .iter_mut()
             .flatten()
-            .find(|r| r.handle == thread)
+            .find(|r| r.cpu == cpu && r.handle == thread)
             .ok_or(Error::NoSuchThread)?;
         rec.dead = true;
         let any_live = p.threads.iter().flatten().any(|t| !t.dead);
@@ -711,7 +796,7 @@ impl<const P: usize> ProcessTable<P> {
                     Err(e) => return Err(Error::Env(e)),
                 }
             }
-            match env.reap_thread(rec.handle) {
+            match env.reap_thread_on(rec.cpu, rec.handle) {
                 Ok(()) | Err(EnvError::Gone) => *slot = None,
                 Err(EnvError::StillOnCpu) => {}
                 Err(e) => return Err(Error::Env(e)),
@@ -1075,6 +1160,49 @@ mod tests {
         );
         t.exit(&mut env, r, ExitStatus::Code(0)).unwrap();
         assert_eq!(env.fx.frames.in_use(), baseline, "all frames returned");
+    }
+
+    #[test]
+    fn identical_local_handles_are_distinct_across_cpu_owners() {
+        let mut env = Env::new(128);
+        let mut table = ProcessTable::<8>::new();
+        let root = root(&mut env, &mut table);
+        let (cpu0_process, image0) = child(&mut env, &mut table, root);
+        let (cpu1_process, image1) = child(&mut env, &mut table, root);
+        let local_handle = env.spawn(4);
+
+        table
+            .add_thread_on(cpu0_process, 0, local_handle, None, TlsContext::default())
+            .unwrap();
+        table
+            .add_thread_on(cpu1_process, 1, local_handle, None, TlsContext::default())
+            .unwrap();
+
+        assert_eq!(table.owner_of(local_handle), Some(cpu0_process));
+        assert_eq!(table.owner_of_on(0, local_handle), Some(cpu0_process));
+        assert_eq!(table.owner_of_on(1, local_handle), Some(cpu1_process));
+        assert_eq!(
+            table.live_owner_identity_on(1, local_handle),
+            Some((table.pid(cpu1_process).unwrap().0, cpu1_process.generation))
+        );
+
+        table
+            .prepare_launch_on(cpu0_process, 0, local_handle, &image0, 0)
+            .unwrap();
+        table
+            .prepare_launch_on(cpu1_process, 1, local_handle, &image1, 1)
+            .unwrap();
+        assert_eq!(table.launch_info_on(0, local_handle).unwrap().pid, table.pid(cpu0_process).unwrap());
+        assert_eq!(table.launch_info_on(1, local_handle).unwrap().pid, table.pid(cpu1_process).unwrap());
+        assert_eq!(
+            table.switch_context_for_on(1, local_handle).unwrap().cr3,
+            table.space(cpu1_process).unwrap().unwrap().cr3_value()
+        );
+        assert_eq!(
+            table.add_thread_on(cpu0_process, 0, local_handle, None, TlsContext::default()),
+            Err(Error::ThreadOwned),
+            "CPU-local duplicate registration remains rejected"
+        );
     }
 
     #[test]
