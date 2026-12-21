@@ -14,7 +14,7 @@
 //! handoff. Each CPU owns a dispatcher and kernel-only idle thread; K3 process execution remains
 //! BSP-pinned until CPU-qualified D5 process-thread ownership is integrated.
 use core::cell::UnsafeCell;
-use core::sync::atomic::{AtomicPtr, AtomicU8, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU8, AtomicU64, Ordering};
 
 use crate::address_space::{AddressSpace, FrameAlloc, Perms, PhysMem};
 use crate::d6::capability::Rights;
