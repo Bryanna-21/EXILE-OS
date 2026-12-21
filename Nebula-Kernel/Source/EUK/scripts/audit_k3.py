@@ -268,6 +268,10 @@ need("impl ProcessEnv for K3ProcessEnv" in runtime and "PROCESS_ENV_PTR" in runt
      and "K3_ACTIVE_CR3.store(cr3, Ordering::Release)" in runtime
      and "KThreadError::Thread(ThreadError::StillOnCpu)" in runtime,
      "live D5 teardown must use the H2-backed environment and refuse stack/address-space reclaim before switch completion")
+timer_handler = runtime.split("fn k3_timer_irq", 1)[1].split("fn syscall_failure", 1)[0]
+need("K3_RUNTIME_LOCK.lock()" in timer_handler and "drop(state_guard)" in timer_handler,
+     "K3 timer-side D6 IPC/synchronization access must share the runtime ticket")
+
 need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
      and "processes.create(" in runtime_compact and "processes.add_thread(" in runtime_compact
      and "processes.prepare_launch(" in runtime_compact and "processes.launch_info(" in runtime_compact
