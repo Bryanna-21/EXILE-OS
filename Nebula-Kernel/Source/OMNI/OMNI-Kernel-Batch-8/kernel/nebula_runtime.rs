@@ -6,7 +6,7 @@ use super::*;
 use core::sync::atomic::{AtomicU16, AtomicU32};
 use omni8::process::ProcessSink;
 use omni8::nebula_address_space::OmniAddressSpaceBackend;
-use omni8::nebula_memory_contract::FrameAddr;
+use omni8::nebula_memory_contract::{AddressSpaceBackend, FrameAddr, FrameRange, MemoryError, TlbInvalidator};
 use omni8::process_table::{ProcessId, ProcessState, ProcessTable};
 
 // Keep the ring-3 process ABI identity aligned with the user probe contract.
@@ -19,6 +19,49 @@ type NebulaAddressSpace<'a> = OmniAddressSpaceBackend<'a, Identity, FrameAllocat
 fn current_active_root_snapshot() -> [FrameAddr; 1] {
     let root = read_cr3() & omni8::paging::ADDR_MASK;
     [FrameAddr::new(root).unwrap_or_else(|_| fail("Nebula invalid active CR3 root"))]
+}
+
+/// Local x86 TLB invalidator for the current single-CPU Batch 8 runtime.
+/// An inactive root needs no local invalidation; SMP must replace this with a shootdown
+/// implementation that waits for every CPU in the address-space active mask.
+pub struct LocalTlbInvalidator;
+
+impl TlbInvalidator for LocalTlbInvalidator {
+    fn invalidate_range(
+        &mut self,
+        root: FrameAddr,
+        virtual_start: u64,
+        pages: u64,
+    ) -> Result<(), MemoryError> {
+        if pages == 0 {
+            return Err(MemoryError::ZeroLength);
+        }
+        if read_cr3() & omni8::paging::ADDR_MASK != root.get() {
+            return Ok(());
+        }
+        for page in 0..pages {
+            let offset = page
+                .checked_mul(omni8::nebula_memory_contract::PAGE_SIZE)
+                .ok_or(MemoryError::AddressOverflow)?;
+            let address = virtual_start
+                .checked_add(offset)
+                .ok_or(MemoryError::AddressOverflow)?;
+            // SAFETY: INVLPG invalidates the current CPU's translation for this virtual page.
+            unsafe {
+                core::arch::asm!("invlpg [{}]", in(reg) address, options(nostack, preserves_flags));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Canonical runtime entry point for caller-owned region removal. The returned frames are
+/// safe to release only after this function has completed local TLB invalidation.
+pub fn unmap_user_region_with_local_tlb(
+    mapper: &mut NebulaAddressSpace<'_>,
+    virtual_address: u64,
+) -> Result<FrameRange, MemoryError> {
+    mapper.unmap_region_with_tlb(virtual_address, &mut LocalTlbInvalidator)
 }
 use crate::nebula_scheduler_core::{
     dispatch::{self, CpuHooks, KernelSlot},
