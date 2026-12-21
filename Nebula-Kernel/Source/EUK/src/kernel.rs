@@ -20,6 +20,7 @@ mod e4;
 mod frame_alloc;
 #[allow(dead_code)]
 mod h2;
+pub(crate) use h2::nebula_memory_contract;
 // H3 reclamation manager is compiled but never invoked by the boot path.
 #[allow(dead_code)]
 mod h3;
@@ -134,6 +135,10 @@ mod thread;
 #[allow(dead_code)]
 #[path = "d5/address_space.rs"]
 pub(crate) mod address_space;
+#[cfg(any(euk_d6, euk_g4, euk_g5, euk_high_half))]
+#[allow(dead_code)]
+#[path = "d5/nebula_adapter.rs"]
+pub(crate) mod d5_nebula_adapter;
 #[cfg(euk_high_half)]
 pub(crate) use address_space as d5_address_space;
 #[cfg(any(euk_d6, euk_g4, euk_g5))]
