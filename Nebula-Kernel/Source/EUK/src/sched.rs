@@ -1403,7 +1403,10 @@ mod tests {
         assert_eq!(run(&mut s).next, blocked);
         assert_eq!(s.sleep_current(100), Ok(SleepOutcome::Sleeping));
         assert_eq!(s.cancel(blocked), Ok(WakeOutcome::Woken));
-        assert_eq!(s.thread(blocked).unwrap().wake_reason(), WakeReason::Cancelled);
+        assert_eq!(
+            s.thread(blocked).unwrap().wake_reason(),
+            WakeReason::Cancelled
+        );
         assert_eq!(s.thread(blocked).unwrap().state(), State::Ready);
 
         assert_eq!(run(&mut s).next, blocked);
