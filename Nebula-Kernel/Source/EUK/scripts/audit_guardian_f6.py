@@ -181,7 +181,8 @@ def main() -> None:
                                          "nebula/omni-frame-provider-adapter-2026-12-21"} else set())
     memory_adapter_paths = ({"Nebula-Kernel/Source/EUK/src/h2/mod.rs",
                              "Nebula-Kernel/Source/EUK/src/h2/nebula_adapter.rs"}
-                            if head == "nebula/euk-h2-memory-adapter-2026-12-21" else set())
+                            if head in {"nebula/euk-h2-memory-adapter-2026-12-21",
+                                        "nebula/omni-frame-provider-adapter-2026-12-21"} else set())
     omni_memory_adapter_paths = ({"Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/lib.rs",
                                   "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/nebula_memory.rs"}
                                  if head == "nebula/omni-frame-provider-adapter-2026-12-21" else set())
