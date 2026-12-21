@@ -100,9 +100,14 @@ def copy_euk_host_test_tree(repo, work):
     os.makedirs(work, exist_ok=True)
     shutil.rmtree(copy, ignore_errors=True)
     shutil.copytree(src, copy, ignore=shutil.ignore_patterns("build", "__pycache__"))
+    # Rust `#[path]` in the copied EUK tree resolves from work/ExileKernel/src
+    # to work/Meta. The standalone G1 host test derives REPO from ROOT.parents[2],
+    # which resolves to the parent of work; stage the same shared source there too.
     pci_dst = os.path.join(os.path.dirname(work), "Meta", "Exile", "platform", "src", "hal", "pci.rs")
-    os.makedirs(os.path.dirname(pci_dst), exist_ok=True)
-    shutil.copy2(pci_src, pci_dst)
+    pci_test_dst = os.path.join(os.path.dirname(os.path.dirname(work)), "Meta", "Exile", "platform", "src", "hal", "pci.rs")
+    for destination in (pci_dst, pci_test_dst):
+        os.makedirs(os.path.dirname(destination), exist_ok=True)
+        shutil.copy2(pci_src, destination)
     return copy
 
 
