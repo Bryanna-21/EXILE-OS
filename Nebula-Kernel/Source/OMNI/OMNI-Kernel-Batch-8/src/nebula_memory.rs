@@ -143,14 +143,20 @@ mod tests {
     impl PhysicalMemory for FakePhysMem {
         fn read_u64(&self, address: PhysAddr) -> Result<u64, MemoryError> {
             let phys = address.get();
-            if phys % 8 != 0 { return Err(MemoryError::Misaligned); }
+            if phys % 8 != 0 {
+                return Err(MemoryError::Misaligned);
+            }
             let offset = (phys - 0x1000) as usize;
-            Ok(u64::from_le_bytes(self.bytes[offset..offset + 8].try_into().unwrap()))
+            Ok(u64::from_le_bytes(
+                self.bytes[offset..offset + 8].try_into().unwrap(),
+            ))
         }
 
         fn write_u64(&mut self, address: PhysAddr, value: u64) -> Result<(), MemoryError> {
             let phys = address.get();
-            if phys % 8 != 0 { return Err(MemoryError::Misaligned); }
+            if phys % 8 != 0 {
+                return Err(MemoryError::Misaligned);
+            }
             let offset = (phys - 0x1000) as usize;
             self.bytes[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
             Ok(())
