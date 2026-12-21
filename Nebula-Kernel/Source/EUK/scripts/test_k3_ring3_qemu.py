@@ -127,8 +127,8 @@ def boot_profile(out: Path, profile: str, build_args: list[str], vcpus: int,
             process_b_reclaim = "EUK: K3 process B deferred reap/reclaim completed"
             if result.stdout.count(ack) < 2:
                 raise SystemExit(f"{profile} expected two remote TLB acknowledgements on {machine}\\n{log}")
-            if result.stdout.index(ack) > result.stdout.index(process_b_reclaim):
-                raise SystemExit(f"{profile} reclaimed process B before remote TLB acknowledgement on {machine}\\n{log}")
+            if result.stdout.rfind(ack) > result.stdout.index(process_b_reclaim):
+                raise SystemExit(f"{profile} completed process B reclamation before all remote TLB acknowledgements on {machine}\\n{log}")
         if "EUK FAIL" in result.stdout:
             raise SystemExit(f"{profile} ring-3 QEMU reported failure on {machine}\n{log}")
         print(
