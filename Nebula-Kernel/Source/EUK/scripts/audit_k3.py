@@ -285,6 +285,13 @@ ap_bootstrap = runtime.split("pub fn ap_enter(cpu: u32) -> !", 1)[1].split("exte
 need('asm!("sti"' in ap_bootstrap and 'asm!("cli"' in ap_bootstrap,
      "K3 AP bootstrap must keep IPIs enabled while waiting and mask IF for initial dispatch")
 
+need("K3_AP_SCHEDULERS_ONLINE.fetch_add(1, Ordering::AcqRel)" in runtime
+     and "online_mask() & !1u64" in runtime
+     and "K3_AP_SCHEDULERS_ONLINE.load(Ordering::Acquire) < expected_ap_schedulers" in runtime
+     and "EUK: K3 AP schedulers online" in runtime
+     and "ap_entries != 1" in qemu_test,
+     "the BSP must wait for every online AP dispatcher before reporting K3 SMP readiness")
+
 need("pub fn ap_enter(cpu: u32) -> !" in runtime
      and "k3_ap_idle_entry" in runtime
      and "K3_CLUSTER_READY.store(true, Ordering::Release)" in runtime

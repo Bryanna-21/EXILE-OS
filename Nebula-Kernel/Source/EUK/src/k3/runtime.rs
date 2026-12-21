@@ -14,7 +14,7 @@
 //! handoff. Each CPU owns a dispatcher and kernel-only idle thread; K3 process execution remains
 //! BSP-pinned until CPU-qualified D5 process-thread ownership is integrated.
 use core::cell::UnsafeCell;
-use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU8, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 
 use crate::address_space::{AddressSpace, FrameAlloc, Perms, PhysMem};
 use crate::d6::capability::Rights;
@@ -138,6 +138,7 @@ impl StackMemory for K3StackMem {
 
 static K3_CLUSTER: Cluster<4, K3StackMem, { crate::smp::MAX_CPUS }> = Cluster::new();
 static K3_CLUSTER_READY: AtomicBool = AtomicBool::new(false);
+static K3_AP_SCHEDULERS_ONLINE: AtomicUsize = AtomicUsize::new(0);
 
 struct K3Scheduler {
     cluster: &'static Cluster<4, K3StackMem, { crate::smp::MAX_CPUS }>,
@@ -655,7 +656,7 @@ extern "sysv64" fn k3_ap_idle_entry(cpu: u64) -> i32 {
     if crate::smp::cpu_local::current_id() as u64 != cpu {
         fail("K3 AP idle thread ran on the wrong CPU");
     }
-    crate::serial("EUK: K3 AP scheduler online\n");
+    K3_AP_SCHEDULERS_ONLINE.fetch_add(1, Ordering::AcqRel);
     let local = crate::smp::cpu_local::current();
     loop {
         if unsafe { dispatch::preempt_point_irqsafe(k3_local_slot()) }.is_err() {
@@ -2376,6 +2377,20 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     K3_CLUSTER_READY.store(true, Ordering::Release);
     drop(processes);
     drop(process_env);
+
+    let expected_ap_schedulers =
+        (crate::smp::cpu_local::online_mask() & !1u64).count_ones() as usize;
+    let mut ap_startup_spins = 0usize;
+    while K3_AP_SCHEDULERS_ONLINE.load(Ordering::Acquire) < expected_ap_schedulers {
+        if ap_startup_spins >= 50_000_000 {
+            fail("K3 AP dispatcher startup timed out");
+        }
+        ap_startup_spins += 1;
+        core::hint::spin_loop();
+    }
+    if expected_ap_schedulers != 0 {
+        crate::serial("EUK: K3 AP schedulers online\n");
+    }
 
     // Install the timer only after the D5/D6 state and its pinned environment are published.
     install_k3_timer();
