@@ -166,9 +166,6 @@ impl<M: PhysMem, A: FrameAlloc> AddressSpaceBackend for D5AddressSpaceBackend<'_
             .transpose()
     }
 
-    fn is_active(&self, root: FrameAddr) -> bool {
-        self.space.cr3_value() == root.get() && self.space.is_active()
-    }
 }
 
 
