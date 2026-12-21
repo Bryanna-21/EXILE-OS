@@ -277,6 +277,9 @@ def audit_protected():
                 # ExileKernel to Nebula-Kernel/Source/EUK. Normalize that exact path-only
                 # migration before checking the narrowly scoped PR-base selector change.
                 normalized = normalized.replace(
+                    'python3 Nebula-Kernel/Source/EUK/scripts/test_i1_integration.py',
+                    'python3 ExileKernel/scripts/test_i1_integration.py', 1)
+                normalized = normalized.replace(
                     '"Nebula-Kernel/Source/EUK", "Meta/Exile/platform/src/hal"',
                     '"ExileKernel", "Meta/Exile/platform/src/hal"', 1)
                 normalized = normalized.replace(
