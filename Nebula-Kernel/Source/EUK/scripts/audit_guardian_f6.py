@@ -177,7 +177,8 @@ def main() -> None:
                               "Nebula-Kernel/Core/Memory/README.md",
                               ".github/workflows/nebula-consolidation.yml"}
                              if head in {"nebula/memory-contract-abi-2026-12-21",
-                                         "nebula/euk-h2-memory-adapter-2026-12-21"} else set())
+                                         "nebula/euk-h2-memory-adapter-2026-12-21",
+                                         "nebula/omni-frame-provider-adapter-2026-12-21"} else set())
     memory_adapter_paths = ({"Nebula-Kernel/Source/EUK/src/h2/mod.rs",
                              "Nebula-Kernel/Source/EUK/src/h2/nebula_adapter.rs"}
                             if head == "nebula/euk-h2-memory-adapter-2026-12-21" else set())
