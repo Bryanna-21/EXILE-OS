@@ -8,7 +8,7 @@
 
 use crate::paging::{MapError, Mapper, Perms, PhysMem, FrameSource, Translation, UserWindow, PAGE_SIZE};
 use crate::nebula_memory_contract::{
-    AddressSpaceBackend, AddressSpaceLifecycle, FrameAddr, FrameRange, MemoryError, PagePermissions, PhysAddr, TlbInvalidator, Translation as ContractTranslation,
+    AddressSpaceBackend, AddressSpaceLifecycle, FrameAddr, FrameRange, MemoryError, PagePermissions, PhysAddr, Translation as ContractTranslation,
 };
 
 #[derive(Clone, Copy)]
@@ -16,10 +16,12 @@ struct MappingRecord {
     virtual_start: u64,
     frames: FrameRange,
     permissions: PagePermissions,
+    owned: bool,
 }
 
-/// Bounded contract view over an OMNI Mapper. It owns no leaf frames; those remain with the
-/// caller. A partial mapping failure poisons the view until the caller destroys its page tables.
+/// Bounded contract view over an OMNI Mapper. It records whether each leaf frame was supplied
+/// by the caller or allocated by this adapter, so teardown cannot free caller-owned frames.
+/// A partial mapping failure poisons the view until checked page-table cleanup.
 pub struct OmniAddressSpaceBackend<'a, M: PhysMem, A: FrameSource, const N: usize> {
     mapper: Mapper<'a, M, A>,
     mappings: [Option<MappingRecord>; N],
@@ -73,6 +75,9 @@ impl<'a, M: PhysMem, A: FrameSource, const N: usize> OmniAddressSpaceBackend<'a,
         length: u64,
         permissions: Perms,
     ) -> Result<(), MapError> {
+        if permissions.user {
+            return Err(MapError::UserWindow);
+        }
         self.mapper.map_range_4k(virtual_address, physical_address, length, permissions)
     }
 
@@ -83,6 +88,9 @@ impl<'a, M: PhysMem, A: FrameSource, const N: usize> OmniAddressSpaceBackend<'a,
         length: u64,
         permissions: Perms,
     ) -> Result<(), MapError> {
+        if permissions.user {
+            return Err(MapError::UserWindow);
+        }
         self.mapper.map_range_best(virtual_address, physical_address, length, permissions)
     }
 
@@ -156,6 +164,7 @@ impl<'a, M: PhysMem, A: FrameSource, const N: usize> OmniAddressSpaceBackend<'a,
                 executable: permissions.exec,
                 user: permissions.user,
             },
+            owned: true,
         });
         Ok(physical)
     }
@@ -170,31 +179,30 @@ impl<'a, M: PhysMem, A: FrameSource, const N: usize> OmniAddressSpaceBackend<'a,
         Ok(physical)
     }
 
-    /// Reclaims mapper-owned user leaves only after the caller supplies a complete active-root snapshot.
+    /// Reclaims owned user mappings only after the caller supplies a complete active-root
+    /// snapshot. The backend also rejects a root that appears in that snapshot.
     pub fn destroy_owned_user_space_checked(
         self,
         active_roots: &[FrameAddr],
     ) -> Result<(), MemoryError> {
         self.ensure_inactive(active_roots)?;
+        if self.mappings.iter().flatten().any(|record| !record.owned) {
+            return Err(MemoryError::OwnershipMismatch);
+        }
         self.mapper.destroy_owned_user_space().map_err(map_error)
     }
 
-    /// Reclaims page-table frames only after the caller supplies a complete active-root snapshot.
+    /// Reclaims page-table frames only after the caller supplies a complete active-root
+    /// snapshot. This preflight does not perform TLB shootdown; callers must complete and
+    /// acknowledge shootdown before invoking teardown.
     pub fn destroy_tables_checked(
         self,
         active_roots: &[FrameAddr],
     ) -> Result<(), MemoryError> {
         self.ensure_inactive(active_roots)?;
-        self.mapper.destroy_tables().map_err(map_error)
-    }
-
-    pub fn destroy_owned_user_space(self) -> Result<(), MemoryError> {
-        self.mapper.destroy_owned_user_space().map_err(map_error)
-    }
-
-    /// Reclaims the mapper's page-table frames. The caller must first ensure this root is The caller must first ensure this root is
-    /// inactive on every CPU and that any required TLB invalidations have completed.
-    pub fn destroy_tables(self) -> Result<(), MemoryError> {
+        if self.mappings.iter().flatten().any(|record| record.owned) {
+            return Err(MemoryError::OwnershipMismatch);
+        }
         self.mapper.destroy_tables().map_err(map_error)
     }
 
@@ -277,6 +285,7 @@ impl<M: PhysMem, A: FrameSource, const N: usize> AddressSpaceBackend
             virtual_start,
             frames,
             permissions,
+            owned: false,
         };
         self.mappings[slot] = Some(record);
         Ok(frames)
@@ -359,7 +368,6 @@ impl<M: PhysMem, A: FrameSource, const N: usize> AddressSpaceLifecycle
     for OmniAddressSpaceBackend<'_, M, A, N>
 {
     fn ensure_inactive(&self, active_roots: &[FrameAddr]) -> Result<(), MemoryError> {
-        self.ensure_healthy()?;
         let root = self.root_frame()?;
         if active_roots.contains(&root) {
             return Err(MemoryError::ActiveAddressSpace);
@@ -476,27 +484,64 @@ mod tests {
         assert_eq!(translation.physical.get(), second + 17);
         assert_eq!(translation.page_size, PAGE_SIZE);
         assert_eq!(translation.permissions, PagePermissions::USER_RW);
-        struct RecordingTlb { root: Option<FrameAddr>, start: u64, pages: u64 }
-        impl TlbInvalidator for RecordingTlb {
-            fn invalidate_range(
-                &mut self,
-                root: FrameAddr,
-                virtual_start: u64,
-                pages: u64,
-            ) -> Result<(), MemoryError> {
-                self.root = Some(root);
-                self.start = virtual_start;
-                self.pages = pages;
-                Ok(())
-            }
-        }
+        assert_eq!(backend.unmap_region(WINDOW_START).unwrap(), range);
         let root = backend.root_frame().unwrap();
-        let mut tlb = RecordingTlb { root: None, start: 0, pages: 0 };
-        assert_eq!(backend.unmap_region_with_tlb(WINDOW_START, &mut tlb).unwrap(), range);
-        assert_eq!(tlb.root, Some(root));
-        assert_eq!(tlb.start, WINDOW_START);
-        assert_eq!(tlb.pages, 2);
-        backend.destroy_tables().unwrap();
+        assert_eq!(
+            backend.ensure_inactive(&[root]),
+            Err(MemoryError::ActiveAddressSpace)
+        );
+        assert_eq!(backend.ensure_inactive(&[]), Ok(()));
+        backend
+            .destroy_tables_checked(&[])
+            .expect("inactive root can be reclaimed after empty complete-root snapshot");
+        assert_eq!(frames.free(first), Ok(()));
+        assert_eq!(frames.free(second), Ok(()));
+    }
+
+    #[test]
+    fn kernel_mapping_helpers_reject_untracked_user_leaves() {
+        let (mut memory, mut frames, first, second) = setup();
+        let mapper = Mapper::new(
+            &mut memory,
+            &mut frames,
+            UserWindow { start: WINDOW_START, end: WINDOW_START + 0x10_000 },
+        )
+        .unwrap();
+        let mut backend = OmniAddressSpaceBackend::<_, _, 8>::new(mapper);
+        assert_eq!(
+            backend.map_kernel_range_4k(WINDOW_START, first, PAGE_SIZE, Perms::USER_RW),
+            Err(MapError::UserWindow)
+        );
+        assert_eq!(
+            backend.map_kernel_range_best(WINDOW_START, first, PAGE_SIZE, Perms::USER_RW),
+            Err(MapError::UserWindow)
+        );
+        backend.destroy_tables_checked(&[]).unwrap();
+        assert_eq!(frames.free(first), Ok(()));
+        assert_eq!(frames.free(second), Ok(()));
+    }
+
+    #[test]
+    fn owned_teardown_refuses_to_release_caller_owned_leaf_frames() {
+        let (mut memory, mut frames, first, second) = setup();
+        let window = UserWindow { start: WINDOW_START, end: WINDOW_START + 0x10_000 };
+        let mapper = Mapper::new(&mut memory, &mut frames, window).unwrap();
+        let mut backend = OmniAddressSpaceBackend::<_, _, 8>::new(mapper);
+        let root = backend.root();
+        let range = FrameRange::new(FrameAddr::new(first).unwrap(), 1).unwrap();
+        backend
+            .map_region(WINDOW_START, range, PagePermissions::USER_RW)
+            .unwrap();
+
+        assert_eq!(
+            backend.destroy_owned_user_space_checked(&[]),
+            Err(MemoryError::OwnershipMismatch)
+        );
+
+        // The failed ownership preflight must leave the page tables and caller-owned leaf intact.
+        let mut mapper = Mapper::from_root(&mut memory, &mut frames, root, window).unwrap();
+        assert_eq!(mapper.unmap_4k(WINDOW_START), Ok(first));
+        mapper.destroy_tables().unwrap();
         assert_eq!(frames.free(first), Ok(()));
         assert_eq!(frames.free(second), Ok(()));
     }
@@ -520,7 +565,7 @@ mod tests {
         );
         assert!(backend.is_poisoned());
         assert_eq!(backend.translate_phys(WINDOW_START), Err(MemoryError::BackendUnavailable));
-        backend.destroy_tables().unwrap();
+        backend.destroy_tables_checked(&[]).unwrap();
         assert_eq!(frames.free(first), Ok(()));
         assert_eq!(frames.free(second), Ok(()));
     }
