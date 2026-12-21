@@ -3,6 +3,9 @@
 //! backend-owned until their assembly and runtime contracts are migrated.
 #![no_std]
 
+mod controller;
+pub use controller::{ControllerCapabilities, ControllerError, ControllerKind, InterruptController};
+
 mod pic;
 pub use pic::{CASCADE, IRQ_COUNT, PIC1_CMD, PIC1_DATA, PIC2_CMD, PIC2_DATA, PIC_EOI, PicError, PicEoiPlan, pic_eoi_plan, pic_sequence, validate_irq};
 
