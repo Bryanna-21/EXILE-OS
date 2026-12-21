@@ -173,3 +173,118 @@ impl<M: PhysMem, A: FrameAlloc> AddressSpaceLifecycle for D5AddressSpaceBackend<
 }
 
 }
+
+
+/// Adapts EUK's existing local/cluster TLB invalidator to the shared Nebula memory contract.
+///
+/// If `inner` is a K4 `ClusterTlb`, its target mask must be the complete set of CPUs that
+/// can hold this address space. The legacy VM invalidator has no root parameter, so this
+/// adapter deliberately does not infer or fabricate an active-CPU mask.
+pub struct EukClusterTlbAdapter<T: crate::e3::vm::tlb::TlbInvalidator> {
+    inner: T,
+}
+
+impl<T: crate::e3::vm::tlb::TlbInvalidator> EukClusterTlbAdapter<T> {
+    pub fn new(inner: T) -> Self {
+        Self { inner }
+    }
+
+    pub fn inner(&self) -> &T {
+        &self.inner
+    }
+
+    pub fn inner_mut(&mut self) -> &mut T {
+        &mut self.inner
+    }
+}
+
+fn canonical_address(address: u64) -> bool {
+    (address >> 47) == 0 || (address >> 47) == 0x1_FFFF
+}
+
+impl<T: crate::e3::vm::tlb::TlbInvalidator> TlbInvalidator for EukClusterTlbAdapter<T> {
+    fn invalidate_range(
+        &mut self,
+        _root: FrameAddr,
+        virtual_start: u64,
+        pages: u64,
+    ) -> Result<(), MemoryError> {
+        if pages == 0 {
+            return Err(MemoryError::ZeroLength);
+        }
+        if virtual_start % PAGE_SIZE != 0 {
+            return Err(MemoryError::Misaligned);
+        }
+        let bytes = pages.checked_mul(PAGE_SIZE).ok_or(MemoryError::AddressOverflow)?;
+        let end = virtual_start.checked_add(bytes).ok_or(MemoryError::AddressOverflow)?;
+        if !canonical_address(virtual_start) || !canonical_address(end - 1) {
+            return Err(MemoryError::AddressOutOfRange);
+        }
+
+        // The K4 shootdown implementation normalises large ranges to a full flush.
+        if pages > 32 {
+            return self.inner.invalidate_all().map_err(|_| MemoryError::ShootdownFailed);
+        }
+        for page in 0..pages {
+            let offset = page.checked_mul(PAGE_SIZE).ok_or(MemoryError::AddressOverflow)?;
+            let address = virtual_start.checked_add(offset).ok_or(MemoryError::AddressOverflow)?;
+            self.inner
+                .invalidate_page(address)
+                .map_err(|_| MemoryError::ShootdownFailed)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod shared_tlb_tests {
+    use super::*;
+    use crate::e3::vm::tlb::TlbError;
+    extern crate std;
+    use std::vec::Vec;
+
+    struct FakeTlb {
+        pages: Vec<u64>,
+        full_flushes: usize,
+        fail: bool,
+    }
+
+    impl crate::e3::vm::tlb::TlbInvalidator for FakeTlb {
+        fn invalidate_page(&mut self, virtual_address: u64) -> Result<(), TlbError> {
+            if self.fail {
+                return Err(TlbError::InjectedFailure);
+            }
+            self.pages.push(virtual_address);
+            Ok(())
+        }
+
+        fn invalidate_all(&mut self) -> Result<(), TlbError> {
+            if self.fail {
+                return Err(TlbError::InjectedFailure);
+            }
+            self.full_flushes += 1;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn shared_tlb_adapter_batches_small_ranges_and_degrades_large_ranges_to_full_flush() {
+        let root = FrameAddr::new(0x1000).unwrap();
+        let fake = FakeTlb { pages: Vec::new(), full_flushes: 0, fail: false };
+        let mut adapter = EukClusterTlbAdapter::new(fake);
+        adapter.invalidate_range(root, 0x4000, 2).unwrap();
+        assert_eq!(adapter.inner().pages, [0x4000, 0x5000]);
+        adapter.invalidate_range(root, 0x8000, 33).unwrap();
+        assert_eq!(adapter.inner().full_flushes, 1);
+    }
+
+    #[test]
+    fn shared_tlb_adapter_fails_closed_on_bad_ranges_and_hardware_errors() {
+        let root = FrameAddr::new(0x1000).unwrap();
+        let fake = FakeTlb { pages: Vec::new(), full_flushes: 0, fail: true };
+        let mut adapter = EukClusterTlbAdapter::new(fake);
+        assert_eq!(adapter.invalidate_range(root, 0x4000, 0), Err(MemoryError::ZeroLength));
+        assert_eq!(adapter.invalidate_range(root, 0x4001, 1), Err(MemoryError::Misaligned));
+        assert_eq!(adapter.invalidate_range(root, 0x4000, 1), Err(MemoryError::ShootdownFailed));
+    }
+}
