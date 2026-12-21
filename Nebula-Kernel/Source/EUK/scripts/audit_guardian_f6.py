@@ -168,7 +168,8 @@ def main() -> None:
                            if head == "nebula/one-kernel-final-consolidation-2026-12-21" else set())
     boot_profile_paths = ({"Nebula-Kernel/Source/OMNI/build.sh"}
                           if head in {"nebula/default-canonical-runtime-2026-12-21",
-                                      "nebula/memory-contract-abi-2026-12-21"} else set())
+                                      "nebula/memory-contract-abi-2026-12-21",
+                                      "nebula/euk-h2-memory-adapter-2026-12-21"} else set())
     memory_contract_paths = ({"Nebula-Kernel/Core/Memory/Cargo.toml",
                               "Nebula-Kernel/Core/Memory/src/lib.rs",
                               "Nebula-Kernel/Core/Memory/src/contract.rs",
