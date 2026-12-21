@@ -86,7 +86,11 @@ pub fn create_process_thread<const N: usize, M: StackMemory, const C: usize>(
         .least_loaded(eligible)
         .ok_or(ProcessScheduleError::NoEligibleCpu)?;
     let owner = cluster.create_in_space_on(cpu, params, placement.address_space)?;
-    Ok(ProcessThread { pid: placement.pid, address_space: placement.address_space, owner })
+    Ok(ProcessThread {
+        pid: placement.pid,
+        address_space: placement.address_space,
+        owner,
+    })
 }
 
 /// Wake a process thread through its recorded owner. The dispatcher routes remote wakeups to the
@@ -132,14 +136,21 @@ mod tests {
 
     #[test]
     fn process_policy_rejects_zero_pid_kernel_space_and_empty_affinity() {
-        let valid = ProcessPlacement { pid: 7, address_space: 3, allowed_cpus: 0b11 };
+        let valid = ProcessPlacement {
+            pid: 7,
+            address_space: 3,
+            allowed_cpus: 0b11,
+        };
         assert_eq!(validate_placement(valid), Ok(()));
         assert_eq!(
             validate_placement(ProcessPlacement { pid: 0, ..valid }),
             Err(ProcessScheduleError::InvalidProcess)
         );
         assert_eq!(
-            validate_placement(ProcessPlacement { address_space: KERNEL_ADDRESS_SPACE, ..valid }),
+            validate_placement(ProcessPlacement {
+                address_space: KERNEL_ADDRESS_SPACE,
+                ..valid
+            }),
             Err(ProcessScheduleError::InvalidProcess)
         );
         assert_eq!(
