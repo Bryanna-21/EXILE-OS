@@ -2,6 +2,7 @@
 
 use omni8::frames::{FRAME_SIZE, FrameAllocator};
 use omni8::paging::*;
+use omni8::nebula_memory_contract::{FrameAddr, MemoryError, PhysAddr, PhysicalMemory};
 use std::collections::HashMap;
 
 #[derive(Default)]
@@ -18,20 +19,55 @@ impl SimPhys {
     }
 }
 
-impl PhysMem for SimPhys {
-    fn read_u64(&self, phys: u64) -> u64 {
+impl PhysicalMemory for SimPhys {
+    fn read_u64(&self, address: PhysAddr) -> Result<u64, MemoryError> {
+        let phys = address.get();
+        if phys % 8 != 0 {
+            return Err(MemoryError::Misaligned);
+        }
         let base = phys & !0xFFF;
         match self.frames.get(&base) {
-            Some(f) => f[((phys & 0xFFF) / 8) as usize],
-            None => panic!("read of untouched table frame {base:#x}"),
+            Some(frame) => Ok(frame[((phys & 0xFFF) / 8) as usize]),
+            None => Err(MemoryError::PhysicalAccessFailed),
         }
     }
-    fn write_u64(&mut self, phys: u64, v: u64) {
-        let i = ((phys & 0xFFF) / 8) as usize;
-        self.frame(phys & !0xFFF)[i] = v;
+
+    fn write_u64(&mut self, address: PhysAddr, value: u64) -> Result<(), MemoryError> {
+        let phys = address.get();
+        if phys % 8 != 0 {
+            return Err(MemoryError::Misaligned);
+        }
+        let index = ((phys & 0xFFF) / 8) as usize;
+        self.frame(phys & !0xFFF)[index] = value;
+        Ok(())
     }
-    fn zero_frame(&mut self, phys: u64) {
-        self.frame(phys).iter_mut().for_each(|w| *w = 0);
+
+    fn read_bytes(&self, address: PhysAddr, output: &mut [u8]) -> Result<(), MemoryError> {
+        let start = address.get();
+        for (index, byte) in output.iter_mut().enumerate() {
+            let current = start + index as u64;
+            let word = self.read_u64(PhysAddr::new(current & !7)?)?;
+            *byte = ((word >> ((current & 7) * 8)) & 0xff) as u8;
+        }
+        Ok(())
+    }
+
+    fn write_bytes(&mut self, address: PhysAddr, input: &[u8]) -> Result<(), MemoryError> {
+        let start = address.get();
+        for (index, byte) in input.iter().enumerate() {
+            let current = start + index as u64;
+            let word_address = current & !7;
+            let old = self.read_u64(PhysAddr::new(word_address)?)?;
+            let shift = (current & 7) * 8;
+            let updated = (old & !(0xffu64 << shift)) | ((*byte as u64) << shift);
+            self.write_u64(PhysAddr::new(word_address)?, updated)?;
+        }
+        Ok(())
+    }
+
+    fn zero_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
+        self.frame(frame.get()).iter_mut().for_each(|word| *word = 0);
+        Ok(())
     }
 }
 
@@ -246,7 +282,7 @@ fn pg_07_kernel_mappings_stay_supervisor_only_even_when_the_user_path_shares_upp
     m.map_4k(0x4000_0000, 0x60_0000, Perms::USER_RW).unwrap();
     // PML4[0] now carries USER (needed to reach the user window) ...
     let root = m.root();
-    assert_ne!(e.mem.read_u64(root) & USER, 0);
+    assert_ne!(e.mem.read_u64(PhysAddr::new(root).unwrap()).unwrap() & USER, 0);
     // ... but the kernel identity page is still not reachable from ring 3
     let k = translate(&e.mem, root, 0x1234).unwrap();
     assert!(
@@ -399,4 +435,16 @@ fn pg_16_destroy_owned_user_space_reclaims_user_leaves_but_preserves_supervisor_
     assert!(!e.frames.is_free(kernel_leaf));
     e.frames.free(kernel_leaf).unwrap();
     assert_eq!(e.frames.free_frames(), before);
+}
+
+
+#[test]
+fn pg_13_physical_access_failure_is_not_reported_as_unmapped() {
+    let mut memory = SimPhys::default();
+    let mut frames = pool();
+    let mapper = Mapper::from_root(&mut memory, &mut *frames, 0x10_0000, WINDOW).unwrap();
+    assert_eq!(
+        mapper.translate_checked(0x10_0000),
+        Err(MapError::PhysicalAccess)
+    );
 }

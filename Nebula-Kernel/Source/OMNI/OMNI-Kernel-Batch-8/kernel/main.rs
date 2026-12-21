@@ -687,19 +687,88 @@ fn install_idt() {
 // ---- memory ------------------------------------------------------------------------------
 
 struct Identity;
-impl PhysMem for Identity {
-    fn read_u64(&self, phys: u64) -> u64 {
-        // SAFETY: page-table frames come from the allocator and are identity mapped.
-        unsafe { core::ptr::read_volatile(phys as *const u64) }
+impl omni8::nebula_memory_contract::PhysicalMemory for Identity {
+    fn read_u64(
+        &self,
+        address: omni8::nebula_memory_contract::PhysAddr,
+    ) -> Result<u64, omni8::nebula_memory_contract::MemoryError> {
+        let phys = address.get();
+        if phys % 8 != 0 {
+            return Err(omni8::nebula_memory_contract::MemoryError::Misaligned);
+        }
+        check_identity_window(phys, 8)?;
+        // SAFETY: the checked physical window is identity mapped by the boot page tables.
+        Ok(unsafe { core::ptr::read_volatile(phys as *const u64) })
     }
-    fn write_u64(&mut self, phys: u64, value: u64) {
-        // SAFETY: as above.
-        unsafe { core::ptr::write_volatile(phys as *mut u64, value) }
+
+    fn write_u64(
+        &mut self,
+        address: omni8::nebula_memory_contract::PhysAddr,
+        value: u64,
+    ) -> Result<(), omni8::nebula_memory_contract::MemoryError> {
+        let phys = address.get();
+        if phys % 8 != 0 {
+            return Err(omni8::nebula_memory_contract::MemoryError::Misaligned);
+        }
+        check_identity_window(phys, 8)?;
+        // SAFETY: the checked physical window is identity mapped by the boot page tables.
+        unsafe { core::ptr::write_volatile(phys as *mut u64, value) };
+        Ok(())
     }
-    fn zero_frame(&mut self, phys: u64) {
-        // SAFETY: as above; a whole frame.
-        unsafe { core::ptr::write_bytes(phys as *mut u8, 0, PAGE_SIZE as usize) }
+
+    fn read_bytes(
+        &self,
+        address: omni8::nebula_memory_contract::PhysAddr,
+        output: &mut [u8],
+    ) -> Result<(), omni8::nebula_memory_contract::MemoryError> {
+        let phys = address.get();
+        check_identity_window(phys, output.len())?;
+        // SAFETY: both ranges are valid for the duration of this copy and the physical
+        // source is within the identity-mapped window.
+        unsafe {
+            core::ptr::copy_nonoverlapping(phys as *const u8, output.as_mut_ptr(), output.len())
+        };
+        Ok(())
     }
+
+    fn write_bytes(
+        &mut self,
+        address: omni8::nebula_memory_contract::PhysAddr,
+        input: &[u8],
+    ) -> Result<(), omni8::nebula_memory_contract::MemoryError> {
+        let phys = address.get();
+        check_identity_window(phys, input.len())?;
+        // SAFETY: both ranges are valid for the duration of this copy and the physical
+        // destination is within the identity-mapped window.
+        unsafe {
+            core::ptr::copy_nonoverlapping(input.as_ptr(), phys as *mut u8, input.len())
+        };
+        Ok(())
+    }
+
+    fn zero_frame(
+        &mut self,
+        frame: omni8::nebula_memory_contract::FrameAddr,
+    ) -> Result<(), omni8::nebula_memory_contract::MemoryError> {
+        let phys = frame.get();
+        check_identity_window(phys, PAGE_SIZE as usize)?;
+        // SAFETY: the checked physical frame is identity mapped and page aligned.
+        unsafe { core::ptr::write_bytes(phys as *mut u8, 0, PAGE_SIZE as usize) };
+        Ok(())
+    }
+}
+
+fn check_identity_window(
+    phys: u64,
+    length: usize,
+) -> Result<(), omni8::nebula_memory_contract::MemoryError> {
+    use omni8::nebula_memory_contract::MemoryError;
+    let length = u64::try_from(length).map_err(|_| MemoryError::AddressOverflow)?;
+    let end = phys.checked_add(length).ok_or(MemoryError::AddressOverflow)?;
+    if phys < PAGE_SIZE || end > CEILING {
+        return Err(MemoryError::PhysicalAccessFailed);
+    }
+    Ok(())
 }
 
 const USER_WINDOW: UserWindow = UserWindow {
