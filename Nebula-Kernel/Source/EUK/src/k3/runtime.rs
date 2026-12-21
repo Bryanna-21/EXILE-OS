@@ -11,9 +11,8 @@
 //! This is a fixed two-process service fixture, not a general dynamic service launcher. It
 //! demonstrates live single-BSP process ownership, D6 directory authorization, IPC request/
 //! response, capability transfer, service crash cleanup, per-thread kernel stacks and CR3/TSS
-//! handoff. The explicit K4 SMP profile verifies remote TLB acknowledgement and holds the CR3
-//! transition guard through D5 page-table/frame destruction; AP process execution and restart
-//! respawning remain unproven.
+//! handoff. Each CPU owns a dispatcher and kernel-only idle thread; K3 process execution remains
+//! BSP-pinned until CPU-qualified D5 process-thread ownership is integrated.
 use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicPtr, AtomicU8, AtomicU64, Ordering};
 
@@ -26,7 +25,7 @@ use crate::d6::ipc_message::{
 use crate::d6::ipc_wait::{Context as IpcContext, Env as IpcEnv, RecvStatus};
 use crate::d6::object::Error as IpcError;
 use crate::d6::service::{Access, NoRestart, RestartPolicy, ServiceLimits};
-use crate::dispatch::{self, CpuHooks, Kernel, KernelSlot};
+use crate::dispatch::{self, Cluster, CpuHooks, Kernel, KernelSlot};
 use crate::frame::TrapFrame;
 use crate::g4::loader;
 use crate::gdt::{USER_CODE, USER_DATA};
@@ -91,7 +90,11 @@ static K3_SYNC_STORAGE: StaticCell<SyncDomain<4, 96>> =
 
 const K3_STACK_SLOTS: usize = 4;
 const K3_STACK_BYTES: u64 = 16 * 1024;
-const K3_STACK_POOL_BYTES: usize = K3_STACK_SLOTS * (K3_STACK_BYTES + GUARD_BYTES) as usize;
+const K3_STACK_POOL_BYTES_PER_CPU: usize =
+    (K3_STACK_SLOTS as u64 * (K3_STACK_BYTES + GUARD_BYTES)) as usize;
+const K3_STACK_POOL_BYTES: usize =
+    K3_STACK_POOL_BYTES_PER_CPU * crate::smp::cpu_local::MAX_CPUS;
+const _: () = assert!(K3_STACK_POOL_BYTES_PER_CPU % 4096 == 0);
 
 #[repr(C, align(4096))]
 struct K3StackPoolMem([u8; K3_STACK_POOL_BYTES]);
@@ -135,15 +138,20 @@ impl StackMemory for K3StackMem {
     }
 }
 
-static K3_KERNEL: KernelSlot<4, K3StackMem> = KernelSlot::new();
+static K3_CLUSTER: Cluster<4, K3StackMem, { crate::smp::cpu_local::MAX_CPUS }> =
+    Cluster::new();
+static K3_CLUSTER_READY: AtomicBool = AtomicBool::new(false);
 
 struct K3Scheduler {
-    slot: &'static KernelSlot<4, K3StackMem>,
+    cluster: &'static Cluster<4, K3StackMem, { crate::smp::cpu_local::MAX_CPUS }>,
 }
 
-static K3_SCHEDULER: K3Scheduler = K3Scheduler { slot: &K3_KERNEL };
-static K3_EXIT_PENDING: StaticCell<Option<(crate::thread::Handle, ProcHandle, i32)>> =
-    StaticCell(UnsafeCell::new(None));
+static K3_SCHEDULER: K3Scheduler = K3Scheduler {
+    cluster: &K3_CLUSTER,
+};
+static K3_EXIT_PENDING: StaticCell<
+    [Option<(crate::thread::Handle, ProcHandle, i32)>; crate::smp::cpu_local::MAX_CPUS],
+> = StaticCell(UnsafeCell::new([None; crate::smp::cpu_local::MAX_CPUS]));
 /// Serializes every mutable access to the pinned K3 process table and environment. The ticket
 /// lock masks local IRQs and preemption while held; it must never span a scheduler switch.
 type K3RuntimeGuard = TicketGuard<'static, ()>;
@@ -157,8 +165,14 @@ static K3_STACK_TOP_B: AtomicU64 = AtomicU64::new(0);
 static K3_STACK_SWITCHES: AtomicU64 = AtomicU64::new(0);
 
 impl K3Scheduler {
+    fn local_slot(&self) -> &'static KernelSlot<4, K3StackMem> {
+        self.cluster
+            .local()
+            .unwrap_or_else(|| fail("K3 has no dispatcher installed for the current CPU"))
+    }
+
     fn with<R>(&self, f: impl FnOnce(&mut Scheduler<4>) -> R) -> R {
-        self.slot.with(|kernel| f(kernel.sched_mut()))
+        self.local_slot().with(|kernel| f(kernel.sched_mut()))
     }
 
     fn create_in_space(
@@ -168,7 +182,7 @@ impl K3Scheduler {
         priority: Priority,
         address_space: crate::thread::AddressSpaceId,
     ) -> Result<crate::thread::Handle, KThreadError> {
-        self.slot.with(|kernel| {
+        self.local_slot().with(|kernel| {
             kernel.create_in_space(
                 ThreadParams {
                     entry,
@@ -181,15 +195,15 @@ impl K3Scheduler {
     }
 
     fn create_idle(&self, entry: u64, arg: u64) -> Result<crate::thread::Handle, KThreadError> {
-        self.slot.with(|kernel| kernel.create_idle(entry, arg))
+        self.local_slot().with(|kernel| kernel.create_idle(entry, arg))
     }
 
     fn current(&self) -> Option<crate::thread::Handle> {
-        self.slot.with(|kernel| kernel.sched().current())
+        self.local_slot().with(|kernel| kernel.sched().current())
     }
 
     fn check_invariants(&self) -> Result<(), &'static str> {
-        self.slot.with(|kernel| kernel.sched().check_invariants())
+        self.local_slot().with(|kernel| kernel.sched().check_invariants())
     }
 
     fn kill(&self, thread: crate::thread::Handle, status: i32) -> Result<(), ThreadError> {
@@ -197,7 +211,7 @@ impl K3Scheduler {
     }
 
     fn reap(&self, thread: crate::thread::Handle) -> Result<i32, KThreadError> {
-        self.slot.with(|kernel| kernel.destroy(thread))
+        self.local_slot().with(|kernel| kernel.destroy(thread))
     }
 
     fn wake(&self, thread: crate::thread::Handle) -> Result<WakeOutcome, ThreadError> {
@@ -211,6 +225,12 @@ impl K3Scheduler {
     fn terminate_current(&self, status: i32) -> Result<(), ThreadError> {
         self.with(|scheduler| scheduler.terminate_current(status))
     }
+}
+
+fn k3_local_slot() -> &'static KernelSlot<4, K3StackMem> {
+    K3_CLUSTER
+        .local()
+        .unwrap_or_else(|| fail("K3 dispatcher slot is unavailable on this CPU"))
 }
 
 fn k3_entry(f: extern "sysv64" fn(u64) -> i32) -> u64 {
@@ -246,11 +266,13 @@ fn ensure_bsp_cpu_local() {
 }
 
 fn k3_cpu_id() -> usize {
-    let cpu = crate::smp::cpu_local::current_id() as usize;
-    if cpu != 0 {
-        fail("K3 BSP-only runtime was entered from an application processor");
+    crate::smp::cpu_local::current_id() as usize
+}
+
+fn k3_require_bsp() {
+    if crate::smp::cpu_local::current_id() != 0 {
+        fail("K3 ring-3 process execution is not enabled on application processors");
     }
-    cpu
 }
 fn k3_irq_save() -> bool {
     crate::smp::preempt::irq_save()
@@ -308,12 +330,24 @@ fn k3_take_resched() -> bool {
         .need_resched
         .swap(false, Ordering::AcqRel)
 }
-// The K3 demo has no AP-side KernelSlot or process runtime. A remote kick cannot be handled
-// safely here; fail closed instead of silently dropping a reschedule request and leaving a
-// process thread asleep. Replace this guard only when K3 state is genuinely per-CPU and AP-ready.
 fn k3_kick_cpu(cpu: usize) {
-    if cpu != 0 {
-        fail("K3 BSP-only runtime received a remote CPU reschedule request");
+    if cpu >= crate::smp::cpu_local::MAX_CPUS {
+        fail("K3 reschedule target CPU is out of range");
+    }
+    let local = crate::smp::cpu_local::current();
+    if cpu == local.id() as usize {
+        local.need_resched.store(true, Ordering::Release);
+        return;
+    }
+    let mut sender = crate::smp::ipi::HwSender;
+    if crate::smp::ipi::send(
+        &mut sender,
+        crate::smp::ipi::IpiKind::Reschedule,
+        cpu as u32,
+    )
+    .is_err()
+    {
+        fail("K3 remote reschedule IPI delivery failed");
     }
 }
 
@@ -547,7 +581,11 @@ fn k3_switch_complete(previous: Option<crate::thread::Handle>) {
     let state_guard = K3_RUNTIME_LOCK.lock();
     // Only a thread explicitly marked as exiting may be collected here. The callback runs on
     // the incoming thread's stack, after Scheduler::switch_complete cleared on_cpu for previous.
-    let pending = unsafe { &mut *K3_EXIT_PENDING.0.get() };
+    let cpu = crate::smp::cpu_local::current_id() as usize;
+    if cpu >= crate::smp::cpu_local::MAX_CPUS {
+        fail("K3 switch-completion CPU is out of range");
+    }
+    let pending = unsafe { &mut (*K3_EXIT_PENDING.0.get())[cpu] };
     let Some((thread, process, status)) = *pending else {
         return;
     };
@@ -571,7 +609,7 @@ fn k3_switch_complete(previous: Option<crate::thread::Handle>) {
 }
 
 extern "sysv64" fn k3_first_run() {
-    let previous = match K3_KERNEL.with(|kernel| kernel.complete_switch_prev()) {
+    let previous = match k3_local_slot().with(|kernel| kernel.complete_switch_prev()) {
         Ok(previous) => previous,
         Err(_) => fail("K3 first-run switch completion failed"),
     };
@@ -579,7 +617,7 @@ extern "sysv64" fn k3_first_run() {
     // Process threads keep IF clear until IRET enters ring 3 with validated user RFLAGS.
     // Only the idle thread enables interrupts in kernel mode; its loop holds no mutable process
     // environment borrow while the timer callback services D6 deadlines.
-    let is_idle = K3_KERNEL.with(|kernel| {
+    let is_idle = k3_local_slot().with(|kernel| {
         kernel.sched().current().is_some() && kernel.sched().current() == kernel.sched().idle()
     });
     if is_idle {
@@ -588,10 +626,11 @@ extern "sysv64" fn k3_first_run() {
 }
 
 extern "sysv64" fn k3_thread_exit(status: i32) -> ! {
-    unsafe { dispatch::exit_current(&K3_KERNEL, status) }
+    unsafe { dispatch::exit_current(k3_local_slot(), status) }
 }
 
 extern "sysv64" fn k3_process_entry(which: u64) -> i32 {
+    k3_require_bsp();
     let state_guard = K3_RUNTIME_LOCK.lock();
     let (processes, env) = unsafe { runtime_state(&state_guard) };
     let thread = match which {
@@ -612,7 +651,39 @@ extern "sysv64" fn k3_process_entry(which: u64) -> i32 {
     }
 }
 
+extern "sysv64" fn k3_ap_idle_entry(cpu: u64) -> i32 {
+    if crate::smp::cpu_local::current_id() as u64 != cpu {
+        fail("K3 AP idle thread ran on the wrong CPU");
+    }
+    crate::serial("EUK: K3 AP scheduler online\n");
+    loop {
+        if unsafe { dispatch::preempt_point_irqsafe(k3_local_slot()) }.is_err() {
+            fail("K3 AP idle scheduler preemption point failed");
+        }
+        // SAFETY: the AP idle thread owns its CPU-local stack/TSS and retains no process borrow.
+        unsafe { core::arch::asm!("sti", "hlt", options(nomem, nostack)) };
+    }
+}
+
+/// AP bootstrap waits until the BSP has installed every per-CPU KernelSlot and published K3 state.
+pub fn ap_enter(cpu: u32) -> ! {
+    if crate::smp::cpu_local::current_id() != cpu {
+        fail("K3 AP bootstrap CPU identity mismatch");
+    }
+    while !K3_CLUSTER_READY.load(Ordering::Acquire) {
+        core::hint::spin_loop();
+    }
+    if cpu as usize >= crate::smp::cpu_local::MAX_CPUS {
+        fail("K3 AP bootstrap CPU index is out of range");
+    }
+    if unsafe { dispatch::reschedule(k3_local_slot()) }.is_err() {
+        fail("K3 AP initial dispatcher context switch failed");
+    }
+    fail("K3 AP bootstrap context unexpectedly resumed after entering its idle scheduler")
+}
+
 extern "sysv64" fn k3_idle(_: u64) -> i32 {
+    k3_require_bsp();
     loop {
         // Switch-completion callbacks publish process teardown without borrowing the table.
         if K3_LIVE_PROCESSES.load(Ordering::Acquire) == 0 {
@@ -634,7 +705,7 @@ extern "sysv64" fn k3_idle(_: u64) -> i32 {
                 fail("K3 did not switch between distinct per-process kernel stacks");
             }
             if env.scheduler.check_invariants().is_err()
-                || K3_KERNEL.with(|kernel| kernel.check_accounting().is_err())
+                || k3_local_slot().with(|kernel| kernel.check_accounting().is_err())
             {
                 fail("K3 final scheduler/stack accounting invariant failed");
             }
@@ -653,7 +724,7 @@ extern "sysv64" fn k3_idle(_: u64) -> i32 {
         }
         // Idle is the preemption point: timer ticks wake timed IPC waiters and sleepers, then
         // this loop schedules them on their own kernel stacks.
-        if unsafe { dispatch::preempt_point_irqsafe(&K3_KERNEL) }.is_err() {
+        if unsafe { dispatch::preempt_point_irqsafe(k3_local_slot()) }.is_err() {
             fail("K3 idle preemption point failed");
         }
         core::hint::spin_loop();
@@ -666,11 +737,12 @@ const K3_TIMER_OWNER: crate::irq::Owner = match crate::irq::Owner::new(0x4B33_00
 };
 
 fn k3_timer_irq(_vector: u8, _cookie: usize) -> crate::irq::HandlerResult {
+    k3_require_bsp();
     let state_guard = K3_RUNTIME_LOCK.lock();
     crate::timer::CLOCK.tick();
     // K3 remains single-BSP for execution, but timer-side D6 access shares the same ticket as
     // syscall-side process/IPC/synchronization access before any AP runtime can be enabled.
-    let _ = dispatch::tick(&K3_KERNEL);
+    let _ = dispatch::tick(k3_local_slot());
     let sync_ptr = K3_SYNC_STORAGE.0.get();
     let ipc_ptr = K3_IPC_STORAGE.0.get();
     let expired = K3_SCHEDULER.with(|sched| {
@@ -786,6 +858,7 @@ fn user_write(frame: &mut TrapFrame, expected: &[u8]) -> i64 {
 }
 
 fn syscall_handler(frame: &mut TrapFrame) {
+    k3_require_bsp();
     let state_guard = K3_RUNTIME_LOCK.lock();
     let active = crate::smp::cpu_local::current().active_process();
     if active != 1 && active != 2 {
@@ -843,14 +916,18 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     fail("surviving process A exit transition failed");
                 }
                 unsafe {
-                    *K3_EXIT_PENDING.0.get() = Some((current, handle_a, 0));
+                    let cpu = crate::smp::cpu_local::current_id() as usize;
+                    if cpu >= crate::smp::cpu_local::MAX_CPUS {
+                        fail("K3 process A exit CPU is out of range");
+                    }
+                    (*K3_EXIT_PENDING.0.get())[cpu] = Some((current, handle_a, 0));
                 }
                 crate::serial("EUK: K3 process B deferred reap/reclaim completed\n");
                 crate::serial("EUK: K3 user fault isolated; surviving process A resumed\n");
                 // Release process-state borrows before the incoming stack performs D5 collection.
                 release_runtime_state(processes, env);
                 drop(state_guard);
-                unsafe { dispatch::exit_current(&K3_KERNEL, 0) }
+                unsafe { dispatch::exit_current(k3_local_slot(), 0) }
             }
             n if n == Sysno::GetPid as u64 => {
                 require_stage(&STAGE_A, 0, 1, "process A getpid out of order");
@@ -912,7 +989,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 // Do not retain a mutable process environment borrow while the idle timer handler
                 // and process B run on their own stacks.
                 if !matches!(
-                    unsafe { dispatch::sleep_current(&K3_KERNEL, ticks) },
+                    unsafe { dispatch::sleep_current(k3_local_slot(), ticks) },
                     Ok(SleepOutcome::Sleeping)
                 ) {
                     fail("process A did not enter the scheduler timed-sleep state");
@@ -1280,7 +1357,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 drop(state_guard);
                 // SAFETY: the syscall handler runs in thread context with IF masked by entry.
                 if unsafe {
-                    dispatch::block_current(&K3_KERNEL, BlockReason::Event(K3_HANDOFF_EVENT))
+                    dispatch::block_current(k3_local_slot(), BlockReason::Event(K3_HANDOFF_EVENT))
                 } != Ok(BlockOutcome::Blocked)
                 {
                     fail("dispatcher failed to block process A at IPC handoff");
@@ -1466,7 +1543,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                 drop(state_guard);
                 // A blocked syscall continuation must not keep mutable process-state borrows
                 // while the timer IRQ and idle scheduler wake the timed receiver.
-                if unsafe { dispatch::reschedule(&K3_KERNEL) }.is_err() {
+                if unsafe { dispatch::reschedule(k3_local_slot()) }.is_err() {
                     fail("K3 dispatcher failed to schedule away from timed IPC receiver");
                 }
                 let state_guard = K3_RUNTIME_LOCK.lock();
@@ -1532,7 +1609,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                         );
                         // D6 blocked B in the sole Scheduler; no process-state borrow or runtime
                         // ticket is retained while A runs and later wakes it.
-                        if unsafe { dispatch::reschedule(&K3_KERNEL) }.is_err() {
+                        if unsafe { dispatch::reschedule(k3_local_slot()) }.is_err() {
                             fail("K3 dispatcher failed to switch away from blocked process B");
                         }
                         let state_guard = K3_RUNTIME_LOCK.lock();
@@ -1716,13 +1793,17 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     fail("D5 process exit-group transition failed");
                 }
                 unsafe {
-                    *K3_EXIT_PENDING.0.get() = Some((current, handle_b, 0));
+                    let cpu = crate::smp::cpu_local::current_id() as usize;
+                    if cpu >= crate::smp::cpu_local::MAX_CPUS {
+                        fail("K3 process B exit CPU is out of range");
+                    }
+                    (*K3_EXIT_PENDING.0.get())[cpu] = Some((current, handle_b, 0));
                 }
                 // Process A's blocked thread is terminated/reaped by ProcessTable::exit; B's
                 // current stack is reclaimed only after the dispatcher switches to idle.
                 release_runtime_state(processes, env);
                 drop(state_guard);
-                unsafe { dispatch::exit_current(&K3_KERNEL, 0) }
+                unsafe { dispatch::exit_current(k3_local_slot(), 0) }
             }
             _ => fail("unexpected syscall from process B"),
         },
@@ -1746,6 +1827,7 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
         }
     };
     let _ = reason;
+    k3_require_bsp();
     let state_guard = K3_RUNTIME_LOCK.lock();
     let (processes, env) = unsafe { runtime_state(&state_guard) };
     let current = env
@@ -1799,7 +1881,11 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
     }
     env.faulted_handle_b = Some(handle_b);
     unsafe {
-        *K3_EXIT_PENDING.0.get() = Some((current, handle_b, -1));
+        let cpu = crate::smp::cpu_local::current_id() as usize;
+        if cpu >= crate::smp::cpu_local::MAX_CPUS {
+            fail("K3 process fault CPU is out of range");
+        }
+        (*K3_EXIT_PENDING.0.get())[cpu] = Some((current, handle_b, -1));
     }
     crate::serial("EUK: K3 process B private data verified; process A data preserved\n");
     crate::serial(
@@ -1815,7 +1901,7 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
     release_runtime_state(processes, env);
     drop(state_guard);
     // SAFETY: trap entry from ring 3 has IF clear and the dispatcher switches away from B.
-    unsafe { dispatch::exit_current(&K3_KERNEL, -1) }
+    unsafe { dispatch::exit_current(k3_local_slot(), -1) }
 }
 
 fn syscall_failure(_error: UserError) -> ! {
@@ -1828,6 +1914,7 @@ fn syscall_failure(_error: UserError) -> ! {
 /// owner and frame adapter remain live for the complete non-returning test.
 pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_root: u64) -> ! {
     ensure_bsp_cpu_local();
+    k3_require_bsp();
     if kernel_root == 0 {
         fail("K3 runtime received a null kernel CR3");
     }
@@ -1896,43 +1983,74 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         static __text_start: u8;
         static __text_end: u8;
     }
-    let pool_lo = core::ptr::addr_of_mut!(K3_STACK_POOL) as usize;
-    // K3_STACK_POOL is a high-half kernel-image object, not an identity-mapped
-    // physical address. Bound the pool by its exact checked virtual extent;
-    // MAP_LIMIT is only the low physical identity-map ceiling.
-    let pool_hi = match pool_lo.checked_add(K3_STACK_POOL_BYTES) {
+    let pool_base = core::ptr::addr_of_mut!(K3_STACK_POOL) as usize;
+    // K3_STACK_POOL is a high-half kernel-image object, not an identity-mapped physical
+    // address. Each CPU receives a disjoint, page-aligned arena for its own KernelSlot.
+    let pool_end = match pool_base.checked_add(K3_STACK_POOL_BYTES) {
         Some(end) => end,
-        None => fail("K3 per-thread kernel stack pool address overflow"),
-    };
-    let pool = match StackPool::new(
-        pool_lo as u64,
-        K3_STACK_POOL_BYTES as u64,
-        K3_STACK_BYTES,
-        pool_hi as u64,
-    ) {
-        Ok(pool) => pool,
-        Err(_) => fail("K3 per-thread kernel stack pool"),
+        None => fail("K3 per-CPU kernel stack pool address overflow"),
     };
     let config = KThreadConfig {
         text_start: core::ptr::addr_of!(__text_start) as usize as u64,
         text_end: core::ptr::addr_of!(__text_end) as usize as u64,
         trampoline: switch::trampoline_address(),
     };
-    let kernel = match Kernel::new(
-        config,
-        pool,
-        K3StackMem {
-            lo: pool_lo,
-            hi: pool_lo + K3_STACK_POOL_BYTES,
-        },
-    ) {
-        Ok(kernel) => kernel,
-        Err(_) => fail("K3 dispatcher kernel/stack owner initialization"),
-    };
-    K3_KERNEL.install(kernel);
+    for cpu in 0..crate::smp::cpu_local::MAX_CPUS {
+        let offset = match cpu.checked_mul(K3_STACK_POOL_BYTES_PER_CPU) {
+            Some(offset) => offset,
+            None => fail("K3 per-CPU stack-pool offset overflow"),
+        };
+        let pool_lo = match pool_base.checked_add(offset) {
+            Some(base) => base,
+            None => fail("K3 per-CPU stack-pool base overflow"),
+        };
+        let pool_hi = match pool_lo.checked_add(K3_STACK_POOL_BYTES_PER_CPU) {
+            Some(end) if end <= pool_end => end,
+            _ => fail("K3 per-CPU stack-pool extent is invalid"),
+        };
+        let pool = match StackPool::new(
+            pool_lo as u64,
+            K3_STACK_POOL_BYTES_PER_CPU as u64,
+            K3_STACK_BYTES,
+            pool_hi as u64,
+        ) {
+            Ok(pool) => pool,
+            Err(_) => fail("K3 per-CPU kernel stack pool"),
+        };
+        let cpu_config = KThreadConfig {
+            text_start: config.text_start,
+            text_end: config.text_end,
+            trampoline: config.trampoline,
+        };
+        let kernel = match Kernel::new(
+            cpu_config,
+            pool,
+            K3StackMem {
+                lo: pool_lo,
+                hi: pool_hi,
+            },
+        ) {
+            Ok(kernel) => kernel,
+            Err(_) => fail("K3 per-CPU dispatcher kernel/stack owner initialization"),
+        };
+        if K3_CLUSTER.install(cpu, kernel).is_err() {
+            fail("K3 per-CPU dispatcher installation");
+        }
+        if cpu != 0 {
+            let slot = K3_CLUSTER
+                .slot(cpu)
+                .unwrap_or_else(|| fail("K3 AP dispatcher slot is unavailable"));
+            if slot
+                .with(|kernel| kernel.create_idle(k3_entry(k3_ap_idle_entry), cpu as u64))
+                .is_err()
+            {
+                fail("K3 AP dispatcher idle-thread creation");
+            }
+        }
+    }
     let scheduler = &K3_SCHEDULER;
     if scheduler.create_idle(k3_entry(k3_idle), 0).is_err() {
-        fail("K3 dispatcher idle-thread creation");
+        fail("K3 BSP dispatcher idle-thread creation");
     }
     // SAFETY: K3 is explicitly single-BSP; these static cells are accessed only by this
     // non-returning runtime and its serialized syscall handler.
@@ -1973,7 +2091,7 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         Ok(thread) => thread,
         Err(_) => fail("D5 process A thread/stack allocation"),
     };
-    let canonical_spaces = K3_KERNEL.with(|kernel| {
+    let canonical_spaces = k3_local_slot().with(|kernel| {
         (
             kernel.address_space_of(thread_a).ok(),
             kernel.address_space_of(thread_b).ok(),
@@ -2241,6 +2359,7 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     let process_env_ptr: *mut K3ProcessEnv<'static> =
         unsafe { core::mem::transmute(process_env_ptr) };
     PROCESS_ENV_PTR.store(process_env_ptr, Ordering::Release);
+    K3_CLUSTER_READY.store(true, Ordering::Release);
     drop(processes);
     drop(process_env);
 
@@ -2251,7 +2370,7 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     // own TSS.RSP0/SYSCALL stack before the new-thread trampoline enters ring 3.
     // SAFETY: U4 is armed, both process roots share the verified kernel upper half, the K3
     // dispatcher hooks are installed, and all scheduler/process state is pinned and published.
-    if unsafe { dispatch::reschedule(&K3_KERNEL) }.is_err() {
+    if unsafe { dispatch::reschedule(k3_local_slot()) }.is_err() {
         fail("K3 initial architecture context switch failed");
     }
     fail("K3 bootstrap context unexpectedly resumed after process execution");
