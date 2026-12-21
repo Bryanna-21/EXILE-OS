@@ -267,7 +267,7 @@ mod tests {
             .filter(|info| info.error_code)
             .map(|info| info.vector)
             .collect();
-        assert_eq!(actual, [8, 10, 11, 12, 13, 14, 17, 21, 29, 30]);
+        assert_eq!(actual, std::vec![8, 10, 11, 12, 13, 14, 17, 21, 29, 30]);
     }
 
     #[test]
