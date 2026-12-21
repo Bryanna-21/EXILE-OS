@@ -50,7 +50,6 @@ def main():
     changed = subprocess.check_output(
         ["git", "diff", "--name-only", "origin/main...HEAD"], cwd=REPO, text=True
     ).splitlines()
-    # Only the adapter registration and implementation may extend H2 here.
     adapter_paths = {
         "Nebula-Kernel/Source/EUK/src/h2/mod.rs",
         "Nebula-Kernel/Source/EUK/src/h2/nebula_adapter.rs",
