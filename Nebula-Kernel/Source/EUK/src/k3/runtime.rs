@@ -27,7 +27,6 @@ use crate::d6::ipc_wait::{Context as IpcContext, Env as IpcEnv, RecvStatus};
 use crate::d6::object::Error as IpcError;
 use crate::d6::service::{Access, NoRestart, RestartPolicy, ServiceLimits};
 use crate::dispatch::{self, CpuHooks, Kernel, KernelSlot};
-use crate::smp::ticket_lock::{TicketGuard, TicketLock};
 use crate::frame::TrapFrame;
 use crate::g4::loader;
 use crate::gdt::{USER_CODE, USER_DATA};
@@ -41,6 +40,7 @@ use crate::process::{
     EnvError, ExitStatus, Limits, Pid, ProcHandle, ProcState, ProcessEnv, ProcessTable,
 };
 use crate::sched::{BlockOutcome, Scheduler, SleepOutcome, WakeOutcome};
+use crate::smp::ticket_lock::{TicketGuard, TicketLock};
 use crate::switch;
 use crate::sync::SyncDomain;
 use crate::thread::{BlockReason, Error as ThreadError, Priority};
@@ -436,10 +436,9 @@ impl ProcessEnv for K3ProcessEnv<'_> {
 /// The pointers are published only by run(), whose stack frame never returns. Callers must end
 /// both mutable borrows and drop the guard before any dispatcher context switch. Timer IRQ code
 /// never calls this function; it borrows the static D6 cells only under the scheduler lock.
-unsafe fn runtime_state<'a>(_guard: &'a K3RuntimeGuard) -> (
-    &'a mut ProcessTable<4>,
-    &'a mut K3ProcessEnv<'static>,
-) {
+unsafe fn runtime_state<'a>(
+    _guard: &'a K3RuntimeGuard,
+) -> (&'a mut ProcessTable<4>, &'a mut K3ProcessEnv<'static>) {
     let processes = PROCESS_TABLE_PTR.load(Ordering::Acquire);
     let env = PROCESS_ENV_PTR.load(Ordering::Acquire);
     if processes.is_null() || env.is_null() {
