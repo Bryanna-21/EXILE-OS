@@ -195,6 +195,13 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "
 if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "nebula/final-acceptance-retirement-2026-12-20":
     ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("ExileKernel/", "OMNI-Kernel/", ".github/workflows/nebula-consolidation.yml", "Nebula-Kernel/scripts/audit_legacy_retirement.py")
 
+# Permit only the scheduler files migrated by the final consolidation branch.
+if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "nebula/one-kernel-final-consolidation-2026-12-21":
+    ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
+        "Nebula-Kernel/Source/EUK/src/dispatch.rs",
+        "Nebula-Kernel/Source/EUK/src/sched.rs",
+    )
+
 def main():
     if os.environ.get("GITHUB_ACTIONS") == "true":
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "+refs/heads/main:refs/remotes/origin/main"],
