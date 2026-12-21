@@ -49,6 +49,13 @@ def main():
         pushes = len(re.findall(r"\bpush\s+%r(?:ax|bx|cx|dx|si|di|bp|8|9|1[0-5])\b", common))
         pops = len(re.findall(r"\bpop\s+%r(?:ax|bx|cx|dx|si|di|bp|8|9|1[0-5])\b", common))
         check("isr_common saves and restores the same 15 registers", pushes == 15 and pops == 15, f"push={pushes} pop={pops}")
+        expected_push = ["rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp",
+                         "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"]
+        expected_pop = list(reversed(expected_push))
+        push_order = re.findall(r"\\bpushq?\\s+%([a-z0-9]+)", common)
+        pop_order = re.findall(r"\\bpopq?\\s+%([a-z0-9]+)", common)
+        check("isr_common push order matches shared TrapFrame", push_order == expected_push)
+        check("isr_common pop order restores shared TrapFrame", pop_order == expected_pop)
         check("isr_common aligns the stack for fxsave (and $-16)", re.search(r"and\s+\$0xfffffffffffffff0,%rsp", common) is not None)
     ents = re.findall(r"^[0-9a-f]+ <omni8_isr_(\d+)>:", text, re.M)
     check("48 exception/IRQ stubs present", sorted(map(int, ents)) == list(range(48)), f"{len(ents)} stubs")
