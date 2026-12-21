@@ -4,7 +4,7 @@
   "purpose": "Explicit Nebula migration integrity overlay. The original manifest.json is preserved and pinned by its Git blob ID; this overlay authenticates the current staged package files, including runtime integration and archived CI documents.",
   "base_manifest_git_blob_sha": "6078af1f66e93cb2c563b71c8ae01b9b092ec32c",
   "hash_algorithm": "Git blob object ID (SHA-1) plus exact byte length",
-  "file_count": 89,
+  "file_count": 91,
   "files": [
     {
       "path": "arch/x86_64/boot.S",
@@ -13,8 +13,8 @@
     },
     {
       "path": "arch/x86_64/isr.S",
-      "git_blob_sha": "dfe34d5b6776cc07bd1ee8ec973719335d51be2e",
-      "bytes": 10344
+      "git_blob_sha": "93ee7314adb374de87b593f6ccd1e57f15e80e98",
+      "bytes": 10349
     },
     {
       "path": "arch/x86_64/probe.S",
@@ -108,13 +108,13 @@
     },
     {
       "path": "kernel/main.rs",
-      "git_blob_sha": "551115ceaf2e29c160d56abe612deefab44102c7",
-      "bytes": 102836
+      "git_blob_sha": "f510dd3c903d68c2224b6f5a88ca626211039259",
+      "bytes": 106702
     },
     {
       "path": "kernel/nebula_runtime.rs",
-      "git_blob_sha": "45d38c1b1d0e435cb9ef6dfd4b463617bed79e4b",
-      "bytes": 72145
+      "git_blob_sha": "9b08a5fc32a80c7df683dda0b6eb13e4a333780f",
+      "bytes": 74811
     },
     {
       "path": "link/linker.ld",
@@ -138,8 +138,8 @@
     },
     {
       "path": "scripts/check_asm.py",
-      "git_blob_sha": "e71379b919c2e89d42e9d87b553f35ff191b11a5",
-      "bytes": 5433
+      "git_blob_sha": "b49b838cac9dd795be74a14369679d10a61d1661",
+      "bytes": 5957
     },
     {
       "path": "scripts/check_image.py",
@@ -148,8 +148,8 @@
     },
     {
       "path": "scripts/gen_isr.py",
-      "git_blob_sha": "856aac9778e5aca238f15042c60fb9ed8a60a9be",
-      "bytes": 3644
+      "git_blob_sha": "9fe11bbad401d19702947e5389fbd17e5d5d44bf",
+      "bytes": 4004
     },
     {
       "path": "scripts/qemu_test.py",
@@ -173,18 +173,18 @@
     },
     {
       "path": "src/frames.rs",
-      "git_blob_sha": "975352971a645e7b3d53ba38bc617bf55f5643dc",
-      "bytes": 4896
+      "git_blob_sha": "56f430b6e82c9c4cdabfa5deb81cff5f6d42f590",
+      "bytes": 5480
     },
     {
       "path": "src/idt.rs",
-      "git_blob_sha": "b73a2fc2e4e68a3682879e1dbf1999c07a006d17",
-      "bytes": 7978
+      "git_blob_sha": "1fc1dfaa9fbbb59a90a5a54a2cf7ffb8c0ba9a1b",
+      "bytes": 6704
     },
     {
       "path": "src/lib.rs",
-      "git_blob_sha": "1958139a958a03aa428c172b4c8a34dc0bcd62d0",
-      "bytes": 1117
+      "git_blob_sha": "a140cab2ce2dffb09c1ea63ebcc8430ddf0f8c8f",
+      "bytes": 1340
     },
     {
       "path": "src/modules.rs",
@@ -197,9 +197,19 @@
       "bytes": 12044
     },
     {
+      "path": "src/nebula_address_space.rs",
+      "git_blob_sha": "f810af8f1316b43d74decd7ab014291aad4e521b",
+      "bytes": 22878
+    },
+    {
+      "path": "src/nebula_memory.rs",
+      "git_blob_sha": "a1b849e7534895352c8b30f2c19540d2e71f8da9",
+      "bytes": 9284
+    },
+    {
       "path": "src/paging.rs",
-      "git_blob_sha": "d8fdc6b77af7dc5bb7f4eb1a0c2258f94c812c96",
-      "bytes": 16636
+      "git_blob_sha": "ceb6c6615b97cc5469afb0c0dd84c9b3d5d43ff9",
+      "bytes": 18789
     },
     {
       "path": "src/preempt.rs",
@@ -218,8 +228,8 @@
     },
     {
       "path": "src/report.rs",
-      "git_blob_sha": "28fe5f4880700f5728243b5dff38764c23a16894",
-      "bytes": 1958
+      "git_blob_sha": "2b5372f6e208ba9abe28758206788c95b03dda2d",
+      "bytes": 1976
     },
     {
       "path": "src/selftest.rs",
@@ -228,8 +238,8 @@
     },
     {
       "path": "src/timer.rs",
-      "git_blob_sha": "6e9ff9b8565b49a85e4a0e89680bf4470c050a4c",
-      "bytes": 2753
+      "git_blob_sha": "ca663ea926c6c00d8047100abd33f808fabf0da7",
+      "bytes": 2394
     },
     {
       "path": "src/usermode.rs",
@@ -408,8 +418,8 @@
     },
     {
       "path": "tests/idt_tests.rs",
-      "git_blob_sha": "2d156eab07b548183e66228a91229b140d5917c8",
-      "bytes": 7745
+      "git_blob_sha": "170aa585c2006c70a84ffdb89777eb735d9c8f71",
+      "bytes": 7839
     },
     {
       "path": "tests/modules_tests.rs",
@@ -423,8 +433,8 @@
     },
     {
       "path": "tests/paging_tests.rs",
-      "git_blob_sha": "a9f73ac100e56a9e81fc7639e29952269ed9b5a0",
-      "bytes": 13323
+      "git_blob_sha": "2d0eb3bd91da6cd232b34494707ea777368e8554",
+      "bytes": 15167
     },
     {
       "path": "tests/preempt_tests.rs",

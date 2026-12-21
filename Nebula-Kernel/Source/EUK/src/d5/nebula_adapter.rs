@@ -4,7 +4,10 @@
 
 use crate::{
     address_space::{FrameAlloc, PhysMem},
-    nebula_memory_contract::{AddressSpaceBackend, AddressSpaceLifecycle, FrameAddr, FrameProvider, FrameRange, MemoryError, PagePermissions, PhysAddr, PhysicalMemory, Translation, PAGE_SIZE},
+    nebula_memory_contract::{
+        AddressSpaceBackend, AddressSpaceLifecycle, FrameAddr, FrameProvider, FrameRange,
+        MemoryError, PagePermissions, PhysAddr, PhysicalMemory, Translation, PAGE_SIZE,
+    },
 };
 
 pub struct D5FrameProvider<'a, A: FrameAlloc> {
@@ -12,7 +15,9 @@ pub struct D5FrameProvider<'a, A: FrameAlloc> {
 }
 
 impl<'a, A: FrameAlloc> D5FrameProvider<'a, A> {
-    pub fn new(allocator: &'a mut A) -> Self { Self { allocator } }
+    pub fn new(allocator: &'a mut A) -> Self {
+        Self { allocator }
+    }
 }
 
 impl<A: FrameAlloc> FrameProvider for D5FrameProvider<'_, A> {
@@ -30,7 +35,9 @@ pub struct D5PhysicalMemory<'a, M: PhysMem> {
 }
 
 impl<'a, M: PhysMem> D5PhysicalMemory<'a, M> {
-    pub fn new(memory: &'a mut M) -> Self { Self { memory } }
+    pub fn new(memory: &'a mut M) -> Self {
+        Self { memory }
+    }
 }
 
 impl<M: PhysMem> PhysicalMemory for D5PhysicalMemory<'_, M> {
@@ -154,7 +161,11 @@ impl<M: PhysMem, A: FrameAlloc> AddressSpaceBackend for D5AddressSpaceBackend<'_
     }
 
     fn unmap_region(&mut self, virtual_address: u64) -> Result<FrameRange, MemoryError> {
-        let region = self.space.region_at(virtual_address).copied().ok_or(MemoryError::NotMapped)?;
+        let region = self
+            .space
+            .region_at(virtual_address)
+            .copied()
+            .ok_or(MemoryError::NotMapped)?;
         if region.owned {
             return Err(MemoryError::OwnershipMismatch);
         }
@@ -253,7 +264,9 @@ impl<T: crate::e3::vm::tlb::TlbInvalidator> TlbInvalidator for EukClusterTlbAdap
         }
         for page in 0..pages {
             let offset = page.checked_mul(PAGE_SIZE).ok_or(MemoryError::AddressOverflow)?;
-            let address = virtual_start.checked_add(offset).ok_or(MemoryError::AddressOverflow)?;
+            let address = virtual_start
+                .checked_add(offset)
+                .ok_or(MemoryError::AddressOverflow)?;
             self.inner
                 .invalidate_page(address)
                 .map_err(|_| MemoryError::ShootdownFailed)?;
@@ -309,8 +322,17 @@ mod shared_tlb_tests {
         let root = FrameAddr::new(0x1000).unwrap();
         let fake = FakeTlb { pages: Vec::new(), full_flushes: 0, fail: true };
         let mut adapter = EukClusterTlbAdapter::new(fake);
-        assert_eq!(adapter.invalidate_range(root, 0x4000, 0), Err(MemoryError::ZeroLength));
-        assert_eq!(adapter.invalidate_range(root, 0x4001, 1), Err(MemoryError::Misaligned));
-        assert_eq!(adapter.invalidate_range(root, 0x4000, 1), Err(MemoryError::ShootdownFailed));
+        assert_eq!(
+            adapter.invalidate_range(root, 0x4000, 0),
+            Err(MemoryError::ZeroLength)
+        );
+        assert_eq!(
+            adapter.invalidate_range(root, 0x4001, 1),
+            Err(MemoryError::Misaligned)
+        );
+        assert_eq!(
+            adapter.invalidate_range(root, 0x4000, 1),
+            Err(MemoryError::ShootdownFailed)
+        );
     }
 }
