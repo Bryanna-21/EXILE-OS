@@ -378,7 +378,7 @@ mod tests {
             PagePermissions {
                 writable: true,
                 executable: true,
-                user: true
+                user: true,
             }
             .validate(),
             Err(MemoryError::WriteExecuteViolation)
