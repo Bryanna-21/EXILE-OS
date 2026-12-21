@@ -412,6 +412,7 @@ impl<M: PhysMem, A: FrameSource, const N: usize> AddressSpaceLifecycle
 mod tests {
     use super::*;
     use crate::frames::FrameAllocator;
+    use crate::nebula_memory_contract::PhysicalMemory;
     use crate::paging::UserWindow;
     use std::vec;
     use std::vec::Vec;
