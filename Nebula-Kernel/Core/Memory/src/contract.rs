@@ -131,6 +131,17 @@ pub trait PhysicalMemory {
     fn zero_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError>;
 }
 
+/// Effective translation metadata shared by every address-space backend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Translation {
+    /// Physical address corresponding to the queried virtual byte, including its page offset.
+    pub physical: PhysAddr,
+    /// Leaf mapping size (normally 4 KiB; large-page backends may report larger sizes).
+    pub page_size: u64,
+    /// Effective permissions after intersecting all page-table levels.
+    pub permissions: PagePermissions,
+}
+
 pub trait AddressSpaceBackend {
     type Mapping;
 
@@ -142,7 +153,13 @@ pub trait AddressSpaceBackend {
         permissions: PagePermissions,
     ) -> Result<Self::Mapping, MemoryError>;
     fn unmap_region(&mut self, virtual_address: u64) -> Result<FrameRange, MemoryError>;
-    fn translate_phys(&self, virtual_address: u64) -> Result<Option<PhysAddr>, MemoryError>;
+    fn translate(&self, virtual_address: u64) -> Result<Option<Translation>, MemoryError>;
+
+    /// Physical-only compatibility view for callers that do not inspect permissions.
+    fn translate_phys(&self, virtual_address: u64) -> Result<Option<PhysAddr>, MemoryError> {
+        self.translate(virtual_address)
+            .map(|translation| translation.map(|value| value.physical))
+    }
 }
 
 #[cfg(test)]
@@ -169,6 +186,18 @@ mod tests {
         assert_eq!(FrameRange::new(start, 2).unwrap().end_exclusive().unwrap(), 0x3000);
         let last = FrameAddr::new(PHYSICAL_ADDRESS_LIMIT - PAGE_SIZE).unwrap();
         assert_eq!(FrameRange::new(last, 2), Err(MemoryError::AddressOutOfRange));
+    }
+
+    #[test]
+    fn translation_metadata_keeps_effective_permissions_and_leaf_size() {
+        let translation = Translation {
+            physical: PhysAddr::new(0x20_123).unwrap(),
+            page_size: PAGE_SIZE,
+            permissions: PagePermissions::USER_RX,
+        };
+        assert_eq!(translation.physical.get(), 0x20_123);
+        assert_eq!(translation.page_size, PAGE_SIZE);
+        assert_eq!(translation.permissions, PagePermissions::USER_RX);
     }
 
     #[test]

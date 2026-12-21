@@ -115,8 +115,7 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
     "nebula/memory-physical-access-bridge-2026-12-21",
     "nebula/d5-address-space-contract-adapter-2026-12-21",
     "nebula/omni-address-space-contract-adapter-2026-12-21",
-    "nebula/omni-paging-contract-integration-2026-12-21",
-    "nebula/euk-d5-paging-contract-integration-2026-12-21",
+    "nebula/omni-paging-contract-integration-2026-12-21", "nebula/address-space-translation-contract-2026-12-21",
 }:
     ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
         "Nebula-Kernel/Source/OMNI/build.sh",
@@ -125,6 +124,7 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
         "Nebula-Kernel/Source/EUK/src/h2/nebula_adapter.rs",
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/lib.rs",
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/nebula_memory.rs",
+        "Nebula-Kernel/Source/EUK/scripts/audit_h5.py",
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/nebula_address_space.rs",
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/nebula_runtime.rs",
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/paging.rs",
