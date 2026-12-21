@@ -31,12 +31,12 @@ COMMON = """
     .type isr_common, @function
 isr_common:
     pushq %rax
+    pushq %rbx
     pushq %rcx
     pushq %rdx
-    pushq %rbx
-    pushq %rbp
     pushq %rsi
     pushq %rdi
+    pushq %rbp
     pushq %r8
     pushq %r9
     pushq %r10
@@ -62,12 +62,12 @@ isr_common:
     popq %r10
     popq %r9
     popq %r8
+    popq %rbp
     popq %rdi
     popq %rsi
-    popq %rbp
-    popq %rbx
     popq %rdx
     popq %rcx
+    popq %rbx
     popq %rax
     addq $16, %rsp
     iretq
