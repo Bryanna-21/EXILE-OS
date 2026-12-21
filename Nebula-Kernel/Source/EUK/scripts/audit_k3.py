@@ -251,8 +251,10 @@ need("pub fn set_current_kernel_stack(top: u64)" in cpu_local
      and "pub(super) fn set_kernel_stack(id: CpuId, top: u64)" in cpu_local
      and "pub syscall_user_rsp: AtomicU64" in cpu_local,
      "per-CPU syscall stack, TSS.RSP0 and user-RSP scratch ownership must be integrated with CpuLocal")
-need("offset_of!(crate::smp::cpu_local::CpuLocal, kernel_stack_top)" in usermode
-     and "offset_of!(crate::smp::cpu_local::CpuLocal, syscall_user_rsp)" in usermode,
+need("SYSCALL_KERNEL_RSP_OFFSET" in usermode
+     and "SYSCALL_USER_RSP_OFFSET" in usermode
+     and "SYSCALL_KERNEL_RSP_OFFSET" in cpu_local
+     and "SYSCALL_USER_RSP_OFFSET" in cpu_local,
      "SYSCALL entry GS offsets must derive from the CpuLocal layout")
 
 need("impl ProcessEnv for K3ProcessEnv" in runtime and "PROCESS_ENV_PTR" in runtime

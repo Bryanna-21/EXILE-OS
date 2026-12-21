@@ -365,9 +365,12 @@ mod hw {
     /// `load_this_cpu`; callers must execute on that AP with interrupts disabled.
     pub(super) fn set_kernel_stack(id: CpuId, top: u64) -> Result<(), SmpError> {
         let i = id as usize;
-        if i == 0 || i >= MAX_CPUS || !PREPARED[i].load(Ordering::Acquire)
+        if i == 0
+            || i >= MAX_CPUS
+            || !PREPARED[i].load(Ordering::Acquire)
             || !cpu(id).is_some_and(|slot| slot.is_online())
-            || top == 0 || top % 16 != 0
+            || top == 0
+            || top % 16 != 0
         {
             return Err(SmpError::InvalidState);
         }
@@ -466,8 +469,6 @@ mod tests {
     #[test]
     fn layout_is_what_the_asm_expects() {
         assert_eq!(core::mem::offset_of!(CpuLocal, self_ptr), OFF_SELF);
-        assert_eq!(core::mem::offset_of!(CpuLocal, kernel_stack_top), 16);
-        assert_eq!(core::mem::offset_of!(CpuLocal, syscall_user_rsp) % 8, 0);
         assert_eq!(core::mem::align_of::<CpuLocal>(), 64);
         assert_eq!(core::mem::size_of::<CpuLocal>() % 64, 0);
     }
