@@ -48,6 +48,8 @@ pub enum ProcessScheduleError {
     NoEligibleCpu,
     Dispatcher(ClusterError),
     AddressSpaceMismatch,
+    MigrationNotPossible,
+    MigrationTargetNotAllowed,
 }
 
 impl From<ClusterError> for ProcessScheduleError {
@@ -93,6 +95,35 @@ pub fn create_process_thread<const N: usize, M: StackMemory, const C: usize>(
         address_space: placement.address_space,
         owner,
     })
+}
+
+/// Move a never-run process thread to another eligible CPU and return its replacement owner.
+///
+/// D5 identity and address-space ownership remain unchanged; only the CPU-qualified dispatcher
+/// handle is replaced. Started threads are deliberately rejected by the lower-level dispatcher.
+pub fn migrate_process_thread<const N: usize, M: StackMemory, const C: usize>(
+    cluster: &Cluster<N, M, C>,
+    placement: ProcessPlacement,
+    thread: ProcessThread,
+    destination_cpu: usize,
+) -> Result<ProcessThread, ProcessScheduleError> {
+    validate_placement(placement)?;
+    validate_process_identity(thread.pid, thread.address_space)?;
+    if placement.pid != thread.pid || placement.address_space != thread.address_space {
+        return Err(ProcessScheduleError::AddressSpaceMismatch);
+    }
+    if destination_cpu >= C
+        || placement.allowed_cpus & (1u64.checked_shl(destination_cpu as u32).unwrap_or(0)) == 0
+    {
+        return Err(ProcessScheduleError::MigrationTargetNotAllowed);
+    }
+    if destination_cpu == thread.owner.cpu {
+        return Err(ProcessScheduleError::MigrationNotPossible);
+    }
+    let owner = cluster
+        .migrate_unstarted(thread.owner.cpu, destination_cpu)?
+        .ok_or(ProcessScheduleError::MigrationNotPossible)?;
+    Ok(ProcessThread { owner, ..thread })
 }
 
 /// Wake a process thread through its recorded owner. The dispatcher routes remote wakeups to the
