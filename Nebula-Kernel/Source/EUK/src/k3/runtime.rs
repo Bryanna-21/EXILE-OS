@@ -531,10 +531,24 @@ impl ProcessEnv for K3ProcessEnv<'_> {
             }
             Err(_) => return Err(crate::process::Error::Env(EnvError::TlbUncertain)),
         }
+        let space_ptr = space as *mut AddressSpace;
         let (mem, frames) = self.phys();
         space
             .destroy(mem, frames)
-            .map_err(crate::process::Error::Space)
+            .map_err(crate::process::Error::Space)?;
+        if K3_SPACE_A.load(Ordering::Acquire) == space_ptr {
+            K3_SPACE_A.store(core::ptr::null_mut(), Ordering::Release);
+            K3_CR3_A.store(0, Ordering::Release);
+        }
+        if K3_SPACE_B.load(Ordering::Acquire) == space_ptr {
+            K3_SPACE_B.store(core::ptr::null_mut(), Ordering::Release);
+            K3_CR3_B.store(0, Ordering::Release);
+        }
+        if K3_SPACE_C.load(Ordering::Acquire) == space_ptr {
+            K3_SPACE_C.store(core::ptr::null_mut(), Ordering::Release);
+            K3_CR3_C.store(0, Ordering::Release);
+        }
+        Ok(())
     }
 
     fn kill_thread(&mut self, thread: crate::thread::Handle, status: i32) -> Result<(), EnvError> {
