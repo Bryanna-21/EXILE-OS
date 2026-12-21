@@ -44,6 +44,7 @@ def main():
         "Nebula-Kernel/Source/EUK/src/k4/ipi_coordinator.rs",
         "Nebula-Kernel/Source/EUK/src/k4/tlb_shootdown_runtime.rs",
         "Nebula-Kernel/Source/EUK/src/k4/cross_cpu_teardown.rs",
+        "Nebula-Kernel/Source/EUK/src/k4/process_scheduler.rs",
     }, "K4 SMP adapter inventory mismatch")
 
     need(manifest["production_source_modified"] is True, "K4 source integration must be recorded")
@@ -158,6 +159,19 @@ def main():
         need("std::" not in source and "alloc::" not in source, "K4 SMP adapter must remain no_std: " + name)
     need("start_all" in read(SRC / "k4/cpu_lifecycle.rs"), "K4 AP lifecycle adapter missing")
     need("preempt" in read(SRC / "k4/per_cpu_scheduler.rs"), "K4 per-CPU preemption bridge missing")
+    process_scheduler = read(SRC / "k4/process_scheduler.rs")
+    for token in ("pub struct ProcessPlacement", "pub struct ProcessThread",
+                  "pub fn create_process_thread", "pub fn wake_process_thread",
+                  "allowed_cpus", "create_in_space_on"):
+        need(token in process_scheduler, "K4 process-aware scheduling boundary missing: " + token)
+    need("pub mod process_scheduler" in read(SRC / "k4/mod.rs")
+         and "#[cfg(euk_k4_smp)]" in read(SRC / "k4/mod.rs"),
+         "process scheduling adapter must remain behind the opt-in K4 SMP cfg")
+    need("pub fn create_in_space_on" in read(SRC / "dispatch.rs"),
+         "dispatcher must preserve process address-space identity on per-CPU creation")
+    need("KERNEL_ADDRESS_SPACE" in process_scheduler and "NoEligibleCpu" in process_scheduler,
+         "process scheduling must reject invalid address spaces and empty CPU affinity")
+
     need("TicketLock" in read(SRC / "k4/irq_synchronization.rs"), "K4 IRQ-safe synchronization bridge missing")
     need("crate::smp::ipi" in read(SRC / "k4/ipi_coordinator.rs"), "K4 IPI coordinator must reuse SMP owner")
     need("crate::smp::shootdown" in read(SRC / "k4/tlb_shootdown_runtime.rs"), "K4 TLB runtime must reuse SMP shootdown")
