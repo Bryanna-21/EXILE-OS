@@ -1263,7 +1263,7 @@ mod tests {
         use crate::d5_nebula_adapter::D5AddressSpaceBackend;
         use crate::nebula_memory_contract::{
             AddressSpaceBackend, AddressSpaceLifecycle, FrameAddr, FrameRange, MemoryError,
-            PagePermissions, PAGE_SIZE,
+            PagePermissions, TlbInvalidator, PAGE_SIZE,
         };
 
         let mut fx = Fx::new(64);
@@ -1286,7 +1286,25 @@ mod tests {
             Err(MemoryError::ActiveAddressSpace)
         );
         assert_eq!(backend.ensure_inactive(&[]), Ok(()));
-        assert_eq!(backend.unmap_region(BASE).unwrap(), range);
+        struct RecordingTlb { root: Option<FrameAddr>, start: u64, pages: u64 }
+        impl TlbInvalidator for RecordingTlb {
+            fn invalidate_range(
+                &mut self,
+                root: FrameAddr,
+                virtual_start: u64,
+                pages: u64,
+            ) -> Result<(), MemoryError> {
+                self.root = Some(root);
+                self.start = virtual_start;
+                self.pages = pages;
+                Ok(())
+            }
+        }
+        let mut tlb = RecordingTlb { root: None, start: 0, pages: 0 };
+        assert_eq!(backend.unmap_region_with_tlb(BASE, &mut tlb).unwrap(), range);
+        assert_eq!(tlb.root, Some(root));
+        assert_eq!(tlb.start, BASE);
+        assert_eq!(tlb.pages, 1);
         drop(backend);
 
         space.destroy(&mut fx.mem, &mut fx.frames).unwrap();
