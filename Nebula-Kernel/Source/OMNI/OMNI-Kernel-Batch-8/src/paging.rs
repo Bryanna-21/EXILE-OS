@@ -7,6 +7,7 @@
 //! TLB maintenance is the caller's job (`invlpg` / CR3 reload live in `kernel/`).
 
 use crate::is_canonical;
+use crate::nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory};
 
 pub const PAGE_SIZE: u64 = 4096;
 pub const HUGE_SIZE: u64 = 2 * 1024 * 1024;
@@ -85,22 +86,55 @@ pub enum MapError {
     NotMapped,
     Overflow,
     FreeFrame,
+    PhysicalAccess,
+    BackendUnavailable,
 }
 
-pub trait PhysMem {
-    fn read_u64(&self, phys: u64) -> u64;
-    fn write_u64(&mut self, phys: u64, value: u64);
-    fn zero_frame(&mut self, phys: u64);
-}
+/// Compatibility marker for the source-shared, fallible physical-memory contract.
+pub trait PhysMem: PhysicalMemory {}
+impl<T: PhysicalMemory> PhysMem for T {}
 
-pub trait FrameSource {
-    fn alloc_frame(&mut self) -> Option<u64>;
+/// Compatibility marker for the source-shared, lease-aware frame-provider contract.
+pub trait FrameSource: FrameProvider {}
+impl<T: FrameProvider> FrameSource for T {}
 
-    /// Return a previously allocated page-table frame to the allocator.
-    /// Implementations without reclamation support must return false.
-    fn release_frame(&mut self, _phys: u64) -> bool {
-        false
+fn map_memory_error(error: MemoryError) -> MapError {
+    match error {
+        MemoryError::Misaligned => MapError::Misaligned,
+        MemoryError::AddressOutOfRange => MapError::PhysRange,
+        MemoryError::AddressOverflow => MapError::Overflow,
+        MemoryError::OutOfFrames => MapError::NoFrame,
+        MemoryError::NotAllocated | MemoryError::OwnershipMismatch => MapError::FreeFrame,
+        MemoryError::WriteExecuteViolation => MapError::WxViolation,
+        MemoryError::MappingExists => MapError::AlreadyMapped,
+        MemoryError::NotMapped => MapError::NotMapped,
+        MemoryError::PhysicalAccessFailed => MapError::PhysicalAccess,
+        _ => MapError::BackendUnavailable,
     }
+}
+
+fn read_phys<M: PhysMem + ?Sized>(mem: &M, phys: u64) -> Result<u64, MapError> {
+    let address = PhysAddr::new(phys).map_err(map_memory_error)?;
+    mem.read_u64(address).map_err(map_memory_error)
+}
+
+fn write_phys<M: PhysMem + ?Sized>(mem: &mut M, phys: u64, value: u64) -> Result<(), MapError> {
+    let address = PhysAddr::new(phys).map_err(map_memory_error)?;
+    mem.write_u64(address, value).map_err(map_memory_error)
+}
+
+fn zero_phys_frame<M: PhysMem + ?Sized>(mem: &mut M, phys: u64) -> Result<(), MapError> {
+    let frame = FrameAddr::new(phys).map_err(map_memory_error)?;
+    mem.zero_frame(frame).map_err(map_memory_error)
+}
+
+fn allocate_frame<A: FrameSource + ?Sized>(frames: &mut A) -> Result<u64, MapError> {
+    frames.allocate_frame().map(|frame| frame.get()).map_err(map_memory_error)
+}
+
+fn release_frame<A: FrameSource + ?Sized>(frames: &mut A, phys: u64) -> Result<(), MapError> {
+    let frame = FrameAddr::new(phys).map_err(map_memory_error)?;
+    frames.release_frame(frame).map_err(map_memory_error)
 }
 
 /// Half-open virtual range `[start, end)` reserved for user mappings.
@@ -155,11 +189,11 @@ fn indexes(virt: u64) -> [usize; 4] {
 impl<'a, M: PhysMem, A: FrameSource> Mapper<'a, M, A> {
     /// Allocate and zero a fresh root table.
     pub fn new(mem: &'a mut M, frames: &'a mut A, window: UserWindow) -> Result<Self, MapError> {
-        let root = frames.alloc_frame().ok_or(MapError::NoFrame)?;
-        if root % PAGE_SIZE != 0 || root >= PHYS_LIMIT {
-            return Err(MapError::PhysRange);
+        let root = allocate_frame(frames)?;
+        if let Err(error) = zero_phys_frame(mem, root) {
+            let _ = release_frame(frames, root);
+            return Err(error);
         }
-        mem.zero_frame(root);
         Ok(Mapper {
             mem,
             frames,
@@ -226,7 +260,7 @@ impl<'a, M: PhysMem, A: FrameSource> Mapper<'a, M, A> {
         level_is_pd: bool,
     ) -> Result<Option<u64>, MapError> {
         let slot = table + index as u64 * 8;
-        let entry = self.mem.read_u64(slot);
+        let entry = read_phys(&*self.mem, slot)?;
         if entry & PRESENT != 0 {
             if entry & HUGE != 0 {
                 // PDPT/PD entry that is a large page, not a table.
@@ -234,20 +268,26 @@ impl<'a, M: PhysMem, A: FrameSource> Mapper<'a, M, A> {
                 return Err(MapError::HugeConflict);
             }
             if user && entry & USER == 0 {
-                self.mem.write_u64(slot, entry | USER);
+                write_phys(self.mem, slot, entry | USER)?;
             }
             return Ok(Some(entry & ADDR_MASK));
         }
         if !create {
             return Ok(None);
         }
-        let frame = self.frames.alloc_frame().ok_or(MapError::NoFrame)?;
-        if frame % PAGE_SIZE != 0 || frame >= PHYS_LIMIT {
-            return Err(MapError::PhysRange);
+        let frame = allocate_frame(self.frames)?;
+        if let Err(error) = zero_phys_frame(self.mem, frame) {
+            let _ = release_frame(self.frames, frame);
+            return Err(error);
         }
-        self.mem.zero_frame(frame);
-        self.mem
-            .write_u64(slot, frame | PRESENT | WRITE | if user { USER } else { 0 });
+        if let Err(error) = write_phys(
+            self.mem,
+            slot,
+            frame | PRESENT | WRITE | if user { USER } else { 0 },
+        ) {
+            let _ = release_frame(self.frames, frame);
+            return Err(error);
+        }
         Ok(Some(frame))
     }
 
@@ -255,10 +295,13 @@ impl<'a, M: PhysMem, A: FrameSource> Mapper<'a, M, A> {
     /// Any page-table frames allocated before the failure remain owned by this mapper and must
     /// be reclaimed with `destroy_tables` when the surrounding transaction aborts.
     pub fn map_allocated_4k(&mut self, virt: u64, perms: Perms) -> Result<u64, MapError> {
-        let phys = self.frames.alloc_frame().ok_or(MapError::NoFrame)?;
-        self.mem.zero_frame(phys);
+        let phys = allocate_frame(self.frames)?;
+        if let Err(error) = zero_phys_frame(self.mem, phys) {
+            let _ = release_frame(self.frames, phys);
+            return Err(error);
+        }
         if let Err(error) = self.map_4k(virt, phys, perms) {
-            let _ = self.frames.release_frame(phys);
+            let _ = release_frame(self.frames, phys);
             return Err(error);
         }
         Ok(phys)
@@ -268,9 +311,7 @@ impl<'a, M: PhysMem, A: FrameSource> Mapper<'a, M, A> {
     /// The address space must not be active on a CPU; no TLB shootdown is performed.
     pub fn unmap_release_4k(&mut self, virt: u64) -> Result<u64, MapError> {
         let phys = self.unmap_4k(virt)?;
-        if !self.frames.release_frame(phys) {
-            return Err(MapError::FreeFrame);
-        }
+        release_frame(self.frames, phys)?;
         Ok(phys)
     }
 
@@ -287,10 +328,10 @@ impl<'a, M: PhysMem, A: FrameSource> Mapper<'a, M, A> {
             .descend(pd, ix[2], perms.user, true, true)?
             .ok_or(MapError::NoFrame)?;
         let slot = pt + ix[3] as u64 * 8;
-        if self.mem.read_u64(slot) & PRESENT != 0 {
+        if read_phys(&*self.mem, slot)? & PRESENT != 0 {
             return Err(MapError::AlreadyMapped);
         }
-        self.mem.write_u64(slot, phys | perms.leaf_flags());
+        write_phys(self.mem, slot, phys | perms.leaf_flags())?;
         Ok(())
     }
 
@@ -304,7 +345,7 @@ impl<'a, M: PhysMem, A: FrameSource> Mapper<'a, M, A> {
             .descend(pdpt, ix[1], perms.user, true, false)?
             .ok_or(MapError::NoFrame)?;
         let slot = pd + ix[2] as u64 * 8;
-        let existing = self.mem.read_u64(slot);
+        let existing = read_phys(&*self.mem, slot)?;
         if existing & PRESENT != 0 {
             return Err(if existing & HUGE != 0 {
                 MapError::AlreadyMapped
@@ -312,7 +353,7 @@ impl<'a, M: PhysMem, A: FrameSource> Mapper<'a, M, A> {
                 MapError::HugeConflict
             });
         }
-        self.mem.write_u64(slot, phys | perms.leaf_flags() | HUGE);
+        write_phys(self.mem, slot, phys | perms.leaf_flags() | HUGE)?;
         Ok(())
     }
 
@@ -386,16 +427,20 @@ impl<'a, M: PhysMem, A: FrameSource> Mapper<'a, M, A> {
             .descend(pd, ix[2], false, false, true)?
             .ok_or(MapError::NotMapped)?;
         let slot = pt + ix[3] as u64 * 8;
-        let e = self.mem.read_u64(slot);
+        let e = read_phys(&*self.mem, slot)?;
         if e & PRESENT == 0 {
             return Err(MapError::NotMapped);
         }
-        self.mem.write_u64(slot, 0);
+        write_phys(self.mem, slot, 0)?;
         Ok(e & ADDR_MASK)
     }
 
     pub fn translate(&self, virt: u64) -> Option<Translation> {
         translate(&*self.mem, self.root, virt)
+    }
+
+    pub fn translate_checked(&self, virt: u64) -> Result<Option<Translation>, MapError> {
+        translate_checked(&*self.mem, self.root, virt)
     }
 
     /// Reclaim every page-table frame and every allocator-owned user leaf frame in this space.
@@ -425,13 +470,13 @@ fn reclaim_user_table<M: PhysMem, A: FrameSource>(
 ) -> Result<(), MapError> {
     for index in 0..ENTRIES {
         let slot = table + index as u64 * 8;
-        let entry = mem.read_u64(slot);
+        let entry = read_phys(mem, slot)?;
         if entry & PRESENT == 0 {
             continue;
         }
         if level == 1 {
-            if entry & USER != 0 && !frames.release_frame(entry & ADDR_MASK) {
-                return Err(MapError::FreeFrame);
+            if entry & USER != 0 {
+                release_frame(frames, entry & ADDR_MASK)?;
             }
             continue;
         }
@@ -442,18 +487,14 @@ fn reclaim_user_table<M: PhysMem, A: FrameSource>(
             if entry & USER != 0 {
                 let base = entry & ADDR_MASK & !(HUGE_SIZE - 1);
                 for offset in (0..HUGE_SIZE).step_by(PAGE_SIZE as usize) {
-                    if !frames.release_frame(base + offset) {
-                        return Err(MapError::FreeFrame);
-                    }
+                    release_frame(frames, base + offset)?;
                 }
             }
             continue;
         }
         reclaim_user_table(mem, frames, entry & ADDR_MASK, level - 1)?;
     }
-    if !frames.release_frame(table) {
-        return Err(MapError::FreeFrame);
-    }
+    release_frame(frames, table)?;
     Ok(())
 }
 
@@ -464,23 +505,26 @@ fn reclaim_table<M: PhysMem, A: FrameSource>(
     level: u8,
 ) -> Result<(), MapError> {
     for index in 0..ENTRIES {
-        let entry = mem.read_u64(table + index as u64 * 8);
+        let entry = read_phys(mem, table + index as u64 * 8)?;
         if entry & PRESENT == 0 || level == 1 || entry & HUGE != 0 {
             continue;
         }
         let child = entry & ADDR_MASK;
         reclaim_table(mem, frames, child, level - 1)?;
     }
-    if !frames.release_frame(table) {
-        return Err(MapError::FreeFrame);
-    }
+    release_frame(frames, table)?;
     Ok(())
 }
 
-/// Software page walk: what would the MMU do for `virt` under `root`?
-pub fn translate<M: PhysMem>(mem: &M, root: u64, virt: u64) -> Option<Translation> {
+/// Fallible software page walk. Physical-memory access failures are not mistaken for
+/// an unmapped page.
+pub fn translate_checked<M: PhysMem>(
+    mem: &M,
+    root: u64,
+    virt: u64,
+) -> Result<Option<Translation>, MapError> {
     if !is_canonical(virt) {
-        return None;
+        return Ok(None);
     }
     let ix = indexes(virt);
     let mut table = root;
@@ -488,30 +532,34 @@ pub fn translate<M: PhysMem>(mem: &M, root: u64, virt: u64) -> Option<Translatio
     let mut user = true;
     let mut exec = true;
     for (level, &i) in ix.iter().enumerate() {
-        let e = mem.read_u64(table + i as u64 * 8);
+        let e = read_phys(mem, table + i as u64 * 8)?;
         if e & PRESENT == 0 {
-            return None;
+            return Ok(None);
         }
         write &= e & WRITE != 0;
         user &= e & USER != 0;
         exec &= e & NX == 0;
         let is_leaf = level == 3 || (level == 2 && e & HUGE != 0);
         if level < 2 && e & HUGE != 0 {
-            // 1 GiB pages are never created by this kernel; refuse to interpret them.
-            return None;
+            return Ok(None);
         }
         if is_leaf {
             let size = if level == 3 { PAGE_SIZE } else { HUGE_SIZE };
             let base = e & ADDR_MASK & !(size - 1);
-            return Some(Translation {
+            return Ok(Some(Translation {
                 phys: base + (virt & (size - 1)),
                 size,
                 write,
                 exec,
                 user,
-            });
+            }));
         }
         table = e & ADDR_MASK;
     }
-    None
+    Ok(None)
+}
+
+/// Compatibility helper for existing read-only probes; use translate_checked in fallible paths.
+pub fn translate<M: PhysMem>(mem: &M, root: u64, virt: u64) -> Option<Translation> {
+    translate_checked(mem, root, virt).ok().flatten()
 }

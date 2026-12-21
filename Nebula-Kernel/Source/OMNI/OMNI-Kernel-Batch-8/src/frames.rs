@@ -2,7 +2,7 @@
 //! `MAX_FRAMES` frames (1 GiB). First-fit with a rolling hint. Not thread-safe by itself;
 //! callers serialise (the boot path is single-CPU with interrupts masked).
 
-use crate::paging::FrameSource;
+use crate::nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError};
 
 pub const FRAME_SIZE: u64 = 4096;
 pub const MAX_FRAMES: usize = 262_144;
@@ -152,12 +152,23 @@ impl FrameAllocator {
     }
 }
 
-impl FrameSource for FrameAllocator {
-    fn alloc_frame(&mut self) -> Option<u64> {
-        self.alloc()
+impl FrameProvider for FrameAllocator {
+    fn allocate_frame(&mut self) -> Result<FrameAddr, MemoryError> {
+        let physical = self.alloc().ok_or(MemoryError::OutOfFrames)?;
+        match FrameAddr::new(physical) {
+            Ok(frame) => Ok(frame),
+            Err(error) => {
+                let _ = self.free(physical);
+                Err(error)
+            }
+        }
     }
 
-    fn release_frame(&mut self, phys: u64) -> bool {
-        self.free(phys).is_ok()
+    fn release_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
+        self.free(frame.get()).map_err(|error| match error {
+            FrameError::Misaligned => MemoryError::Misaligned,
+            FrameError::OutOfRange => MemoryError::AddressOutOfRange,
+            FrameError::NotAllocated => MemoryError::NotAllocated,
+        })
     }
 }

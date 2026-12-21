@@ -74,12 +74,12 @@ impl PhysicalWindow {
 /// Converts OMNI's infallible mapper memory interface into the shared fallible contract.
 /// The explicit window is mandatory: this adapter never treats an arbitrary physical address
 /// as safe merely because the legacy trait accepts a u64.
-pub struct OmniPhysicalMemory<'a, M: crate::paging::PhysMem> {
+pub struct OmniPhysicalMemory<'a, M: crate::nebula_memory_contract::PhysicalMemory> {
     memory: &'a mut M,
     window: PhysicalWindow,
 }
 
-impl<'a, M: crate::paging::PhysMem> OmniPhysicalMemory<'a, M> {
+impl<'a, M: crate::nebula_memory_contract::PhysicalMemory> OmniPhysicalMemory<'a, M> {
     pub fn new(memory: &'a mut M, window: PhysicalWindow) -> Self {
         Self { memory, window }
     }
@@ -92,16 +92,15 @@ impl<'a, M: crate::paging::PhysMem> OmniPhysicalMemory<'a, M> {
     }
 }
 
-impl<M: crate::paging::PhysMem> PhysicalMemory for OmniPhysicalMemory<'_, M> {
+impl<M: crate::nebula_memory_contract::PhysicalMemory> PhysicalMemory for OmniPhysicalMemory<'_, M> {
     fn read_u64(&self, address: PhysAddr) -> Result<u64, MemoryError> {
         let address = self.checked_word(address.get())?;
-        Ok(self.memory.read_u64(address))
+        self.memory.read_u64(PhysAddr::new(address)?)
     }
 
     fn write_u64(&mut self, address: PhysAddr, value: u64) -> Result<(), MemoryError> {
         let address = self.checked_word(address.get())?;
-        self.memory.write_u64(address, value);
-        Ok(())
+        self.memory.write_u64(PhysAddr::new(address)?, value)
     }
 
     fn read_bytes(&self, address: PhysAddr, output: &mut [u8]) -> Result<(), MemoryError> {
@@ -109,14 +108,7 @@ impl<M: crate::paging::PhysMem> PhysicalMemory for OmniPhysicalMemory<'_, M> {
         if !self.window.contains(start, output.len() as u64) {
             return Err(MemoryError::PhysicalAccessFailed);
         }
-        for (index, byte) in output.iter_mut().enumerate() {
-            let current = start + index as u64;
-            let word_address = current & !7;
-            let word_address = self.checked_word(word_address)?;
-            let word = self.memory.read_u64(word_address);
-            *byte = ((word >> ((current & 7) * 8)) & 0xff) as u8;
-        }
-        Ok(())
+        self.memory.read_bytes(address, output)
     }
 
     fn write_bytes(&mut self, address: PhysAddr, input: &[u8]) -> Result<(), MemoryError> {
@@ -124,24 +116,14 @@ impl<M: crate::paging::PhysMem> PhysicalMemory for OmniPhysicalMemory<'_, M> {
         if !self.window.contains(start, input.len() as u64) {
             return Err(MemoryError::PhysicalAccessFailed);
         }
-        for (index, byte) in input.iter().enumerate() {
-            let current = start + index as u64;
-            let word_address = current & !7;
-            let word_address = self.checked_word(word_address)?;
-            let shift = (current & 7) * 8;
-            let old = self.memory.read_u64(word_address);
-            let updated = (old & !(0xffu64 << shift)) | ((*byte as u64) << shift);
-            self.memory.write_u64(word_address, updated);
-        }
-        Ok(())
+        self.memory.write_bytes(address, input)
     }
 
     fn zero_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
         if !self.window.contains(frame.get(), crate::paging::PAGE_SIZE) {
             return Err(MemoryError::PhysicalAccessFailed);
         }
-        self.memory.zero_frame(frame.get());
-        Ok(())
+        self.memory.zero_frame(frame)
     }
 }
 
@@ -154,20 +136,51 @@ mod tests {
         bytes: [u8; 8192],
     }
 
-    impl crate::paging::PhysMem for FakePhysMem {
-        fn read_u64(&self, phys: u64) -> u64 {
+    impl PhysicalMemory for FakePhysMem {
+        fn read_u64(&self, address: PhysAddr) -> Result<u64, MemoryError> {
+            let phys = address.get();
+            if phys % 8 != 0 { return Err(MemoryError::Misaligned); }
             let offset = (phys - 0x1000) as usize;
-            u64::from_le_bytes(self.bytes[offset..offset + 8].try_into().unwrap())
+            Ok(u64::from_le_bytes(self.bytes[offset..offset + 8].try_into().unwrap()))
         }
 
-        fn write_u64(&mut self, phys: u64, value: u64) {
+        fn write_u64(&mut self, address: PhysAddr, value: u64) -> Result<(), MemoryError> {
+            let phys = address.get();
+            if phys % 8 != 0 { return Err(MemoryError::Misaligned); }
             let offset = (phys - 0x1000) as usize;
             self.bytes[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
+            Ok(())
         }
 
-        fn zero_frame(&mut self, phys: u64) {
-            let offset = (phys - 0x1000) as usize;
+        fn read_bytes(&self, address: PhysAddr, output: &mut [u8]) -> Result<(), MemoryError> {
+            let start = address.get();
+            for (index, byte) in output.iter_mut().enumerate() {
+                let current = start + index as u64;
+                let word = self.read_u64(PhysAddr::new(current & !7)?)?;
+                *byte = ((word >> ((current & 7) * 8)) & 0xff) as u8;
+            }
+            Ok(())
+        }
+
+        fn write_bytes(&mut self, address: PhysAddr, input: &[u8]) -> Result<(), MemoryError> {
+            let start = address.get();
+            for (index, byte) in input.iter().enumerate() {
+                let current = start + index as u64;
+                let word_address = current & !7;
+                let old = self.read_u64(PhysAddr::new(word_address)?)?;
+                let shift = (current & 7) * 8;
+                self.write_u64(
+                    PhysAddr::new(word_address)?,
+                    (old & !(0xffu64 << shift)) | ((*byte as u64) << shift),
+                )?;
+            }
+            Ok(())
+        }
+
+        fn zero_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
+            let offset = (frame.get() - 0x1000) as usize;
             self.bytes[offset..offset + 4096].fill(0);
+            Ok(())
         }
     }
 

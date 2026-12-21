@@ -199,7 +199,8 @@ fn map_error(error: MapError) -> MemoryError {
         MapError::AlreadyMapped | MapError::HugeConflict => MemoryError::MappingExists,
         MapError::NotMapped => MemoryError::NotMapped,
         MapError::Overflow => MemoryError::AddressOverflow,
-        MapError::FreeFrame => MemoryError::BackendUnavailable,
+        MapError::FreeFrame | MapError::BackendUnavailable => MemoryError::BackendUnavailable,
+        MapError::PhysicalAccess => MemoryError::PhysicalAccessFailed,
     }
 }
 
@@ -319,7 +320,8 @@ impl<M: PhysMem, A: FrameSource, const N: usize> AddressSpaceBackend
     fn translate_phys(&self, virtual_address: u64) -> Result<Option<PhysAddr>, MemoryError> {
         self.ensure_healthy()?;
         self.mapper
-            .translate(virtual_address)
+            .translate_checked(virtual_address)
+            .map_err(map_error)?
             .map(|translation| PhysAddr::new(translation.phys))
             .transpose()
     }
@@ -352,20 +354,37 @@ mod tests {
         }
     }
 
-    impl PhysMem for FakeMemory {
-        fn read_u64(&self, phys: u64) -> u64 {
+    impl PhysicalMemory for FakeMemory {
+        fn read_u64(&self, address: PhysAddr) -> Result<u64, MemoryError> {
+            let phys = address.get();
             let offset = self.offset(phys, 8);
-            u64::from_le_bytes(self.bytes[offset..offset + 8].try_into().unwrap())
+            Ok(u64::from_le_bytes(self.bytes[offset..offset + 8].try_into().unwrap()))
         }
 
-        fn write_u64(&mut self, phys: u64, value: u64) {
+        fn write_u64(&mut self, address: PhysAddr, value: u64) -> Result<(), MemoryError> {
+            let phys = address.get();
             let offset = self.offset(phys, 8);
             self.bytes[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
+            Ok(())
         }
 
-        fn zero_frame(&mut self, phys: u64) {
+        fn read_bytes(&self, address: PhysAddr, output: &mut [u8]) -> Result<(), MemoryError> {
+            let offset = self.offset(address.get(), output.len());
+            output.copy_from_slice(&self.bytes[offset..offset + output.len()]);
+            Ok(())
+        }
+
+        fn write_bytes(&mut self, address: PhysAddr, input: &[u8]) -> Result<(), MemoryError> {
+            let offset = self.offset(address.get(), input.len());
+            self.bytes[offset..offset + input.len()].copy_from_slice(input);
+            Ok(())
+        }
+
+        fn zero_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
+            let phys = frame.get();
             let offset = self.offset(phys, PAGE_SIZE as usize);
             self.bytes[offset..offset + PAGE_SIZE as usize].fill(0);
+            Ok(())
         }
     }
 
