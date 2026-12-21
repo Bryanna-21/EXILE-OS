@@ -191,9 +191,10 @@ need('"--k3-runtime", "--k4", "--smp"' in k3_qemu
      and '"-smp", str(vcpus)' in k3_qemu
      and 'for machine in ("pc", "q35")' in k3_qemu
      and "EUK: K4 remote TLB shootdown acknowledged before address-space reclaim" in k3_qemu
-     and "result.stdout.count(ack) < 2" in k3_qemu
-     and "result.stdout.index(ack) > result.stdout.index(process_b_reclaim)" in k3_qemu,
-     "K3 pc/q35 runtime must exercise two-vCPU K4 remote-shootdown acknowledgements before process reclaim")
+     and "acknowledgements_before_b < 2" in k3_qemu
+     and "result.stdout[:process_b_index].count(ack)" in k3_qemu
+     and "process_b_index = result.stdout.index(process_b_reclaim)" in k3_qemu,
+     "K3 pc/q35 runtime must require two-vCPU K4 remote-shootdown acknowledgements before process-B reclaim")
 k4_scheduler = (ROOT / "src/k4/per_cpu_scheduler.rs").read_text(encoding="utf-8")
 need("Migration is deliberately limited to Ready threads that have never run." in k4_scheduler
      and "AP process scheduling" in k4_scheduler
@@ -254,7 +255,7 @@ runtime_compact = "".join(runtime.split())
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
 need("D5 remains the sole process identity/ownership authority" in runtime
      and "processes.prepare_launch_on(" in runtime_compact
-     and "static K3_CLUSTER: Cluster<4,K3StackMem" in runtime_compact
+     and "staticK3_CLUSTER:Cluster<4,K3StackMem" in runtime_compact
      and "K3_CLUSTER.install(cpu,kernel)" in runtime_compact
      and "create_in_space_on(" in runtime
      and "thread_exited_on(env,cpuasu32" in runtime_compact,
@@ -350,9 +351,9 @@ need("let state_guard = K3_RUNTIME_LOCK.lock()" in timer_handler
      "K3 timer-side D6 IPC/synchronization access must share the runtime ticket")
 
 need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
-     and "processes.create(" in runtime_compact and "processes.add_thread(" in runtime_compact
-     and "processes.prepare_launch(" in runtime_compact and "processes.launch_info(" in runtime_compact
-     and "processes.exit(" in runtime_compact and "processes.thread_exited(" in runtime_compact
+     and "processes.create(" in runtime_compact and "processes.add_thread_on(" in runtime_compact
+     and "processes.prepare_launch_on(" in runtime_compact and "processes.launch_info_on(" in runtime_compact
+     and "processes.exit(" in runtime_compact and "processes.thread_exited_on(" in runtime_compact
      and "K3_LIVE_PROCESSES.load(Ordering::Acquire) == 0" in runtime
      and "K3_LIVE_PROCESSES.fetch_sub(1, Ordering::AcqRel)" in runtime
      and "K3_LIVE_PROCESSES.store(2, Ordering::Release)" in runtime
@@ -360,8 +361,8 @@ need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
      and "dispatch::reschedule(k3_local_slot())" in runtime_compact
      and "dispatch::exit_current(k3_local_slot()" in runtime_compact
      and "enter_user(&frame)" in runtime_compact
-     and "release_runtime_state(processes, env)" in runtime,
-     "ring-3 runtime must use D5 ProcessTable ownership, thread records, launch frames and CR3 contexts")
+     and "release_runtime_state(processes, env)" in runtime_compact,
+     "ring-3 runtime must use CPU-qualified D5 ProcessTable ownership, launch frames and CR3 contexts")
 need("AddressSpace::new" in runtime and "ProcessTable" in runtime and "ProcState::Running" in runtime
      and "processes.owner_of(thread_a)" in runtime_compact and "processes.owner_of(thread_b)" in runtime_compact,
      "two live D5 ProcessTable processes and their owned threads must be retained by the runtime")

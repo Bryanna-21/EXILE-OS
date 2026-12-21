@@ -259,11 +259,7 @@ impl K3Scheduler {
         self.local_slot().with(|kernel| kernel.destroy(thread))
     }
 
-    fn reap_on(
-        &self,
-        cpu: usize,
-        thread: crate::thread::Handle,
-    ) -> Result<i32, KThreadError> {
+    fn reap_on(&self, cpu: usize, thread: crate::thread::Handle) -> Result<i32, KThreadError> {
         let slot = self
             .cluster
             .slot(cpu)
@@ -572,11 +568,7 @@ impl ProcessEnv for K3ProcessEnv<'_> {
         self.reap_thread_on(self.current_cpu(), thread)
     }
 
-    fn reap_thread_on(
-        &mut self,
-        cpu: u32,
-        thread: crate::thread::Handle,
-    ) -> Result<(), EnvError> {
+    fn reap_thread_on(&mut self, cpu: u32, thread: crate::thread::Handle) -> Result<(), EnvError> {
         match self.scheduler.reap_on(cpu as usize, thread) {
             Ok(_) => Ok(()),
             Err(KThreadError::Thread(ThreadError::Stale)) => Err(EnvError::Gone),
@@ -838,7 +830,8 @@ extern "sysv64" fn k3_idle(_: u64) -> i32 {
             if stack_a == 0
                 || stack_b == 0
                 || stack_a == stack_b
-                || K3_STACK_SWITCHES.load(Ordering::Acquire) < if ap_process_expected { 5 } else { 4 }
+                || K3_STACK_SWITCHES.load(Ordering::Acquire)
+                    < if ap_process_expected { 5 } else { 4 }
                 || (ap_process_expected
                     && (stack_c == 0
                         || stack_c == stack_a
@@ -863,9 +856,6 @@ extern "sysv64" fn k3_idle(_: u64) -> i32 {
             crate::serial("EUK: K3 per-process kernel stacks switched and reclaimed\n");
             crate::serial("EUK: K3 D5 ProcessTable exit/reap/reclaim ok\n");
             crate::serial("EUK: K3 dual-process CR3 handoff and isolation ok\n");
-            if ap_process_expected {
-                crate::serial("EUK: K3 AP ring-3 process and syscall path verified\n");
-            }
             crate::finish(true);
         }
         // Idle is the preemption point: timer ticks wake timed IPC waiters and sleepers, then
@@ -1056,9 +1046,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                         fail("AP ring-3 process exit, output or parent wait status failed");
                     }
                 }
-                if processes.live() != 1
-                    || env.scheduler.check_invariants().is_err()
-                {
+                if processes.live() != 1 || env.scheduler.check_invariants().is_err() {
                     fail(
                         "deferred process-B exit status, reclamation or scheduler invariant failed",
                     );
@@ -2103,7 +2091,12 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
             .live_owner_identity_on(cpu, current)
             .map(|identity| identity.0)
             != Some(PID_B.load(Ordering::Acquire))
-        || processes.live() != 2
+        || processes.live()
+            != if PID_C.load(Ordering::Acquire) != 0 {
+                3
+            } else {
+                2
+            }
     {
         fail("user-fault containment process/thread ownership invariant failed");
     }
@@ -2681,7 +2674,13 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
             Err(_) => fail("D5 AP process C thread/stack allocation"),
         };
         if processes
-            .add_thread_on(handle_c, ap_cpu as u32, thread_c, None, TlsContext::default())
+            .add_thread_on(
+                handle_c,
+                ap_cpu as u32,
+                thread_c,
+                None,
+                TlsContext::default(),
+            )
             .is_err()
             || processes
                 .prepare_launch_on(
