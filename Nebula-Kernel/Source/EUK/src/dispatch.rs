@@ -579,20 +579,35 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
             let Some(h) = src.sched().find_unstarted() else {
                 return Ok(None);
             };
-            let (entry, arg, priority, address_space) = src.sched_mut().take_unstarted(h)?;
-            src.destroy(h)?; // Terminated and off-CPU: scrubs and frees the stack
+            // Read the complete creation record before changing the source. In particular, if
+            // the destination has no capacity or its stack allocation fails, the original
+            // source handle and its address-space binding remain untouched.
+            let thread = src.sched().thread(h)?;
+            let (entry, arg) = thread.entry();
+            let priority = thread.priority();
+            let address_space = thread.address_space();
             let params = ThreadParams {
                 entry: entry as u64,
                 arg: arg as u64,
                 priority,
             };
-            match dst.create_in_space(params, address_space) {
-                Ok(nh) => Ok(Some(nh)),
-                Err(e) => {
-                    src.create_in_space(params, address_space)?; // restore the original binding
-                    Err(e)
-                }
+
+            // Reserve the destination first while both CPU scheduler locks are held. It cannot
+            // run until the locks are released, so the source remains the sole runnable copy.
+            let nh = dst.create_in_space(params, address_space)?;
+            if let Err(error) = src.sched_mut().take_unstarted(h) {
+                // The source is still intact. Retire the unpublished destination reservation.
+                let _ = dst.sched_mut().kill(nh, -1);
+                dst.destroy(nh)?;
+                return Err(error.into());
             }
+            if let Err(error) = src.destroy(h) {
+                // Source teardown failed after termination; do not leave two runnable copies.
+                let _ = dst.sched_mut().kill(nh, -1);
+                dst.destroy(nh)?;
+                return Err(error);
+            }
+            Ok(Some(nh))
         })?;
         if let Some(handle) = moved {
             if let Some(h) = hooks() {
@@ -1877,10 +1892,15 @@ mod cluster_tests {
         for _ in 0..7 {
             c.create_on(1, params(3)).unwrap(); // idle + 7 = all 8 slots
         }
-        c.create_on(0, params(3)).unwrap();
+        let original = c.create_in_space_on(0, params(3), 0x77).unwrap();
         assert!(c.migrate_unstarted(0, 1).is_err());
-        assert_eq!(c.load(0), Some(1), "thread restored on the source");
+        assert_eq!(c.load(0), Some(1), "source thread remains runnable");
         assert_eq!(c.load(1), Some(7));
+        assert_eq!(
+            c.address_space_of(original),
+            Ok(0x77),
+            "failed destination allocation must not invalidate the source handle"
+        );
     }
 
     #[test]
