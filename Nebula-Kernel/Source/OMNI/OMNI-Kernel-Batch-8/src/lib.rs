@@ -22,6 +22,8 @@ pub mod nebula_address_space;
 pub mod nebula_memory;
 #[path = "../../../../Core/Memory/src/contract.rs"]
 pub mod nebula_memory_contract;
+#[path = "../../../../Core/Interrupts/src/lib.rs"]
+pub mod nebula_interrupt_contract;
 pub mod modules;
 pub mod multiboot;
 pub mod paging;
