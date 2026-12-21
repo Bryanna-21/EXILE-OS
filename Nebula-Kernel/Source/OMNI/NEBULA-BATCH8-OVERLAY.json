@@ -173,8 +173,8 @@
     },
     {
       "path": "src/frames.rs",
-      "git_blob_sha": "975352971a645e7b3d53ba38bc617bf55f5643dc",
-      "bytes": 4896
+      "git_blob_sha": "56f430b6e82c9c4cdabfa5deb81cff5f6d42f590",
+      "bytes": 5480
     },
     {
       "path": "src/idt.rs",
@@ -208,8 +208,8 @@
     },
     {
       "path": "src/paging.rs",
-      "git_blob_sha": "d8fdc6b77af7dc5bb7f4eb1a0c2258f94c812c96",
-      "bytes": 16636
+      "git_blob_sha": "ceb6c6615b97cc5469afb0c0dd84c9b3d5d43ff9",
+      "bytes": 18789
     },
     {
       "path": "src/preempt.rs",
@@ -433,8 +433,8 @@
     },
     {
       "path": "tests/paging_tests.rs",
-      "git_blob_sha": "a9f73ac100e56a9e81fc7639e29952269ed9b5a0",
-      "bytes": 13323
+      "git_blob_sha": "2d0eb3bd91da6cd232b34494707ea777368e8554",
+      "bytes": 15167
     },
     {
       "path": "tests/preempt_tests.rs",
