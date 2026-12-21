@@ -1821,6 +1821,10 @@ fn syscall_failure(_error: UserError) -> ! {
 /// owner and frame adapter remain live for the complete non-returning test.
 pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_root: u64) -> ! {
     ensure_bsp_cpu_local();
+    if kernel_root == 0 {
+        fail("K3 runtime received a null kernel CR3");
+    }
+    crate::smp::cpu_local::current().set_active_cr3(kernel_root);
     if USER_ELF.len() < 64 {
         fail("static user ELF missing or truncated");
     }
