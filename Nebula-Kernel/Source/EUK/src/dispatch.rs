@@ -401,6 +401,7 @@ pub struct GHandle {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClusterError {
     BadCpu,
+    AddressSpaceMismatch,
     Kernel(Error),
 }
 
@@ -487,6 +488,33 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
             }
         }
         Ok(out)
+    }
+
+    /// Atomically validate a process thread's address-space identity and wake it under the
+    /// owning CPU's scheduler lock. This prevents a stale/reused handle from passing a separate
+    /// identity check and then waking a different thread.
+    pub fn wake_in_space(
+        &self,
+        thread: GHandle,
+        expected: AddressSpaceId,
+    ) -> Result<WakeOutcome, ClusterError> {
+        let slot = self.slot(thread.cpu).ok_or(ClusterError::BadCpu)?;
+        if !slot.is_installed() {
+            return Err(ClusterError::BadCpu);
+        }
+        let outcome = slot.with(|kernel| {
+            let actual = kernel.address_space_of(thread.handle)?;
+            if actual != expected {
+                return Err(ClusterError::AddressSpaceMismatch);
+            }
+            kernel.sched_mut().wake(thread.handle).map_err(Error::from).map_err(ClusterError::from)
+        })?;
+        if outcome == WakeOutcome::Woken && thread.cpu != Self::this_cpu() {
+            if let Some(h) = hooks() {
+                (h.kick_cpu)(thread.cpu);
+            }
+        }
+        Ok(outcome)
     }
 
     /// Moves one never-run Ready thread from `from` to `to`, atomically with respect to both
