@@ -4,7 +4,7 @@
 
 use crate::{
     address_space::{FrameAlloc, FrameError, MemError, PhysMem},
-    nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory},
+    nebula_memory_contract::{AddressSpaceBackend, FrameAddr, FrameProvider, FrameRange, MemoryError, PagePermissions, PhysAddr, PhysicalMemory},
 };
 
 pub struct D5FrameProvider<'a, A: FrameAlloc> {
@@ -69,6 +69,108 @@ impl<M: PhysMem> PhysicalMemory for D5PhysicalMemory<'_, M> {
         self.memory.zero_page(frame.get()).map_err(map_mem_error)
     }
 }
+
+
+/// Address-space view that keeps D5's page-table ownership and physical-memory rollback
+/// authoritative while exposing the shared contract to canonical runtime callers.
+pub struct D5AddressSpaceBackend<'a, M: PhysMem, A: FrameAlloc> {
+    space: &'a mut crate::address_space::AddressSpace,
+    memory: &'a mut M,
+    frames: &'a mut A,
+}
+
+impl<'a, M: PhysMem, A: FrameAlloc> D5AddressSpaceBackend<'a, M, A> {
+    pub fn new(
+        space: &'a mut crate::address_space::AddressSpace,
+        memory: &'a mut M,
+        frames: &'a mut A,
+    ) -> Self {
+        Self { space, memory, frames }
+    }
+}
+
+fn map_space_error(error: crate::address_space::Error) -> MemoryError {
+    use crate::address_space::Error;
+    match error {
+        Error::NoFrames => MemoryError::OutOfFrames,
+        Error::NoSuchRegion | Error::NotMapped => MemoryError::NotMapped,
+        Error::Wx => MemoryError::WriteExecuteViolation,
+        Error::Phys => MemoryError::PhysicalAccessFailed,
+        Error::Active => MemoryError::ActiveAddressSpace,
+        Error::Perm | Error::NotUser | Error::BadPerms => MemoryError::PermissionDenied,
+        Error::Overlap => MemoryError::MappingExists,
+        Error::Misaligned | Error::BadFrame => MemoryError::Misaligned,
+        _ => MemoryError::BackendUnavailable,
+    }
+}
+
+impl<M: PhysMem, A: FrameAlloc> AddressSpaceBackend for D5AddressSpaceBackend<'_, M, A> {
+    type Mapping = FrameRange;
+
+    fn root(&self) -> Result<FrameAddr, MemoryError> {
+        FrameAddr::new(self.space.cr3_value())
+    }
+
+    fn map(
+        &mut self,
+        virtual_address: u64,
+        frames: FrameRange,
+        permissions: PagePermissions,
+    ) -> Result<Self::Mapping, MemoryError> {
+        let permissions = permissions.validate()?;
+        if !permissions.user {
+            return Err(MemoryError::PermissionDenied);
+        }
+        self.space
+            .map_contiguous_frames(
+                self.memory,
+                self.frames,
+                virtual_address,
+                frames.start.get(),
+                frames.pages,
+                crate::address_space::Perms {
+                    read: true,
+                    write: permissions.writable,
+                    exec: permissions.executable,
+                    user: true,
+                },
+            )
+            .map_err(map_space_error)?;
+        Ok(frames)
+    }
+
+    fn unmap(&mut self, virtual_address: u64) -> Result<FrameRange, MemoryError> {
+        let region = self.space.region_at(virtual_address).copied().ok_or(MemoryError::NotMapped)?;
+        if region.owned {
+            return Err(MemoryError::OwnershipMismatch);
+        }
+        let (physical, _) = self
+            .space
+            .translate(self.memory, virtual_address)
+            .map_err(map_space_error)?
+            .ok_or(MemoryError::NotMapped)?;
+        let start = FrameAddr::new(physical)?;
+        let pages = (region.end - region.start) / crate::address_space::PAGE;
+        let range = FrameRange::new(start, pages)?;
+        self.space
+            .unmap_region(self.memory, self.frames, virtual_address)
+            .map_err(map_space_error)?;
+        Ok(range)
+    }
+
+    fn translate(&self, virtual_address: u64) -> Result<Option<PhysAddr>, MemoryError> {
+        self.space
+            .translate(self.memory, virtual_address)
+            .map_err(map_space_error)?
+            .map(|(physical, _)| PhysAddr::new(physical))
+            .transpose()
+    }
+
+    fn is_active(&self, root: FrameAddr) -> bool {
+        self.space.cr3_value() == root.get() && self.space.is_active()
+    }
+}
+
 
 fn map_mem_error(_: MemError) -> MemoryError {
     MemoryError::PhysicalAccessFailed
