@@ -1065,7 +1065,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     .current()
                     .unwrap_or_else(|| fail("scheduler has no process A thread"));
                 if processes
-                    .live_owner_identity(current)
+                    .live_owner_identity_on(cpu, current)
                     .map(|identity| identity.0)
                     != Some(PID_A.load(Ordering::Acquire))
                 {
@@ -1152,7 +1152,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     .current()
                     .unwrap_or_else(|| fail("EchoService client has no current thread"));
                 if processes
-                    .live_owner_identity(current)
+                    .live_owner_identity_on(cpu, current)
                     .map(|identity| identity.0)
                     != Some(receiver.0)
                 {
@@ -1213,7 +1213,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     .current()
                     .unwrap_or_else(|| fail("K3 IPC send has no current thread"));
                 if processes
-                    .live_owner_identity(current)
+                    .live_owner_identity_on(cpu, current)
                     .map(|identity| identity.0)
                     != Some(sender.0)
                 {
@@ -1287,7 +1287,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     .current()
                     .unwrap_or_else(|| fail("K3 IPC probe has no current thread"));
                 if processes
-                    .live_owner_identity(current)
+                    .live_owner_identity_on(cpu, current)
                     .map(|identity| identity.0)
                     != Some(sender.0)
                 {
@@ -1342,7 +1342,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     fail("process A CANCEL grant receive has no current thread")
                 });
                 if processes
-                    .live_owner_identity(current)
+                    .live_owner_identity_on(cpu, current)
                     .map(|identity| identity.0)
                     != Some(receiver.0)
                 {
@@ -1394,7 +1394,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     .current()
                     .unwrap_or_else(|| fail("process A IPC cancellation has no current thread"));
                 if processes
-                    .live_owner_identity(current)
+                    .live_owner_identity_on(cpu, current)
                     .map(|identity| identity.0)
                     != Some(sender.0)
                 {
@@ -1440,7 +1440,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     fail("process A IPC capability close has no current thread")
                 });
                 if processes
-                    .live_owner_identity(current)
+                    .live_owner_identity_on(cpu, current)
                     .map(|identity| identity.0)
                     != Some(sender.0)
                 {
@@ -1472,7 +1472,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     .current()
                     .unwrap_or_else(|| fail("process A yield has no current thread"));
                 if processes
-                    .live_owner_identity(current)
+                    .live_owner_identity_on(cpu, current)
                     .map(|identity| identity.0)
                     != Some(PID_A.load(Ordering::Acquire))
                 {
@@ -1515,7 +1515,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     .current()
                     .unwrap_or_else(|| fail("process B CANCEL grant send has no current thread"));
                 if processes
-                    .live_owner_identity(current)
+                    .live_owner_identity_on(cpu, current)
                     .map(|identity| identity.0)
                     != Some(sender.0)
                 {
@@ -1591,7 +1591,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     .current()
                     .unwrap_or_else(|| fail("EchoService send has no current thread"));
                 if processes
-                    .live_owner_identity(current)
+                    .live_owner_identity_on(cpu, current)
                     .map(|identity| identity.0)
                     != Some(sender.0)
                 {
@@ -1646,7 +1646,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     .current()
                     .unwrap_or_else(|| fail("process B timed IPC receive has no current thread"));
                 if processes
-                    .live_owner_identity(current)
+                    .live_owner_identity_on(cpu, current)
                     .map(|identity| identity.0)
                     != Some(PID_B.load(Ordering::Acquire))
                 {
@@ -1711,7 +1711,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                         .current()
                         .unwrap_or_else(|| fail("process B IPC receive has no current thread"));
                     if processes
-                        .live_owner_identity(current)
+                        .live_owner_identity_on(cpu, current)
                         .map(|identity| identity.0)
                         != Some(PID_B.load(Ordering::Acquire))
                     {
@@ -1847,7 +1847,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     .current()
                     .unwrap_or_else(|| fail("process B getpid has no current thread"));
                 if processes
-                    .live_owner_identity(current)
+                    .live_owner_identity_on(cpu, current)
                     .map(|identity| identity.0)
                     != Some(PID_B.load(Ordering::Acquire))
                 {
@@ -1894,7 +1894,7 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     .current()
                     .unwrap_or_else(|| fail("process B exit has no current thread"));
                 let handle_b = processes
-                    .owner_of(current)
+                    .owner_of_on(cpu, current)
                     .unwrap_or_else(|| fail("D5 process B owner missing"));
                 let handle_a = processes
                     .root()
@@ -2036,7 +2036,7 @@ pub fn handle_user_fault(frame: &mut TrapFrame, cr2: u64) -> bool {
             .map(|identity| identity.0)
             != Some(PID_A.load(Ordering::Acquire))
         || processes
-            .live_owner_identity(current)
+            .live_owner_identity_on(cpu, current)
             .map(|identity| identity.0)
             != Some(PID_B.load(Ordering::Acquire))
         || processes.live() != 2
