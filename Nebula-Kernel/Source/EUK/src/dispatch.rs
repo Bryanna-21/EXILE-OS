@@ -579,17 +579,17 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
             let Some(h) = src.sched().find_unstarted() else {
                 return Ok(None);
             };
-            let (entry, arg, priority) = src.sched_mut().take_unstarted(h)?;
+            let (entry, arg, priority, address_space) = src.sched_mut().take_unstarted(h)?;
             src.destroy(h)?; // Terminated and off-CPU: scrubs and frees the stack
             let params = ThreadParams {
                 entry: entry as u64,
                 arg: arg as u64,
                 priority,
             };
-            match dst.create(params) {
+            match dst.create_in_space(params, address_space) {
                 Ok(nh) => Ok(Some(nh)),
                 Err(e) => {
-                    src.create(params)?; // put it back; never lose a thread
+                    src.create_in_space(params, address_space)?; // restore the original binding
                     Err(e)
                 }
             }
@@ -1854,6 +1854,21 @@ mod cluster_tests {
         assert_eq!((c.load(0), c.load(1)), (Some(3), Some(1)));
         assert_eq!(total(&c), 4, "no thread lost or duplicated");
         assert_eq!(c.migrate_unstarted(0, 0), Err(ClusterError::BadCpu));
+    }
+
+    #[test]
+    fn migration_preserves_process_address_space_identity() {
+        let c = cluster();
+        let original = c
+            .create_in_space_on(0, params(3), 0x42)
+            .expect("create process thread");
+        assert_eq!(c.address_space_of(original), Ok(0x42));
+
+        let moved = c.migrate_unstarted(0, 1).unwrap().expect("movable");
+        assert_eq!(moved.cpu, 1);
+        assert_eq!(c.address_space_of(moved), Ok(0x42));
+        assert_eq!(c.load(0), Some(0));
+        assert_eq!(c.load(1), Some(1));
     }
 
     #[test]

@@ -29,7 +29,8 @@
 //!   switches and then calls `switch_complete()`.
 use crate::runqueue::RunQueues;
 use crate::thread::{
-    AddressSpaceId, BlockReason, Error, Handle, KERNEL_ADDRESS_SPACE, PRIORITY_LEVELS, Priority, State, Thread, ThreadTable, WakeReason,
+    AddressSpaceId, BlockReason, Error, Handle, KERNEL_ADDRESS_SPACE, PRIORITY_LEVELS, Priority,
+    State, Thread, ThreadTable, WakeReason,
 };
 
 pub const SLICE_TICKS: u32 = 4;
@@ -135,20 +136,28 @@ impl<const N: usize> Scheduler<N> {
 
     /// Removes an unstarted Ready thread from this scheduler for migration. The thread is
     /// Terminated here (status `MIGRATED_STATUS`) and must be reaped by the caller; the returned
-    /// `(entry, arg, priority)` recreates it elsewhere. Refuses anything that has run, is running,
-    /// is mid-switch, or is idle, leaving it untouched.
-    pub fn take_unstarted(&mut self, h: Handle) -> Result<(usize, usize, Priority), Error> {
+    /// `(entry, arg, priority, address_space)` recreates it elsewhere without losing its
+    /// process address-space binding. Refuses anything that has run, is running, is mid-switch,
+    /// or is idle, leaving it untouched.
+    pub fn take_unstarted(
+        &mut self,
+        h: Handle,
+    ) -> Result<(usize, usize, Priority, AddressSpaceId), Error> {
         let t = self.table.get(h)?;
         if t.is_idle() {
             return Err(Error::IsIdle);
         }
         if t.state() != State::Ready || t.dispatches() != 0 || t.on_cpu() {
-            return Err(Error::InvalidTransition { from: t.state(), to: State::Terminated });
+            return Err(Error::InvalidTransition {
+                from: t.state(),
+                to: State::Terminated,
+            });
         }
         let (entry, arg) = t.entry();
         let prio = t.priority();
+        let address_space = t.address_space();
         self.kill(h, MIGRATED_STATUS)?;
-        Ok((entry, arg, prio))
+        Ok((entry, arg, prio, address_space))
     }
 
     pub fn current(&self) -> Option<Handle> {
@@ -1385,19 +1394,31 @@ mod tests {
         assert_eq!(run(&mut s).next, blocked);
         s.block_current(BlockReason::Event(9)).unwrap();
         assert_eq!(s.cancel(blocked), Ok(WakeOutcome::Woken));
-        assert_eq!(s.thread(blocked).unwrap().wake_reason(), WakeReason::Cancelled);
+        assert_eq!(
+            s.thread(blocked).unwrap().wake_reason(),
+            WakeReason::Cancelled
+        );
         assert_eq!(s.thread(blocked).unwrap().state(), State::Ready);
 
         assert_eq!(run(&mut s).next, blocked);
         assert_eq!(s.sleep_current(100), Ok(SleepOutcome::Sleeping));
         assert_eq!(s.cancel(blocked), Ok(WakeOutcome::Woken));
-        assert_eq!(s.thread(blocked).unwrap().wake_reason(), WakeReason::Cancelled);
+        assert_eq!(
+            s.thread(blocked).unwrap().wake_reason(),
+            WakeReason::Cancelled
+        );
         assert_eq!(s.thread(blocked).unwrap().state(), State::Ready);
 
         assert_eq!(run(&mut s).next, blocked);
         assert_eq!(s.cancel(blocked), Ok(WakeOutcome::Pending));
-        assert_eq!(s.block_current(BlockReason::Event(10)), Ok(BlockOutcome::Continue));
-        assert_eq!(s.thread(blocked).unwrap().wake_reason(), WakeReason::Cancelled);
+        assert_eq!(
+            s.block_current(BlockReason::Event(10)),
+            Ok(BlockOutcome::Continue)
+        );
+        assert_eq!(
+            s.thread(blocked).unwrap().wake_reason(),
+            WakeReason::Cancelled
+        );
         s.check_invariants().unwrap();
     }
 
@@ -1543,10 +1564,16 @@ mod tests {
         let idle = s.idle().unwrap();
         assert_eq!(s.take_unstarted(idle), Err(Error::IsIdle));
         run(&mut s); // a (higher priority) is now Running and has been dispatched
-        assert!(matches!(s.take_unstarted(a), Err(Error::InvalidTransition { .. })));
+        assert!(matches!(
+            s.take_unstarted(a),
+            Err(Error::InvalidTransition { .. })
+        ));
         assert_eq!(s.find_unstarted(), Some(b));
-        let (entry, arg, prio) = s.take_unstarted(b).unwrap();
-        assert_eq!((entry, arg, prio), (0x20, 9, p(2)));
+        let (entry, arg, prio, address_space) = s.take_unstarted(b).unwrap();
+        assert_eq!(
+            (entry, arg, prio, address_space),
+            (0x20, 9, p(2), KERNEL_ADDRESS_SPACE)
+        );
         assert_eq!(s.thread(b).unwrap().state(), State::Terminated);
         assert_eq!(s.thread(b).unwrap().exit_status(), Some(MIGRATED_STATUS));
         assert_eq!(s.find_unstarted(), None);
@@ -1566,7 +1593,6 @@ mod tests {
     }
 }
 
-
 #[cfg(test)]
 mod address_space_tests {
     use super::*;
@@ -1584,5 +1610,26 @@ mod address_space_tests {
 
         let kernel = scheduler.reserve(Priority::DEFAULT, 0x2000, 0).unwrap();
         assert_eq!(scheduler.address_space_of(kernel), Ok(KERNEL_ADDRESS_SPACE));
+    }
+
+    #[test]
+    fn taking_unstarted_process_thread_preserves_address_space() {
+        let mut scheduler = Scheduler::<4>::new();
+        let process_thread = scheduler
+            .reserve_in_space(Priority::DEFAULT, 0x3000, 0, 0x42)
+            .unwrap();
+        scheduler.publish(process_thread).unwrap();
+
+        let (entry, arg, priority, address_space) =
+            scheduler.take_unstarted(process_thread).unwrap();
+        assert_eq!(
+            (entry, arg, priority, address_space),
+            (0x3000, 0, Priority::DEFAULT, 0x42)
+        );
+        assert_eq!(scheduler.address_space_of(process_thread), Ok(0x42));
+        assert_eq!(
+            scheduler.thread(process_thread).unwrap().state(),
+            State::Terminated
+        );
     }
 }
