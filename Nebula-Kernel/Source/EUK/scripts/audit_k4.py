@@ -164,6 +164,13 @@ def main():
                   "pub fn create_process_thread", "pub fn wake_process_thread",
                   "allowed_cpus", "create_in_space_on"):
         need(token in process_scheduler, "K4 process-aware scheduling boundary missing: " + token)
+    for token in ("cluster.address_space_of(thread.owner)", "AddressSpaceMismatch",
+                  "fn validate_thread_binding", "process_thread_binding_must_match_dispatcher_address_space"):
+        need(token in process_scheduler, "K4 process-thread ownership validation missing: " + token)
+    need("pub fn address_space_of(&self, thread: GHandle)" in read(SRC / "dispatch.rs"),
+         "dispatcher must expose authoritative live thread address-space identity")
+    need('src/k4/process_scheduler.rs' in read(ROOT / "scripts/test_k4.py"),
+         "K4 host runner must compile and execute process-scheduler policy tests")
     need("pub mod process_scheduler" in read(SRC / "k4/mod.rs")
          and "#[cfg(euk_k4_smp)]" in read(SRC / "k4/mod.rs"),
          "process scheduling adapter must remain behind the opt-in K4 SMP cfg")
