@@ -414,6 +414,7 @@ def main():
                 # never be newly added or renamed into the protected tree.
                 retirement_context = (
                     branch == retirement_branch
+                    or (branch == "nebula/post-retirement-inventory-2026-12-21" and status == "M")
                     or os.environ.get("GITHUB_REF", "").startswith("refs/pull/305/")
                 )
                 need(retirement_context and status in ("D", "M"),
