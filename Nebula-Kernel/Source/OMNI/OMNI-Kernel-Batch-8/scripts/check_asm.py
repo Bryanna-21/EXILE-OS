@@ -52,8 +52,8 @@ def main():
         expected_push = ["rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp",
                          "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"]
         expected_pop = list(reversed(expected_push))
-        push_order = re.findall(r"\\bpushq?\\s+%([a-z0-9]+)", common)
-        pop_order = re.findall(r"\\bpopq?\\s+%([a-z0-9]+)", common)
+        push_order = re.findall(r"\bpushq?\s+%([a-z0-9]+)", common)
+        pop_order = re.findall(r"\bpopq?\s+%([a-z0-9]+)", common)
         check("isr_common push order matches shared TrapFrame", push_order == expected_push)
         check("isr_common pop order restores shared TrapFrame", pop_order == expected_pop)
         check("isr_common aligns the stack for fxsave (and $-16)", re.search(r"and\s+\$0xfffffffffffffff0,%rsp", common) is not None)
