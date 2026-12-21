@@ -160,6 +160,38 @@ pub trait AddressSpaceBackend {
         self.translate(virtual_address)
             .map(|translation| translation.map(|value| value.physical))
     }
+
+    /// Unmap a caller-owned range and complete TLB invalidation before returning its frames.
+    ///
+    /// If invalidation fails, the page-table mapping is already gone but the caller still owns
+    /// the frame range returned by its original map operation. It must quarantine those frames
+    /// and retry the invalidation before releasing or reusing them.
+    fn unmap_region_with_tlb<I: TlbInvalidator>(
+        &mut self,
+        virtual_address: u64,
+        invalidator: &mut I,
+    ) -> Result<FrameRange, MemoryError> {
+        let root = self.root_frame()?;
+        let frames = self.unmap_region(virtual_address)?;
+        invalidator
+            .invalidate_range(root, virtual_address, frames.pages)
+            .map_err(|_| MemoryError::ShootdownFailed)?;
+        Ok(frames)
+    }
+}
+
+/// Architecture-specific TLB invalidation for an address-space mapping range.
+///
+/// Implementations must complete local invalidation and any required remote shootdown before
+/// returning success. A failed invalidation leaves the caller-owned frames quarantined: the
+/// mapping has been removed, but those frames must not be reused until invalidation is retried.
+pub trait TlbInvalidator {
+    fn invalidate_range(
+        &mut self,
+        root: FrameAddr,
+        virtual_start: u64,
+        pages: u64,
+    ) -> Result<(), MemoryError>;
 }
 
 /// Common preflight contract for address-space teardown.
@@ -174,6 +206,90 @@ pub trait AddressSpaceLifecycle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct TestBackend {
+        root: FrameAddr,
+        mapping: Option<FrameRange>,
+    }
+
+    impl AddressSpaceBackend for TestBackend {
+        type Mapping = FrameRange;
+
+        fn root_frame(&self) -> Result<FrameAddr, MemoryError> {
+            Ok(self.root)
+        }
+
+        fn map_region(
+            &mut self,
+            _virtual_address: u64,
+            frames: FrameRange,
+            _permissions: PagePermissions,
+        ) -> Result<Self::Mapping, MemoryError> {
+            self.mapping = Some(frames);
+            Ok(frames)
+        }
+
+        fn unmap_region(&mut self, _virtual_address: u64) -> Result<FrameRange, MemoryError> {
+            self.mapping.take().ok_or(MemoryError::NotMapped)
+        }
+
+        fn translate(&self, _virtual_address: u64) -> Result<Option<Translation>, MemoryError> {
+            Ok(None)
+        }
+    }
+
+    struct RecordingTlb {
+        root: Option<FrameAddr>,
+        virtual_start: u64,
+        pages: u64,
+        fail: bool,
+    }
+
+    impl TlbInvalidator for RecordingTlb {
+        fn invalidate_range(
+            &mut self,
+            root: FrameAddr,
+            virtual_start: u64,
+            pages: u64,
+        ) -> Result<(), MemoryError> {
+            self.root = Some(root);
+            self.virtual_start = virtual_start;
+            self.pages = pages;
+            if self.fail {
+                Err(MemoryError::ShootdownFailed)
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    #[test]
+    fn unmap_contract_invalidates_the_exact_root_and_range_before_returning_frames() {
+        let root = FrameAddr::new(0x1000).unwrap();
+        let frames = FrameRange::new(FrameAddr::new(0x20_000).unwrap(), 3).unwrap();
+        let mut backend = TestBackend { root, mapping: Some(frames) };
+        let mut tlb = RecordingTlb { root: None, virtual_start: 0, pages: 0, fail: false };
+        assert_eq!(backend.unmap_region_with_tlb(0x4000, &mut tlb), Ok(frames));
+        assert_eq!(tlb.root, Some(root));
+        assert_eq!(tlb.virtual_start, 0x4000);
+        assert_eq!(tlb.pages, 3);
+    }
+
+    #[test]
+    fn failed_tlb_invalidation_quarantines_the_unmapped_caller_owned_range() {
+        let root = FrameAddr::new(0x1000).unwrap();
+        let frames = FrameRange::new(FrameAddr::new(0x20_000).unwrap(), 1).unwrap();
+        let mut backend = TestBackend { root, mapping: Some(frames) };
+        let mut tlb = RecordingTlb { root: None, virtual_start: 0, pages: 0, fail: true };
+        assert_eq!(
+            backend.unmap_region_with_tlb(0x8000, &mut tlb),
+            Err(MemoryError::ShootdownFailed)
+        );
+        assert_eq!(backend.mapping, None);
+        // The original mapping handle remains the caller's quarantine/retry record.
+        assert_eq!(frames.start.get(), 0x20_000);
+        assert_eq!(tlb.root, Some(root));
+    }
 
     #[test]
     fn physical_addresses_allow_byte_offsets_but_enforce_architectural_limit() {
