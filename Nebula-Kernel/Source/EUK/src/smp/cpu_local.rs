@@ -71,13 +71,11 @@ const _: () = assert!(core::mem::offset_of!(CpuLocal, kernel_stack_top) == 16);
 const _: () = assert!(core::mem::offset_of!(CpuLocal, syscall_user_rsp) == 200);
 #[cfg(any(euk_d6, euk_g4, euk_g5))]
 const _: () = assert!(
-    core::mem::offset_of!(CpuLocal, kernel_stack_top)
-        == crate::usermode::SYSCALL_KERNEL_RSP_OFFSET
+    core::mem::offset_of!(CpuLocal, kernel_stack_top) == crate::usermode::SYSCALL_KERNEL_RSP_OFFSET
 );
 #[cfg(any(euk_d6, euk_g4, euk_g5))]
 const _: () = assert!(
-    core::mem::offset_of!(CpuLocal, syscall_user_rsp)
-        == crate::usermode::SYSCALL_USER_RSP_OFFSET
+    core::mem::offset_of!(CpuLocal, syscall_user_rsp) == crate::usermode::SYSCALL_USER_RSP_OFFSET
 );
 
 impl Default for CpuLocal {
