@@ -139,6 +139,11 @@ if (os.environ.get("NEBULA_SOURCE_STAGING") == "1" or nebula_branch in {
     )
 if nebula_branch == "nebula/final-acceptance-retirement-2026-12-20":
     allowed += ("ExileKernel/", "OMNI-Kernel/", ".github/workflows/nebula-consolidation.yml", "Nebula-Kernel/scripts/audit_legacy_retirement.py")
+# Final consolidation branch: permit only the scheduler source already reviewed
+# by the dedicated J2/J3/J4 audits; do not widen the general Nebula source scope.
+if nebula_branch == "nebula/one-kernel-final-consolidation-2026-12-21":
+    allowed += ("Nebula-Kernel/Source/EUK/src/sched.rs",)
+
 if nebula_branch == "nebula/post-retirement-inventory-2026-12-21":
     allowed += ("Nebula-Kernel/CONSOLIDATION.json",)
     allowed += ("Meta/Exile/validation/tests/test_exile_validate.py",)
