@@ -230,7 +230,7 @@ need("pub fn add_thread_on(" in process_owner
      and "pub fn owner_of_on(" in process_owner
      and "pub fn live_owner_identity_on(" in process_owner
      and "pub fn launch_info_on(" in process_owner
-     and "pub fn thread_exited_on(" in process_owner
+     and "pub fn thread_exited_on" in process_owner
      and "record.cpu == cpu && record.handle == t" in process_owner
      and "identical_local_handles_are_distinct_across_cpu_owners" in process_owner
      and "fn current_cpu(&self) -> u32" in process_owner
