@@ -442,7 +442,9 @@ mod tests {
         fn read_u64(&self, address: PhysAddr) -> Result<u64, MemoryError> {
             let phys = address.get();
             let offset = self.offset(phys, 8);
-            Ok(u64::from_le_bytes(self.bytes[offset..offset + 8].try_into().unwrap()))
+            Ok(u64::from_le_bytes(
+                self.bytes[offset..offset + 8].try_into().unwrap(),
+            ))
         }
 
         fn write_u64(&mut self, address: PhysAddr, value: u64) -> Result<(), MemoryError> {
