@@ -94,7 +94,9 @@ impl<'a, M: crate::nebula_memory_contract::PhysicalMemory> OmniPhysicalMemory<'a
     }
 }
 
-impl<M: crate::nebula_memory_contract::PhysicalMemory> PhysicalMemory for OmniPhysicalMemory<'_, M> {
+impl<M: crate::nebula_memory_contract::PhysicalMemory> PhysicalMemory
+    for OmniPhysicalMemory<'_, M>
+{
     fn read_u64(&self, address: PhysAddr) -> Result<u64, MemoryError> {
         let address = self.checked_word(address.get())?;
         self.memory.read_u64(PhysAddr::new(address)?)
