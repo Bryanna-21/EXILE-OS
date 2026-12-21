@@ -142,6 +142,8 @@ try:
   allowed += ("Nebula-Kernel/Source/EUK/src/dispatch.rs", "Nebula-Kernel/Source/EUK/src/k4/mod.rs", "Nebula-Kernel/Source/EUK/src/k4/process_scheduler.rs")
  if head == "nebula/process-owner-migration-2026-12-21":
   allowed += ("Nebula-Kernel/Source/EUK/src/dispatch.rs", "Nebula-Kernel/Source/EUK/src/k4/process_scheduler.rs")
+ if head == "nebula/process-migration-regressions-2026-12-21":
+  allowed += ("Nebula-Kernel/Source/EUK/src/k4/process_scheduler.rs",)
  if head == "nebula/one-kernel-final-consolidation-2026-12-21":
   allowed += ("Nebula-Kernel/Source/EUK/src/dispatch.rs", "Nebula-Kernel/Source/EUK/src/sched.rs")
  if head == "nebula/consolidation-runtime-integration-2026-12-21":
