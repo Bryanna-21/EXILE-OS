@@ -76,7 +76,7 @@ impl<const R: usize, const A: usize, const N: usize, const L: usize> FrameProvid
         Ok(address)
     }
 
-    fn release_frame(&mut self, frame: PhysAddr) -> Result<(), MemoryError> {
+    fn release_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
         let slot = self
             .leases
             .iter()
