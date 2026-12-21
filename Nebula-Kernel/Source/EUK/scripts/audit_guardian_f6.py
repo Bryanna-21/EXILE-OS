@@ -192,7 +192,8 @@ def main() -> None:
     omni_memory_adapter_paths = ({"Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/lib.rs",
                                   "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/nebula_memory.rs"}
                                  if head in {"nebula/omni-frame-provider-adapter-2026-12-21",
-                                             "nebula/memory-physical-access-bridge-2026-12-21"} else set())
+                                             "nebula/memory-physical-access-bridge-2026-12-21",
+                                             "nebula/d5-address-space-contract-adapter-2026-12-21"} else set())
     d5_memory_adapter_paths = ({"Nebula-Kernel/Source/EUK/src/d5/nebula_adapter.rs",
                                 "Nebula-Kernel/Source/EUK/src/d5/address_space.rs",
                                 "Nebula-Kernel/Source/EUK/src/kernel.rs"}

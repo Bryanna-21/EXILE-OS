@@ -1884,14 +1884,7 @@ mod tests {
         assert_eq!(second, first + PAGE);
 
         space
-            .map_contiguous_frames(
-                &mut fx.mem,
-                &mut fx.frames,
-                BASE,
-                first,
-                2,
-                Perms::rw(),
-            )
+            .map_contiguous_frames(&mut fx.mem, &mut fx.frames, BASE, first, 2, Perms::rw())
             .unwrap();
         assert_eq!(space.translate(&fx.mem, BASE).unwrap().unwrap().0, first);
         assert_eq!(
@@ -1907,5 +1900,4 @@ mod tests {
         fx.frames.free_frame(second).unwrap();
         space.destroy(&mut fx.mem, &mut fx.frames).unwrap();
     }
-
 }
