@@ -137,12 +137,20 @@ try:
  head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git", "-C", str(REPO), "branch", "--show-current"], capture_output=True, text=True, check=False).stdout.strip()
  if head in ("nebula/default-canonical-runtime-2026-12-21", "nebula/memory-contract-abi-2026-12-21"):
   allowed += ("Nebula-Kernel/Source/OMNI/build.sh",)
- if head in ("nebula/default-canonical-runtime-2026-12-21", "nebula/memory-contract-abi-2026-12-21", "nebula/euk-h2-memory-adapter-2026-12-21", "nebula/omni-frame-provider-adapter-2026-12-21", "nebula/memory-physical-access-bridge-2026-12-21"):
+ if head in ("nebula/default-canonical-runtime-2026-12-21", "nebula/memory-contract-abi-2026-12-21", "nebula/euk-h2-memory-adapter-2026-12-21", "nebula/omni-frame-provider-adapter-2026-12-21", "nebula/memory-physical-access-bridge-2026-12-21", "nebula/d5-address-space-contract-adapter-2026-12-21", "nebula/omni-address-space-contract-adapter-2026-12-21", "nebula/omni-paging-contract-integration-2026-12-21", "nebula/euk-d5-paging-contract-integration-2026-12-21"):
   allowed += ("Nebula-Kernel/Core/Memory/", ".github/workflows/nebula-consolidation.yml")
  if head == "nebula/memory-physical-access-bridge-2026-12-21":
   allowed += ("Nebula-Kernel/Source/EUK/src/d5/nebula_adapter.rs", "Nebula-Kernel/Source/EUK/src/kernel.rs", "Nebula-Kernel/Source/EUK/src/h2/nebula_adapter.rs", "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/nebula_memory.rs")
- if head == "nebula/euk-h2-memory-adapter-2026-12-21":
+ if head in ("nebula/euk-h2-memory-adapter-2026-12-21", "nebula/d5-address-space-contract-adapter-2026-12-21", "nebula/omni-address-space-contract-adapter-2026-12-21", "nebula/omni-paging-contract-integration-2026-12-21", "nebula/euk-d5-paging-contract-integration-2026-12-21"):
   allowed += ("Nebula-Kernel/Source/EUK/src/h2/mod.rs", "Nebula-Kernel/Source/EUK/src/h2/nebula_adapter.rs")
+ if head == "nebula/d5-address-space-contract-adapter-2026-12-21":
+  allowed += ("Nebula-Kernel/Source/EUK/src/d5/nebula_adapter.rs", "Nebula-Kernel/Source/EUK/src/d5/address_space.rs")
+
+ if head in ("nebula/d5-address-space-contract-adapter-2026-12-21", "nebula/omni-address-space-contract-adapter-2026-12-21", "nebula/omni-paging-contract-integration-2026-12-21", "nebula/euk-d5-paging-contract-integration-2026-12-21"):
+  allowed += ("Nebula-Kernel/Source/EUK/scripts/audit_h5.py",
+              "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/lib.rs",
+              "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/nebula_memory.rs")
+
  if head == "nebula/post-retirement-inventory-2026-12-21":
   allowed += ("Nebula-Kernel/CONSOLIDATION.json",)
   allowed += ("Meta/Exile/validation/tests/test_exile_validate.py",)

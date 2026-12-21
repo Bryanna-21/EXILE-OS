@@ -262,6 +262,11 @@ impl AddressSpace {
     pub fn cr3_value(&self) -> u64 {
         self.pml4
     }
+
+    /// Reports whether this address space is currently loaded in CR3.
+    pub fn is_active(&self) -> bool {
+        current_cr3().is_some_and(|cr3| cr3 & ADDR_MASK == self.pml4)
+    }
     /// User pages currently mapped.
     pub fn mapped_pages(&self) -> u64 {
         self.mapped
@@ -431,6 +436,7 @@ impl AddressSpace {
         len: u64,
         perms: Perms,
         given: Option<&[u64]>,
+        contiguous: Option<u64>,
     ) -> Result<(), Error>
     where
         M: PhysMem + ?Sized,
@@ -452,17 +458,29 @@ impl AddressSpace {
             .position(Option::is_none)
             .ok_or(Error::NoRegions)?;
         let n = len / PAGE;
+        if given.is_some() && contiguous.is_some() {
+            return Err(Error::BadFrame);
+        }
         if let Some(g) = given {
             if g.len() as u64 != n || !g.iter().all(|&f| frame_ok(f)) {
                 return Err(Error::BadFrame);
             }
         }
-        let owned = given.is_none();
+        if let Some(base) = contiguous {
+            let end = base.checked_add(len).ok_or(Error::BadFrame)?;
+            if !frame_ok(base) || end > PHYS_LIMIT {
+                return Err(Error::BadFrame);
+            }
+        }
+        let owned = given.is_none() && contiguous.is_none();
         let mut done = 0u64;
         let mut failure = None;
         while done < n {
             let va = start + done * PAGE;
-            let step = self.install_page(mem, frames, va, perms, given.map(|g| g[done as usize]));
+            let supplied = given
+                .map(|list| list[done as usize])
+                .or_else(|| contiguous.map(|base| base + done * PAGE));
+            let step = self.install_page(mem, frames, va, perms, supplied);
             match step {
                 Ok(()) => done += 1,
                 Err(e) => {
@@ -530,7 +548,7 @@ impl AddressSpace {
         M: PhysMem + ?Sized,
         A: FrameAlloc + ?Sized,
     {
-        self.map_common(mem, frames, start, len, perms, None)
+        self.map_common(mem, frames, start, len, perms, None, None)
     }
 
     /// Maps caller-owned frames (one per page). They are never freed by this space.
@@ -549,7 +567,26 @@ impl AddressSpace {
         let len = (frame_list.len() as u64)
             .checked_mul(PAGE)
             .ok_or(Error::OutOfUserRange)?;
-        self.map_common(mem, frames, start, len, perms, Some(frame_list))
+        self.map_common(mem, frames, start, len, perms, Some(frame_list), None)
+    }
+
+    /// Maps a contiguous caller-owned physical frame range. Frames remain owned by the
+    /// caller and are never freed by this address space.
+    pub fn map_contiguous_frames<M, A>(
+        &mut self,
+        mem: &mut M,
+        frames: &mut A,
+        start: u64,
+        physical_start: u64,
+        pages: u64,
+        perms: Perms,
+    ) -> Result<(), Error>
+    where
+        M: PhysMem + ?Sized,
+        A: FrameAlloc + ?Sized,
+    {
+        let len = pages.checked_mul(PAGE).ok_or(Error::OutOfUserRange)?;
+        self.map_common(mem, frames, start, len, perms, None, Some(physical_start))
     }
 
     /// Unmaps the whole region starting exactly at `start`.
@@ -1837,5 +1874,30 @@ mod tests {
             s.validate_user_range(&fx.mem, BASE, 1, Access::Read),
             Err(Error::Corrupt)
         );
+    }
+    #[test]
+    fn contiguous_caller_owned_frames_map_and_unmap_without_transferring_ownership() {
+        let mut fx = Fx::new(64);
+        let mut space = fx.space();
+        let first = fx.frames.alloc_frame().unwrap();
+        let second = fx.frames.alloc_frame().unwrap();
+        assert_eq!(second, first + PAGE);
+
+        space
+            .map_contiguous_frames(&mut fx.mem, &mut fx.frames, BASE, first, 2, Perms::rw())
+            .unwrap();
+        assert_eq!(space.translate(&fx.mem, BASE).unwrap().unwrap().0, first);
+        assert_eq!(
+            space.translate(&fx.mem, BASE + PAGE).unwrap().unwrap().0,
+            second
+        );
+        space
+            .unmap_region(&mut fx.mem, &mut fx.frames, BASE)
+            .unwrap();
+        assert!(fx.frames.is_used(first));
+        assert!(fx.frames.is_used(second));
+        fx.frames.free_frame(first).unwrap();
+        fx.frames.free_frame(second).unwrap();
+        space.destroy(&mut fx.mem, &mut fx.frames).unwrap();
     }
 }
