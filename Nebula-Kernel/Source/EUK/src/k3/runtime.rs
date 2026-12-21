@@ -60,6 +60,7 @@ const MSG_A: &[u8] = b"process-A";
 const MSG_B: &[u8] = b"process-B";
 const PROCESS_A_ARG: u64 = 0xA;
 const PROCESS_B_ARG: u64 = 0xB;
+const PROCESS_C_ARG: u64 = 0xC;
 const UNKNOWN_SYSCALL: u64 = 0xFFFF_FFFF;
 const PROCESS_A_MAGIC: u64 = 0x4B33_5F50_524F_4341;
 const PROCESS_B_MAGIC: u64 = 0x4B33_5F50_524F_4342;
@@ -67,6 +68,8 @@ const PROCESS_B_MAGIC: u64 = 0x4B33_5F50_524F_4342;
 static K3_LIVE_PROCESSES: AtomicU8 = AtomicU8::new(0);
 static PID_A: AtomicU64 = AtomicU64::new(0);
 static PID_B: AtomicU64 = AtomicU64::new(0);
+static PID_C: AtomicU64 = AtomicU64::new(0);
+static K3_AP_USER_WRITE_SEEN: AtomicBool = AtomicBool::new(false);
 static STAGE_A: AtomicU8 = AtomicU8::new(0);
 static STAGE_B: AtomicU8 = AtomicU8::new(0);
 static KERNEL_CR3: AtomicU64 = AtomicU64::new(0);
@@ -75,6 +78,7 @@ static PROCESS_ENV_PTR: AtomicPtr<K3ProcessEnv<'static>> = AtomicPtr::new(core::
 const K3_HANDOFF_EVENT: u32 = 0x4B33_0001;
 const K3_ADDRESS_SPACE_A: crate::thread::AddressSpaceId = 1;
 const K3_ADDRESS_SPACE_B: crate::thread::AddressSpaceId = 2;
+const K3_ADDRESS_SPACE_C: crate::thread::AddressSpaceId = 3;
 static DATA_PA_A: AtomicU64 = AtomicU64::new(0);
 static DATA_PA_B: AtomicU64 = AtomicU64::new(0);
 
@@ -156,10 +160,13 @@ type K3RuntimeGuard = TicketGuard<'static, ()>;
 static K3_RUNTIME_LOCK: TicketLock<()> = TicketLock::new(());
 static K3_CR3_A: AtomicU64 = AtomicU64::new(0);
 static K3_CR3_B: AtomicU64 = AtomicU64::new(0);
+static K3_CR3_C: AtomicU64 = AtomicU64::new(0);
 static K3_SPACE_A: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mut());
 static K3_SPACE_B: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mut());
+static K3_SPACE_C: AtomicPtr<AddressSpace> = AtomicPtr::new(core::ptr::null_mut());
 static K3_STACK_TOP_A: AtomicU64 = AtomicU64::new(0);
 static K3_STACK_TOP_B: AtomicU64 = AtomicU64::new(0);
+static K3_STACK_TOP_C: AtomicU64 = AtomicU64::new(0);
 static K3_STACK_SWITCHES: AtomicU64 = AtomicU64::new(0);
 
 impl K3Scheduler {
@@ -426,7 +433,11 @@ struct K3ProcessEnv<'a> {
     ipc_handle_b: IpcHandle,
     transfer_handle_a: IpcHandle,
     thread_a: crate::thread::Handle,
+    cpu_a: u32,
     thread_b: crate::thread::Handle,
+    cpu_b: u32,
+    thread_c: Option<crate::thread::Handle>,
+    cpu_c: Option<u32>,
     faulted_handle_b: Option<ProcHandle>,
 }
 
@@ -621,6 +632,12 @@ fn k3_switch_thread(
             K3_SPACE_B.load(Ordering::Acquire),
             2,
         ),
+        K3_ADDRESS_SPACE_C => (
+            K3_CR3_C.load(Ordering::Acquire),
+            PID_C.load(Ordering::Acquire),
+            K3_SPACE_C.load(Ordering::Acquire),
+            3,
+        ),
         crate::thread::KERNEL_ADDRESS_SPACE => (kernel_root, 0, core::ptr::null_mut(), 0),
         _ => fail("K3 dispatcher received an unregistered address-space identity"),
     };
@@ -642,6 +659,9 @@ fn k3_switch_thread(
         K3_STACK_SWITCHES.fetch_add(1, Ordering::AcqRel);
     } else if active == 2 {
         K3_STACK_TOP_B.store(stack_top, Ordering::Release);
+        K3_STACK_SWITCHES.fetch_add(1, Ordering::AcqRel);
+    } else if active == 3 {
+        K3_STACK_TOP_C.store(stack_top, Ordering::Release);
         K3_STACK_SWITCHES.fetch_add(1, Ordering::AcqRel);
     }
     if crate::smp::cpu_local::current().kernel_stack_top() != stack_top {
@@ -707,11 +727,20 @@ extern "sysv64" fn k3_process_entry(which: u64) -> i32 {
     let cpu = crate::smp::cpu_local::current_id();
     let state_guard = K3_RUNTIME_LOCK.lock();
     let (processes, env) = unsafe { runtime_state(&state_guard) };
-    let thread = match which {
-        1 => env.thread_a,
-        2 => env.thread_b,
+    let (thread, owner_cpu) = match which {
+        1 => (env.thread_a, env.cpu_a),
+        2 => (env.thread_b, env.cpu_b),
+        3 => (
+            env.thread_c
+                .unwrap_or_else(|| fail("K3 AP process thread was not registered")),
+            env.cpu_c
+                .unwrap_or_else(|| fail("K3 AP process CPU was not registered")),
+        ),
         _ => fail("K3 process trampoline received an invalid process selector"),
     };
+    if owner_cpu != cpu {
+        fail("K3 process trampoline ran on the wrong CPU");
+    }
     let launch = match processes.launch_info_on(cpu, thread) {
         Some(launch) => launch,
         None => fail("K3 process trampoline has no D5 launch frame"),
