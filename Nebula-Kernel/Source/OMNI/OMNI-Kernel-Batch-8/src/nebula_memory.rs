@@ -67,7 +67,9 @@ impl PhysicalWindow {
 
     fn contains(&self, address: u64, length: u64) -> bool {
         address >= self.start
-            && address.checked_add(length).is_some_and(|end| end <= self.end)
+            && address
+                .checked_add(length)
+                .is_some_and(|end| end <= self.end)
     }
 }
 
@@ -92,7 +94,9 @@ impl<'a, M: crate::nebula_memory_contract::PhysicalMemory> OmniPhysicalMemory<'a
     }
 }
 
-impl<M: crate::nebula_memory_contract::PhysicalMemory> PhysicalMemory for OmniPhysicalMemory<'_, M> {
+impl<M: crate::nebula_memory_contract::PhysicalMemory> PhysicalMemory
+    for OmniPhysicalMemory<'_, M>
+{
     fn read_u64(&self, address: PhysAddr) -> Result<u64, MemoryError> {
         let address = self.checked_word(address.get())?;
         self.memory.read_u64(PhysAddr::new(address)?)
@@ -139,14 +143,20 @@ mod tests {
     impl PhysicalMemory for FakePhysMem {
         fn read_u64(&self, address: PhysAddr) -> Result<u64, MemoryError> {
             let phys = address.get();
-            if phys % 8 != 0 { return Err(MemoryError::Misaligned); }
+            if phys % 8 != 0 {
+                return Err(MemoryError::Misaligned);
+            }
             let offset = (phys - 0x1000) as usize;
-            Ok(u64::from_le_bytes(self.bytes[offset..offset + 8].try_into().unwrap()))
+            Ok(u64::from_le_bytes(
+                self.bytes[offset..offset + 8].try_into().unwrap(),
+            ))
         }
 
         fn write_u64(&mut self, address: PhysAddr, value: u64) -> Result<(), MemoryError> {
             let phys = address.get();
-            if phys % 8 != 0 { return Err(MemoryError::Misaligned); }
+            if phys % 8 != 0 {
+                return Err(MemoryError::Misaligned);
+            }
             let offset = (phys - 0x1000) as usize;
             self.bytes[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
             Ok(())
@@ -186,7 +196,9 @@ mod tests {
 
     #[test]
     fn physical_memory_adapter_checks_window_and_supports_byte_offsets() {
-        let mut backing = FakePhysMem { bytes: [0xaa; 8192] };
+        let mut backing = FakePhysMem {
+            bytes: [0xaa; 8192],
+        };
         let window = PhysicalWindow::new(0x1000, 0x3000).unwrap();
         let mut memory = OmniPhysicalMemory::new(&mut backing, window);
         let address = PhysAddr::new(0x1003).unwrap();
@@ -202,12 +214,16 @@ mod tests {
 
     #[test]
     fn physical_memory_adapter_zeros_only_a_checked_frame() {
-        let mut backing = FakePhysMem { bytes: [0xaa; 8192] };
+        let mut backing = FakePhysMem {
+            bytes: [0xaa; 8192],
+        };
         let window = PhysicalWindow::new(0x1000, 0x3000).unwrap();
         let mut memory = OmniPhysicalMemory::new(&mut backing, window);
         memory.zero_frame(FrameAddr::new(0x1000).unwrap()).unwrap();
         let mut output = [1u8; 8];
-        memory.read_bytes(PhysAddr::new(0x1000).unwrap(), &mut output).unwrap();
+        memory
+            .read_bytes(PhysAddr::new(0x1000).unwrap(), &mut output)
+            .unwrap();
         assert_eq!(output, [0; 8]);
         assert_eq!(
             memory.zero_frame(FrameAddr::new(0x3000).unwrap()),

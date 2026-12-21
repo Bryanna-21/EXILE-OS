@@ -21,6 +21,8 @@ mod frame_alloc;
 #[allow(dead_code)]
 mod h2;
 pub(crate) use h2::nebula_memory_contract;
+#[path = "../../../Core/Interrupts/src/lib.rs"]
+pub(crate) mod nebula_interrupt_contract;
 // H3 reclamation manager is compiled but never invoked by the boot path.
 #[allow(dead_code)]
 mod h3;
