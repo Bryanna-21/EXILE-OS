@@ -15,7 +15,9 @@ pub struct D5FrameProvider<'a, A: FrameAlloc> {
 }
 
 impl<'a, A: FrameAlloc> D5FrameProvider<'a, A> {
-    pub fn new(allocator: &'a mut A) -> Self { Self { allocator } }
+    pub fn new(allocator: &'a mut A) -> Self {
+        Self { allocator }
+    }
 }
 
 impl<A: FrameAlloc> FrameProvider for D5FrameProvider<'_, A> {
@@ -33,7 +35,9 @@ pub struct D5PhysicalMemory<'a, M: PhysMem> {
 }
 
 impl<'a, M: PhysMem> D5PhysicalMemory<'a, M> {
-    pub fn new(memory: &'a mut M) -> Self { Self { memory } }
+    pub fn new(memory: &'a mut M) -> Self {
+        Self { memory }
+    }
 }
 
 impl<M: PhysMem> PhysicalMemory for D5PhysicalMemory<'_, M> {

@@ -22,7 +22,9 @@ fn map_error(error: H2Error) -> MemoryError {
         H2Error::Allocator(FrameError::InvalidAlignment) => MemoryError::Misaligned,
         H2Error::Allocator(FrameError::InvalidRange) => MemoryError::AddressOutOfRange,
         H2Error::Allocator(FrameError::Overflow) => MemoryError::AddressOverflow,
-        H2Error::Allocator(FrameError::OutOfMemory | FrameError::Capacity) => MemoryError::OutOfFrames,
+        H2Error::Allocator(FrameError::OutOfMemory | FrameError::Capacity) => {
+            MemoryError::OutOfFrames
+        },
         _ => MemoryError::BackendUnavailable,
     }
 }
