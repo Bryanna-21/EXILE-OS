@@ -140,24 +140,30 @@ impl CpuLocal {
 /// Updates the calling CPU's privilege-transition stack in both GS-visible state and its TSS.
 /// The BSP uses the boot GDT/TSS; APs use the TSS prepared and loaded for their own slot.
 pub fn set_current_kernel_stack(top: u64) -> Result<(), SmpError> {
-    if top == 0 || top % 16 != 0 {
-        return Err(SmpError::InvalidState);
-    }
-    let local = current();
-    let id = local.id();
-    if local.self_ptr.load(Ordering::Acquire) == 0 || id as usize >= MAX_CPUS {
-        return Err(SmpError::InvalidState);
-    }
-    #[cfg(all(target_arch = "x86_64", not(test)))]
-    {
-        if id == 0 {
-            crate::stacks::set_bsp_kernel_stack(top).map_err(|_| SmpError::Hardware)?;
-        } else {
-            hw::set_kernel_stack(id, top)?;
+    let irq_was_enabled = super::preempt::irq_save();
+    let result = (|| {
+        if top == 0 || top % 16 != 0 {
+            return Err(SmpError::InvalidState);
         }
-    }
-    local.kernel_stack_top.store(top, Ordering::Release);
-    Ok(())
+        let local = current();
+        let id = local.id();
+        let slot_address = local as *const CpuLocal as usize;
+        if local.self_ptr.load(Ordering::Acquire) != slot_address || id as usize >= MAX_CPUS {
+            return Err(SmpError::InvalidState);
+        }
+        #[cfg(all(target_arch = "x86_64", not(test)))]
+        {
+            if id == 0 {
+                crate::stacks::set_bsp_kernel_stack(top).map_err(|_| SmpError::Hardware)?;
+            } else {
+                hw::set_kernel_stack(id, top)?;
+            }
+        }
+        local.kernel_stack_top.store(top, Ordering::Release);
+        Ok(())
+    })();
+    super::preempt::irq_restore(irq_was_enabled);
+    result
 }
 
 // --- slot table ------------------------------------------------------------------------------
