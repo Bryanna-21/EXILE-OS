@@ -147,6 +147,58 @@ mod tests {
     use super::*;
     use crate::nebula_memory_contract::FrameProvider;
 
+    struct FakePhysMem {
+        bytes: [u8; 8192],
+    }
+
+    impl crate::paging::PhysMem for FakePhysMem {
+        fn read_u64(&self, phys: u64) -> u64 {
+            let offset = (phys - 0x1000) as usize;
+            u64::from_le_bytes(self.bytes[offset..offset + 8].try_into().unwrap())
+        }
+
+        fn write_u64(&mut self, phys: u64, value: u64) {
+            let offset = (phys - 0x1000) as usize;
+            self.bytes[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
+        }
+
+        fn zero_frame(&mut self, phys: u64) {
+            let offset = (phys - 0x1000) as usize;
+            self.bytes[offset..offset + 4096].fill(0);
+        }
+    }
+
+    #[test]
+    fn physical_memory_adapter_checks_window_and_supports_byte_offsets() {
+        let mut backing = FakePhysMem { bytes: [0xaa; 8192] };
+        let window = PhysicalWindow::new(0x1000, 0x3000).unwrap();
+        let mut memory = OmniPhysicalMemory::new(&mut backing, window);
+        let address = PhysAddr::new(0x1003).unwrap();
+        memory.write_bytes(address, &[1, 2, 3, 4, 5]).unwrap();
+        let mut output = [0u8; 5];
+        memory.read_bytes(address, &mut output).unwrap();
+        assert_eq!(output, [1, 2, 3, 4, 5]);
+        assert_eq!(
+            memory.read_u64(PhysAddr::new(0x3000).unwrap()),
+            Err(MemoryError::PhysicalAccessFailed)
+        );
+    }
+
+    #[test]
+    fn physical_memory_adapter_zeros_only_a_checked_frame() {
+        let mut backing = FakePhysMem { bytes: [0xaa; 8192] };
+        let window = PhysicalWindow::new(0x1000, 0x3000).unwrap();
+        let mut memory = OmniPhysicalMemory::new(&mut backing, window);
+        memory.zero_frame(FrameAddr::new(0x1000).unwrap()).unwrap();
+        let mut output = [1u8; 8];
+        memory.read_bytes(PhysAddr::new(0x1000).unwrap(), &mut output).unwrap();
+        assert_eq!(output, [0; 8]);
+        assert_eq!(
+            memory.zero_frame(FrameAddr::new(0x3000).unwrap()),
+            Err(MemoryError::PhysicalAccessFailed)
+        );
+    }
+
     #[test]
     fn shared_provider_preserves_allocator_ownership_and_accounting() {
         let mut allocator = FrameAllocator::new();
