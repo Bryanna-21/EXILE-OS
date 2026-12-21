@@ -655,9 +655,17 @@ extern "sysv64" fn k3_ap_idle_entry(cpu: u64) -> i32 {
         fail("K3 AP idle thread ran on the wrong CPU");
     }
     crate::serial("EUK: K3 AP scheduler online\n");
+    let local = crate::smp::cpu_local::current();
     loop {
         if unsafe { dispatch::preempt_point_irqsafe(k3_local_slot()) }.is_err() {
             fail("K3 AP idle scheduler preemption point failed");
+        }
+        // Close the check-to-HLT race: with IF clear, either observe a queued reschedule or
+        // execute STI;HLT so an IPI arriving after the check remains pending and wakes HLT.
+        unsafe { core::arch::asm!("cli", options(nomem, nostack)) };
+        if local.need_resched.load(Ordering::Acquire) {
+            unsafe { core::arch::asm!("sti", options(nomem, nostack)) };
+            continue;
         }
         // SAFETY: the AP idle thread owns its CPU-local stack/TSS and retains no process borrow.
         unsafe { core::arch::asm!("sti", "hlt", options(nomem, nostack)) };
