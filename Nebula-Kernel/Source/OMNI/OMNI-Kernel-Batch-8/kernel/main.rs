@@ -37,6 +37,7 @@ use omni8::desc::{
     SEL_KERNEL_CODE, SEL_TSS, Tss,
 };
 use omni8::nebula_address_space::OmniAddressSpaceBackend;
+use omni8::nebula_interrupt_contract::InterruptController as NebulaInterruptController;
 #[cfg(omni8_native_init)]
 use omni8::elf::PageSink;
 use omni8::frames::{CEILING, FRAME_SIZE, FrameAllocator};
