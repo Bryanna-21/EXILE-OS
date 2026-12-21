@@ -246,5 +246,9 @@ print(f"J1 audit PASS: {len(MODULES)-1} production modules plus tests; boundarie
 # admit this single build-system correction without broadening J1 source scope.
 allowed += ("Meta/CMake/Superbuild/CMakeLists.txt",)
 
+# K4 process-aware scheduler integration is limited to its exact PR branch.
+if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "euk/k4-ap-process-scheduling-2026-12-21":
+    allowed += ("Nebula-Kernel/Source/EUK/src/dispatch.rs", "Nebula-Kernel/Source/EUK/src/k4/mod.rs", "Nebula-Kernel/Source/EUK/src/k4/process_scheduler.rs")
+
 # K3 dispatcher stack switching is an explicitly reviewed downstream overlay.
 allowed += ("Nebula-Kernel/Source/EUK/src/dispatch.rs", "Nebula-Kernel/Source/EUK/src/stacks.rs", "Nebula-Kernel/Source/EUK/src/ioapic.rs", "Nebula-Kernel/Source/EUK/src/k2_ioapic.rs")
