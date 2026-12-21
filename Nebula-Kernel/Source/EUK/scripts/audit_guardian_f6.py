@@ -174,7 +174,8 @@ def main() -> None:
                                       "nebula/memory-physical-access-bridge-2026-12-21",
                                       "nebula/d5-address-space-contract-adapter-2026-12-21",
                                       "nebula/omni-address-space-contract-adapter-2026-12-21",
-                                      "nebula/omni-paging-contract-integration-2026-12-21"} else set())
+                                      "nebula/omni-paging-contract-integration-2026-12-21",
+                                      "nebula/euk-d5-paging-contract-integration-2026-12-21"} else set())
     memory_contract_paths = ({"Nebula-Kernel/Core/Memory/Cargo.toml",
                               "Nebula-Kernel/Core/Memory/src/lib.rs",
                               "Nebula-Kernel/Core/Memory/src/contract.rs",
@@ -186,7 +187,8 @@ def main() -> None:
                                          "nebula/memory-physical-access-bridge-2026-12-21",
                                          "nebula/d5-address-space-contract-adapter-2026-12-21",
                                          "nebula/omni-address-space-contract-adapter-2026-12-21",
-                                      "nebula/omni-paging-contract-integration-2026-12-21"} else set())
+                                      "nebula/omni-paging-contract-integration-2026-12-21",
+                                      "nebula/euk-d5-paging-contract-integration-2026-12-21"} else set())
     memory_adapter_paths = ({"Nebula-Kernel/Source/EUK/src/h2/mod.rs",
                               "Nebula-Kernel/Source/EUK/src/h2/nebula_adapter.rs",
                               "Nebula-Kernel/Source/EUK/scripts/audit_h5.py"}
