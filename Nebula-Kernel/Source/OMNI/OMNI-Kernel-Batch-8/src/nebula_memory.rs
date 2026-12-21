@@ -41,7 +41,7 @@ impl FrameProvider for OmniFrameProvider<'_> {
         }
     }
 
-    fn release_frame(&mut self, frame: PhysAddr) -> Result<(), MemoryError> {
+    fn release_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
         self.allocator.free(frame.get()).map_err(map_error)
     }
 }
