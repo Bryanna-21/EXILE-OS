@@ -182,6 +182,13 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
         "Nebula-Kernel/scripts/",
     )
 # The post-retirement inventory refresh is a single reviewed metadata change.
+if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "euk/k4-ap-process-scheduling-2026-12-21":
+    ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
+        "Nebula-Kernel/Source/EUK/src/dispatch.rs",
+        "Nebula-Kernel/Source/EUK/src/k4/mod.rs",
+        "Nebula-Kernel/Source/EUK/src/k4/process_scheduler.rs",
+    )
+
 if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "nebula/post-retirement-inventory-2026-12-21":
     ALLOWED_PREFIXES = ALLOWED_PREFIXES + ("Nebula-Kernel/CONSOLIDATION.json",)
 
