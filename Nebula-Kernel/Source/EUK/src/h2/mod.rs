@@ -6,6 +6,9 @@ pub mod error;
 pub mod fragmentation;
 pub mod handle;
 pub mod lifecycle;
+#[path = "../../../../Core/Memory/src/contract.rs"]
+pub mod nebula_memory_contract;
+pub mod nebula_adapter;
 pub mod metadata;
 pub mod metadata_audit;
 pub mod owner;

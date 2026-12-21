@@ -168,8 +168,19 @@ def main() -> None:
                            if head == "nebula/one-kernel-final-consolidation-2026-12-21" else set())
     boot_profile_paths = ({"Nebula-Kernel/Source/OMNI/build.sh"}
                           if head in {"nebula/default-canonical-runtime-2026-12-21",
-                                      "nebula/memory-contract-abi-2026-12-21"} else set())
-    unexpected = sorted(p for p in set(changed) - consolidation_paths - boot_profile_paths - nebula_paths - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS - K_SERVICE_PATHS - K6_PATHS - K7_PATHS - J5_VALIDATION_PATHS - NATIVE_BUILD_TOOLCHAIN_PATHS - NEBULA_CONFORMANCE_PATHS - inventory_paths if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES)))
+                                      "nebula/memory-contract-abi-2026-12-21",
+                                      "nebula/euk-h2-memory-adapter-2026-12-21"} else set())
+    memory_contract_paths = ({"Nebula-Kernel/Core/Memory/Cargo.toml",
+                              "Nebula-Kernel/Core/Memory/src/lib.rs",
+                              "Nebula-Kernel/Core/Memory/src/contract.rs",
+                              "Nebula-Kernel/Core/Memory/README.md",
+                              ".github/workflows/nebula-consolidation.yml"}
+                             if head in {"nebula/memory-contract-abi-2026-12-21",
+                                         "nebula/euk-h2-memory-adapter-2026-12-21"} else set())
+    memory_adapter_paths = ({"Nebula-Kernel/Source/EUK/src/h2/mod.rs",
+                             "Nebula-Kernel/Source/EUK/src/h2/nebula_adapter.rs"}
+                            if head == "nebula/euk-h2-memory-adapter-2026-12-21" else set())
+    unexpected = sorted(p for p in set(changed) - consolidation_paths - boot_profile_paths - memory_contract_paths - memory_adapter_paths - nebula_paths - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS - K_SERVICE_PATHS - K6_PATHS - K7_PATHS - J5_VALIDATION_PATHS - NATIVE_BUILD_TOOLCHAIN_PATHS - NEBULA_CONFORMANCE_PATHS - inventory_paths if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES)))
     if unexpected:
         raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))
     # F6's complete inventory is mandatory on an F6 delivery, not on every
