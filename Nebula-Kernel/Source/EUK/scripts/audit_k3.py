@@ -351,9 +351,9 @@ need("let state_guard = K3_RUNTIME_LOCK.lock()" in timer_handler
      "K3 timer-side D6 IPC/synchronization access must share the runtime ticket")
 
 need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
-     and "processes.create(" in runtime_compact and "processes.add_thread(" in runtime_compact
-     and "processes.prepare_launch(" in runtime_compact and "processes.launch_info(" in runtime_compact
-     and "processes.exit(" in runtime_compact and "processes.thread_exited(" in runtime_compact
+     and "processes.create(" in runtime_compact and "processes.add_thread_on(" in runtime_compact
+     and "processes.prepare_launch_on(" in runtime_compact and "processes.launch_info_on(" in runtime_compact
+     and "processes.exit(" in runtime_compact and "processes.thread_exited_on(" in runtime_compact
      and "K3_LIVE_PROCESSES.load(Ordering::Acquire) == 0" in runtime
      and "K3_LIVE_PROCESSES.fetch_sub(1, Ordering::AcqRel)" in runtime
      and "K3_LIVE_PROCESSES.store(2, Ordering::Release)" in runtime
