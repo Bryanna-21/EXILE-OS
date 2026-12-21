@@ -4,7 +4,7 @@
   "purpose": "Explicit Nebula migration integrity overlay. The original manifest.json is preserved and pinned by its Git blob ID; this overlay authenticates the current staged package files, including runtime integration and archived CI documents.",
   "base_manifest_git_blob_sha": "6078af1f66e93cb2c563b71c8ae01b9b092ec32c",
   "hash_algorithm": "Git blob object ID (SHA-1) plus exact byte length",
-  "file_count": 89,
+  "file_count": 91,
   "files": [
     {
       "path": "arch/x86_64/boot.S",
@@ -108,13 +108,13 @@
     },
     {
       "path": "kernel/main.rs",
-      "git_blob_sha": "551115ceaf2e29c160d56abe612deefab44102c7",
-      "bytes": 102836
+      "git_blob_sha": "5e74e4d1d6407af19a3a6e40b62133ca26dd7e4e",
+      "bytes": 106697
     },
     {
       "path": "kernel/nebula_runtime.rs",
-      "git_blob_sha": "45d38c1b1d0e435cb9ef6dfd4b463617bed79e4b",
-      "bytes": 72145
+      "git_blob_sha": "9b08a5fc32a80c7df683dda0b6eb13e4a333780f",
+      "bytes": 74811
     },
     {
       "path": "link/linker.ld",
@@ -178,13 +178,13 @@
     },
     {
       "path": "src/idt.rs",
-      "git_blob_sha": "b73a2fc2e4e68a3682879e1dbf1999c07a006d17",
-      "bytes": 7978
+      "git_blob_sha": "25b4bf8276f756d5135e182e24150df440adac4f",
+      "bytes": 8141
     },
     {
       "path": "src/lib.rs",
-      "git_blob_sha": "1958139a958a03aa428c172b4c8a34dc0bcd62d0",
-      "bytes": 1117
+      "git_blob_sha": "a140cab2ce2dffb09c1ea63ebcc8430ddf0f8c8f",
+      "bytes": 1340
     },
     {
       "path": "src/modules.rs",
@@ -195,6 +195,16 @@
       "path": "src/multiboot.rs",
       "git_blob_sha": "760358186923a132b7ba59f969efbb92751c0087",
       "bytes": 12044
+    },
+    {
+      "path": "src/nebula_address_space.rs",
+      "git_blob_sha": "e06731328ad4111a5a8657f821a4c1b687f75138",
+      "bytes": 20897
+    },
+    {
+      "path": "src/nebula_memory.rs",
+      "git_blob_sha": "04badb60beba76046277292a33ab314742cdc78c",
+      "bytes": 9212
     },
     {
       "path": "src/paging.rs",
