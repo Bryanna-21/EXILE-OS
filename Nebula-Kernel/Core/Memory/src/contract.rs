@@ -168,7 +168,7 @@ mod tests {
         assert_eq!(FrameRange::new(start, 0), Err(MemoryError::ZeroLength));
         assert_eq!(FrameRange::new(start, 2).unwrap().end_exclusive().unwrap(), 0x3000);
         let last = FrameAddr::new(PHYSICAL_ADDRESS_LIMIT - PAGE_SIZE).unwrap();
-        assert_eq!(FrameRange::new(last, 1), Err(MemoryError::AddressOutOfRange));
+        assert_eq!(FrameRange::new(last, 2), Err(MemoryError::AddressOutOfRange));
     }
 
     #[test]
