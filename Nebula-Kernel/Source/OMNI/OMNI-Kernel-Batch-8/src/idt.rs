@@ -5,6 +5,7 @@ use crate::desc::{
     DescError, IST_DOUBLE_FAULT, IST_FATAL, IST_IRQ, IST_MACHINE_CHECK, IST_NMI, SEL_KERNEL_CODE,
 };
 use crate::is_canonical;
+pub use crate::nebula_interrupt_contract::{Class, ExceptionInfo, EXCEPTIONS, exception_info};
 
 pub const IDT_ENTRIES: usize = 256;
 pub const IDT_LIMIT: u16 = (IDT_ENTRIES * 16 - 1) as u16;
@@ -59,7 +60,8 @@ pub fn exception_name(vector: u64) -> &'static str {
 
 /// Does the CPU push an error code for this exception vector?
 pub const fn has_error_code(vector: usize) -> bool {
-    matches!(vector, 8 | 10 | 11 | 12 | 13 | 14 | 17 | 21 | 29 | 30)
+    vector < crate::nebula_interrupt_contract::EXCEPTIONS.len()
+        && crate::nebula_interrupt_contract::has_error_code(vector as u8)
 }
 
 /// IST stack used by a vector.
