@@ -46,7 +46,12 @@ fn valid_mask<const C: usize>() -> u64 {
 }
 
 fn validate_placement(placement: ProcessPlacement) -> Result<(), ProcessScheduleError> {
-    validate_placement(placement)?;
+    if placement.pid == 0
+        || placement.address_space == KERNEL_ADDRESS_SPACE
+        || placement.allowed_cpus == 0
+    {
+        return Err(ProcessScheduleError::InvalidProcess);
+    }
     Ok(())
 }
 
@@ -58,12 +63,7 @@ pub fn create_process_thread<const N: usize, M: StackMemory, const C: usize>(
     placement: ProcessPlacement,
     params: ThreadParams,
 ) -> Result<ProcessThread, ProcessScheduleError> {
-    if placement.pid == 0
-        || placement.address_space == KERNEL_ADDRESS_SPACE
-        || placement.allowed_cpus == 0
-    {
-        return Err(ProcessScheduleError::InvalidProcess);
-    }
+    validate_placement(placement)?;
     let eligible = online_mask & placement.allowed_cpus & valid_mask::<C>();
     let cpu = cluster.least_loaded(eligible).ok_or(ProcessScheduleError::NoEligibleCpu)?;
     let owner = cluster.create_in_space_on(cpu, params, placement.address_space)?;
@@ -88,12 +88,7 @@ pub fn select_process_cpu<const N: usize, M: StackMemory, const C: usize>(
     online_mask: u64,
     placement: ProcessPlacement,
 ) -> Result<usize, ProcessScheduleError> {
-    if placement.pid == 0
-        || placement.address_space == KERNEL_ADDRESS_SPACE
-        || placement.allowed_cpus == 0
-    {
-        return Err(ProcessScheduleError::InvalidProcess);
-    }
+    validate_placement(placement)?;
     cluster
         .least_loaded(online_mask & placement.allowed_cpus & valid_mask::<C>())
         .ok_or(ProcessScheduleError::NoEligibleCpu)
