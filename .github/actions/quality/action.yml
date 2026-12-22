@@ -19,13 +19,19 @@ runs:
         components: rustfmt, clippy
     - name: Resolve immutable audit base and head
       shell: bash
+      env:
+        PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        PUSH_BASE_SHA: ${{ github.event.before }}
       run: |
         set -euo pipefail
         if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
-          base="${{ github.event.pull_request.base.sha }}"
+          base="$PR_BASE_SHA"
+        elif [[ "$GITHUB_EVENT_NAME" == "push" && -n "$PUSH_BASE_SHA" && ! "$PUSH_BASE_SHA" =~ ^0+$ ]]; then
+          base="$PUSH_BASE_SHA"
         else
           git fetch origin main
           base="$(git merge-base HEAD origin/main)"
+          if [[ "$base" == "$GITHUB_SHA" ]]; then base="$(git rev-parse HEAD^)"; fi
         fi
         echo "NEBULA_AUDIT_BASE_SHA=$base" >> "$GITHUB_ENV"
         echo "NEBULA_AUDIT_HEAD_SHA=$GITHUB_SHA" >> "$GITHUB_ENV"

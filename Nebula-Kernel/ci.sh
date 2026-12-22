@@ -14,7 +14,9 @@ test "$(rustc +1.91.1 --version | awk '{print $2}')" = "1.91.1"
 test "$(zig version)" = "0.15.2"
 test -d "$(rustc +1.91.1 --print target-libdir --target x86_64-unknown-none)"
 if git rev-parse --verify origin/main >/dev/null 2>&1; then
-  export NEBULA_AUDIT_BASE_SHA="$(git merge-base HEAD origin/main)"
+  base="$(git merge-base HEAD origin/main)"
+  if [[ "$base" == "$(git rev-parse HEAD)" ]]; then base="$(git rev-parse HEAD^)"; fi
+  export NEBULA_AUDIT_BASE_SHA="$base"
 else
   export NEBULA_AUDIT_BASE_SHA="$(git rev-parse HEAD^)"
 fi
