@@ -1,0 +1,11 @@
+# SHA-256 checksums for the Storage Manager/VFS integration source files.
+# Generated from branch delivery/storage-manager-vfs-adapter-2026-12-22.
+# Verify with: sha256sum --check INTEGRATION-SHA256SUMS
+
+4546ae77684375f3643d1020500e0012b1e51b1c12d1ab0b5c4a78e9fed46eb2  .github/workflows/storage-manager-vfs.yml
+6de872068591c8f3bd04036577f8b6f28db2dfd0b0617ee653adb1c76adcfca3  Userland/StorageManager/CMakeLists.txt
+6b3f665f1011d3b8237e6cff3cefbf4c0a9000bbcf8deccedd58625f6630d6af  Userland/StorageManager/include/exile/storage/storage_manager.hpp
+eecf8eb919a791cb67cc6aa75f8db689dd7f845f9cff614c2981e94ca21dfd10  Userland/StorageManager/include/exile/storage/vfs_mount_adapter.hpp
+df8831b0aa08c840ca9eb6bb2c7882aea1f69ba647c33e61ecbc367f44f1b014  Userland/StorageManager/src/storage_manager.cpp
+da24c5384d6069f7f127a3d2caf408ae6f76416a328b47124fcd4ed55414fb52  Userland/StorageManager/src/vfs_mount_adapter.cpp
+7679b5b724e78c49334b6010d9ed5f6d24b04d5361e9d934c91bd4afcdecf84e  Userland/StorageManager/tests/esm_vfs_adapter_tests.cpp
