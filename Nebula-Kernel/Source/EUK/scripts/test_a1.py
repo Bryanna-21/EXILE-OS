@@ -51,10 +51,10 @@ with tempfile.TemporaryDirectory(prefix="euk-a1-") as directory:
     e3_adapter = (
         "pub mod e3 { pub mod vm { "
         f'#[path = "{frame_source}"] pub mod frame_source; '
-        "} }\\n"
+        "} }\n"
     )
     root.write_text(
-        "#![allow(dead_code)]\\n" + declarations + e3_adapter,
+        "#![allow(dead_code)]\n" + declarations + e3_adapter,
         encoding="utf-8",
     )
 
