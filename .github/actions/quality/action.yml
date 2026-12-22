@@ -17,6 +17,14 @@ runs:
     - uses: dtolnay/rust-toolchain@1.91.1
       with:
         components: rustfmt, clippy
+    - uses: mlugg/setup-zig@v2
+      with:
+        version: 0.15.2
+    - name: Install clang-format
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends clang-format
     - name: Resolve immutable audit base and head
       shell: bash
       env:
@@ -57,6 +65,22 @@ runs:
         for b in 7 8 9 10 11; do
           cargo fmt --manifest-path "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-$b/Cargo.toml" -- --check
         done
+    - name: Check formatting of changed Zig and C/C++ sources
+      shell: bash
+      run: |
+        set -euo pipefail
+        mapfile -t zig_files < <(git diff --name-only "$NEBULA_AUDIT_BASE_SHA" "$NEBULA_AUDIT_HEAD_SHA" -- '*.zig')
+        if (("${#zig_files[@]}" > 0)); then
+          zig fmt --check "${zig_files[@]}"
+        else
+          echo "No changed Zig sources require formatting checks."
+        fi
+        mapfile -t cpp_files < <(git diff --name-only "$NEBULA_AUDIT_BASE_SHA" "$NEBULA_AUDIT_HEAD_SHA" -- '*.c' '*.cc' '*.cpp' '*.cxx' '*.h' '*.hh' '*.hpp' '*.hxx')
+        if (("${#cpp_files[@]}" > 0)); then
+          clang-format --dry-run --Werror "${cpp_files[@]}"
+        else
+          echo "No changed C/C++ sources require formatting checks."
+        fi
     - name: Check formatting of changed EUK Rust modules
       shell: bash
       env:
