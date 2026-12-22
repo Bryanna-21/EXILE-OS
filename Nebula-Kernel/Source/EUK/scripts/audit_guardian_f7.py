@@ -95,7 +95,7 @@ def main() -> None:
     if consolidated_ci:
         workflow = (
             (REPO / ".github/workflows/pipeline.yml").read_text(encoding="utf-8")
-            + "\\n"
+            + "\n"
             + (REPO / ".github/actions/euk/action.yml").read_text(encoding="utf-8")
         )
         for runner in REQUIRED_RUNNERS:
