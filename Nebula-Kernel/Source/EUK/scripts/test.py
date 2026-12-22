@@ -103,8 +103,26 @@ for module in modules:
         raise SystemExit(f"Missing test module: {source}")
 
     print(f"== Host tests: {module}.rs", flush=True)
+    test_source = source
+    if module == "idt":
+        # IDT metadata is now owned by the shared Nebula Interrupts contract.
+        # Compile the standalone IDT tests with that exact source module in the crate root.
+        shared_contract = os.environ.get("EUK_SHARED_INTERRUPT_CONTRACT")
+        if not shared_contract:
+            candidate = root.parents[1] / "Core" / "Interrupts" / "src" / "lib.rs"
+            if candidate.is_file():
+                shared_contract = str(candidate)
+        if not shared_contract or not pathlib.Path(shared_contract).is_file():
+            raise SystemExit("Missing shared Nebula Interrupts contract for IDT host tests")
+        wrapper = build_dir / "idt_host_root.rs"
+        wrapper.write_text(
+            f'#[path = "{rust_path(pathlib.Path(shared_contract))}"]\\npub mod nebula_interrupt_contract;\\n'
+            f'#[path = "{rust_path(source)}"]\\npub mod idt;\\n',
+            encoding="utf-8",
+        )
+        test_source = wrapper
     subprocess.run(
-        [rustc, "--edition=2024", "--test", str(source), "-o", str(binary)],
+        [rustc, "--edition=2024", "--test", str(test_source), "-o", str(binary)],
         check=True,
     )
     subprocess.run([str(binary)], check=True)
