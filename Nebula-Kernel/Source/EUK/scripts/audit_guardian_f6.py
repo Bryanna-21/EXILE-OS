@@ -239,7 +239,26 @@ def main() -> None:
                                  if head in {"nebula/shared-exception-metadata-contract-2026-12-21",
                                              "nebula/shared-trap-frame-abi-2026-12-21",
                                              "nebula/shared-pic-controller-contract-2026-12-21"} else set())
-    unexpected = sorted(p for p in set(changed) - consolidation_paths - boot_profile_paths - memory_contract_paths - memory_adapter_paths - omni_memory_adapter_paths - d5_memory_adapter_paths - nebula_paths - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS - K_SERVICE_PATHS - K6_PATHS - K7_PATHS - J5_VALIDATION_PATHS - NATIVE_BUILD_TOOLCHAIN_PATHS - NEBULA_CONFORMANCE_PATHS - inventory_paths - interrupt_contract_paths if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES)))
+    # This narrowly scoped repair branch fixes the shared interrupt/memory adapters,
+    # their OMNI consumers, and the hosted validation harness. Keep the exception tied
+    # to this exact branch so unrelated changes cannot broaden the F5/F6 delivery scope.
+    ci_repair_paths = ({
+        "Nebula-Kernel/Core/Interrupts/src/controller.rs",
+        "Nebula-Kernel/Core/Interrupts/src/lib.rs",
+        "Nebula-Kernel/Core/Interrupts/src/pic.rs",
+        "Nebula-Kernel/Core/Memory/src/contract.rs",
+        "Nebula-Kernel/Source/EUK/scripts/test.py",
+        "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/src/txmap.rs",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/tests/txmap.rs",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/idt.rs",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/lib.rs",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/nebula_address_space.rs",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/paging.rs",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/report.rs",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/paging_tests.rs",
+    } if head == "repair/ci-red-k3-omni8-2026-12-22" else set())
+    unexpected = sorted(p for p in set(changed) - consolidation_paths - boot_profile_paths - memory_contract_paths - memory_adapter_paths - omni_memory_adapter_paths - d5_memory_adapter_paths - nebula_paths - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS - K_SERVICE_PATHS - K6_PATHS - K7_PATHS - J5_VALIDATION_PATHS - NATIVE_BUILD_TOOLCHAIN_PATHS - NEBULA_CONFORMANCE_PATHS - inventory_paths - interrupt_contract_paths - ci_repair_paths if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES)))
     if unexpected:
         raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))
     # F6's complete inventory is mandatory on an F6 delivery, not on every
