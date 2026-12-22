@@ -32,7 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --force --tags origin
-          tag="$(git tag --points-at "$GITHUB_SHA" | grep -E '^v[0-9]' | sort | head -n1 || true)"
+          tag="$(git tag --points-at HEAD | grep -E '^v[0-9]' | sort | head -n1 || true)"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if [[ -z "$tag" ]]; then echo "This successful pipeline run is not a version-tag build."; fi
       - uses: actions/download-artifact@v4
