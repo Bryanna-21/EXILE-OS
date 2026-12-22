@@ -8,7 +8,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-namespace exile::vfs { class Filesystem; }
 namespace exile::storage {
 enum class Error { ok,
     invalid_argument,
@@ -109,8 +108,6 @@ public:
 struct FilesystemInstance {
     virtual ~FilesystemInstance() = default;
     virtual std::string_view type() const noexcept = 0;
-    // Drivers expose their actual VFS filesystem; null means not VFS-adaptable.
-    virtual std::shared_ptr<exile::vfs::Filesystem> vfs_filesystem() const noexcept { return {}; }
 };
 class FilesystemDriver {
 public:

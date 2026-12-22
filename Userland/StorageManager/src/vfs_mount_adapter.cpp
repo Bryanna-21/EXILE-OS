@@ -48,7 +48,10 @@ Error VfsMountAdapter::register_filesystem_type(std::string_view type)
 Error VfsMountAdapter::mount(std::string_view target, std::shared_ptr<FilesystemInstance> instance, bool read_only)
 {
     if (target.empty() || !instance || instance->type().empty()) return Error::invalid_argument;
-    auto filesystem = instance->vfs_filesystem();
+    auto vfs_instance = std::dynamic_pointer_cast<VfsFilesystemInstance>(instance);
+    if (!vfs_instance)
+        return Error::unsupported;
+    auto filesystem = vfs_instance->vfs_filesystem();
     if (!filesystem) return Error::unsupported;
     if (filesystem->type() != instance->type()) return Error::invalid_argument;
 

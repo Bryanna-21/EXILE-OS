@@ -6,6 +6,11 @@
 #include <string>
 
 namespace exile::storage {
+
+class VfsFilesystemInstance : public FilesystemInstance {
+public:
+    virtual std::shared_ptr<exile::vfs::Filesystem> vfs_filesystem() const noexcept = 0;
+};
 class VfsMountAdapter final : public VfsMountApi {
 public:
     explicit VfsMountAdapter(exile::vfs::Vfs&, exile::vfs::Credentials = {0, 0, true});

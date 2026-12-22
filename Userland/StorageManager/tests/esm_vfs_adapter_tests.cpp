@@ -21,7 +21,7 @@ struct Disk final : BlockDevice {
 struct BareInstance final : FilesystemInstance {
     std::string_view type() const noexcept override { return "exile-bare"; }
 };
-struct Instance final : FilesystemInstance {
+struct Instance final : VfsFilesystemInstance {
     explicit Instance(std::shared_ptr<exile::vfs::Filesystem> value) : fs(std::move(value)) {}
     std::string_view type() const noexcept override { return fs->type(); }
     std::shared_ptr<exile::vfs::Filesystem> vfs_filesystem() const noexcept override { return fs; }
