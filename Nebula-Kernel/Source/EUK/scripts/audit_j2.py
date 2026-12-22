@@ -56,28 +56,6 @@ allowed += ("Nebula-Kernel/Source/EUK/scripts/test_f4_guards.py", "Nebula-Kernel
 allowed += ("Nebula-Kernel/Source/EUK/src/k4/device_admission.rs", "Nebula-Kernel/Source/EUK/src/k4/device_capabilities.rs", "Nebula-Kernel/Source/EUK/src/k4/dma_policy.rs", "Nebula-Kernel/Source/EUK/scripts/test_k4.py", "Nebula-Kernel/Source/EUK/scripts/test_k4_device_boundaries.py")
 allowed += (".github/workflows/nebula-consolidation.yml", "Nebula-Kernel/scripts/audit_legacy_retirement.py")
 
-# Exact CI repair scope: shared memory/interrupt contracts, their Batch 8/9/10
-# consumers, and the host-test harness. Do not broaden this to whole source trees.
-if head == "repair/ci-red-k3-omni8-2026-12-22":
- allowed += (
-  "Nebula-Kernel/Core/Interrupts/src/controller.rs",
-  "Nebula-Kernel/Core/Interrupts/src/lib.rs",
-  "Nebula-Kernel/Core/Interrupts/src/pic.rs",
-  "Nebula-Kernel/Core/Memory/src/contract.rs",
-  "Nebula-Kernel/Source/EUK/scripts/test.py",
-  "Nebula-Kernel/Source/EUK/scripts/mission_f_check.py",
-  "Nebula-Kernel/Source/EUK/src/d5/address_space.rs",
-  "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
-  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-9/src/lib.rs",
-  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/src/txmap.rs",
-  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/tests/txmap.rs",
-  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/idt.rs",
-  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/lib.rs",
-  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/nebula_address_space.rs",
-  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/paging.rs",
-  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/report.rs",
-  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/paging_tests.rs",
- )
 try:
  # Scope the allowlist to this PR's current target branch. Keep the pinned
  # milestone baseline checks above; it is not the correct path-diff boundary.
@@ -158,6 +136,27 @@ try:
  allowed = allowed + (".github/workflows/nebula-scheduler-conformance.yml", "Nebula-Kernel/Source/EUK/scripts/test_nebula_scheduler.py")
 
  head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git", "-C", str(REPO), "branch", "--show-current"], capture_output=True, text=True, check=False).stdout.strip()
+  if head == "repair/ci-red-k3-omni8-2026-12-22":
+   allowed += (
+    "Nebula-Kernel/Core/Interrupts/src/controller.rs",
+    "Nebula-Kernel/Core/Interrupts/src/lib.rs",
+    "Nebula-Kernel/Core/Interrupts/src/pic.rs",
+    "Nebula-Kernel/Core/Memory/src/contract.rs",
+    "Nebula-Kernel/Source/EUK/scripts/test.py",
+    "Nebula-Kernel/Source/EUK/scripts/mission_f_check.py",
+    "Nebula-Kernel/Source/EUK/src/d5/address_space.rs",
+    "Nebula-Kernel/Source/EUK/src/d5/nebula_adapter.rs",
+    "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
+    "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-9/src/lib.rs",
+    "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/src/txmap.rs",
+    "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/tests/txmap.rs",
+    "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/idt.rs",
+    "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/lib.rs",
+    "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/nebula_address_space.rs",
+    "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/paging.rs",
+    "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/report.rs",
+    "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/paging_tests.rs",
+   )
  if head in ("nebula/default-canonical-runtime-2026-12-21", "nebula/memory-contract-abi-2026-12-21", "nebula/euk-h2-memory-adapter-2026-12-21", "nebula/omni-frame-provider-adapter-2026-12-21", "nebula/memory-physical-access-bridge-2026-12-21", "nebula/d5-address-space-contract-adapter-2026-12-21", "nebula/omni-address-space-contract-adapter-2026-12-21", "nebula/omni-paging-contract-integration-2026-12-21", "nebula/address-space-translation-contract-2026-12-21", "nebula/address-space-lifecycle-contract-2026-12-21", "nebula/tlb-invalidation-contract-2026-12-21", "nebula/euk-cluster-tlb-shared-adapter-2026-12-21", "nebula/runtime-enforce-address-space-inactive-preflight-2026-12-21"):
   allowed += ("Nebula-Kernel/Source/OMNI/build.sh",)
  if head in ("nebula/default-canonical-runtime-2026-12-21", "nebula/memory-contract-abi-2026-12-21", "nebula/euk-h2-memory-adapter-2026-12-21", "nebula/omni-frame-provider-adapter-2026-12-21", "nebula/memory-physical-access-bridge-2026-12-21", "nebula/d5-address-space-contract-adapter-2026-12-21", "nebula/omni-address-space-contract-adapter-2026-12-21", "nebula/omni-paging-contract-integration-2026-12-21", "nebula/address-space-translation-contract-2026-12-21", "nebula/address-space-lifecycle-contract-2026-12-21", "nebula/tlb-invalidation-contract-2026-12-21", "nebula/euk-cluster-tlb-shared-adapter-2026-12-21", "nebula/runtime-enforce-address-space-inactive-preflight-2026-12-21"):
