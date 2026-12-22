@@ -19,6 +19,7 @@ use super::ranges::{LARGE_PAGE, PAGE};
 use super::segments::KernelSegments;
 use super::table_walk::{ADDR_MASK, P, PS, RW, US};
 use crate::d5_address_space::{FrameAlloc, PhysMem};
+use crate::nebula_memory_contract::{PhysAddr, PhysicalMemory};
 use crate::range::PhysRange;
 
 /// Adds the kernel image segments (text RX, rodata R, data/bss RW) to the plan.
