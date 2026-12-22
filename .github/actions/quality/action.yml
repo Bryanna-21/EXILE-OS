@@ -43,7 +43,7 @@ runs:
           if [[ "$base" == "$GITHUB_SHA" ]]; then base="$(git rev-parse HEAD^)"; fi
         fi
         echo "NEBULA_AUDIT_BASE_SHA=$base" >> "$GITHUB_ENV"
-        echo "NEBULA_AUDIT_HEAD_SHA=$GITHUB_SHA" >> "$GITHUB_ENV"
+        echo "NEBULA_AUDIT_HEAD_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
     - name: Check Python syntax
       shell: bash
       run: python3 -m compileall -q Nebula-Kernel/Source/EUK/scripts Nebula-Kernel/scripts Meta/Exile
@@ -91,7 +91,8 @@ runs:
         set -euo pipefail
         base="${PR_BASE_SHA:-${PUSH_BASE_SHA}}"
         if [[ -z "$base" || "$base" =~ ^0+$ ]]; then base="$(git rev-parse HEAD^)"; fi
-        mapfile -t rust_files < <(git diff --name-only "$base" "$GITHUB_SHA" | grep -E '^Nebula-Kernel/Source/EUK/src/.*\.rs$' | grep -v '^Nebula-Kernel/Source/EUK/src/kernel\.rs$' || true)
+        head="$(git rev-parse HEAD)"
+        mapfile -t rust_files < <(git diff --name-only "$base" "$head" | grep -E '^Nebula-Kernel/Source/EUK/src/.*\.rs$' | grep -v '^Nebula-Kernel/Source/EUK/src/kernel\.rs$' || true)
         if (("${#rust_files[@]}" > 0)); then
           rustfmt --edition 2024 --config skip_children=true --check "${rust_files[@]}"
         else
@@ -133,7 +134,7 @@ runs:
         report = {
             "stage": "quality",
             "status": "passed",
-            "commit": os.environ["GITHUB_SHA"],
+            "commit": os.environ["NEBULA_AUDIT_HEAD_SHA"],
             "checks": ["python-syntax", "shell-syntax", "rustfmt", "cargo-fmt", "source-audits", "legacy-retirement", "dependency-metadata", "git-diff-check"]
         }
         Path(os.environ["RUNNER_TEMP"], "quality-summary.json").write_text(json.dumps(report, indent=2) + "\n")
