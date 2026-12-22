@@ -4,8 +4,8 @@
 //! before the transaction, and remembers the table-frame mark. `rollback` restores the journal
 //! newest-first and returns every frame allocated since the mark. Writes into tables created
 //! inside the same transaction need no journal: rolling back frees those tables entirely.
-use super::table_allocator::TableFrames;
 use super::Error;
+use super::table_allocator::TableFrames;
 use crate::d5_address_space::{FrameAlloc, PhysMem};
 use crate::nebula_memory_contract::{PhysAddr, PhysicalMemory};
 
