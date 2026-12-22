@@ -198,8 +198,8 @@
     },
     {
       "path": "src/nebula_address_space.rs",
-      "git_blob_sha": "2f434918bb9e4534df3ab5be1a34a0fe48129ce0",
-      "bytes": 21938
+      "git_blob_sha": "e005ee511faeaf6a49ca5b990dec6a703708e169",
+      "bytes": 22078
     },
     {
       "path": "src/nebula_memory.rs",
@@ -228,8 +228,8 @@
     },
     {
       "path": "src/report.rs",
-      "git_blob_sha": "2b5372f6e208ba9abe28758206788c95b03dda2d",
-      "bytes": 1976
+      "git_blob_sha": "7d9b39f19853125883ddfca424656068e1b7fa45",
+      "bytes": 1985
     },
     {
       "path": "src/selftest.rs",
