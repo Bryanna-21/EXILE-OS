@@ -22,9 +22,9 @@ if not shared_memory.is_file():
     raise FileNotFoundError(f"shared Memory contract not found: {shared_memory}")
 
 shared_decls = (
-    f'#[allow(unused_attributes)]\\n#[path = "{rust_path(shared_interrupts)}"]\\npub mod nebula_interrupt_contract;\\n'
-    f'#[allow(unused_attributes)]\\n#[path = "{rust_path(shared_memory)}"]\\npub mod nebula_memory_contract;\\n'
-    f'pub mod e3 {{ pub mod vm {{ #[path = "{rust_path(root / "src/e3/vm/tlb.rs")}"] pub mod tlb; }} }}\\n'
+    f'#[allow(unused_attributes)]\n#[path = "{rust_path(shared_interrupts)}"]\npub mod nebula_interrupt_contract;\n'
+    f'#[allow(unused_attributes)]\n#[path = "{rust_path(shared_memory)}"]\npub mod nebula_memory_contract;\n'
+    f'pub mod e3 {{ pub mod vm {{ #[path = "{rust_path(root / "src/e3/vm/tlb.rs")}"] pub mod tlb; }} }}\n'
 )
 
 decls=shared_decls+"".join(f'#[path = "{rust_path(root/p)}"]\npub mod {n};\n' for n,p in mods.items())+f'#[path = "{rust_path(root/"src/g4/mod.rs")}"]\npub mod g4;\n'
