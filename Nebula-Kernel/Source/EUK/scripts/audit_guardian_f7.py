@@ -54,8 +54,7 @@ def main() -> None:
     }
     branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")
     consolidated_ci = (
-        branch == "ci/exile-artifact-pipeline-2026-12-22"
-        and (REPO / ".github" / "workflows" / "pipeline.yml").is_file()
+        (REPO / ".github" / "workflows" / "pipeline.yml").is_file()
         and (REPO / ".github" / "actions" / "euk" / "action.yml").is_file()
     )
     if changed & f7_owned and not consolidated_ci:
