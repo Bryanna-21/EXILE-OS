@@ -251,6 +251,7 @@ def main() -> None:
         "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/src/txmap.rs",
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/tests/txmap.rs",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-9/src/lib.rs",
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/idt.rs",
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/lib.rs",
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/nebula_address_space.rs",
