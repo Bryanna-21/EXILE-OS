@@ -368,7 +368,8 @@ impl<M: PhysMem, A: FrameSource, const N: usize> AddressSpaceLifecycle
     for OmniAddressSpaceBackend<'_, M, A, N>
 {
     fn ensure_inactive(&self, active_roots: &[FrameAddr]) -> Result<(), MemoryError> {
-        self.ensure_healthy()?;
+        // A poisoned mapper must still permit checked teardown; poisoning blocks new mappings,
+        // not reclamation of its own tables after the root is proven inactive.
         let root = self.root_frame()?;
         if active_roots.contains(&root) {
             return Err(MemoryError::ActiveAddressSpace);
@@ -440,7 +441,7 @@ mod tests {
     }
 
     fn setup() -> (FakeMemory, FrameAllocator, u64, u64) {
-        let mut memory = FakeMemory::new();
+        let memory = FakeMemory::new();
         let mut frames = FrameAllocator::new();
         frames.add_range(BASE, BASE + 0x10_0000);
         let first = frames.alloc().unwrap();
