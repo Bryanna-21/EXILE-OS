@@ -1,4 +1,5 @@
-import pathlib,subprocess
+import os,pathlib,subprocess
+branch=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME", "")
 R=pathlib.Path(__file__).resolve().parents[1];S=R/"src/guardian_b"
 files=list(S.glob("*.rs"))
 if len(files)<22:raise SystemExit("Phase B Rust inventory incomplete")
