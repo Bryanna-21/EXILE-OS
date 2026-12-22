@@ -37,7 +37,7 @@ impl PhysicalMemory for SimPhys {
 
     fn write_u64(&mut self, address: PhysAddr, value: u64) -> Result<(), MemoryError> {
         let phys = address.get();
-        if phys % 8 != 0 {
+        if !phys.is_multiple_of(8) {
             return Err(MemoryError::Misaligned);
         }
         let index = ((phys & 0xFFF) / 8) as usize;
