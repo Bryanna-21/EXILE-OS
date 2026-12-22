@@ -16,7 +16,8 @@ runs:
         version: 0.15.2
     - name: Verify toolchain artifact
       shell: bash
-      run: grep -q '"zig": "0.15.2"' "${RUNNER_TEMP}/toolchain/exile-toolchain-manifest.json"
+      run: |
+        grep -q '"zig": "0.15.2"' "${RUNNER_TEMP}/toolchain/exile-toolchain-manifest.json"
     - name: Run OMNI Rust hosted and no_std suites
       shell: bash
       run: |
