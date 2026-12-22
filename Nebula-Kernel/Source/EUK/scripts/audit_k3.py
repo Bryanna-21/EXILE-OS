@@ -253,13 +253,18 @@ need("fn sync_counts(&self)" in runtime and "self.scheduler.with(|_|" in runtime
      "K3 D6 sync invariants must be read under scheduler serialization")
 runtime_compact = "".join(runtime.split())
 need("include_bytes!(\"../../build/k3-ring3-user.elf\")" in runtime, "static user ELF must be embedded into the opt-in kernel build")
-need("D5 remains the sole process identity/ownership authority" in runtime
-     and "processes.prepare_launch_on(" in runtime_compact
-     and "staticK3_CLUSTER:Cluster<4,K3StackMem" in runtime_compact
-     and "K3_CLUSTER.install(cpu,kernel)" in runtime_compact
-     and "create_in_space_on(" in runtime
-     and "thread_exited_on(env,cpuasu32" in runtime_compact,
-     "QEMU runtime must register CPU-qualified D5 processes with per-CPU dispatcher slots")
+k3_runtime_contract_checks = {
+    "D5 ownership authority": "D5 remains the sole process identity/ownership authority" in runtime,
+    "CPU-qualified launch preparation": "processes.prepare_launch_on(" in runtime_compact,
+    "per-CPU dispatcher cluster": "staticK3_CLUSTER:Cluster<4,K3StackMem" in runtime_compact,
+    "CPU dispatcher installation": "K3_CLUSTER.install(cpu,kernel)" in runtime_compact,
+    "CPU-qualified thread creation": "create_in_space_on(" in runtime,
+    "CPU-qualified thread exit": "thread_exited_on(env,cpuasu32" in runtime_compact,
+}
+need(all(k3_runtime_contract_checks.values()),
+     "QEMU runtime must register CPU-qualified D5 processes with per-CPU dispatcher slots; "
+     "missing: " + ", ".join(name for name, ok in k3_runtime_contract_checks.items() if not ok)
+     + "; source=" + str(ROOT / "src/k3/runtime.rs"))
 cpu_local = (ROOT / "src/smp/cpu_local.rs").read_text(encoding="utf-8")
 usermode = (ROOT / "src/d5/usermode.rs").read_text(encoding="utf-8")
 need("pub active_space: AtomicUsize" in cpu_local
