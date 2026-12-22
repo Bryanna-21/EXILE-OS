@@ -21,6 +21,7 @@ pub mod idt;
 pub mod modules;
 pub mod multiboot;
 pub mod nebula_address_space;
+#[allow(unused_attributes)]
 #[path = "../../../../Core/Interrupts/src/lib.rs"]
 pub mod nebula_interrupt_contract;
 pub mod nebula_memory;
