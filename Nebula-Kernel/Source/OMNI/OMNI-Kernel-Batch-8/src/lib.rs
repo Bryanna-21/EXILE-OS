@@ -23,6 +23,8 @@ pub mod multiboot;
 pub mod nebula_memory;
 #[path = "../../../../Core/Memory/src/contract.rs"]
 pub mod nebula_memory_contract;
+#[path = "../../../../Core/Interrupts/src/lib.rs"]
+pub mod nebula_interrupt_contract;
 pub mod paging;
 pub mod preempt;
 pub mod process;
