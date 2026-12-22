@@ -10,6 +10,7 @@ use super::segments::KernelSegments;
 use super::table_walk::{scan_leaves, translate, P};
 use super::Error;
 use crate::d5_address_space::PhysMem;
+use crate::nebula_memory_contract::{PhysAddr, PhysicalMemory};
 use crate::range::PhysRange;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,7 +24,7 @@ pub struct BootReport {
 pub fn inspect<M: PhysMem>(mem: &M, root: u64, seg: &KernelSegments) -> Result<BootReport, Error> {
     // Slot 0 (identity) and slot 511 (high alias) must both exist.
     for slot in [0u64, PML4_SLOT_KERNEL_IMAGE as u64] {
-        if mem.read_u64(root + 8 * slot)? & P == 0 {
+        if mem.read_u64(PhysAddr::new(root + 8 * slot)?)? & P == 0 {
             return Err(Error::BootTablesInvalid);
         }
     }
