@@ -6,7 +6,8 @@ use crate::{
     address_space::{FrameAlloc, PhysMem},
     nebula_memory_contract::{
         AddressSpaceBackend, AddressSpaceLifecycle, FrameAddr, FrameProvider, FrameRange,
-        MemoryError, PagePermissions, PhysAddr, PhysicalMemory, TlbInvalidator, Translation, PAGE_SIZE,
+        MemoryError, PAGE_SIZE, PagePermissions, PhysAddr, PhysicalMemory, TlbInvalidator,
+        Translation,
     },
 };
 
@@ -76,7 +77,11 @@ impl<'a, M: PhysMem, A: FrameAlloc> D5AddressSpaceBackend<'a, M, A> {
         memory: &'a mut M,
         frames: &'a mut A,
     ) -> Self {
-        Self { space, memory, frames }
+        Self {
+            space,
+            memory,
+            frames,
+        }
     }
 
     /// Production K4 teardown path: serialize activation/reclamation, prove no online CPU
