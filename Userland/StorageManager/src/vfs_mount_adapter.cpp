@@ -28,7 +28,12 @@ Error VfsMountAdapter::register_filesystem_type(std::string_view type)
 {
     if (type.empty()) return Error::invalid_argument;
     try {
-        auto result = vfs_.register_type(std::string(type));
+        // Register a sentinel factory for this type. ESM supplies the actual
+        // volume-specific Filesystem instance to Vfs::mount; mount_new receives
+        // nullptr and is therefore not a supported construction path.
+        auto result = vfs_.register_type(std::string(type), [] {
+            return std::shared_ptr<exile::vfs::Filesystem> {};
+        });
         return result == exile::vfs::Error::exists ? Error::ok : from_vfs_error(result);
     } catch (std::bad_alloc const&) {
         return Error::unavailable;

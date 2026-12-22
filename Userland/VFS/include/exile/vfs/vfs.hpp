@@ -72,8 +72,6 @@ private:
 class Vfs {
 public:
     Error register_type(std::string type, std::function<std::shared_ptr<Filesystem>()> factory);
-    // Registers a type for explicitly supplied instances; mount_new is unavailable.
-    Error register_type(std::string type);
     Error mount(std::string_view target, std::string_view type, std::shared_ptr<Filesystem> fs, MountOptions, const Credentials&);
     Error mount_new(std::string_view target, std::string_view type, MountOptions, const Credentials&);
     Error unmount(std::string_view target, const Credentials&);
