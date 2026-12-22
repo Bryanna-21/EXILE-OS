@@ -7,7 +7,7 @@
 use super::Error;
 use super::ranges::PHYS_LIMIT;
 use crate::d5_address_space::PhysMem;
-use crate::nebula_memory_contract::{PhysAddr, PhysicalMemory};
+use crate::nebula_memory_contract::PhysAddr;
 
 pub const P: u64 = 1;
 pub const RW: u64 = 1 << 1;
