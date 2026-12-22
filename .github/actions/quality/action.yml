@@ -108,6 +108,9 @@ runs:
         python3 Nebula-Kernel/scripts/audit_legacy_retirement.py
         python3 Nebula-Kernel/Source/EUK/scripts/audit.py
         python3 Nebula-Kernel/Source/EUK/scripts/audit_k5.py
+        python3 Nebula-Kernel/Source/EUK/scripts/test_k5_auth.py
+        python3 Nebula-Kernel/Source/EUK/scripts/test_k5_rollback.py
+        python3 Nebula-Kernel/Source/EUK/scripts/test_reproducible_build.py
         python3 Nebula-Kernel/Source/EUK/scripts/audit_k6.py
         python3 Nebula-Kernel/Source/EUK/scripts/audit_k7.py
         python3 Nebula-Kernel/Source/EUK/scripts/audit_guardian_f7.py
