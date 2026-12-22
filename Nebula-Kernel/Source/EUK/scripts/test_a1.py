@@ -22,6 +22,8 @@ modules = {
     "memmap_norm": "src/memmap_norm.rs",
     "reserve": "src/reserve.rs",
     "early_alloc": "src/early_alloc.rs",
+    "frame_alloc": "src/frame_alloc.rs",
+    "e3": "src/e3/mod.rs",
     "phys_handoff": "src/phys_handoff.rs",
     "boot_foundation": "src/boot_foundation.rs",
 }
