@@ -11,10 +11,10 @@ def path_literal(path):
 def prelude():
     contract = ROOT.parents[2] / "Nebula-Kernel" / "Core" / "Interrupts" / "src" / "lib.rs"
     shared = (
-        f'#[allow(unused_attributes)]\\n#[path = "{path_literal(contract)}"]\\n'
-        "pub mod nebula_interrupt_contract;\\n"
+        f'#[allow(unused_attributes)]\n#[path = "{path_literal(contract)}"]\n'
+        "pub mod nebula_interrupt_contract;\n"
     )
-    return shared + j2_common.prelude() + f'\\n#[path = "{path_literal(ROOT / "src/j3/mod.rs")}"] pub mod j3;\\n'
+    return shared + j2_common.prelude() + f'\n#[path = "{path_literal(ROOT / "src/j3/mod.rs")}"] pub mod j3;\n'
 
 def build_test(workdir):
     workdir.mkdir(parents=True, exist_ok=True)
