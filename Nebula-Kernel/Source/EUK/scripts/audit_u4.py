@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""U4 static audit: structural and architectural invariants. Compares against the pushed
-pre-U4 repair baseline (EUK_U4_BASE) and upstream main (EUK_U4_UPSTREAM). Needs full git history
-(CI uses fetch-depth 0). The only H3 delta allowed is the missing ReclaimPolicy trait import in
+"""U4 static audit: structural and architectural invariants. Uses the pushed pre-U4
+repair baseline (EUK_U4_BASE) for historical delivery checks and the origin/main merge base
+for protected-path PR-delta checks. Needs full git history (CI uses fetch-depth 0). The only H3 delta allowed is the missing ReclaimPolicy trait import in
 the H3 host tests; no H3 production source or behavior is changed."""
 import os, pathlib, py_compile, re, subprocess, sys, tempfile
 
