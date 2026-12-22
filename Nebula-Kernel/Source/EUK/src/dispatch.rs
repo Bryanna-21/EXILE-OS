@@ -690,7 +690,7 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
                 // Source teardown failed after termination; do not leave two runnable copies.
                 let _ = dst.sched_mut().kill(nh, -1);
                 dst.destroy(nh)?;
-                return Err(error);
+                return Err(error.into());
             }
             Ok(Some(nh))
         })?;
