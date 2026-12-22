@@ -81,9 +81,17 @@ def main() -> None:
     ).splitlines()
     added = sorted(line.split("\t", 1)[1] for line in changed_status if line.startswith("A\t"))
     modified = sorted(line.split("\t", 1)[1] for line in changed_status if line.startswith("M\t"))
-    require(added == sorted(manifest["new_files"]), "new-file inventory differs from manifest")
-    require(modified == sorted(manifest["modified_files"]), "modified-file inventory differs from manifest")
     changed = [line.split("\t")[-1] for line in changed_status]
+    # The H4 delivery manifest describes the historical H4 integration PR.
+    # Once H4 is part of the base branch, unrelated follow-up PRs must not be
+    # forced to reproduce that old PR's complete file-delta inventory.
+    h4_scope = any(path.startswith("Nebula-Kernel/Source/EUK/src/h4/")
+                   or path.startswith("Nebula-Kernel/Source/EUK/scripts/test_h4")
+                   or path.startswith("Nebula-Kernel/Source/EUK/scripts/audit_h4")
+                   for path in changed)
+    if h4_scope:
+        require(added == sorted(manifest["new_files"]), "new-file inventory differs from manifest")
+        require(modified == sorted(manifest["modified_files"]), "modified-file inventory differs from manifest")
     forbidden = (
         "Kernel/", "Cargo.toml", "Nebula-Kernel/Source/EUK/src/virt_addr.rs",
         "Nebula-Kernel/Source/EUK/scripts/test_u2.py", "Nebula-Kernel/Source/EUK/scripts/test_h3.py",
