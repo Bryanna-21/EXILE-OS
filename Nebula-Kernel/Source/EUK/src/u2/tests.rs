@@ -1311,8 +1311,8 @@ fn kernel_frames_fail_cleanly_when_memory_runs_out() {
 
     // A 64-page chunk is unavailable, so single-page chunks are used until memory is gone.
     assert!(kf.allocate_frame().is_ok());
-    assert!(kf.alloc_frame().is_some());
-    assert!(kf.alloc_frame().is_some());
+    assert!(kf.allocate_frame().is_ok());
+    assert!(kf.allocate_frame().is_ok());
     assert_eq!(kf.allocate_frame(), Err(MemoryError::OutOfFrames));
 
     kf.release_all().unwrap();
