@@ -19,7 +19,9 @@ use omni8::paging::{
     ADDR_MASK, ENTRIES, FrameSource, HUGE, HUGE_SIZE, MapError, Mapper, PAGE_SIZE, PRESENT, Perms,
     PhysMem, UserWindow,
 };
-use omni8::nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory};
+use omni8::nebula_memory_contract::{
+    FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory,
+};
 
 /// Frames can be handed back, which `FrameSource` alone cannot do.
 pub trait FrameRelease {
@@ -177,7 +179,14 @@ pub fn map_range_atomic<M: PhysMem, A: FrameSource + FrameRelease>(
             while i > 0 {
                 i -= 1;
                 let (slot, old) = journal.log[i];
-                if journal.mem.write_u64(PhysAddr::new(slot).expect("journaled physical address"), old).is_err() {
+                if journal
+                    .mem
+                    .write_u64(
+                        PhysAddr::new(slot).expect("journaled physical address"),
+                        old,
+                    )
+                    .is_err()
+                {
                     return Err(TxError::RollbackFailed);
                 }
             }
