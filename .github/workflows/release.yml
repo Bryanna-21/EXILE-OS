@@ -10,33 +10,47 @@ permissions:
   contents: write
 
 concurrency:
-  group: exile-release-${{ github.event.workflow_run.head_branch }}
+  group: exile-release-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: false
 
 jobs:
   authorize:
     name: Fail-closed K5/K7 and installable-image release gate
-    if: github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'v')
+    if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     outputs:
       authorized: ${{ steps.gate.outputs.authorized }}
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - name: Detect a version tag pointing at the tested commit
+        id: tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --force --tags origin
+          tag="$(git tag --points-at "$GITHUB_SHA" | grep -E '^v[0-9]' | sort | head -n1 || true)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [[ -z "$tag" ]]; then echo "This successful pipeline run is not a version-tag build."; fi
       - uses: actions/download-artifact@v4
+        if: steps.tag.outputs.tag != ''
         with:
           name: exile-kernel-acceptance-image
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/image
       - uses: actions/download-artifact@v4
+        if: steps.tag.outputs.tag != ''
         with:
           name: exile-userland-status
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/userland
       - uses: actions/download-artifact@v4
+        if: steps.tag.outputs.tag != ''
         with:
           name: exile-runtime-evidence
           run-id: ${{ github.event.workflow_run.id }}
@@ -44,6 +58,7 @@ jobs:
           path: ${{ runner.temp }}/runtime
       - name: Evaluate release authorization without weakening blockers
         id: gate
+        if: steps.tag.outputs.tag != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -56,7 +71,7 @@ jobs:
           userland = json.loads(Path("${RUNNER_TEMP}/userland/exile-userland-status.json").read_text())
           evidence = k7.get("evidence", {})
           evidence_ok = bool(evidence) and all(
-              item.get("status") == "passed" and item.get("artifact")
+              isinstance(item, dict) and item.get("status") == "passed" and item.get("artifact")
               for item in evidence.values()
           )
           authorized = (
@@ -81,7 +96,7 @@ jobs:
         if: steps.gate.outputs.authorized == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.workflow_run.head_branch }}
+          tag_name: ${{ steps.tag.outputs.tag }}
           target_commitish: ${{ github.event.workflow_run.head_sha }}
           files: |
             ${{ runner.temp }}/image/exile-kernel-acceptance.iso
@@ -90,5 +105,5 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Record that no release was published
-        if: steps.gate.outputs.authorized != 'true'
+        if: steps.tag.outputs.tag != '' && steps.gate.outputs.authorized != 'true'
         run: echo "No release created. The fail-closed K5/K7/userland blockers remain in force."
