@@ -123,8 +123,8 @@ def error_code_vectors():
         if closing is None:
             raise SystemExit("unterminated shared exception metadata entry")
         call = source[opening + 1:closing]
-        vector = re.match(r"\\s*(\\d+)\\s*,", call)
-        has_error = re.search(r",\\s*(true|false),?\\s*$", call)
+        vector = re.match(r"\s*(\d+)\s*,", call)
+        has_error = re.search(r",\s*(true|false),?\s*$", call)
         if vector is None or has_error is None:
             raise SystemExit(f"cannot parse shared exception metadata entry: {call.strip()!r}")
         entries.append((int(vector.group(1)), has_error.group(1)))
