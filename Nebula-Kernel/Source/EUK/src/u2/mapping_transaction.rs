@@ -27,7 +27,13 @@ pub struct Summary {
 impl<'a, M: PhysMem, F: FrameAlloc, const T: usize, const J: usize> Txn<'a, M, F, T, J> {
     pub fn begin(mem: &'a mut M, tables: &'a mut TableFrames<F, T>) -> Self {
         let mark = tables.len();
-        Self { mem, tables, mark, journal: [(0, 0); J], jlen: 0 }
+        Self {
+            mem,
+            tables,
+            mark,
+            journal: [(0, 0); J],
+            jlen: 0,
+        }
     }
 
     pub fn alloc_table(&mut self) -> Result<u64, Error> {
@@ -59,7 +65,10 @@ impl<'a, M: PhysMem, F: FrameAlloc, const T: usize, const J: usize> Txn<'a, M, F
     }
 
     pub fn commit(self) -> Summary {
-        Summary { tables_allocated: self.tables.len() - self.mark, journaled_writes: self.jlen }
+        Summary {
+            tables_allocated: self.tables.len() - self.mark,
+            journaled_writes: self.jlen,
+        }
     }
 
     /// Restores every journaled entry and frees every table allocated in this transaction.
@@ -68,7 +77,10 @@ impl<'a, M: PhysMem, F: FrameAlloc, const T: usize, const J: usize> Txn<'a, M, F
         while i > 0 {
             i -= 1;
             let (pa, old) = self.journal[i];
-            if PhysAddr::new(pa).and_then(|address| self.mem.write_u64(address, old)).is_err() {
+            if PhysAddr::new(pa)
+                .and_then(|address| self.mem.write_u64(address, old))
+                .is_err()
+            {
                 // A page-table entry may still reference a newly allocated table.
                 // Retain transaction frames rather than free a potentially live table.
                 return Err(Error::TableCorrupt);
