@@ -301,8 +301,16 @@ mod tests {
     fn unmap_contract_invalidates_the_exact_root_and_range_before_returning_frames() {
         let root = FrameAddr::new(0x1000).unwrap();
         let frames = FrameRange::new(FrameAddr::new(0x20_000).unwrap(), 3).unwrap();
-        let mut backend = TestBackend { root, mapping: Some(frames) };
-        let mut tlb = RecordingTlb { root: None, virtual_start: 0, pages: 0, fail: false };
+        let mut backend = TestBackend {
+            root,
+            mapping: Some(frames),
+        };
+        let mut tlb = RecordingTlb {
+            root: None,
+            virtual_start: 0,
+            pages: 0,
+            fail: false,
+        };
         assert_eq!(backend.unmap_region_with_tlb(0x4000, &mut tlb), Ok(frames));
         assert_eq!(tlb.root, Some(root));
         assert_eq!(tlb.virtual_start, 0x4000);
@@ -313,8 +321,16 @@ mod tests {
     fn failed_tlb_invalidation_quarantines_the_unmapped_caller_owned_range() {
         let root = FrameAddr::new(0x1000).unwrap();
         let frames = FrameRange::new(FrameAddr::new(0x20_000).unwrap(), 1).unwrap();
-        let mut backend = TestBackend { root, mapping: Some(frames) };
-        let mut tlb = RecordingTlb { root: None, virtual_start: 0, pages: 0, fail: true };
+        let mut backend = TestBackend {
+            root,
+            mapping: Some(frames),
+        };
+        let mut tlb = RecordingTlb {
+            root: None,
+            virtual_start: 0,
+            pages: 0,
+            fail: true,
+        };
         assert_eq!(
             backend.unmap_region_with_tlb(0x8000, &mut tlb),
             Err(MemoryError::ShootdownFailed)
