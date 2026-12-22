@@ -30,6 +30,13 @@ echo "== Quality and architecture audits =="
 python3 Nebula-Kernel/scripts/audit_legacy_retirement.py
 python3 -m compileall -q Nebula-Kernel/Source/EUK/scripts Nebula-Kernel/scripts Meta/Exile
 python3 Nebula-Kernel/Source/EUK/scripts/audit.py
+python3 Nebula-Kernel/Source/EUK/scripts/audit_k5.py
+python3 Nebula-Kernel/Source/EUK/scripts/audit_k6.py
+python3 Nebula-Kernel/Source/EUK/scripts/audit_k7.py
+python3 Nebula-Kernel/Source/EUK/scripts/audit_guardian_f7.py
+while IFS= read -r -d '' script; do bash -n "$script"; done < <(find Nebula-Kernel Meta/Exile Toolchain -type f -name '*.sh' -print0)
+cargo metadata --locked --offline --manifest-path Meta/Exile/platform/Cargo.toml --format-version 1 > "$OUT/platform-metadata.json"
+git diff --check "$NEBULA_AUDIT_BASE_SHA" "$NEBULA_AUDIT_HEAD_SHA"
 python3 -I -B Meta/Exile/build/tests/test_exile_build.py
 python3 -I -B Meta/Exile/validation/tests/test_exile_validate.py
 
