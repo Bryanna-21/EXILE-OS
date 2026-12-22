@@ -129,7 +129,9 @@ mod tests {
     use super::*;
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    enum MockError { Transport }
+    enum MockError {
+        Transport,
+    }
 
     struct Mock {
         state: OfflineSnapshot,
@@ -205,18 +207,27 @@ mod tests {
     fn bsp_and_busy_or_live_process_cpus_are_never_stopped() {
         let mut bsp = Mock::idle();
         bsp.state.cpu = 0;
-        assert!(matches!(offline_cpu(&mut bsp, 0, 10), Err(OfflineError::BootstrapProcessor)));
+        assert!(matches!(
+            offline_cpu(&mut bsp, 0, 10),
+            Err(OfflineError::BootstrapProcessor)
+        ));
         assert!(!bsp.sent);
 
         let mut busy = Mock::idle();
         busy.state.scheduler_load = 1;
-        assert!(matches!(offline_cpu(&mut busy, 1, 10), Err(OfflineError::SchedulerBusy)));
+        assert!(matches!(
+            offline_cpu(&mut busy, 1, 10),
+            Err(OfflineError::SchedulerBusy)
+        ));
         assert!(!busy.sent);
 
         let mut process = Mock::idle();
         process.state.active_process = 1;
         process.state.active_pid = 42;
-        assert!(matches!(offline_cpu(&mut process, 1, 10), Err(OfflineError::ProcessActive)));
+        assert!(matches!(
+            offline_cpu(&mut process, 1, 10),
+            Err(OfflineError::ProcessActive)
+        ));
         assert!(!process.sent);
     }
 
@@ -224,18 +235,27 @@ mod tests {
     fn non_kernel_cr3_or_interrupt_context_blocks_offline() {
         let mut address_space = Mock::idle();
         address_space.state.active_cr3 = 0x2000;
-        assert!(matches!(offline_cpu(&mut address_space, 1, 10), Err(OfflineError::AddressSpaceActive)));
+        assert!(matches!(
+            offline_cpu(&mut address_space, 1, 10),
+            Err(OfflineError::AddressSpaceActive)
+        ));
 
         let mut interrupt = Mock::idle();
         interrupt.state.irq_depth = 1;
-        assert!(matches!(offline_cpu(&mut interrupt, 1, 10), Err(OfflineError::InterruptContextActive)));
+        assert!(matches!(
+            offline_cpu(&mut interrupt, 1, 10),
+            Err(OfflineError::InterruptContextActive)
+        ));
     }
 
     #[test]
     fn stop_delivery_error_and_timeout_never_republish_cpu_online() {
         let mut uncertain = Mock::idle();
         uncertain.stop_error = true;
-        assert!(matches!(offline_cpu(&mut uncertain, 1, 10), Err(OfflineError::StopDeliveryUncertain(MockError::Transport))));
+        assert!(matches!(
+            offline_cpu(&mut uncertain, 1, 10),
+            Err(OfflineError::StopDeliveryUncertain(MockError::Transport))
+        ));
         assert_eq!(uncertain.state.phase, OfflinePhase::StopRequested);
 
         let mut timeout = Mock::idle();

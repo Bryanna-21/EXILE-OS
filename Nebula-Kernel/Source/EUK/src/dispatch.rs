@@ -647,53 +647,54 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
         }
         let a = self.slot(from).ok_or(ClusterError::BadCpu)?;
         let b = self.slot(to).ok_or(ClusterError::BadCpu)?;
-        let moved = KernelSlot::with_two(a, b, |src, dst| -> Result<Option<Handle>, ClusterError> {
-            if !b.accepting_work.load(Ordering::Acquire) {
-                return Err(ClusterError::CpuDraining);
-            }
-            let candidate = match source {
-                Some(handle) => src.sched().thread(handle).ok().and_then(|thread| {
-                    (thread.state() == crate::thread::State::Ready
-                        && thread.dispatches() == 0
-                        && !thread.on_cpu()
-                        && !thread.is_idle())
-                    .then_some(handle)
-                }),
-                None => src.sched().find_unstarted(),
-            };
-            let Some(h) = candidate else {
-                return Ok(None);
-            };
-            // Read the complete creation record before changing the source. In particular, if
-            // the destination has no capacity or its stack allocation fails, the original
-            // source handle and its address-space binding remain untouched.
-            let thread = src.sched().thread(h).map_err(Error::from)?;
-            let (entry, arg) = thread.entry();
-            let priority = thread.priority();
-            let address_space = thread.address_space();
-            let params = ThreadParams {
-                entry: entry as u64,
-                arg: arg as u64,
-                priority,
-            };
+        let moved =
+            KernelSlot::with_two(a, b, |src, dst| -> Result<Option<Handle>, ClusterError> {
+                if !b.accepting_work.load(Ordering::Acquire) {
+                    return Err(ClusterError::CpuDraining);
+                }
+                let candidate = match source {
+                    Some(handle) => src.sched().thread(handle).ok().and_then(|thread| {
+                        (thread.state() == crate::thread::State::Ready
+                            && thread.dispatches() == 0
+                            && !thread.on_cpu()
+                            && !thread.is_idle())
+                        .then_some(handle)
+                    }),
+                    None => src.sched().find_unstarted(),
+                };
+                let Some(h) = candidate else {
+                    return Ok(None);
+                };
+                // Read the complete creation record before changing the source. In particular, if
+                // the destination has no capacity or its stack allocation fails, the original
+                // source handle and its address-space binding remain untouched.
+                let thread = src.sched().thread(h).map_err(Error::from)?;
+                let (entry, arg) = thread.entry();
+                let priority = thread.priority();
+                let address_space = thread.address_space();
+                let params = ThreadParams {
+                    entry: entry as u64,
+                    arg: arg as u64,
+                    priority,
+                };
 
-            // Reserve the destination first while both CPU scheduler locks are held. It cannot
-            // run until the locks are released, so the source remains the sole runnable copy.
-            let nh = dst.create_in_space(params, address_space)?;
-            if let Err(error) = src.sched_mut().take_unstarted(h).map_err(Error::from) {
-                // The source is still intact. Retire the unpublished destination reservation.
-                let _ = dst.sched_mut().kill(nh, -1);
-                dst.destroy(nh)?;
-                return Err(error.into());
-            }
-            if let Err(error) = src.destroy(h) {
-                // Source teardown failed after termination; do not leave two runnable copies.
-                let _ = dst.sched_mut().kill(nh, -1);
-                dst.destroy(nh)?;
-                return Err(error.into());
-            }
-            Ok(Some(nh))
-        })?;
+                // Reserve the destination first while both CPU scheduler locks are held. It cannot
+                // run until the locks are released, so the source remains the sole runnable copy.
+                let nh = dst.create_in_space(params, address_space)?;
+                if let Err(error) = src.sched_mut().take_unstarted(h).map_err(Error::from) {
+                    // The source is still intact. Retire the unpublished destination reservation.
+                    let _ = dst.sched_mut().kill(nh, -1);
+                    dst.destroy(nh)?;
+                    return Err(error.into());
+                }
+                if let Err(error) = src.destroy(h) {
+                    // Source teardown failed after termination; do not leave two runnable copies.
+                    let _ = dst.sched_mut().kill(nh, -1);
+                    dst.destroy(nh)?;
+                    return Err(error.into());
+                }
+                Ok(Some(nh))
+            })?;
         if let Some(handle) = moved {
             if let Some(h) = hooks() {
                 (h.kick_cpu)(to);
@@ -1275,11 +1276,17 @@ mod tests {
         let cluster: Cluster<8, FakeMem, 2> = Cluster::new();
         cluster.install(0, kernel()).unwrap();
         cluster.install(1, kernel()).unwrap();
-        cluster.slot(1).unwrap().with(|k| k.create_idle(ENTRY, 0).unwrap());
+        cluster
+            .slot(1)
+            .unwrap()
+            .with(|k| k.create_idle(ENTRY, 0).unwrap());
 
         assert_eq!(cluster.begin_drain(1), Ok(()));
         assert!(!cluster.slot(1).unwrap().accepts_work());
-        assert_eq!(cluster.create_on(1, params(4)), Err(ClusterError::CpuDraining));
+        assert_eq!(
+            cluster.create_on(1, params(4)),
+            Err(ClusterError::CpuDraining)
+        );
         assert_eq!(
             cluster.create_in_space_on(1, params(4), 77),
             Err(ClusterError::CpuDraining)

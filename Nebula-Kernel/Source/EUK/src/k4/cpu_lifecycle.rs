@@ -1,13 +1,15 @@
 //! K4 names the existing SMP CPU lifecycle without duplicating AP state machines.
 pub use crate::smp::cpu_local::{self, CpuLocal, CpuState};
-pub use crate::smp::startup::{self, ap_checkin, region_available, start_all, start_ap, Platform, Report, StartError, Timeouts};
+pub use crate::smp::startup::{
+    self, Platform, Report, StartError, Timeouts, ap_checkin, region_available, start_all, start_ap,
+};
 pub use crate::smp::topology::{self, Topology};
 
 use crate::dispatch::Cluster;
 use crate::k4::cpu_offline::{self, OfflineBackend, OfflineError, OfflinePhase, OfflineSnapshot};
 use crate::kthread::StackMemory;
-use crate::smp::ipi::{self, IpiKind, IpiSender};
 use crate::smp::SmpError;
+use crate::smp::ipi::{self, IpiKind, IpiSender};
 
 /// Concrete offline adapter over the authoritative per-CPU dispatcher and SMP tables.
 /// The supplied kernel CR3 must be the root used by idle/kernel execution on every AP.
@@ -21,7 +23,11 @@ impl<'a, const N: usize, M: StackMemory, const C: usize, S: IpiSender>
     OfflineAdapter<'a, N, M, C, S>
 {
     pub fn new(cluster: &'a Cluster<N, M, C>, sender: &'a mut S, kernel_cr3: u64) -> Self {
-        Self { cluster, sender, kernel_cr3 }
+        Self {
+            cluster,
+            sender,
+            kernel_cr3,
+        }
     }
 }
 
@@ -51,12 +57,16 @@ impl<const N: usize, M: StackMemory, const C: usize, S: IpiSender> OfflineBacken
             active_process: slot.active_process(),
             active_pid: slot.active_pid(),
             irq_depth: slot.irq_depth.load(core::sync::atomic::Ordering::Acquire),
-            preempt_count: slot.preempt_count.load(core::sync::atomic::Ordering::Acquire),
+            preempt_count: slot
+                .preempt_count
+                .load(core::sync::atomic::Ordering::Acquire),
         })
     }
 
     fn transition(&mut self, cpu: u32, from: OfflinePhase, to: OfflinePhase) -> bool {
-        let Some(slot) = cpu_local::cpu(cpu) else { return false; };
+        let Some(slot) = cpu_local::cpu(cpu) else {
+            return false;
+        };
         let map = |phase| match phase {
             OfflinePhase::Online => CpuState::Online,
             OfflinePhase::Draining => CpuState::Draining,
@@ -88,7 +98,9 @@ impl<const N: usize, M: StackMemory, const C: usize, S: IpiSender> OfflineBacken
     }
 
     fn wait_stopped(&self, cpu: u32, spin_limit: u64) -> bool {
-        let Some(slot) = cpu_local::cpu(cpu) else { return false; };
+        let Some(slot) = cpu_local::cpu(cpu) else {
+            return false;
+        };
         for _ in 0..spin_limit {
             if slot.state() == CpuState::Stopped {
                 return true;
