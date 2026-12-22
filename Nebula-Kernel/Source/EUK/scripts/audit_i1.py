@@ -236,7 +236,7 @@ def audit_protected():
                 # The dedicated I1 workflow was consolidated into the shared EUK
                 # composite action. Downstream PRs must preserve that base action;
                 # the action itself invokes the I1 validation scripts.
-                base_action = git("show", "FETCH_HEAD:.github/actions/euk/action.yml")
+                base_action = git("show", "origin/main:.github/actions/euk/action.yml")
                 current_action = f.read_text(encoding="utf-8")
                 k2_anchor = '        python3 "$S/test_k4.py"\\n'
                 k2_matrix = k2_anchor + '        python3 "$S/test_k2_runtime_qemu.py"\\n'
