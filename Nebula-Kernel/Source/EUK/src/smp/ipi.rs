@@ -490,9 +490,7 @@ pub fn dispatch(vector: u8) -> bool {
     if halt {
         // Publish Stopped only after interrupt accounting is complete. Observers may
         // use this acknowledgement to begin a later restart sequence.
-        cpu_local::current()
-            .state
-            .store(CpuState::Stopped as u8, Ordering::Release);
+        cpu_local::current().state.store(CpuState::Stopped as u8, Ordering::Release);
         loop {
             // SAFETY: the CPU was told to stop; interrupts stay off.
             unsafe { core::arch::asm!("cli", "hlt", options(nomem, nostack)) };
@@ -551,9 +549,7 @@ pub(crate) mod sim {
                     preempt::irq_exit();
                     preempt::irq_restore(was);
                     if a == Action::Halt {
-                        cpu_local::current()
-            .state
-            .store(CpuState::Stopped as u8, Ordering::Release);
+                        cpu_local::current().state.store(CpuState::Stopped as u8, Ordering::Release);
                         return;
                     }
                 }
@@ -669,11 +665,8 @@ mod tests {
             1
         );
         assert_eq!(handle(IpiKind::Stop), Action::Halt);
-        assert_eq!(
-            cpu_local::cpu(2).unwrap().state(),
-            CpuState::Online,
-            "the hardware dispatcher publishes Stopped after IRQ accounting"
-        );
+        assert_eq!(cpu_local::cpu(2).unwrap().state(), CpuState::Online,
+                   "the hardware dispatcher publishes Stopped after IRQ accounting");
     }
 
     #[test]

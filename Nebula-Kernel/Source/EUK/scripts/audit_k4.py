@@ -163,7 +163,7 @@ def main():
     need("start_all" in lifecycle and "OfflineAdapter" in lifecycle and "stop_idle_ap" in lifecycle,
          "K4 AP lifecycle must expose the concrete fail-closed offline adapter")
     for token in ("pub fn offline_cpu", "OfflinePhase::Draining", "OfflinePhase::StopRequested",
-                  "StopDeliveryUncertain", "wait_stopped", "scheduler_load",
+                  "StopDeliveryUncertain", "wait_stopped", "scheduler_load", "live_threads",
                   "snapshot.active_cr3 != snapshot.kernel_cr3", "InterruptContextActive"):
         need(token in offline, "K4 AP offline safety protocol missing: " + token)
     need("cpu_offline.rs" in read(ROOT / "scripts/test_k4.py")
@@ -173,7 +173,7 @@ def main():
     need("CpuState::Draining" in ipi_source and "CpuState::StopRequested" in ipi_source,
          "SMP stop IPI must only target an AP in its explicit offline transition")
     dispatch_source = read(SRC / "dispatch.rs")
-    for token in ("pub fn begin_drain", "pub fn end_drain", "CpuDraining", "CpuBusy",
+    for token in ("pub fn begin_drain", "pub fn end_drain", "pub fn live_threads", "CpuDraining", "CpuBusy",
                   "accepting_work.load(Ordering::Acquire)"):
         need(token in dispatch_source, "dispatcher drain barrier missing: " + token)
 

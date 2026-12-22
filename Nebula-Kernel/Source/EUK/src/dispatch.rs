@@ -362,7 +362,7 @@ impl<const N: usize, M: StackMemory> KernelSlot<N, M> {
             if !self.accepting_work.load(Ordering::Acquire) {
                 return Err(ClusterError::CpuDraining);
             }
-            if kernel.sched().load() != 0 {
+            if kernel.sched().load() != 0 || kernel.sched().live_threads() != 1 {
                 return Err(ClusterError::CpuBusy);
             }
             self.accepting_work.store(false, Ordering::Release);
@@ -519,6 +519,12 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
     pub fn load(&self, cpu: usize) -> Option<usize> {
         let s = self.slot(cpu)?;
         s.is_installed().then(|| s.with(|k| k.sched().load()))
+    }
+
+    /// Number of live scheduler threads, including idle and blocked threads.
+    pub fn live_threads(&self, cpu: usize) -> Option<usize> {
+        let s = self.slot(cpu)?;
+        s.is_installed().then(|| s.with(|k| k.sched().live_threads()))
     }
 
     /// CPU with the fewest runnable threads among those in `online_mask` (lowest id on ties).
@@ -1295,6 +1301,27 @@ mod tests {
         cluster.end_drain(1);
         assert!(cluster.slot(1).unwrap().accepts_work());
         assert!(cluster.create_on(1, params(4)).is_ok());
+    }
+
+    #[test]
+    fn cluster_drain_refuses_blocked_threads_even_when_runnable_load_is_zero() {
+        let cluster: Cluster<8, FakeMem, 2> = Cluster::new();
+        cluster.install(0, kernel()).unwrap();
+        cluster.install(1, kernel()).unwrap();
+        cluster.slot(1).unwrap().with(|k| {
+            k.create_idle(ENTRY, 0).unwrap();
+            let worker = k.create(params(4)).unwrap();
+            k.plan_switch().unwrap();
+            k.complete_switch().unwrap();
+            assert_eq!(k.sched().current(), Some(worker));
+            k.sched_mut()
+                .block_current(crate::thread::BlockReason::Event(9))
+                .unwrap();
+        });
+        assert_eq!(cluster.load(1), Some(0));
+        assert_eq!(cluster.live_threads(1), Some(2));
+        assert_eq!(cluster.begin_drain(1), Err(ClusterError::CpuBusy));
+        assert!(cluster.slot(1).unwrap().accepts_work());
     }
 
     #[test]

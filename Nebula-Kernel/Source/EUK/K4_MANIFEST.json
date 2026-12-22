@@ -48,7 +48,8 @@
         "D5 holds the shared CR3 transition guard across per-CPU active-root checks, acknowledged remote TLB shootdown and final page-table/frame destruction",
         "Reclamation contract requires all-CPU inactivity and remote TLB acknowledgement before freeing",
         "Process-aware CPU placement adapter binds D5 pid/address-space identity to dispatcher-owned per-CPU handles, enforces per-process CPU affinity, and routes remote wakes; runtime activation remains gated because K3 ProcessTable/syscall ownership is still BSP-only.",
-        "Fail-closed AP offline protocol: dispatcher slot atomically rejects new create/wake/migration work, then revalidates process/CR3/interrupt quiescence before stop IPI."
+        "Fail-closed AP offline protocol: dispatcher slot atomically rejects new create/wake/migration work, then revalidates process/CR3/interrupt quiescence before stop IPI.",
+        "Offline admission also requires exactly the idle scheduler record; blocked/sleeping threads cannot be stranded on a stopped AP."
       ]
     },
     "K4-DEV": {
@@ -143,7 +144,7 @@
     "ap_offline_recovery": "not implemented; Stop IPI exists but there is no validated scheduler drain/offline/restart lifecycle or recovery matrix.",
     "ap_user_process_scheduling": "Process-aware placement adapter binds PID/address-space metadata to per-CPU dispatcher handles and enforces CPU affinity. The dispatcher validates address-space identity and performs remote wake atomically under the owning scheduler lock; K4 host harness and mismatch regression coverage added. Not wired into the fixed BSP-only K3 runtime; AP ring-3 execution remains unimplemented and acceptance blocked.",
     "process_scheduler_binding": "implemented source boundary; host tests and K4 no_std compile pending hosted CI; no AP user-process runtime claim",
-    "cpu_offline_gate_host_tests": "Added on euk/k4-ap-offline-recovery-2026-12-22; CI execution pending. This policy test does not claim AP offline/restart QEMU or hardware acceptance."
+    "cpu_offline_gate_host_tests": "Added host policy cases for blocked-thread refusal, process/CR3/interrupt safety, uncertain stop delivery and timeout. CI execution pending; this does not claim QEMU AP restart or physical-hardware acceptance."
   },
   "qemu_matrix": {
     "runner": "Nebula-Kernel/Source/EUK/scripts/boot_test.py",

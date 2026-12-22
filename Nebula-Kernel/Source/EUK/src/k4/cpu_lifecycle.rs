@@ -46,11 +46,16 @@ impl<const N: usize, M: StackMemory, const C: usize, S: IpiSender> OfflineBacken
             _ => return Err(SmpError::InvalidState),
         };
         let scheduler_load = self.cluster.load(cpu as usize).ok_or(SmpError::BadCpu)?;
+        let live_threads = self
+            .cluster
+            .live_threads(cpu as usize)
+            .ok_or(SmpError::BadCpu)?;
         Ok(OfflineSnapshot {
             cpu,
             bsp: 0,
             phase,
             scheduler_load,
+            live_threads,
             active_cr3: slot.active_cr3(),
             kernel_cr3: self.kernel_cr3,
             active_space: slot.active_space(),
