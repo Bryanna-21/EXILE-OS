@@ -22,7 +22,11 @@ pub fn write_page_fault<W: Write>(w: &mut W, err: u64, cr2: u64) -> fmt::Result 
             "not-present"
         },
         if d.user { "user" } else { "supervisor" },
-        if d.reserved_bit_set { " reserved-bit" } else { "" },
+        if d.reserved_bit_set {
+            " reserved-bit"
+        } else {
+            ""
+        },
         if d.protection_key { " pkey" } else { "" },
         cr2
     )
