@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Static architecture, inventory, wiring and content-hash audit for the rebuilt I2 layer."""
 from pathlib import Path
+import os
 import hashlib, json, re, subprocess, sys
 
 ROOT = Path(__file__).resolve().parents[1]
