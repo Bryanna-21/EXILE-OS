@@ -105,7 +105,7 @@ runs:
             "commit": os.environ["GITHUB_SHA"],
             "checks": ["python-syntax", "shell-syntax", "rustfmt", "cargo-fmt", "source-audits", "legacy-retirement", "dependency-metadata", "git-diff-check"]
         }
-        Path("${RUNNER_TEMP}/quality-summary.json").write_text(json.dumps(report, indent=2) + "\n")
+        Path(os.environ["RUNNER_TEMP"], "quality-summary.json").write_text(json.dumps(report, indent=2) + "\n")
         PY
     - uses: actions/upload-artifact@v4
       with:

@@ -67,8 +67,9 @@ jobs:
           from pathlib import Path
           k5 = json.loads(Path("Nebula-Kernel/Source/EUK/K5_MANIFEST.json").read_text())
           k7 = json.loads(Path("Nebula-Kernel/Source/EUK/K7_MANIFEST.json").read_text())
-          image = json.loads(Path("${RUNNER_TEMP}/image/image-manifest.json").read_text())
-          userland = json.loads(Path("${RUNNER_TEMP}/userland/exile-userland-status.json").read_text())
+          temp = Path(os.environ["RUNNER_TEMP"])
+          image = json.loads((temp / "image/image-manifest.json").read_text())
+          userland = json.loads((temp / "userland/exile-userland-status.json").read_text())
           evidence = k7.get("evidence", {})
           evidence_ok = bool(evidence) and all(
               isinstance(item, dict) and item.get("status") == "passed" and item.get("artifact")

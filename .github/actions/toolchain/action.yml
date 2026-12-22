@@ -45,8 +45,8 @@ runs:
       run: |
         set -euo pipefail
         python3 - <<'PY'
-        import hashlib, json, pathlib
-        manifest = json.loads(pathlib.Path("${RUNNER_TEMP}/exile-toolchain-manifest.json").read_text())
+        import hashlib, json, os, pathlib
+        manifest = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "exile-toolchain-manifest.json").read_text())
         expected = {
             "rustc": "1.91.1",
             "rust_target": "x86_64-unknown-none",

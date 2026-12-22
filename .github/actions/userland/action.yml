@@ -21,7 +21,7 @@ runs:
       run: |
         set -euo pipefail
         python3 - <<'PY'
-        import json
+        import json, os
         from pathlib import Path
         root = Path("CMakeLists.txt").read_text(encoding="utf-8")
         userland = Path("Userland/CMakeLists.txt")
@@ -37,7 +37,7 @@ runs:
             "status": "integration-declared" if integrated else "not-integrated",
             "reason": "The active root CMake entry builds the Nebula kernel only; it explicitly documents that no installable OS image or userland payload is produced."
         }
-        Path("${RUNNER_TEMP}/exile-userland-status.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        Path(os.environ["RUNNER_TEMP"], "exile-userland-status.json").write_text(json.dumps(manifest, indent=2) + "\n")
         print(json.dumps(manifest, indent=2))
         PY
     - uses: actions/upload-artifact@v4

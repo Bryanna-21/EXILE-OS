@@ -28,9 +28,10 @@ runs:
         grub-mkrescue -o "${RUNNER_TEMP}/exile-kernel-acceptance.iso" "${RUNNER_TEMP}/iso-root"
         sha256sum "${RUNNER_TEMP}/exile-kernel-acceptance.iso" > "${RUNNER_TEMP}/SHA256SUMS"
         python3 - <<'PY'
-        import json
+        import json, os
         from pathlib import Path
-        userland = json.loads(Path("${RUNNER_TEMP}/userland/exile-userland-status.json").read_text())
+        temp = Path(os.environ["RUNNER_TEMP"])
+        userland = json.loads((temp / "userland/exile-userland-status.json").read_text())
         manifest = {
             "artifact": "exile-kernel-acceptance.iso",
             "kind": "kernel-acceptance-image",
@@ -41,7 +42,7 @@ runs:
             "installable_os": False,
             "runtime_validation_required": True
         }
-        Path("${RUNNER_TEMP}/image-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        (temp / "image-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
         PY
     - uses: actions/upload-artifact@v4
       with:
