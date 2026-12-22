@@ -90,6 +90,10 @@ for manifest in Nebula-Kernel/Core/Scheduler/Cargo.toml Nebula-Kernel/Core/Memor
 done
 python3 -I -B Meta/Exile/installer/tests/test_exile_disk.py
 
+echo "== Build and verify all seven reproducible bare-metal variants =="
+python3 Meta/Exile/build/exile_build.py build --out "$OUT/exile-variants" --repro
+python3 Meta/Exile/build/exile_build.py verify-manifest "$OUT/exile-variants/build-manifest.json"
+
 echo "== Build kernel acceptance image =="
 bash Nebula-Kernel/build.sh --out "$OUT/kernel" --test-exit
 mkdir -p "$OUT/iso-root/boot/grub"
