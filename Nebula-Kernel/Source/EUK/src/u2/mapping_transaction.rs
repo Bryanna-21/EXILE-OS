@@ -7,7 +7,7 @@
 use super::Error;
 use super::table_allocator::TableFrames;
 use crate::d5_address_space::{FrameAlloc, PhysMem};
-use crate::nebula_memory_contract::{PhysAddr, PhysicalMemory};
+use crate::nebula_memory_contract::PhysAddr;
 
 #[must_use = "a transaction must be committed or rolled back"]
 pub struct Txn<'a, M: PhysMem, F: FrameAlloc, const T: usize, const J: usize> {

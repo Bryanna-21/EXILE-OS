@@ -10,7 +10,7 @@ use super::layout::PML4_SLOT_KERNEL_IMAGE;
 use super::segments::KernelSegments;
 use super::table_walk::{P, scan_leaves, translate};
 use crate::d5_address_space::PhysMem;
-use crate::nebula_memory_contract::{PhysAddr, PhysicalMemory};
+use crate::nebula_memory_contract::PhysAddr;
 use crate::range::PhysRange;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
