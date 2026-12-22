@@ -3,8 +3,8 @@
 //! an H2 PageTable ownership handle retained for the active address space.
 use super::Error;
 use crate::d5_address_space::FrameAlloc;
-use crate::nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError};
 use crate::h2::{AllocationConstraints, FrameOwner, H2FrameHandle, H2Memory};
+use crate::nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError};
 
 pub const CHUNK_PAGES: u64 = 64;
 pub const MAX_CHUNKS: usize = 24;
