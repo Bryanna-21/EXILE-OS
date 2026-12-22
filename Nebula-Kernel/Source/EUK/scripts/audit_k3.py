@@ -378,7 +378,7 @@ need(all(k3_process_table_checks.values()),
      "missing: " + ", ".join(name for name, ok in k3_process_table_checks.items() if not ok)
      + "; source=" + str(ROOT / "src/k3/runtime.rs"))
 need("AddressSpace::new" in runtime and "ProcessTable" in runtime and "ProcState::Running" in runtime
-     and "processes.owner_of(thread_a)" in runtime_compact and "processes.owner_of(thread_b)" in runtime_compact,
+     and "processes.owner_of_on(0,thread_a)" in runtime_compact and "processes.owner_of_on(0,thread_b)" in runtime_compact,
      "two live D5 ProcessTable processes and their owned threads must be retained by the runtime")
 need("USER_DATA_VA" in runtime and "data_a == data_b" in runtime and "activate_cr3_value" in runtime,
      "same-VA private mapping and syscall-boundary CR3 handoff missing")
