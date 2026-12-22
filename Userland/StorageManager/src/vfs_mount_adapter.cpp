@@ -27,8 +27,14 @@ VfsMountAdapter::VfsMountAdapter(exile::vfs::Vfs& vfs, exile::vfs::Credentials c
 Error VfsMountAdapter::register_filesystem_type(std::string_view type)
 {
     if (type.empty()) return Error::invalid_argument;
-    auto result = vfs_.register_type(std::string(type));
-    return result == exile::vfs::Error::exists ? Error::ok : from_vfs_error(result);
+    try {
+        auto result = vfs_.register_type(std::string(type));
+        return result == exile::vfs::Error::exists ? Error::ok : from_vfs_error(result);
+    } catch (std::bad_alloc const&) {
+        return Error::unavailable;
+    } catch (...) {
+        return Error::io;
+    }
 }
 Error VfsMountAdapter::mount(std::string_view target, std::shared_ptr<FilesystemInstance> instance, bool read_only)
 {
@@ -38,10 +44,10 @@ Error VfsMountAdapter::mount(std::string_view target, std::shared_ptr<Filesystem
     if (filesystem->type() != instance->type()) return Error::invalid_argument;
 
     std::lock_guard lock(mutex_);
-    std::string key(target);
-    if (mounts_.find(key) != mounts_.end()) return Error::already_mounted;
+    if (mounts_.find(target) != mounts_.end()) return Error::already_mounted;
     decltype(mounts_)::iterator inserted_it = mounts_.end();
     try {
+        std::string key(target);
         auto [it, inserted] = mounts_.emplace(key, instance);
         if (!inserted) return Error::already_mounted;
         inserted_it = it;
