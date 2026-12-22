@@ -442,6 +442,7 @@ fn dispatch_irq(vector: u8) {
    "Nebula-Kernel/Source/EUK/scripts/audit_k3.py",
    "Nebula-Kernel/Source/EUK/scripts/test.py",
    "Nebula-Kernel/Source/EUK/scripts/j3_common.py",
+   "Nebula-Kernel/Source/EUK/scripts/j2_common.py",
    "Nebula-Kernel/Source/EUK/scripts/test_g4.py",
    "Nebula-Kernel/Source/EUK/scripts/test_g5.py",
    "Nebula-Kernel/Source/EUK/scripts/mission_f_check.py",
