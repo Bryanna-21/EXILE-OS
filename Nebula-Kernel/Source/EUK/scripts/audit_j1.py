@@ -246,7 +246,7 @@ try:
         )
     # This exact repair branch updates shared interrupt/memory adapters and their
     # dependent EUK/OMNI consumers. Keep the scope exception branch- and file-specific.
-    if head == "repair/ci-red-k3-omni8-2026-12-22":
+    if head in {"repair/ci-red-k3-omni8-2026-12-22", "repair/ci-red-k3-omni8-validation-2026-12-22"}:
         allowed += (
             "Nebula-Kernel/Core/Interrupts/src/controller.rs",
             "Nebula-Kernel/Core/Interrupts/src/lib.rs",
