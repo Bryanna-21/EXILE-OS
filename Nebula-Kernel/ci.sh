@@ -8,7 +8,7 @@ OUT="${1:-$REPO/.ci-output}"
 mkdir -p "$OUT"
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "Missing required tool: $1" >&2; exit 2; }; }
-for tool in rustc cargo rustup zig python3 gcc ld nasm cmake qemu-system-x86_64 grub-mkrescue xorriso; do need "$tool"; done
+for tool in rustc cargo rustup zig clang-format python3 gcc ld nasm cmake qemu-system-x86_64 grub-mkrescue xorriso; do need "$tool"; done
 
 test "$(rustc +1.91.1 --version | awk '{print $2}')" = "1.91.1"
 test "$(zig version)" = "0.15.2"
@@ -39,6 +39,10 @@ python3 Nebula-Kernel/Source/EUK/scripts/audit_guardian_f7.py
 while IFS= read -r -d '' script; do bash -n "$script"; done < <(find Nebula-Kernel Meta/Exile Toolchain -type f -name '*.sh' -print0)
 cargo metadata --locked --offline --manifest-path Meta/Exile/platform/Cargo.toml --format-version 1 > "$OUT/platform-metadata.json"
 git diff --check "$NEBULA_AUDIT_BASE_SHA" "$NEBULA_AUDIT_HEAD_SHA"
+mapfile -t zig_files < <(git diff --name-only "$NEBULA_AUDIT_BASE_SHA" "$NEBULA_AUDIT_HEAD_SHA" -- '*.zig')
+if (("${#zig_files[@]}" > 0)); then zig fmt --check "${zig_files[@]}"; fi
+mapfile -t cpp_files < <(git diff --name-only "$NEBULA_AUDIT_BASE_SHA" "$NEBULA_AUDIT_HEAD_SHA" -- '*.c' '*.cc' '*.cpp' '*.cxx' '*.h' '*.hh' '*.hpp' '*.hxx')
+if (("${#cpp_files[@]}" > 0)); then clang-format --dry-run --Werror "${cpp_files[@]}"; fi
 python3 -I -B Meta/Exile/build/tests/test_exile_build.py
 python3 -I -B Meta/Exile/validation/tests/test_exile_validate.py
 
