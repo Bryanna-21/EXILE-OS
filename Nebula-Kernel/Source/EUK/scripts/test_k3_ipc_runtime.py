@@ -25,7 +25,10 @@ MODULES = {
     "dispatch": "src/dispatch.rs",
     "nebula_interrupt_contract": "../../Core/Interrupts/src/lib.rs",
     "nebula_memory_contract": "../../Core/Memory/src/contract.rs",
+    "nebula_interrupt_contract": "../../Core/Interrupts/src/lib.rs",
+    "nebula_memory_contract": "../../Core/Memory/src/contract.rs",
     "address_space": "src/d5/address_space.rs",
+    "d5_nebula_adapter": "src/d5/nebula_adapter.rs",
     "d5_nebula_adapter": "src/d5/nebula_adapter.rs",
     "elf": "src/d5/elf.rs",
     "preempt": "src/d5/preempt.rs",
@@ -61,6 +64,11 @@ def main() -> None:
     declarations = "".join(
         f'#[path = "{rust_path(ROOT / path)}"] pub mod {name};\n'
         for name, path in MODULES.items()
+    )
+    declarations += (
+        "pub mod e3 { pub mod vm {\n"
+        f'  #[path = "{rust_path(ROOT / "src/e3/vm/tlb.rs")}"] pub mod tlb;\n'
+        "} }\n"
     )
     declarations += (
         "pub mod e3 { pub mod vm {\n"
