@@ -181,11 +181,16 @@ need("fn address_space_active(&self, cr3: u64)" in k3_runtime_source
      "K3 ProcessEnv must connect D5 reclamation to K4 active-CR3 and shootdown owners")
 need('"--k3-runtime", "--k4", "--smp"' in (ROOT / "scripts/test_k3.py").read_text(encoding="utf-8"),
      "K3/K4 SMP combined no_std build coverage missing")
-k3_workflow = (REPO / ".github/workflows/euk-k3-user-execution.yml").read_text(encoding="utf-8")
-need("Install NASM for the combined K3/K4/SMP compile" in k3_workflow
-     and "packages.microsoft.com" in k3_workflow
-     and "sudo mv" in k3_workflow,
-     "K3 workflow must install NASM before the combined runtime compile and disable the known failing external apt source")
+pipeline = (REPO / ".github/workflows/pipeline.yml").read_text(encoding="utf-8")
+euk_action = (REPO / ".github/actions/euk/action.yml").read_text(encoding="utf-8")
+test_action = (REPO / ".github/actions/test/action.yml").read_text(encoding="utf-8")
+need("uses: ./.github/actions/euk" in pipeline and "uses: ./.github/actions/test" in pipeline,
+     "staged pipeline must wire EUK host validation and runtime acceptance")
+need("nasm" in euk_action.lower() and "test_k3.py" in euk_action
+     and "test_k3_ipc_runtime.py" in euk_action,
+     "EUK stage must install NASM and run K3 host/IPC regression suites")
+need("test_k3_ring3_qemu.py" in test_action,
+     "runtime stage must retain the K3/K4 pc/q35 QEMU regression")
 k3_qemu = (ROOT / "scripts/test_k3_ring3_qemu.py").read_text(encoding="utf-8")
 need('"--k3-runtime", "--k4", "--smp"' in k3_qemu
      and '"-smp", str(vcpus)' in k3_qemu

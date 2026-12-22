@@ -44,7 +44,7 @@ runs:
       run: |
         set -euo pipefail
         S=Nebula-Kernel/Source/EUK/scripts
-        for audit in audit.py audit_k1.py audit_h1.py audit_h2.py audit_h3.py audit_h4.py audit_h5.py audit_i1.py audit_i2.py audit_k2_memory.py audit_k2_runtime.py audit_k4.py audit_k_service.py audit_u3.py audit_u4.py audit_vm_runtime.py; do
+        for audit in audit.py audit_k1.py audit_h1.py audit_h2.py audit_h3.py audit_h4.py audit_h5.py audit_i1.py audit_i2.py audit_k2_memory.py audit_k2_runtime.py audit_k3.py audit_k4.py audit_k_service.py audit_u3.py audit_u4.py audit_vm_runtime.py; do
           python3 "$S/$audit"
         done
     - name: Run EUK foundation, memory, VM and ownership suites
@@ -100,6 +100,7 @@ runs:
         python3 "$S/test_j5_integration.py"
         python3 "$S/test_j5_j4_bridge.py"
         python3 "$S/test_k3.py"
+        python3 "$S/test_k3_ipc_runtime.py"
         python3 "$S/test_k4.py"
         python3 "$S/test_k4_device_boundaries.py"
         python3 "$S/test_k_service.py"
