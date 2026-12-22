@@ -23,6 +23,7 @@ pub struct OfflineSnapshot {
     pub scheduler_load: usize,
     /// Live scheduler records, including blocked threads and the idle thread.
     pub live_threads: usize,
+    pub current_thread: u64,
     pub active_cr3: u64,
     pub kernel_cr3: u64,
     pub active_space: usize,
@@ -67,7 +68,7 @@ fn validate<E: Debug>(
     if snapshot.phase != expected {
         return Err(OfflineError::InvalidState);
     }
-    if snapshot.scheduler_load != 0 || snapshot.live_threads != 1 {
+    if snapshot.scheduler_load != 0 || snapshot.live_threads != 1 || snapshot.current_thread != 0 {
         return Err(OfflineError::SchedulerBusy);
     }
     if snapshot.kernel_cr3 == 0
@@ -151,6 +152,7 @@ mod tests {
                     phase: OfflinePhase::Online,
                     scheduler_load: 0,
                     live_threads: 1,
+                    current_thread: 0,
                     active_cr3: 0x1000,
                     kernel_cr3: 0x1000,
                     active_space: 0,
@@ -248,6 +250,13 @@ mod tests {
         assert!(matches!(
             offline_cpu(&mut interrupt, 1, 10),
             Err(OfflineError::InterruptContextActive)
+        ));
+
+        let mut running = Mock::idle();
+        running.state.current_thread = 99;
+        assert!(matches!(
+            offline_cpu(&mut running, 1, 10),
+            Err(OfflineError::SchedulerBusy)
         ));
     }
 

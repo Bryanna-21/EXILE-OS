@@ -49,7 +49,9 @@
         "Reclamation contract requires all-CPU inactivity and remote TLB acknowledgement before freeing",
         "Process-aware CPU placement adapter binds D5 pid/address-space identity to dispatcher-owned per-CPU handles, enforces per-process CPU affinity, and routes remote wakes; runtime activation remains gated because K3 ProcessTable/syscall ownership is still BSP-only.",
         "Fail-closed AP offline protocol: dispatcher slot atomically rejects new create/wake/migration work, then revalidates process/CR3/interrupt quiescence before stop IPI.",
-        "Offline admission also requires exactly the idle scheduler record; blocked/sleeping threads cannot be stranded on a stopped AP."
+        "Offline admission also requires exactly the idle scheduler record; blocked/sleeping threads cannot be stranded on a stopped AP.",
+        "AP restart path re-arms prepared GDT/TSS/stack state only after a stopped-CPU proof, reinitializes per-CPU counters and publishes the kernel CR3 before check-in; scheduler admission reopens only after successful AP check-in.",
+        "Restart sends INIT and waits for reset before rebuilding a stopped AP's stack/GDT/TSS, avoiding reuse while the stop handler may still be on its old stack."
       ]
     },
     "K4-DEV": {
@@ -102,7 +104,8 @@
     "Physical device MMIO acceptance has not been performed; current evidence is source integration and host mapping/rollback tests.",
     "The process scheduler adapter is an opt-in placement/wake boundary only. It does not yet wire the fixed K3 runtime to per-CPU KernelSlots, make D5 ProcessTable concurrently safe, or prove ring-3 execution on APs.",
     "Process-aware placement and address-space-bound wake are implemented as an opt-in adapter; the K3 runtime still uses a BSP-only ProcessTable and KernelSlot, so AP ring-3 execution is not accepted.",
-    "AP offline protocol is implemented as a fail-closed adapter and host-tested policy candidate; end-to-end AP stop/restart QEMU acceptance and recovery remain pending."
+    "AP offline protocol is implemented as a fail-closed adapter and host-tested policy candidate; end-to-end AP stop/restart QEMU acceptance and recovery remain pending.",
+    "AP restart is implemented behind the opt-in K4 lifecycle API; no QEMU AP offline/restart acceptance or physical-hardware validation is claimed."
   ],
   "extension_paths": [
     "Nebula-Kernel/Source/EUK/src/k4/mod.rs",
@@ -144,7 +147,8 @@
     "ap_offline_recovery": "not implemented; Stop IPI exists but there is no validated scheduler drain/offline/restart lifecycle or recovery matrix.",
     "ap_user_process_scheduling": "Process-aware placement adapter binds PID/address-space metadata to per-CPU dispatcher handles and enforces CPU affinity. The dispatcher validates address-space identity and performs remote wake atomically under the owning scheduler lock; K4 host harness and mismatch regression coverage added. Not wired into the fixed BSP-only K3 runtime; AP ring-3 execution remains unimplemented and acceptance blocked.",
     "process_scheduler_binding": "implemented source boundary; host tests and K4 no_std compile pending hosted CI; no AP user-process runtime claim",
-    "cpu_offline_gate_host_tests": "Added host policy cases for blocked-thread refusal, process/CR3/interrupt safety, uncertain stop delivery and timeout. CI execution pending; this does not claim QEMU AP restart or physical-hardware acceptance."
+    "cpu_offline_gate_host_tests": "Added host policy cases for blocked-thread refusal, process/CR3/interrupt safety, uncertain stop delivery and timeout. CI execution pending; this does not claim QEMU AP restart or physical-hardware acceptance.",
+    "ap_restart_host_tests": "Host startup tests cover successful rearm order (reset, INIT, prepare, SIPI) and fail-closed rearm errors; CI execution pending. QEMU AP stop/restart and hardware validation remain pending."
   },
   "qemu_matrix": {
     "runner": "Nebula-Kernel/Source/EUK/scripts/boot_test.py",

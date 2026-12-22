@@ -39,7 +39,7 @@ DELIVERABLES = (
         "Nebula-Kernel/Source/EUK/docs/I1_IMPLEMENTATION_PLAN.md",
         "Nebula-Kernel/Source/EUK/docs/I1_IMPLEMENTATION_REPORT.md",
         "Nebula-Kernel/Source/EUK/docs/I1_VALIDATION.md",
-        ".github/workflows/euk-i1.yml",
+        ".github/actions/euk/action.yml",
     ]
 )
 ALLOWED_MODIFIED = ("Nebula-Kernel/Source/EUK/src/kernel.rs", "Nebula-Kernel/Source/EUK/scripts/build.py")
@@ -232,37 +232,22 @@ def audit_protected():
         head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or (git("branch", "--show-current") or "").strip()
         for rel, info in m["files"].items():
             f = REPO / rel
-            if rel == ".github/workflows/euk-i1.yml" and head != m["branch"]:
-                # Downstream PRs normally inherit this workflow unchanged. Permit only the
-                # narrowly scoped hosted-runner apt-feed workaround: preserve the complete
-                # base workflow byte-for-byte outside the build-tool installation step.
-                base_workflow = git("show", "FETCH_HEAD:.github/workflows/euk-i1.yml")
-                current_workflow = f.read_text(encoding="utf-8")
-                old_step = """      - name: Install build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc binutils"""
-                new_step = """      - name: Install build tools
-        run: |
-          if ! command -v gcc >/dev/null 2>&1 || ! command -v ld >/dev/null 2>&1; then
-            for source in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
-              if [ -f "$source" ] && grep -q "packages.microsoft.com" "$source"; then
-                sudo mv "$source" "${source}.disabled"
-              fi
-            done
-            sudo apt-get update
-            sudo apt-get install -y gcc binutils
-          fi
-          gcc --version
-          ld --version"""
-                unchanged = base_workflow is not None and current_workflow == base_workflow
-                apt_workaround = (
-                    base_workflow is not None
-                    and base_workflow.count(old_step) == 1
-                    and current_workflow == base_workflow.replace(old_step, new_step, 1)
+            if rel == ".github/actions/euk/action.yml" and head != m["branch"]:
+                # The dedicated I1 workflow was consolidated into the shared EUK
+                # composite action. Downstream PRs must preserve that base action;
+                # the action itself invokes the I1 validation scripts.
+                base_action = git("show", "origin/main:.github/actions/euk/action.yml")
+                current_action = f.read_text(encoding="utf-8")
+                k2_anchor = '        python3 "$S/test_k4.py"\n'
+                k2_matrix = k2_anchor + '        python3 "$S/test_k2_runtime_qemu.py"\n'
+                allowed_k2_runtime_addition = (
+                    base_action is not None
+                    and base_action.count(k2_anchor) == 1
+                    and current_action == base_action.replace(k2_anchor, k2_matrix, 1)
                 )
-                require(unchanged or apt_workaround,
-                        "downstream PR changed I1 workflow outside the exact hosted-runner apt workaround")
+                require(base_action is not None and
+                        (current_action == base_action or allowed_k2_runtime_addition),
+                        "downstream PR changed the consolidated EUK action outside the exact K2 runtime test addition")
                 continue
             if rel == "Nebula-Kernel/Source/EUK/scripts/test_i1_integration.py" and head != m["branch"]:
                 current = f.read_text(encoding="utf-8")

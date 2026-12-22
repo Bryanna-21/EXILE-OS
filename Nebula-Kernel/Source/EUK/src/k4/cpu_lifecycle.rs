@@ -56,6 +56,9 @@ impl<const N: usize, M: StackMemory, const C: usize, S: IpiSender> OfflineBacken
             phase,
             scheduler_load,
             live_threads,
+            current_thread: slot
+                .current_thread
+                .load(core::sync::atomic::Ordering::Acquire),
             active_cr3: slot.active_cr3(),
             kernel_cr3: self.kernel_cr3,
             active_space: slot.active_space(),
@@ -126,4 +129,65 @@ pub fn stop_idle_ap<const N: usize, M: StackMemory, const C: usize, S: IpiSender
 ) -> Result<(), OfflineError<SmpError>> {
     let mut backend = OfflineAdapter::new(cluster, sender, kernel_cr3);
     cpu_offline::offline_cpu(&mut backend, cpu, spin_limit)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecoveryError {
+    BadCpu,
+    NotStopped,
+    SchedulerNotIdle,
+    ActiveContext,
+    Start(StartError),
+}
+
+/// Restart a stopped AP. Scheduler publication remains closed until AP check-in succeeds.
+pub fn restart_stopped_ap<const N: usize, M: StackMemory, const C: usize, P: Platform>(
+    cluster: &Cluster<N, M, C>,
+    platform: &mut P,
+    cpu: u32,
+    kernel_cr3: u64,
+    timeouts: &Timeouts,
+) -> Result<(), RecoveryError> {
+    if cpu == 0 {
+        return Err(RecoveryError::BadCpu);
+    }
+    let slot = cpu_local::cpu(cpu).ok_or(RecoveryError::BadCpu)?;
+    if slot.state() != CpuState::Stopped || slot.id() != cpu {
+        return Err(RecoveryError::NotStopped);
+    }
+    let scheduler_slot = cluster.slot(cpu as usize).ok_or(RecoveryError::BadCpu)?;
+    if scheduler_slot.accepts_work()
+        || cluster.load(cpu as usize) != Some(0)
+        || cluster.live_threads(cpu as usize) != Some(1)
+    {
+        return Err(RecoveryError::SchedulerNotIdle);
+    }
+    if kernel_cr3 == 0
+        || slot.active_cr3() != kernel_cr3
+        || slot
+            .current_thread
+            .load(core::sync::atomic::Ordering::Acquire)
+            != 0
+        || slot.active_space() != 0
+        || slot.active_process() != 0
+        || slot.active_pid() != 0
+        || slot.irq_depth.load(core::sync::atomic::Ordering::Acquire) != 0
+        || slot
+            .preempt_count
+            .load(core::sync::atomic::Ordering::Acquire)
+            != 0
+    {
+        return Err(RecoveryError::ActiveContext);
+    }
+    let apic_id = slot.apic();
+    startup::start_ap(platform, cpu, apic_id, timeouts).map_err(RecoveryError::Start)?;
+    if slot.state() != CpuState::Online {
+        return Err(RecoveryError::Start(StartError::BadState));
+    }
+    if slot.active_cr3() != kernel_cr3 {
+        let _ = slot.transition(CpuState::Online, CpuState::Failed);
+        return Err(RecoveryError::Start(StartError::BadState));
+    }
+    cluster.end_drain(cpu as usize);
+    Ok(())
 }

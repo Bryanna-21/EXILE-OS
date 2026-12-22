@@ -103,6 +103,7 @@ runs:
         python3 "$S/test_j5_j4_bridge.py"
         python3 "$S/test_k3.py"
         python3 "$S/test_k4.py"
+        python3 "$S/test_k2_runtime_qemu.py"
         python3 "$S/test_k4_device_boundaries.py"
         python3 "$S/test_k_service.py"
         python3 "$S/test_k5.py"

@@ -160,11 +160,26 @@ def main():
         need("std::" not in source and "alloc::" not in source, "K4 SMP adapter must remain no_std: " + name)
     lifecycle = read(SRC / "k4/cpu_lifecycle.rs")
     offline = read(SRC / "k4/cpu_offline.rs")
-    need("start_all" in lifecycle and "OfflineAdapter" in lifecycle and "stop_idle_ap" in lifecycle,
-         "K4 AP lifecycle must expose the concrete fail-closed offline adapter")
+    need("start_all" in lifecycle and "OfflineAdapter" in lifecycle and "stop_idle_ap" in lifecycle
+         and "restart_stopped_ap" in lifecycle and "cluster.end_drain" in lifecycle,
+         "K4 AP lifecycle must expose the concrete offline and restart adapters")
+    startup = read(smp / "startup.rs")
+    cpu_local_source = read(smp / "cpu_local.rs")
+    for token in ("fn reset_stopped", "CpuState::Stopped", "p.reset_stopped(cpu, apic_id)",
+                  "INIT must reset that execution context before any stack/GDT/TSS memory is reused",
+                  "stopped_ap_restarts_only_after_platform_rearm_and_checks_in",
+                  "stopped_ap_rearm_failure_leaves_it_stopped_without_sending_ipis"):
+        need(token in startup, "K4 AP restart protocol missing: " + token)
+    for token in ("pub fn reset_prepared_ap", "PREPARED[i].store(false", "s.set_active_cr3(0)"):
+        need(token in cpu_local_source, "AP descriptor/slot reinitialization missing: " + token)
+    restart = startup[startup.find("if restarting {"):startup.find("} else {", startup.find("if restarting {"))]
+    need(restart.find("p.send_init(apic_id)") < restart.find("p.prepare(cpu, apic_id)"),
+         "AP restart must INIT-reset before rebuilding a possibly active stack")
+    need("slot.set_active_cr3(read_cr3()" in startup,
+         "AP must publish its active kernel CR3 before check-in")
     for token in ("pub fn offline_cpu", "OfflinePhase::Draining", "OfflinePhase::StopRequested",
                   "StopDeliveryUncertain", "wait_stopped", "scheduler_load", "live_threads",
-                  "snapshot.active_cr3 != snapshot.kernel_cr3", "InterruptContextActive"):
+                  "snapshot.active_cr3 != snapshot.kernel_cr3", "current_thread", "InterruptContextActive"):
         need(token in offline, "K4 AP offline safety protocol missing: " + token)
     need("cpu_offline.rs" in read(ROOT / "scripts/test_k4.py")
          and "stop_delivery_error_and_timeout_never_republish_cpu_online" in offline,
@@ -278,11 +293,16 @@ def main():
     for name in ("i1", "j1", "j2", "j3", "j4"):
         need((SRC / name / "mod.rs").is_file(), "existing device/IRQ owner missing: " + name)
 
-    qemu_workflow = read(ROOT.parents[2] / ".github" / "workflows" / "euk-smp-stress.yml")
-    k4_workflow = read(ROOT.parents[2] / ".github" / "workflows" / "euk-k4-integration.yml")
-    need("test_k4_device_boundaries.py" in k4_workflow, "K4 device boundary tests are not wired into CI")
-    need("1/2/4-vCPU" in qemu_workflow and "scripts/test.py" in qemu_workflow,
-         "existing multi-vCPU QEMU regression workflow missing")
+    pipeline = read(ROOT.parents[2] / ".github" / "workflows" / "pipeline.yml")
+    euk_action = read(ROOT.parents[2] / ".github" / "actions" / "euk" / "action.yml")
+    test_action = read(ROOT.parents[2] / ".github" / "actions" / "test" / "action.yml")
+    need("uses: ./.github/actions/euk" in pipeline and "uses: ./.github/actions/test" in pipeline,
+         "staged CI pipeline must wire EUK validation and runtime stages")
+    need("audit_k4.py" in euk_action and "test_k4_device_boundaries.py" in euk_action
+         and "--k4 --smp" in euk_action and "test.py" in euk_action,
+         "K4 audit, host tests and opt-in SMP compile must run in the EUK stage")
+    need("scripts/boot_test.py" in test_action and "test_k3_ring3_qemu.py" in test_action,
+         "K4 multicore QEMU acceptance must run in the staged runtime action")
     doc = read(DOCS / "K4_HARDWARE_MULTICORE.md")
     for phrase in ("IOMMU", "remote TLB shootdown", "physical-hardware support",
                    "Default boot regression"):

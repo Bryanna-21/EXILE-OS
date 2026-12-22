@@ -69,9 +69,10 @@ def main() -> None:
     require('"h2", root / "src" / "h2" / "mod.rs"' in combined,
             "combined Mission F harness must declare H2 for E3's H2 adapter")
 
-    workflow = (ROOT.parents[2] / ".github" / "workflows" / "euk-u2.yml").read_text(encoding="utf-8")
-    require("python3 Nebula-Kernel/Source/EUK/scripts/test_h3.py" in workflow,
-            "GitHub Actions must execute the H3 host/no_std validation")
+    workflow = (ROOT.parents[2] / ".github" / "workflows" / "pipeline.yml").read_text(encoding="utf-8")
+    action = (ROOT.parents[2] / ".github" / "actions" / "euk" / "action.yml").read_text(encoding="utf-8")
+    require("./.github/actions/euk" in workflow and 'python3 "$S/test_h3.py"' in action,
+            "consolidated GitHub Actions pipeline must execute the H3 host/no_std validation")
     print(f"H3 STATIC AND INTEGRATION AUDIT PASSED: {len(REQUIRED)} production Rust modules")
 
 if __name__ == "__main__":

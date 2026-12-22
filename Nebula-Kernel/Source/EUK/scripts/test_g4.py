@@ -7,9 +7,23 @@ mods={"frame":"src/frame.rs","cpu":"src/cpu.rs","gdt":"src/gdt.rs","irq":"src/ir
 def rust_path(path):
     return path.resolve().as_posix()
 
+shared_interrupts = repo / "Nebula-Kernel/Core/Interrupts/src/lib.rs"
+shared_memory = repo / "Nebula-Kernel/Core/Memory/src/contract.rs"
+# The validation orchestrator copies EUK and shared contracts into a temporary,
+# isolated workspace. Resolve those staged sources relative to the staged EUK
+# root rather than the original repository root.
+if not shared_interrupts.is_file():
+    staged_root = root.parents[1]
+    shared_interrupts = staged_root / "Core/Interrupts/src/lib.rs"
+    shared_memory = staged_root / "Core/Memory/src/contract.rs"
+if not shared_interrupts.is_file():
+    raise FileNotFoundError(f"shared Interrupts contract not found: {shared_interrupts}")
+if not shared_memory.is_file():
+    raise FileNotFoundError(f"shared Memory contract not found: {shared_memory}")
+
 shared_decls = (
-    f'#[allow(unused_attributes)]\n#[path = "{rust_path(repo / "Nebula-Kernel/Core/Interrupts/src/lib.rs")}"]\npub mod nebula_interrupt_contract;\n'
-    f'#[allow(unused_attributes)]\n#[path = "{rust_path(repo / "Nebula-Kernel/Core/Memory/src/contract.rs")}"]\npub mod nebula_memory_contract;\n'
+    f'#[allow(unused_attributes)]\n#[path = "{rust_path(shared_interrupts)}"]\npub mod nebula_interrupt_contract;\n'
+    f'#[allow(unused_attributes)]\n#[path = "{rust_path(shared_memory)}"]\npub mod nebula_memory_contract;\n'
     f'pub mod e3 {{ pub mod vm {{ #[path = "{rust_path(root / "src/e3/vm/tlb.rs")}"] pub mod tlb; }} }}\n'
 )
 

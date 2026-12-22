@@ -30,7 +30,7 @@ k2_ioapic = (ROOT / "src" / "k2_ioapic.rs").read_text(encoding="utf-8")
 kernel = (ROOT / "src" / "kernel.rs").read_text(encoding="utf-8")
 demo = (ROOT / "src" / "d3_demo.rs").read_text(encoding="utf-8")
 sched = (ROOT / "src" / "k2_sched_demo.rs").read_text(encoding="utf-8")
-workflow = (REPO / ".github" / "workflows" / "euk-k2-runtime.yml").read_text(encoding="utf-8")
+workflow = (REPO / ".github" / "actions" / "euk" / "action.yml").read_text(encoding="utf-8")
 need("--k2-trap" in build and "EUK_K2_TRAP" in build and "euk_k2_trap" in build,
      "K2 trap MMIO mapping is not opt-in or wired into the compiler")
 need("0xfec0009b" in entry and "0xfee0009b" in entry and "0x80000000" in entry,
@@ -71,9 +71,8 @@ need("for index in 0..controller.ioapic_count()" in k2_ioapic
      "K2 runtime must quiesce firmware-inherited IOAPIC routes before publication")
 need("pub fn mask_pin" in ioapic,
      "IOAPIC driver does not expose the pin-masking API required by K2")
-need("Nebula-Kernel/Source/EUK/src/ioapic.rs" in workflow and "Nebula-Kernel/Source/EUK/src/acpi/madt.rs" in workflow
-     and "Nebula-Kernel/Source/EUK/src/k2_ioapic.rs" in workflow and "Nebula-Kernel/Source/EUK/src/kernel.rs" in workflow,
-     "IOAPIC/MADT/runtime integration changes must trigger K2 validation")
+need('python3 "$S/test_k2_runtime_qemu.py"' in workflow,
+     "consolidated EUK CI action must execute the K2 pc/q35 runtime matrix")
 need("madt.isa_route(0)" in k2_ioapic and "route_gsi(" in k2_ioapic
      and ".unmask(vector)" in k2_ioapic,
      "K2 runtime does not configure and unmask the MADT-derived ISA timer route")
