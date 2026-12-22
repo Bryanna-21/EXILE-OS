@@ -10,7 +10,8 @@ use omni_kernel7::sched::{Sched, SpaceId, ThreadId};
 use omni_kernel7::syscall::{Kernel, SyscallFrame};
 use omni_kernel7::uaccess::Perm;
 use omni8::frames::FrameAllocator;
-use omni8::paging::{Mapper, Perms, PhysMem, UserWindow};
+use omni8::nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory};
+use omni8::paging::{Mapper, Perms, UserWindow};
 use omni9::PagedBacking;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -49,25 +50,62 @@ impl SimPhys {
     }
 }
 
-impl PhysMem for SimPhys {
-    fn read_u64(&self, phys: u64) -> u64 {
-        self.frames
+impl PhysicalMemory for SimPhys {
+    fn read_u64(&self, address: PhysAddr) -> Result<u64, MemoryError> {
+        let phys = address.get();
+        if !phys.is_multiple_of(8) {
+            return Err(MemoryError::Misaligned);
+        }
+        Ok(self.frames
             .get(&(phys & !0xFFF))
-            .map_or(0, |f| f[((phys & 0xFFF) / 8) as usize])
+            .map_or(0, |f| f[((phys & 0xFFF) / 8) as usize]))
     }
-    fn write_u64(&mut self, phys: u64, v: u64) {
-        let i = ((phys & 0xFFF) / 8) as usize;
-        self.frame(phys & !0xFFF)[i] = v;
+
+    fn write_u64(&mut self, address: PhysAddr, value: u64) -> Result<(), MemoryError> {
+        let phys = address.get();
+        if !phys.is_multiple_of(8) {
+            return Err(MemoryError::Misaligned);
+        }
+        let index = ((phys & 0xFFF) / 8) as usize;
+        self.frame(phys & !0xFFF)[index] = value;
+        Ok(())
     }
-    fn zero_frame(&mut self, phys: u64) {
-        self.frame(phys).iter_mut().for_each(|w| *w = 0);
+
+    fn read_bytes(&self, address: PhysAddr, output: &mut [u8]) -> Result<(), MemoryError> {
+        for (index, byte) in output.iter_mut().enumerate() {
+            let current = address.get().checked_add(index as u64).ok_or(MemoryError::AddressOverflow)?;
+            let word_address = PhysAddr::new(current & !7)?;
+            let word = self.read_u64(word_address)?;
+            *byte = word.to_le_bytes()[(current & 7) as usize];
+        }
+        Ok(())
+    }
+
+    fn write_bytes(&mut self, address: PhysAddr, input: &[u8]) -> Result<(), MemoryError> {
+        for (index, byte) in input.iter().enumerate() {
+            let current = address.get().checked_add(index as u64).ok_or(MemoryError::AddressOverflow)?;
+            let word_address = PhysAddr::new(current & !7)?;
+            let mut word = self.read_u64(word_address)?.to_le_bytes();
+            word[(current & 7) as usize] = *byte;
+            self.write_u64(word_address, u64::from_le_bytes(word))?;
+        }
+        Ok(())
+    }
+
+    fn zero_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
+        self.frame(frame.get()).iter_mut().for_each(|word| *word = 0);
+        Ok(())
     }
 }
 
 pub struct Pool(pub Box<FrameAllocator>);
-impl omni8::paging::FrameSource for Pool {
-    fn alloc_frame(&mut self) -> Option<u64> {
-        self.0.alloc()
+impl FrameProvider for Pool {
+    fn allocate_frame(&mut self) -> Result<FrameAddr, MemoryError> {
+        self.0.allocate_frame()
+    }
+
+    fn release_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
+        self.0.release_frame(frame)
     }
 }
 
