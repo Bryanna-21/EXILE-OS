@@ -82,7 +82,7 @@ jobs:
           )
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
             for manifest in "${manifests[@]}"; do
-              cargo fmt --manifest-path "$manifest"
+              cargo fmt --manifest-path "$manifest" --all-targets
             done
             if ! git diff --quiet; then
               git config user.name "github-actions[bot]"
