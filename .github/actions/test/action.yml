@@ -11,6 +11,13 @@ runs:
       with:
         name: exile-quality-evidence
         path: ${{ runner.temp }}/quality
+    - uses: actions/download-artifact@v4
+      with:
+        name: exile-variant-builds
+        path: ${{ runner.temp }}/variants
+    - name: Re-verify reproducible variant manifest
+      shell: bash
+      run: python3 Meta/Exile/build/exile_build.py verify-manifest "${RUNNER_TEMP}/variants/build-manifest.json"
     - name: Verify quality stage artifact
       shell: bash
       run: |

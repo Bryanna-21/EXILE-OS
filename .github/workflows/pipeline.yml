@@ -71,7 +71,7 @@ jobs:
     name: Kernel ELF artifact
     needs: [euk, omni, core]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/kernel-build
