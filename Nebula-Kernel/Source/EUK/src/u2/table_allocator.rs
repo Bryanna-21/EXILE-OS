@@ -8,6 +8,7 @@
 use super::ranges::{PAGE, PHYS_LIMIT};
 use super::Error;
 use crate::d5_address_space::{FrameAlloc, PhysMem};
+use crate::nebula_memory_contract::{FrameAddr, FrameProvider, PhysicalMemory};
 use crate::range::PhysRange;
 
 pub struct TableFrames<F: FrameAlloc, const N: usize> {
@@ -54,7 +55,7 @@ impl<F: FrameAlloc, const N: usize> TableFrames<F, N> {
         if self.len == N {
             return Err(Error::OutOfFrames);
         }
-        let pa = self.frames.alloc_frame().ok_or(Error::OutOfFrames)?;
+        let pa = self.frames.allocate_frame().map_err(|_| Error::OutOfFrames)?.get();
         let bad = if pa == 0 || pa & (PAGE - 1) != 0 {
             Some(Error::Unaligned)
         } else if pa >= PHYS_LIMIT - PAGE {
@@ -65,14 +66,16 @@ impl<F: FrameAlloc, const N: usize> TableFrames<F, N> {
             None
         };
         if let Some(e) = bad {
-            let _ = self.frames.free_frame(pa);
+            if let Ok(frame) = FrameAddr::new(pa) {
+                let _ = self.frames.release_frame(frame);
+            }
             return Err(e);
         }
         if self.owns(pa) {
             // The allocator handed out a frame we already own: never free it.
             return Err(Error::TableCorrupt);
         }
-        if mem.zero_page(pa).is_err() {
+        if mem.zero_frame(FrameAddr::new(pa).map_err(|_| Error::Unaligned)?).is_err() {
             let _ = self.frames.free_frame(pa);
             return Err(Error::PhysAccess);
         }
@@ -89,7 +92,7 @@ impl<F: FrameAlloc, const N: usize> TableFrames<F, N> {
         while self.len > mark {
             let last = self.len - 1;
             let pa = self.owned[last];
-            if self.frames.free_frame(pa).is_err() {
+            if self.frames.release_frame(FrameAddr::new(pa).map_err(|_| Error::TableCorrupt)?).is_err() {
                 return Err(Error::TableCorrupt);
             }
             self.owned[last] = 0;
