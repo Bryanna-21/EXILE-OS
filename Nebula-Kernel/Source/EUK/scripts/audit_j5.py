@@ -89,6 +89,7 @@ def main():
             "Nebula-Kernel/Source/EUK/scripts/audit_j5.py",
             "Nebula-Kernel/Source/EUK/scripts/test.py",
             "Nebula-Kernel/Source/EUK/scripts/j3_common.py",
+            "Nebula-Kernel/Source/EUK/scripts/j2_common.py",
             "Nebula-Kernel/Source/EUK/scripts/test_g4.py",
             "Nebula-Kernel/Source/EUK/scripts/test_g5.py",
             "Nebula-Kernel/Source/EUK/scripts/mission_f_check.py",
@@ -105,6 +106,20 @@ def main():
             "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/paging_tests.rs",
             "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-9/src/lib.rs",
         }
+    if head == "repair/ci-red-k3-omni8-validation-2026-12-22":
+        expected = {
+            "Nebula-Kernel/Source/EUK/scripts/audit_guardian_b.py",
+            "Nebula-Kernel/Source/EUK/scripts/audit_guardian_c.py",
+            "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",
+            "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
+            "Nebula-Kernel/Source/EUK/scripts/audit_j4.py",
+            "Nebula-Kernel/Source/EUK/scripts/audit_j5.py",
+            "Nebula-Kernel/Source/EUK/scripts/j2_common.py",
+            "Nebula-Kernel/Source/EUK/scripts/j3_common.py",
+            "Nebula-Kernel/Source/EUK/src/d5/address_space.rs",
+            "Nebula-Kernel/Source/EUK/src/d5/nebula_adapter.rs",
+        }
+
     if head==K5_BRANCH:
         expected=set(k5_manifest.get("new_paths",[])+k5_manifest.get("modified_paths",[]))
     if head==VALIDATION_BRANCH:

@@ -32,8 +32,10 @@
 //!   the kernel template and this module must not be activated until the kernel is relocated or
 //!   mapped high. Until then only host/model use and `cr3_value()` are meaningful.
 
+use crate::nebula_memory_contract::{
+    FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory,
+};
 use core::cmp::Ordering;
-use crate::nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory};
 
 pub const PAGE: u64 = 4096;
 pub const USER_START: u64 = PAGE;
@@ -115,23 +117,23 @@ fn map_contract_error(error: MemoryError) -> Error {
 }
 
 fn read_phys<M: PhysMem + ?Sized>(mem: &M, pa: u64) -> Result<u64, Error> {
-    read_phys(mem, PhysAddr::new(pa).map_err(map_contract_error)?)
-        .map_err(map_contract_error)
+    let address = PhysAddr::new(pa).map_err(map_contract_error)?;
+    mem.read_u64(address).map_err(map_contract_error)
 }
 
 fn write_phys<M: PhysMem + ?Sized>(mem: &mut M, pa: u64, value: u64) -> Result<(), Error> {
-    write_phys(mem, PhysAddr::new(pa).map_err(map_contract_error)?, value)
-        .map_err(map_contract_error)
+    let address = PhysAddr::new(pa).map_err(map_contract_error)?;
+    mem.write_u64(address, value).map_err(map_contract_error)
 }
 
 fn read_bytes_phys<M: PhysMem + ?Sized>(mem: &M, pa: u64, out: &mut [u8]) -> Result<(), Error> {
-    read_bytes_phys(mem, PhysAddr::new(pa).map_err(map_contract_error)?, out)
-        .map_err(map_contract_error)
+    let address = PhysAddr::new(pa).map_err(map_contract_error)?;
+    mem.read_bytes(address, out).map_err(map_contract_error)
 }
 
 fn write_bytes_phys<M: PhysMem + ?Sized>(mem: &mut M, pa: u64, data: &[u8]) -> Result<(), Error> {
-    write_bytes_phys(mem, PhysAddr::new(pa).map_err(map_contract_error)?, data)
-        .map_err(map_contract_error)
+    let address = PhysAddr::new(pa).map_err(map_contract_error)?;
+    mem.write_bytes(address, data).map_err(map_contract_error)
 }
 
 fn zero_page<M: PhysMem + ?Sized>(mem: &mut M, pa: u64) -> Result<(), Error> {
@@ -140,11 +142,15 @@ fn zero_page<M: PhysMem + ?Sized>(mem: &mut M, pa: u64) -> Result<(), Error> {
 }
 
 fn allocate_frame<A: FrameAlloc + ?Sized>(frames: &mut A) -> Result<u64, Error> {
-    frames.allocate_frame().map(|frame| frame.get()).map_err(map_contract_error)
+    frames
+        .allocate_frame()
+        .map(|frame| frame.get())
+        .map_err(map_contract_error)
 }
 
 fn release_frame<A: FrameAlloc + ?Sized>(frames: &mut A, pa: u64) -> Result<(), Error> {
-    frames.release_frame(FrameAddr::new(pa).map_err(map_contract_error)?)
+    frames
+        .release_frame(FrameAddr::new(pa).map_err(map_contract_error)?)
         .map_err(map_contract_error)
 }
 
@@ -568,8 +574,7 @@ impl AddressSpace {
             if read_phys(mem, slot).map_err(|_| Error::Phys)? != 0 {
                 return Err(Error::Corrupt);
             }
-            write_phys(mem, slot, pte_for(pa, perms))
-                .map_err(|_| Error::Phys)
+            write_phys(mem, slot, pte_for(pa, perms)).map_err(|_| Error::Phys)
         })();
         if result.is_err() && fresh {
             let _ = release_frame(frames, pa);
@@ -1082,8 +1087,7 @@ impl IdentityPhys {
 
 impl PhysicalMemory for IdentityPhys {
     fn read_u64(&self, address: PhysAddr) -> Result<u64, MemoryError> {
-        IdentityPhys::read_u64(self, address.get())
-            .map_err(|_| MemoryError::PhysicalAccessFailed)
+        IdentityPhys::read_u64(self, address.get()).map_err(|_| MemoryError::PhysicalAccessFailed)
     }
 
     fn write_u64(&mut self, address: PhysAddr, value: u64) -> Result<(), MemoryError> {
@@ -1102,8 +1106,7 @@ impl PhysicalMemory for IdentityPhys {
     }
 
     fn zero_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
-        IdentityPhys::zero_page(self, frame.get())
-            .map_err(|_| MemoryError::PhysicalAccessFailed)
+        IdentityPhys::zero_page(self, frame.get()).map_err(|_| MemoryError::PhysicalAccessFailed)
     }
 }
 
@@ -1142,12 +1145,16 @@ pub(crate) mod fakes {
     }
     impl TestMem {
         pub fn read_u64(&self, pa: u64) -> Result<u64, MemError> {
-            if pa % 8 != 0 { return Err(MemError); }
+            if pa % 8 != 0 {
+                return Err(MemError);
+            }
             let o = self.off(pa, 8)?;
             Ok(u64::from_le_bytes(self.data[o..o + 8].try_into().unwrap()))
         }
         pub fn write_u64(&mut self, pa: u64, value: u64) -> Result<(), MemError> {
-            if pa % 8 != 0 { return Err(MemError); }
+            if pa % 8 != 0 {
+                return Err(MemError);
+            }
             let o = self.off(pa, 8)?;
             self.data[o..o + 8].copy_from_slice(&value.to_le_bytes());
             Ok(())
@@ -1163,7 +1170,9 @@ pub(crate) mod fakes {
             Ok(())
         }
         pub fn zero_page(&mut self, pa: u64) -> Result<(), MemError> {
-            if pa % PAGE != 0 { return Err(MemError); }
+            if pa % PAGE != 0 {
+                return Err(MemError);
+            }
             let o = self.off(pa, PAGE as usize)?;
             self.data[o..o + PAGE as usize].fill(0);
             Ok(())
@@ -1175,13 +1184,16 @@ pub(crate) mod fakes {
             TestMem::read_u64(self, address.get()).map_err(|_| MemoryError::PhysicalAccessFailed)
         }
         fn write_u64(&mut self, address: PhysAddr, value: u64) -> Result<(), MemoryError> {
-            TestMem::write_u64(self, address.get(), value).map_err(|_| MemoryError::PhysicalAccessFailed)
+            TestMem::write_u64(self, address.get(), value)
+                .map_err(|_| MemoryError::PhysicalAccessFailed)
         }
         fn read_bytes(&self, address: PhysAddr, out: &mut [u8]) -> Result<(), MemoryError> {
-            TestMem::read_bytes(self, address.get(), out).map_err(|_| MemoryError::PhysicalAccessFailed)
+            TestMem::read_bytes(self, address.get(), out)
+                .map_err(|_| MemoryError::PhysicalAccessFailed)
         }
         fn write_bytes(&mut self, address: PhysAddr, data: &[u8]) -> Result<(), MemoryError> {
-            TestMem::write_bytes(self, address.get(), data).map_err(|_| MemoryError::PhysicalAccessFailed)
+            TestMem::write_bytes(self, address.get(), data)
+                .map_err(|_| MemoryError::PhysicalAccessFailed)
         }
         fn zero_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
             TestMem::zero_page(self, frame.get()).map_err(|_| MemoryError::PhysicalAccessFailed)
@@ -1216,18 +1228,28 @@ pub(crate) mod fakes {
         pub fn alloc_frame(&mut self) -> Option<u64> {
             let call = self.calls;
             self.calls += 1;
-            if self.fail_at == Some(call) { return None; }
+            if self.fail_at == Some(call) {
+                return None;
+            }
             let i = self.used.iter().position(|used| !*used)?;
             self.used[i] = true;
             Some(ARENA_BASE + i as u64 * PAGE)
         }
         pub fn free_frame(&mut self, pa: u64) -> Result<(), FrameError> {
-            if self.fail_free_at == Some(pa) { return Err(FrameError::NotAllocated); }
-            if pa % PAGE != 0 { return Err(FrameError::Misaligned); }
+            if self.fail_free_at == Some(pa) {
+                return Err(FrameError::NotAllocated);
+            }
+            if pa % PAGE != 0 {
+                return Err(FrameError::Misaligned);
+            }
             let i = pa.checked_sub(ARENA_BASE).ok_or(FrameError::OutOfRange)? / PAGE;
             let i = i as usize;
-            if i >= self.used.len() { return Err(FrameError::OutOfRange); }
-            if !self.used[i] { return Err(FrameError::NotAllocated); }
+            if i >= self.used.len() {
+                return Err(FrameError::OutOfRange);
+            }
+            if !self.used[i] {
+                return Err(FrameError::NotAllocated);
+            }
             self.used[i] = false;
             Ok(())
         }
@@ -1238,7 +1260,10 @@ pub(crate) mod fakes {
             let pa = self.alloc_frame().ok_or(MemoryError::OutOfFrames)?;
             match FrameAddr::new(pa) {
                 Ok(frame) => Ok(frame),
-                Err(error) => { let _ = self.free_frame(pa); Err(error) }
+                Err(error) => {
+                    let _ = self.free_frame(pa);
+                    Err(error)
+                }
             }
         }
         fn release_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
@@ -1294,7 +1319,7 @@ mod tests {
         use crate::d5_nebula_adapter::D5AddressSpaceBackend;
         use crate::nebula_memory_contract::{
             AddressSpaceBackend, AddressSpaceLifecycle, FrameAddr, FrameRange, MemoryError,
-            PagePermissions, TlbInvalidator, PAGE_SIZE,
+            PAGE_SIZE, PagePermissions, TlbInvalidator,
         };
 
         let mut fx = Fx::new(64);
@@ -1303,8 +1328,7 @@ mod tests {
         let leaf = fx.frames.alloc_frame().unwrap();
         let range = FrameRange::new(FrameAddr::new(leaf).unwrap(), 1).unwrap();
 
-        let mut backend =
-            D5AddressSpaceBackend::new(&mut space, &mut fx.mem, &mut fx.frames);
+        let mut backend = D5AddressSpaceBackend::new(&mut space, &mut fx.mem, &mut fx.frames);
         backend
             .map_region(BASE, range, PagePermissions::USER_RX)
             .unwrap();
@@ -1317,7 +1341,11 @@ mod tests {
             Err(MemoryError::ActiveAddressSpace)
         );
         assert_eq!(backend.ensure_inactive(&[]), Ok(()));
-        struct RecordingTlb { root: Option<FrameAddr>, start: u64, pages: u64 }
+        struct RecordingTlb {
+            root: Option<FrameAddr>,
+            start: u64,
+            pages: u64,
+        }
         impl TlbInvalidator for RecordingTlb {
             fn invalidate_range(
                 &mut self,
@@ -1331,15 +1359,25 @@ mod tests {
                 Ok(())
             }
         }
-        let mut tlb = RecordingTlb { root: None, start: 0, pages: 0 };
-        assert_eq!(backend.unmap_region_with_tlb(BASE, &mut tlb).unwrap(), range);
+        let mut tlb = RecordingTlb {
+            root: None,
+            start: 0,
+            pages: 0,
+        };
+        assert_eq!(
+            backend.unmap_region_with_tlb(BASE, &mut tlb).unwrap(),
+            range
+        );
         assert_eq!(tlb.root, Some(root));
         assert_eq!(tlb.start, BASE);
         assert_eq!(tlb.pages, 1);
         drop(backend);
 
         space.destroy(&mut fx.mem, &mut fx.frames).unwrap();
-        assert!(fx.frames.is_used(leaf), "caller-owned leaf frame must survive unmap/destroy");
+        assert!(
+            fx.frames.is_used(leaf),
+            "caller-owned leaf frame must survive unmap/destroy"
+        );
         fx.frames.free_frame(leaf).unwrap();
     }
 
@@ -2030,14 +2068,7 @@ mod tests {
         assert_eq!(second, first + PAGE);
 
         space
-            .map_contiguous_frames(
-                &mut fx.mem,
-                &mut fx.frames,
-                BASE,
-                first,
-                2,
-                Perms::rw(),
-            )
+            .map_contiguous_frames(&mut fx.mem, &mut fx.frames, BASE, first, 2, Perms::rw())
             .unwrap();
         assert_eq!(space.translate(&fx.mem, BASE).unwrap().unwrap().0, first);
         assert_eq!(
@@ -2053,5 +2084,4 @@ mod tests {
         fx.frames.free_frame(second).unwrap();
         space.destroy(&mut fx.mem, &mut fx.frames).unwrap();
     }
-
 }
