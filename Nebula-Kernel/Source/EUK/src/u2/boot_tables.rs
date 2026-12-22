@@ -5,10 +5,10 @@
 //! and the identity map covers the physical frames the boot code still uses. The bootstrap map
 //! is made of 2 MiB RWX pages by design; this is reported, not hidden (it is replaced by the
 //! transition).
+use super::Error;
 use super::layout::PML4_SLOT_KERNEL_IMAGE;
 use super::segments::KernelSegments;
-use super::table_walk::{scan_leaves, translate, P};
-use super::Error;
+use super::table_walk::{P, scan_leaves, translate};
 use crate::d5_address_space::PhysMem;
 use crate::nebula_memory_contract::{PhysAddr, PhysicalMemory};
 use crate::range::PhysRange;
