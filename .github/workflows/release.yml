@@ -1,43 +1,46 @@
 name: EXILE OS Tagged Release Gate
 
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_run:
+    workflows: ["EXILE OS CI Pipeline"]
+    types: [completed]
 
 permissions:
+  actions: read
   contents: write
 
 concurrency:
-  group: exile-release-${{ github.ref }}
+  group: exile-release-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 
 jobs:
-  pipeline:
-    name: Run the complete artifact pipeline for this tag
-    uses: ./.github/workflows/pipeline.yml
-    permissions:
-      contents: read
-
   authorize:
     name: Fail-closed K5/K7 and installable-image release gate
-    needs: [pipeline]
+    if: github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'v')
     runs-on: ubuntu-24.04
     outputs:
       authorized: ${{ steps.gate.outputs.authorized }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
       - uses: actions/download-artifact@v4
         with:
           name: exile-kernel-acceptance-image
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/image
       - uses: actions/download-artifact@v4
         with:
           name: exile-userland-status
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/userland
       - uses: actions/download-artifact@v4
         with:
           name: exile-runtime-evidence
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/runtime
       - name: Evaluate release authorization without weakening blockers
         id: gate
@@ -78,6 +81,8 @@ jobs:
         if: steps.gate.outputs.authorized == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ github.event.workflow_run.head_branch }}
+          target_commitish: ${{ github.event.workflow_run.head_sha }}
           files: |
             ${{ runner.temp }}/image/exile-kernel-acceptance.iso
             ${{ runner.temp }}/image/SHA256SUMS

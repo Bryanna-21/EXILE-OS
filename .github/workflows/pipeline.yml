@@ -1,9 +1,6 @@
 name: EXILE OS CI Pipeline
 
 on:
-  workflow_call:
-    inputs: {}
-    secrets: {}
   workflow_dispatch:
   pull_request:
     paths:
@@ -20,18 +17,7 @@ on:
       - ".github/workflows/**"
   push:
     branches: [main, "ci/**"]
-    paths:
-      - "Nebula-Kernel/**"
-      - "Meta/Exile/**"
-      - "Toolchain/**"
-      - "Userland/**"
-      - "AK/**"
-      - "Base/**"
-      - "Ports/**"
-      - "Ladybird/**"
-      - "CMakeLists.txt"
-      - ".github/actions/**"
-      - ".github/workflows/**"
+    tags: ["v*"]
 
 permissions:
   contents: read
@@ -42,19 +28,87 @@ concurrency:
 
 jobs:
   toolchain:
-    uses: ./.github/workflows/toolchain.yml
+    name: Toolchain artifact
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/toolchain
+
+  euk:
+    name: EUK and GUARDIAN regression stage
+    needs: [toolchain]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/euk
+
+  omni:
+    name: OMNI Rust/Zig regression stage
+    needs: [toolchain]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/omni
+
+  core:
+    name: Shared scheduler, memory, interrupt and platform stage
+    needs: [toolchain]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/core
+
   kernel:
-    needs: [toolchain]
-    uses: ./.github/workflows/kernel.yml
+    name: Kernel ELF artifact
+    needs: [euk, omni, core]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/kernel-build
+
   userland:
+    name: Userland integration status artifact
     needs: [toolchain]
-    uses: ./.github/workflows/userland.yml
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/userland
+
   quality:
+    name: Quality evidence artifact
     needs: [toolchain]
-    uses: ./.github/workflows/quality.yml
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/quality
+
   image:
+    name: Kernel acceptance ISO artifact
     needs: [kernel, userland]
-    uses: ./.github/workflows/image.yml
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/image
+
   test:
+    name: Boot and runtime evidence
     needs: [image, quality]
-    uses: ./.github/workflows/test.yml
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/test

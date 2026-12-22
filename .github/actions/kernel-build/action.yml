@@ -1,0 +1,35 @@
+name: Build canonical x86-64 kernel artifact
+description: Build the Nebula runtime ELF and publish provenance.
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: exile-toolchain-manifest
+        path: ${{ runner.temp }}/toolchain
+    - uses: dtolnay/rust-toolchain@1.91.1
+      with:
+        targets: x86_64-unknown-none
+    - name: Verify pinned build contract
+      shell: bash
+      run: |
+        grep -q '"rust_target": "x86_64-unknown-none"' "${RUNNER_TEMP}/toolchain/exile-toolchain-manifest.json"
+        test -d "$(rustc --print target-libdir --target x86_64-unknown-none)"
+    - name: Build canonical Nebula kernel entry point
+      shell: bash
+      run: bash Nebula-Kernel/build.sh --out "${RUNNER_TEMP}/exile-kernel" --test-exit
+    - name: Verify ELF and build provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -s "${RUNNER_TEMP}/exile-kernel/kernel.elf"
+        grep -q 'variant=nebula-runtime' "${RUNNER_TEMP}/exile-kernel/build-info.txt"
+        grep -q 'target=x86_64-unknown-none' "${RUNNER_TEMP}/exile-kernel/build-info.txt"
+        file "${RUNNER_TEMP}/exile-kernel/kernel.elf"
+        sha256sum "${RUNNER_TEMP}/exile-kernel/kernel.elf" > "${RUNNER_TEMP}/exile-kernel/SHA256SUMS"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: exile-kernel-elf
+        path: ${{ runner.temp }}/exile-kernel/
+        if-no-files-found: error
+        retention-days: 30
