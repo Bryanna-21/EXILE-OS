@@ -17,6 +17,8 @@ pub const REQUIRES_K3_USER_SERVICE_RUNTIME: bool = true;
 #[cfg(euk_k4_smp)]
 pub mod cpu_lifecycle;
 #[cfg(euk_k4_smp)]
+pub mod cpu_offline;
+#[cfg(euk_k4_smp)]
 pub mod cross_cpu_teardown;
 #[cfg(euk_k4_smp)]
 pub mod ipi_coordinator;

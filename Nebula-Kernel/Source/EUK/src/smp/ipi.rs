@@ -132,9 +132,15 @@ pub fn send<S: IpiSender>(s: &mut S, kind: IpiKind, to: CpuId) -> Result<(), Smp
         };
     }
     let target = cpu_local::cpu(to).ok_or(SmpError::BadCpu)?;
-    if target.state() != CpuState::Online
-        && !(kind == IpiKind::Stop && target.state() == CpuState::Starting)
-    {
+    let state = target.state();
+    let allowed = match kind {
+        IpiKind::Stop => matches!(
+            state,
+            CpuState::Starting | CpuState::Draining | CpuState::StopRequested
+        ),
+        _ => state == CpuState::Online,
+    };
+    if !allowed {
         return Err(SmpError::NotOnline);
     }
     s.send_fixed(target.apic(), kind.vector())?;
