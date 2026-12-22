@@ -52,14 +52,14 @@ impl ArenaPhys {
 }
 
 impl ArenaPhys {
-    fn read_u64(&self, pa: u64) -> Result<u64, MemError> {
+    pub fn read_u64(&self, pa: u64) -> Result<u64, MemError> {
         if pa % 8 != 0 {
             return Err(MemError);
         }
         let o = self.off(pa, 8)?;
         Ok(u64::from_le_bytes(self.bytes[o..o + 8].try_into().unwrap()))
     }
-    fn write_u64(&mut self, pa: u64, value: u64) -> Result<(), MemError> {
+    pub fn write_u64(&mut self, pa: u64, value: u64) -> Result<(), MemError> {
         if pa % 8 != 0 {
             return Err(MemError);
         }
@@ -68,18 +68,18 @@ impl ArenaPhys {
         self.bytes[o..o + 8].copy_from_slice(&value.to_le_bytes());
         Ok(())
     }
-    fn read_bytes(&self, pa: u64, out: &mut [u8]) -> Result<(), MemError> {
+    pub fn read_bytes(&self, pa: u64, out: &mut [u8]) -> Result<(), MemError> {
         let o = self.off(pa, out.len() as u64)?;
         out.copy_from_slice(&self.bytes[o..o + out.len()]);
         Ok(())
     }
-    fn write_bytes(&mut self, pa: u64, data: &[u8]) -> Result<(), MemError> {
+    pub fn write_bytes(&mut self, pa: u64, data: &[u8]) -> Result<(), MemError> {
         let o = self.off(pa, data.len() as u64)?;
         self.tick()?;
         self.bytes[o..o + data.len()].copy_from_slice(data);
         Ok(())
     }
-    fn zero_page(&mut self, pa: u64) -> Result<(), MemError> {
+    pub fn zero_page(&mut self, pa: u64) -> Result<(), MemError> {
         if pa % 4096 != 0 {
             return Err(MemError);
         }
@@ -126,7 +126,7 @@ impl FakeFrames {
 }
 
 impl FakeFrames {
-    fn alloc_frame(&mut self) -> Option<u64> {
+    pub fn alloc_frame(&mut self) -> Option<u64> {
         if self.fail_after.is_some_and(|n| self.handed >= n) {
             return None;
         }
@@ -143,7 +143,7 @@ impl FakeFrames {
         self.live.push(pa);
         Some(pa)
     }
-    fn free_frame(&mut self, pa: u64) -> Result<(), FrameError> {
+    pub fn free_frame(&mut self, pa: u64) -> Result<(), FrameError> {
         if self.fail_free_once == Some(pa) {
             self.fail_free_once = None;
             return Err(FrameError::NotAllocated);
