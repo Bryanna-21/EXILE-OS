@@ -117,22 +117,23 @@ fn map_contract_error(error: MemoryError) -> Error {
 }
 
 fn read_phys<M: PhysMem + ?Sized>(mem: &M, pa: u64) -> Result<u64, Error> {
-    read_phys(mem, PhysAddr::new(pa).map_err(map_contract_error)?).map_err(map_contract_error)
+    let address = PhysAddr::new(pa).map_err(map_contract_error)?;
+    mem.read_u64(address).map_err(map_contract_error)
 }
 
 fn write_phys<M: PhysMem + ?Sized>(mem: &mut M, pa: u64, value: u64) -> Result<(), Error> {
-    write_phys(mem, PhysAddr::new(pa).map_err(map_contract_error)?, value)
-        .map_err(map_contract_error)
+    let address = PhysAddr::new(pa).map_err(map_contract_error)?;
+    mem.write_u64(address, value).map_err(map_contract_error)
 }
 
 fn read_bytes_phys<M: PhysMem + ?Sized>(mem: &M, pa: u64, out: &mut [u8]) -> Result<(), Error> {
-    read_bytes_phys(mem, PhysAddr::new(pa).map_err(map_contract_error)?, out)
-        .map_err(map_contract_error)
+    let address = PhysAddr::new(pa).map_err(map_contract_error)?;
+    mem.read_bytes(address, out).map_err(map_contract_error)
 }
 
 fn write_bytes_phys<M: PhysMem + ?Sized>(mem: &mut M, pa: u64, data: &[u8]) -> Result<(), Error> {
-    write_bytes_phys(mem, PhysAddr::new(pa).map_err(map_contract_error)?, data)
-        .map_err(map_contract_error)
+    let address = PhysAddr::new(pa).map_err(map_contract_error)?;
+    mem.write_bytes(address, data).map_err(map_contract_error)
 }
 
 fn zero_page<M: PhysMem + ?Sized>(mem: &mut M, pa: u64) -> Result<(), Error> {
