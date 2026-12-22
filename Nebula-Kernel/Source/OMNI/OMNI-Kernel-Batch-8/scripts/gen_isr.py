@@ -93,7 +93,7 @@ def error_code_vectors():
     source = table.group(1)
     position = 0
     while True:
-        match = re.search(r"\\be\\s*\\(", source[position:])
+        match = re.search(r"\be\s*\(", source[position:])
         if match is None:
             break
         opening = position + match.end() - 1
@@ -106,7 +106,7 @@ def error_code_vectors():
             if in_string:
                 if escaped:
                     escaped = False
-                elif char == "\\\\":
+                elif char == "\\":
                     escaped = True
                 elif char == '"' :
                     in_string = False
