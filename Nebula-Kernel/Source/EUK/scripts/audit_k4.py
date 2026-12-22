@@ -166,11 +166,15 @@ def main():
     startup = read(smp / "startup.rs")
     cpu_local_source = read(smp / "cpu_local.rs")
     for token in ("fn reset_stopped", "CpuState::Stopped", "p.reset_stopped(cpu, apic_id)",
+                  "INIT must reset that execution context before any stack/GDT/TSS memory is reused",
                   "stopped_ap_restarts_only_after_platform_rearm_and_checks_in",
                   "stopped_ap_rearm_failure_leaves_it_stopped_without_sending_ipis"):
         need(token in startup, "K4 AP restart protocol missing: " + token)
     for token in ("pub fn reset_prepared_ap", "PREPARED[i].store(false", "s.set_active_cr3(0)"):
         need(token in cpu_local_source, "AP descriptor/slot reinitialization missing: " + token)
+    restart = startup[startup.find("if restarting {"):startup.find("} else {", startup.find("if restarting {"))]
+    need(restart.find("p.send_init(apic_id)") < restart.find("p.prepare(cpu, apic_id)"),
+         "AP restart must INIT-reset before rebuilding a possibly active stack")
     need("slot.set_active_cr3(read_cr3()" in startup,
          "AP must publish its active kernel CR3 before check-in")
     for token in ("pub fn offline_cpu", "OfflinePhase::Draining", "OfflinePhase::StopRequested",

@@ -53,8 +53,8 @@ pub enum StartError {
 }
 
 pub trait Platform {
-    /// Re-arm a previously stopped AP's descriptor/stack preparation state.
-    /// Initial startup does not call this hook.
+    /// Release the preparation guard for a stopped AP. Must not overwrite AP memory;
+    /// the startup path sends INIT before rebuilding its stack/GDT/TSS.
     fn reset_stopped(&mut self, _cpu: CpuId, _apic_id: u32) -> Result<(), SmpError> {
         Ok(())
     }
@@ -116,15 +116,27 @@ pub fn start_ap<P: Platform>(
             let _ = slot.transition(CpuState::Starting, CpuState::Stopped);
             return Err(StartError::Prepare(e));
         }
-    }
-    if let Err(e) = p.prepare(cpu, apic_id) {
-        return fail(slot, StartError::Prepare(e));
-    }
-    if let Err(e) = p.send_init(apic_id) {
-        return fail(slot, StartError::Ipi(e));
-    }
-    if let Err(e) = p.delay_us(t.init_delay_us) {
-        return fail_started(p, slot, apic_id, StartError::Delay(e));
+        // The AP may still be executing its stop-handler HLT loop on the old stack.
+        // INIT must reset that execution context before any stack/GDT/TSS memory is reused.
+        if let Err(e) = p.send_init(apic_id) {
+            return fail(slot, StartError::Ipi(e));
+        }
+        if let Err(e) = p.delay_us(t.init_delay_us) {
+            return fail_started(p, slot, apic_id, StartError::Delay(e));
+        }
+        if let Err(e) = p.prepare(cpu, apic_id) {
+            return fail(slot, StartError::Prepare(e));
+        }
+    } else {
+        if let Err(e) = p.prepare(cpu, apic_id) {
+            return fail(slot, StartError::Prepare(e));
+        }
+        if let Err(e) = p.send_init(apic_id) {
+            return fail(slot, StartError::Ipi(e));
+        }
+        if let Err(e) = p.delay_us(t.init_delay_us) {
+            return fail_started(p, slot, apic_id, StartError::Delay(e));
+        }
     }
     for i in 0..2 {
         if let Err(e) = p.send_sipi(apic_id, SIPI_VECTOR) {
@@ -385,6 +397,7 @@ mod tests {
         late_at: [Option<u64>; 8],
         prepared: Vec<CpuId>,
         resets: Vec<CpuId>,
+        events: Vec<&'static str>,
         fail_reset: Option<CpuId>,
         fail_prepare: Option<CpuId>,
         fail_second_sipi: Option<CpuId>,
@@ -403,6 +416,7 @@ mod tests {
                 late_at: [None; 8],
                 prepared: vec![],
                 resets: vec![],
+                events: vec![],
                 fail_reset: None,
                 fail_prepare: None,
                 fail_second_sipi: None,
@@ -431,6 +445,7 @@ mod tests {
                 return Err(SmpError::Hardware);
             }
             self.resets.push(cpu);
+            self.events.push("reset");
             Ok(())
         }
         fn prepare(&mut self, cpu: CpuId, _apic: u32) -> Result<(), SmpError> {
@@ -438,6 +453,7 @@ mod tests {
                 return Err(SmpError::Hardware);
             }
             self.prepared.push(cpu);
+            self.events.push("prepare");
             Ok(())
         }
         fn send_init(&mut self, apic: u32) -> Result<(), SmpError> {
@@ -445,12 +461,14 @@ mod tests {
                 return Err(SmpError::Timeout);
             }
             self.inits.push(apic);
+            self.events.push("init");
             Ok(())
         }
         fn send_sipi(&mut self, apic: u32, v: u8) -> Result<(), SmpError> {
             assert_eq!(v, 0x08);
             let i = apic as usize;
             self.sipis[i] += 1;
+            self.events.push("sipi");
             match self.behaviour[i] {
                 Behaviour::OnlineAfter(n) if self.sipis[i] == n => {
                     assert!(ap_checkin(Self::cpu_of(apic)));
@@ -517,6 +535,7 @@ mod tests {
         assert_eq!(start_ap(&mut m, 1, 1, &Timeouts::DEFAULT), Ok(()));
         assert_eq!(m.resets, vec![1]);
         assert_eq!(m.prepared, vec![1]);
+        assert_eq!(m.events, vec!["reset", "init", "prepare", "sipi", "sipi"]);
         assert_eq!(cpu_local::cpu(1).unwrap().state(), CpuState::Online);
     }
 

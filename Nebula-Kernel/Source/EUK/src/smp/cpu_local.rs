@@ -429,8 +429,8 @@ mod hw {
         Ok(top)
     }
 
-    /// Releases the AP's old GDT/TSS preparation after a confirmed stop. The AP must
-    /// already be in Starting (the BSP won Stopped -> Starting) and have no live context.
+    /// Releases only the preparation guard after a confirmed stop. The caller must
+    /// send INIT before prepare_ap rewrites stack/GDT/TSS memory.
     pub fn reset_prepared_ap(id: CpuId) -> Result<(), SmpError> {
         let i = id as usize;
         if i == 0 || i >= MAX_CPUS {
