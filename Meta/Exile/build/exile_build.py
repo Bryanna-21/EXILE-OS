@@ -384,9 +384,13 @@ def build_variant(repo, pin, variant, out_dir, env, profile="release", test_exit
     img = os.path.join(repo, B8, "scripts")
     for tool in ("check_image.py", "check_asm.py"):
         rc2, out2 = run([sys.executable, "-B", os.path.join(img, tool), elf], timeout=300)
-        rec[tool] = {"rc": rc2}
+        diagnostic = os.path.join(out_dir, tool + ".log")
+        with open(diagnostic, "w", encoding="utf-8", errors="replace") as f:
+            f.write(out2)
+        rec[tool] = {"rc": rc2, "log": os.path.relpath(diagnostic, manifest_root)}
         if rc2 != 0:
             reasons.append(f"{tool} failed (rc={rc2})")
+            print(f"{tool} diagnostics for {variant}:\n{out2}", flush=True)
     if not ok:
         reasons += ["ELF check failed: " + c[0] for c in checks if not c[1]]
     for fn in ("kernel.elf", "kernel32.elf", "build-info.txt", "build.log", "libomni8.rlib", "libomni_kernel7.rlib", "libomni8_kernel.a"):
