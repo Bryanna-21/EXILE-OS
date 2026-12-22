@@ -454,7 +454,13 @@ Error StorageManager::mount(DeviceId id, Partition const& p, std::string target,
             throw;
         }
 
-        error = vfs_.mount(target, instance, effective_read_only);
+        try {
+            error = vfs_.mount(target, instance, effective_read_only);
+        } catch (...) {
+            instances_.erase(target);
+            mounts_.erase(mount_it);
+            return Error::io;
+        }
         if (error != Error::ok) {
             instances_.erase(target);
             mounts_.erase(mount_it);
@@ -475,7 +481,12 @@ Error StorageManager::unmount(std::string_view target)
     auto it = mounts_.find(target);
     if (it == mounts_.end())
         return Error::not_mounted;
-    auto error = vfs_.unmount(target);
+    Error error;
+    try {
+        error = vfs_.unmount(target);
+    } catch (...) {
+        return Error::io;
+    }
     if (error != Error::ok)
         return error; // preserve instance and device pin if VFS still has users
     auto device = it->second.device;
