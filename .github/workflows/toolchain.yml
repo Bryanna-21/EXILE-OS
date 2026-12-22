@@ -7,10 +7,6 @@ on:
     paths:
       - "Toolchain/**"
       - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/toolchain.pin"
-  pull_request:
-    paths:
-      - "Toolchain/**"
-      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/toolchain.pin"
 
 permissions:
   contents: read
