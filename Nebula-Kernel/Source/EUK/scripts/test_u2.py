@@ -12,7 +12,8 @@ rustc = os.environ.get("EUK_HOST_RUSTC", "rustc")
 modules = [
     ("frame_alloc", SRC / "frame_alloc.rs"),
     ("h2", SRC / "h2" / "mod.rs"),
-    ("d5_address_space", SRC / "d5" / "address_space.rs"),
+    ("address_space", SRC / "d5" / "address_space.rs"),
+    ("d5_nebula_adapter", SRC / "d5" / "nebula_adapter.rs"),
     ("range", SRC / "range.rs"),
     ("virt_addr", SRC / "virt_addr.rs"),
     ("page_perms", SRC / "page_perms.rs"),
@@ -42,6 +43,7 @@ with tempfile.TemporaryDirectory(prefix="euk-u2-") as temp:
             path = host_virt_addr
         source += path_module(name, path)
 
+    source += "pub use address_space as d5_address_space;\npub use h2::nebula_memory_contract;\n"
     source += "pub mod e3 { pub mod vm {\n"
     for name in ("geometry", "guard", "tlb", "x86_64"):
         source += path_module(name, SRC / "e3" / "vm" / f"{name}.rs")

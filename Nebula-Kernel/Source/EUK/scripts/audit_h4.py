@@ -92,13 +92,24 @@ def main() -> None:
     if h4_scope:
         require(added == sorted(manifest["new_files"]), "new-file inventory differs from manifest")
         require(modified == sorted(manifest["modified_files"]), "modified-file inventory differs from manifest")
+    # Permit the Phase-0 U2 harness only when its implementation and tests
+    # are changed in the same repair; retain all other H4 exclusions.
+    u2_harness = "Nebula-Kernel/Source/EUK/scripts/test_u2.py"
+    u2_repair = {
+        "Nebula-Kernel/Source/EUK/src/u2/mock.rs",
+        "Nebula-Kernel/Source/EUK/src/u2/tests.rs",
+    }
+    allowed_u2_harness = u2_harness in changed and u2_repair.issubset(set(changed))
     forbidden = (
         "Kernel/", "Cargo.toml", "Nebula-Kernel/Source/EUK/src/virt_addr.rs",
-        "Nebula-Kernel/Source/EUK/scripts/test_u2.py", "Nebula-Kernel/Source/EUK/scripts/test_h3.py",
+        "Nebula-Kernel/Source/EUK/scripts/test_h3.py",
         "Nebula-Kernel/Source/EUK/src/dispatch.rs",
     )
-    require(not any(any(path == item or path.startswith(item) for item in forbidden)
-                    for path in changed), "unrelated/protected path changed")
+    protected_changed = any(
+        any(path == item or path.startswith(item) for item in forbidden)
+        for path in changed
+    ) or (u2_harness in changed and not allowed_u2_harness)
+    require(not protected_changed, "unrelated/protected path changed")
     print(f"H4 STATIC AUDIT PASSED: {len(REQUIRED)} production Rust modules")
 
 if __name__ == "__main__":

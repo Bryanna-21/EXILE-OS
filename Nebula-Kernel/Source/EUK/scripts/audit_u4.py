@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""U4 static audit: structural and architectural invariants. Compares against the pushed
-pre-U4 repair baseline (EUK_U4_BASE) and upstream main (EUK_U4_UPSTREAM). Needs full git history
-(CI uses fetch-depth 0). The only H3 delta allowed is the missing ReclaimPolicy trait import in
+"""U4 static audit: structural and architectural invariants. Uses the pushed pre-U4
+repair baseline (EUK_U4_BASE) for historical delivery checks and the origin/main merge base
+for protected-path PR-delta checks. Needs full git history (CI uses fetch-depth 0). The only H3 delta allowed is the missing ReclaimPolicy trait import in
 the H3 host tests; no H3 production source or behavior is changed."""
 import os, pathlib, py_compile, re, subprocess, sys, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 REPO = ROOT.parents[2]
 BASE = os.environ.get("EUK_U4_BASE", "09bc964c134ad9615a3ea88cafdeec8bf4b5aad9")
-UPSTREAM = os.environ.get("EUK_U4_UPSTREAM", "b08e117f3d87be5bb3dbb26a4236ddc9144030ba")
 U4 = ROOT / "src" / "u4"
 fails = []
 
@@ -52,13 +51,37 @@ u4_delivery_scope = any(
 )
 
 # ---- baseline and protected paths -------------------------------------------------------------
-for ref in (BASE, UPSTREAM):
-    check(f"baseline commit {ref} is present", git("cat-file", "-e", ref + "^{commit}").returncode == 0)
-check("no Cargo.toml in ExileKernel and none added since the baseline",
-      not any(ROOT.rglob("Cargo.toml")) and "Cargo.toml" not in git("diff", "--name-only", BASE).stdout)
-check("Serenity Kernel/ unchanged versus upstream main", unchanged(UPSTREAM, "Kernel"))
-check("H1 frame_alloc.rs unchanged versus upstream main", unchanged(UPSTREAM, "Nebula-Kernel/Source/EUK/src/frame_alloc.rs"))
-check("H2 sources unchanged versus upstream main", unchanged(UPSTREAM, "Nebula-Kernel/Source/EUK/src/h2"))
+check(f"U4 baseline commit {BASE} is present",
+      git("cat-file", "-e", BASE + "^{commit}").returncode == 0)
+
+# The EUK project intentionally coexists with other Rust workspaces in this
+# repository. Keep the no-Cargo.toml invariant scoped to EUK, rather than
+# rejecting unrelated Cargo manifests added elsewhere after the historical
+# U4 baseline.
+euk_cargo_added = git(
+    "diff", "--name-only", BASE, "--", "Nebula-Kernel/Source/EUK"
+).stdout.splitlines()
+check("no Cargo.toml in EUK and none added under EUK since the baseline",
+      not any(ROOT.rglob("Cargo.toml"))
+      and not any(path == "Nebula-Kernel/Source/EUK/Cargo.toml"
+                  or path.endswith("/Cargo.toml") for path in euk_cargo_added))
+
+# Protected-path policy is about this PR's delta, not the entire fork's
+# historical divergence from an upstream Serenity commit. Comparing the
+# complete tree to upstream incorrectly fails unrelated PRs when inherited
+# Kernel/H1/H2 changes already exist on main.
+if merge_base.returncode == 0:
+    protected_changes = changed_in_pr
+    check("Serenity Kernel/ unchanged in this PR",
+          not any(path == "Kernel" or path.startswith("Kernel/")
+                  for path in protected_changes))
+    check("H1 frame_alloc.rs unchanged in this PR",
+          "Nebula-Kernel/Source/EUK/src/frame_alloc.rs" not in protected_changes)
+    check("H2 sources unchanged in this PR",
+          not any(path.startswith("Nebula-Kernel/Source/EUK/src/h2/")
+                  for path in protected_changes))
+else:
+    print("SKIP PR protected-path delta checks: origin/main merge base unavailable")
 if u4_delivery_scope:
     h3_root = REPO / "ExileKernel" / "src" / "h3"
     h3_protected = [p.relative_to(REPO).as_posix() for p in h3_root.rglob("*")

@@ -3,8 +3,11 @@
 use super::cr3::Cr3Port;
 use super::layout::KERNEL_IMAGE_BASE;
 use super::segments::RawSymbols;
-use crate::d5_address_space::{FrameAlloc, FrameError, MemError, PhysMem};
+use crate::d5_address_space::{FrameError, MemError};
 use crate::e3::vm::tlb::{TlbError, TlbInvalidator};
+use crate::nebula_memory_contract::{
+    FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory,
+};
 
 pub const ARENA_BASE: u64 = 0x0100_0000; // 16 MiB: above the synthetic image
 pub const ARENA_BYTES: usize = 8 * 1024 * 1024;
@@ -50,15 +53,15 @@ impl ArenaPhys {
     }
 }
 
-impl PhysMem for ArenaPhys {
-    fn read_u64(&self, pa: u64) -> Result<u64, MemError> {
+impl ArenaPhys {
+    pub fn read_u64(&self, pa: u64) -> Result<u64, MemError> {
         if pa % 8 != 0 {
             return Err(MemError);
         }
         let o = self.off(pa, 8)?;
         Ok(u64::from_le_bytes(self.bytes[o..o + 8].try_into().unwrap()))
     }
-    fn write_u64(&mut self, pa: u64, value: u64) -> Result<(), MemError> {
+    pub fn write_u64(&mut self, pa: u64, value: u64) -> Result<(), MemError> {
         if pa % 8 != 0 {
             return Err(MemError);
         }
@@ -67,24 +70,45 @@ impl PhysMem for ArenaPhys {
         self.bytes[o..o + 8].copy_from_slice(&value.to_le_bytes());
         Ok(())
     }
-    fn read_bytes(&self, pa: u64, out: &mut [u8]) -> Result<(), MemError> {
+    pub fn read_bytes(&self, pa: u64, out: &mut [u8]) -> Result<(), MemError> {
         let o = self.off(pa, out.len() as u64)?;
         out.copy_from_slice(&self.bytes[o..o + out.len()]);
         Ok(())
     }
-    fn write_bytes(&mut self, pa: u64, data: &[u8]) -> Result<(), MemError> {
+    pub fn write_bytes(&mut self, pa: u64, data: &[u8]) -> Result<(), MemError> {
         let o = self.off(pa, data.len() as u64)?;
         self.tick()?;
         self.bytes[o..o + data.len()].copy_from_slice(data);
         Ok(())
     }
-    fn zero_page(&mut self, pa: u64) -> Result<(), MemError> {
+    pub fn zero_page(&mut self, pa: u64) -> Result<(), MemError> {
         if pa % 4096 != 0 {
             return Err(MemError);
         }
         let o = self.off(pa, 4096)?;
         self.bytes[o..o + 4096].fill(0);
         Ok(())
+    }
+}
+
+impl PhysicalMemory for ArenaPhys {
+    fn read_u64(&self, address: PhysAddr) -> Result<u64, MemoryError> {
+        ArenaPhys::read_u64(self, address.get()).map_err(|_| MemoryError::PhysicalAccessFailed)
+    }
+    fn write_u64(&mut self, address: PhysAddr, value: u64) -> Result<(), MemoryError> {
+        ArenaPhys::write_u64(self, address.get(), value)
+            .map_err(|_| MemoryError::PhysicalAccessFailed)
+    }
+    fn read_bytes(&self, address: PhysAddr, output: &mut [u8]) -> Result<(), MemoryError> {
+        ArenaPhys::read_bytes(self, address.get(), output)
+            .map_err(|_| MemoryError::PhysicalAccessFailed)
+    }
+    fn write_bytes(&mut self, address: PhysAddr, input: &[u8]) -> Result<(), MemoryError> {
+        ArenaPhys::write_bytes(self, address.get(), input)
+            .map_err(|_| MemoryError::PhysicalAccessFailed)
+    }
+    fn zero_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
+        ArenaPhys::zero_page(self, frame.get()).map_err(|_| MemoryError::PhysicalAccessFailed)
     }
 }
 
@@ -116,8 +140,8 @@ impl FakeFrames {
     }
 }
 
-impl FrameAlloc for FakeFrames {
-    fn alloc_frame(&mut self) -> Option<u64> {
+impl FakeFrames {
+    pub fn alloc_frame(&mut self) -> Option<u64> {
         if self.fail_after.is_some_and(|n| self.handed >= n) {
             return None;
         }
@@ -134,7 +158,7 @@ impl FrameAlloc for FakeFrames {
         self.live.push(pa);
         Some(pa)
     }
-    fn free_frame(&mut self, pa: u64) -> Result<(), FrameError> {
+    pub fn free_frame(&mut self, pa: u64) -> Result<(), FrameError> {
         if self.fail_free_once == Some(pa) {
             self.fail_free_once = None;
             return Err(FrameError::NotAllocated);
@@ -149,6 +173,18 @@ impl FrameAlloc for FakeFrames {
     }
 }
 
+impl FrameProvider for FakeFrames {
+    fn allocate_frame(&mut self) -> Result<FrameAddr, MemoryError> {
+        self.alloc_frame()
+            .ok_or(MemoryError::OutOfFrames)
+            .and_then(FrameAddr::new)
+    }
+    fn release_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
+        self.free_frame(frame.get())
+            .map_err(|_| MemoryError::NotAllocated)
+    }
+}
+
 pub struct FakeCr3 {
     pub value: u64,
     pub writes: Vec<u64>,
@@ -158,7 +194,11 @@ pub struct FakeCr3 {
 
 impl FakeCr3 {
     pub fn new(v: u64) -> Self {
-        Self { value: v, writes: Vec::new(), stuck: false }
+        Self {
+            value: v,
+            writes: Vec::new(),
+            stuck: false,
+        }
     }
 }
 
