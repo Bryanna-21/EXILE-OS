@@ -249,6 +249,7 @@ def main() -> None:
         "Nebula-Kernel/Core/Memory/src/contract.rs",
         "Nebula-Kernel/Source/EUK/scripts/test.py",
         "Nebula-Kernel/Source/EUK/scripts/j3_common.py",
+        "Nebula-Kernel/Source/EUK/scripts/j2_common.py",
         "Nebula-Kernel/Source/EUK/scripts/test_g4.py",
         "Nebula-Kernel/Source/EUK/scripts/test_g5.py",
         "Nebula-Kernel/Source/EUK/scripts/mission_f_check.py",
