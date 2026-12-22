@@ -20,6 +20,7 @@ pub mod frames;
 pub mod idt;
 pub mod modules;
 pub mod multiboot;
+pub mod nebula_address_space;
 pub mod nebula_memory;
 #[path = "../../../../Core/Memory/src/contract.rs"]
 pub mod nebula_memory_contract;
