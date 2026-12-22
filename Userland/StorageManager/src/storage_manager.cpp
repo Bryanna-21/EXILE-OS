@@ -70,9 +70,10 @@ Error DeviceRegistry::register_device(std::shared_ptr<BlockDevice> d, DeviceId& 
     for (auto& x : records_)
         if (x.second->info.name == i.name)
             return Error::duplicate;
-    uint32_t s = next_++;
-    if (!s)
+    if (next_ == 0)
         return Error::overflow;
+    uint32_t s = next_;
+    next_ = (next_ == UINT32_MAX) ? 0 : next_ + 1;
     auto r = std::make_shared<Record>();
     r->id = { s, 1 };
     r->dev = std::move(d);
@@ -294,22 +295,29 @@ Error FilesystemRegistry::register_driver(std::shared_ptr<FilesystemDriver> d)
 }
 std::shared_ptr<FilesystemDriver> FilesystemRegistry::identify(DeviceId id, Partition const& p, DeviceRegistry& r, Error& e) const
 {
-    std::lock_guard l(mutex_);
-    std::shared_ptr<FilesystemDriver> b;
-    int score = 0;
-    for (auto& x : drivers_) {
-        int n = x.second->probe(id, p, r);
-        if (n < 0 || n > 100) {
+    std::vector<std::shared_ptr<FilesystemDriver>> candidates;
+    {
+        std::lock_guard l(mutex_);
+        candidates.reserve(drivers_.size());
+        for (auto const& entry : drivers_)
+            candidates.push_back(entry.second);
+    }
+
+    std::shared_ptr<FilesystemDriver> best;
+    int best_score = 0;
+    for (auto const& candidate : candidates) {
+        int score = candidate->probe(id, p, r);
+        if (score < 0 || score > 100) {
             e = Error::probe_failed;
             return {};
         }
-        if (n > score) {
-            score = n;
-            b = x.second;
+        if (score > best_score) {
+            best_score = score;
+            best = candidate;
         }
     }
-    e = b ? Error::ok : Error::unsupported;
-    return b;
+    e = best ? Error::ok : Error::unsupported;
+    return best;
 }
 std::vector<std::string> FilesystemRegistry::types() const
 {

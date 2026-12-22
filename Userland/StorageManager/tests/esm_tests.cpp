@@ -31,6 +31,23 @@ struct Driver : FilesystemDriver {
         return Error::ok;
     }
 };
+struct ReentrantDriver : FilesystemDriver {
+    FilesystemRegistry& registry;
+    explicit ReentrantDriver(FilesystemRegistry& r)
+        : registry(r)
+    {
+    }
+    std::string_view type() const noexcept override { return "reentrant"; }
+    int probe(DeviceId, Partition const&, DeviceRegistry&) override
+    {
+        return registry.types().empty() ? 0 : 90;
+    }
+    Error mount(DeviceId, Partition const&, DeviceRegistry&, std::shared_ptr<FilesystemInstance>& out) override
+    {
+        out = std::make_shared<Inst>();
+        return Error::ok;
+    }
+};
 struct VM : VfsMountApi {
     bool on {};
     Error next { Error::ok };
@@ -176,8 +193,18 @@ void concurrency()
     for (auto& t : v)
         t.join();
 }
+void probe_reentrancy()
+{
+    DeviceRegistry devices;
+    FilesystemRegistry filesystems;
+    assert(filesystems.register_driver(std::make_shared<ReentrantDriver>(filesystems)) == Error::ok);
+    Error error = Error::ok;
+    auto selected = filesystems.identify({}, {}, devices, error);
+    assert(selected && error == Error::ok);
+}
 int main()
 {
+    probe_reentrancy();
     registry();
     mbr();
     gpt();
