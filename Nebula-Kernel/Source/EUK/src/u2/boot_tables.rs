@@ -58,5 +58,8 @@ pub fn inspect<M: PhysMem>(mem: &M, root: u64, seg: &KernelSegments) -> Result<B
             Ok(())
         })?;
     }
-    Ok(BootReport { huge_2m: huge, writable_executable: wx })
+    Ok(BootReport {
+        huge_2m: huge,
+        writable_executable: wx,
+    })
 }
