@@ -410,7 +410,12 @@ Error StorageManager::mount(DeviceId id, Partition const& p, std::string target,
     } pin_guard { devices_, id, retain_pin };
 
     Error identify_error;
-    auto driver = filesystems_.identify(id, p, devices_, identify_error);
+    std::shared_ptr<FilesystemDriver> driver;
+    try {
+        driver = filesystems_.identify(id, p, devices_, identify_error);
+    } catch (...) {
+        return Error::io;
+    }
     if (!driver)
         return identify_error;
     std::shared_ptr<FilesystemInstance> instance;
