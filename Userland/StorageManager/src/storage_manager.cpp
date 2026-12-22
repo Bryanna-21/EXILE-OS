@@ -414,15 +414,19 @@ Error StorageManager::mount(DeviceId id, Partition const& p, std::string target,
     if (!driver)
         return identify_error;
     std::shared_ptr<FilesystemInstance> instance;
-    error = driver->mount(id, p, devices_, instance);
+    try {
+        error = driver->mount(id, p, devices_, instance);
+    } catch (...) {
+        return Error::io;
+    }
     if (error != Error::ok)
         return error;
     if (!instance)
         return Error::probe_failed;
 
     bool effective_read_only = ro || snapshot.info.read_only || p.read_only;
-    auto filesystem_type = std::string(driver->type());
     try {
+        auto filesystem_type = std::string(driver->type());
         // Publish both ownership records before asking VFS to commit the mount.
         // The manager lock hides this provisional state from mounted() and
         // prevents remove/unmount observers from seeing a half-committed volume.
