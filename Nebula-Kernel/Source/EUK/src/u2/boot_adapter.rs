@@ -2,7 +2,6 @@
 //! H1 remains the physical inventory and allocator. Every chunk held here has
 //! an H2 PageTable ownership handle retained for the active address space.
 use super::Error;
-use crate::d5_address_space::FrameAlloc;
 use crate::h2::{AllocationConstraints, FrameOwner, H2FrameHandle, H2Memory};
 use crate::nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError};
 
