@@ -1,28 +1,46 @@
-#include <exile/storage/vfs_mount_adapter.hpp>
 #include <cassert>
 #include <cstring>
+#include <exile/storage/vfs_mount_adapter.hpp>
 #include <iostream>
 #include <thread>
 #include <vector>
 
 using namespace exile::storage;
-using exile::vfs::Vfs;
 using exile::vfs::Credentials;
-using exile::vfs::MemoryFilesystem;
 using exile::vfs::FilesystemCapabilities;
+using exile::vfs::MemoryFilesystem;
+using exile::vfs::Vfs;
 
 struct Disk final : BlockDevice {
-    DeviceInfo info() const override { return {"adapter-disk", 512, 128, false, true}; }
+    DeviceInfo info() const override { return { "adapter-disk", 512, 128, false, true }; }
     std::vector<std::uint8_t> bytes = std::vector<std::uint8_t>(128 * 512);
-    Error read(Request q, std::uint8_t* out, std::size_t n) override { std::memcpy(out, bytes.data() + q.lba * 512, n); return Error::ok; }
-    Error write(Request q, std::uint8_t const* in, std::size_t n) override { std::memcpy(bytes.data() + q.lba * 512, in, n); return Error::ok; }
-    void make_mbr() { bytes[510]=0x55; bytes[511]=0xaa; bytes[450]=0x0b; bytes[454]=1; bytes[458]=100; }
+    Error read(Request q, std::uint8_t* out, std::size_t n) override
+    {
+        std::memcpy(out, bytes.data() + q.lba * 512, n);
+        return Error::ok;
+    }
+    Error write(Request q, std::uint8_t const* in, std::size_t n) override
+    {
+        std::memcpy(bytes.data() + q.lba * 512, in, n);
+        return Error::ok;
+    }
+    void make_mbr()
+    {
+        bytes[510] = 0x55;
+        bytes[511] = 0xaa;
+        bytes[450] = 0x0b;
+        bytes[454] = 1;
+        bytes[458] = 100;
+    }
 };
 struct BareInstance final : FilesystemInstance {
     std::string_view type() const noexcept override { return "exile-bare"; }
 };
 struct Instance final : VfsFilesystemInstance {
-    explicit Instance(std::shared_ptr<exile::vfs::Filesystem> value) : fs(std::move(value)) {}
+    explicit Instance(std::shared_ptr<exile::vfs::Filesystem> value)
+        : fs(std::move(value))
+    {
+    }
     std::string_view type() const noexcept override { return fs->type(); }
     std::shared_ptr<exile::vfs::Filesystem> vfs_filesystem() const noexcept override { return fs; }
     std::shared_ptr<exile::vfs::Filesystem> fs;
@@ -31,7 +49,8 @@ struct Driver final : FilesystemDriver {
     std::shared_ptr<Instance> last;
     std::string_view type() const noexcept override { return "exile-memfs"; }
     int probe(DeviceId, Partition const&, DeviceRegistry&) override { return 100; }
-    Error mount(DeviceId, Partition const&, DeviceRegistry&, std::shared_ptr<FilesystemInstance>& out) override {
+    Error mount(DeviceId, Partition const&, DeviceRegistry&, std::shared_ptr<FilesystemInstance>& out) override
+    {
         last = std::make_shared<Instance>(std::make_shared<MemoryFilesystem>());
         out = last;
         return Error::ok;
@@ -41,7 +60,7 @@ int main()
 {
     Vfs vfs;
     assert(vfs.register_type("exile-memfs", [] { return std::make_shared<MemoryFilesystem>(); }) == exile::vfs::Error::ok);
-    Credentials root{0, 0, true};
+    Credentials root { 0, 0, true };
     assert(vfs.mount_new("/", "exile-memfs", {}, root) == exile::vfs::Error::ok);
     assert(vfs.mkdir("/mnt", 0755, root) == exile::vfs::Error::ok);
     assert(vfs.mkdir("/busy", 0755, root) == exile::vfs::Error::ok);
@@ -99,7 +118,7 @@ int main()
     assert(manager.unmount("/mnt") == Error::not_mounted);
     assert(manager.unmount("/busy") == Error::ok);
     assert(adapter.mounted_count() == 0);
-    VfsMountAdapter denied_adapter(vfs, Credentials{100, 100, false});
+    VfsMountAdapter denied_adapter(vfs, Credentials { 100, 100, false });
     assert(denied_adapter.register_filesystem_type("exile-memfs") == Error::ok);
     auto denied_instance = std::make_shared<Instance>(std::make_shared<MemoryFilesystem>());
     assert(denied_adapter.mount("/mnt", denied_instance, false) == Error::unavailable);
@@ -121,7 +140,8 @@ int main()
             }
         });
     }
-    for (auto& thread : threads) thread.join();
+    for (auto& thread : threads)
+        thread.join();
     assert(adapter.mounted_count() == 0);
     std::weak_ptr<Instance> lifetime = driver->last;
     driver->last.reset();

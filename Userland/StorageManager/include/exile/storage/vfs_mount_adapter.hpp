@@ -13,11 +13,12 @@ public:
 };
 class VfsMountAdapter final : public VfsMountApi {
 public:
-    explicit VfsMountAdapter(exile::vfs::Vfs&, exile::vfs::Credentials = {0, 0, true});
+    explicit VfsMountAdapter(exile::vfs::Vfs&, exile::vfs::Credentials = { 0, 0, true });
     Error register_filesystem_type(std::string_view type);
     Error mount(std::string_view target, std::shared_ptr<FilesystemInstance>, bool read_only) override;
     Error unmount(std::string_view target) override;
     std::size_t mounted_count() const;
+
 private:
     exile::vfs::Vfs& vfs_;
     exile::vfs::Credentials credentials_;
