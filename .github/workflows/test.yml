@@ -1,7 +1,9 @@
 name: EXILE Runtime and QEMU Acceptance
 
 on:
-  workflow_call: {}
+  workflow_call:
+    inputs: {}
+    secrets: {}
 
 permissions:
   contents: read

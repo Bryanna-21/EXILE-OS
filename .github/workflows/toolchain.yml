@@ -1,7 +1,9 @@
 name: EXILE Toolchain
 
 on:
-  workflow_call: {}
+  workflow_call:
+    inputs: {}
+    secrets: {}
   workflow_dispatch:
   push:
     branches: [main, "ci/**"]

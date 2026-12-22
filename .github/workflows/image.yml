@@ -1,7 +1,9 @@
 name: EXILE Kernel Acceptance Image
 
 on:
-  workflow_call: {}
+  workflow_call:
+    inputs: {}
+    secrets: {}
 
 permissions:
   contents: read

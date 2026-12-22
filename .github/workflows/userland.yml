@@ -1,7 +1,9 @@
 name: EXILE Userland Integration Contract
 
 on:
-  workflow_call: {}
+  workflow_call:
+    inputs: {}
+    secrets: {}
 
 permissions:
   contents: read

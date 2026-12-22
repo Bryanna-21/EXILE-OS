@@ -1,7 +1,9 @@
 name: EXILE Quality and Architecture Audits
 
 on:
-  workflow_call: {}
+  workflow_call:
+    inputs: {}
+    secrets: {}
 
 permissions:
   contents: read
