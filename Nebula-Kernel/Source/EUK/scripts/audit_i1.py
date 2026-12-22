@@ -238,8 +238,16 @@ def audit_protected():
                 # the action itself invokes the I1 validation scripts.
                 base_action = git("show", "FETCH_HEAD:.github/actions/euk/action.yml")
                 current_action = f.read_text(encoding="utf-8")
-                require(base_action is not None and current_action == base_action,
-                        "downstream PR changed the consolidated EUK validation action")
+                k2_anchor = '        python3 "$S/test_k4.py"\\n'
+                k2_matrix = k2_anchor + '        python3 "$S/test_k2_runtime_qemu.py"\\n'
+                allowed_k2_runtime_addition = (
+                    base_action is not None
+                    and base_action.count(k2_anchor) == 1
+                    and current_action == base_action.replace(k2_anchor, k2_matrix, 1)
+                )
+                require(base_action is not None and
+                        (current_action == base_action or allowed_k2_runtime_addition),
+                        "downstream PR changed the consolidated EUK action outside the exact K2 runtime test addition")
                 continue
             if rel == "Nebula-Kernel/Source/EUK/scripts/test_i1_integration.py" and head != m["branch"]:
                 current = f.read_text(encoding="utf-8")
