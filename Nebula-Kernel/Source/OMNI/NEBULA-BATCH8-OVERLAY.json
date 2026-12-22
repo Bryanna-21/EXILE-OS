@@ -108,8 +108,8 @@
     },
     {
       "path": "kernel/main.rs",
-      "git_blob_sha": "f510dd3c903d68c2224b6f5a88ca626211039259",
-      "bytes": 106702
+      "git_blob_sha": "6a1ae6887736403460fd519a5130744501b55707",
+      "bytes": 107967
     },
     {
       "path": "kernel/nebula_runtime.rs",
