@@ -371,7 +371,7 @@ k3_process_table_checks = {
     "CPU-qualified reschedule": "dispatch::reschedule(k3_local_slot())" in runtime_compact,
     "CPU-qualified exit dispatch": "dispatch::exit_current(k3_local_slot()" in runtime_compact,
     "ring-3 entry": "enter_user(&frame)" in runtime_compact,
-    "runtime teardown": "release_runtime_state(processes, env)" in runtime_compact,
+    "runtime teardown": "release_runtime_state(processes,env)" in runtime_compact,
 }
 need(all(k3_process_table_checks.values()),
      "ring-3 runtime must use CPU-qualified D5 ProcessTable ownership, launch frames and CR3 contexts; "
