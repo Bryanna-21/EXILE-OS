@@ -7,6 +7,7 @@
 use super::table_allocator::TableFrames;
 use super::Error;
 use crate::d5_address_space::{FrameAlloc, PhysMem};
+use crate::nebula_memory_contract::{PhysAddr, PhysicalMemory};
 
 #[must_use = "a transaction must be committed or rolled back"]
 pub struct Txn<'a, M: PhysMem, F: FrameAlloc, const T: usize, const J: usize> {
@@ -34,7 +35,7 @@ impl<'a, M: PhysMem, F: FrameAlloc, const T: usize, const J: usize> Txn<'a, M, F
     }
 
     pub fn read(&self, pa: u64) -> Result<u64, Error> {
-        Ok(self.mem.read_u64(pa)?)
+        Ok(self.mem.read_u64(PhysAddr::new(pa)?)?)
     }
 
     /// True when `table_pa` was allocated inside this transaction.
@@ -49,11 +50,11 @@ impl<'a, M: PhysMem, F: FrameAlloc, const T: usize, const J: usize> Txn<'a, M, F
             if self.jlen == J {
                 return Err(Error::JournalFull);
             }
-            let old = self.mem.read_u64(entry_pa)?;
+            let old = self.mem.read_u64(PhysAddr::new(entry_pa)?)?;
             self.journal[self.jlen] = (entry_pa, old);
             self.jlen += 1;
         }
-        self.mem.write_u64(entry_pa, value)?;
+        self.mem.write_u64(PhysAddr::new(entry_pa)?, value)?;
         Ok(())
     }
 
@@ -67,7 +68,7 @@ impl<'a, M: PhysMem, F: FrameAlloc, const T: usize, const J: usize> Txn<'a, M, F
         while i > 0 {
             i -= 1;
             let (pa, old) = self.journal[i];
-            if self.mem.write_u64(pa, old).is_err() {
+            if PhysAddr::new(pa).and_then(|address| self.mem.write_u64(address, old)).is_err() {
                 // A page-table entry may still reference a newly allocated table.
                 // Retain transaction frames rather than free a potentially live table.
                 return Err(Error::TableCorrupt);
