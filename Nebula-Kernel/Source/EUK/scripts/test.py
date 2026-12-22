@@ -38,9 +38,9 @@ if not shared_contract:
 if not shared_contract or not pathlib.Path(shared_contract).is_file():
     raise SystemExit("Missing shared Nebula Interrupts contract for EUK host tests")
 shared_interrupt_decl = (
-    "#[allow(unused_attributes)]"\n"
-    f'#[path = "{rust_path(pathlib.Path(shared_contract))}"]"\n"
-    "pub mod nebula_interrupt_contract;"\n"
+    "#[allow(unused_attributes)]\n"
+    f'#[path = "{rust_path(pathlib.Path(shared_contract))}"]\n'
+    "pub mod nebula_interrupt_contract;\n"
 )
 
 # Windows rustc appends .exe when the output path has no extension.
@@ -123,7 +123,7 @@ for module in modules:
         wrapper = build_dir / "idt_host_root.rs"
         wrapper.write_text(
             shared_interrupt_decl
-            + f'#[path = "\n"{rust_path(source)}"]\npub mod idt;\n',
+            + f'#[path = "{rust_path(source)}"]\npub mod idt;\n',
             encoding="utf-8",
         )
         test_source = wrapper
