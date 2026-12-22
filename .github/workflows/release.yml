@@ -1,64 +1,128 @@
-name: EXILE OS Tagged Release Gate
+name: EXILE OS Tagged Release Pipeline
 
 on:
-  workflow_run:
-    workflows: ["EXILE OS CI Pipeline"]
-    types: [completed]
+  push:
+    tags: ["v*"]
 
 permissions:
   actions: read
   contents: write
 
+env:
+  RUSTUP_TOOLCHAIN: "1.91.1"
+
 concurrency:
-  group: exile-release-${{ github.event.workflow_run.head_sha }}
+  group: exile-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  authorize:
-    name: Fail-closed K5/K7 and installable-image release gate
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+  toolchain:
+    name: Toolchain artifact
     runs-on: ubuntu-24.04
-    outputs:
-      authorized: ${{ steps.gate.outputs.authorized }}
-      tag: ${{ steps.tag.outputs.tag }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/toolchain
+
+  euk:
+    name: EUK and GUARDIAN regression stage
+    needs: [toolchain]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
-      - name: Detect a version tag pointing at the tested commit
-        id: tag
-        shell: bash
-        run: |
-          set -euo pipefail
-          git fetch --force --tags origin
-          tag="$(git tag --points-at HEAD | grep -E '^v[0-9]' | sort | head -n1 || true)"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          if [[ -z "$tag" ]]; then echo "This successful pipeline run is not a version-tag build."; fi
+      - uses: ./.github/actions/euk
+
+  omni:
+    name: OMNI Rust/Zig regression stage
+    needs: [toolchain]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/omni
+
+  core:
+    name: Shared scheduler, memory, interrupt and platform stage
+    needs: [toolchain]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/core
+
+  kernel:
+    name: Kernel ELF and reproducible variants
+    needs: [euk, omni, core]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/kernel-build
+
+  userland:
+    name: Userland integration status artifact
+    needs: [toolchain]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/userland
+
+  quality:
+    name: Quality evidence artifact
+    needs: [toolchain]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/quality
+
+  image:
+    name: Kernel acceptance ISO artifact
+    needs: [kernel, userland]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/image
+
+  test:
+    name: Boot and runtime evidence
+    needs: [image, quality]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/test
+
+  release:
+    name: Fail-closed K5/K7 and installable-image release gate
+    needs: [test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
-        if: steps.tag.outputs.tag != ''
         with:
           name: exile-kernel-acceptance-image
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/image
       - uses: actions/download-artifact@v4
-        if: steps.tag.outputs.tag != ''
         with:
           name: exile-userland-status
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/userland
       - uses: actions/download-artifact@v4
-        if: steps.tag.outputs.tag != ''
         with:
           name: exile-runtime-evidence
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/runtime
       - name: Evaluate release authorization without weakening blockers
         id: gate
-        if: steps.tag.outputs.tag != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -97,8 +161,8 @@ jobs:
         if: steps.gate.outputs.authorized == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.tag.outputs.tag }}
-          target_commitish: ${{ github.event.workflow_run.head_sha }}
+          tag_name: ${{ github.ref_name }}
+          target_commitish: ${{ github.sha }}
           files: |
             ${{ runner.temp }}/image/exile-kernel-acceptance.iso
             ${{ runner.temp }}/image/SHA256SUMS
@@ -106,5 +170,5 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Record that no release was published
-        if: steps.tag.outputs.tag != '' && steps.gate.outputs.authorized != 'true'
+        if: steps.gate.outputs.authorized != 'true'
         run: echo "No release created. The fail-closed K5/K7/userland blockers remain in force."
