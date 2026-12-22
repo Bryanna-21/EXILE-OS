@@ -14,7 +14,17 @@ def prelude():
         f'#[allow(unused_attributes)]\n#[path = "{path_literal(contract)}"]\n'
         "pub mod nebula_interrupt_contract;\n"
     )
-    return shared + j2_common.prelude() + f'\n#[path = "{path_literal(ROOT / "src/j3/mod.rs")}"] pub mod j3;\n'
+    base = j2_common.prelude()
+    lines = base.splitlines(keepends=True)
+    boundary = 0
+    while boundary < len(lines) and lines[boundary].lstrip().startswith("#!["):
+        boundary += 1
+    return (
+        "".join(lines[:boundary])
+        + shared
+        + "".join(lines[boundary:])
+        + f'\n#[path = "{path_literal(ROOT / "src/j3/mod.rs")}"] pub mod j3;\n'
+    )
 
 def build_test(workdir):
     workdir.mkdir(parents=True, exist_ok=True)
