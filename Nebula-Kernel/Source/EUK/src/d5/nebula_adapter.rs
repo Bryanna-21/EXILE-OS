@@ -6,7 +6,7 @@ use crate::{
     address_space::{FrameAlloc, PhysMem},
     nebula_memory_contract::{
         AddressSpaceBackend, AddressSpaceLifecycle, FrameAddr, FrameProvider, FrameRange,
-        MemoryError, PagePermissions, PhysAddr, PhysicalMemory, Translation, PAGE_SIZE,
+        MemoryError, PagePermissions, PhysAddr, PhysicalMemory, TlbInvalidator, Translation, PAGE_SIZE,
     },
 };
 
