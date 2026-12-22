@@ -491,6 +491,7 @@ def main():
                 "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
                 "Nebula-Kernel/Source/EUK/scripts/audit_k3.py",
                 "Nebula-Kernel/Source/EUK/scripts/test.py",
+                "Nebula-Kernel/Source/EUK/scripts/mission_f_check.py",
                 "Nebula-Kernel/Source/EUK/src/d5/address_space.rs",
                 "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
                 "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/src/txmap.rs",
