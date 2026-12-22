@@ -1,7 +1,7 @@
 name: EXILE OS CI Pipeline
 
 on:
-  workflow_call:
+  workflow_call: {}
   workflow_dispatch:
   pull_request:
     paths:
