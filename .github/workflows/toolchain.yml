@@ -3,18 +3,14 @@ name: EXILE Toolchain
 on:
   workflow_dispatch:
   push:
-    branches: [main, "ci/**"]
+    branches: [main]
     paths:
       - "Toolchain/**"
       - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/toolchain.pin"
-      - ".github/actions/toolchain/**"
-      - ".github/workflows/toolchain.yml"
   pull_request:
     paths:
       - "Toolchain/**"
       - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/toolchain.pin"
-      - ".github/actions/toolchain/**"
-      - ".github/workflows/toolchain.yml"
 
 permissions:
   contents: read

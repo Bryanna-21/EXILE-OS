@@ -10,6 +10,11 @@ runs:
     - uses: dtolnay/rust-toolchain@1.91.1
       with:
         targets: x86_64-unknown-none
+    - name: Install native link and assembly tools
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends gcc binutils nasm
     - name: Verify pinned build contract
       shell: bash
       run: |
