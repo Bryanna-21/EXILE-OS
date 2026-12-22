@@ -146,6 +146,22 @@ impl Error {
     }
 }
 
+impl From<crate::nebula_memory_contract::MemoryError> for Error {
+    fn from(error: crate::nebula_memory_contract::MemoryError) -> Self {
+        use crate::nebula_memory_contract::MemoryError as M;
+        match error {
+            M::Misaligned => Error::Unaligned,
+            M::AddressOutOfRange => Error::PhysTooWide,
+            M::AddressOverflow => Error::Overflow,
+            M::OutOfFrames => Error::OutOfFrames,
+            M::MappingExists => Error::AlreadyMapped,
+            M::NotMapped => Error::NotMapped,
+            M::WriteExecuteViolation => Error::WriteExecute,
+            _ => Error::PhysAccess,
+        }
+    }
+}
+
 impl From<crate::virt_addr::VirtError> for Error {
     fn from(e: crate::virt_addr::VirtError) -> Self {
         use crate::virt_addr::VirtError as V;
