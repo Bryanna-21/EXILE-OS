@@ -23,7 +23,7 @@ HARDWARE_PRIMITIVES = {SRC / "e3" / "vm" / "x86_64.rs"}
 KERNEL_HOOK = SRC / "vm_selftest.rs"
 MANIFEST = Path(__file__).resolve().with_name("mission_f_manifest.json")
 MOD_RE = re.compile(r"^\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;", re.M)
-PATH_MOD_RE = re.compile(r'^\s*#\[path\s*=\s*"([^"]+)"\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;', re.M)
+PATH_MOD_RE = re.compile(r'^\s*(?:#\[[^\]]*\]\s*)*#\[path\s*=\s*"([^"]+)"\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;', re.M)
 
 
 def strip_comments(text: str) -> str:
