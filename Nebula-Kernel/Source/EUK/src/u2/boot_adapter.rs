@@ -2,7 +2,8 @@
 //! H1 remains the physical inventory and allocator. Every chunk held here has
 //! an H2 PageTable ownership handle retained for the active address space.
 use super::Error;
-use crate::d5_address_space::{FrameAlloc, FrameError};
+use crate::d5_address_space::FrameAlloc;
+use crate::nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError};
 use crate::h2::{AllocationConstraints, FrameOwner, H2FrameHandle, H2Memory};
 
 pub const CHUNK_PAGES: u64 = 64;
@@ -104,54 +105,68 @@ impl<'a, 'h, const R: usize, const A: usize, const N: usize> KernelFrames<'a, 'h
     }
 }
 
-impl<const R: usize, const A: usize, const N: usize> FrameAlloc for KernelFrames<'_, '_, R, A, N> {
-    fn alloc_frame(&mut self) -> Option<u64> {
-        if self.nfree > 0 {
+impl<const R: usize, const A: usize, const N: usize> FrameProvider
+    for KernelFrames<'_, '_, R, A, N>
+{
+    fn allocate_frame(&mut self) -> Result<FrameAddr, MemoryError> {
+        let pa = if self.nfree > 0 {
             self.nfree -= 1;
-            return Some(self.free[self.nfree]);
-        }
+            self.free[self.nfree]
+        } else {
+            if self.next == self.end {
+                let slot = self
+                    .chunks
+                    .iter()
+                    .position(Option::is_none)
+                    .ok_or(MemoryError::OutOfFrames)?;
 
-        if self.next == self.end {
-            let slot = self.chunks.iter().position(Option::is_none)?;
+                let handle = match self.memory.allocate(
+                    FrameOwner::PageTable,
+                    AllocationConstraints::new(CHUNK_PAGES),
+                ) {
+                    Ok(handle) => handle,
+                    Err(_) => self
+                        .memory
+                        .allocate(FrameOwner::PageTable, AllocationConstraints::new(1))
+                        .map_err(|_| MemoryError::OutOfFrames)?,
+                };
 
-            let handle = match self.memory.allocate(
-                FrameOwner::PageTable,
-                AllocationConstraints::new(CHUNK_PAGES),
-            ) {
-                Ok(handle) => handle,
-                Err(_) => self
-                    .memory
-                    .allocate(FrameOwner::PageTable, AllocationConstraints::new(1))
-                    .ok()?,
-            };
+                let start = handle.physical();
+                let bytes = handle
+                    .pages()
+                    .checked_mul(PAGE)
+                    .ok_or(MemoryError::AddressOverflow)?;
+                let end = start
+                    .checked_add(bytes)
+                    .ok_or(MemoryError::AddressOverflow)?;
 
-            let start = handle.physical();
-            let bytes = handle.pages().checked_mul(PAGE)?;
-            let end = start.checked_add(bytes)?;
+                // Retain ownership before exposing any frame from this chunk.
+                self.chunks[slot] = Some(handle);
+                self.next = start;
+                self.end = end;
+            }
 
-            // Retain ownership before exposing any frame from this chunk.
-            self.chunks[slot] = Some(handle);
-            self.next = start;
-            self.end = end;
-        }
+            let pa = self.next;
+            self.next = self
+                .next
+                .checked_add(PAGE)
+                .ok_or(MemoryError::AddressOverflow)?;
+            pa
+        };
 
-        let pa = self.next;
-        self.next = self.next.checked_add(PAGE)?;
-        Some(pa)
+        FrameAddr::new(pa)
     }
 
-    fn free_frame(&mut self, pa: u64) -> Result<(), FrameError> {
-        if pa % PAGE != 0 {
-            return Err(FrameError::Misaligned);
-        }
+    fn release_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
+        let pa = frame.get();
         if !self.in_chunk(pa) {
-            return Err(FrameError::OutOfRange);
+            return Err(MemoryError::NotAllocated);
         }
         if self.free[..self.nfree].contains(&pa) || (pa >= self.next && pa < self.end) {
-            return Err(FrameError::NotAllocated);
+            return Err(MemoryError::NotAllocated);
         }
         if self.nfree == FREE_CAP {
-            return Err(FrameError::OutOfRange);
+            return Err(MemoryError::OutOfFrames);
         }
 
         self.free[self.nfree] = pa;
@@ -160,13 +175,13 @@ impl<const R: usize, const A: usize, const N: usize> FrameAlloc for KernelFrames
     }
 }
 
-impl<F: FrameAlloc + ?Sized> FrameAlloc for &mut F {
-    fn alloc_frame(&mut self) -> Option<u64> {
-        (**self).alloc_frame()
+impl<F: FrameProvider + ?Sized> FrameProvider for &mut F {
+    fn allocate_frame(&mut self) -> Result<FrameAddr, MemoryError> {
+        (**self).allocate_frame()
     }
 
-    fn free_frame(&mut self, pa: u64) -> Result<(), FrameError> {
-        (**self).free_frame(pa)
+    fn release_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
+        (**self).release_frame(frame)
     }
 }
 #[cfg(not(test))]
