@@ -6,8 +6,7 @@ use crate::desc::{
 };
 use crate::is_canonical;
 pub use crate::nebula_interrupt_contract::{
-    Class, ExceptionInfo, EXCEPTIONS, PageFaultError, TrapFrame, exception_info,
-    TRAP_FRAME_SIZE,
+    Class, EXCEPTIONS, ExceptionInfo, PageFaultError, TRAP_FRAME_SIZE, TrapFrame, exception_info,
 };
 
 pub const IDT_ENTRIES: usize = 256;
