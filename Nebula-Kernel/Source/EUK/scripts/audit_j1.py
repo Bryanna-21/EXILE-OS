@@ -253,6 +253,8 @@ try:
             "Nebula-Kernel/Core/Interrupts/src/pic.rs",
             "Nebula-Kernel/Core/Memory/src/contract.rs",
             "Nebula-Kernel/Source/EUK/scripts/test.py",
+            "Nebula-Kernel/Source/EUK/scripts/test_g4.py",
+            "Nebula-Kernel/Source/EUK/scripts/test_g5.py",
             "Nebula-Kernel/Source/EUK/scripts/mission_f_check.py",
             "Nebula-Kernel/Source/EUK/src/d5/address_space.rs",
             "Nebula-Kernel/Source/EUK/src/d5/nebula_adapter.rs",
