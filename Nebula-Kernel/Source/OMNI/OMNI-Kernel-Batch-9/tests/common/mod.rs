@@ -89,7 +89,10 @@ impl PhysicalMemory for SimPhys {
 
     fn write_bytes(&mut self, address: PhysAddr, input: &[u8]) -> Result<(), MemoryError> {
         for (index, byte) in input.iter().enumerate() {
-            let current = address.get().checked_add(index as u64).ok_or(MemoryError::AddressOverflow)?;
+            let current = address
+                .get()
+                .checked_add(index as u64)
+                .ok_or(MemoryError::AddressOverflow)?;
             let word_address = PhysAddr::new(current & !7)?;
             let mut word = self.read_u64(word_address)?.to_le_bytes();
             word[(current & 7) as usize] = *byte;
