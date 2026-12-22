@@ -22,6 +22,9 @@ runs:
     - uses: mlugg/setup-zig@v2
       with:
         version: 0.15.2
+    - name: Install EUK freestanding Rust target
+      shell: bash
+      run: rustup target add x86_64-unknown-none
     - name: Install clang-format
       shell: bash
       run: |
