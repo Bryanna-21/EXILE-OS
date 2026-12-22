@@ -7,20 +7,23 @@ def rpath(p):
     return str(p.resolve()).replace("\\", "\\\\").replace('"', '\\"')
 
 def prelude():
-    source = j1_common.prelude()
-    dummy = '''pub mod irq {
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)] pub enum VectorClass { Exception, Legacy, Dynamic, Reserved, Spurious }
-    pub const fn classify_vector(vector: u8) -> VectorClass {
-        match vector { 0..=0x1f => VectorClass::Exception, 0x20..=0x2f => VectorClass::Legacy, 0x30..=0xef => VectorClass::Dynamic, 0xf0..=0xfe => VectorClass::Reserved, 0xff => VectorClass::Spurious }
-    }
-}'''
-    actual = f'''#[path = "{rpath(ROOT / "src/frame.rs")}"] pub mod frame;
-#[path = "{rpath(ROOT / "src/irq.rs")}"] pub mod irq;'''
-    if source.count(dummy) != 1:
-        raise RuntimeError("J1 host prelude IRQ stub changed; refusing to substitute the production IRQ module")
-    source = source.replace(dummy, actual, 1)
-    source += f'\n#[path = "{rpath(ROOT / "src/j2/mod.rs")}"] pub mod j2;\n'
-    return source
+    contract = ROOT.parents[2] / "Nebula-Kernel" / "Core" / "Interrupts" / "src" / "lib.rs"
+    shared = (
+        f'#[allow(unused_attributes)]\n#[path = "{rpath(contract)}"]\n'
+        "pub mod nebula_interrupt_contract;\n"
+    )
+    base = j1_common.prelude()
+    lines = base.splitlines(keepends=True)
+    boundary = 0
+    while boundary < len(lines) and lines[boundary].lstrip().startswith("#!["):
+        boundary += 1
+    return (
+        "".join(lines[:boundary])
+        + shared
+        + "".join(lines[boundary:])
+        + f'\n#[path = "{rpath(ROOT / "src/frame.rs")}"] pub mod frame;\n'
+        + f'#[path = "{rpath(ROOT / "src/irq.rs")}"] pub mod irq;\n'
+    )
 
 def build_test(workdir):
     workdir.mkdir(parents=True, exist_ok=True)
