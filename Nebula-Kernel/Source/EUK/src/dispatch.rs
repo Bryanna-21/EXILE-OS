@@ -578,7 +578,7 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
             if !s.accepting_work.load(Ordering::Acquire) {
                 return Err(ClusterError::CpuDraining);
             }
-            Ok(k.sched_mut().wake(g.handle)?)
+            Ok(k.sched_mut().wake(g.handle).map_err(Error::from)?)
         })?;
         if out == WakeOutcome::Woken && g.cpu != Self::this_cpu() {
             if let Some(h) = hooks() {
@@ -667,7 +667,7 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
             // Read the complete creation record before changing the source. In particular, if
             // the destination has no capacity or its stack allocation fails, the original
             // source handle and its address-space binding remain untouched.
-            let thread = src.sched().thread(h)?;
+            let thread = src.sched().thread(h).map_err(Error::from)?;
             let (entry, arg) = thread.entry();
             let priority = thread.priority();
             let address_space = thread.address_space();
@@ -680,7 +680,7 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
             // Reserve the destination first while both CPU scheduler locks are held. It cannot
             // run until the locks are released, so the source remains the sole runnable copy.
             let nh = dst.create_in_space(params, address_space)?;
-            if let Err(error) = src.sched_mut().take_unstarted(h) {
+            if let Err(error) = src.sched_mut().take_unstarted(h).map_err(Error::from) {
                 // The source is still intact. Retire the unpublished destination reservation.
                 let _ = dst.sched_mut().kill(nh, -1);
                 dst.destroy(nh)?;
@@ -1268,6 +1268,39 @@ mod tests {
             k.sched().live_threads()
         });
         assert_eq!(live, 1);
+    }
+
+    #[test]
+    fn cluster_drain_serializes_new_work_and_can_be_cancelled() {
+        let cluster: Cluster<8, FakeMem, 2> = Cluster::new();
+        cluster.install(0, kernel()).unwrap();
+        cluster.install(1, kernel()).unwrap();
+        cluster.slot(1).unwrap().with(|k| k.create_idle(ENTRY, 0).unwrap());
+
+        assert_eq!(cluster.begin_drain(1), Ok(()));
+        assert!(!cluster.slot(1).unwrap().accepts_work());
+        assert_eq!(cluster.create_on(1, params(4)), Err(ClusterError::CpuDraining));
+        assert_eq!(
+            cluster.create_in_space_on(1, params(4), 77),
+            Err(ClusterError::CpuDraining)
+        );
+
+        cluster.end_drain(1);
+        assert!(cluster.slot(1).unwrap().accepts_work());
+        assert!(cluster.create_on(1, params(4)).is_ok());
+    }
+
+    #[test]
+    fn cluster_drain_refuses_a_cpu_with_runnable_work() {
+        let cluster: Cluster<8, FakeMem, 2> = Cluster::new();
+        cluster.install(0, kernel()).unwrap();
+        cluster.install(1, kernel()).unwrap();
+        cluster.slot(1).unwrap().with(|k| {
+            k.create_idle(ENTRY, 0).unwrap();
+            k.create(params(4)).unwrap();
+        });
+        assert_eq!(cluster.begin_drain(1), Err(ClusterError::CpuBusy));
+        assert!(cluster.slot(1).unwrap().accepts_work());
     }
 
     #[test]
