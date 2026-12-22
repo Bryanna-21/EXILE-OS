@@ -75,20 +75,20 @@ if u4_delivery_scope:
           ], str(h3_changes))
     adapter_path = "Nebula-Kernel/Source/EUK/src/u2/boot_adapter.rs"
     stack_path = "Nebula-Kernel/Source/EUK/src/u3/stack_vm.rs"
-    
+
     u2_changed = set(git("diff", "--name-only", BASE, "--",
                          "Nebula-Kernel/Source/EUK/src/u2").stdout.splitlines())
     u3_changed = set(git("diff", "--name-only", BASE, "--",
                          "Nebula-Kernel/Source/EUK/src/u3").stdout.splitlines())
-    
+
     check("U2 changes are limited to boot_adapter.rs",
           u2_changed == {adapter_path}, str(u2_changed))
     check("U3 changes are limited to stack_vm.rs",
           u3_changed == {stack_path}, str(u3_changed))
-    
+
     adapter_source = read(REPO / adapter_path)
     stack_source = read(REPO / stack_path)
-    
+
     for signature in (
         "pub fn allocate_owned(",
         "pub fn release_owned(",
@@ -98,10 +98,10 @@ if u4_delivery_scope:
     ):
         check("KernelFrames exposes " + signature,
               signature in adapter_source)
-    
+
     check("KernelFrames does not expose raw memory_mut",
           "pub fn memory_mut" not in adapter_source)
-    
+
     check("U3 stack VM uses the narrow ownership API",
           "memory_mut()" not in stack_source
           and "allocate_owned(" in stack_source
@@ -126,7 +126,7 @@ if u4_delivery_scope:
           "U2 changes are limited to boot_adapter.rs" in u3_audit_source
           and "U3 changes are limited to stack_vm.rs" in u3_audit_source
           and "KernelFrames does not expose raw memory_mut" in u3_audit_source)
-    
+
     # The only edits allowed in existing Rust files, as small additive accessors.
     d = git("diff", BASE, "--", "Nebula-Kernel/Source/EUK/src/stacks.rs").stdout
     check("stacks.rs change is only the read-only layout accessor",
@@ -135,7 +135,7 @@ if u4_delivery_scope:
     d = git("diff", BASE, "--", "Nebula-Kernel/Source/EUK/src/traps.rs").stdout
     check("traps.rs change is only the read-only idt_layout accessor",
           d.count("\n-") == d.count("\n---") and "idt_layout" in d)
-    
+
 else:
     print("SKIP historical U2/U3, boot, and delivery-diff restrictions outside a U4 delivery change")
 
