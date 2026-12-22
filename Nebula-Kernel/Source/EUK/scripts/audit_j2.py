@@ -65,6 +65,7 @@ if head == "repair/ci-red-k3-omni8-2026-12-22":
   "Nebula-Kernel/Core/Interrupts/src/pic.rs",
   "Nebula-Kernel/Core/Memory/src/contract.rs",
   "Nebula-Kernel/Source/EUK/scripts/test.py",
+  "Nebula-Kernel/Source/EUK/scripts/mission_f_check.py",
   "Nebula-Kernel/Source/EUK/src/d5/address_space.rs",
   "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
   "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-9/src/lib.rs",
