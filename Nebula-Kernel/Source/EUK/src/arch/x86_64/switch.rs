@@ -120,11 +120,11 @@ mod tests {
     //! host-allocated stacks. They prove register save/restore, the frame
     //! format, first-run entry, alignment and the exit path of the real routine.
     //! They do not exercise privilege levels, interrupts or the kernel image.
-    use std::prelude::v1::*;
-    use std::vec;
     use super::*;
     use crate::context;
     use core::sync::atomic::AtomicU64;
+    use std::prelude::v1::*;
+    use std::vec;
 
     fn guard() -> std::sync::MutexGuard<'static, ()> {
         HOST_SWITCH_LOCK.lock().unwrap_or_else(|e| e.into_inner())

@@ -162,7 +162,13 @@ pub struct Thread {
 }
 
 impl Thread {
-    fn new(id: ThreadId, priority: Priority, entry: usize, arg: usize, address_space: AddressSpaceId) -> Self {
+    fn new(
+        id: ThreadId,
+        priority: Priority,
+        entry: usize,
+        arg: usize,
+        address_space: AddressSpaceId,
+    ) -> Self {
         Self {
             id,
             state: State::New,
@@ -317,7 +323,13 @@ impl<const N: usize> ThreadTable<N> {
             .position(|s| s.thread.is_none() && !s.retired)
             .ok_or(Error::NoSlots)?;
         let slot = &mut self.slots[index];
-        slot.thread = Some(Thread::new(ThreadId(id), priority, entry, arg, address_space));
+        slot.thread = Some(Thread::new(
+            ThreadId(id),
+            priority,
+            entry,
+            arg,
+            address_space,
+        ));
         self.next_id = next;
         self.live += 1;
         Ok(Handle {

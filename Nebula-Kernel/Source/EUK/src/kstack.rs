@@ -202,8 +202,8 @@ impl StackPool {
 
 #[cfg(test)]
 mod tests {
-    use std::prelude::v1::*;
     use super::*;
+    use std::prelude::v1::*;
 
     const BASE: u64 = 0x20_0000;
     const STACK: u64 = 16 * 1024;

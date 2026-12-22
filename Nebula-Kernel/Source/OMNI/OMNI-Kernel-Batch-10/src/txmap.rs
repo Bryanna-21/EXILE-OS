@@ -15,12 +15,12 @@
 //! Limits: this restores page-table memory and frame ownership only. It does not flush the
 //! TLB (the caller does that after a successful change), and it is hosted-tested only.
 
+use omni8::nebula_memory_contract::{
+    FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory,
+};
 use omni8::paging::{
     ADDR_MASK, ENTRIES, FrameSource, HUGE, HUGE_SIZE, MapError, Mapper, PAGE_SIZE, PRESENT, Perms,
     PhysMem, UserWindow,
-};
-use omni8::nebula_memory_contract::{
-    FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory,
 };
 
 /// Frames can be handed back, which `FrameSource` alone cannot do.

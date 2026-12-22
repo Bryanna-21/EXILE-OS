@@ -1,10 +1,10 @@
 //! SEC-14: transactional mapping and table teardown. HOSTED: page tables live in a hash map.
 
-use omni8::paging::{
-    HUGE_SIZE, MapError, Mapper, PAGE_SIZE, PHYS_LIMIT, Perms, UserWindow, translate,
-};
 use omni8::nebula_memory_contract::{
     FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory,
+};
+use omni8::paging::{
+    HUGE_SIZE, MapError, Mapper, PAGE_SIZE, PHYS_LIMIT, Perms, UserWindow, translate,
 };
 use omni10::txmap::{FrameRelease, TX_MAX_UNITS, TxError, destroy_tables, map_range_atomic};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
