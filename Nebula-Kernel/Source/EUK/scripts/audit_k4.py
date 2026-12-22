@@ -293,11 +293,16 @@ def main():
     for name in ("i1", "j1", "j2", "j3", "j4"):
         need((SRC / name / "mod.rs").is_file(), "existing device/IRQ owner missing: " + name)
 
-    qemu_workflow = read(ROOT.parents[2] / ".github" / "workflows" / "euk-smp-stress.yml")
-    k4_workflow = read(ROOT.parents[2] / ".github" / "workflows" / "euk-k4-integration.yml")
-    need("test_k4_device_boundaries.py" in k4_workflow, "K4 device boundary tests are not wired into CI")
-    need("1/2/4-vCPU" in qemu_workflow and "scripts/test.py" in qemu_workflow,
-         "existing multi-vCPU QEMU regression workflow missing")
+    pipeline = read(ROOT.parents[2] / ".github" / "workflows" / "pipeline.yml")
+    euk_action = read(ROOT.parents[2] / ".github" / "actions" / "euk" / "action.yml")
+    test_action = read(ROOT.parents[2] / ".github" / "actions" / "test" / "action.yml")
+    need("uses: ./.github/actions/euk" in pipeline and "uses: ./.github/actions/test" in pipeline,
+         "staged CI pipeline must wire EUK validation and runtime stages")
+    need("audit_k4.py" in euk_action and "test_k4_device_boundaries.py" in euk_action
+         and "--k4 --smp" in euk_action and "scripts/test.py" in euk_action,
+         "K4 audit, host tests and opt-in SMP compile must run in the EUK stage")
+    need("scripts/boot_test.py" in test_action and "test_k3_ring3_qemu.py" in test_action,
+         "K4 multicore QEMU acceptance must run in the staged runtime action")
     doc = read(DOCS / "K4_HARDWARE_MULTICORE.md")
     for phrase in ("IOMMU", "remote TLB shootdown", "physical-hardware support",
                    "Default boot regression"):

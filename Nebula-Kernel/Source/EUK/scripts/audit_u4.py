@@ -178,9 +178,16 @@ with tempfile.TemporaryDirectory(prefix="euk-u4-audit-") as t:
 for rel in ("scripts/audit_u4.py", "scripts/test_u4.py", "scripts/u4_qemu_test.py", "scripts/apply_u4.py", "scripts/test_apply_u4.py", "scripts/make_u4_manifest.py",
             "docs/U4_IMPLEMENTATION_PLAN.md", "docs/U4_IMPLEMENTATION_REPORT.md", "docs/U4_HIGH_HALF_TRAPS.md", "u4_manifest.json"):
     check(f"deliverable {rel} exists", (ROOT / rel).is_file())
-wf = REPO / ".github/workflows/euk-u4.yml"
-check("dedicated U4 CI workflow exists and runs the U4 test, audit and QEMU scripts",
-      wf.is_file() and all(s in read(wf) for s in ("test_u4.py", "audit_u4.py", "u4_qemu_test.py")))
+euk_action = REPO / ".github/actions/euk/action.yml"
+test_action = REPO / ".github/actions/test/action.yml"
+pipeline = REPO / ".github/workflows/pipeline.yml"
+check("staged EUK action runs the U4 host test and audit",
+      euk_action.is_file() and all(s in read(euk_action) for s in ("test_u4.py", "audit_u4.py")))
+check("staged runtime action runs the U4 QEMU matrix",
+      test_action.is_file() and "u4_qemu_test.py" in read(test_action))
+check("staged pipeline wires EUK and runtime actions",
+      pipeline.is_file() and "uses: ./.github/actions/euk" in read(pipeline)
+      and "uses: ./.github/actions/test" in read(pipeline))
 for p in (ROOT / "scripts").glob("*u4*.py"):
     try:
         compile(read(p), str(p), "exec")
