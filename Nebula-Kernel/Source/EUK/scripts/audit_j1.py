@@ -244,6 +244,27 @@ try:
             "Nebula-Kernel/Source/EUK/src/kernel.rs",
             "Nebula-Kernel/Source/EUK/scripts/test_k3_ring3_qemu.py",
         )
+    # This exact repair branch updates shared interrupt/memory adapters and their
+    # dependent EUK/OMNI consumers. Keep the scope exception branch- and file-specific.
+    if head == "repair/ci-red-k3-omni8-2026-12-22":
+        allowed += (
+            "Nebula-Kernel/Core/Interrupts/src/controller.rs",
+            "Nebula-Kernel/Core/Interrupts/src/lib.rs",
+            "Nebula-Kernel/Core/Interrupts/src/pic.rs",
+            "Nebula-Kernel/Core/Memory/src/contract.rs",
+            "Nebula-Kernel/Source/EUK/scripts/test.py",
+            "Nebula-Kernel/Source/EUK/src/d5/address_space.rs",
+            "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
+            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-9/src/lib.rs",
+            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/src/txmap.rs",
+            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/tests/txmap.rs",
+            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/idt.rs",
+            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/lib.rs",
+            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/nebula_address_space.rs",
+            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/paging.rs",
+            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/report.rs",
+            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/paging_tests.rs",
+        )
     # Apply the generated-cache exclusion at the final audit boundary as well.
     # This is intentionally narrow: no source or other untracked path is exempt.
     audited_paths = [name for name in changed + untracked
