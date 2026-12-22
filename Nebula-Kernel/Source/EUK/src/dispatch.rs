@@ -524,7 +524,8 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
     /// Number of live scheduler records, including blocked threads and idle.
     pub fn live_threads(&self, cpu: usize) -> Option<usize> {
         let s = self.slot(cpu)?;
-        s.is_installed().then(|| s.with(|k| k.sched().live_threads()))
+        s.is_installed()
+            .then(|| s.with(|k| k.sched().live_threads()))
     }
 
     /// CPU with the fewest runnable threads among those in `online_mask` (lowest id on ties).

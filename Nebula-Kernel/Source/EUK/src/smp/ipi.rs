@@ -552,8 +552,8 @@ pub(crate) mod sim {
                     preempt::irq_restore(was);
                     if a == Action::Halt {
                         cpu_local::current()
-            .state
-            .store(CpuState::Stopped as u8, Ordering::Release);
+                            .state
+                            .store(CpuState::Stopped as u8, Ordering::Release);
                         return;
                     }
                 }
