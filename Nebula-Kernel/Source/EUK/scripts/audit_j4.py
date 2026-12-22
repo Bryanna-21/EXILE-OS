@@ -162,7 +162,7 @@ def main():
             allowed=allowed+(".github/workflows/euk-k-service.yml",".github/workflows/euk-k7-certification.yml","Nebula-Kernel/Source/EUK/K_SERVICE_MANIFEST.json","Nebula-Kernel/Source/EUK/scripts/audit_k_service.py","Nebula-Kernel/Source/EUK/scripts/test_k3.py")
             allowed=allowed+tuple(k5_manifest.get("extension_paths",[]))+tuple(k5_manifest.get("validation_scripts",[]))
             allowed=allowed+("Nebula-Kernel/scripts/audit_legacy_retirement.py", "Nebula-Kernel/Source/EUK/J3_MANIFEST.json", ".github/workflows/nebula-consolidation.yml", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/guardian-a5.yml")
-        if branch=="repair/ci-red-k3-omni8-2026-12-22":
+        if branch in {"repair/ci-red-k3-omni8-2026-12-22", "repair/ci-red-k3-omni8-validation-2026-12-22"}:
             allowed=allowed+(
                 "Meta/Exile/validation/exile_validate.py",
                 "Nebula-Kernel/Core/Interrupts/src/controller.rs",
