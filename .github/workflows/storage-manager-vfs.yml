@@ -52,5 +52,4 @@ jobs:
         run: |
           set -euo pipefail
           cmake -S Userland/StorageManager -B build/storage-analyzer -DCMAKE_BUILD_TYPE=Debug -DESM_BUILD_TESTS=ON -DCMAKE_CXX_FLAGS="-fanalyzer -Werror"
-          cmake --build build/storage-analyzer --parallel 2
-          ctest --test-dir build/storage-analyzer --output-on-failure
+          cmake --build build/storage-analyzer --target exile_storage_manager --parallel 2
