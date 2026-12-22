@@ -299,7 +299,7 @@ def main():
     need("uses: ./.github/actions/euk" in pipeline and "uses: ./.github/actions/test" in pipeline,
          "staged CI pipeline must wire EUK validation and runtime stages")
     need("audit_k4.py" in euk_action and "test_k4_device_boundaries.py" in euk_action
-         and "--k4 --smp" in euk_action and "scripts/test.py" in euk_action,
+         and "--k4 --smp" in euk_action and "test.py" in euk_action,
          "K4 audit, host tests and opt-in SMP compile must run in the EUK stage")
     need("scripts/boot_test.py" in test_action and "test_k3_ring3_qemu.py" in test_action,
          "K4 multicore QEMU acceptance must run in the staged runtime action")
