@@ -30,6 +30,19 @@ def rust_path(path: pathlib.Path) -> str:
 build_dir = pathlib.Path(os.environ.get("EUK_TEST_BUILD", root / "build"))
 build_dir.mkdir(parents=True, exist_ok=True)
 
+shared_contract = os.environ.get("EUK_SHARED_INTERRUPT_CONTRACT")
+if not shared_contract:
+    candidate = root.parents[1] / "Core" / "Interrupts" / "src" / "lib.rs"
+    if candidate.is_file():
+        shared_contract = str(candidate)
+if not shared_contract or not pathlib.Path(shared_contract).is_file():
+    raise SystemExit("Missing shared Nebula Interrupts contract for EUK host tests")
+shared_interrupt_decl = (
+    "#[allow(unused_attributes)]"\n"
+    f'#[path = "{rust_path(pathlib.Path(shared_contract))}"]"\n"
+    "pub mod nebula_interrupt_contract;"\n"
+)
+
 # Windows rustc appends .exe when the output path has no extension.
 # Use the exact executable name for both compilation and launch.
 host_exe_suffix = ".exe" if (os.name == "nt" or os.environ.get("MSYSTEM")) else ""
@@ -107,17 +120,10 @@ for module in modules:
     if module == "idt":
         # IDT metadata is now owned by the shared Nebula Interrupts contract.
         # Compile the standalone IDT tests with that exact source module in the crate root.
-        shared_contract = os.environ.get("EUK_SHARED_INTERRUPT_CONTRACT")
-        if not shared_contract:
-            candidate = root.parents[1] / "Core" / "Interrupts" / "src" / "lib.rs"
-            if candidate.is_file():
-                shared_contract = str(candidate)
-        if not shared_contract or not pathlib.Path(shared_contract).is_file():
-            raise SystemExit("Missing shared Nebula Interrupts contract for IDT host tests")
         wrapper = build_dir / "idt_host_root.rs"
         wrapper.write_text(
-            f'#[path = "{rust_path(pathlib.Path(shared_contract))}"]\npub mod nebula_interrupt_contract;\n'
-            f'#[path = "{rust_path(source)}"]\npub mod idt;\n',
+            shared_interrupt_decl
+            + f'#[path = "\n"{rust_path(source)}"]\npub mod idt;\n',
             encoding="utf-8",
         )
         test_source = wrapper
@@ -230,7 +236,7 @@ c3_modules = {
     "pit": "src/pit.rs",
     "hpet": "src/hpet.rs",
 }
-c3_decls = "".join(
+c3_decls = shared_interrupt_decl + "".join(
     f'#[path = "{rust_path(root / path)}"]\npub mod {name};\n' for name, path in c3_modules.items()
 )
 
@@ -284,7 +290,7 @@ d5_modules = {
     "tls": "src/d5/tls.rs",
     "usermode": "src/d5/usermode.rs",
 }
-d5_decls = "".join(
+d5_decls = shared_interrupt_decl + "".join(
     f'#[path = "{rust_path(root / path)}"]\npub mod {name};\n'
     for name, path in d5_modules.items()
 )
@@ -426,7 +432,7 @@ c5_modules = {
 }
 # Only the new smp modules are held to -D warnings; the older C1-E3 dependencies are compiled
 # unchanged (they are checked by their own groups).
-c5_decls = "#![allow(dead_code)]\n" + "".join(
+c5_decls = "#![allow(dead_code)]\n" + shared_interrupt_decl + "".join(
     ("" if name == "smp" else "#[allow(warnings)]\n")
     + f'#[path = "{rust_path(root / path)}"]\npub mod {name};\n'
     for name, path in c5_modules.items()
