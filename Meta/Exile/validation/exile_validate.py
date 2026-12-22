@@ -527,8 +527,13 @@ class Orchestrator:
                     passed = sum(int(x) for x in re.findall(r"test result: \w+\. (\d+) passed", text))
                     rc2, text2 = self.run(s, [sys.executable, "scripts/audit.py"], cwd=copy, log_name="host.euk.audit")
                     ok = rc == 0 and rc2 == 0 and passed > 0
-                    s["data"] = {"passed": passed, "audit_rc": rc2, "note": "run on a copy with the shared PCI and Nebula Interrupts sources staged; bare-metal build needs the pinned toolchain"}
-                    self.finish(s, PASS if ok else FAIL, f"{passed} tests passed; audit rc={rc2}")
+                    s["data"] = {"passed": passed, "test_rc": rc, "audit_rc": rc2, "note": "run on a copy with the shared PCI and Nebula Interrupts sources staged; bare-metal build needs the pinned toolchain"}
+                    detail = f"{passed} tests passed; test rc={rc}; audit rc={rc2}"
+                    if rc != 0:
+                        detail += "; test output tail: " + " | ".join(text.splitlines()[-16:])
+                    if rc2 != 0:
+                        detail += "; audit output tail: " + " | ".join(text2.splitlines()[-16:])
+                    self.finish(s, PASS if ok else FAIL, detail)
 
     def stage_static(self):
         s = self.stage("static.kernel-syntax", "Native kernel source static validation (static only; no boot)", "static")
