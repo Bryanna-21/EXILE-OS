@@ -7,6 +7,7 @@
 use super::ranges::PHYS_LIMIT;
 use super::Error;
 use crate::d5_address_space::PhysMem;
+use crate::nebula_memory_contract::{PhysAddr, PhysicalMemory};
 
 pub const P: u64 = 1;
 pub const RW: u64 = 1 << 1;
@@ -65,7 +66,7 @@ pub fn translate<M: PhysMem>(mem: &M, root: u64, va: u64) -> Result<Leaf, Error>
     let mut any_user = false;
     let mut nx = false;
     for level in (0..4u32).rev() {
-        let e = mem.read_u64(table + 8 * index(va, level))?;
+        let e = mem.read_u64(PhysAddr::new(table + 8 * index(va, level))?)?;
         if e & P == 0 {
             return Err(Error::NotMapped);
         }
@@ -124,7 +125,7 @@ pub fn scan_leaves<M: PhysMem, F: FnMut(u64, &Leaf) -> Result<(), Error>>(
             return Err(Error::TableCorrupt);
         }
         *budget -= 1;
-        Ok(mem.read_u64(pa)?)
+        Ok(mem.read_u64(PhysAddr::new(pa)?)?)
     };
     for s in from..to {
         let e4 = read(root + 8 * s, &mut budget)?;
