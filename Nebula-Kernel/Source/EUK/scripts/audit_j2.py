@@ -55,6 +55,27 @@ allowed += ("Nebula-Kernel/Source/EUK/scripts/audit_j5_j4_bridge.py",)
 allowed += ("Nebula-Kernel/Source/EUK/scripts/test_f4_guards.py", "Nebula-Kernel/Source/EUK/src/k3/ipc_runtime.rs", "Nebula-Kernel/Source/EUK/src/k3/runtime.rs", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a2.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_b.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_c.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_d.py", "Nebula-Kernel/Source/EUK/scripts/audit_k3.py")
 allowed += ("Nebula-Kernel/Source/EUK/src/k4/device_admission.rs", "Nebula-Kernel/Source/EUK/src/k4/device_capabilities.rs", "Nebula-Kernel/Source/EUK/src/k4/dma_policy.rs", "Nebula-Kernel/Source/EUK/scripts/test_k4.py", "Nebula-Kernel/Source/EUK/scripts/test_k4_device_boundaries.py")
 allowed += (".github/workflows/nebula-consolidation.yml", "Nebula-Kernel/scripts/audit_legacy_retirement.py")
+
+# Exact CI repair scope: shared memory/interrupt contracts, their Batch 8/9/10
+# consumers, and the host-test harness. Do not broaden this to whole source trees.
+if head == "repair/ci-red-k3-omni8-2026-12-22":
+ allowed += (
+  "Nebula-Kernel/Core/Interrupts/src/controller.rs",
+  "Nebula-Kernel/Core/Interrupts/src/lib.rs",
+  "Nebula-Kernel/Core/Interrupts/src/pic.rs",
+  "Nebula-Kernel/Core/Memory/src/contract.rs",
+  "Nebula-Kernel/Source/EUK/scripts/test.py",
+  "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
+  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-9/src/lib.rs",
+  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/src/txmap.rs",
+  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/tests/txmap.rs",
+  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/idt.rs",
+  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/lib.rs",
+  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/nebula_address_space.rs",
+  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/paging.rs",
+  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/report.rs",
+  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/paging_tests.rs",
+ )
 try:
  # Scope the allowlist to this PR's current target branch. Keep the pinned
  # milestone baseline checks above; it is not the correct path-diff boundary.
