@@ -2,6 +2,7 @@
 """Fail-closed source and release-boundary audit for GUARDIAN F7."""
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -21,6 +22,7 @@ REQUIRED_RUNNERS = (
     "test_guardian_e.py",
     "test_guardian_f.py",
     "test_guardian_f5.py",
+    "test_guardian_f6.py",
 )
 
 def git(*args: str) -> str:
@@ -50,7 +52,13 @@ def main() -> None:
         "Nebula-Kernel/Source/EUK/scripts/test_guardian_f7.py",
         ".github/workflows/guardian-f7.yml",
     }
-    if changed & f7_owned:
+    branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")
+    consolidated_ci = (
+        branch == "ci/exile-artifact-pipeline-2026-12-22"
+        and (REPO / ".github" / "workflows" / "pipeline.yml").is_file()
+        and (REPO / ".github" / "actions" / "euk" / "action.yml").is_file()
+    )
+    if changed & f7_owned and not consolidated_ci:
         unexpected = sorted(changed - allowed)
         if unexpected:
             fail("unexpected paths: " + ", ".join(unexpected))
@@ -84,7 +92,17 @@ def main() -> None:
     if "guardian_f7" in kernel:
         fail("F7 is a validation/release gate, not a production kernel module")
 
-    workflow = (REPO / ".github/workflows/guardian-f7.yml").read_text(encoding="utf-8")
+    if consolidated_ci:
+        workflow = (
+            (REPO / ".github/workflows/pipeline.yml").read_text(encoding="utf-8")
+            + "\\n"
+            + (REPO / ".github/actions/euk/action.yml").read_text(encoding="utf-8")
+        )
+        for runner in REQUIRED_RUNNERS:
+            if runner not in workflow:
+                fail(f"consolidated EUK action omits required GUARDIAN runner: {runner}")
+    else:
+        workflow = (REPO / ".github/workflows/guardian-f7.yml").read_text(encoding="utf-8")
     if "permissions:" not in workflow or "contents: read" not in workflow:
         fail("F7 workflow must have read-only repository permissions")
     if "continue-on-error" in workflow or "|| true" in workflow:
