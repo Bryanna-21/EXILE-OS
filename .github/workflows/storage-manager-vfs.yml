@@ -24,17 +24,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cmake -S Userland/StorageManager -B build/storage-debug -DCMAKE_BUILD_TYPE=Debug -DESM_BUILD_TESTS=ON
-          cmake --build build/storage-debug --parallel 2
-          ctest --test-dir build/storage-debug --output-on-failure
+          log="$RUNNER_TEMP/storage-manager-vfs-validation.log"
+          : > "$log"
+          cmake -S Userland/StorageManager -B build/storage-debug -DCMAKE_BUILD_TYPE=Debug -DESM_BUILD_TESTS=ON 2>&1 | tee -a "$log"
+          cmake --build build/storage-debug --parallel 2 2>&1 | tee -a "$log"
+          ctest --test-dir build/storage-debug --output-on-failure 2>&1 | tee -a "$log"
 
       - name: Release build and regression tests
         shell: bash
         run: |
           set -euo pipefail
-          cmake -S Userland/StorageManager -B build/storage-release -DCMAKE_BUILD_TYPE=Release -DESM_BUILD_TESTS=ON
-          cmake --build build/storage-release --parallel 2
-          ctest --test-dir build/storage-release --output-on-failure
+          log="$RUNNER_TEMP/storage-manager-vfs-validation.log"
+          cmake -S Userland/StorageManager -B build/storage-release -DCMAKE_BUILD_TYPE=Release -DESM_BUILD_TESTS=ON 2>&1 | tee -a "$log"
+          cmake --build build/storage-release --parallel 2 2>&1 | tee -a "$log"
+          ctest --test-dir build/storage-release --output-on-failure 2>&1 | tee -a "$log"
 
       - name: AddressSanitizer and UndefinedBehaviorSanitizer
         shell: bash
@@ -43,13 +46,23 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: |
           set -euo pipefail
-          cmake -S Userland/StorageManager -B build/storage-sanitizers -DCMAKE_BUILD_TYPE=Debug -DESM_BUILD_TESTS=ON -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
-          cmake --build build/storage-sanitizers --parallel 2
-          ctest --test-dir build/storage-sanitizers --output-on-failure
+          log="$RUNNER_TEMP/storage-manager-vfs-validation.log"
+          cmake -S Userland/StorageManager -B build/storage-sanitizers -DCMAKE_BUILD_TYPE=Debug -DESM_BUILD_TESTS=ON -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" 2>&1 | tee -a "$log"
+          cmake --build build/storage-sanitizers --parallel 2 2>&1 | tee -a "$log"
+          ctest --test-dir build/storage-sanitizers --output-on-failure 2>&1 | tee -a "$log"
 
       - name: GCC static analyzer
         shell: bash
         run: |
           set -euo pipefail
-          cmake -S Userland/StorageManager -B build/storage-analyzer -DCMAKE_BUILD_TYPE=Debug -DESM_BUILD_TESTS=ON -DCMAKE_CXX_FLAGS="-fanalyzer -Werror"
-          cmake --build build/storage-analyzer --target exile_storage_manager --parallel 2
+          log="$RUNNER_TEMP/storage-manager-vfs-validation.log"
+          cmake -S Userland/StorageManager -B build/storage-analyzer -DCMAKE_BUILD_TYPE=Debug -DESM_BUILD_TESTS=ON -DCMAKE_CXX_FLAGS="-fanalyzer -Werror" 2>&1 | tee -a "$log"
+          cmake --build build/storage-analyzer --target exile_storage_manager --parallel 2 2>&1 | tee -a "$log"
+
+      - name: Publish reproducible host validation log
+        uses: actions/upload-artifact@v4
+        with:
+          name: storage-manager-vfs-validation-logs
+          path: ${{ runner.temp }}/storage-manager-vfs-validation.log
+          if-no-files-found: error
+          retention-days: 30
