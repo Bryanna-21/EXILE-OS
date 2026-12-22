@@ -20,6 +20,7 @@ ALLOWED_PREFIXES = (
     "Nebula-Kernel/Source/EUK/src/j3/", "Nebula-Kernel/Source/EUK/src/j2/handle.rs", "Nebula-Kernel/Source/EUK/src/k5/","Nebula-Kernel/Source/EUK/src/kernel.rs",
     "Nebula-Kernel/Source/EUK/scripts/build.py", "Nebula-Kernel/Source/EUK/scripts/apply_j3.py",
     "Nebula-Kernel/Source/EUK/scripts/audit_j3.py", "Nebula-Kernel/Source/EUK/scripts/j3_common.py",
+    "Nebula-Kernel/Source/EUK/scripts/j2_common.py",
     "Nebula-Kernel/Source/EUK/scripts/test_j3.py", "Nebula-Kernel/Source/EUK/scripts/test_j3_integration.py",
     "Nebula-Kernel/Source/EUK/docs/J3_", "Nebula-Kernel/Source/EUK/J3_MANIFEST.json", ".github/workflows/euk-j3.yml",
 "Nebula-Kernel/Source/EUK/scripts/audit_j1.py", "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
