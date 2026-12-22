@@ -49,7 +49,7 @@ int main()
     VfsMountAdapter adapter(vfs, root);
     assert(adapter.register_filesystem_type("exile-memfs") == Error::ok);
     assert(adapter.register_filesystem_type("exile-explicit-only") == Error::ok);
-    assert(vfs.mount_new("/factory", "exile-explicit-only", {}, root) == exile::vfs::Error::unsupported);
+    assert(vfs.mount_new("/factory", "exile-explicit-only", {}, root) == exile::vfs::Error::io);
     assert(adapter.mount("/mnt", std::make_shared<BareInstance>(), false) == Error::unsupported);
 
     DeviceRegistry devices;
