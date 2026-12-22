@@ -37,7 +37,7 @@ def main():
     need(manifest.get("runtime_activation") == "opt-in compile only; not wired into boot", "K5 must remain compile-only")
     need(manifest.get("development_branch") == "delivery/euk-k5-release-readiness-2026-12-12",
          "unexpected development branch")
-    need(manifest.get("new_file_count") == len(manifest.get("new_paths", [])) == 6,
+    need(manifest.get("new_file_count") == len(manifest.get("new_paths", [])) == 5,
          "new-file inventory must contain exactly five K5-owned files")
     need(set(manifest.get("extension_paths", [])) == {
         "Nebula-Kernel/Source/EUK/src/k5/boot_auth.rs",
@@ -62,7 +62,6 @@ def main():
         "Nebula-Kernel/Source/EUK/scripts/audit_i1.py",
     }, "predecessor audit compatibility inventory mismatch")
     need(set(manifest["new_paths"]) == {
-        ".github/workflows/euk-k5-release-readiness.yml",
         "Nebula-Kernel/Source/EUK/K5_MANIFEST.json",
         "Nebula-Kernel/Source/EUK/scripts/audit_k5.py",
         "Nebula-Kernel/Source/EUK/scripts/test_k5.py",
@@ -159,10 +158,10 @@ def main():
 
     kernel = (ROOT / "src" / "kernel.rs").read_text(encoding="utf-8")
     build = (ROOT / "scripts" / "build.py").read_text(encoding="utf-8")
-    workflow = (REPO / ".github" / "workflows" / "euk-k5-release-readiness.yml").read_text(encoding="utf-8")
+    quality_action = (REPO / ".github" / "actions" / "quality" / "action.yml").read_text(encoding="utf-8")
     need("#[cfg(euk_k5)]" in kernel and "mod k5;" in kernel, "K5 must be opt-in in kernel graph")
     need("--k5" in build and "euk_k5" in build, "K5 compile flag is not wired")
-    need("test_reproducible_build.py" in workflow, "K5 reproducible build test is not wired into CI")
+    need("test_reproducible_build.py" in quality_action, "K5 reproducible build test is not wired into consolidated quality stage")
     need("test_k5_auth.py" in workflow and "test_k5_rollback.py" in workflow,
          "K5 focused auth/rollback policy tests are not wired into CI")
     for name in ("boot_auth.rs", "key_policy.rs", "rollback_guard.rs", "update_transaction.rs", "recovery_runtime.rs", "crash_storage.rs"):
