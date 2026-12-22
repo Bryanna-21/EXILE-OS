@@ -44,7 +44,19 @@ with tempfile.TemporaryDirectory(prefix="euk-a1-") as directory:
         f'#[path = "{rust_source_path(path)}"]\npub mod {name};\n'
         for name, path in modules.items()
     )
-    root.write_text("#![allow(dead_code)]\n" + declarations, encoding="utf-8")
+    # phys_handoff's production-receiver test exercises the narrow frame-source
+    # adapter. Import that leaf module directly; pulling in e3/mod.rs would compile
+    # the entire unrelated VM tree and its H2 dependencies into this focused crate.
+    frame_source = rust_source_path("src/e3/vm/frame_source.rs")
+    e3_adapter = (
+        "pub mod e3 { pub mod vm { "
+        f'#[path = "{frame_source}"] pub mod frame_source; '
+        "} }\\n"
+    )
+    root.write_text(
+        "#![allow(dead_code)]\\n" + declarations + e3_adapter,
+        encoding="utf-8",
+    )
 
     # On Windows/Git Bash retain the pinned GNU cross-target setup. Linux and
     # macOS runners compile and execute natively; cygpath is not a prerequisite.
