@@ -355,19 +355,28 @@ need("let state_guard = K3_RUNTIME_LOCK.lock()" in timer_handler
      and "drop(state_guard)" in timer_handler,
      "K3 timer-side D6 IPC/synchronization access must share the runtime ticket")
 
-need("loader::load" in runtime and "ProcessTable::<4>::new()" in runtime
-     and "processes.create(" in runtime_compact and "processes.add_thread_on(" in runtime_compact
-     and "processes.prepare_launch_on(" in runtime_compact and "processes.launch_info_on(" in runtime_compact
-     and "processes.exit(" in runtime_compact and "processes.thread_exited_on(" in runtime_compact
-     and "K3_LIVE_PROCESSES.load(Ordering::Acquire) == 0" in runtime
-     and "K3_LIVE_PROCESSES.fetch_sub(1, Ordering::AcqRel)" in runtime
-     and "K3_LIVE_PROCESSES.store(2, Ordering::Release)" in runtime
-     and "dispatch::block_current(k3_local_slot()" in runtime_compact
-     and "dispatch::reschedule(k3_local_slot())" in runtime_compact
-     and "dispatch::exit_current(k3_local_slot()" in runtime_compact
-     and "enter_user(&frame)" in runtime_compact
-     and "release_runtime_state(processes, env)" in runtime_compact,
-     "ring-3 runtime must use CPU-qualified D5 ProcessTable ownership, launch frames and CR3 contexts")
+k3_process_table_checks = {
+    "static ELF loader": "loader::load" in runtime,
+    "D5 process table": "ProcessTable::<4>::new()" in runtime,
+    "process creation": "processes.create(" in runtime_compact,
+    "CPU-qualified thread creation": "processes.add_thread_on(" in runtime_compact,
+    "CPU-qualified launch preparation": "processes.prepare_launch_on(" in runtime_compact,
+    "CPU-qualified launch info": "processes.launch_info_on(" in runtime_compact,
+    "process exit": "processes.exit(" in runtime_compact,
+    "CPU-qualified thread exit": "processes.thread_exited_on(" in runtime_compact,
+    "live-process zero check": "K3_LIVE_PROCESSES.load(Ordering::Acquire) == 0" in runtime,
+    "live-process decrement": "K3_LIVE_PROCESSES.fetch_sub(1, Ordering::AcqRel)" in runtime,
+    "two-process publication": "K3_LIVE_PROCESSES.store(2, Ordering::Release)" in runtime,
+    "CPU-qualified block": "dispatch::block_current(k3_local_slot()" in runtime_compact,
+    "CPU-qualified reschedule": "dispatch::reschedule(k3_local_slot())" in runtime_compact,
+    "CPU-qualified exit dispatch": "dispatch::exit_current(k3_local_slot()" in runtime_compact,
+    "ring-3 entry": "enter_user(&frame)" in runtime_compact,
+    "runtime teardown": "release_runtime_state(processes, env)" in runtime_compact,
+}
+need(all(k3_process_table_checks.values()),
+     "ring-3 runtime must use CPU-qualified D5 ProcessTable ownership, launch frames and CR3 contexts; "
+     "missing: " + ", ".join(name for name, ok in k3_process_table_checks.items() if not ok)
+     + "; source=" + str(ROOT / "src/k3/runtime.rs"))
 need("AddressSpace::new" in runtime and "ProcessTable" in runtime and "ProcState::Running" in runtime
      and "processes.owner_of(thread_a)" in runtime_compact and "processes.owner_of(thread_b)" in runtime_compact,
      "two live D5 ProcessTable processes and their owned threads must be retained by the runtime")
