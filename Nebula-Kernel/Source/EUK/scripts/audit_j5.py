@@ -84,6 +84,7 @@ def main():
             "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
             "Nebula-Kernel/Source/EUK/scripts/audit_j4.py",
             "Nebula-Kernel/Source/EUK/scripts/audit_j5.py",
+            "Nebula-Kernel/Source/EUK/scripts/audit_j5.py",
             "Nebula-Kernel/Source/EUK/scripts/test.py",
             "Nebula-Kernel/Source/EUK/src/d5/address_space.rs",
             "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
