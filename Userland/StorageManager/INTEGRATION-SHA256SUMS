@@ -1,6 +1,6 @@
 # SHA-256 checksums for the Storage Manager/VFS integration source files.
 # Generated from branch delivery/storage-manager-vfs-adapter-2026-12-22.
-# Verify with: sha256sum --check INTEGRATION-SHA256SUMS
+# Verify from repository root with: sha256sum --check Userland/StorageManager/INTEGRATION-SHA256SUMS
 
 95d7d8a6bba2a67cb986d96f0e3b6377e2a9d18c39a6f508953867ae40105bf2  .github/workflows/storage-manager-vfs.yml
 6de872068591c8f3bd04036577f8b6f28db2dfd0b0617ee653adb1c76adcfca3  Userland/StorageManager/CMakeLists.txt
