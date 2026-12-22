@@ -1035,7 +1035,7 @@ impl IdentityPhys {
     }
 }
 
-impl PhysMem for IdentityPhys {
+impl IdentityPhys {
     fn read_u64(&self, pa: u64) -> Result<u64, MemError> {
         if pa % 8 != 0 {
             return Err(MemError);
@@ -1044,35 +1044,66 @@ impl PhysMem for IdentityPhys {
         // SAFETY: inside the identity-mapped window and 8-byte aligned (checked above).
         Ok(unsafe { core::ptr::read_volatile(a as *const u64) })
     }
+
     fn write_u64(&mut self, pa: u64, value: u64) -> Result<(), MemError> {
         if pa % 8 != 0 {
             return Err(MemError);
         }
         let a = self.addr(pa, 8)?;
-        // SAFETY: as in `read_u64`.
+        // SAFETY: as in read_u64.
         unsafe { core::ptr::write_volatile(a as *mut u64, value) };
         Ok(())
     }
+
     fn read_bytes(&self, pa: u64, out: &mut [u8]) -> Result<(), MemError> {
         let a = self.addr(pa, out.len() as u64)?;
-        // SAFETY: the source range lies inside the window; `out` is a distinct Rust slice.
+        // SAFETY: the source range lies inside the window; out is a distinct Rust slice.
         unsafe { core::ptr::copy_nonoverlapping(a as *const u8, out.as_mut_ptr(), out.len()) };
         Ok(())
     }
+
     fn write_bytes(&mut self, pa: u64, data: &[u8]) -> Result<(), MemError> {
         let a = self.addr(pa, data.len() as u64)?;
-        // SAFETY: the destination range lies inside the window; `data` is a distinct slice.
+        // SAFETY: the destination range lies inside the window; data is a distinct slice.
         unsafe { core::ptr::copy_nonoverlapping(data.as_ptr(), a as *mut u8, data.len()) };
         Ok(())
     }
+
     fn zero_page(&mut self, pa: u64) -> Result<(), MemError> {
         if pa % PAGE != 0 {
             return Err(MemError);
         }
         let a = self.addr(pa, PAGE)?;
-        // SAFETY: the page lies inside the window.
+        // SAFETY: the page lies inside the identity-mapped window.
         unsafe { core::ptr::write_bytes(a as *mut u8, 0, PAGE as usize) };
         Ok(())
+    }
+}
+
+impl PhysicalMemory for IdentityPhys {
+    fn read_u64(&self, address: PhysAddr) -> Result<u64, MemoryError> {
+        IdentityPhys::read_u64(self, address.get())
+            .map_err(|_| MemoryError::PhysicalAccessFailed)
+    }
+
+    fn write_u64(&mut self, address: PhysAddr, value: u64) -> Result<(), MemoryError> {
+        IdentityPhys::write_u64(self, address.get(), value)
+            .map_err(|_| MemoryError::PhysicalAccessFailed)
+    }
+
+    fn read_bytes(&self, address: PhysAddr, out: &mut [u8]) -> Result<(), MemoryError> {
+        IdentityPhys::read_bytes(self, address.get(), out)
+            .map_err(|_| MemoryError::PhysicalAccessFailed)
+    }
+
+    fn write_bytes(&mut self, address: PhysAddr, data: &[u8]) -> Result<(), MemoryError> {
+        IdentityPhys::write_bytes(self, address.get(), data)
+            .map_err(|_| MemoryError::PhysicalAccessFailed)
+    }
+
+    fn zero_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
+        IdentityPhys::zero_page(self, frame.get())
+            .map_err(|_| MemoryError::PhysicalAccessFailed)
     }
 }
 
