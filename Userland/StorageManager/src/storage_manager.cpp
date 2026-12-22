@@ -2,6 +2,7 @@
 #include <cstring>
 #include <exile/storage/storage_manager.hpp>
 #include <limits>
+#include <new>
 namespace exile::storage {
 char const* error_name(Error e) noexcept
 {

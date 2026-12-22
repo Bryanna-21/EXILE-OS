@@ -20,5 +20,4 @@ private:
     std::map<std::string, std::shared_ptr<FilesystemInstance>, std::less<>> mounts_;
 };
 Error from_vfs_error(exile::vfs::Error) noexcept;
-exile::vfs::Error to_vfs_error(Error) noexcept;
 } // namespace exile::storage

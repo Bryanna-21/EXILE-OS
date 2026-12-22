@@ -22,24 +22,6 @@ Error from_vfs_error(exile::vfs::Error error) noexcept
     }
     return Error::io;
 }
-exile::vfs::Error to_vfs_error(Error error) noexcept
-{
-    using V = exile::vfs::Error;
-    switch (error) {
-    case Error::ok: return V::ok;
-    case Error::invalid_argument: case Error::overflow: case Error::buffer_size:
-    case Error::out_of_range: case Error::malformed: case Error::checksum:
-    case Error::overlap: case Error::probe_failed: return V::invalid_argument;
-    case Error::invalid_device: case Error::not_found: case Error::not_mounted: return V::not_found;
-    case Error::duplicate: case Error::already_mounted: return V::exists;
-    case Error::unavailable: return V::io;
-    case Error::read_only: return V::read_only;
-    case Error::io: return V::io;
-    case Error::unsupported: return V::unsupported;
-    case Error::busy: return V::busy;
-    }
-    return V::io;
-}
 VfsMountAdapter::VfsMountAdapter(exile::vfs::Vfs& vfs, exile::vfs::Credentials credentials)
     : vfs_(vfs), credentials_(credentials) {}
 Error VfsMountAdapter::register_filesystem_type(std::string_view type)

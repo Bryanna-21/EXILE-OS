@@ -73,6 +73,9 @@ int main()
     assert(partitions.scan(id, scan) == Error::ok);
 
     assert(manager.mount(id, scan.partitions[0], "/mnt", true) == Error::ok);
+    std::weak_ptr<Instance> retained = driver->last;
+    driver->last.reset();
+    assert(!retained.expired());
     assert(adapter.mounted_count() == 1);
     assert(manager.remove_device(id) == Error::busy);
     assert(devices.unregister_device(id) == Error::busy);
@@ -92,9 +95,15 @@ int main()
     assert(!capabilities.write && !capabilities.create && !capabilities.remove
         && !capabilities.rename && !capabilities.truncate);
     assert(manager.unmount("/mnt") == Error::ok);
+    assert(retained.expired());
     assert(manager.unmount("/mnt") == Error::not_mounted);
     assert(manager.unmount("/busy") == Error::ok);
     assert(adapter.mounted_count() == 0);
+    VfsMountAdapter denied_adapter(vfs, Credentials{100, 100, false});
+    assert(denied_adapter.register_filesystem_type("exile-memfs") == Error::ok);
+    auto denied_instance = std::make_shared<Instance>(std::make_shared<MemoryFilesystem>());
+    assert(denied_adapter.mount("/mnt", denied_instance, false) == Error::unavailable);
+    assert(denied_adapter.mounted_count() == 0);
 
     for (int i = 0; i < 8; ++i) {
         assert(manager.mount(id, scan.partitions[0], "/mnt", false) == Error::ok);
