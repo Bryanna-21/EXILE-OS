@@ -37,21 +37,24 @@ struct BareInstance final : FilesystemInstance {
     std::string_view type() const noexcept override { return "exile-bare"; }
 };
 struct Instance final : VfsFilesystemInstance {
-    explicit Instance(std::shared_ptr<exile::vfs::Filesystem> value)
+    explicit Instance(std::shared_ptr<exile::vfs::Filesystem> value, bool wrong_type = false)
         : fs(std::move(value))
+        , wrong_type(wrong_type)
     {
     }
-    std::string_view type() const noexcept override { return fs->type(); }
+    std::string_view type() const noexcept override { return wrong_type ? "exile-wrong-type" : fs->type(); }
     std::shared_ptr<exile::vfs::Filesystem> vfs_filesystem() const noexcept override { return fs; }
     std::shared_ptr<exile::vfs::Filesystem> fs;
+    bool wrong_type {};
 };
 struct Driver final : FilesystemDriver {
     std::shared_ptr<Instance> last;
+    bool wrong_type {};
     std::string_view type() const noexcept override { return "exile-memfs"; }
     int probe(DeviceId, Partition const&, DeviceRegistry&) override { return 100; }
     Error mount(DeviceId, Partition const&, DeviceRegistry&, std::shared_ptr<FilesystemInstance>& out) override
     {
-        last = std::make_shared<Instance>(std::make_shared<MemoryFilesystem>());
+        last = std::make_shared<Instance>(std::make_shared<MemoryFilesystem>(), wrong_type);
         out = last;
         return Error::ok;
     }
@@ -83,6 +86,14 @@ int main()
     PartitionScan scan;
     assert(partitions.scan(id, scan) == Error::ok && scan.partitions.size() == 1);
     StorageManager manager(devices, partitions, drivers, adapter);
+
+    // An ESM driver cannot return a volume instance with a different type.
+    driver->wrong_type = true;
+    assert(manager.mount(id, scan.partitions[0], "/mnt", false) == Error::invalid_argument);
+    assert(devices.unregister_device(id) == Error::ok);
+    assert(devices.register_device(disk, id) == Error::ok);
+    assert(partitions.scan(id, scan) == Error::ok);
+    driver->wrong_type = false;
 
     // VFS failure rolls back adapter state and the registry mount pin.
     assert(manager.mount(id, scan.partitions[0], "/missing/child", false) == Error::not_found);

@@ -428,6 +428,8 @@ Error StorageManager::mount(DeviceId id, Partition const& p, std::string target,
         return error;
     if (!instance)
         return Error::probe_failed;
+    if (instance->type() != driver->type())
+        return Error::invalid_argument;
 
     bool effective_read_only = ro || snapshot.info.read_only || p.read_only;
     try {
