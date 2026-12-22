@@ -17,6 +17,7 @@ runs:
         python-version: "3.12"
     - uses: dtolnay/rust-toolchain@1.91.1
       with:
+        targets: x86_64-unknown-none
         components: rustfmt, clippy
     - uses: mlugg/setup-zig@v2
       with:
