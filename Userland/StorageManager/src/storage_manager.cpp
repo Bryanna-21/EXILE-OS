@@ -2,6 +2,7 @@
 #include <cstring>
 #include <exile/storage/storage_manager.hpp>
 #include <limits>
+#include <new>
 namespace exile::storage {
 char const* error_name(Error e) noexcept
 {
@@ -88,10 +89,32 @@ Error DeviceRegistry::unregister_device(DeviceId id)
     auto i = records_.find(id.slot);
     if (i == records_.end() || !(i->second->id == id))
         return Error::not_found;
-    if (i->second->active)
+    if (i->second->active || i->second->mount_refs)
         return Error::busy;
     i->second->online = false;
     records_.erase(i);
+    return Error::ok;
+}
+Error DeviceRegistry::pin_mount(DeviceId id)
+{
+    std::lock_guard l(mutex_);
+    auto i = records_.find(id.slot);
+    if (i == records_.end() || !(i->second->id == id))
+        return Error::not_found;
+    if (i->second->mount_refs == SIZE_MAX)
+        return Error::overflow;
+    ++i->second->mount_refs;
+    return Error::ok;
+}
+Error DeviceRegistry::unpin_mount(DeviceId id)
+{
+    std::lock_guard l(mutex_);
+    auto i = records_.find(id.slot);
+    if (i == records_.end() || !(i->second->id == id))
+        return Error::not_found;
+    if (!i->second->mount_refs)
+        return Error::invalid_argument;
+    --i->second->mount_refs;
     return Error::ok;
 }
 Error DeviceRegistry::inspect(DeviceId id, DeviceSnapshot& o) const
@@ -339,66 +362,137 @@ Error StorageManager::mount(DeviceId id, Partition const& p, std::string target,
     std::lock_guard operation(operation_mutex_);
     if (target.empty() || target[0] != '/')
         return Error::invalid_argument;
-    DeviceSnapshot s;
-    auto e = devices_.inspect(id, s);
-    if (e != Error::ok)
-        return e;
-    if (!(p.device == id) || !p.block_count || p.first_lba >= s.info.block_count || p.block_count > s.info.block_count - p.first_lba)
+
+    DeviceSnapshot snapshot;
+    auto error = devices_.inspect(id, snapshot);
+    if (error != Error::ok)
+        return error;
+    if (!(p.device == id) || !p.block_count || p.first_lba >= snapshot.info.block_count
+        || p.block_count > snapshot.info.block_count - p.first_lba)
         return Error::out_of_range;
+
     PartitionScan discovered;
-    e = partitions_.scan(id, discovered);
-    if (e != Error::ok)
-        return e;
+    error = partitions_.scan(id, discovered);
+    if (error != Error::ok)
+        return error;
     bool verified = false;
-    for (auto const& candidate : discovered.partitions)
-        if (candidate.first_lba == p.first_lba && candidate.block_count == p.block_count && candidate.mbr_type == p.mbr_type && candidate.type_guid == p.type_guid && candidate.unique_guid == p.unique_guid) {
+    for (auto const& candidate : discovered.partitions) {
+        if (candidate.first_lba == p.first_lba && candidate.block_count == p.block_count
+            && candidate.mbr_type == p.mbr_type && candidate.type_guid == p.type_guid
+            && candidate.unique_guid == p.unique_guid) {
             verified = true;
             break;
         }
+    }
     if (!verified)
         return Error::invalid_argument;
     {
-        std::lock_guard l(mutex_);
+        std::lock_guard lock(mutex_);
         if (mounts_.count(target))
             return Error::already_mounted;
     }
-    Error ie;
-    auto driver = filesystems_.identify(id, p, devices_, ie);
-    if (!driver)
-        return ie;
-    std::shared_ptr<FilesystemInstance> inst;
-    e = driver->mount(id, p, devices_, inst);
-    if (e != Error::ok)
-        return e;
-    if (!inst)
-        return Error::probe_failed;
-    bool effective = ro || s.info.read_only || p.read_only;
-    e = vfs_.mount(target, inst, effective);
-    if (e != Error::ok)
-        return e;
-    {
-        std::lock_guard l(mutex_);
-        if (mounts_.count(target)) {
-            (void)vfs_.unmount(target);
-            return Error::already_mounted;
+
+    // Pin the device at the registry boundary. Direct unregister_device calls are
+    // rejected until the matching successful unmount releases this lease.
+    error = devices_.pin_mount(id);
+    if (error != Error::ok)
+        return error;
+    bool retain_pin = false;
+    struct MountPinGuard {
+        DeviceRegistry& registry;
+        DeviceId id;
+        bool& retain;
+        ~MountPinGuard()
+        {
+            if (!retain)
+                (void)registry.unpin_mount(id);
         }
-        mounts_.emplace(target, MountedVolume { id, p, target, std::string(driver->type()), effective });
-        instances_[target] = std::move(inst);
+    } pin_guard { devices_, id, retain_pin };
+
+    Error identify_error;
+    std::shared_ptr<FilesystemDriver> driver;
+    try {
+        driver = filesystems_.identify(id, p, devices_, identify_error);
+    } catch (...) {
+        return Error::io;
+    }
+    if (!driver)
+        return identify_error;
+    std::shared_ptr<FilesystemInstance> instance;
+    try {
+        error = driver->mount(id, p, devices_, instance);
+    } catch (...) {
+        return Error::io;
+    }
+    if (error != Error::ok)
+        return error;
+    if (!instance)
+        return Error::probe_failed;
+    if (instance->type() != driver->type())
+        return Error::invalid_argument;
+
+    bool effective_read_only = ro || snapshot.info.read_only || p.read_only;
+    try {
+        auto filesystem_type = std::string(driver->type());
+        // Publish both ownership records before asking VFS to commit the mount.
+        // The manager lock hides this provisional state from mounted() and
+        // prevents remove/unmount observers from seeing a half-committed volume.
+        std::lock_guard lock(mutex_);
+        auto [mount_it, mount_inserted] = mounts_.emplace(
+            target, MountedVolume { id, p, target, filesystem_type, effective_read_only });
+        if (!mount_inserted)
+            return Error::already_mounted;
+        try {
+            auto [instance_it, instance_inserted] = instances_.emplace(target, instance);
+            (void)instance_it;
+            if (!instance_inserted) {
+                mounts_.erase(mount_it);
+                return Error::already_mounted;
+            }
+        } catch (...) {
+            mounts_.erase(mount_it);
+            throw;
+        }
+
+        try {
+            error = vfs_.mount(target, instance, effective_read_only);
+        } catch (...) {
+            instances_.erase(target);
+            mounts_.erase(mount_it);
+            return Error::io;
+        }
+        if (error != Error::ok) {
+            instances_.erase(target);
+            mounts_.erase(mount_it);
+            return error;
+        }
+        retain_pin = true;
+    } catch (std::bad_alloc const&) {
+        return Error::unavailable;
+    } catch (...) {
+        return Error::io;
     }
     return Error::ok;
 }
-Error StorageManager::unmount(std::string_view t)
+Error StorageManager::unmount(std::string_view target)
 {
     std::lock_guard operation(operation_mutex_);
-    std::lock_guard l(mutex_);
-    auto i = mounts_.find(t);
-    if (i == mounts_.end())
+    std::lock_guard lock(mutex_);
+    auto it = mounts_.find(target);
+    if (it == mounts_.end())
         return Error::not_mounted;
-    auto e = vfs_.unmount(t);
-    if (e != Error::ok)
-        return e;
-    instances_.erase(i->first);
-    mounts_.erase(i);
+    Error error;
+    try {
+        error = vfs_.unmount(target);
+    } catch (...) {
+        return Error::io;
+    }
+    if (error != Error::ok)
+        return error; // preserve instance and device pin if VFS still has users
+    auto device = it->second.device;
+    instances_.erase(it->first);
+    mounts_.erase(it);
+    (void)devices_.unpin_mount(device);
     return Error::ok;
 }
 Error StorageManager::remove_device(DeviceId id)

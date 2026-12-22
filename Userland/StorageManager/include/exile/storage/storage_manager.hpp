@@ -64,6 +64,7 @@ class DeviceRegistry {
         std::mutex io;
         bool online { true };
         size_t active {};
+        size_t mount_refs {};
     };
     mutable std::mutex mutex_;
     std::map<uint32_t, std::shared_ptr<Record>> records_;
@@ -72,6 +73,8 @@ class DeviceRegistry {
 public:
     Error register_device(std::shared_ptr<BlockDevice>, DeviceId&);
     Error unregister_device(DeviceId);
+    Error pin_mount(DeviceId);
+    Error unpin_mount(DeviceId);
     Error inspect(DeviceId, DeviceSnapshot&) const;
     Error read(DeviceId, Request, uint8_t*, size_t);
     Error write(DeviceId, Request, uint8_t const*, size_t);
