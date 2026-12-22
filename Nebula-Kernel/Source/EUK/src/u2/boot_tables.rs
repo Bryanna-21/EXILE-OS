@@ -5,11 +5,12 @@
 //! and the identity map covers the physical frames the boot code still uses. The bootstrap map
 //! is made of 2 MiB RWX pages by design; this is reported, not hidden (it is replaced by the
 //! transition).
+use super::Error;
 use super::layout::PML4_SLOT_KERNEL_IMAGE;
 use super::segments::KernelSegments;
-use super::table_walk::{scan_leaves, translate, P};
-use super::Error;
+use super::table_walk::{P, scan_leaves, translate};
 use crate::d5_address_space::PhysMem;
+use crate::nebula_memory_contract::{PhysAddr, PhysicalMemory};
 use crate::range::PhysRange;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,7 +24,7 @@ pub struct BootReport {
 pub fn inspect<M: PhysMem>(mem: &M, root: u64, seg: &KernelSegments) -> Result<BootReport, Error> {
     // Slot 0 (identity) and slot 511 (high alias) must both exist.
     for slot in [0u64, PML4_SLOT_KERNEL_IMAGE as u64] {
-        if mem.read_u64(root + 8 * slot)? & P == 0 {
+        if mem.read_u64(PhysAddr::new(root + 8 * slot)?)? & P == 0 {
             return Err(Error::BootTablesInvalid);
         }
     }
@@ -57,5 +58,8 @@ pub fn inspect<M: PhysMem>(mem: &M, root: u64, seg: &KernelSegments) -> Result<B
             Ok(())
         })?;
     }
-    Ok(BootReport { huge_2m: huge, writable_executable: wx })
+    Ok(BootReport {
+        huge_2m: huge,
+        writable_executable: wx,
+    })
 }

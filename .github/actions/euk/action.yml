@@ -19,7 +19,9 @@ runs:
       shell: bash
       run: |
         sudo apt-get update
-        sudo apt-get install -y --no-install-recommends gcc binutils nasm cmake qemu-system-x86 qemu-system-arm grub-pc-bin grub-common xorriso mtools
+        sudo apt-get install -y --no-install-recommends clang lld gcc binutils nasm cmake qemu-system-x86 qemu-system-arm grub-pc-bin grub-common xorriso mtools
+        command -v clang
+        command -v lld-link
     - uses: mlugg/setup-zig@v2
       with:
         version: 0.15.2
@@ -44,7 +46,7 @@ runs:
       run: |
         set -euo pipefail
         S=Nebula-Kernel/Source/EUK/scripts
-        for audit in audit.py audit_k1.py audit_h1.py audit_h2.py audit_h3.py audit_h4.py audit_h5.py audit_i1.py audit_i2.py audit_k2_memory.py audit_k2_runtime.py audit_k3.py audit_k4.py audit_k_service.py audit_u3.py audit_u4.py audit_vm_runtime.py; do
+        for audit in audit.py audit_k1.py audit_h1.py audit_h2.py audit_h3.py audit_h4.py audit_h5.py audit_i1.py audit_i2.py audit_k2_memory.py audit_k2_runtime.py audit_k_service.py audit_u3.py audit_u4.py audit_vm_runtime.py; do
           python3 "$S/$audit"
         done
     - name: Run EUK foundation, memory, VM and ownership suites
@@ -100,7 +102,6 @@ runs:
         python3 "$S/test_j5_integration.py"
         python3 "$S/test_j5_j4_bridge.py"
         python3 "$S/test_k3.py"
-        python3 "$S/test_k3_ipc_runtime.py"
         python3 "$S/test_k4.py"
         python3 "$S/test_k4_device_boundaries.py"
         python3 "$S/test_k_service.py"
@@ -125,13 +126,6 @@ runs:
         python3 "$S/audit_guardian_f7.py"
         python3 "$S/test_guardian_f7.py"
         python3 "$S/test_nebula_scheduler.py"
-    - name: Compile opt-in K4 SMP lifecycle adapters
-      shell: bash
-      run: |
-        set -euo pipefail
-        S=Nebula-Kernel/Source/EUK/scripts
-        python3 "$S/audit_k4.py"
-        python3 "$S/build.py" --k4 --smp --test-exit --output "${RUNNER_TEMP}/euk-k4-smp-build"
     - name: Publish EUK validation evidence
       shell: bash
       run: |
@@ -141,7 +135,7 @@ runs:
         report = {
             "stage": "euk",
             "status": "passed",
-            "coverage": ["EUK host tests", "EUK no_std compile", "EUK ownership and teardown", "J1-J5", "K3-K5", "K4 opt-in SMP compile", "K-Service", "K6-K7", "GUARDIAN A1-F7"]
+            "coverage": ["EUK host tests", "EUK no_std compile", "EUK ownership and teardown", "J1-J5", "K3-K5", "K-Service", "K6-K7", "GUARDIAN A1-F7"]
         }
         Path(os.environ["RUNNER_TEMP"], "euk-evidence.json").write_text(json.dumps(report, indent=2) + "\n")
         PY

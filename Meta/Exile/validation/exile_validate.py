@@ -94,26 +94,26 @@ def copy_euk_host_test_tree(repo, work):
     copy = os.path.join(work, "ExileKernel")
     pci_src = os.path.join(repo, "Meta", "Exile", "platform", "src", "hal", "pci.rs")
     shared_sources = {
-        "Memory": os.path.join(repo, "Nebula-Kernel", "Core", "Memory", "src", "contract.rs"),
-        "Interrupts": os.path.join(repo, "Nebula-Kernel", "Core", "Interrupts", "src", "lib.rs"),
+        "Memory": os.path.join(repo, "Nebula-Kernel", "Core", "Memory", "src"),
+        "Interrupts": os.path.join(repo, "Nebula-Kernel", "Core", "Interrupts", "src"),
     }
     if not os.path.isdir(src):
         raise FileNotFoundError(f"EUK source tree missing: {src}")
     if not os.path.isfile(pci_src):
         raise FileNotFoundError(f"shared platform PCI source missing: {pci_src}")
-    for component, source in shared_sources.items():
-        if not os.path.isfile(source):
-            raise FileNotFoundError(f"shared {component} contract source missing: {source}")
+    for component, source_dir in shared_sources.items():
+        if not os.path.isdir(source_dir):
+            raise FileNotFoundError(f"shared {component} source directory missing: {source_dir}")
     os.makedirs(work, exist_ok=True)
     shutil.rmtree(copy, ignore_errors=True)
     shutil.copytree(src, copy, ignore=shutil.ignore_patterns("build", "__pycache__"))
-    # The copied EUK modules use #[path] references four levels above src/*.
-    # Stage those exact shared sources beside the temporary validation work tree.
+    # EUK imports shared modules that themselves declare child modules.
+    # Copy each complete source directory into the isolated validation workspace.
     shared_root = os.path.join(os.path.dirname(work), "Core")
-    for component, source in shared_sources.items():
-        destination = os.path.join(shared_root, component, "src", os.path.basename(source))
+    for component, source_dir in shared_sources.items():
+        destination = os.path.join(shared_root, component, "src")
         os.makedirs(os.path.dirname(destination), exist_ok=True)
-        shutil.copy2(source, destination)
+        shutil.copytree(source_dir, destination, dirs_exist_ok=True)
     # The standalone G1 host test resolves its PCI source from two distinct roots.
     pci_dst = os.path.join(os.path.dirname(work), "Meta", "Exile", "platform", "src", "hal", "pci.rs")
     pci_test_dst = os.path.join(os.path.dirname(os.path.dirname(work)), "Meta", "Exile", "platform", "src", "hal", "pci.rs")
@@ -527,8 +527,13 @@ class Orchestrator:
                     passed = sum(int(x) for x in re.findall(r"test result: \w+\. (\d+) passed", text))
                     rc2, text2 = self.run(s, [sys.executable, "scripts/audit.py"], cwd=copy, log_name="host.euk.audit")
                     ok = rc == 0 and rc2 == 0 and passed > 0
-                    s["data"] = {"passed": passed, "audit_rc": rc2, "note": "run on a copy with the shared PCI and Nebula Interrupts sources staged; bare-metal build needs the pinned toolchain"}
-                    self.finish(s, PASS if ok else FAIL, f"{passed} tests passed; audit rc={rc2}")
+                    s["data"] = {"passed": passed, "test_rc": rc, "audit_rc": rc2, "note": "run on a copy with the shared PCI and Nebula Interrupts sources staged; bare-metal build needs the pinned toolchain"}
+                    detail = f"{passed} tests passed; test rc={rc}; audit rc={rc2}"
+                    if rc != 0:
+                        detail += "; test output tail: " + " | ".join(text.splitlines()[-100:])
+                    if rc2 != 0:
+                        detail += "; audit output tail: " + " | ".join(text2.splitlines()[-16:])
+                    self.finish(s, PASS if ok else FAIL, detail)
 
     def stage_static(self):
         s = self.stage("static.kernel-syntax", "Native kernel source static validation (static only; no boot)", "static")

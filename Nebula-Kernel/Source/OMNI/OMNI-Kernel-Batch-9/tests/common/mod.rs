@@ -9,7 +9,7 @@
 use omni_kernel7::sched::{Sched, SpaceId, ThreadId};
 use omni_kernel7::syscall::{Kernel, SyscallFrame};
 use omni_kernel7::uaccess::Perm;
-use omni8::frames::{FrameAllocator, FrameError};
+use omni8::frames::FrameAllocator;
 use omni8::nebula_memory_contract::{
     FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory,
 };
@@ -61,7 +61,7 @@ impl PhysicalMemory for SimPhys {
         Ok(self
             .frames
             .get(&(phys & !0xFFF))
-            .map_or(0, |frame| frame[((phys & 0xFFF) / 8) as usize]))
+            .map_or(0, |f| f[((phys & 0xFFF) / 8) as usize]))
     }
 
     fn write_u64(&mut self, address: PhysAddr, value: u64) -> Result<(), MemoryError> {
@@ -76,26 +76,26 @@ impl PhysicalMemory for SimPhys {
 
     fn read_bytes(&self, address: PhysAddr, output: &mut [u8]) -> Result<(), MemoryError> {
         for (index, byte) in output.iter_mut().enumerate() {
-            let physical = address
+            let current = address
                 .get()
                 .checked_add(index as u64)
                 .ok_or(MemoryError::AddressOverflow)?;
-            let word_address = PhysAddr::new(physical & !7)?;
+            let word_address = PhysAddr::new(current & !7)?;
             let word = self.read_u64(word_address)?;
-            *byte = word.to_le_bytes()[(physical & 7) as usize];
+            *byte = word.to_le_bytes()[(current & 7) as usize];
         }
         Ok(())
     }
 
     fn write_bytes(&mut self, address: PhysAddr, input: &[u8]) -> Result<(), MemoryError> {
-        for (index, byte) in input.iter().copied().enumerate() {
-            let physical = address
+        for (index, byte) in input.iter().enumerate() {
+            let current = address
                 .get()
                 .checked_add(index as u64)
                 .ok_or(MemoryError::AddressOverflow)?;
-            let word_address = PhysAddr::new(physical & !7)?;
+            let word_address = PhysAddr::new(current & !7)?;
             let mut word = self.read_u64(word_address)?.to_le_bytes();
-            word[(physical & 7) as usize] = byte;
+            word[(current & 7) as usize] = *byte;
             self.write_u64(word_address, u64::from_le_bytes(word))?;
         }
         Ok(())
@@ -112,22 +112,11 @@ impl PhysicalMemory for SimPhys {
 pub struct Pool(pub Box<FrameAllocator>);
 impl FrameProvider for Pool {
     fn allocate_frame(&mut self) -> Result<FrameAddr, MemoryError> {
-        let physical = self.0.alloc().ok_or(MemoryError::OutOfFrames)?;
-        match FrameAddr::new(physical) {
-            Ok(frame) => Ok(frame),
-            Err(error) => {
-                let _ = self.0.free(physical);
-                Err(error)
-            }
-        }
+        self.0.allocate_frame()
     }
 
     fn release_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
-        self.0.free(frame.get()).map_err(|error| match error {
-            FrameError::Misaligned => MemoryError::Misaligned,
-            FrameError::OutOfRange => MemoryError::AddressOutOfRange,
-            FrameError::NotAllocated => MemoryError::NotAllocated,
-        })
+        self.0.release_frame(frame)
     }
 }
 

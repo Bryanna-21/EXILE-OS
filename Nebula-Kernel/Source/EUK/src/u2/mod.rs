@@ -40,11 +40,11 @@ pub mod segments;
 pub mod stack_map;
 pub mod table_allocator;
 pub mod table_walk;
+#[cfg(test)]
+mod tests;
 pub mod tlb;
 pub mod transition;
 pub mod verification;
-#[cfg(test)]
-mod tests;
 
 /// Every U2 failure. Operations fail closed: a returned error means the live address space was
 /// not changed (the transition's own rollback restores the previous CR3).
@@ -142,6 +142,22 @@ impl Error {
             Error::GuardMapped => "guard page is mapped",
             Error::BootTablesInvalid => "bootstrap tables invalid",
             Error::TlbFailure => "TLB invalidation failed",
+        }
+    }
+}
+
+impl From<crate::nebula_memory_contract::MemoryError> for Error {
+    fn from(error: crate::nebula_memory_contract::MemoryError) -> Self {
+        use crate::nebula_memory_contract::MemoryError as M;
+        match error {
+            M::Misaligned => Error::Unaligned,
+            M::AddressOutOfRange => Error::PhysTooWide,
+            M::AddressOverflow => Error::Overflow,
+            M::OutOfFrames => Error::OutOfFrames,
+            M::MappingExists => Error::AlreadyMapped,
+            M::NotMapped => Error::NotMapped,
+            M::WriteExecuteViolation => Error::WriteExecute,
+            _ => Error::PhysAccess,
         }
     }
 }
