@@ -4,8 +4,8 @@
 //! are the architectural combination: writable = AND of RW, user = AND of US, no-execute = OR
 //! of NX. A present entry with bits 62:52 set, a misaligned or over-wide table address, or a
 //! 1 GiB page is reported, never silently accepted.
-use super::ranges::PHYS_LIMIT;
 use super::Error;
+use super::ranges::PHYS_LIMIT;
 use crate::d5_address_space::PhysMem;
 use crate::nebula_memory_contract::{PhysAddr, PhysicalMemory};
 
@@ -90,11 +90,23 @@ pub fn translate<M: PhysMem>(mem: &M, root: u64, va: u64) -> Result<Leaf, Error>
         if leaf {
             let size: u64 = if level == 0 { 4096 } else { 2 * 1024 * 1024 };
             if next & (size - 1) != 0 {
-                return Err(if level == 0 { Error::TableCorrupt } else { Error::ReservedBits });
+                return Err(if level == 0 {
+                    Error::TableCorrupt
+                } else {
+                    Error::ReservedBits
+                });
             }
             check_table(next)?;
             let off = va & (size - 1);
-            return Ok(Leaf { phys: next + off, page_base: next, page_size: size, writable, user, any_user, nx });
+            return Ok(Leaf {
+                phys: next + off,
+                page_base: next,
+                page_size: size,
+                writable,
+                user,
+                any_user,
+                nx,
+            });
         }
         check_table(next)?;
         table = next;
@@ -104,7 +116,11 @@ pub fn translate<M: PhysMem>(mem: &M, root: u64, va: u64) -> Result<Leaf, Error>
 
 fn canonical_va(slot: u64, l3: u64, l2: u64, l1: u64) -> u64 {
     let v = (slot << 39) | (l3 << 30) | (l2 << 21) | (l1 << 12);
-    if slot >= 256 { v | 0xFFFF_0000_0000_0000 } else { v }
+    if slot >= 256 {
+        v | 0xFFFF_0000_0000_0000
+    } else {
+        v
+    }
 }
 
 /// Visits every present leaf (4 KiB or 2 MiB) under PML4 slots `[from, to)`, with the same
@@ -164,7 +180,15 @@ pub fn scan_leaves<M: PhysMem, F: FnMut(u64, &Leaf) -> Result<(), Error>>(
                     if base & (2 * 1024 * 1024 - 1) != 0 {
                         return Err(Error::ReservedBits);
                     }
-                    let leaf = Leaf { phys: base, page_base: base, page_size: 2 * 1024 * 1024, writable: w2, user: u2, any_user: au2, nx: nx2 };
+                    let leaf = Leaf {
+                        phys: base,
+                        page_base: base,
+                        page_size: 2 * 1024 * 1024,
+                        writable: w2,
+                        user: u2,
+                        any_user: au2,
+                        nx: nx2,
+                    };
                     visit(canonical_va(s, i3, i2, 0), &leaf)?;
                     leaves += 1;
                     continue;
