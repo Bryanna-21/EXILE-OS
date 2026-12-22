@@ -450,7 +450,7 @@ c5_modules = {
 }
 # Only the new smp modules are held to -D warnings; the older C1-E3 dependencies are compiled
 # unchanged (they are checked by their own groups).
-c5_decls = "#![allow(dead_code)]\n" + shared_interrupt_decl + shared_memory_decl + shared_tlb_decl + "".join(
+c5_decls = "#![allow(dead_code)]\n" + shared_interrupt_decl + shared_memory_decl + "".join(
     ("" if name == "smp" else "#[allow(warnings)]\n")
     + f'#[path = "{rust_path(root / path)}"]\npub mod {name};\n'
     for name, path in c5_modules.items()
