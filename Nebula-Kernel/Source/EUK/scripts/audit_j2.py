@@ -136,7 +136,7 @@ try:
  allowed = allowed + (".github/workflows/nebula-scheduler-conformance.yml", "Nebula-Kernel/Source/EUK/scripts/test_nebula_scheduler.py")
 
  head = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git", "-C", str(REPO), "branch", "--show-current"], capture_output=True, text=True, check=False).stdout.strip()
- if head == "repair/ci-red-k3-omni8-2026-12-22":
+ if head in {"repair/ci-red-k3-omni8-2026-12-22", "repair/ci-red-k3-omni8-validation-2026-12-22"}:
   allowed += (
    "Nebula-Kernel/Core/Interrupts/src/controller.rs",
    "Nebula-Kernel/Core/Interrupts/src/lib.rs",
