@@ -4,10 +4,10 @@ use super::cr3::Cr3Port;
 use super::layout::KERNEL_IMAGE_BASE;
 use super::segments::RawSymbols;
 use crate::d5_address_space::{FrameError, MemError};
+use crate::e3::vm::tlb::{TlbError, TlbInvalidator};
 use crate::nebula_memory_contract::{
     FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory,
 };
-use crate::e3::vm::tlb::{TlbError, TlbInvalidator};
 
 pub const ARENA_BASE: u64 = 0x0100_0000; // 16 MiB: above the synthetic image
 pub const ARENA_BYTES: usize = 8 * 1024 * 1024;
@@ -96,13 +96,16 @@ impl PhysicalMemory for ArenaPhys {
         ArenaPhys::read_u64(self, address.get()).map_err(|_| MemoryError::PhysicalAccessFailed)
     }
     fn write_u64(&mut self, address: PhysAddr, value: u64) -> Result<(), MemoryError> {
-        ArenaPhys::write_u64(self, address.get(), value).map_err(|_| MemoryError::PhysicalAccessFailed)
+        ArenaPhys::write_u64(self, address.get(), value)
+            .map_err(|_| MemoryError::PhysicalAccessFailed)
     }
     fn read_bytes(&self, address: PhysAddr, output: &mut [u8]) -> Result<(), MemoryError> {
-        ArenaPhys::read_bytes(self, address.get(), output).map_err(|_| MemoryError::PhysicalAccessFailed)
+        ArenaPhys::read_bytes(self, address.get(), output)
+            .map_err(|_| MemoryError::PhysicalAccessFailed)
     }
     fn write_bytes(&mut self, address: PhysAddr, input: &[u8]) -> Result<(), MemoryError> {
-        ArenaPhys::write_bytes(self, address.get(), input).map_err(|_| MemoryError::PhysicalAccessFailed)
+        ArenaPhys::write_bytes(self, address.get(), input)
+            .map_err(|_| MemoryError::PhysicalAccessFailed)
     }
     fn zero_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
         ArenaPhys::zero_page(self, frame.get()).map_err(|_| MemoryError::PhysicalAccessFailed)
@@ -191,7 +194,11 @@ pub struct FakeCr3 {
 
 impl FakeCr3 {
     pub fn new(v: u64) -> Self {
-        Self { value: v, writes: Vec::new(), stuck: false }
+        Self {
+            value: v,
+            writes: Vec::new(),
+            stuck: false,
+        }
     }
 }
 
