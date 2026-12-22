@@ -158,11 +158,11 @@ def main():
 
     kernel = (ROOT / "src" / "kernel.rs").read_text(encoding="utf-8")
     build = (ROOT / "scripts" / "build.py").read_text(encoding="utf-8")
-    quality_action = (REPO / ".github" / "actions" / "quality" / "action.yml").read_text(encoding="utf-8")
+    euk_action = (REPO / ".github" / "actions" / "euk" / "action.yml").read_text(encoding="utf-8")
     need("#[cfg(euk_k5)]" in kernel and "mod k5;" in kernel, "K5 must be opt-in in kernel graph")
     need("--k5" in build and "euk_k5" in build, "K5 compile flag is not wired")
-    need("test_reproducible_build.py" in quality_action, "K5 reproducible build test is not wired into consolidated quality stage")
-    need("test_k5_auth.py" in workflow and "test_k5_rollback.py" in workflow,
+    need("test_reproducible_build.py" in euk_action, "K5 reproducible build test is not wired into consolidated EUK stage")
+    need("test_k5_auth.py" in euk_action and "test_k5_rollback.py" in euk_action,
          "K5 focused auth/rollback policy tests are not wired into CI")
     for name in ("boot_auth.rs", "key_policy.rs", "rollback_guard.rs", "update_transaction.rs", "recovery_runtime.rs", "crash_storage.rs"):
         source = (ROOT / "src" / "k5" / name).read_text(encoding="utf-8")
