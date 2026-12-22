@@ -30,7 +30,7 @@ k2_ioapic = (ROOT / "src" / "k2_ioapic.rs").read_text(encoding="utf-8")
 kernel = (ROOT / "src" / "kernel.rs").read_text(encoding="utf-8")
 demo = (ROOT / "src" / "d3_demo.rs").read_text(encoding="utf-8")
 sched = (ROOT / "src" / "k2_sched_demo.rs").read_text(encoding="utf-8")
-workflow = (REPO / ".github" / "workflows" / "euk-k2-runtime.yml").read_text(encoding="utf-8")
+workflow = (REPO / ".github" / "actions" / "euk" / "action.yml").read_text(encoding="utf-8")
 need("--k2-trap" in build and "EUK_K2_TRAP" in build and "euk_k2_trap" in build,
      "K2 trap MMIO mapping is not opt-in or wired into the compiler")
 need("0xfec0009b" in entry and "0xfee0009b" in entry and "0x80000000" in entry,
