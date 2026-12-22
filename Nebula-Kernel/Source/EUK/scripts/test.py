@@ -116,8 +116,8 @@ for module in modules:
             raise SystemExit("Missing shared Nebula Interrupts contract for IDT host tests")
         wrapper = build_dir / "idt_host_root.rs"
         wrapper.write_text(
-            f'#[path = "{rust_path(pathlib.Path(shared_contract))}"]\\npub mod nebula_interrupt_contract;\\n'
-            f'#[path = "{rust_path(source)}"]\\npub mod idt;\\n',
+            f'#[path = "{rust_path(pathlib.Path(shared_contract))}"]\npub mod nebula_interrupt_contract;\n'
+            f'#[path = "{rust_path(source)}"]\npub mod idt;\n',
             encoding="utf-8",
         )
         test_source = wrapper
