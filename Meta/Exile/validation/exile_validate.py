@@ -530,7 +530,7 @@ class Orchestrator:
                     s["data"] = {"passed": passed, "test_rc": rc, "audit_rc": rc2, "note": "run on a copy with the shared PCI and Nebula Interrupts sources staged; bare-metal build needs the pinned toolchain"}
                     detail = f"{passed} tests passed; test rc={rc}; audit rc={rc2}"
                     if rc != 0:
-                        detail += "; test output tail: " + " | ".join(text.splitlines()[-16:])
+                        detail += "; test output tail: " + " | ".join(text.splitlines()[-100:])
                     if rc2 != 0:
                         detail += "; audit output tail: " + " | ".join(text2.splitlines()[-16:])
                     self.finish(s, PASS if ok else FAIL, detail)
