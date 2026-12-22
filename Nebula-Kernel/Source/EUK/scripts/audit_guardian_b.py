@@ -473,6 +473,7 @@ fn dispatch_irq(vector: u8) {
    "Nebula-Kernel/Source/EUK/scripts/audit_k3.py",
    "Nebula-Kernel/Source/EUK/scripts/test.py",
    "Nebula-Kernel/Source/EUK/src/d5/address_space.rs",
+   "Nebula-Kernel/Source/EUK/src/d5/nebula_adapter.rs",
    "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
    "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/src/txmap.rs",
    "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/tests/txmap.rs",
