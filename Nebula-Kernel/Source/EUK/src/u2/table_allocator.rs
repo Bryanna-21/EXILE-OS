@@ -8,7 +8,7 @@
 use super::Error;
 use super::ranges::{PAGE, PHYS_LIMIT};
 use crate::d5_address_space::{FrameAlloc, PhysMem};
-use crate::nebula_memory_contract::{FrameAddr, FrameProvider, PhysicalMemory};
+use crate::nebula_memory_contract::FrameAddr;
 use crate::range::PhysRange;
 
 pub struct TableFrames<F: FrameAlloc, const N: usize> {
