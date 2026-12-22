@@ -458,7 +458,7 @@ fn dispatch_irq(vector: u8) {
  allowed = allowed + ("Nebula-Kernel/Source/EUK/src/smp/startup.rs", "Nebula-Kernel/Source/EUK/src/smp/timer.rs")
  allowed = allowed + ("CMakeLists.txt", "Meta/CMake/Superbuild/CMakeLists.txt", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/guardian-a2.yml", "Meta/Exile/validation/exile_validate.py", "Nebula-Kernel/Source/OMNI/scripts/acceptance.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_a2.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_b.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_c.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_d.py", "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py", "Nebula-Kernel/Source/EUK/scripts/audit_j2.py", "Nebula-Kernel/Source/EUK/scripts/audit_k2_runtime.py")
  allowed = allowed + (".github/workflows/euk-k7-certification.yml", "Nebula-Kernel/Source/EUK/K7_MANIFEST.json", "Nebula-Kernel/Source/EUK/docs/K7_CERTIFICATION.md", "Nebula-Kernel/Source/EUK/scripts/audit_k7.py", "Nebula-Kernel/Source/EUK/scripts/test_k7.py")
- if branch == "repair/ci-red-k3-omni8-2026-12-22":
+ if branch in {"repair/ci-red-k3-omni8-2026-12-22", "repair/ci-red-k3-omni8-validation-2026-12-22"}:
   allowed = allowed + (
    "Meta/Exile/validation/exile_validate.py",
    "Nebula-Kernel/Core/Interrupts/src/controller.rs",
