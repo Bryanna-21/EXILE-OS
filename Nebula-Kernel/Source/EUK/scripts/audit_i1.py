@@ -238,8 +238,8 @@ def audit_protected():
                 # the action itself invokes the I1 validation scripts.
                 base_action = git("show", "origin/main:.github/actions/euk/action.yml")
                 current_action = f.read_text(encoding="utf-8")
-                k2_anchor = '        python3 "$S/test_k4.py"\\n'
-                k2_matrix = k2_anchor + '        python3 "$S/test_k2_runtime_qemu.py"\\n'
+                k2_anchor = '        python3 "$S/test_k4.py"\n'
+                k2_matrix = k2_anchor + '        python3 "$S/test_k2_runtime_qemu.py"\n'
                 allowed_k2_runtime_addition = (
                     base_action is not None
                     and base_action.count(k2_anchor) == 1
