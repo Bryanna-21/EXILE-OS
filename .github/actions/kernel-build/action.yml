@@ -7,6 +7,31 @@ runs:
       with:
         name: exile-toolchain-manifest
         path: ${{ runner.temp }}/toolchain
+    - uses: actions/download-artifact@v4
+      with:
+        name: exile-euk-evidence
+        path: ${{ runner.temp }}/euk
+    - uses: actions/download-artifact@v4
+      with:
+        name: exile-omni-evidence
+        path: ${{ runner.temp }}/omni
+    - uses: actions/download-artifact@v4
+      with:
+        name: exile-core-evidence
+        path: ${{ runner.temp }}/core
+    - name: Verify upstream stage artifacts
+      shell: bash
+      run: |
+        python3 - <<'PY'
+        import json, os
+        from pathlib import Path
+        temp = Path(os.environ["RUNNER_TEMP"])
+        for stage in ("euk", "omni", "core"):
+            data = json.loads((temp / stage / f"{stage}-evidence.json").read_text())
+            if data.get("status") != "passed" or data.get("stage") != stage:
+                raise SystemExit(f"upstream {stage} stage did not pass: {data}")
+        print("EUK, OMNI and shared-core artifacts verified.")
+        PY
     - uses: dtolnay/rust-toolchain@1.91.1
       with:
         targets: x86_64-unknown-none

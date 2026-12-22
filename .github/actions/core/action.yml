@@ -30,3 +30,23 @@ runs:
           cargo test --manifest-path "$manifest" --offline --locked
           cargo test --manifest-path "$manifest" --offline --locked --release
         done
+    - name: Publish shared-core validation evidence
+      shell: bash
+      run: |
+        python3 - <<'PY'
+        import json, os
+        from pathlib import Path
+        report = {
+            "stage": "core",
+            "status": "passed",
+            "crates": ["Scheduler", "Memory", "Interrupts", "Exile platform"],
+            "checks": ["fmt", "no_std target check", "host debug tests", "host release tests"]
+        }
+        Path(os.environ["RUNNER_TEMP"], "core-evidence.json").write_text(json.dumps(report, indent=2) + "\n")
+        PY
+    - uses: actions/upload-artifact@v4
+      with:
+        name: exile-core-evidence
+        path: ${{ runner.temp }}/core-evidence.json
+        if-no-files-found: error
+        retention-days: 30

@@ -38,6 +38,7 @@ runs:
       run: |
         python3 -I -B Meta/Exile/build/tests/test_exile_build.py
         python3 -I -B Meta/Exile/validation/tests/test_exile_validate.py
+        python3 Meta/Exile/validation/exile_validate.py --out "${RUNNER_TEMP}/euk-host-validation" --only host.euk.tests --allow-partial
     - name: Run EUK architecture and ownership audits
       shell: bash
       run: |
@@ -111,3 +112,24 @@ runs:
         python3 "$S/audit_guardian_f7.py"
         python3 "$S/test_guardian_f7.py"
         python3 "$S/test_nebula_scheduler.py"
+    - name: Publish EUK validation evidence
+      shell: bash
+      run: |
+        python3 - <<'PY'
+        import json, os
+        from pathlib import Path
+        report = {
+            "stage": "euk",
+            "status": "passed",
+            "coverage": ["EUK host tests", "EUK no_std compile", "EUK ownership and teardown", "J1-J5", "K3-K5", "K-Service", "K6-K7", "GUARDIAN A1-F7"]
+        }
+        Path(os.environ["RUNNER_TEMP"], "euk-evidence.json").write_text(json.dumps(report, indent=2) + "\n")
+        PY
+    - uses: actions/upload-artifact@v4
+      with:
+        name: exile-euk-evidence
+        path: |
+          ${{ runner.temp }}/euk-evidence.json
+          ${{ runner.temp }}/euk-host-validation/
+        if-no-files-found: error
+        retention-days: 30

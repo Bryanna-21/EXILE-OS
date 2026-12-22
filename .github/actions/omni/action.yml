@@ -42,3 +42,24 @@ runs:
         for b in 2 3 4 5 6; do
           (cd "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-$b" && zig build test --summary all)
         done
+    - name: Publish OMNI validation evidence
+      shell: bash
+      run: |
+        python3 - <<'PY'
+        import json, os
+        from pathlib import Path
+        report = {
+            "stage": "omni",
+            "status": "passed",
+            "rust_batches": [7, 8, 9, 10, 11],
+            "zig_batches": [2, 3, 4, 5, 6],
+            "checks": ["fmt", "clippy", "no_std target check", "host debug tests", "host release tests", "ABI/toolchain/IPC conformance"]
+        }
+        Path(os.environ["RUNNER_TEMP"], "omni-evidence.json").write_text(json.dumps(report, indent=2) + "\n")
+        PY
+    - uses: actions/upload-artifact@v4
+      with:
+        name: exile-omni-evidence
+        path: ${{ runner.temp }}/omni-evidence.json
+        if-no-files-found: error
+        retention-days: 30
