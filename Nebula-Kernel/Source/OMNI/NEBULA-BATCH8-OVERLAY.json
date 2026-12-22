@@ -433,8 +433,8 @@
     },
     {
       "path": "tests/paging_tests.rs",
-      "git_blob_sha": "2d0eb3bd91da6cd232b34494707ea777368e8554",
-      "bytes": 15167
+      "git_blob_sha": "a001f7b726558ae24013812028112f09e8f6bfc8",
+      "bytes": 15192
     },
     {
       "path": "tests/preempt_tests.rs",
