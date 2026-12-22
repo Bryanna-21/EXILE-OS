@@ -18,6 +18,11 @@ runs:
       shell: bash
       run: |
         grep -q '"zig": "0.15.2"' "${RUNNER_TEMP}/toolchain/exile-toolchain-manifest.json"
+    - name: Install OMNI runtime validation tools
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-system-arm grub-pc-bin grub-common xorriso
     - name: Run OMNI Rust hosted and no_std suites
       shell: bash
       run: |
