@@ -102,6 +102,7 @@
   "src/h2/metadata.rs",
   "src/h2/metadata_audit.rs",
   "src/h2/mod.rs",
+  "src/h2/nebula_adapter.rs",
   "src/h2/owner.rs",
   "src/h2/ownership.rs",
   "src/h2/page_table.rs",
