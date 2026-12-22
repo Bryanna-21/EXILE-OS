@@ -292,22 +292,33 @@ def write_exe(path, body):
 class EndToEnd(unittest.TestCase):
     """Runs the real orchestrator CLI against the real repo (real base build) with fake emulator tools."""
 
-    def test_euk_host_copy_stages_shared_pci_module_at_relative_include_path(self):
+    def test_euk_host_copy_stages_shared_modules_at_relative_include_paths(self):
         with tempfile.TemporaryDirectory(prefix="euk-host-copy-") as d:
             repo = os.path.join(d, "repo")
             work = os.path.join(d, "work")
             os.makedirs(os.path.join(repo, "Nebula-Kernel", "Source", "EUK", "src"))
             pci = os.path.join(repo, "Meta", "Exile", "platform", "src", "hal", "pci.rs")
-            os.makedirs(os.path.dirname(pci))
-            with open(pci, "w", encoding="utf-8") as f:
-                f.write("pub struct SharedPci;\n")
+            memory = os.path.join(repo, "Nebula-Kernel", "Core", "Memory", "src", "contract.rs")
+            interrupts = os.path.join(repo, "Nebula-Kernel", "Core", "Interrupts", "src", "lib.rs")
+            for path, body in (
+                (pci, "pub struct SharedPci;\n"),
+                (memory, "pub struct SharedMemory;\n"),
+                (interrupts, "pub struct SharedInterrupts;\n"),
+            ):
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(body)
             copy = ev.copy_euk_host_test_tree(repo, work)
-            include = os.path.normpath(os.path.join(copy, "src", "../../../Meta/Exile/platform/src/hal/pci.rs"))
+            pci_include = os.path.normpath(os.path.join(copy, "src", "../../../Meta/Exile/platform/src/hal/pci.rs"))
             g1_test_input = os.path.join(os.path.dirname(os.path.dirname(work)), "Meta", "Exile", "platform", "src", "hal", "pci.rs")
-            self.assertTrue(os.path.isfile(include))
-            self.assertTrue(os.path.isfile(g1_test_input))
-            self.assertEqual(open(include, encoding="utf-8").read(), "pub struct SharedPci;\n")
+            memory_include = os.path.normpath(os.path.join(copy, "src", "h2", "../../../../Core/Memory/src/contract.rs"))
+            interrupt_include = os.path.normpath(os.path.join(copy, "src", "j4", "../../../../Core/Interrupts/src/lib.rs"))
+            for path in (pci_include, g1_test_input, memory_include, interrupt_include):
+                self.assertTrue(os.path.isfile(path), path)
+            self.assertEqual(open(pci_include, encoding="utf-8").read(), "pub struct SharedPci;\n")
             self.assertEqual(open(g1_test_input, encoding="utf-8").read(), "pub struct SharedPci;\n")
+            self.assertEqual(open(memory_include, encoding="utf-8").read(), "pub struct SharedMemory;\n")
+            self.assertEqual(open(interrupt_include, encoding="utf-8").read(), "pub struct SharedInterrupts;\n")
 
     def run_cli(self, extra, env_extra=None, fakes=None, out=None, diagnostic=True, without_tools=()):
         d = tempfile.mkdtemp(prefix="exile-val-test-")

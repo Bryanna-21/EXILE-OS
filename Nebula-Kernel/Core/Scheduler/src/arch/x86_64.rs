@@ -87,21 +87,42 @@ mod tests {
     #[test]
     fn bridge_reorders_registers_without_losing_interrupt_state() {
         let bridge = ContextBridge::from_omni(OmniFrame {
-            r15: 0x15, r14: 0x14, r13: 0x13, r12: 0x12,
-            rbx: 0x0b, rbp: 0x0d, rflags: 0x202, return_address: 0xfeed,
+            r15: 0x15,
+            r14: 0x14,
+            r13: 0x13,
+            r12: 0x12,
+            rbx: 0x0b,
+            rbp: 0x0d,
+            rflags: 0x202,
+            return_address: 0xfeed,
         });
-        assert_eq!(bridge.frame, EukFrame {
-            r15: 0x15, r14: 0x14, r13: 0x13, r12: 0x12,
-            rbp: 0x0d, rbx: 0x0b, return_address: 0xfeed, sentinel: 0,
-        });
+        assert_eq!(
+            bridge.frame,
+            EukFrame {
+                r15: 0x15,
+                r14: 0x14,
+                r13: 0x13,
+                r12: 0x12,
+                rbp: 0x0d,
+                rbx: 0x0b,
+                return_address: 0xfeed,
+                sentinel: 0,
+            }
+        );
         assert_eq!(bridge.saved_rflags, 0x202);
     }
 
     #[test]
     fn bridge_preserves_interrupts_disabled_state() {
         let bridge = ContextBridge::from_omni(OmniFrame {
-            r15: 0, r14: 0, r13: 0, r12: 0, rbx: 0, rbp: 0,
-            rflags: 0x2, return_address: 1,
+            r15: 0,
+            r14: 0,
+            r13: 0,
+            r12: 0,
+            rbx: 0,
+            rbp: 0,
+            rflags: 0x2,
+            return_address: 1,
         });
         assert_eq!(bridge.saved_rflags & (1 << 9), 0);
     }
@@ -123,7 +144,10 @@ mod tests {
     #[test]
     fn initial_frame_matches_omni_trampoline_register_contract() {
         let frame = OmniFrame::initial(0x15, 0x14, 0x13, 0x12, 0xfeed);
-        assert_eq!([frame.r15, frame.r14, frame.r13, frame.r12], [0x15, 0x14, 0x13, 0x12]);
+        assert_eq!(
+            [frame.r15, frame.r14, frame.r13, frame.r12],
+            [0x15, 0x14, 0x13, 0x12]
+        );
         assert_eq!([frame.rbx, frame.rbp], [0, 0]);
         assert_eq!(frame.rflags, 0x202);
         assert_eq!(frame.return_address, 0xfeed);

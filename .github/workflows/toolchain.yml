@@ -1,54 +1,24 @@
-name: Exile Toolchain Container
+name: EXILE Toolchain
 
 on:
+  workflow_dispatch:
   push:
-    branches: [main, "ci/**"]
-    paths:
-      - "Toolchain/**"
-      - "Meta/Exile/build/**"
-      - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/toolchain.pin"
-      - ".github/workflows/toolchain.yml"
-  pull_request:
     branches: [main]
     paths:
       - "Toolchain/**"
-      - "Meta/Exile/build/**"
       - "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/toolchain.pin"
-      - ".github/workflows/toolchain.yml"
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: exile-toolchain-${{ github.workflow }}-${{ github.ref }}
+  group: exile-toolchain-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build-and-smoke-test:
-    name: Build pinned x86-64 toolchain image
+  build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-
-      - name: Build toolchain image
-        run: |
-          docker build --pull --file Toolchain/Dockerfile --tag exile-toolchain:ci .
-
-      - name: Verify tool versions and required commands
-        run: |
-          docker run --rm exile-toolchain:ci exile-toolchain-check
-
-      - name: Verify build preflight and pinned bare-metal smoke build
-        run: |
-          docker run --rm \
-            --volume "${GITHUB_WORKSPACE}:/workspace" \
-            --workdir /workspace \
-            exile-toolchain:ci \
-            bash -euc '
-              python3 Meta/Exile/build/exile_build.py preflight
-              python3 Meta/Exile/build/exile_build.py build \
-                --out /tmp/exile-toolchain-smoke --variants base
-            '
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/toolchain

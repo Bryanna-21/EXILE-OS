@@ -1,0 +1,55 @@
+name: Build kernel acceptance ISO
+description: Consume the kernel ELF and userland status artifacts and assemble a GRUB ISO.
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: exile-kernel-elf
+        path: ${{ runner.temp }}/kernel
+    - uses: actions/download-artifact@v4
+      with:
+        name: exile-userland-status
+        path: ${{ runner.temp }}/userland
+    - name: Install GRUB and ISO tools
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends grub-pc-bin grub-common xorriso mtools
+    - name: Build bootable kernel acceptance ISO
+      shell: bash
+      run: |
+        set -euo pipefail
+        KERNEL="${RUNNER_TEMP}/kernel/kernel.elf"
+        test -s "$KERNEL"
+        mkdir -p "${RUNNER_TEMP}/iso-root/boot/grub"
+        cp "$KERNEL" "${RUNNER_TEMP}/iso-root/boot/omni8.elf"
+        cp Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/boot/grub.cfg "${RUNNER_TEMP}/iso-root/boot/grub/grub.cfg"
+        grub-mkrescue -o "${RUNNER_TEMP}/exile-kernel-acceptance.iso" "${RUNNER_TEMP}/iso-root"
+        sha256sum "${RUNNER_TEMP}/exile-kernel-acceptance.iso" > "${RUNNER_TEMP}/SHA256SUMS"
+        python3 - <<'PY'
+        import json, os
+        from pathlib import Path
+        temp = Path(os.environ["RUNNER_TEMP"])
+        userland = json.loads((temp / "userland/exile-userland-status.json").read_text())
+        manifest = {
+            "artifact": "exile-kernel-acceptance.iso",
+            "kind": "kernel-acceptance-image",
+            "architecture": "x86_64",
+            "bootloader": "GRUB/Multiboot",
+            "userland_status": userland["status"],
+            "rootfs_included": False,
+            "installable_os": False,
+            "runtime_validation_required": True
+        }
+        (temp / "image-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        PY
+    - uses: actions/upload-artifact@v4
+      with:
+        name: exile-kernel-acceptance-image
+        path: |
+          ${{ runner.temp }}/exile-kernel-acceptance.iso
+          ${{ runner.temp }}/SHA256SUMS
+          ${{ runner.temp }}/image-manifest.json
+        if-no-files-found: error
+        retention-days: 30

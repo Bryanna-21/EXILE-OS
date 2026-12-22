@@ -1,0 +1,67 @@
+name: Build or restore the pinned EXILE toolchain
+description: Cache toolchain image layers and publish a verified toolchain manifest.
+runs:
+  using: composite
+  steps:
+    - name: Restore validated toolchain manifest
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/exile-toolchain-manifest.json
+        key: exile-toolchain-${{ hashFiles('Toolchain/Dockerfile', 'Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/toolchain.pin', '.github/actions/toolchain/action.yml') }}
+    - name: Set up Buildx
+      if: steps.cache.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch'
+      uses: docker/setup-buildx-action@v3
+    - name: Build pinned toolchain image using cached layers
+      if: steps.cache.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch'
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        file: Toolchain/Dockerfile
+        tags: exile-toolchain:ci
+        load: true
+        cache-from: type=gha,scope=exile-toolchain
+        cache-to: type=gha,mode=max,scope=exile-toolchain
+    - name: Verify toolchain and compile canonical kernel
+      if: steps.cache.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch'
+      shell: bash
+      run: |
+        set -euo pipefail
+        docker run --rm exile-toolchain:ci exile-toolchain-check
+        docker run --rm --volume "${GITHUB_WORKSPACE}:/workspace" --workdir /workspace exile-toolchain:ci bash -euc 'bash Nebula-Kernel/build.sh --out /tmp/exile-toolchain-smoke --test-exit; python3 Meta/Exile/build/exile_build.py preflight; python3 Meta/Exile/build/exile_build.py build --out /tmp/exile-meta-build-smoke --variants base'
+        cat > "${RUNNER_TEMP}/exile-toolchain-manifest.json" <<EOF
+        {
+          "rustc": "1.91.1",
+          "rust_target": "x86_64-unknown-none",
+          "zig": "0.15.2",
+          "dockerfile_sha256": "$(sha256sum Toolchain/Dockerfile | cut -d' ' -f1)",
+          "toolchain_pin_sha256": "$(sha256sum Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/toolchain.pin | cut -d' ' -f1)",
+          "smoke_build": "passed",
+          "toolchain_image": "exile-toolchain:ci"
+        }
+        EOF
+    - name: Verify cached manifest matches repository pins
+      shell: bash
+      run: |
+        set -euo pipefail
+        python3 - <<'PY'
+        import hashlib, json, os, pathlib
+        manifest = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "exile-toolchain-manifest.json").read_text())
+        expected = {
+            "rustc": "1.91.1",
+            "rust_target": "x86_64-unknown-none",
+            "zig": "0.15.2",
+            "dockerfile_sha256": hashlib.sha256(pathlib.Path("Toolchain/Dockerfile").read_bytes()).hexdigest(),
+            "toolchain_pin_sha256": hashlib.sha256(pathlib.Path("Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/toolchain.pin").read_bytes()).hexdigest(),
+        }
+        for key, value in expected.items():
+            if manifest.get(key) != value:
+                raise SystemExit(f"toolchain manifest mismatch for {key}: {manifest.get(key)!r}")
+        print("Pinned toolchain manifest: PASS")
+        PY
+    - uses: actions/upload-artifact@v4
+      with:
+        name: exile-toolchain-manifest
+        path: ${{ runner.temp }}/exile-toolchain-manifest.json
+        if-no-files-found: error
+        retention-days: 14

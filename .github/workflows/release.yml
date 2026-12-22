@@ -1,0 +1,174 @@
+name: EXILE OS Tagged Release Pipeline
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  actions: read
+  contents: write
+
+env:
+  RUSTUP_TOOLCHAIN: "1.91.1"
+
+concurrency:
+  group: exile-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  toolchain:
+    name: Toolchain artifact
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/toolchain
+
+  euk:
+    name: EUK and GUARDIAN regression stage
+    needs: [toolchain, quality]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/euk
+
+  omni:
+    name: OMNI Rust/Zig regression stage
+    needs: [toolchain, quality]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/omni
+
+  core:
+    name: Shared scheduler, memory, interrupt and platform stage
+    needs: [toolchain, quality]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/core
+
+  kernel:
+    name: Kernel ELF and reproducible variants
+    needs: [euk, omni, core]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/kernel-build
+
+  userland:
+    name: Userland integration status artifact
+    needs: [toolchain, quality]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/userland
+
+  quality:
+    name: Quality evidence artifact
+    needs: [toolchain]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/quality
+
+  image:
+    name: Kernel acceptance ISO artifact
+    needs: [kernel, userland]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/image
+
+  test:
+    name: Boot and runtime evidence
+    needs: [image, quality]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/test
+
+  release:
+    name: Fail-closed K5/K7 and installable-image release gate
+    needs: [test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: exile-kernel-acceptance-image
+          path: ${{ runner.temp }}/image
+      - uses: actions/download-artifact@v4
+        with:
+          name: exile-userland-status
+          path: ${{ runner.temp }}/userland
+      - uses: actions/download-artifact@v4
+        with:
+          name: exile-runtime-evidence
+          path: ${{ runner.temp }}/runtime
+      - name: Evaluate release authorization without weakening blockers
+        id: gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          k5 = json.loads(Path("Nebula-Kernel/Source/EUK/K5_MANIFEST.json").read_text())
+          k7 = json.loads(Path("Nebula-Kernel/Source/EUK/K7_MANIFEST.json").read_text())
+          temp = Path(os.environ["RUNNER_TEMP"])
+          image = json.loads((temp / "image/image-manifest.json").read_text())
+          userland = json.loads((temp / "userland/exile-userland-status.json").read_text())
+          evidence = k7.get("evidence", {})
+          evidence_ok = bool(evidence) and all(
+              isinstance(item, dict) and item.get("status") == "passed" and item.get("artifact")
+              for item in evidence.values()
+          )
+          authorized = (
+              k5.get("release_authorized") is True
+              and k5.get("release_policy", {}).get("release_authorized") is True
+              and k7.get("release_authorized") is True
+              and evidence_ok
+              and image.get("installable_os") is True
+              and userland.get("rootfs_produced") is True
+          )
+          blockers = []
+          if k5.get("release_authorized") is not True: blockers.append("K5 release authorization is false")
+          if k7.get("release_authorized") is not True or not evidence_ok: blockers.append("K7 mandatory evidence is incomplete")
+          if image.get("installable_os") is not True: blockers.append("image is a kernel acceptance ISO, not installable OS media")
+          if userland.get("rootfs_produced") is not True: blockers.append("userland/rootfs is not integrated")
+          print("RELEASE AUTHORIZED" if authorized else "RELEASE BLOCKED")
+          for blocker in blockers: print("BLOCKER: " + blocker)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("authorized=" + ("true" if authorized else "false") + "\n")
+          PY
+      - name: Publish verified ISO and checksums
+        if: steps.gate.outputs.authorized == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          files: |
+            ${{ runner.temp }}/image/exile-kernel-acceptance.iso
+            ${{ runner.temp }}/image/SHA256SUMS
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Record that no release was published
+        if: steps.gate.outputs.authorized != 'true'
+        run: echo "No release created. The fail-closed K5/K7/userland blockers remain in force."

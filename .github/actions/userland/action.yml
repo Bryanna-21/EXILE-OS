@@ -1,0 +1,49 @@
+name: Userland integration contract
+description: Validate the current userland boundary and publish an explicit integration manifest.
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: exile-toolchain-manifest
+        path: ${{ runner.temp }}/toolchain
+    - name: Verify pinned toolchain artifact
+      shell: bash
+      run: |
+        grep -q '"rustc": "1.91.1"' "${RUNNER_TEMP}/toolchain/exile-toolchain-manifest.json"
+    - uses: dtolnay/rust-toolchain@1.91.1
+    - name: Test platform library and disk-layout tooling
+      shell: bash
+      run: |
+        cargo test --offline --locked --manifest-path Meta/Exile/platform/Cargo.toml
+        python3 -I -B Meta/Exile/installer/tests/test_exile_disk.py
+    - name: Inspect userland integration and emit status artifact
+      shell: bash
+      run: |
+        set -euo pipefail
+        python3 - <<'PY'
+        import json, os
+        from pathlib import Path
+        root = Path("CMakeLists.txt").read_text(encoding="utf-8")
+        userland = Path("Userland/CMakeLists.txt")
+        if not userland.is_file():
+            raise SystemExit("Userland source tree is missing")
+        integrated = "add_subdirectory(Userland)" in root or "add_subdirectory(Userland" in root
+        manifest = {
+            "stage": "userland",
+            "source_tree_present": True,
+            "root_cmake_integration": integrated,
+            "rootfs_produced": False,
+            "installable_os": False,
+            "status": "integration-declared" if integrated else "not-integrated",
+            "reason": "The active root CMake entry builds the Nebula kernel only; it explicitly documents that no installable OS image or userland payload is produced."
+        }
+        Path(os.environ["RUNNER_TEMP"], "exile-userland-status.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        print(json.dumps(manifest, indent=2))
+        PY
+    - uses: actions/upload-artifact@v4
+      with:
+        name: exile-userland-status
+        path: ${{ runner.temp }}/exile-userland-status.json
+        if-no-files-found: error
+        retention-days: 30

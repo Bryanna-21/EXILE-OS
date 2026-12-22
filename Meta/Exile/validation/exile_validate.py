@@ -47,7 +47,7 @@ SCHEMA_VERSION = 1
 PASS, FAIL, BLOCKED, NOT_RUN = "PASS", "FAIL", "BLOCKED", "NOT_RUN"
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-EXP = os.path.join("Meta", "Experiments")
+EXP = os.path.join("Nebula-Kernel", "Source", "OMNI")
 B8 = os.path.join(EXP, "OMNI-Kernel-Batch-8")
 VARIANTS = ["base", "ring3", "preempt", "ring3-fault", "trap-fault", "magic-fault", "cpu-fault"]
 EXPECT_PASS_STATUS, EXPECT_FAIL_STATUS = 33, 35
@@ -89,20 +89,32 @@ def load_module(path, name):
 
 
 def copy_euk_host_test_tree(repo, work):
-    """Copy the maintained EUK tree plus its shared platform PCI dependency."""
+    """Copy EUK plus every shared source required by its host and no_std harnesses."""
     src = os.path.join(repo, "Nebula-Kernel", "Source", "EUK")
     copy = os.path.join(work, "ExileKernel")
     pci_src = os.path.join(repo, "Meta", "Exile", "platform", "src", "hal", "pci.rs")
+    shared_sources = {
+        "Memory": os.path.join(repo, "Nebula-Kernel", "Core", "Memory", "src", "contract.rs"),
+        "Interrupts": os.path.join(repo, "Nebula-Kernel", "Core", "Interrupts", "src", "lib.rs"),
+    }
     if not os.path.isdir(src):
         raise FileNotFoundError(f"EUK source tree missing: {src}")
     if not os.path.isfile(pci_src):
         raise FileNotFoundError(f"shared platform PCI source missing: {pci_src}")
+    for component, source in shared_sources.items():
+        if not os.path.isfile(source):
+            raise FileNotFoundError(f"shared {component} contract source missing: {source}")
     os.makedirs(work, exist_ok=True)
     shutil.rmtree(copy, ignore_errors=True)
     shutil.copytree(src, copy, ignore=shutil.ignore_patterns("build", "__pycache__"))
-    # Rust `#[path]` in the copied EUK tree resolves from work/ExileKernel/src
-    # to work/Meta. The standalone G1 host test derives REPO from ROOT.parents[2],
-    # which resolves to the parent of work; stage the same shared source there too.
+    # The copied EUK modules use #[path] references four levels above src/*.
+    # Stage those exact shared sources beside the temporary validation work tree.
+    shared_root = os.path.join(os.path.dirname(work), "Core")
+    for component, source in shared_sources.items():
+        destination = os.path.join(shared_root, component, "src", os.path.basename(source))
+        os.makedirs(os.path.dirname(destination), exist_ok=True)
+        shutil.copy2(source, destination)
+    # The standalone G1 host test resolves its PCI source from two distinct roots.
     pci_dst = os.path.join(os.path.dirname(work), "Meta", "Exile", "platform", "src", "hal", "pci.rs")
     pci_test_dst = os.path.join(os.path.dirname(os.path.dirname(work)), "Meta", "Exile", "platform", "src", "hal", "pci.rs")
     for destination in (pci_dst, pci_test_dst):

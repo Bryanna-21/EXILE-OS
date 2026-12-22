@@ -1,0 +1,82 @@
+name: Build canonical x86-64 kernel artifact
+description: Build the Nebula runtime ELF and publish provenance.
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: exile-toolchain-manifest
+        path: ${{ runner.temp }}/toolchain
+    - uses: actions/download-artifact@v4
+      with:
+        name: exile-euk-evidence
+        path: ${{ runner.temp }}/euk
+    - uses: actions/download-artifact@v4
+      with:
+        name: exile-omni-evidence
+        path: ${{ runner.temp }}/omni
+    - uses: actions/download-artifact@v4
+      with:
+        name: exile-core-evidence
+        path: ${{ runner.temp }}/core
+    - name: Verify upstream stage artifacts
+      shell: bash
+      run: |
+        python3 - <<'PY'
+        import json, os
+        from pathlib import Path
+        temp = Path(os.environ["RUNNER_TEMP"])
+        for stage in ("euk", "omni", "core"):
+            data = json.loads((temp / stage / f"{stage}-evidence.json").read_text())
+            if data.get("status") != "passed" or data.get("stage") != stage:
+                raise SystemExit(f"upstream {stage} stage did not pass: {data}")
+        print("EUK, OMNI and shared-core artifacts verified.")
+        PY
+    - uses: dtolnay/rust-toolchain@1.91.1
+      with:
+        targets: x86_64-unknown-none
+    - name: Install native link and assembly tools
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends gcc binutils nasm
+    - uses: mlugg/setup-zig@v2
+      with:
+        version: 0.15.2
+    - name: Verify pinned build contract
+      shell: bash
+      run: |
+        grep -q '"rust_target": "x86_64-unknown-none"' "${RUNNER_TEMP}/toolchain/exile-toolchain-manifest.json"
+        test -d "$(rustc --print target-libdir --target x86_64-unknown-none)"
+    - name: Build canonical Nebula kernel entry point
+      shell: bash
+      run: bash Nebula-Kernel/build.sh --out "${RUNNER_TEMP}/exile-kernel" --test-exit
+    - name: Verify ELF and build provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -s "${RUNNER_TEMP}/exile-kernel/kernel.elf"
+        grep -q 'variant=nebula-runtime' "${RUNNER_TEMP}/exile-kernel/build-info.txt"
+        grep -q 'target=x86_64-unknown-none' "${RUNNER_TEMP}/exile-kernel/build-info.txt"
+        file "${RUNNER_TEMP}/exile-kernel/kernel.elf"
+        sha256sum "${RUNNER_TEMP}/exile-kernel/kernel.elf" > "${RUNNER_TEMP}/exile-kernel/SHA256SUMS"
+    - name: Build all pinned bare-metal variants reproducibly
+      shell: bash
+      run: |
+        python3 Meta/Exile/build/exile_build.py build --out "${RUNNER_TEMP}/exile-variants" --repro
+        python3 Meta/Exile/build/exile_build.py verify-manifest "${RUNNER_TEMP}/exile-variants/build-manifest.json"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: exile-variant-builds
+        path: |
+          ${{ runner.temp }}/exile-variants/build-manifest.json
+          ${{ runner.temp }}/exile-variants/SHA256SUMS
+          ${{ runner.temp }}/exile-variants/variants/
+        if-no-files-found: error
+        retention-days: 30
+    - uses: actions/upload-artifact@v4
+      with:
+        name: exile-kernel-elf
+        path: ${{ runner.temp }}/exile-kernel/
+        if-no-files-found: error
+        retention-days: 30

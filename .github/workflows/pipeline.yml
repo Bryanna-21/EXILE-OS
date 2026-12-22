@@ -1,0 +1,179 @@
+name: EXILE OS CI Pipeline
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "Nebula-Kernel/**"
+      - "Meta/Exile/**"
+      - "Toolchain/**"
+      - "Userland/**"
+      - "AK/**"
+      - "Base/**"
+      - "Ports/**"
+      - "Ladybird/**"
+      - "CMakeLists.txt"
+      - ".github/actions/**"
+      - ".github/workflows/**"
+  push:
+    branches: [main]
+    paths:
+      - "Nebula-Kernel/**"
+      - "Meta/Exile/**"
+      - "Toolchain/**"
+      - "Userland/**"
+      - "AK/**"
+      - "Base/**"
+      - "Ports/**"
+      - "Ladybird/**"
+      - "CMakeLists.txt"
+      - ".github/actions/**"
+      - ".github/workflows/**"
+
+permissions:
+  contents: read
+
+env:
+  RUSTUP_TOOLCHAIN: "1.91.1"
+
+concurrency:
+  group: exile-pipeline-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  toolchain:
+    name: Toolchain artifact
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/toolchain
+
+  format:
+    name: Rust formatting repair
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref }}
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          components: rustfmt
+      - name: Format every Rust workspace checked by quality
+        shell: bash
+        env:
+          PR_BRANCH: ${{ github.event.pull_request.head.ref || '' }}
+        run: |
+          set -euo pipefail
+          manifests=(
+            Nebula-Kernel/Core/Scheduler/Cargo.toml
+            Nebula-Kernel/Core/Memory/Cargo.toml
+            Nebula-Kernel/Core/Interrupts/Cargo.toml
+            Meta/Exile/platform/Cargo.toml
+            Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-7/Cargo.toml
+            Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/Cargo.toml
+            Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-9/Cargo.toml
+            Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/Cargo.toml
+            Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-11/Cargo.toml
+          )
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            for manifest in "${manifests[@]}"; do
+              cargo fmt --manifest-path "$manifest"
+            done
+            find Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-* -path "*/tests/*.rs" -type f -print0 | xargs -0 -r rustfmt --edition 2024
+            if ! git diff --quiet; then
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add -u
+              git commit -m "Apply rustfmt to active Rust workspaces"
+              git push origin "HEAD:$PR_BRANCH"
+
+            fi
+          else
+            for manifest in "${manifests[@]}"; do
+              cargo fmt --manifest-path "$manifest" -- --check
+            done
+          fi
+
+  euk:
+    name: EUK and GUARDIAN regression stage
+    needs: [toolchain, quality]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/euk
+
+  omni:
+    name: OMNI Rust/Zig regression stage
+    needs: [toolchain, quality]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/omni
+
+  core:
+    name: Shared scheduler, memory, interrupt and platform stage
+    needs: [toolchain, quality]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/core
+
+  kernel:
+    name: Kernel ELF artifact
+    needs: [euk, omni, core]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/kernel-build
+
+  userland:
+    name: Userland integration status artifact
+    needs: [toolchain, quality]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/userland
+
+  quality:
+    name: Quality evidence artifact
+    needs: [toolchain, format]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref }}
+          fetch-depth: 0
+      - uses: ./.github/actions/quality
+
+  image:
+    name: Kernel acceptance ISO artifact
+    needs: [kernel, userland]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/image
+
+  test:
+    name: Boot and runtime evidence
+    needs: [image, quality]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/test

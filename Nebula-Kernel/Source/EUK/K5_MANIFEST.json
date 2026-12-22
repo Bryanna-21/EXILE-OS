@@ -85,9 +85,8 @@
     "Boot image authentication pipeline interface with external reviewed hasher/signature verifier and authorized key enrollment/revocation policy.",
     "Update transaction state machine bound to authenticated staged bytes and explicit uncertain-commit recovery state."
   ],
-  "new_file_count": 6,
+  "new_file_count": 5,
   "new_paths": [
-    ".github/workflows/euk-k5-release-readiness.yml",
     "Nebula-Kernel/Source/EUK/K5_MANIFEST.json",
     "Nebula-Kernel/Source/EUK/scripts/audit_k5.py",
     "Nebula-Kernel/Source/EUK/scripts/test_k5.py",

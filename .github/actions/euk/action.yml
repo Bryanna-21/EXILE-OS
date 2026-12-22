@@ -1,0 +1,147 @@
+name: EUK host, no_std and milestone regression
+description: Run EUK foundation, GUARDIAN, process, service and security validation suites.
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/restore-archived-docs
+    - uses: actions/download-artifact@v4
+      with:
+        name: exile-toolchain-manifest
+        path: ${{ runner.temp }}/toolchain
+    - uses: actions/setup-python@v7
+      with:
+        python-version: "3.12"
+    - uses: dtolnay/rust-toolchain@1.91.1
+      with:
+        targets: x86_64-unknown-none
+        components: rustfmt, clippy
+    - name: Install EUK validation runtime tools
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends gcc binutils nasm cmake qemu-system-x86 qemu-system-arm grub-pc-bin grub-common xorriso mtools
+    - uses: mlugg/setup-zig@v2
+      with:
+        version: 0.15.2
+    - name: Verify pinned compiler and target
+      shell: bash
+      run: |
+        set -euo pipefail
+        grep -q '"rustc": "1.91.1"' "${RUNNER_TEMP}/toolchain/exile-toolchain-manifest.json"
+        test "$(rustc --version | awk '{print $2}')" = "1.91.1"
+        test -d "$(rustc --print target-libdir --target x86_64-unknown-none)"
+        echo "EUK_RUSTC=$(rustup which --toolchain 1.91.1 rustc)" >> "$GITHUB_ENV"
+        echo "EUK_HOST_RUSTC=$(rustup which --toolchain 1.91.1 rustc)" >> "$GITHUB_ENV"
+        echo "EUK_SYSROOT=$(rustc +1.91.1 --print sysroot)" >> "$GITHUB_ENV"
+    - name: Test Exile build and validation orchestrators
+      shell: bash
+      run: |
+        python3 -I -B Meta/Exile/build/tests/test_exile_build.py
+        python3 -I -B Meta/Exile/validation/tests/test_exile_validate.py
+        python3 Meta/Exile/validation/exile_validate.py --out "${RUNNER_TEMP}/euk-host-validation" --only host.euk.tests --allow-partial
+    - name: Run EUK architecture and ownership audits
+      shell: bash
+      run: |
+        set -euo pipefail
+        S=Nebula-Kernel/Source/EUK/scripts
+        for audit in audit.py audit_k1.py audit_h1.py audit_h2.py audit_h3.py audit_h4.py audit_h5.py audit_i1.py audit_i2.py audit_k2_memory.py audit_k2_runtime.py audit_k_service.py audit_u3.py audit_u4.py audit_vm_runtime.py; do
+          python3 "$S/$audit"
+        done
+    - name: Run EUK foundation, memory, VM and ownership suites
+      shell: bash
+      run: |
+        set -euo pipefail
+        S=Nebula-Kernel/Source/EUK/scripts
+        python3 "$S/test_a1.py"
+        python3 "$S/test.py"
+        python3 "$S/test_b_memory.py"
+        python3 "$S/test_b3.py"
+        python3 "$S/test_f4.py"
+        python3 "$S/test_f5.py"
+        python3 "$S/test_h4.py"
+        python3 "$S/test_h4_integration.py"
+        python3 "$S/test_h4_failure_recovery.py"
+        python3 "$S/test_h4_nostd.py"
+        python3 "$S/apply_h5.py"
+        python3 "$S/test_h5.py"
+        python3 "$S/test_h5_integration.py"
+        python3 "$S/test_h5_recovery.py"
+        python3 "$S/test_h5_nostd.py"
+        python3 "$S/test_apply_h2.py"
+        python3 "$S/test_h2.py"
+        python3 "$S/test_apply_h3.py"
+        python3 "$S/test_h3.py"
+        python3 "$S/test_u2.py"
+        python3 "$S/test_u3.py"
+        python3 "$S/test_u4.py"
+        python3 "$S/test_apply_u4.py"
+        python3 "$S/test_vm_runtime_backend.py"
+    - name: Run EUK device, interrupt, process, service and security suites
+      shell: bash
+      run: |
+        set -euo pipefail
+        S=Nebula-Kernel/Source/EUK/scripts
+        python3 "$S/test_g2.py"
+        python3 "$S/test_g3.py"
+        python3 "$S/test_i1.py"
+        python3 "$S/test_apply_i1.py"
+        python3 "$S/test_i1_integration.py" --regressions
+        python3 "$S/test_i2.py"
+        python3 "$S/test_i2_integration.py"
+        python3 "$S/test_j1.py"
+        python3 "$S/test_j1_integration.py"
+        python3 "$S/test_j2.py"
+        python3 "$S/test_j2_integration.py"
+        python3 "$S/test_j3.py"
+        python3 "$S/test_j3_integration.py"
+        python3 "$S/test_j4.py"
+        python3 "$S/test_j4_integration.py"
+        python3 "$S/test_j5.py"
+        python3 "$S/test_j5_integration.py"
+        python3 "$S/test_j5_j4_bridge.py"
+        python3 "$S/test_k3.py"
+        python3 "$S/test_k4.py"
+        python3 "$S/test_k4_device_boundaries.py"
+        python3 "$S/test_k_service.py"
+        python3 "$S/test_k5.py"
+        python3 "$S/test_k5_auth.py"
+        python3 "$S/test_k5_rollback.py"
+        python3 "$S/test_reproducible_build.py"
+        python3 "$S/test_k6.py"
+        python3 "$S/test_k7.py"
+        python3 "$S/test_guardian_a1.py"
+        python3 "$S/test_guardian_a2.py"
+        python3 "$S/test_guardian_a3.py"
+        python3 "$S/test_guardian_a4.py"
+        python3 "$S/test_guardian_a5.py"
+        python3 "$S/test_guardian_b.py"
+        python3 "$S/test_guardian_c.py"
+        python3 "$S/test_guardian_d.py"
+        python3 "$S/test_guardian_e.py"
+        python3 "$S/test_guardian_f.py"
+        python3 "$S/test_guardian_f5.py"
+        python3 "$S/test_guardian_f6.py"
+        python3 "$S/audit_guardian_f7.py"
+        python3 "$S/test_guardian_f7.py"
+        python3 "$S/test_nebula_scheduler.py"
+    - name: Publish EUK validation evidence
+      shell: bash
+      run: |
+        python3 - <<'PY'
+        import json, os
+        from pathlib import Path
+        report = {
+            "stage": "euk",
+            "status": "passed",
+            "coverage": ["EUK host tests", "EUK no_std compile", "EUK ownership and teardown", "J1-J5", "K3-K5", "K-Service", "K6-K7", "GUARDIAN A1-F7"]
+        }
+        Path(os.environ["RUNNER_TEMP"], "euk-evidence.json").write_text(json.dumps(report, indent=2) + "\n")
+        PY
+    - uses: actions/upload-artifact@v4
+      with:
+        name: exile-euk-evidence
+        path: |
+          ${{ runner.temp }}/euk-evidence.json
+          ${{ runner.temp }}/euk-host-validation/
+        if-no-files-found: error
+        retention-days: 30

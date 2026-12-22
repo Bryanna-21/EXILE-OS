@@ -1,0 +1,66 @@
+name: OMNI Rust and Zig regression
+description: Validate hosted and freestanding OMNI batches and ABI/IPC contracts.
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: exile-toolchain-manifest
+        path: ${{ runner.temp }}/toolchain
+    - uses: dtolnay/rust-toolchain@1.91.1
+      with:
+        targets: x86_64-unknown-none
+        components: rustfmt, clippy
+    - uses: mlugg/setup-zig@v2
+      with:
+        version: 0.15.2
+    - name: Verify toolchain artifact
+      shell: bash
+      run: |
+        grep -q '"zig": "0.15.2"' "${RUNNER_TEMP}/toolchain/exile-toolchain-manifest.json"
+    - name: Run OMNI Rust hosted and no_std suites
+      shell: bash
+      run: |
+        set -euo pipefail
+        for b in 7 8 9 10 11; do
+          d="Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-$b"
+          cargo fmt --manifest-path "$d/Cargo.toml" -- --check
+          cargo clippy --manifest-path "$d/Cargo.toml" --offline --all-targets -- -D warnings
+          cargo check --manifest-path "$d/Cargo.toml" --offline --locked --target x86_64-unknown-none
+          cargo test --manifest-path "$d/Cargo.toml" --offline --locked
+          cargo test --manifest-path "$d/Cargo.toml" --offline --locked --release
+        done
+    - name: Run OMNI ABI, toolchain and IPC conformance validators
+      shell: bash
+      run: |
+        python3 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-9/scripts/check_abi_conformance.py
+        python3 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/scripts/check_toolchain.py
+        python3 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-11/scripts/check_ipc_conformance.py
+    - name: Run OMNI Zig hosted suites
+      shell: bash
+      run: |
+        set -euo pipefail
+        for b in 2 3 4 5 6; do
+          (cd "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-$b" && zig build test --summary all)
+        done
+    - name: Publish OMNI validation evidence
+      shell: bash
+      run: |
+        python3 - <<'PY'
+        import json, os
+        from pathlib import Path
+        report = {
+            "stage": "omni",
+            "status": "passed",
+            "rust_batches": [7, 8, 9, 10, 11],
+            "zig_batches": [2, 3, 4, 5, 6],
+            "checks": ["fmt", "clippy", "no_std target check", "host debug tests", "host release tests", "ABI/toolchain/IPC conformance"]
+        }
+        Path(os.environ["RUNNER_TEMP"], "omni-evidence.json").write_text(json.dumps(report, indent=2) + "\n")
+        PY
+    - uses: actions/upload-artifact@v4
+      with:
+        name: exile-omni-evidence
+        path: ${{ runner.temp }}/omni-evidence.json
+        if-no-files-found: error
+        retention-days: 30

@@ -178,10 +178,7 @@ impl<const N: usize> SchedulerRuntime<N> {
         self.policy.current()
     }
 
-    pub fn block_current(
-        &mut self,
-        reason: BlockReason,
-    ) -> Result<BlockOutcome, RuntimeError> {
+    pub fn block_current(&mut self, reason: BlockReason) -> Result<BlockOutcome, RuntimeError> {
         Ok(self.policy.block_current(reason)?)
     }
 
@@ -208,11 +205,7 @@ impl<const N: usize> SchedulerRuntime<N> {
         Ok(self.policy.kill(handle, status)?)
     }
 
-    pub fn set_priority(
-        &mut self,
-        handle: Handle,
-        priority: Priority,
-    ) -> Result<(), RuntimeError> {
+    pub fn set_priority(&mut self, handle: Handle, priority: Priority) -> Result<(), RuntimeError> {
         Ok(self.policy.set_priority(handle, priority)?)
     }
 
@@ -300,9 +293,15 @@ mod tests {
             sequence: plan.sequence().wrapping_add(1),
             ..plan
         };
-        assert_eq!(runtime.complete_switch(forged), Err(RuntimeError::StaleCompletion));
+        assert_eq!(
+            runtime.complete_switch(forged),
+            Err(RuntimeError::StaleCompletion)
+        );
         runtime.complete_switch(plan).unwrap();
-        assert_eq!(runtime.complete_switch(plan), Err(RuntimeError::StaleCompletion));
+        assert_eq!(
+            runtime.complete_switch(plan),
+            Err(RuntimeError::StaleCompletion)
+        );
     }
 
     #[test]
@@ -317,7 +316,10 @@ mod tests {
         assert!(!same.switched);
         assert_eq!(same.prev, Some(same.next));
         assert!(!runtime.switch_pending());
-        assert_eq!(runtime.complete_current_switch(), Err(RuntimeError::StaleCompletion));
+        assert_eq!(
+            runtime.complete_current_switch(),
+            Err(RuntimeError::StaleCompletion)
+        );
         assert!(!runtime.switch_pending());
         runtime.check_invariants().unwrap();
     }

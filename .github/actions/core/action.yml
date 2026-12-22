@@ -1,0 +1,53 @@
+name: Shared kernel core contract tests
+description: Test canonical scheduler, memory, interrupt and platform crates.
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: exile-toolchain-manifest
+        path: ${{ runner.temp }}/toolchain
+    - name: Verify pinned toolchain artifact
+      shell: bash
+      run: |
+        grep -q '"rustc": "1.91.1"' "${RUNNER_TEMP}/toolchain/exile-toolchain-manifest.json"
+    - uses: dtolnay/rust-toolchain@1.91.1
+      with:
+        targets: x86_64-unknown-none
+        components: rustfmt, clippy
+    - name: Run shared contract and platform tests
+      shell: bash
+      run: |
+        set -euo pipefail
+        for manifest in \
+          Nebula-Kernel/Core/Scheduler/Cargo.toml \
+          Nebula-Kernel/Core/Memory/Cargo.toml \
+          Nebula-Kernel/Core/Interrupts/Cargo.toml \
+          Meta/Exile/platform/Cargo.toml; do
+          cargo fmt --manifest-path "$manifest" -- --check
+          if [[ "$manifest" != "Meta/Exile/platform/Cargo.toml" ]]; then
+            cargo check --manifest-path "$manifest" --offline --locked --target x86_64-unknown-none
+          fi
+          cargo test --manifest-path "$manifest" --offline --locked
+          cargo test --manifest-path "$manifest" --offline --locked --release
+        done
+    - name: Publish shared-core validation evidence
+      shell: bash
+      run: |
+        python3 - <<'PY'
+        import json, os
+        from pathlib import Path
+        report = {
+            "stage": "core",
+            "status": "passed",
+            "crates": ["Scheduler", "Memory", "Interrupts", "Exile platform"],
+            "checks": ["fmt", "no_std target check", "host debug tests", "host release tests"]
+        }
+        Path(os.environ["RUNNER_TEMP"], "core-evidence.json").write_text(json.dumps(report, indent=2) + "\n")
+        PY
+    - uses: actions/upload-artifact@v4
+      with:
+        name: exile-core-evidence
+        path: ${{ runner.temp }}/core-evidence.json
+        if-no-files-found: error
+        retention-days: 30

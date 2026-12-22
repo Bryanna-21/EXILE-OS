@@ -86,13 +86,56 @@ def error_code_vectors():
     table = re.search(r"pub const EXCEPTIONS: \[ExceptionInfo; 32\] = \[(.*?)\];", text, re.S)
     if not table:
         raise SystemExit("cannot find shared EXCEPTIONS table in Core/Interrupts/src/lib.rs")
-    entries = re.findall(
-        r'e\((\d+),\s*"[^"]+",\s*"[^"]+",\s*Class::[A-Za-z]+,\s*(true|false)\)',
-        table.group(1),
-    )
-    if len(entries) != 32:
-        raise SystemExit(f"expected 32 shared exception metadata entries, found {len(entries)}")
-    return {int(vector) for vector, has_error in entries if has_error == "true"}
+    # ExceptionInfo entries may be formatted across multiple lines by rustfmt.
+    # Parse each balanced-by-formatting e(...) call independently instead of assuming
+    # every field is on one line.
+    entries = []
+    source = table.group(1)
+    position = 0
+    while True:
+        match = re.search(r"\be\s*\(", source[position:])
+        if match is None:
+            break
+        opening = position + match.end() - 1
+        depth = 0
+        in_string = False
+        escaped = False
+        closing = None
+        for index in range(opening, len(source)):
+            char = source[index]
+            if in_string:
+                if escaped:
+                    escaped = False
+                elif char == "\\":
+                    escaped = True
+                elif char == '"' :
+                    in_string = False
+                continue
+            if char == '"' :
+                in_string = True
+            elif char == "(" :
+                depth += 1
+            elif char == ")" :
+                depth -= 1
+                if depth == 0:
+                    closing = index
+                    break
+        if closing is None:
+            raise SystemExit("unterminated shared exception metadata entry")
+        call = source[opening + 1:closing]
+        vector = re.match(r"\s*(\d+)\s*,", call)
+        has_error = re.search(r",\s*(true|false),?\s*$", call)
+        if vector is None or has_error is None:
+            raise SystemExit(f"cannot parse shared exception metadata entry: {call.strip()!r}")
+        entries.append((int(vector.group(1)), has_error.group(1)))
+        position = closing + 1
+    vectors = [vector for vector, _ in entries]
+    if len(entries) != 32 or sorted(vectors) != list(range(32)):
+        raise SystemExit(
+            f"expected exactly one shared exception metadata entry for vectors 0..31; "
+            f"found {len(entries)} entries with vectors {sorted(vectors)}"
+        )
+    return {vector for vector, has_error in entries if has_error == "true"}
 
 
 def generate():

@@ -77,8 +77,8 @@ impl<T> Drop for SpinLockGuard<'_, T> {
 
 #[cfg(test)]
 mod tests {
-    use std::prelude::v1::*;
     use super::*;
+    use std::prelude::v1::*;
     use std::sync::Arc;
 
     #[test]
