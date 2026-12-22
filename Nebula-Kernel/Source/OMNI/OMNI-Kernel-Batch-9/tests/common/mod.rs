@@ -10,7 +10,9 @@ use omni_kernel7::sched::{Sched, SpaceId, ThreadId};
 use omni_kernel7::syscall::{Kernel, SyscallFrame};
 use omni_kernel7::uaccess::Perm;
 use omni8::frames::FrameAllocator;
-use omni8::nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory};
+use omni8::nebula_memory_contract::{
+    FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory,
+};
 use omni8::paging::{Mapper, Perms, UserWindow};
 use omni9::PagedBacking;
 use std::collections::HashMap;
@@ -56,7 +58,8 @@ impl PhysicalMemory for SimPhys {
         if !phys.is_multiple_of(8) {
             return Err(MemoryError::Misaligned);
         }
-        Ok(self.frames
+        Ok(self
+            .frames
             .get(&(phys & !0xFFF))
             .map_or(0, |f| f[((phys & 0xFFF) / 8) as usize]))
     }
@@ -73,7 +76,10 @@ impl PhysicalMemory for SimPhys {
 
     fn read_bytes(&self, address: PhysAddr, output: &mut [u8]) -> Result<(), MemoryError> {
         for (index, byte) in output.iter_mut().enumerate() {
-            let current = address.get().checked_add(index as u64).ok_or(MemoryError::AddressOverflow)?;
+            let current = address
+                .get()
+                .checked_add(index as u64)
+                .ok_or(MemoryError::AddressOverflow)?;
             let word_address = PhysAddr::new(current & !7)?;
             let word = self.read_u64(word_address)?;
             *byte = word.to_le_bytes()[(current & 7) as usize];
@@ -93,7 +99,9 @@ impl PhysicalMemory for SimPhys {
     }
 
     fn zero_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
-        self.frame(frame.get()).iter_mut().for_each(|word| *word = 0);
+        self.frame(frame.get())
+            .iter_mut()
+            .for_each(|word| *word = 0);
         Ok(())
     }
 }
