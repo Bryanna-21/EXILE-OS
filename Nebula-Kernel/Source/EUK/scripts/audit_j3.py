@@ -478,8 +478,9 @@ def main():
         # Serenity retirement may remove legacy Kernel files, but it must not
         # add, modify, or rename anything under the protected Kernel/ tree.
         retirement_branch = "omni/remove-serenity-kernel-2026-12-18"
+        allowed_prefixes = ALLOWED_PREFIXES
         if branch == "repair/ci-red-k3-omni8-2026-12-22":
-            ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
+            allowed_prefixes = allowed_prefixes + (
                 "Meta/Exile/validation/exile_validate.py",
                 "Nebula-Kernel/Core/Interrupts/src/controller.rs",
                 "Nebula-Kernel/Core/Interrupts/src/lib.rs",
@@ -544,10 +545,10 @@ def main():
                 need(retirement_context and status in ("D", "M"),
                      f"legacy Serenity validation helper changed outside retirement scope: {rel}")
                 continue
-            need(rel.startswith(ALLOWED_PREFIXES), f"unauthorized changed path: {rel}")
+            need(rel.startswith(allowed_prefixes), f"unauthorized changed path: {rel}")
         for rel in untracked:
             need(not rel.startswith("Kernel/"), f"protected Kernel path added: {rel}")
-            need(rel.startswith(ALLOWED_PREFIXES), f"unauthorized untracked path: {rel}")
+            need(rel.startswith(allowed_prefixes), f"unauthorized untracked path: {rel}")
     except (FileNotFoundError, subprocess.CalledProcessError) as exc:
         detail = getattr(exc, "stderr", None)
         if isinstance(detail, bytes):
