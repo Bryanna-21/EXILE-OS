@@ -2,7 +2,7 @@
 # Generated from branch delivery/storage-manager-vfs-adapter-2026-12-22.
 # Verify with: sha256sum --check INTEGRATION-SHA256SUMS
 
-4546ae77684375f3643d1020500e0012b1e51b1c12d1ab0b5c4a78e9fed46eb2  .github/workflows/storage-manager-vfs.yml
+95d7d8a6bba2a67cb986d96f0e3b6377e2a9d18c39a6f508953867ae40105bf2  .github/workflows/storage-manager-vfs.yml
 6de872068591c8f3bd04036577f8b6f28db2dfd0b0617ee653adb1c76adcfca3  Userland/StorageManager/CMakeLists.txt
 6b3f665f1011d3b8237e6cff3cefbf4c0a9000bbcf8deccedd58625f6630d6af  Userland/StorageManager/include/exile/storage/storage_manager.hpp
 eecf8eb919a791cb67cc6aa75f8db689dd7f845f9cff614c2981e94ca21dfd10  Userland/StorageManager/include/exile/storage/vfs_mount_adapter.hpp
