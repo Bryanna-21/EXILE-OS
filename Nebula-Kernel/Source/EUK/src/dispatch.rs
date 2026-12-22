@@ -521,7 +521,7 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
         s.is_installed().then(|| s.with(|k| k.sched().load()))
     }
 
-    /// Number of live scheduler threads, including idle and blocked threads.
+    /// Number of live scheduler records, including blocked threads and idle.
     pub fn live_threads(&self, cpu: usize) -> Option<usize> {
         let s = self.slot(cpu)?;
         s.is_installed().then(|| s.with(|k| k.sched().live_threads()))
