@@ -80,8 +80,16 @@ mod tests {
     fn controller_capabilities_are_explicit_and_unsupported_ops_fail_closed() {
         let mut controller = AckOnly;
         assert_eq!(controller.kind(), ControllerKind::Pic8259);
-        assert!(controller.capabilities().contains(ControllerCapabilities::ACKNOWLEDGE));
-        assert!(!controller.capabilities().contains(ControllerCapabilities::MASK));
+        assert!(
+            controller
+                .capabilities()
+                .contains(ControllerCapabilities::ACKNOWLEDGE)
+        );
+        assert!(
+            !controller
+                .capabilities()
+                .contains(ControllerCapabilities::MASK)
+        );
         assert_eq!(controller.acknowledge(0x20), Ok(()));
         assert_eq!(controller.mask_irq(0), Err(ControllerError::Unsupported));
         assert_eq!(controller.unmask_irq(0), Err(ControllerError::Unsupported));
