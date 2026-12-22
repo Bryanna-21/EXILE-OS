@@ -94,26 +94,26 @@ def copy_euk_host_test_tree(repo, work):
     copy = os.path.join(work, "ExileKernel")
     pci_src = os.path.join(repo, "Meta", "Exile", "platform", "src", "hal", "pci.rs")
     shared_sources = {
-        "Memory": os.path.join(repo, "Nebula-Kernel", "Core", "Memory", "src", "contract.rs"),
-        "Interrupts": os.path.join(repo, "Nebula-Kernel", "Core", "Interrupts", "src", "lib.rs"),
+        "Memory": os.path.join(repo, "Nebula-Kernel", "Core", "Memory", "src"),
+        "Interrupts": os.path.join(repo, "Nebula-Kernel", "Core", "Interrupts", "src"),
     }
     if not os.path.isdir(src):
         raise FileNotFoundError(f"EUK source tree missing: {src}")
     if not os.path.isfile(pci_src):
         raise FileNotFoundError(f"shared platform PCI source missing: {pci_src}")
-    for component, source in shared_sources.items():
-        if not os.path.isfile(source):
-            raise FileNotFoundError(f"shared {component} contract source missing: {source}")
+    for component, source_dir in shared_sources.items():
+        if not os.path.isdir(source_dir):
+            raise FileNotFoundError(f"shared {component} source directory missing: {source_dir}")
     os.makedirs(work, exist_ok=True)
     shutil.rmtree(copy, ignore_errors=True)
     shutil.copytree(src, copy, ignore=shutil.ignore_patterns("build", "__pycache__"))
-    # The copied EUK modules use #[path] references four levels above src/*.
-    # Stage those exact shared sources beside the temporary validation work tree.
+    # EUK imports shared modules that themselves declare child modules.
+    # Copy each complete source directory into the isolated validation workspace.
     shared_root = os.path.join(os.path.dirname(work), "Core")
-    for component, source in shared_sources.items():
-        destination = os.path.join(shared_root, component, "src", os.path.basename(source))
+    for component, source_dir in shared_sources.items():
+        destination = os.path.join(shared_root, component, "src")
         os.makedirs(os.path.dirname(destination), exist_ok=True)
-        shutil.copy2(source, destination)
+        shutil.copytree(source_dir, destination, dirs_exist_ok=True)
     # The standalone G1 host test resolves its PCI source from two distinct roots.
     pci_dst = os.path.join(os.path.dirname(work), "Meta", "Exile", "platform", "src", "hal", "pci.rs")
     pci_test_dst = os.path.join(os.path.dirname(os.path.dirname(work)), "Meta", "Exile", "platform", "src", "hal", "pci.rs")
