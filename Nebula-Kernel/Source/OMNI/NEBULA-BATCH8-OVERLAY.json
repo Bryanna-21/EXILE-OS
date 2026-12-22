@@ -183,8 +183,8 @@
     },
     {
       "path": "src/lib.rs",
-      "git_blob_sha": "a140cab2ce2dffb09c1ea63ebcc8430ddf0f8c8f",
-      "bytes": 1340
+      "git_blob_sha": "39ef03f93b9adb4d417f208d74f6c3bd0bb06681",
+      "bytes": 1310
     },
     {
       "path": "src/modules.rs",
