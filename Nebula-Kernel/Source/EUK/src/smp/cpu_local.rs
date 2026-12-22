@@ -301,6 +301,21 @@ pub fn init_slot(id: CpuId, apic_id: u32, stack_top: u64) -> Result<(), SmpError
     s.cpu_id.store(id, Ordering::Release);
     s.apic_id.store(apic_id, Ordering::Release);
     s.kernel_stack_top.store(stack_top, Ordering::Release);
+    s.current_thread.store(0, Ordering::Release);
+    s.preempt_count.store(0, Ordering::Release);
+    s.irq_depth.store(0, Ordering::Release);
+    s.need_resched.store(false, Ordering::Release);
+    s.timer_ticks.store(0, Ordering::Release);
+    for counter in &s.ipi_handled {
+        counter.store(0, Ordering::Release);
+    }
+    for counter in &s.ipi_sent {
+        counter.store(0, Ordering::Release);
+    }
+    s.sched_ticks.store(0, Ordering::Release);
+    s.syscall_user_rsp.store(0, Ordering::Release);
+    s.set_active_space(0);
+    s.set_active_process(0, 0);
     s.set_active_cr3(0);
     Ok(())
 }
@@ -411,6 +426,28 @@ mod hw {
         Ok(top)
     }
 
+    /// Releases the AP's old GDT/TSS preparation after a confirmed stop. The AP must
+    /// already be in Starting (the BSP won Stopped -> Starting) and have no live context.
+    pub fn reset_prepared_ap(id: CpuId) -> Result<(), SmpError> {
+        let i = id as usize;
+        if i == 0 || i >= MAX_CPUS {
+            return Err(SmpError::BadCpu);
+        }
+        let slot = cpu(id).ok_or(SmpError::BadCpu)?;
+        if slot.state() != CpuState::Starting
+            || slot.current_thread.load(Ordering::Acquire) != 0
+            || slot.irq_depth.load(Ordering::Acquire) != 0
+            || slot.preempt_count.load(Ordering::Acquire) != 0
+            || slot.active_space() != 0
+            || slot.active_process() != 0
+            || slot.active_pid() != 0
+        {
+            return Err(SmpError::InvalidState);
+        }
+        PREPARED[i].store(false, Ordering::Release);
+        Ok(())
+    }
+
     /// Updates the already-loaded TSS.RSP0 for the calling AP. The slot is CPU-owned after
     /// `load_this_cpu`; callers must execute on that AP with interrupts disabled.
     pub(super) fn set_kernel_stack(id: CpuId, top: u64) -> Result<(), SmpError> {
@@ -482,7 +519,7 @@ mod hw {
 }
 
 #[cfg(target_arch = "x86_64")]
-pub use hw::{capture_bsp_idt, load_this_cpu, prepare_ap};
+pub use hw::{capture_bsp_idt, load_this_cpu, prepare_ap, reset_prepared_ap};
 
 /// Points `IA32_GS_BASE` at slot `id` on the calling CPU.
 #[cfg(all(target_arch = "x86_64", not(test)))]

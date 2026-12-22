@@ -54,6 +54,11 @@ pub enum StartError {
 
 pub trait Platform {
     /// Builds everything the AP needs before it runs (stack, GDT/TSS, trampoline parameters).
+    /// Re-arm a previously stopped AP's descriptor/stack preparation state.
+    /// Initial startup does not call this hook.
+    fn reset_stopped(&mut self, _cpu: CpuId, _apic_id: u32) -> Result<(), SmpError> {
+        Ok(())
+    }
     fn prepare(&mut self, cpu: CpuId, apic_id: u32) -> Result<(), SmpError>;
     fn send_init(&mut self, apic_id: u32) -> Result<(), SmpError>;
     fn send_sipi(&mut self, apic_id: u32, vector: u8) -> Result<(), SmpError>;
@@ -79,7 +84,7 @@ fn fail_started<P: Platform>(
     }
 }
 
-/// Starts one AP. `Ok` means the AP checked in and is `Online`.
+/// Starts one AP from Offline, or safely restarts one from Stopped. Ok means it checked in.
 pub fn start_ap<P: Platform>(
     p: &mut P,
     cpu: CpuId,
@@ -90,7 +95,13 @@ pub fn start_ap<P: Platform>(
         return Err(StartError::BadState); // the BSP is never "started"
     }
     let slot = cpu_local::cpu(cpu).ok_or(StartError::Prepare(SmpError::BadCpu))?;
-    if !slot.transition(CpuState::Offline, CpuState::Starting) {
+    let previous = slot.state();
+    let restarting = match previous {
+        CpuState::Offline => false,
+        CpuState::Stopped => true,
+        _ => return Err(StartError::BadState),
+    };
+    if !slot.transition(previous, CpuState::Starting) {
         return Err(StartError::BadState);
     }
     let fail = |slot: &cpu_local::CpuLocal, e: StartError| {
@@ -100,6 +111,12 @@ pub fn start_ap<P: Platform>(
         );
         Err(e)
     };
+    if restarting {
+        if let Err(e) = p.reset_stopped(cpu, apic_id) {
+            let _ = slot.transition(CpuState::Starting, CpuState::Stopped);
+            return Err(StartError::Prepare(e));
+        }
+    }
     if let Err(e) = p.prepare(cpu, apic_id) {
         return fail(slot, StartError::Prepare(e));
     }
@@ -256,6 +273,9 @@ mod hw {
     }
 
     impl Platform for HwPlatform {
+        fn reset_stopped(&mut self, cpu: CpuId, _apic_id: u32) -> Result<(), SmpError> {
+            cpu_local::reset_prepared_ap(cpu)
+        }
         fn prepare(&mut self, cpu: CpuId, apic_id: u32) -> Result<(), SmpError> {
             let top = cpu_local::prepare_ap(cpu, apic_id, self.map_limit)?;
             let cr3 = u32::try_from(read_cr3() & 0x000F_FFFF_FFFF_F000)
@@ -307,6 +327,8 @@ mod hw {
         if unsafe { cpu_local::load_this_cpu(cpu) }.is_err() {
             bad(slot);
         }
+        // The AP enters on the BSP's kernel page tables; publish that root before check-in.
+        slot.set_active_cr3(read_cr3() & 0x000F_FFFF_FFFF_F000);
         let (Some(mode), base) = (local_apic::hw_mode(), local_apic::DEFAULT_APIC_BASE) else {
             bad(slot)
         };
@@ -362,6 +384,8 @@ mod tests {
         behaviour: [Behaviour; 8],
         late_at: [Option<u64>; 8],
         prepared: Vec<CpuId>,
+        resets: Vec<CpuId>,
+        fail_reset: Option<CpuId>,
         fail_prepare: Option<CpuId>,
         fail_second_sipi: Option<CpuId>,
         delay_error: bool,
@@ -378,6 +402,8 @@ mod tests {
                 behaviour: [Behaviour::OnlineAfter(1); 8],
                 late_at: [None; 8],
                 prepared: vec![],
+                resets: vec![],
+                fail_reset: None,
                 fail_prepare: None,
                 fail_second_sipi: None,
                 delay_error: false,
@@ -400,6 +426,13 @@ mod tests {
     }
 
     impl Platform for Mock {
+        fn reset_stopped(&mut self, cpu: CpuId, _apic: u32) -> Result<(), SmpError> {
+            if self.fail_reset == Some(cpu) {
+                return Err(SmpError::Hardware);
+            }
+            self.resets.push(cpu);
+            Ok(())
+        }
         fn prepare(&mut self, cpu: CpuId, _apic: u32) -> Result<(), SmpError> {
             if self.fail_prepare == Some(cpu) {
                 return Err(SmpError::Hardware);
@@ -472,6 +505,30 @@ mod tests {
         assert_eq!(cpu_local::cpu(2).unwrap().state(), CpuState::Online);
         assert_eq!(m.inits, vec![1, 2, 3], "exactly one INIT per AP on success");
         assert_eq!(m.sipis[1..4], [2, 2, 2], "two SIPIs per AP");
+    }
+
+    #[test]
+    fn stopped_ap_restarts_only_after_platform_rearm_and_checks_in() {
+        let mut m = Mock::new();
+        cpu_local::cpu(1).unwrap().state.store(CpuState::Stopped as u8, Ordering::Release);
+        assert_eq!(start_ap(&mut m, 1, 1, &Timeouts::DEFAULT), Ok(()));
+        assert_eq!(m.resets, vec![1]);
+        assert_eq!(m.prepared, vec![1]);
+        assert_eq!(cpu_local::cpu(1).unwrap().state(), CpuState::Online);
+    }
+
+    #[test]
+    fn stopped_ap_rearm_failure_leaves_it_stopped_without_sending_ipis() {
+        let mut m = Mock::new();
+        m.fail_reset = Some(1);
+        cpu_local::cpu(1).unwrap().state.store(CpuState::Stopped as u8, Ordering::Release);
+        assert_eq!(
+            start_ap(&mut m, 1, 1, &Timeouts::DEFAULT),
+            Err(StartError::Prepare(SmpError::Hardware))
+        );
+        assert_eq!(cpu_local::cpu(1).unwrap().state(), CpuState::Stopped);
+        assert!(m.inits.is_empty());
+        assert!(m.sipis.iter().all(|count| *count == 0));
     }
 
     #[test]
