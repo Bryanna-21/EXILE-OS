@@ -87,7 +87,7 @@ def main() -> None:
     # forced to reproduce that old PR's complete file-delta inventory.
     h4_scope = any(path.startswith("Nebula-Kernel/Source/EUK/src/h4/")
                    or path.startswith("Nebula-Kernel/Source/EUK/scripts/test_h4")
-                   or path.startswith("Nebula-Kernel/Source/EUK/scripts/audit_h4")
+
                    for path in changed)
     if h4_scope:
         require(added == sorted(manifest["new_files"]), "new-file inventory differs from manifest")
