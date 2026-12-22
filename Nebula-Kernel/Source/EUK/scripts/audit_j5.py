@@ -78,6 +78,8 @@ def main():
             "Nebula-Kernel/Core/Interrupts/src/pic.rs",
             "Nebula-Kernel/Core/Memory/src/contract.rs",
             "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",
+            "Nebula-Kernel/Source/EUK/scripts/audit_guardian_b.py",
+            "Nebula-Kernel/Source/EUK/scripts/audit_guardian_c.py",
             "Nebula-Kernel/Source/EUK/scripts/audit_j1.py",
             "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
             "Nebula-Kernel/Source/EUK/scripts/audit_k3.py",
