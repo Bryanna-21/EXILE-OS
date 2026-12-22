@@ -19,6 +19,7 @@ use omni8::paging::{
     ADDR_MASK, ENTRIES, FrameSource, HUGE, HUGE_SIZE, MapError, Mapper, PAGE_SIZE, PRESENT, Perms,
     PhysMem, UserWindow,
 };
+use omni8::nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory};
 
 /// Frames can be handed back, which `FrameSource` alone cannot do.
 pub trait FrameRelease {
@@ -38,6 +39,8 @@ pub enum TxError {
     Map(MapError),
     /// More than `TX_MAX_UNITS` units requested. Nothing was changed.
     TooLarge,
+    /// A physical-memory write failed while replaying the rollback journal.
+    RollbackFailed,
 }
 
 struct Journal<'m, M: PhysMem> {
@@ -47,24 +50,28 @@ struct Journal<'m, M: PhysMem> {
     overflowed: bool,
 }
 
-impl<M: PhysMem> PhysMem for Journal<'_, M> {
-    fn read_u64(&self, phys: u64) -> u64 {
-        self.mem.read_u64(phys)
+impl<M: PhysMem> PhysicalMemory for Journal<'_, M> {
+    fn read_u64(&self, address: PhysAddr) -> Result<u64, MemoryError> {
+        self.mem.read_u64(address)
     }
-    fn write_u64(&mut self, phys: u64, value: u64) {
-        let old = self.mem.read_u64(phys);
+    fn write_u64(&mut self, address: PhysAddr, value: u64) -> Result<(), MemoryError> {
+        let old = self.mem.read_u64(address)?;
         if self.n < W {
-            self.log[self.n] = (phys, old);
+            self.log[self.n] = (address.get(), old);
             self.n += 1;
         } else {
-            self.overflowed = true; // unreachable given the up-front size check
+            self.overflowed = true;
         }
-        self.mem.write_u64(phys, value);
+        self.mem.write_u64(address, value)
     }
-    fn zero_frame(&mut self, phys: u64) {
-        // Only ever called on a frame allocated inside this transaction; it is freed on
-        // rollback, so its contents need no restoring.
-        self.mem.zero_frame(phys);
+    fn read_bytes(&self, address: PhysAddr, output: &mut [u8]) -> Result<(), MemoryError> {
+        self.mem.read_bytes(address, output)
+    }
+    fn write_bytes(&mut self, address: PhysAddr, input: &[u8]) -> Result<(), MemoryError> {
+        self.mem.write_bytes(address, input)
+    }
+    fn zero_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
+        self.mem.zero_frame(frame)
     }
 }
 
@@ -75,16 +82,19 @@ struct Tracker<'a, A: FrameSource> {
     overflowed: bool,
 }
 
-impl<A: FrameSource> FrameSource for Tracker<'_, A> {
-    fn alloc_frame(&mut self) -> Option<u64> {
-        let f = self.inner.alloc_frame()?;
+impl<A: FrameSource> FrameProvider for Tracker<'_, A> {
+    fn allocate_frame(&mut self) -> Result<FrameAddr, MemoryError> {
+        let frame = self.inner.allocate_frame()?;
         if self.n < F {
-            self.got[self.n] = f;
+            self.got[self.n] = frame.get();
             self.n += 1;
         } else {
-            self.overflowed = true; // unreachable given the up-front size check
+            self.overflowed = true;
         }
-        Some(f)
+        Ok(frame)
+    }
+    fn release_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
+        self.inner.release_frame(frame)
     }
 }
 
@@ -167,7 +177,9 @@ pub fn map_range_atomic<M: PhysMem, A: FrameSource + FrameRelease>(
             while i > 0 {
                 i -= 1;
                 let (slot, old) = journal.log[i];
-                journal.mem.write_u64(slot, old);
+                if journal.mem.write_u64(PhysAddr::new(slot).expect("journaled physical address"), old).is_err() {
+                    return Err(TxError::RollbackFailed);
+                }
             }
             let got = tracker.got;
             let n = tracker.n;
@@ -182,39 +194,49 @@ pub fn map_range_atomic<M: PhysMem, A: FrameSource + FrameRelease>(
 /// Free every page-table frame under `root` (PML4, PDPT, PD, PT levels) and the root itself.
 /// Leaf data frames are NOT freed: the caller owns them. Returns the number of table frames
 /// freed. Present entries that are not valid table pointers are skipped, not followed.
-pub fn destroy_tables<M: PhysMem, A: FrameRelease>(
+pub fn destroy_tables_checked<M: PhysMem, A: FrameRelease>(
     mem: &mut M,
     frames: &mut A,
     root: u64,
     phys_limit: u64,
-) -> usize {
+) -> Result<usize, MemoryError> {
     fn walk<M: PhysMem, A: FrameRelease>(
         mem: &mut M,
         frames: &mut A,
         table: u64,
         level: u8,
         limit: u64,
-    ) -> usize {
+    ) -> Result<usize, MemoryError> {
         let mut freed = 0;
-        // Levels: 4 = PML4, 3 = PDPT, 2 = PD, 1 = PT. A PT holds only leaves.
         if level > 1 {
             for i in 0..ENTRIES {
-                let e = mem.read_u64(table + i as u64 * 8);
+                let slot = table + i as u64 * 8;
+                let e = mem.read_u64(PhysAddr::new(slot)?)?;
                 if e & PRESENT == 0 || e & HUGE != 0 {
-                    continue; // absent, or a 1 GiB/2 MiB leaf
+                    continue;
                 }
                 let child = e & ADDR_MASK;
                 if child == 0 || child % PAGE_SIZE != 0 || child >= limit {
                     continue;
                 }
-                freed += walk(mem, frames, child, level - 1, limit);
+                freed += walk(mem, frames, child, level - 1, limit)?;
             }
         }
         frames.free_frame(table);
-        freed + 1
+        Ok(freed + 1)
     }
     if root == 0 || root % PAGE_SIZE != 0 || root >= phys_limit {
-        return 0;
+        return Ok(0);
     }
     walk(mem, frames, root, 4, phys_limit)
+}
+
+/// Compatibility wrapper; callers needing error reporting should use destroy_tables_checked.
+pub fn destroy_tables<M: PhysMem, A: FrameRelease>(
+    mem: &mut M,
+    frames: &mut A,
+    root: u64,
+    phys_limit: u64,
+) -> usize {
+    destroy_tables_checked(mem, frames, root, phys_limit).unwrap_or(0)
 }
