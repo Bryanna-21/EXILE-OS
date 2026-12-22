@@ -3,7 +3,7 @@
 use super::cr3::Cr3Port;
 use super::layout::KERNEL_IMAGE_BASE;
 use super::segments::RawSymbols;
-use crate::d5_address_space::{FrameAlloc, FrameError, MemError, PhysMem};
+use crate::d5_address_space::{FrameError, MemError};
 use crate::nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory};
 use crate::e3::vm::tlb::{TlbError, TlbInvalidator};
 
