@@ -71,9 +71,8 @@ need("for index in 0..controller.ioapic_count()" in k2_ioapic
      "K2 runtime must quiesce firmware-inherited IOAPIC routes before publication")
 need("pub fn mask_pin" in ioapic,
      "IOAPIC driver does not expose the pin-masking API required by K2")
-need("Nebula-Kernel/Source/EUK/src/ioapic.rs" in workflow and "Nebula-Kernel/Source/EUK/src/acpi/madt.rs" in workflow
-     and "Nebula-Kernel/Source/EUK/src/k2_ioapic.rs" in workflow and "Nebula-Kernel/Source/EUK/src/kernel.rs" in workflow,
-     "IOAPIC/MADT/runtime integration changes must trigger K2 validation")
+need('python3 "$S/test_k2_runtime_qemu.py"' in workflow,
+     "consolidated EUK CI action must execute the K2 pc/q35 runtime matrix")
 need("madt.isa_route(0)" in k2_ioapic and "route_gsi(" in k2_ioapic
      and ".unmask(vector)" in k2_ioapic,
      "K2 runtime does not configure and unmask the MADT-derived ISA timer route")
