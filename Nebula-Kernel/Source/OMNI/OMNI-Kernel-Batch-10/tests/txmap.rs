@@ -1,9 +1,11 @@
 //! SEC-14: transactional mapping and table teardown. HOSTED: page tables live in a hash map.
 
+use omni8::nebula_memory_contract::{
+    FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory,
+};
 use omni8::paging::{
     HUGE_SIZE, MapError, Mapper, PAGE_SIZE, PHYS_LIMIT, Perms, UserWindow, translate,
 };
-use omni8::nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory};
 use omni10::txmap::{FrameRelease, TX_MAX_UNITS, TxError, destroy_tables, map_range_atomic};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -26,7 +28,8 @@ impl Mem {
 impl PhysicalMemory for Mem {
     fn read_u64(&self, address: PhysAddr) -> Result<u64, MemoryError> {
         let phys = address.get();
-        Ok(self.0
+        Ok(self
+            .0
             .get(&(phys & !0xFFF))
             .map_or(0, |f| f[((phys & 0xFFF) / 8) as usize]))
     }
@@ -38,8 +41,9 @@ impl PhysicalMemory for Mem {
     fn read_bytes(&self, address: PhysAddr, output: &mut [u8]) -> Result<(), MemoryError> {
         for (index, byte) in output.iter_mut().enumerate() {
             let phys = address.get() + index as u64;
-            *byte = self.0.get(&(phys & !0xFFF))
-                .map_or(0, |frame| frame[((phys & 0xFFF) / 8) as usize].to_le_bytes()[(phys & 7) as usize]);
+            *byte = self.0.get(&(phys & !0xFFF)).map_or(0, |frame| {
+                frame[((phys & 0xFFF) / 8) as usize].to_le_bytes()[(phys & 7) as usize]
+            });
         }
         Ok(())
     }

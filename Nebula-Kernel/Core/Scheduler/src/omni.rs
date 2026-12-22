@@ -99,12 +99,14 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         let Some(handle) = identities.resolve(legacy_id) else {
             return Ok(None);
         };
-        self.slot.with(|kernel| {
-            if kernel.sched().thread(handle).is_err() {
-                return None;
-            }
-            Some(())
-        }).ok_or(Error::Thread(crate::thread::Error::Stale))?;
+        self.slot
+            .with(|kernel| {
+                if kernel.sched().thread(handle).is_err() {
+                    return None;
+                }
+                Some(())
+            })
+            .ok_or(Error::Thread(crate::thread::Error::Stale))?;
         self.wake(handle).map(Some)
     }
 
@@ -119,12 +121,14 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         let Some(handle) = identities.resolve(legacy_id) else {
             return Ok(None);
         };
-        self.slot.with(|kernel| {
-            if kernel.sched().thread(handle).is_err() {
-                return None;
-            }
-            Some(())
-        }).ok_or(Error::Thread(crate::thread::Error::Stale))?;
+        self.slot
+            .with(|kernel| {
+                if kernel.sched().thread(handle).is_err() {
+                    return None;
+                }
+                Some(())
+            })
+            .ok_or(Error::Thread(crate::thread::Error::Stale))?;
         dispatch::cancel(self.slot, handle).map(Some)
     }
 
@@ -147,10 +151,7 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
 
     /// Return the legacy ABI identity of the currently running canonical thread.
     /// An absent result means this thread has not been registered for the OMNI ABI.
-    pub fn current_legacy_id(
-        &self,
-        identities: &LegacyThreadMap<N>,
-    ) -> Option<u32> {
+    pub fn current_legacy_id(&self, identities: &LegacyThreadMap<N>) -> Option<u32> {
         let (handle, _) = self.current()?;
         identities.legacy_id_for(handle)
     }
@@ -167,7 +168,10 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
             return Ok(None);
         };
         Ok(self.slot.with(|kernel| {
-            kernel.sched().thread(handle).ok()
+            kernel
+                .sched()
+                .thread(handle)
+                .ok()
                 .map(|thread| (thread.state(), thread.exit_status()))
         }))
     }
@@ -292,10 +296,16 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
             crate::thread::WakeReason::None
         } else {
             self.slot.with(|kernel| {
-                kernel.sched().thread(resumed).map(|thread| thread.wake_reason())
+                kernel
+                    .sched()
+                    .thread(resumed)
+                    .map(|thread| thread.wake_reason())
             })?
         };
-        Ok(Some(crate::omni_sleep::translate_sleep_result(outcome, wake_reason)))
+        Ok(Some(crate::omni_sleep::translate_sleep_result(
+            outcome,
+            wake_reason,
+        )))
     }
 
     /// Block the mapped current OMNI thread through the canonical dispatcher.
@@ -333,9 +343,7 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
     ) -> Result<Option<BlockOutcome>, Error> {
         let identities_ptr = identities as *const LegacyThreadMap<N>;
         // SAFETY: the map is borrowed only for the pre/post-switch identity checks.
-        unsafe {
-            self.join_legacy_ptr(identities_ptr, caller_legacy_id, target_legacy_id)
-        }
+        unsafe { self.join_legacy_ptr(identities_ptr, caller_legacy_id, target_legacy_id) }
     }
 
     /// Pointer-based join adapter. It deliberately ends every identity-map borrow
@@ -368,7 +376,9 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         let Some(target) = target else {
             return Ok(None);
         };
-        let live = self.slot.with(|kernel| kernel.sched().thread(target).is_ok());
+        let live = self
+            .slot
+            .with(|kernel| kernel.sched().thread(target).is_ok());
         if !live {
             return Ok(None);
         }
@@ -440,17 +450,21 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         reason: BlockReason,
         deadline: Option<u64>,
     ) -> Result<Option<crate::omni_sleep::OmniSleepResult>, Error> {
-        if identities.is_null() { return Ok(None); }
-        let Some((current, _)) = self.current() else { return Ok(None); };
+        if identities.is_null() {
+            return Ok(None);
+        }
+        let Some((current, _)) = self.current() else {
+            return Ok(None);
+        };
         // SAFETY: caller guarantees a live identity map; this short borrow ends before switching.
         let caller_matches = unsafe { (&*identities).resolve(legacy_id) == Some(current) };
-        if !caller_matches { return Ok(None); }
+        if !caller_matches {
+            return Ok(None);
+        }
         let outcome = match deadline {
             Some(deadline) => {
                 // SAFETY: forwarded to the dispatcher's pinned-slot contract.
-                unsafe {
-                    dispatch::block_current_until_deadline(self.slot, reason, deadline)
-                }?
+                unsafe { dispatch::block_current_until_deadline(self.slot, reason, deadline) }?
             }
             None => {
                 // SAFETY: forwarded to the dispatcher's pinned-slot contract.
@@ -466,7 +480,10 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
             return Err(Error::Thread(crate::thread::Error::NotCurrent));
         }
         let wake_reason = self.slot.with(|kernel| {
-            kernel.sched().thread(resumed).map(|thread| thread.wake_reason())
+            kernel
+                .sched()
+                .thread(resumed)
+                .map(|thread| thread.wake_reason())
         })?;
         let result = if outcome == BlockOutcome::Continue {
             match wake_reason {
@@ -509,10 +526,16 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
             WakeReason::None
         } else {
             self.slot.with(|kernel| {
-                kernel.sched().thread(resumed).map(|thread| thread.wake_reason())
+                kernel
+                    .sched()
+                    .thread(resumed)
+                    .map(|thread| thread.wake_reason())
             })?
         };
-        Ok(crate::omni_sleep::translate_sleep_result(outcome, wake_reason))
+        Ok(crate::omni_sleep::translate_sleep_result(
+            outcome,
+            wake_reason,
+        ))
     }
 
     /// Wake a blocked or sleeping thread. Does not switch the calling context.
@@ -600,10 +623,14 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         }
         let mut reaped = 0;
         for legacy_id in candidates.into_iter().flatten() {
-            let Some(handle) = identities.resolve(legacy_id) else { continue; };
+            let Some(handle) = identities.resolve(legacy_id) else {
+                continue;
+            };
             let status = self.slot.with(|kernel| {
                 let thread = kernel.sched().thread(handle).ok()?;
-                if thread.state() != crate::thread::State::Terminated { return None; }
+                if thread.state() != crate::thread::State::Terminated {
+                    return None;
+                }
                 // The dispatcher destroy path enforces off-CPU/reap-ready before
                 // scrubbing and releasing the owned kernel stack.
                 kernel.destroy(handle).ok()
@@ -617,7 +644,6 @@ impl<'a, const N: usize, M: StackMemory> SyscallRuntime<'a, N, M> {
         reaped
     }
 }
-
 
 /// A legacy OMNI thread ID paired with its canonical Nebula handle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -656,7 +682,12 @@ impl<const N: usize> LegacyThreadMap<N> {
 
     /// Check the ID/capacity portion of a binding before allocating a canonical thread.
     pub fn ensure_id_available(&self, legacy_id: u32) -> Result<(), IdentityMapError> {
-        if self.entries.iter().flatten().any(|entry| entry.legacy_id == legacy_id) {
+        if self
+            .entries
+            .iter()
+            .flatten()
+            .any(|entry| entry.legacy_id == legacy_id)
+        {
             return Err(IdentityMapError::DuplicateLegacyId);
         }
         if self.entries.iter().all(Option::is_some) {
@@ -667,13 +698,26 @@ impl<const N: usize> LegacyThreadMap<N> {
 
     /// Associate one legacy ABI identity with a real, caller-supplied Nebula handle.
     pub fn bind(&mut self, legacy_id: u32, handle: Handle) -> Result<(), IdentityMapError> {
-        if self.entries.iter().flatten().any(|entry| entry.legacy_id == legacy_id) {
+        if self
+            .entries
+            .iter()
+            .flatten()
+            .any(|entry| entry.legacy_id == legacy_id)
+        {
             return Err(IdentityMapError::DuplicateLegacyId);
         }
-        if self.entries.iter().flatten().any(|entry| entry.handle == handle) {
+        if self
+            .entries
+            .iter()
+            .flatten()
+            .any(|entry| entry.handle == handle)
+        {
             return Err(IdentityMapError::DuplicateHandle);
         }
-        let slot = self.entries.iter_mut().find(|entry| entry.is_none())
+        let slot = self
+            .entries
+            .iter_mut()
+            .find(|entry| entry.is_none())
             .ok_or(IdentityMapError::Full)?;
         *slot = Some(LegacyThreadBinding { legacy_id, handle });
         Ok(())
@@ -681,26 +725,36 @@ impl<const N: usize> LegacyThreadMap<N> {
 
     /// Resolve a legacy ID without assuming that the underlying thread is still live.
     pub fn resolve(&self, legacy_id: u32) -> Option<Handle> {
-        self.entries.iter().flatten()
+        self.entries
+            .iter()
+            .flatten()
             .find(|entry| entry.legacy_id == legacy_id)
             .map(|entry| entry.handle)
     }
 
     /// Return the legacy ID stored in a map slot, if occupied.
     fn legacy_id_at(&self, index: usize) -> Option<u32> {
-        self.entries.get(index).copied().flatten().map(|entry| entry.legacy_id)
+        self.entries
+            .get(index)
+            .copied()
+            .flatten()
+            .map(|entry| entry.legacy_id)
     }
 
     /// Find the legacy ABI identity associated with a canonical handle.
     pub fn legacy_id_for(&self, handle: Handle) -> Option<u32> {
-        self.entries.iter().flatten()
+        self.entries
+            .iter()
+            .flatten()
             .find(|entry| entry.handle == handle)
             .map(|entry| entry.legacy_id)
     }
 
     /// Remove one binding after the corresponding canonical thread has been reaped.
     pub fn unbind(&mut self, legacy_id: u32) -> Option<Handle> {
-        let slot = self.entries.iter_mut()
+        let slot = self
+            .entries
+            .iter_mut()
             .find(|entry| entry.is_some_and(|binding| binding.legacy_id == legacy_id))?;
         slot.take().map(|binding| binding.handle)
     }
@@ -713,7 +767,6 @@ impl<const N: usize> LegacyThreadMap<N> {
         self.len() == 0
     }
 }
-
 
 #[cfg(test)]
 mod identity_map_tests {
@@ -755,7 +808,10 @@ mod identity_map_tests {
         let (first, second) = handles();
         let mut map = LegacyThreadMap::<2>::new();
         map.bind(7, first).unwrap();
-        assert_eq!(map.bind(7, second), Err(IdentityMapError::DuplicateLegacyId));
+        assert_eq!(
+            map.bind(7, second),
+            Err(IdentityMapError::DuplicateLegacyId)
+        );
         assert_eq!(map.bind(8, first), Err(IdentityMapError::DuplicateHandle));
         assert_eq!(map.len(), 1);
     }
