@@ -3,7 +3,7 @@
 use omni8::frames::{FRAME_SIZE, FrameAllocator};
 use omni8::nebula_memory_contract::{FrameAddr, MemoryError, PhysAddr, PhysicalMemory};
 use omni8::paging::{
-    ADDR_MASK, HUGE, MapError, Mapper, NX, PHYS_LIMIT, PRESENT, Perms, USER, UserWindow, WRITE,
+    ADDR_MASK, HUGE, MapError, Mapper, NX, PHYS_LIMIT, PRESENT, Perms, USER, UserWindow, WRITE, translate,
 };
 use std::collections::HashMap;
 
