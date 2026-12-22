@@ -108,11 +108,15 @@ impl<'a, M: PhysMem, A: FrameSource, const N: usize> OmniAddressSpaceBackend<'a,
     ) -> Result<(), MemoryError> {
         let frame = FrameAddr::new(physical_address)?;
         let range = FrameRange::new(frame, 1)?;
-        self.map_region(virtual_address, range, PagePermissions {
-            writable: permissions.write,
-            executable: permissions.exec,
-            user: permissions.user,
-        })?;
+        self.map_region(
+            virtual_address,
+            range,
+            PagePermissions {
+                writable: permissions.write,
+                executable: permissions.exec,
+                user: permissions.user,
+            },
+        )?;
         Ok(())
     }
 
@@ -128,11 +132,15 @@ impl<'a, M: PhysMem, A: FrameSource, const N: usize> OmniAddressSpaceBackend<'a,
         }
         let pages = length / PAGE_SIZE;
         let range = FrameRange::new(FrameAddr::new(physical_address)?, pages)?;
-        self.map_region(virtual_address, range, PagePermissions {
-            writable: permissions.write,
-            executable: permissions.exec,
-            user: permissions.user,
-        })?;
+        self.map_region(
+            virtual_address,
+            range,
+            PagePermissions {
+                writable: permissions.write,
+                executable: permissions.exec,
+                user: permissions.user,
+            },
+        )?;
         Ok(())
     }
 
@@ -486,7 +494,10 @@ mod tests {
         let mapper = Mapper::new(
             &mut memory,
             &mut frames,
-            UserWindow { start: WINDOW_START, end: WINDOW_START + 0x10_000 },
+            UserWindow {
+                start: WINDOW_START,
+                end: WINDOW_START + 0x10_000,
+            },
         )
         .unwrap();
         let backend = OmniAddressSpaceBackend::<_, _, 8>::new(mapper);
@@ -504,7 +515,10 @@ mod tests {
         let mapper = Mapper::new(
             &mut memory,
             &mut frames,
-            UserWindow { start: WINDOW_START, end: WINDOW_START + 0x10_000 },
+            UserWindow {
+                start: WINDOW_START,
+                end: WINDOW_START + 0x10_000,
+            },
         )
         .unwrap();
         let mut backend = OmniAddressSpaceBackend::<_, _, 8>::new(mapper);
@@ -539,7 +553,10 @@ mod tests {
         let mapper = Mapper::new(
             &mut memory,
             &mut frames,
-            UserWindow { start: WINDOW_START, end: WINDOW_START + 0x10_000 },
+            UserWindow {
+                start: WINDOW_START,
+                end: WINDOW_START + 0x10_000,
+            },
         )
         .unwrap();
         let mut backend = OmniAddressSpaceBackend::<_, _, 8>::new(mapper);
@@ -590,7 +607,10 @@ mod tests {
         let mapper = Mapper::new(
             &mut memory,
             &mut frames,
-            UserWindow { start: WINDOW_START, end: WINDOW_START + 0x10_000 },
+            UserWindow {
+                start: WINDOW_START,
+                end: WINDOW_START + 0x10_000,
+            },
         )
         .unwrap();
         let mut backend = OmniAddressSpaceBackend::<_, _, 8>::new(mapper);
