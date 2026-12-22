@@ -1,0 +1,84 @@
+name: EXILE Runtime and QEMU Acceptance
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  qemu:
+    name: Boot the produced image and run pc/q35 acceptance matrices
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: exile-kernel-acceptance-image
+          path: ${{ runner.temp }}/image
+      - uses: actions/download-artifact@v4
+        with:
+          name: exile-quality-evidence
+          path: ${{ runner.temp }}/quality
+      - name: Verify quality stage artifact
+        run: python3 -c "import json,pathlib; r=json.loads(pathlib.Path('${{ runner.temp }}/quality/quality-summary.json').read_text()); assert r['status']=='passed', r"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@1.91.1
+        with:
+          targets: x86_64-unknown-none
+          components: rustfmt, clippy
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.2
+      - name: Install QEMU, GRUB, NASM and image tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc binutils lld nasm cmake qemu-system-x86 grub-pc-bin grub-common xorriso mtools ovmf
+      - name: Boot the exact ISO artifact produced by the image stage
+        run: |
+          python3 Nebula-Kernel/scripts/ci_boot_iso.py \
+            --iso "${RUNNER_TEMP}/image/exile-kernel-acceptance.iso" \
+            --out "${RUNNER_TEMP}/artifact-boot" \
+            --expected Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/nebula-runtime.txt
+      - name: Run independent OMNI B19 pc and q35 acceptance matrix
+        env:
+          OMNI8_QEMU: qemu-system-x86_64
+        run: python3 Nebula-Kernel/Source/OMNI/scripts/acceptance.py --out "${RUNNER_TEMP}/omni-b19"
+      - name: Run EUK default boot, trap, IRQ and SMP QEMU matrix
+        run: python3 Nebula-Kernel/Source/EUK/scripts/boot_test.py --output "${RUNNER_TEMP}/euk-boot"
+      - name: Run EUK PCI discovery on pc and q35
+        env:
+          EUK_G1_QEMU_OUTPUT: ${{ runner.temp }}/euk-pci
+        run: python3 Nebula-Kernel/Source/EUK/scripts/pci_qemu_test.py
+      - name: Run EUK G2 PCI resource QEMU matrix
+        run: python3 Nebula-Kernel/Source/EUK/scripts/g2_qemu_test.py --output "${RUNNER_TEMP}/euk-g2"
+      - name: Run EUK U4 high-half trap and fault QEMU matrix
+        env:
+          EUK_U4_WORK: ${{ runner.temp }}/euk-u4
+        run: python3 Nebula-Kernel/Source/EUK/scripts/u4_qemu_test.py
+      - name: Run EUK K2 memory and protection QEMU matrix
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_k2_memory_qemu.py
+      - name: Run EUK K2 trap, IRQ, scheduler and FPU QEMU matrix
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_k2_runtime_qemu.py
+      - name: Run EUK K3 ring-3, IPC, service and K4-SMP QEMU matrix
+        run: python3 Nebula-Kernel/Source/EUK/scripts/test_k3_ring3_qemu.py
+      - name: Upload serial logs, images and runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exile-runtime-evidence
+          path: |
+            ${{ runner.temp }}/artifact-boot/
+            ${{ runner.temp }}/omni-b19/
+            ${{ runner.temp }}/euk-boot/
+            ${{ runner.temp }}/euk-pci/
+            ${{ runner.temp }}/euk-g2/
+            ${{ runner.temp }}/euk-u4/
+            Nebula-Kernel/Source/EUK/build/
+          if-no-files-found: warn
+          retention-days: 30

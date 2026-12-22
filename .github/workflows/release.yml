@@ -1,0 +1,89 @@
+name: EXILE OS Tagged Release Gate
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: exile-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pipeline:
+    name: Run the complete artifact pipeline for this tag
+    uses: ./.github/workflows/pipeline.yml
+    permissions:
+      contents: read
+
+  authorize:
+    name: Fail-closed K5/K7 and installable-image release gate
+    needs: [pipeline]
+    runs-on: ubuntu-24.04
+    outputs:
+      authorized: ${{ steps.gate.outputs.authorized }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: exile-kernel-acceptance-image
+          path: ${{ runner.temp }}/image
+      - uses: actions/download-artifact@v4
+        with:
+          name: exile-userland-status
+          path: ${{ runner.temp }}/userland
+      - uses: actions/download-artifact@v4
+        with:
+          name: exile-runtime-evidence
+          path: ${{ runner.temp }}/runtime
+      - name: Evaluate release authorization without weakening blockers
+        id: gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          k5 = json.loads(Path("Nebula-Kernel/Source/EUK/K5_MANIFEST.json").read_text())
+          k7 = json.loads(Path("Nebula-Kernel/Source/EUK/K7_MANIFEST.json").read_text())
+          image = json.loads(Path("${RUNNER_TEMP}/image/image-manifest.json").read_text())
+          userland = json.loads(Path("${RUNNER_TEMP}/userland/exile-userland-status.json").read_text())
+          evidence = k7.get("evidence", {})
+          evidence_ok = bool(evidence) and all(
+              item.get("status") == "passed" and item.get("artifact")
+              for item in evidence.values()
+          )
+          authorized = (
+              k5.get("release_authorized") is True
+              and k5.get("release_policy", {}).get("release_authorized") is True
+              and k7.get("release_authorized") is True
+              and evidence_ok
+              and image.get("installable_os") is True
+              and userland.get("rootfs_produced") is True
+          )
+          blockers = []
+          if k5.get("release_authorized") is not True: blockers.append("K5 release authorization is false")
+          if k7.get("release_authorized") is not True or not evidence_ok: blockers.append("K7 mandatory evidence is incomplete")
+          if image.get("installable_os") is not True: blockers.append("image is a kernel acceptance ISO, not installable OS media")
+          if userland.get("rootfs_produced") is not True: blockers.append("userland/rootfs is not integrated")
+          print("RELEASE AUTHORIZED" if authorized else "RELEASE BLOCKED")
+          for blocker in blockers: print("BLOCKER: " + blocker)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("authorized=" + ("true" if authorized else "false") + "\n")
+          PY
+      - name: Publish verified ISO and checksums
+        if: steps.gate.outputs.authorized == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ runner.temp }}/image/exile-kernel-acceptance.iso
+            ${{ runner.temp }}/image/SHA256SUMS
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Record that no release was published
+        if: steps.gate.outputs.authorized != 'true'
+        run: echo "No release created. The fail-closed K5/K7/userland blockers remain in force."
