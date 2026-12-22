@@ -25,6 +25,10 @@ pub enum CpuState {
     Online = 2,
     Failed = 3,
     Stopped = 4,
+    /// Removed from scheduler placement while a safe offline transition is in progress.
+    Draining = 5,
+    /// Stop IPI delivery may be pending; this CPU must not be republished online.
+    StopRequested = 6,
 }
 
 impl CpuState {
@@ -34,6 +38,8 @@ impl CpuState {
             2 => Self::Online,
             3 => Self::Failed,
             4 => Self::Stopped,
+            5 => Self::Draining,
+            6 => Self::StopRequested,
             _ => Self::Offline,
         }
     }

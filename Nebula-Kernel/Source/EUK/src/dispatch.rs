@@ -38,7 +38,7 @@ use crate::kthread::{Config, Error, KThreadStacks, StackMemory, ThreadParams};
 use crate::sched::{BlockOutcome, Scheduler, SleepOutcome, WakeOutcome};
 use crate::spin::SpinLock;
 use crate::thread::{AddressSpaceId, BlockReason, Handle, State, ThreadId};
-use core::sync::atomic::{AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// Size of one saved FPU/SSE/XSAVE image (matches `smp::fpu::FPU_AREA_BYTES`).
 pub const FPU_BYTES: usize = 1024;
@@ -323,6 +323,8 @@ impl<const N: usize, M: StackMemory> Kernel<N, M> {
 /// A `Kernel` behind the scheduler lock, usable as a `static`.
 pub struct KernelSlot<const N: usize, M: StackMemory> {
     inner: SpinLock<Option<Kernel<N, M>>>,
+    /// Serialized with scheduler operations; false rejects new remote work during AP drain.
+    accepting_work: AtomicBool,
 }
 
 impl<const N: usize, M: StackMemory> Default for KernelSlot<N, M> {
@@ -335,6 +337,7 @@ impl<const N: usize, M: StackMemory> KernelSlot<N, M> {
     pub const fn new() -> Self {
         Self {
             inner: SpinLock::new(None),
+            accepting_work: AtomicBool::new(true),
         }
     }
 
@@ -342,10 +345,40 @@ impl<const N: usize, M: StackMemory> KernelSlot<N, M> {
     /// a kernel with live switched-out threads would strand their stacks.
     pub fn install(&self, k: Kernel<N, M>) {
         *self.inner.lock() = Some(k);
+        self.accepting_work.store(true, Ordering::Release);
     }
 
     pub fn is_installed(&self) -> bool {
         self.inner.lock().is_some()
+    }
+
+    /// Atomically stop accepting scheduler work if no non-idle thread is runnable.
+    /// This shares the same lock as create/wake, closing the offline-vs-remote-wake race.
+    pub fn begin_drain(&self) -> Result<(), ClusterError> {
+        if !self.is_installed() {
+            return Err(ClusterError::BadCpu);
+        }
+        self.with(|kernel| {
+            if !self.accepting_work.load(Ordering::Acquire) {
+                return Err(ClusterError::CpuDraining);
+            }
+            if kernel.sched().load() != 0 || kernel.sched().live_threads() != 1 {
+                return Err(ClusterError::CpuBusy);
+            }
+            self.accepting_work.store(false, Ordering::Release);
+            Ok(())
+        })
+    }
+
+    /// Re-open scheduler publication after a drain was cancelled before stop delivery.
+    pub fn end_drain(&self) {
+        if self.is_installed() {
+            self.with(|_| self.accepting_work.store(true, Ordering::Release));
+        }
+    }
+
+    pub fn accepts_work(&self) -> bool {
+        self.accepting_work.load(Ordering::Acquire)
     }
 
     /// Runs `f` with the scheduler lock held. `f` must only do bookkeeping: it
@@ -422,6 +455,8 @@ pub struct GHandle {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClusterError {
     BadCpu,
+    CpuBusy,
+    CpuDraining,
     AddressSpaceMismatch,
     Kernel(Error),
 }
@@ -453,6 +488,16 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
         self.slots.get(cpu)
     }
 
+    pub fn begin_drain(&self, cpu: usize) -> Result<(), ClusterError> {
+        self.slot(cpu).ok_or(ClusterError::BadCpu)?.begin_drain()
+    }
+
+    pub fn end_drain(&self, cpu: usize) {
+        if let Some(slot) = self.slot(cpu) {
+            slot.end_drain();
+        }
+    }
+
     /// The calling CPU's id (0 when no hooks are installed: single-CPU kernel).
     pub fn this_cpu() -> usize {
         hooks().map_or(0, |h| (h.cpu_id)())
@@ -476,6 +521,13 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
         s.is_installed().then(|| s.with(|k| k.sched().load()))
     }
 
+    /// Number of live scheduler records, including blocked threads and idle.
+    pub fn live_threads(&self, cpu: usize) -> Option<usize> {
+        let s = self.slot(cpu)?;
+        s.is_installed()
+            .then(|| s.with(|k| k.sched().live_threads()))
+    }
+
     /// CPU with the fewest runnable threads among those in `online_mask` (lowest id on ties).
     pub fn least_loaded(&self, online_mask: u64) -> Option<usize> {
         (0..C)
@@ -487,7 +539,12 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
 
     pub fn create_on(&self, cpu: usize, p: ThreadParams) -> Result<GHandle, ClusterError> {
         let s = self.slot(cpu).ok_or(ClusterError::BadCpu)?;
-        let handle = s.with(|k| k.create(p))?;
+        let handle = s.with(|k| {
+            if !s.accepting_work.load(Ordering::Acquire) {
+                return Err(ClusterError::CpuDraining);
+            }
+            Ok(k.create(p)?)
+        })?;
         Ok(GHandle { cpu, handle })
     }
 
@@ -500,7 +557,12 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
         address_space: AddressSpaceId,
     ) -> Result<GHandle, ClusterError> {
         let s = self.slot(cpu).ok_or(ClusterError::BadCpu)?;
-        let handle = s.with(|k| k.create_in_space(p, address_space))?;
+        let handle = s.with(|k| {
+            if !s.accepting_work.load(Ordering::Acquire) {
+                return Err(ClusterError::CpuDraining);
+            }
+            Ok(k.create_in_space(p, address_space)?)
+        })?;
         Ok(GHandle { cpu, handle })
     }
 
@@ -519,9 +581,12 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
     /// target runs on another CPU that CPU is kicked so an idle one notices the new work.
     pub fn wake(&self, g: GHandle) -> Result<WakeOutcome, ClusterError> {
         let s = self.slot(g.cpu).ok_or(ClusterError::BadCpu)?;
-        let out = s
-            .with(|k| k.sched_mut().wake(g.handle))
-            .map_err(Error::from)?;
+        let out = s.with(|k| {
+            if !s.accepting_work.load(Ordering::Acquire) {
+                return Err(ClusterError::CpuDraining);
+            }
+            Ok(k.sched_mut().wake(g.handle).map_err(Error::from)?)
+        })?;
         if out == WakeOutcome::Woken && g.cpu != Self::this_cpu() {
             if let Some(h) = hooks() {
                 (h.kick_cpu)(g.cpu);
@@ -543,6 +608,9 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
             return Err(ClusterError::BadCpu);
         }
         let outcome = slot.with(|kernel| {
+            if !slot.accepting_work.load(Ordering::Acquire) {
+                return Err(ClusterError::CpuDraining);
+            }
             let actual = kernel.address_space_of(thread.handle)?;
             if actual != expected {
                 return Err(ClusterError::AddressSpaceMismatch);
@@ -586,50 +654,54 @@ impl<const N: usize, M: StackMemory, const C: usize> Cluster<N, M, C> {
         }
         let a = self.slot(from).ok_or(ClusterError::BadCpu)?;
         let b = self.slot(to).ok_or(ClusterError::BadCpu)?;
-        let moved = KernelSlot::with_two(a, b, |src, dst| -> Result<Option<Handle>, Error> {
-            let candidate = match source {
-                Some(handle) => src.sched().thread(handle).ok().and_then(|thread| {
-                    (thread.state() == crate::thread::State::Ready
-                        && thread.dispatches() == 0
-                        && !thread.on_cpu()
-                        && !thread.is_idle())
-                    .then_some(handle)
-                }),
-                None => src.sched().find_unstarted(),
-            };
-            let Some(h) = candidate else {
-                return Ok(None);
-            };
-            // Read the complete creation record before changing the source. In particular, if
-            // the destination has no capacity or its stack allocation fails, the original
-            // source handle and its address-space binding remain untouched.
-            let thread = src.sched().thread(h)?;
-            let (entry, arg) = thread.entry();
-            let priority = thread.priority();
-            let address_space = thread.address_space();
-            let params = ThreadParams {
-                entry: entry as u64,
-                arg: arg as u64,
-                priority,
-            };
+        let moved =
+            KernelSlot::with_two(a, b, |src, dst| -> Result<Option<Handle>, ClusterError> {
+                if !b.accepting_work.load(Ordering::Acquire) {
+                    return Err(ClusterError::CpuDraining);
+                }
+                let candidate = match source {
+                    Some(handle) => src.sched().thread(handle).ok().and_then(|thread| {
+                        (thread.state() == crate::thread::State::Ready
+                            && thread.dispatches() == 0
+                            && !thread.on_cpu()
+                            && !thread.is_idle())
+                        .then_some(handle)
+                    }),
+                    None => src.sched().find_unstarted(),
+                };
+                let Some(h) = candidate else {
+                    return Ok(None);
+                };
+                // Read the complete creation record before changing the source. In particular, if
+                // the destination has no capacity or its stack allocation fails, the original
+                // source handle and its address-space binding remain untouched.
+                let thread = src.sched().thread(h).map_err(Error::from)?;
+                let (entry, arg) = thread.entry();
+                let priority = thread.priority();
+                let address_space = thread.address_space();
+                let params = ThreadParams {
+                    entry: entry as u64,
+                    arg: arg as u64,
+                    priority,
+                };
 
-            // Reserve the destination first while both CPU scheduler locks are held. It cannot
-            // run until the locks are released, so the source remains the sole runnable copy.
-            let nh = dst.create_in_space(params, address_space)?;
-            if let Err(error) = src.sched_mut().take_unstarted(h) {
-                // The source is still intact. Retire the unpublished destination reservation.
-                let _ = dst.sched_mut().kill(nh, -1);
-                dst.destroy(nh)?;
-                return Err(error.into());
-            }
-            if let Err(error) = src.destroy(h) {
-                // Source teardown failed after termination; do not leave two runnable copies.
-                let _ = dst.sched_mut().kill(nh, -1);
-                dst.destroy(nh)?;
-                return Err(error);
-            }
-            Ok(Some(nh))
-        })?;
+                // Reserve the destination first while both CPU scheduler locks are held. It cannot
+                // run until the locks are released, so the source remains the sole runnable copy.
+                let nh = dst.create_in_space(params, address_space)?;
+                if let Err(error) = src.sched_mut().take_unstarted(h).map_err(Error::from) {
+                    // The source is still intact. Retire the unpublished destination reservation.
+                    let _ = dst.sched_mut().kill(nh, -1);
+                    dst.destroy(nh)?;
+                    return Err(error.into());
+                }
+                if let Err(error) = src.destroy(h) {
+                    // Source teardown failed after termination; do not leave two runnable copies.
+                    let _ = dst.sched_mut().kill(nh, -1);
+                    dst.destroy(nh)?;
+                    return Err(error.into());
+                }
+                Ok(Some(nh))
+            })?;
         if let Some(handle) = moved {
             if let Some(h) = hooks() {
                 (h.kick_cpu)(to);
@@ -1204,6 +1276,66 @@ mod tests {
             k.sched().live_threads()
         });
         assert_eq!(live, 1);
+    }
+
+    #[test]
+    fn cluster_drain_serializes_new_work_and_can_be_cancelled() {
+        let cluster: Cluster<8, FakeMem, 2> = Cluster::new();
+        cluster.install(0, kernel()).unwrap();
+        cluster.install(1, kernel()).unwrap();
+        cluster
+            .slot(1)
+            .unwrap()
+            .with(|k| k.create_idle(ENTRY, 0).unwrap());
+
+        assert_eq!(cluster.begin_drain(1), Ok(()));
+        assert!(!cluster.slot(1).unwrap().accepts_work());
+        assert_eq!(
+            cluster.create_on(1, params(4)),
+            Err(ClusterError::CpuDraining)
+        );
+        assert_eq!(
+            cluster.create_in_space_on(1, params(4), 77),
+            Err(ClusterError::CpuDraining)
+        );
+
+        cluster.end_drain(1);
+        assert!(cluster.slot(1).unwrap().accepts_work());
+        assert!(cluster.create_on(1, params(4)).is_ok());
+    }
+
+    #[test]
+    fn cluster_drain_refuses_blocked_threads_even_when_runnable_load_is_zero() {
+        let cluster: Cluster<8, FakeMem, 2> = Cluster::new();
+        cluster.install(0, kernel()).unwrap();
+        cluster.install(1, kernel()).unwrap();
+        cluster.slot(1).unwrap().with(|k| {
+            k.create_idle(ENTRY, 0).unwrap();
+            let worker = k.create(params(4)).unwrap();
+            k.plan_switch().unwrap();
+            k.complete_switch().unwrap();
+            assert_eq!(k.sched().current(), Some(worker));
+            k.sched_mut()
+                .block_current(crate::thread::BlockReason::Event(9))
+                .unwrap();
+        });
+        assert_eq!(cluster.load(1), Some(0));
+        assert_eq!(cluster.live_threads(1), Some(2));
+        assert_eq!(cluster.begin_drain(1), Err(ClusterError::CpuBusy));
+        assert!(cluster.slot(1).unwrap().accepts_work());
+    }
+
+    #[test]
+    fn cluster_drain_refuses_a_cpu_with_runnable_work() {
+        let cluster: Cluster<8, FakeMem, 2> = Cluster::new();
+        cluster.install(0, kernel()).unwrap();
+        cluster.install(1, kernel()).unwrap();
+        cluster.slot(1).unwrap().with(|k| {
+            k.create_idle(ENTRY, 0).unwrap();
+            k.create(params(4)).unwrap();
+        });
+        assert_eq!(cluster.begin_drain(1), Err(ClusterError::CpuBusy));
+        assert!(cluster.slot(1).unwrap().accepts_work());
     }
 
     #[test]

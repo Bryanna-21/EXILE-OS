@@ -132,9 +132,15 @@ pub fn send<S: IpiSender>(s: &mut S, kind: IpiKind, to: CpuId) -> Result<(), Smp
         };
     }
     let target = cpu_local::cpu(to).ok_or(SmpError::BadCpu)?;
-    if target.state() != CpuState::Online
-        && !(kind == IpiKind::Stop && target.state() == CpuState::Starting)
-    {
+    let state = target.state();
+    let allowed = match kind {
+        IpiKind::Stop => matches!(
+            state,
+            CpuState::Starting | CpuState::Draining | CpuState::StopRequested
+        ),
+        _ => state == CpuState::Online,
+    };
+    if !allowed {
         return Err(SmpError::NotOnline);
     }
     s.send_fixed(target.apic(), kind.vector())?;
@@ -436,10 +442,7 @@ pub fn handle(kind: IpiKind) -> Action {
             super::shootdown::handle_ipi();
             Action::Resume
         }
-        IpiKind::Stop => {
-            cpu.state.store(CpuState::Stopped as u8, Ordering::Release);
-            Action::Halt
-        }
+        IpiKind::Stop => Action::Halt,
         IpiKind::CpuOnline => {
             ONLINE_IPIS_SEEN.fetch_add(1, Ordering::AcqRel);
             Action::Resume
@@ -485,6 +488,11 @@ pub fn dispatch(vector: u8) -> bool {
     }
     preempt::irq_exit();
     if halt {
+        // Publish Stopped only after interrupt accounting is complete. Observers may
+        // use this acknowledgement to begin a later restart sequence.
+        cpu_local::current()
+            .state
+            .store(CpuState::Stopped as u8, Ordering::Release);
         loop {
             // SAFETY: the CPU was told to stop; interrupts stay off.
             unsafe { core::arch::asm!("cli", "hlt", options(nomem, nostack)) };
@@ -543,6 +551,9 @@ pub(crate) mod sim {
                     preempt::irq_exit();
                     preempt::irq_restore(was);
                     if a == Action::Halt {
+                        cpu_local::current()
+                            .state
+                            .store(CpuState::Stopped as u8, Ordering::Release);
                         return;
                     }
                 }
@@ -658,7 +669,11 @@ mod tests {
             1
         );
         assert_eq!(handle(IpiKind::Stop), Action::Halt);
-        assert_eq!(cpu_local::cpu(2).unwrap().state(), CpuState::Stopped);
+        assert_eq!(
+            cpu_local::cpu(2).unwrap().state(),
+            CpuState::Online,
+            "the hardware dispatcher publishes Stopped after IRQ accounting"
+        );
     }
 
     #[test]

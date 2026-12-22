@@ -45,6 +45,7 @@ def main():
         "Nebula-Kernel/Source/EUK/src/k4/tlb_shootdown_runtime.rs",
         "Nebula-Kernel/Source/EUK/src/k4/cross_cpu_teardown.rs",
         "Nebula-Kernel/Source/EUK/src/k4/process_scheduler.rs",
+        "Nebula-Kernel/Source/EUK/src/k4/cpu_offline.rs",
     }, "K4 SMP adapter inventory mismatch")
 
     need(manifest["production_source_modified"] is True, "K4 source integration must be recorded")
@@ -153,11 +154,29 @@ def main():
     for name in ("cpu_local.rs", "startup.rs", "ipi.rs", "shootdown.rs",
                  "ticket_lock.rs", "fpu.rs", "timer.rs"):
         read(smp / name)
-    for name in ("cpu_lifecycle.rs", "per_cpu_scheduler.rs", "irq_synchronization.rs",
+    for name in ("cpu_lifecycle.rs", "cpu_offline.rs", "per_cpu_scheduler.rs", "irq_synchronization.rs",
                  "ipi_coordinator.rs", "tlb_shootdown_runtime.rs", "cross_cpu_teardown.rs"):
         source = read(SRC / "k4" / name)
         need("std::" not in source and "alloc::" not in source, "K4 SMP adapter must remain no_std: " + name)
-    need("start_all" in read(SRC / "k4/cpu_lifecycle.rs"), "K4 AP lifecycle adapter missing")
+    lifecycle = read(SRC / "k4/cpu_lifecycle.rs")
+    offline = read(SRC / "k4/cpu_offline.rs")
+    need("start_all" in lifecycle and "OfflineAdapter" in lifecycle and "stop_idle_ap" in lifecycle,
+         "K4 AP lifecycle must expose the concrete fail-closed offline adapter")
+    for token in ("pub fn offline_cpu", "OfflinePhase::Draining", "OfflinePhase::StopRequested",
+                  "StopDeliveryUncertain", "wait_stopped", "scheduler_load", "live_threads",
+                  "snapshot.active_cr3 != snapshot.kernel_cr3", "InterruptContextActive"):
+        need(token in offline, "K4 AP offline safety protocol missing: " + token)
+    need("cpu_offline.rs" in read(ROOT / "scripts/test_k4.py")
+         and "stop_delivery_error_and_timeout_never_republish_cpu_online" in offline,
+         "K4 offline protocol host regressions are not wired into CI")
+    ipi_source = read(SRC / "smp/ipi.rs")
+    need("CpuState::Draining" in ipi_source and "CpuState::StopRequested" in ipi_source,
+         "SMP stop IPI must only target an AP in its explicit offline transition")
+    dispatch_source = read(SRC / "dispatch.rs")
+    for token in ("pub fn begin_drain", "pub fn end_drain", "pub fn live_threads", "CpuDraining", "CpuBusy",
+                  "accepting_work.load(Ordering::Acquire)"):
+        need(token in dispatch_source, "dispatcher drain barrier missing: " + token)
+
     need("preempt" in read(SRC / "k4/per_cpu_scheduler.rs"), "K4 per-CPU preemption bridge missing")
     process_scheduler = read(SRC / "k4/process_scheduler.rs")
     for token in ("pub struct ProcessPlacement", "pub struct ProcessThread",
