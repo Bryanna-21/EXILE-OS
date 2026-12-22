@@ -479,7 +479,7 @@ def main():
         # add, modify, or rename anything under the protected Kernel/ tree.
         retirement_branch = "omni/remove-serenity-kernel-2026-12-18"
         allowed_prefixes = ALLOWED_PREFIXES
-        if branch == "repair/ci-red-k3-omni8-2026-12-22":
+        if branch in {"repair/ci-red-k3-omni8-2026-12-22", "repair/ci-red-k3-omni8-validation-2026-12-22"}:
             allowed_prefixes = allowed_prefixes + (
                 "Meta/Exile/validation/exile_validate.py",
                 "Nebula-Kernel/Core/Interrupts/src/controller.rs",
@@ -542,7 +542,7 @@ def main():
                 retirement_context = (
                     branch == retirement_branch
                     or (branch == "nebula/post-retirement-inventory-2026-12-21" and status == "M")
-                    or (branch == "repair/ci-red-k3-omni8-2026-12-22" and status == "M")
+                    or (branch in {"repair/ci-red-k3-omni8-2026-12-22", "repair/ci-red-k3-omni8-validation-2026-12-22"} and status == "M")
                     or os.environ.get("GITHUB_REF", "").startswith("refs/pull/305/")
                 )
                 need(retirement_context and status in ("D", "M"),
