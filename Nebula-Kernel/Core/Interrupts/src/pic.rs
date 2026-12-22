@@ -39,7 +39,10 @@ pub fn pic_eoi_plan(irq: u8) -> Result<PicEoiPlan, PicError> {
     if irq >= IRQ_COUNT {
         return Err(PicError::InvalidIrq);
     }
-    Ok(PicEoiPlan { slave: irq >= 8, master: true })
+    Ok(PicEoiPlan {
+        slave: irq >= 8,
+        master: true,
+    })
 }
 
 /// Exact ICW/OCW writes for remapping both 8259s and applying the caller's masks.
@@ -49,12 +52,7 @@ pub fn pic_sequence(
     mask1: u8,
     mask2: u8,
 ) -> Result<[(u16, u8); 10], PicError> {
-    if base1 < 32
-        || base2 < 32
-        || base1 % 8 != 0
-        || base2 % 8 != 0
-        || base1.abs_diff(base2) < 8
-    {
+    if base1 < 32 || base2 < 32 || base1 % 8 != 0 || base2 % 8 != 0 || base1.abs_diff(base2) < 8 {
         return Err(PicError::Offset);
     }
     Ok([
@@ -85,9 +83,27 @@ mod tests {
 
     #[test]
     fn pic_eoi_plan_acknowledges_slave_before_master() {
-        assert_eq!(pic_eoi_plan(0), Ok(PicEoiPlan { slave: false, master: true }));
-        assert_eq!(pic_eoi_plan(8), Ok(PicEoiPlan { slave: true, master: true }));
-        assert_eq!(pic_eoi_plan(15), Ok(PicEoiPlan { slave: true, master: true }));
+        assert_eq!(
+            pic_eoi_plan(0),
+            Ok(PicEoiPlan {
+                slave: false,
+                master: true
+            })
+        );
+        assert_eq!(
+            pic_eoi_plan(8),
+            Ok(PicEoiPlan {
+                slave: true,
+                master: true
+            })
+        );
+        assert_eq!(
+            pic_eoi_plan(15),
+            Ok(PicEoiPlan {
+                slave: true,
+                master: true
+            })
+        );
         assert_eq!(pic_eoi_plan(16), Err(PicError::InvalidIrq));
     }
 

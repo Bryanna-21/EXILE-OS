@@ -18,6 +18,7 @@
 
 use omni_kernel7::sync::SpinLock;
 use omni_kernel7::uaccess::{USER_TOP, UserBacking};
+use omni8::nebula_memory_contract::PhysAddr;
 use omni8::paging::{self, PHYS_LIMIT, PhysMem};
 
 /// Address spaces that can be bound at once (matches Batch 7 `MAX_SPACES`).
@@ -131,7 +132,9 @@ impl<M: PhysMem + Send> PagedBacking<M> {
                         None => return false,
                     };
                     let n = ((t.size - (cur % t.size)).min(end - cur)) as usize;
-                    read_phys(&g.mem, t.phys, &mut out[done..done + n]);
+                    if !read_phys(&g.mem, t.phys, &mut out[done..done + n]) {
+                        return false;
+                    }
                     done += n;
                     cur += n as u64;
                 }
@@ -143,7 +146,9 @@ impl<M: PhysMem + Send> PagedBacking<M> {
                         None => return false,
                     };
                     let n = ((t.size - (cur % t.size)).min(end - cur)) as usize;
-                    write_phys(&mut g.mem, t.phys, &src[done..done + n]);
+                    if !write_phys(&mut g.mem, t.phys, &src[done..done + n]) {
+                        return false;
+                    }
                     done += n;
                     cur += n as u64;
                 }
@@ -158,20 +163,36 @@ enum Data<'a> {
     Write(&'a [u8]),
 }
 
-fn read_phys<M: PhysMem>(mem: &M, phys: u64, out: &mut [u8]) {
+fn read_phys<M: PhysMem>(mem: &M, phys: u64, out: &mut [u8]) -> bool {
     for (i, b) in out.iter_mut().enumerate() {
         let a = phys + i as u64;
-        *b = mem.read_u64(a & !7).to_le_bytes()[(a & 7) as usize];
+        let Ok(address) = PhysAddr::new(a & !7) else {
+            return false;
+        };
+        let Ok(word) = mem.read_u64(address) else {
+            return false;
+        };
+        *b = word.to_le_bytes()[(a & 7) as usize];
     }
+    true
 }
 
-fn write_phys<M: PhysMem>(mem: &mut M, phys: u64, data: &[u8]) {
+fn write_phys<M: PhysMem>(mem: &mut M, phys: u64, data: &[u8]) -> bool {
     for (i, &b) in data.iter().enumerate() {
         let a = phys + i as u64;
-        let mut w = mem.read_u64(a & !7).to_le_bytes();
-        w[(a & 7) as usize] = b;
-        mem.write_u64(a & !7, u64::from_le_bytes(w));
+        let Ok(address) = PhysAddr::new(a & !7) else {
+            return false;
+        };
+        let Ok(old) = mem.read_u64(address) else {
+            return false;
+        };
+        let mut word = old.to_le_bytes();
+        word[(a & 7) as usize] = b;
+        if mem.write_u64(address, u64::from_le_bytes(word)).is_err() {
+            return false;
+        }
     }
+    true
 }
 
 impl<M: PhysMem + Send> UserBacking for PagedBacking<M> {

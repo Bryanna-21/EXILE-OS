@@ -18,14 +18,15 @@ pub mod desc;
 pub mod elf;
 pub mod frames;
 pub mod idt;
-pub mod nebula_address_space;
 pub mod modules;
 pub mod multiboot;
+pub mod nebula_address_space;
+#[allow(unused_attributes)]
+#[path = "../../../../Core/Interrupts/src/lib.rs"]
+pub mod nebula_interrupt_contract;
 pub mod nebula_memory;
 #[path = "../../../../Core/Memory/src/contract.rs"]
 pub mod nebula_memory_contract;
-#[path = "../../../../Core/Interrupts/src/lib.rs"]
-pub mod nebula_interrupt_contract;
 pub mod paging;
 pub mod preempt;
 pub mod process;

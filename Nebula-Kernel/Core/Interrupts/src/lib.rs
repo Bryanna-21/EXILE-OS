@@ -4,10 +4,15 @@
 #![no_std]
 
 mod controller;
-pub use controller::{ControllerCapabilities, ControllerError, ControllerKind, InterruptController};
+pub use controller::{
+    ControllerCapabilities, ControllerError, ControllerKind, InterruptController,
+};
 
 mod pic;
-pub use pic::{CASCADE, IRQ_COUNT, PIC1_CMD, PIC1_DATA, PIC2_CMD, PIC2_DATA, PIC_EOI, PicError, PicEoiPlan, pic_eoi_plan, pic_sequence, validate_irq};
+pub use pic::{
+    CASCADE, IRQ_COUNT, PIC_EOI, PIC1_CMD, PIC1_DATA, PIC2_CMD, PIC2_DATA, PicEoiPlan, PicError,
+    pic_eoi_plan, pic_sequence, validate_irq,
+};
 
 #[cfg(test)]
 extern crate std;
@@ -41,7 +46,13 @@ const fn e(
     class: Class,
     error_code: bool,
 ) -> ExceptionInfo {
-    ExceptionInfo { vector, mnemonic, name, class, error_code }
+    ExceptionInfo {
+        vector,
+        mnemonic,
+        name,
+        class,
+        error_code,
+    }
 }
 
 /// Vectors 0..=31 per Intel SDM Vol. 3 and AMD APM Vol. 2.
@@ -55,26 +66,56 @@ pub const EXCEPTIONS: [ExceptionInfo; 32] = [
     e(6, "#UD", "Invalid Opcode", Class::Fault, false),
     e(7, "#NM", "Device Not Available", Class::Fault, false),
     e(8, "#DF", "Double Fault", Class::Abort, true),
-    e(9, "---", "Coprocessor Segment Overrun (legacy)", Class::Fault, false),
+    e(
+        9,
+        "---",
+        "Coprocessor Segment Overrun (legacy)",
+        Class::Fault,
+        false,
+    ),
     e(10, "#TS", "Invalid TSS", Class::Fault, true),
     e(11, "#NP", "Segment Not Present", Class::Fault, true),
     e(12, "#SS", "Stack-Segment Fault", Class::Fault, true),
     e(13, "#GP", "General Protection", Class::Fault, true),
     e(14, "#PF", "Page Fault", Class::Fault, true),
     e(15, "---", "Reserved", Class::Reserved, false),
-    e(16, "#MF", "x87 Floating-Point Exception", Class::Fault, false),
+    e(
+        16,
+        "#MF",
+        "x87 Floating-Point Exception",
+        Class::Fault,
+        false,
+    ),
     e(17, "#AC", "Alignment Check", Class::Fault, true),
     e(18, "#MC", "Machine Check", Class::Abort, false),
-    e(19, "#XM", "SIMD Floating-Point Exception", Class::Fault, false),
+    e(
+        19,
+        "#XM",
+        "SIMD Floating-Point Exception",
+        Class::Fault,
+        false,
+    ),
     e(20, "#VE", "Virtualization Exception", Class::Fault, false),
-    e(21, "#CP", "Control Protection Exception", Class::Fault, true),
+    e(
+        21,
+        "#CP",
+        "Control Protection Exception",
+        Class::Fault,
+        true,
+    ),
     e(22, "---", "Reserved", Class::Reserved, false),
     e(23, "---", "Reserved", Class::Reserved, false),
     e(24, "---", "Reserved", Class::Reserved, false),
     e(25, "---", "Reserved", Class::Reserved, false),
     e(26, "---", "Reserved", Class::Reserved, false),
     e(27, "---", "Reserved", Class::Reserved, false),
-    e(28, "#HV", "Hypervisor Injection Exception", Class::Fault, false),
+    e(
+        28,
+        "#HV",
+        "Hypervisor Injection Exception",
+        Class::Fault,
+        false,
+    ),
     e(29, "#VC", "VMM Communication Exception", Class::Fault, true),
     e(30, "#SX", "Security Exception", Class::Fault, true),
     e(31, "---", "Reserved", Class::Reserved, false),
@@ -178,11 +219,19 @@ impl TrapFrame {
     }
 
     pub const fn vector_u8(&self) -> Option<u8> {
-        if self.vector <= 255 { Some(self.vector as u8) } else { None }
+        if self.vector <= 255 {
+            Some(self.vector as u8)
+        } else {
+            None
+        }
     }
 
     pub const fn page_fault_error(&self) -> Option<PageFaultError> {
-        if self.vector == 14 { Some(PageFaultError::decode(self.error_code)) } else { None }
+        if self.vector == 14 {
+            Some(PageFaultError::decode(self.error_code))
+        } else {
+            None
+        }
     }
 
     pub const fn selector_error(&self) -> Option<SelectorError> {
@@ -255,9 +304,28 @@ mod tests {
     #[test]
     fn canonical_trap_frame_has_the_euk_gpr_push_order() {
         let frame = TrapFrame {
-            r15: 1, r14: 2, r13: 3, r12: 4, r11: 5, r10: 6, r9: 7, r8: 8,
-            rbp: 9, rdi: 10, rsi: 11, rdx: 12, rcx: 13, rbx: 14, rax: 15,
-            vector: 16, error_code: 17, rip: 18, cs: 19, rflags: 20, rsp: 21, ss: 22,
+            r15: 1,
+            r14: 2,
+            r13: 3,
+            r12: 4,
+            r11: 5,
+            r10: 6,
+            r9: 7,
+            r8: 8,
+            rbp: 9,
+            rdi: 10,
+            rsi: 11,
+            rdx: 12,
+            rcx: 13,
+            rbx: 14,
+            rax: 15,
+            vector: 16,
+            error_code: 17,
+            rip: 18,
+            cs: 19,
+            rflags: 20,
+            rsp: 21,
+            ss: 22,
         };
         let raw: [u64; 22] = unsafe { core::mem::transmute(frame) };
         assert_eq!(raw, core::array::from_fn::<u64, 22, _>(|i| i as u64 + 1));
@@ -269,7 +337,8 @@ mod tests {
 
     #[test]
     fn architectural_error_code_vectors_are_shared() {
-        let actual: std::vec::Vec<u8> = EXCEPTIONS.iter()
+        let actual: std::vec::Vec<u8> = EXCEPTIONS
+            .iter()
             .filter(|info| info.error_code)
             .map(|info| info.vector)
             .collect();

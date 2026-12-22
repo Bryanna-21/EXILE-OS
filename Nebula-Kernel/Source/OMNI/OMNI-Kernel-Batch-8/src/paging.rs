@@ -7,7 +7,9 @@
 //! TLB maintenance is the caller's job (`invlpg` / CR3 reload live in `kernel/`).
 
 use crate::is_canonical;
-use crate::nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory};
+use crate::nebula_memory_contract::{
+    FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory,
+};
 
 pub const PAGE_SIZE: u64 = 4096;
 pub const HUGE_SIZE: u64 = 2 * 1024 * 1024;
@@ -129,7 +131,10 @@ fn zero_phys_frame<M: PhysMem + ?Sized>(mem: &mut M, phys: u64) -> Result<(), Ma
 }
 
 fn allocate_frame<A: FrameSource + ?Sized>(frames: &mut A) -> Result<u64, MapError> {
-    frames.allocate_frame().map(|frame| frame.get()).map_err(map_memory_error)
+    frames
+        .allocate_frame()
+        .map(|frame| frame.get())
+        .map_err(map_memory_error)
 }
 
 fn release_frame<A: FrameSource + ?Sized>(frames: &mut A, phys: u64) -> Result<(), MapError> {

@@ -23,11 +23,60 @@ HARDWARE_PRIMITIVES = {SRC / "e3" / "vm" / "x86_64.rs"}
 KERNEL_HOOK = SRC / "vm_selftest.rs"
 MANIFEST = Path(__file__).resolve().with_name("mission_f_manifest.json")
 MOD_RE = re.compile(r"^\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;", re.M)
+PATH_MOD_RE = re.compile(r'^\s*(?:#\[[^\]]*\]\s*)*#\[path\s*=\s*"([^"]+)"\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;', re.M)
 
 
 def strip_comments(text: str) -> str:
-    return re.sub(r"//[^\n]*", "", text)
-
+    """Remove Rust comments without treating // inside quoted paths or strings as comments."""
+    out = []
+    i = 0
+    in_string = False
+    escaped = False
+    line_comment = False
+    block_depth = 0
+    while i < len(text):
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < len(text) else ""
+        if line_comment:
+            if ch == "\n":
+                out.append(ch)
+                line_comment = False
+            else:
+                out.append(" ")
+        elif block_depth:
+            if ch == "/" and nxt == "*":
+                block_depth += 1
+                out.extend((" ", " "))
+                i += 1
+            elif ch == "*" and nxt == "/":
+                block_depth -= 1
+                out.extend((" ", " "))
+                i += 1
+            else:
+                out.append("\n" if ch == "\n" else " ")
+        elif in_string:
+            out.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+        elif ch == '"':
+            in_string = True
+            out.append(ch)
+        elif ch == "/" and nxt == "/":
+            line_comment = True
+            out.append(" ")
+            i += 1
+        elif ch == "/" and nxt == "*":
+            block_depth = 1
+            out.append(" ")
+            i += 1
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
 
 def children(path: Path):
     """Files declared by `mod name;` inside `path`."""
@@ -35,14 +84,26 @@ def children(path: Path):
         return []  # declared by kernel.rs; has no children
     base = path.parent if path.name == "mod.rs" else path.parent / path.stem
     out = []
-    for name in MOD_RE.findall(strip_comments(path.read_text(encoding="utf-8"))):
+    source = strip_comments(path.read_text(encoding="utf-8"))
+    explicit_modules = set()
+    for relative, name in PATH_MOD_RE.findall(source):
+        target = (path.parent / relative).resolve()
+        if not target.is_file():
+            raise SystemExit(
+                f"missing #[path] module {relative!r} for {path.relative_to(KERNEL)}"
+            )
+        out.append(target)
+        explicit_modules.add(name)
+    for name in MOD_RE.findall(source):
+        if name in explicit_modules:
+            continue
         flat, nested = base / f"{name}.rs", base / name / "mod.rs"
         if flat.is_file():
             out.append(flat)
         elif nested.is_file():
             out.append(nested)
         else:
-            raise SystemExit(f"dangling `mod {name};` in {path.relative_to(KERNEL)}")
+            raise SystemExit(f"dangling module {name!r} in {path.relative_to(KERNEL)}")
     return out
 
 

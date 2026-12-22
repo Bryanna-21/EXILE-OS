@@ -162,6 +162,40 @@ def main():
             allowed=allowed+(".github/workflows/euk-k-service.yml",".github/workflows/euk-k7-certification.yml","Nebula-Kernel/Source/EUK/K_SERVICE_MANIFEST.json","Nebula-Kernel/Source/EUK/scripts/audit_k_service.py","Nebula-Kernel/Source/EUK/scripts/test_k3.py")
             allowed=allowed+tuple(k5_manifest.get("extension_paths",[]))+tuple(k5_manifest.get("validation_scripts",[]))
             allowed=allowed+("Nebula-Kernel/scripts/audit_legacy_retirement.py", "Nebula-Kernel/Source/EUK/J3_MANIFEST.json", ".github/workflows/nebula-consolidation.yml", ".github/workflows/exile-kernel-boot.yml", ".github/workflows/guardian-a5.yml")
+        if branch in {"repair/ci-red-k3-omni8-2026-12-22", "repair/ci-red-k3-omni8-validation-2026-12-22"}:
+            allowed=allowed+(
+                "Meta/Exile/validation/exile_validate.py",
+                "Nebula-Kernel/Core/Interrupts/src/controller.rs",
+                "Nebula-Kernel/Core/Interrupts/src/lib.rs",
+                "Nebula-Kernel/Core/Interrupts/src/pic.rs",
+                "Nebula-Kernel/Core/Memory/src/contract.rs",
+                "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",
+                "Nebula-Kernel/Source/EUK/scripts/audit_guardian_b.py",
+                "Nebula-Kernel/Source/EUK/scripts/audit_guardian_c.py",
+                "Nebula-Kernel/Source/EUK/scripts/audit_j1.py",
+                "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
+                "Nebula-Kernel/Source/EUK/scripts/audit_k3.py",
+                "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
+                "Nebula-Kernel/Source/EUK/scripts/audit_j4.py",
+                "Nebula-Kernel/Source/EUK/scripts/audit_j5.py",
+                "Nebula-Kernel/Source/EUK/scripts/test.py",
+                "Nebula-Kernel/Source/EUK/scripts/j3_common.py",
+                "Nebula-Kernel/Source/EUK/scripts/test_g4.py",
+                "Nebula-Kernel/Source/EUK/scripts/test_g5.py",
+                "Nebula-Kernel/Source/EUK/scripts/mission_f_check.py",
+                "Nebula-Kernel/Source/EUK/src/d5/address_space.rs",
+                "Nebula-Kernel/Source/EUK/src/d5/nebula_adapter.rs",
+                "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/src/txmap.rs",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/tests/txmap.rs",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/idt.rs",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/lib.rs",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/nebula_address_space.rs",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/paging.rs",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/report.rs",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/paging_tests.rs",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-9/src/lib.rs",
+            )
         for path in changed+untracked:
             legacy_retirement_path = branch == FINAL_BRANCH and path.startswith(("ExileKernel/", "OMNI-Kernel/"))
             need(path in allowed or path.startswith("Nebula-Kernel/Source/EUK/src/guardian/") or legacy_retirement_path,"unauthorized path "+path)

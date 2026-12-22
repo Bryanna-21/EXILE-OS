@@ -30,6 +30,36 @@ def rust_path(path: pathlib.Path) -> str:
 build_dir = pathlib.Path(os.environ.get("EUK_TEST_BUILD", root / "build"))
 build_dir.mkdir(parents=True, exist_ok=True)
 
+shared_contract = os.environ.get("EUK_SHARED_INTERRUPT_CONTRACT")
+if not shared_contract:
+    candidate = root.parents[1] / "Core" / "Interrupts" / "src" / "lib.rs"
+    if candidate.is_file():
+        shared_contract = str(candidate)
+if not shared_contract or not pathlib.Path(shared_contract).is_file():
+    raise SystemExit("Missing shared Nebula Interrupts contract for EUK host tests")
+shared_interrupt_decl = (
+    "#[allow(unused_attributes)]\n"
+    f'#[path = "{rust_path(pathlib.Path(shared_contract))}"]\n'
+    "pub mod nebula_interrupt_contract;\n"
+)
+shared_memory_contract = os.environ.get("EUK_SHARED_MEMORY_CONTRACT")
+if not shared_memory_contract:
+    candidate = root.parents[1] / "Core" / "Memory" / "src" / "contract.rs"
+    if candidate.is_file():
+        shared_memory_contract = str(candidate)
+if not shared_memory_contract or not pathlib.Path(shared_memory_contract).is_file():
+    raise SystemExit("Missing shared Nebula Memory contract for EUK host tests")
+shared_memory_decl = (
+    "#[allow(unused_attributes)]\n"
+    f'#[path = "{rust_path(pathlib.Path(shared_memory_contract))}"]\n'
+    "pub mod nebula_memory_contract;\n"
+)
+
+shared_tlb_decl = (
+    f'pub mod e3 {{ pub mod vm {{ #[path = "{rust_path(root / "src/e3/vm/tlb.rs")}"] pub mod tlb; }} }}\n'
+)
+
+
 # Windows rustc appends .exe when the output path has no extension.
 # Use the exact executable name for both compilation and launch.
 host_exe_suffix = ".exe" if (os.name == "nt" or os.environ.get("MSYSTEM")) else ""
@@ -103,8 +133,19 @@ for module in modules:
         raise SystemExit(f"Missing test module: {source}")
 
     print(f"== Host tests: {module}.rs", flush=True)
+    test_source = source
+    if module == "idt":
+        # IDT metadata is now owned by the shared Nebula Interrupts contract.
+        # Compile the standalone IDT tests with that exact source module in the crate root.
+        wrapper = build_dir / "idt_host_root.rs"
+        wrapper.write_text(
+            shared_interrupt_decl
+            + f'#[path = "{rust_path(source)}"]\npub mod idt;\n',
+            encoding="utf-8",
+        )
+        test_source = wrapper
     subprocess.run(
-        [rustc, "--edition=2024", "--test", str(source), "-o", str(binary)],
+        [rustc, "--edition=2024", "--test", str(test_source), "-o", str(binary)],
         check=True,
     )
     subprocess.run([str(binary)], check=True)
@@ -212,7 +253,7 @@ c3_modules = {
     "pit": "src/pit.rs",
     "hpet": "src/hpet.rs",
 }
-c3_decls = "".join(
+c3_decls = shared_interrupt_decl + "".join(
     f'#[path = "{rust_path(root / path)}"]\npub mod {name};\n' for name, path in c3_modules.items()
 )
 
@@ -259,6 +300,7 @@ d5_modules = {
     "dispatch": "src/dispatch.rs",
     # D5 modules; declared at crate root to preserve crate:: references.
     "address_space": "src/d5/address_space.rs",
+    "d5_nebula_adapter": "src/d5/nebula_adapter.rs",
     "elf": "src/d5/elf.rs",
     "preempt": "src/d5/preempt.rs",
     "process": "src/d5/process.rs",
@@ -266,7 +308,7 @@ d5_modules = {
     "tls": "src/d5/tls.rs",
     "usermode": "src/d5/usermode.rs",
 }
-d5_decls = "".join(
+d5_decls = shared_interrupt_decl + shared_memory_decl + shared_tlb_decl + "".join(
     f'#[path = "{rust_path(root / path)}"]\npub mod {name};\n'
     for name, path in d5_modules.items()
 )
@@ -408,7 +450,7 @@ c5_modules = {
 }
 # Only the new smp modules are held to -D warnings; the older C1-E3 dependencies are compiled
 # unchanged (they are checked by their own groups).
-c5_decls = "#![allow(dead_code)]\n" + "".join(
+c5_decls = "#![allow(dead_code)]\n" + shared_interrupt_decl + shared_memory_decl + shared_tlb_decl + "".join(
     ("" if name == "smp" else "#[allow(warnings)]\n")
     + f'#[path = "{rust_path(root / path)}"]\npub mod {name};\n'
     for name, path in c5_modules.items()

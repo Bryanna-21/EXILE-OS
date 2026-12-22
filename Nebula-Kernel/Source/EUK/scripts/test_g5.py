@@ -9,6 +9,7 @@ import pathlib
 import subprocess
 
 root = pathlib.Path(__file__).resolve().parents[1]
+repo = root.parents[2]
 out = pathlib.Path(os.environ.get("EUK_TEST_BUILD", root / "build/g5"))
 out.mkdir(parents=True, exist_ok=True)
 rustc = os.environ.get("EUK_HOST_RUSTC", "rustc")
@@ -45,6 +46,7 @@ mods = {
     "kstack": "src/kstack.rs", "context": "src/arch/x86_64/context.rs",
     "switch": "src/arch/x86_64/switch.rs", "kthread": "src/kthread.rs",
     "dispatch": "src/dispatch.rs", "address_space": "src/d5/address_space.rs",
+    "d5_nebula_adapter": "src/d5/nebula_adapter.rs",
     "elf": "src/d5/elf.rs", "preempt": "src/d5/preempt.rs",
     "process": "src/d5/process.rs", "sync": "src/d5/sync.rs",
     "tls": "src/d5/tls.rs", "usermode": "src/d5/usermode.rs",
@@ -56,7 +58,14 @@ def rust_path(path: pathlib.Path) -> str:
         return resolved.as_posix()
     return subprocess.check_output(["cygpath", "-m", str(resolved)], text=True).strip() if os.environ.get("MSYSTEM") else resolved.as_posix()
 
-decls = "".join(
+
+shared_decls = (
+    f'#[allow(unused_attributes)]\n#[path = "{rust_path(repo / "Nebula-Kernel/Core/Interrupts/src/lib.rs")}"]\npub mod nebula_interrupt_contract;\n'
+    f'#[allow(unused_attributes)]\n#[path = "{rust_path(repo / "Nebula-Kernel/Core/Memory/src/contract.rs")}"]\npub mod nebula_memory_contract;\n'
+    f'pub mod e3 {{ pub mod vm {{ #[path = "{rust_path(root / "src/e3/vm/tlb.rs")}"] pub mod tlb; }} }}\n'
+)
+
+decls = shared_decls + "".join(
     f'#[path = "{rust_path(root / path)}"]\npub mod {name};\n'
     for name, path in mods.items()
 )
