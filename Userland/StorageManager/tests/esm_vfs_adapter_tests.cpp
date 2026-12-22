@@ -103,6 +103,7 @@ int main()
     assert(partitions.scan(id, scan) == Error::ok);
 
     assert(manager.mount(id, scan.partitions[0], "/mnt", true) == Error::ok);
+    assert(manager.mount(id, scan.partitions[0], "/mnt", false) == Error::already_mounted);
     std::weak_ptr<Instance> retained = driver->last;
     driver->last.reset();
     assert(!retained.expired());
@@ -157,5 +158,6 @@ int main()
     std::weak_ptr<Instance> lifetime = driver->last;
     driver->last.reset();
     assert(lifetime.expired());
+    assert(manager.remove_device(id) == Error::ok);
     std::cout << "ESM/VFS adapter tests passed\n";
 }
