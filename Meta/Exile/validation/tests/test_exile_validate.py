@@ -306,7 +306,7 @@ class EndToEnd(unittest.TestCase):
             for path, body in (
                 (pci, "pub struct SharedPci;\n"),
                 (memory, "pub struct SharedMemory;\n"),
-                (interrupts, "pub mod controller;\\npub mod pic;\\n"),
+                (interrupts, "pub mod controller;\npub mod pic;\n"),
                 (interrupt_controller, "pub struct SharedController;\n"),
                 (interrupt_pic, "pub struct SharedPic;\n"),
             ):
@@ -323,7 +323,7 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual(open(pci_include, encoding="utf-8").read(), "pub struct SharedPci;\n")
             self.assertEqual(open(g1_test_input, encoding="utf-8").read(), "pub struct SharedPci;\n")
             self.assertEqual(open(memory_include, encoding="utf-8").read(), "pub struct SharedMemory;\n")
-            self.assertEqual(open(interrupt_include, encoding="utf-8").read(), "pub mod controller;\\npub mod pic;\\n")
+            self.assertEqual(open(interrupt_include, encoding="utf-8").read(), "pub mod controller;\npub mod pic;\n")
             interrupt_src = os.path.dirname(interrupt_include)
             self.assertTrue(os.path.isfile(os.path.join(interrupt_src, "controller.rs")))
             self.assertTrue(os.path.isfile(os.path.join(interrupt_src, "pic.rs")))
