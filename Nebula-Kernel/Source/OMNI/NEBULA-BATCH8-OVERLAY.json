@@ -198,8 +198,8 @@
     },
     {
       "path": "src/nebula_address_space.rs",
-      "git_blob_sha": "178bf7c80d56cf35582bc00f26d057ee7438d89d",
-      "bytes": 22850
+      "git_blob_sha": "fd97751e9d0e5a068082546eed6be58f79584cf8",
+      "bytes": 22961
     },
     {
       "path": "src/nebula_memory.rs",
