@@ -420,20 +420,40 @@ Error StorageManager::mount(DeviceId id, Partition const& p, std::string target,
         return Error::probe_failed;
 
     bool effective_read_only = ro || snapshot.info.read_only || p.read_only;
-    error = vfs_.mount(target, instance, effective_read_only);
-    if (error != Error::ok)
-        return error;
-
-    {
+    auto filesystem_type = std::string(driver->type());
+    try {
+        // Publish both ownership records before asking VFS to commit the mount.
+        // The manager lock hides this provisional state from mounted() and
+        // prevents remove/unmount observers from seeing a half-committed volume.
         std::lock_guard lock(mutex_);
-        if (mounts_.count(target)) {
-            (void)vfs_.unmount(target);
+        auto [mount_it, mount_inserted] = mounts_.emplace(
+            target, MountedVolume { id, p, target, filesystem_type, effective_read_only });
+        if (!mount_inserted)
             return Error::already_mounted;
+        try {
+            auto [instance_it, instance_inserted] = instances_.emplace(target, instance);
+            (void)instance_it;
+            if (!instance_inserted) {
+                mounts_.erase(mount_it);
+                return Error::already_mounted;
+            }
+        } catch (...) {
+            mounts_.erase(mount_it);
+            throw;
         }
-        mounts_.emplace(target, MountedVolume { id, p, target, std::string(driver->type()), effective_read_only });
-        instances_[target] = std::move(instance);
+
+        error = vfs_.mount(target, instance, effective_read_only);
+        if (error != Error::ok) {
+            instances_.erase(target);
+            mounts_.erase(mount_it);
+            return error;
+        }
+        retain_pin = true;
+    } catch (std::bad_alloc const&) {
+        return Error::unavailable;
+    } catch (...) {
+        return Error::io;
     }
-    retain_pin = true;
     return Error::ok;
 }
 Error StorageManager::unmount(std::string_view target)
