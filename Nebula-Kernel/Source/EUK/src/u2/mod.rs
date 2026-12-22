@@ -40,11 +40,11 @@ pub mod segments;
 pub mod stack_map;
 pub mod table_allocator;
 pub mod table_walk;
+#[cfg(test)]
+mod tests;
 pub mod tlb;
 pub mod transition;
 pub mod verification;
-#[cfg(test)]
-mod tests;
 
 /// Every U2 failure. Operations fail closed: a returned error means the live address space was
 /// not changed (the transition's own rollback restores the previous CR3).
