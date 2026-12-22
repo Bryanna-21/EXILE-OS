@@ -609,7 +609,10 @@ impl FrameProvider for DisjointFrames {
     }
     fn release_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
         let pa = frame.get();
-        let original = pa.checked_sub(self.base).and_then(|offset| offset.checked_add(ARENA_BASE + ARENA_BYTES as u64 / 2)).ok_or(MemoryError::NotAllocated)?;
+        let original = pa
+            .checked_sub(self.base)
+            .and_then(|offset| offset.checked_add(ARENA_BASE + ARENA_BYTES as u64 / 2))
+            .ok_or(MemoryError::NotAllocated)?;
         self.inner.release_frame(FrameAddr::new(original).map_err(|_| MemoryError::NotAllocated)?)
     }
 }
