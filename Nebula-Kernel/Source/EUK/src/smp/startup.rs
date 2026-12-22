@@ -510,7 +510,10 @@ mod tests {
     #[test]
     fn stopped_ap_restarts_only_after_platform_rearm_and_checks_in() {
         let mut m = Mock::new();
-        cpu_local::cpu(1).unwrap().state.store(CpuState::Stopped as u8, Ordering::Release);
+        cpu_local::cpu(1)
+            .unwrap()
+            .state
+            .store(CpuState::Stopped as u8, Ordering::Release);
         assert_eq!(start_ap(&mut m, 1, 1, &Timeouts::DEFAULT), Ok(()));
         assert_eq!(m.resets, vec![1]);
         assert_eq!(m.prepared, vec![1]);
@@ -521,7 +524,10 @@ mod tests {
     fn stopped_ap_rearm_failure_leaves_it_stopped_without_sending_ipis() {
         let mut m = Mock::new();
         m.fail_reset = Some(1);
-        cpu_local::cpu(1).unwrap().state.store(CpuState::Stopped as u8, Ordering::Release);
+        cpu_local::cpu(1)
+            .unwrap()
+            .state
+            .store(CpuState::Stopped as u8, Ordering::Release);
         assert_eq!(
             start_ap(&mut m, 1, 1, &Timeouts::DEFAULT),
             Err(StartError::Prepare(SmpError::Hardware))

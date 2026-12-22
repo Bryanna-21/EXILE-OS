@@ -56,7 +56,9 @@ impl<const N: usize, M: StackMemory, const C: usize, S: IpiSender> OfflineBacken
             phase,
             scheduler_load,
             live_threads,
-            current_thread: slot.current_thread.load(core::sync::atomic::Ordering::Acquire),
+            current_thread: slot
+                .current_thread
+                .load(core::sync::atomic::Ordering::Acquire),
             active_cr3: slot.active_cr3(),
             kernel_cr3: self.kernel_cr3,
             active_space: slot.active_space(),
@@ -162,12 +164,18 @@ pub fn restart_stopped_ap<const N: usize, M: StackMemory, const C: usize, P: Pla
     }
     if kernel_cr3 == 0
         || slot.active_cr3() != kernel_cr3
-        || slot.current_thread.load(core::sync::atomic::Ordering::Acquire) != 0
+        || slot
+            .current_thread
+            .load(core::sync::atomic::Ordering::Acquire)
+            != 0
         || slot.active_space() != 0
         || slot.active_process() != 0
         || slot.active_pid() != 0
         || slot.irq_depth.load(core::sync::atomic::Ordering::Acquire) != 0
-        || slot.preempt_count.load(core::sync::atomic::Ordering::Acquire) != 0
+        || slot
+            .preempt_count
+            .load(core::sync::atomic::Ordering::Acquire)
+            != 0
     {
         return Err(RecoveryError::ActiveContext);
     }
