@@ -264,7 +264,7 @@ def main() -> None:
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/paging.rs",
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/report.rs",
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/paging_tests.rs",
-    } if head == "repair/ci-red-k3-omni8-2026-12-22" else set())
+    } if head in {"repair/ci-red-k3-omni8-2026-12-22", "repair/ci-red-k3-omni8-validation-2026-12-22"} else set())
     unexpected = sorted(p for p in set(changed) - consolidation_paths - boot_profile_paths - memory_contract_paths - memory_adapter_paths - omni_memory_adapter_paths - d5_memory_adapter_paths - nebula_paths - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS - K_SERVICE_PATHS - K6_PATHS - K7_PATHS - J5_VALIDATION_PATHS - NATIVE_BUILD_TOOLCHAIN_PATHS - NEBULA_CONFORMANCE_PATHS - inventory_paths - interrupt_contract_paths - ci_repair_paths if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES)))
     if unexpected:
         raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))
