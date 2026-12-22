@@ -89,11 +89,11 @@ def error_code_vectors():
     # ExceptionInfo entries may be formatted across multiple lines by rustfmt.
     # Parse each balanced-by-formatting e(...) call independently instead of assuming
     # every field is on one line.
-    calls = re.findall(r"\\be\\((.*?)\\)", table.group(1), re.S)
+    calls = re.findall(r"\be\((.*?)\)", table.group(1), re.S)
     entries = []
     for call in calls:
-        vector = re.match(r"\\s*(\\d+)\\s*,", call)
-        has_error = re.search(r",\\s*(true|false)\\s*$", call)
+        vector = re.match(r"\s*(\d+)\s*,", call)
+        has_error = re.search(r",\s*(true|false)\s*,?\s*$", call)
         if vector is None or has_error is None:
             raise SystemExit(f"cannot parse shared exception metadata entry: {call.strip()!r}")
         entries.append((int(vector.group(1)), has_error.group(1)))
