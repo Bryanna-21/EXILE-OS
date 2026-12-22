@@ -10,7 +10,9 @@ use omni_kernel7::sched::{Sched, SpaceId, ThreadId};
 use omni_kernel7::syscall::{Kernel, SyscallFrame};
 use omni_kernel7::uaccess::Perm;
 use omni8::frames::{FrameAllocator, FrameError};
-use omni8::nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory};
+use omni8::nebula_memory_contract::{
+    FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory,
+};
 use omni8::paging::{Mapper, Perms, UserWindow};
 use omni9::PagedBacking;
 use std::collections::HashMap;
@@ -100,7 +102,9 @@ impl PhysicalMemory for SimPhys {
     }
 
     fn zero_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
-        self.frame(frame.get()).iter_mut().for_each(|word| *word = 0);
+        self.frame(frame.get())
+            .iter_mut()
+            .for_each(|word| *word = 0);
         Ok(())
     }
 }
