@@ -19,7 +19,7 @@ use super::table_walk::*;
 use super::transition::*;
 use super::verification::*;
 use super::Error;
-use crate::d5_address_space::{FrameAlloc, PhysMem};
+use crate::nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError};
 use crate::frame_alloc::FrameAllocator;
 use crate::h2::H2Memory;
 use crate::page_perms::Perms;
@@ -602,14 +602,15 @@ struct DisjointFrames {
     base: u64,
 }
 
-impl FrameAlloc for DisjointFrames {
-    fn alloc_frame(&mut self) -> Option<u64> {
-        // Map the fake allocator's addresses into a disjoint arena region.
-        let pa = self.inner.alloc_frame()?;
-        Some(self.base + (pa - (ARENA_BASE + ARENA_BYTES as u64 / 2)))
+impl FrameProvider for DisjointFrames {
+    fn allocate_frame(&mut self) -> Result<FrameAddr, MemoryError> {
+        let pa = self.inner.allocate_frame()?.get();
+        FrameAddr::new(self.base + (pa - (ARENA_BASE + ARENA_BYTES as u64 / 2)))
     }
-    fn free_frame(&mut self, pa: u64) -> Result<(), crate::d5_address_space::FrameError> {
-        self.inner.free_frame(pa - self.base + ARENA_BASE + ARENA_BYTES as u64 / 2)
+    fn release_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
+        let pa = frame.get();
+        let original = pa.checked_sub(self.base).and_then(|offset| offset.checked_add(ARENA_BASE + ARENA_BYTES as u64 / 2)).ok_or(MemoryError::NotAllocated)?;
+        self.inner.release_frame(FrameAddr::new(original).map_err(|_| MemoryError::NotAllocated)?)
     }
 }
 
@@ -847,7 +848,7 @@ fn kernel_frames_serve_many_tables_from_few_allocator_records() {
 
     let mut got = Vec::new();
     for _ in 0..200 {
-        got.push(kf.alloc_frame().unwrap());
+        got.push(kf.allocate_frame().unwrap().get());
     }
 
     assert_eq!(kf.chunk_count(), 4);
@@ -856,11 +857,11 @@ fn kernel_frames_serve_many_tables_from_few_allocator_records() {
     assert_eq!(got.len(), 200, "no frame handed out twice");
 
     let f = got[7];
-    kf.free_frame(f).unwrap();
-    assert_eq!(kf.free_frame(f), Err(crate::d5_address_space::FrameError::NotAllocated));
-    assert_eq!(kf.free_frame(0x5000), Err(crate::d5_address_space::FrameError::OutOfRange));
-    assert_eq!(kf.free_frame(f + 1), Err(crate::d5_address_space::FrameError::Misaligned));
-    assert_eq!(kf.alloc_frame(), Some(f));
+    kf.release_frame(FrameAddr::new(f).unwrap()).unwrap();
+    assert_eq!(kf.release_frame(FrameAddr::new(f).unwrap()), Err(MemoryError::NotAllocated));
+    assert_eq!(kf.release_frame(FrameAddr::new(0x5000).unwrap()), Err(MemoryError::NotAllocated));
+    assert_eq!(FrameAddr::new(f + 1), Err(MemoryError::Misaligned));
+    assert_eq!(kf.allocate_frame().unwrap().get(), f);
 
     kf.release_all().unwrap();
     drop(kf);
@@ -880,10 +881,10 @@ fn kernel_frames_fail_cleanly_when_memory_runs_out() {
     let mut kf = KernelFrames::new(&mut ownership);
 
     // A 64-page chunk is unavailable, so single-page chunks are used until memory is gone.
+    assert!(kf.allocate_frame().is_ok());
     assert!(kf.alloc_frame().is_some());
     assert!(kf.alloc_frame().is_some());
-    assert!(kf.alloc_frame().is_some());
-    assert!(kf.alloc_frame().is_none());
+    assert_eq!(kf.allocate_frame(), Err(MemoryError::OutOfFrames));
 
     kf.release_all().unwrap();
     drop(kf);
