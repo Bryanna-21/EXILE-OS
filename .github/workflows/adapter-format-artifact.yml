@@ -1,0 +1,36 @@
+name: Adapter Formatting Artifact
+
+on:
+  push:
+    branches:
+      - delivery/storage-manager-vfs-adapter-2026-12-22
+    paths:
+      - "Userland/StorageManager/src/storage_manager.cpp"
+      - "Userland/StorageManager/tests/esm_vfs_adapter_tests.cpp"
+      - ".github/workflows/adapter-format-artifact.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install clang-format
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-format
+      - name: Format changed adapter files
+        run: |
+          clang-format -i \
+            Userland/StorageManager/src/storage_manager.cpp \
+            Userland/StorageManager/tests/esm_vfs_adapter_tests.cpp
+      - uses: actions/upload-artifact@v4
+        with:
+          name: formatted-adapter-sources
+          path: |
+            Userland/StorageManager/src/storage_manager.cpp
+            Userland/StorageManager/tests/esm_vfs_adapter_tests.cpp
+          if-no-files-found: error
+          retention-days: 1
