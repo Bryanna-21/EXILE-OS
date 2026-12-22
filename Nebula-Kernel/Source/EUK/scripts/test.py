@@ -55,6 +55,10 @@ shared_memory_decl = (
     "pub mod nebula_memory_contract;\n"
 )
 
+shared_tlb_decl = (
+    f'pub mod e3 {{ pub mod vm {{ #[path = "{rust_path(root / "src/e3/vm/tlb.rs")}"] pub mod tlb; }} }}\n'
+)
+
 
 # Windows rustc appends .exe when the output path has no extension.
 # Use the exact executable name for both compilation and launch.
@@ -304,7 +308,7 @@ d5_modules = {
     "tls": "src/d5/tls.rs",
     "usermode": "src/d5/usermode.rs",
 }
-d5_decls = shared_interrupt_decl + shared_memory_decl + "".join(
+d5_decls = shared_interrupt_decl + shared_memory_decl + shared_tlb_decl + "".join(
     f'#[path = "{rust_path(root / path)}"]\npub mod {name};\n'
     for name, path in d5_modules.items()
 )
@@ -446,7 +450,7 @@ c5_modules = {
 }
 # Only the new smp modules are held to -D warnings; the older C1-E3 dependencies are compiled
 # unchanged (they are checked by their own groups).
-c5_decls = "#![allow(dead_code)]\n" + shared_interrupt_decl + shared_memory_decl + "".join(
+c5_decls = "#![allow(dead_code)]\n" + shared_interrupt_decl + shared_memory_decl + shared_tlb_decl + "".join(
     ("" if name == "smp" else "#[allow(warnings)]\n")
     + f'#[path = "{rust_path(root / path)}"]\npub mod {name};\n'
     for name, path in c5_modules.items()
