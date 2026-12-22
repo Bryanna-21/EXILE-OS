@@ -73,6 +73,9 @@ int main()
     assert(adapter.register_filesystem_type("exile-explicit-only") == Error::ok);
     assert(vfs.mount_new("/factory", "exile-explicit-only", {}, root) == exile::vfs::Error::io);
     assert(adapter.mount("/mnt", std::make_shared<BareInstance>(), false) == Error::unsupported);
+    auto mismatched_instance = std::make_shared<Instance>(std::make_shared<MemoryFilesystem>(), true);
+    assert(adapter.mount("/mnt", mismatched_instance, false) == Error::invalid_argument);
+    assert(adapter.mounted_count() == 0);
 
     DeviceRegistry devices;
     PartitionManager partitions(devices);
