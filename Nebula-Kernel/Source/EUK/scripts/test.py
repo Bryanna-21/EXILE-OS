@@ -42,6 +42,19 @@ shared_interrupt_decl = (
     f'#[path = "{rust_path(pathlib.Path(shared_contract))}"]\n'
     "pub mod nebula_interrupt_contract;\n"
 )
+shared_memory_contract = os.environ.get("EUK_SHARED_MEMORY_CONTRACT")
+if not shared_memory_contract:
+    candidate = root.parents[1] / "Core" / "Memory" / "src" / "contract.rs"
+    if candidate.is_file():
+        shared_memory_contract = str(candidate)
+if not shared_memory_contract or not pathlib.Path(shared_memory_contract).is_file():
+    raise SystemExit("Missing shared Nebula Memory contract for EUK host tests")
+shared_memory_decl = (
+    "#[allow(unused_attributes)]\n"
+    f'#[path = "{rust_path(pathlib.Path(shared_memory_contract))}"]\n'
+    "pub mod nebula_memory_contract;\n"
+)
+
 
 # Windows rustc appends .exe when the output path has no extension.
 # Use the exact executable name for both compilation and launch.
@@ -283,6 +296,7 @@ d5_modules = {
     "dispatch": "src/dispatch.rs",
     # D5 modules; declared at crate root to preserve crate:: references.
     "address_space": "src/d5/address_space.rs",
+    "d5_nebula_adapter": "src/d5/nebula_adapter.rs",
     "elf": "src/d5/elf.rs",
     "preempt": "src/d5/preempt.rs",
     "process": "src/d5/process.rs",
@@ -290,7 +304,7 @@ d5_modules = {
     "tls": "src/d5/tls.rs",
     "usermode": "src/d5/usermode.rs",
 }
-d5_decls = shared_interrupt_decl + "".join(
+d5_decls = shared_interrupt_decl + shared_memory_decl + "".join(
     f'#[path = "{rust_path(root / path)}"]\npub mod {name};\n'
     for name, path in d5_modules.items()
 )
@@ -432,7 +446,7 @@ c5_modules = {
 }
 # Only the new smp modules are held to -D warnings; the older C1-E3 dependencies are compiled
 # unchanged (they are checked by their own groups).
-c5_decls = "#![allow(dead_code)]\n" + shared_interrupt_decl + "".join(
+c5_decls = "#![allow(dead_code)]\n" + shared_interrupt_decl + shared_memory_decl + "".join(
     ("" if name == "smp" else "#[allow(warnings)]\n")
     + f'#[path = "{rust_path(root / path)}"]\npub mod {name};\n'
     for name, path in c5_modules.items()
