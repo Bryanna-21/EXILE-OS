@@ -2,6 +2,12 @@
 #include <new>
 
 namespace exile::storage {
+namespace {
+std::shared_ptr<exile::vfs::Filesystem> no_filesystem_factory() noexcept
+{
+    return {};
+}
+} // namespace
 Error from_vfs_error(exile::vfs::Error error) noexcept
 {
     using V = exile::vfs::Error;
@@ -31,9 +37,7 @@ Error VfsMountAdapter::register_filesystem_type(std::string_view type)
         // Register a sentinel factory for this type. ESM supplies the actual
         // volume-specific Filesystem instance to Vfs::mount; mount_new receives
         // nullptr and is therefore not a supported construction path.
-        auto result = vfs_.register_type(std::string(type), [] {
-            return std::shared_ptr<exile::vfs::Filesystem> {};
-        });
+        auto result = vfs_.register_type(std::string(type), no_filesystem_factory);
         return result == exile::vfs::Error::exists ? Error::ok : from_vfs_error(result);
     } catch (std::bad_alloc const&) {
         return Error::unavailable;
