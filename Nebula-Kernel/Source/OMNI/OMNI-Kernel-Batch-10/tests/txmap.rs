@@ -1,9 +1,9 @@
 //! SEC-14: transactional mapping and table teardown. HOSTED: page tables live in a hash map.
 
 use omni8::paging::{
-    FrameSource, HUGE_SIZE, MapError, Mapper, PAGE_SIZE, PHYS_LIMIT, Perms, PhysMem, UserWindow,
-    translate,
+    HUGE_SIZE, MapError, Mapper, PAGE_SIZE, PHYS_LIMIT, Perms, UserWindow, translate,
 };
+use omni8::nebula_memory_contract::{FrameAddr, FrameProvider, MemoryError, PhysAddr, PhysicalMemory};
 use omni10::txmap::{FrameRelease, TX_MAX_UNITS, TxError, destroy_tables, map_range_atomic};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -23,17 +23,38 @@ impl Mem {
             .or_insert_with(|| Box::new([0; 512]))
     }
 }
-impl PhysMem for Mem {
-    fn read_u64(&self, phys: u64) -> u64 {
-        self.0
+impl PhysicalMemory for Mem {
+    fn read_u64(&self, address: PhysAddr) -> Result<u64, MemoryError> {
+        let phys = address.get();
+        Ok(self.0
             .get(&(phys & !0xFFF))
-            .map_or(0, |f| f[((phys & 0xFFF) / 8) as usize])
+            .map_or(0, |f| f[((phys & 0xFFF) / 8) as usize]))
     }
-    fn write_u64(&mut self, phys: u64, v: u64) {
-        self.frame(phys)[((phys & 0xFFF) / 8) as usize] = v;
+    fn write_u64(&mut self, address: PhysAddr, value: u64) -> Result<(), MemoryError> {
+        let phys = address.get();
+        self.frame(phys)[((phys & 0xFFF) / 8) as usize] = value;
+        Ok(())
     }
-    fn zero_frame(&mut self, phys: u64) {
-        self.frame(phys).fill(0);
+    fn read_bytes(&self, address: PhysAddr, output: &mut [u8]) -> Result<(), MemoryError> {
+        for (index, byte) in output.iter_mut().enumerate() {
+            let phys = address.get() + index as u64;
+            *byte = self.0.get(&(phys & !0xFFF))
+                .map_or(0, |frame| frame[((phys & 0xFFF) / 8) as usize].to_le_bytes()[(phys & 7) as usize]);
+        }
+        Ok(())
+    }
+    fn write_bytes(&mut self, address: PhysAddr, input: &[u8]) -> Result<(), MemoryError> {
+        for (index, byte) in input.iter().enumerate() {
+            let phys = address.get() + index as u64;
+            let slot = &mut self.frame(phys)[((phys & 0xFFF) / 8) as usize];
+            let shift = ((phys & 7) * 8) as u32;
+            *slot = (*slot & !(0xffu64 << shift)) | ((*byte as u64) << shift);
+        }
+        Ok(())
+    }
+    fn zero_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
+        self.frame(frame.get()).fill(0);
+        Ok(())
     }
 }
 
@@ -50,11 +71,15 @@ impl Pool {
         }
     }
 }
-impl FrameSource for Pool {
-    fn alloc_frame(&mut self) -> Option<u64> {
-        let f = self.free.pop()?;
+impl FrameProvider for Pool {
+    fn allocate_frame(&mut self) -> Result<FrameAddr, MemoryError> {
+        let f = self.free.pop().ok_or(MemoryError::OutOfFrames)?;
         assert!(self.live.insert(f));
-        Some(f)
+        FrameAddr::new(f)
+    }
+    fn release_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
+        self.free_frame(frame.get());
+        Ok(())
     }
 }
 impl FrameRelease for Pool {
@@ -184,7 +209,7 @@ fn tx_03_already_mapped_mid_range_unmaps_the_pages_written_so_far() {
 #[test]
 fn tx_04_user_bit_upgrade_of_an_existing_table_is_rolled_back() {
     let (mut mem, mut pool, root) = space(0); // no spare frames: the user path cannot be built
-    let pml4_before = mem.read_u64(root);
+    let pml4_before = mem.read_u64(PhysAddr::new(root).unwrap()).unwrap();
     assert_eq!(
         pml4_before & 4,
         0,
