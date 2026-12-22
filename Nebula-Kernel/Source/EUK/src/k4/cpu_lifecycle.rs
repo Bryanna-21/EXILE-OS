@@ -173,7 +173,11 @@ pub fn restart_stopped_ap<const N: usize, M: StackMemory, const C: usize, P: Pla
     }
     let apic_id = slot.apic();
     startup::start_ap(platform, cpu, apic_id, timeouts).map_err(RecoveryError::Start)?;
-    if slot.state() != CpuState::Online || slot.active_cr3() != kernel_cr3 {
+    if slot.state() != CpuState::Online {
+        return Err(RecoveryError::Start(StartError::BadState));
+    }
+    if slot.active_cr3() != kernel_cr3 {
+        let _ = slot.transition(CpuState::Online, CpuState::Failed);
         return Err(RecoveryError::Start(StartError::BadState));
     }
     cluster.end_drain(cpu as usize);

@@ -43,7 +43,7 @@ impl Timeouts {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StartError {
-    /// Slot was not `Offline`.
+    /// Slot was neither `Offline` (first start) nor `Stopped` (restart).
     BadState,
     Prepare(SmpError),
     Ipi(SmpError),
@@ -53,12 +53,12 @@ pub enum StartError {
 }
 
 pub trait Platform {
-    /// Builds everything the AP needs before it runs (stack, GDT/TSS, trampoline parameters).
     /// Re-arm a previously stopped AP's descriptor/stack preparation state.
     /// Initial startup does not call this hook.
     fn reset_stopped(&mut self, _cpu: CpuId, _apic_id: u32) -> Result<(), SmpError> {
         Ok(())
     }
+    /// Builds everything the AP needs before it runs (stack, GDT/TSS, trampoline parameters).
     fn prepare(&mut self, cpu: CpuId, apic_id: u32) -> Result<(), SmpError>;
     fn send_init(&mut self, apic_id: u32) -> Result<(), SmpError>;
     fn send_sipi(&mut self, apic_id: u32, vector: u8) -> Result<(), SmpError>;

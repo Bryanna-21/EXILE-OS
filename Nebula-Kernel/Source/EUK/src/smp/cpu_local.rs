@@ -422,7 +422,10 @@ mod hw {
         }
         // SAFETY: address-of only.
         let top = unsafe { &raw const BOOT_STACKS[i] } as u64 + AP_STACK_SIZE as u64;
-        init_slot(id, apic_id, top)?;
+        if let Err(error) = init_slot(id, apic_id, top) {
+            PREPARED[i].store(false, Ordering::Release);
+            return Err(error);
+        }
         Ok(top)
     }
 
