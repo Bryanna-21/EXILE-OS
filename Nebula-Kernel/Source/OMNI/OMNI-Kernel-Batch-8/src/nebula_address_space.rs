@@ -10,6 +10,9 @@ use crate::nebula_memory_contract::{
     AddressSpaceBackend, AddressSpaceLifecycle, FrameAddr, FrameRange, MemoryError,
     PagePermissions, PhysAddr, Translation as ContractTranslation,
 };
+use crate::paging::{
+    FrameSource, MapError, Mapper, PAGE_SIZE, Perms, PhysMem, Translation, UserWindow,
+};
 
 #[derive(Clone, Copy)]
 struct MappingRecord {
