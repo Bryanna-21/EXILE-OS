@@ -19,7 +19,9 @@ runs:
       shell: bash
       run: |
         sudo apt-get update
-        sudo apt-get install -y --no-install-recommends gcc binutils nasm cmake qemu-system-x86 qemu-system-arm grub-pc-bin grub-common xorriso mtools
+        sudo apt-get install -y --no-install-recommends clang lld gcc binutils nasm cmake qemu-system-x86 qemu-system-arm grub-pc-bin grub-common xorriso mtools
+        command -v clang
+        command -v lld-link
     - uses: mlugg/setup-zig@v2
       with:
         version: 0.15.2

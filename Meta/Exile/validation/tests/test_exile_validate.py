@@ -299,11 +299,16 @@ class EndToEnd(unittest.TestCase):
             os.makedirs(os.path.join(repo, "Nebula-Kernel", "Source", "EUK", "src"))
             pci = os.path.join(repo, "Meta", "Exile", "platform", "src", "hal", "pci.rs")
             memory = os.path.join(repo, "Nebula-Kernel", "Core", "Memory", "src", "contract.rs")
-            interrupts = os.path.join(repo, "Nebula-Kernel", "Core", "Interrupts", "src", "lib.rs")
+            interrupts_dir = os.path.join(repo, "Nebula-Kernel", "Core", "Interrupts", "src")
+            interrupts = os.path.join(interrupts_dir, "lib.rs")
+            interrupt_controller = os.path.join(interrupts_dir, "controller.rs")
+            interrupt_pic = os.path.join(interrupts_dir, "pic.rs")
             for path, body in (
                 (pci, "pub struct SharedPci;\n"),
                 (memory, "pub struct SharedMemory;\n"),
-                (interrupts, "pub struct SharedInterrupts;\n"),
+                (interrupts, "pub mod controller;\npub mod pic;\n"),
+                (interrupt_controller, "pub struct SharedController;\n"),
+                (interrupt_pic, "pub struct SharedPic;\n"),
             ):
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 with open(path, "w", encoding="utf-8") as f:
@@ -318,7 +323,12 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual(open(pci_include, encoding="utf-8").read(), "pub struct SharedPci;\n")
             self.assertEqual(open(g1_test_input, encoding="utf-8").read(), "pub struct SharedPci;\n")
             self.assertEqual(open(memory_include, encoding="utf-8").read(), "pub struct SharedMemory;\n")
-            self.assertEqual(open(interrupt_include, encoding="utf-8").read(), "pub struct SharedInterrupts;\n")
+            self.assertEqual(open(interrupt_include, encoding="utf-8").read(), "pub mod controller;\npub mod pic;\n")
+            interrupt_src = os.path.dirname(interrupt_include)
+            self.assertTrue(os.path.isfile(os.path.join(interrupt_src, "controller.rs")))
+            self.assertTrue(os.path.isfile(os.path.join(interrupt_src, "pic.rs")))
+            self.assertEqual(open(os.path.join(interrupt_src, "controller.rs"), encoding="utf-8").read(), "pub struct SharedController;\n")
+            self.assertEqual(open(os.path.join(interrupt_src, "pic.rs"), encoding="utf-8").read(), "pub struct SharedPic;\n")
 
     def run_cli(self, extra, env_extra=None, fakes=None, out=None, diagnostic=True, without_tools=()):
         d = tempfile.mkdtemp(prefix="exile-val-test-")

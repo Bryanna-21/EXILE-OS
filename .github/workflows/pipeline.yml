@@ -50,23 +50,20 @@ jobs:
       - uses: ./.github/actions/toolchain
 
   format:
-    name: Rust formatting repair
+    name: Rust formatting gate
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.head.ref || github.ref }}
           fetch-depth: 0
       - uses: dtolnay/rust-toolchain@1.91.1
         with:
           components: rustfmt
-      - name: Format every Rust workspace checked by quality
+      - name: Check all Rust workspaces and integration tests
         shell: bash
-        env:
-          PR_BRANCH: ${{ github.event.pull_request.head.ref || '' }}
         run: |
           set -euo pipefail
           manifests=(
@@ -80,25 +77,10 @@ jobs:
             Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/Cargo.toml
             Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-11/Cargo.toml
           )
-          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
-            for manifest in "${manifests[@]}"; do
-              cargo fmt --manifest-path "$manifest"
-            done
-            find Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-* -path "*/tests/*.rs" -type f -print0 | xargs -0 -r rustfmt --edition 2024
-            if ! git diff --quiet; then
-              git config user.name "github-actions[bot]"
-              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-              git add -u
-              git commit -m "Apply rustfmt to active Rust workspaces"
-              git push origin "HEAD:$PR_BRANCH"
-
-            fi
-          else
-            for manifest in "${manifests[@]}"; do
-              cargo fmt --manifest-path "$manifest" -- --check
-            done
-          fi
-
+          for manifest in "${manifests[@]}"; do
+            cargo fmt --manifest-path "$manifest" -- --check
+          done
+          find Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-* -path "*/tests/*.rs" -type f -print0 | xargs -0 -r rustfmt --edition 2024 --check
   euk:
     name: EUK and GUARDIAN regression stage
     needs: [toolchain, quality]
@@ -154,7 +136,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.head.ref || github.ref }}
           fetch-depth: 0
       - uses: ./.github/actions/quality
 

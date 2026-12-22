@@ -5,9 +5,10 @@
 //! hands out. A frame is zeroed before use, must be page aligned, below the architectural limit
 //! and outside an optional exclusion (the kernel image), and can never be recorded twice.
 //! Rollback (`truncate_to`) returns exactly the frames taken after a mark; nothing else.
-use super::ranges::{PAGE, PHYS_LIMIT};
 use super::Error;
+use super::ranges::{PAGE, PHYS_LIMIT};
 use crate::d5_address_space::{FrameAlloc, PhysMem};
+use crate::nebula_memory_contract::{FrameAddr, FrameProvider, PhysicalMemory};
 use crate::range::PhysRange;
 
 pub struct TableFrames<F: FrameAlloc, const N: usize> {
@@ -19,32 +20,45 @@ pub struct TableFrames<F: FrameAlloc, const N: usize> {
 
 impl<F: FrameAlloc, const N: usize> TableFrames<F, N> {
     pub fn new(frames: F) -> Self {
-        Self { frames, owned: [0; N], len: 0, exclude: None }
+        Self {
+            frames,
+            owned: [0; N],
+            len: 0,
+            exclude: None,
+        }
     }
-    /// Frames inside `r` are never accepted as page tables (the kernel image).
+
+    /// Frames inside `r` are never accepted as page tables.
     pub fn with_exclusion(mut self, r: PhysRange) -> Self {
         self.exclude = Some(r);
         self
     }
+
     pub fn len(&self) -> usize {
         self.len
     }
+
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
+
     pub fn owns(&self, pa: u64) -> bool {
         self.owned[..self.len].contains(&pa)
     }
+
     /// True if `pa` was recorded at or after position `mark`.
     pub fn owns_since(&self, mark: usize, pa: u64) -> bool {
         self.owned[mark.min(self.len)..self.len].contains(&pa)
     }
+
     pub fn iter(&self) -> impl Iterator<Item = u64> + '_ {
         self.owned[..self.len].iter().copied()
     }
+
     pub fn allocator_mut(&mut self) -> &mut F {
         &mut self.frames
     }
+
     pub fn into_allocator(self) -> F {
         self.frames
     }
@@ -54,26 +68,33 @@ impl<F: FrameAlloc, const N: usize> TableFrames<F, N> {
         if self.len == N {
             return Err(Error::OutOfFrames);
         }
-        let pa = self.frames.alloc_frame().ok_or(Error::OutOfFrames)?;
+        let frame = self
+            .frames
+            .allocate_frame()
+            .map_err(|_| Error::OutOfFrames)?;
+        let pa = frame.get();
         let bad = if pa == 0 || pa & (PAGE - 1) != 0 {
             Some(Error::Unaligned)
         } else if pa >= PHYS_LIMIT - PAGE {
             Some(Error::PhysTooWide)
-        } else if self.exclude.is_some_and(|r| r.start() < pa + PAGE && pa < r.end()) {
+        } else if self
+            .exclude
+            .is_some_and(|r| r.start() < pa + PAGE && pa < r.end())
+        {
             Some(Error::PhysUnsafe)
         } else {
             None
         };
-        if let Some(e) = bad {
-            let _ = self.frames.free_frame(pa);
-            return Err(e);
+        if let Some(error) = bad {
+            let _ = self.frames.release_frame(frame);
+            return Err(error);
         }
         if self.owns(pa) {
-            // The allocator handed out a frame we already own: never free it.
+            // The allocator handed out a frame we already own: never release it.
             return Err(Error::TableCorrupt);
         }
-        if mem.zero_page(pa).is_err() {
-            let _ = self.frames.free_frame(pa);
+        if mem.zero_frame(frame).is_err() {
+            let _ = self.frames.release_frame(frame);
             return Err(Error::PhysAccess);
         }
         self.owned[self.len] = pa;
@@ -89,7 +110,8 @@ impl<F: FrameAlloc, const N: usize> TableFrames<F, N> {
         while self.len > mark {
             let last = self.len - 1;
             let pa = self.owned[last];
-            if self.frames.free_frame(pa).is_err() {
+            let frame = FrameAddr::new(pa).map_err(|_| Error::TableCorrupt)?;
+            if self.frames.release_frame(frame).is_err() {
                 return Err(Error::TableCorrupt);
             }
             self.owned[last] = 0;

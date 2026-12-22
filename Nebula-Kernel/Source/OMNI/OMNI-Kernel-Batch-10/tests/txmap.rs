@@ -230,7 +230,10 @@ fn tx_04_user_bit_upgrade_of_an_existing_table_is_rolled_back() {
     );
     assert_eq!(r, Err(TxError::Map(MapError::NoFrame)));
     // descend() upgraded PML4[0] with USER before running out of frames; it must be undone.
-    assert_eq!(mem.read_u64(root), pml4_before);
+    assert_eq!(
+        mem.read_u64(PhysAddr::new(root).unwrap()).unwrap(),
+        pml4_before
+    );
 }
 
 #[test]

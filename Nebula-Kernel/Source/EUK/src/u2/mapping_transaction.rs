@@ -4,9 +4,10 @@
 //! before the transaction, and remembers the table-frame mark. `rollback` restores the journal
 //! newest-first and returns every frame allocated since the mark. Writes into tables created
 //! inside the same transaction need no journal: rolling back frees those tables entirely.
-use super::table_allocator::TableFrames;
 use super::Error;
+use super::table_allocator::TableFrames;
 use crate::d5_address_space::{FrameAlloc, PhysMem};
+use crate::nebula_memory_contract::{PhysAddr, PhysicalMemory};
 
 #[must_use = "a transaction must be committed or rolled back"]
 pub struct Txn<'a, M: PhysMem, F: FrameAlloc, const T: usize, const J: usize> {
@@ -26,7 +27,13 @@ pub struct Summary {
 impl<'a, M: PhysMem, F: FrameAlloc, const T: usize, const J: usize> Txn<'a, M, F, T, J> {
     pub fn begin(mem: &'a mut M, tables: &'a mut TableFrames<F, T>) -> Self {
         let mark = tables.len();
-        Self { mem, tables, mark, journal: [(0, 0); J], jlen: 0 }
+        Self {
+            mem,
+            tables,
+            mark,
+            journal: [(0, 0); J],
+            jlen: 0,
+        }
     }
 
     pub fn alloc_table(&mut self) -> Result<u64, Error> {
@@ -34,7 +41,7 @@ impl<'a, M: PhysMem, F: FrameAlloc, const T: usize, const J: usize> Txn<'a, M, F
     }
 
     pub fn read(&self, pa: u64) -> Result<u64, Error> {
-        Ok(self.mem.read_u64(pa)?)
+        Ok(self.mem.read_u64(PhysAddr::new(pa)?)?)
     }
 
     /// True when `table_pa` was allocated inside this transaction.
@@ -49,16 +56,19 @@ impl<'a, M: PhysMem, F: FrameAlloc, const T: usize, const J: usize> Txn<'a, M, F
             if self.jlen == J {
                 return Err(Error::JournalFull);
             }
-            let old = self.mem.read_u64(entry_pa)?;
+            let old = self.mem.read_u64(PhysAddr::new(entry_pa)?)?;
             self.journal[self.jlen] = (entry_pa, old);
             self.jlen += 1;
         }
-        self.mem.write_u64(entry_pa, value)?;
+        self.mem.write_u64(PhysAddr::new(entry_pa)?, value)?;
         Ok(())
     }
 
     pub fn commit(self) -> Summary {
-        Summary { tables_allocated: self.tables.len() - self.mark, journaled_writes: self.jlen }
+        Summary {
+            tables_allocated: self.tables.len() - self.mark,
+            journaled_writes: self.jlen,
+        }
     }
 
     /// Restores every journaled entry and frees every table allocated in this transaction.
@@ -67,7 +77,10 @@ impl<'a, M: PhysMem, F: FrameAlloc, const T: usize, const J: usize> Txn<'a, M, F
         while i > 0 {
             i -= 1;
             let (pa, old) = self.journal[i];
-            if self.mem.write_u64(pa, old).is_err() {
+            if PhysAddr::new(pa)
+                .and_then(|address| self.mem.write_u64(address, old))
+                .is_err()
+            {
                 // A page-table entry may still reference a newly allocated table.
                 // Retain transaction frames rather than free a potentially live table.
                 return Err(Error::TableCorrupt);

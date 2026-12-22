@@ -19,6 +19,7 @@ use super::ranges::{LARGE_PAGE, PAGE};
 use super::segments::KernelSegments;
 use super::table_walk::{ADDR_MASK, P, PS, RW, US};
 use crate::d5_address_space::{FrameAlloc, PhysMem};
+use crate::nebula_memory_contract::{PhysAddr, PhysicalMemory};
 use crate::range::PhysRange;
 
 /// Adds the kernel image segments (text RX, rodata R, data/bss RW) to the plan.
@@ -167,7 +168,7 @@ pub fn build_kernel_space<
 /// The template invariant D5 relies on: lower half empty, upper-half entries supervisor tables.
 pub fn check_template<M: PhysMem>(mem: &M, pml4: u64, has_window: bool) -> Result<(), Error> {
     for slot in 0..512u64 {
-        let e = mem.read_u64(pml4 + 8 * slot)?;
+        let e = mem.read_u64(PhysAddr::new(pml4 + 8 * slot)?)?;
         if (slot as usize) < KERNEL_HALF_FIRST_SLOT {
             let allowed = has_window && slot == 0;
             if e != 0 && !allowed {
@@ -191,7 +192,7 @@ pub fn kernel_half_entries<M: PhysMem>(
     out: &mut [u64; 256],
 ) -> Result<(), Error> {
     for (i, slot) in out.iter_mut().enumerate() {
-        *slot = mem.read_u64(pml4 + 8 * (256 + i as u64))?;
+        *slot = mem.read_u64(PhysAddr::new(pml4 + 8 * (256 + i as u64))?)?;
     }
     Ok(())
 }
