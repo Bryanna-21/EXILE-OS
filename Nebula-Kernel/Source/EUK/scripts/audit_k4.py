@@ -160,11 +160,22 @@ def main():
         need("std::" not in source and "alloc::" not in source, "K4 SMP adapter must remain no_std: " + name)
     lifecycle = read(SRC / "k4/cpu_lifecycle.rs")
     offline = read(SRC / "k4/cpu_offline.rs")
-    need("start_all" in lifecycle and "OfflineAdapter" in lifecycle and "stop_idle_ap" in lifecycle,
-         "K4 AP lifecycle must expose the concrete fail-closed offline adapter")
+    need("start_all" in lifecycle and "OfflineAdapter" in lifecycle and "stop_idle_ap" in lifecycle
+         and "restart_stopped_ap" in lifecycle and "cluster.end_drain" in lifecycle,
+         "K4 AP lifecycle must expose the concrete offline and restart adapters")
+    startup = read(smp / "startup.rs")
+    cpu_local_source = read(smp / "cpu_local.rs")
+    for token in ("fn reset_stopped", "CpuState::Stopped", "p.reset_stopped(cpu, apic_id)",
+                  "stopped_ap_restarts_only_after_platform_rearm_and_checks_in",
+                  "stopped_ap_rearm_failure_leaves_it_stopped_without_sending_ipis"):
+        need(token in startup, "K4 AP restart protocol missing: " + token)
+    for token in ("pub fn reset_prepared_ap", "PREPARED[i].store(false", "s.set_active_cr3(0)"):
+        need(token in cpu_local_source, "AP descriptor/slot reinitialization missing: " + token)
+    need("slot.set_active_cr3(read_cr3()" in startup,
+         "AP must publish its active kernel CR3 before check-in")
     for token in ("pub fn offline_cpu", "OfflinePhase::Draining", "OfflinePhase::StopRequested",
                   "StopDeliveryUncertain", "wait_stopped", "scheduler_load", "live_threads",
-                  "snapshot.active_cr3 != snapshot.kernel_cr3", "InterruptContextActive"):
+                  "snapshot.active_cr3 != snapshot.kernel_cr3", "current_thread", "InterruptContextActive"):
         need(token in offline, "K4 AP offline safety protocol missing: " + token)
     need("cpu_offline.rs" in read(ROOT / "scripts/test_k4.py")
          and "stop_delivery_error_and_timeout_never_republish_cpu_online" in offline,
