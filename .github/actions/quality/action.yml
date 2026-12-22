@@ -8,6 +8,9 @@ runs:
       with:
         name: exile-toolchain-manifest
         path: ${{ runner.temp }}/toolchain
+    - name: Verify pinned toolchain artifact
+      shell: bash
+      run: grep -q '"rustc": "1.91.1"' "${RUNNER_TEMP}/toolchain/exile-toolchain-manifest.json"
     - uses: actions/setup-python@v7
       with:
         python-version: "3.12"
