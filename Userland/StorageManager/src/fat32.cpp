@@ -7,7 +7,6 @@
 #include <limits>
 #include <new>
 #include <string>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -125,6 +124,55 @@ struct Volume {
         }
         return read_sectors(static_cast<std::uint32_t>(sector), sectors_per_cluster, out.data());
     }
+};
+
+class ClusterCycleDetector {
+public:
+    ClusterCycleDetector(Volume& volume, std::uint32_t first)
+        : volume_(volume)
+        , slow_(first)
+        , fast_(first)
+    {
+    }
+
+    Error advance()
+    {
+        if (finished_)
+            return Error::ok;
+        std::uint32_t next = 0;
+        auto error = volume_.next_cluster(slow_, next);
+        if (error != Error::ok)
+            return error;
+        if (next >= eoc_min) {
+            finished_ = true;
+            return Error::ok;
+        }
+        slow_ = next;
+
+        error = volume_.next_cluster(fast_, next);
+        if (error != Error::ok)
+            return error;
+        if (next >= eoc_min) {
+            finished_ = true;
+            return Error::ok;
+        }
+        fast_ = next;
+        error = volume_.next_cluster(fast_, next);
+        if (error != Error::ok)
+            return error;
+        if (next >= eoc_min) {
+            finished_ = true;
+            return Error::ok;
+        }
+        fast_ = next;
+        return slow_ == fast_ ? Error::malformed : Error::ok;
+    }
+
+private:
+    Volume& volume_;
+    std::uint32_t slow_;
+    std::uint32_t fast_;
+    bool finished_ {};
 };
 
 Error make_volume(DeviceRegistry& devices, DeviceId id, Partition const& partition,
@@ -367,26 +415,23 @@ public:
         std::uint32_t cluster = entry.cluster;
         if (!cluster && entry.size)
             return exile::vfs::Error::io;
-        std::unordered_set<std::uint32_t> visited;
-        try {
-            visited.reserve(static_cast<std::size_t>(std::min<std::uint64_t>(
-                volume_->cluster_count, cluster_index + 2)));
-        } catch (...) {
-            return exile::vfs::Error::no_space;
-        }
-        for (std::uint64_t index = 0; index < cluster_index; ++index) {
-            if (!visited.insert(cluster).second)
-                return exile::vfs::Error::io;
+        ClusterCycleDetector cycle(*volume_, cluster);
+        auto advance_cluster = [&]() -> exile::vfs::Error {
             std::uint32_t next = 0;
             auto io_error = volume_->next_cluster(cluster, next);
             if (io_error != Error::ok || next >= eoc_min)
                 return exile::vfs::Error::io;
             cluster = next;
+            return cycle.advance() == Error::ok
+                ? exile::vfs::Error::ok : exile::vfs::Error::io;
+        };
+        for (std::uint64_t index = 0; index < cluster_index; ++index) {
+            auto step_error = advance_cluster();
+            if (step_error != exile::vfs::Error::ok)
+                return step_error;
         }
         std::uint64_t left = remaining;
         while (left) {
-            if (!visited.insert(cluster).second)
-                return exile::vfs::Error::io;
             std::vector<std::uint8_t> data;
             auto io_error = volume_->read_cluster(cluster, data);
             if (io_error != Error::ok)
@@ -399,11 +444,9 @@ public:
             within = 0;
             if (!left)
                 break;
-            std::uint32_t next = 0;
-            auto next_error = volume_->next_cluster(cluster, next);
-            if (next_error != Error::ok || next >= eoc_min)
-                return exile::vfs::Error::io;
-            cluster = next;
+            auto step_error = advance_cluster();
+            if (step_error != exile::vfs::Error::ok)
+                return step_error;
         }
         return exile::vfs::Error::ok;
     }
@@ -453,15 +496,13 @@ private:
         out.clear();
         if (!volume_->valid_cluster(first))
             return exile::vfs::Error::io;
-        std::unordered_set<std::uint32_t> visited;
+        ClusterCycleDetector cycle(*volume_, first);
         std::uint32_t cluster = first;
         std::vector<std::uint16_t> long_name;
         std::uint8_t long_checksum = 0;
         bool long_active = false;
         const std::size_t offsets[] = { 1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30 };
         for (std::uint32_t hops = 0; hops < volume_->cluster_count; ++hops) {
-            if (!visited.insert(cluster).second)
-                return exile::vfs::Error::io;
             std::vector<std::uint8_t> data;
             auto error = volume_->read_cluster(cluster, data);
             if (error != Error::ok)
@@ -540,6 +581,8 @@ private:
                 return exile::vfs::Error::io;
             if (next >= eoc_min)
                 return exile::vfs::Error::ok;
+            if (cycle.advance() != Error::ok)
+                return exile::vfs::Error::io;
             cluster = next;
         }
         return exile::vfs::Error::io;
