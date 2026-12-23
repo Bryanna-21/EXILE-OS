@@ -70,6 +70,7 @@ def main() -> None:
     declarations += (
         "pub mod k3 {\n"
         f'  #[path = "{rust_path(ROOT / "src/k3/ipc_runtime.rs")}"] pub mod ipc_runtime;\n'
+        f'  #[path = "{rust_path(ROOT / "src/k3/address_space_registry.rs")}"] pub mod address_space_registry;\n'
         "}\n"
     )
     with tempfile.TemporaryDirectory(prefix="euk-k3-ipc-") as temporary:
@@ -120,6 +121,13 @@ def main() -> None:
         print("== K3 process-owned IPC facade tests", flush=True)
         subprocess.run(
             [str(binary), "k3::ipc_runtime::", "--test-threads=1"],
+            check=True,
+            env={**os.environ, "RUST_MIN_STACK": str(64 * 1024 * 1024)},
+        )
+
+        print("== K3 D5 address-space binding registry tests", flush=True)
+        subprocess.run(
+            [str(binary), "k3::address_space_registry::", "--test-threads=1"],
             check=True,
             env={**os.environ, "RUST_MIN_STACK": str(64 * 1024 * 1024)},
         )
