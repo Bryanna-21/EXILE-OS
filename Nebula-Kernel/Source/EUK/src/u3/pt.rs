@@ -1,9 +1,9 @@
 //! Private page-table helpers for U3: unmap one 4 KiB leaf inside a U2 transaction and prove
 //! the state of a page with the read-only U2 walker. Nothing here is exported from `u3`.
 use crate::d5_address_space::{FrameAlloc, PhysMem};
-use crate::u2::mapping_transaction::Txn;
-use crate::u2::table_walk::{index, translate, ADDR_MASK, P, PS};
 use crate::u2::Error;
+use crate::u2::mapping_transaction::Txn;
+use crate::u2::table_walk::{ADDR_MASK, P, PS, index, translate};
 
 /// Physical address of the PT covering `va`, or `None` if any upper level is not present.
 fn pt_of<M: PhysMem>(mem: &M, root: u64, va: u64) -> Result<Option<u64>, Error> {
@@ -51,7 +51,12 @@ pub fn is_unmapped<M: PhysMem>(mem: &M, root: u64, va: u64) -> Result<bool, Erro
 }
 
 /// True if `va` maps exactly `phys` as a supervisor, writable, non-executable 4 KiB page.
-pub fn is_kernel_data_page<M: PhysMem>(mem: &M, root: u64, va: u64, phys: u64) -> Result<bool, Error> {
+pub fn is_kernel_data_page<M: PhysMem>(
+    mem: &M,
+    root: u64,
+    va: u64,
+    phys: u64,
+) -> Result<bool, Error> {
     let l = translate(mem, root, va)?;
     Ok(l.phys == phys && l.page_size == 4096 && l.writable && l.nx && !l.any_user)
 }
