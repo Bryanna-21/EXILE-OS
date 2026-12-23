@@ -23,7 +23,9 @@
     "Nebula-Kernel/Source/EUK/src/k3/runtime.rs",
     "Nebula-Kernel/Source/EUK/src/k3/fixtures/ring3_smoke.S",
     "Nebula-Kernel/Source/EUK/scripts/test_k3_ring3_qemu.py",
-    "Nebula-Kernel/Source/EUK/scripts/test_k3_ipc_runtime.py"
+    "Nebula-Kernel/Source/EUK/scripts/test_k3_ipc_runtime.py",
+    "Nebula-Kernel/Source/EUK/src/k_service/spawn.rs",
+    "Nebula-Kernel/Source/EUK/scripts/audit_k_service.py"
   ],
   "default_boot_path_changed": false,
   "reused": [
@@ -49,11 +51,12 @@
     "Transactional service capability plans grant resource-specific D6 handles charged to the receiving process quota; partial startup failure revokes all prior grants, and teardown revokes each grant subtree.",
     "Due-restart executor composes the bounded supervisor request with the D5 ELF loader, a real scheduler-thread factory, and generation-safe service identity rebinding; production K3 runtime invocation remains pending.",
     "Generation-safe service identity reservation before process creation; reservation commit/cancel prevents slot/name races and stale-token reuse.",
-    "Transactional named-service launcher composes reservation, generic D5 ELF spawn, process binding and Running publication; partial launch failures roll back the reservation and D5 process."
+    "Transactional named-service launcher composes reservation, generic D5 ELF spawn, process binding and Running publication; partial launch failures roll back the reservation and D5 process.",
+    "Failed initial and replacement launches transition their service record from Starting to Stopping before D5 exit; the record remains supervised until D5 reports Zombie, and rollback-transition failures are surfaced explicitly."
   ],
   "validation": {
     "host_supervisor_tests": "passed; K-SERVICE workflow 49905239100.",
-    "source_audit": "passed; K-SERVICE workflow 49905239100.",
+    "source_audit": "pending this branch's CI.",
     "k_service_no_std_compile": "passed; K-SERVICE workflow 49905239100.",
     "k3_predecessor_host_and_no_std": "passed; K-SERVICE workflow 49905239100.",
     "ring3_echo_service": "passed on pc and q35 in K-SERVICE workflow 49905239100; evidence is the current static two-process ring-3 EchoService fixture, not generic arbitrary-service startup.",
@@ -63,7 +66,7 @@
     "qemu_pc": "passed static ring-3 EchoService fixture on pc in workflow 49905239100; no generic-service or restart acceptance claimed.",
     "qemu_q35": "passed static ring-3 EchoService fixture on q35 in workflow 49905239100; no generic-service or restart acceptance claimed.",
     "physical_hardware": "not performed",
-    "generic_initial_launch": "host reservation/launcher tests and no_std compile pending CI; no QEMU generic-launch evidence claimed."
+    "generic_initial_launch": "host reservation/launcher tests and no_std compile previously passed on the predecessor K-Service branch; failed-start rollback hardening pending this branch's CI; no QEMU generic-launch evidence claimed."
   },
   "blockers": [
     "K3 runtime still embeds the EchoService ELF as a static test image and hard-codes a two-process/two-thread topology; the new generic launch_service API is not yet invoked by production K3 runtime.",
@@ -80,6 +83,6 @@
     "Demonstrate repeated service crash/restart limits and resource cleanup on pc and q35 QEMU.",
     "Demonstrate resource-specific grant, denial and revocation from the actual ring-3 service processes."
   ],
-  "candidate_commit": "current branch head",
+  "candidate_commit": "delivery/k-service-startup-rollback-2026-12-23",
   "validation_run": "pending"
 }
