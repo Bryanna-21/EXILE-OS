@@ -28,7 +28,8 @@
     "Nebula-Kernel/Source/EUK/scripts/audit_k_service.py",
     "Nebula-Kernel/Source/EUK/src/u4/tests.rs",
     "Nebula-Kernel/Source/EUK/scripts/audit_u4.py",
-    "Nebula-Kernel/Source/EUK/scripts/test_u4.py"
+    "Nebula-Kernel/Source/EUK/scripts/test_u4.py",
+    "Nebula-Kernel/Source/EUK/scripts/i2_common.py"
   ],
   "default_boot_path_changed": false,
   "reused": [
@@ -71,7 +72,8 @@
     "physical_hardware": "not performed",
     "generic_initial_launch": "host reservation/launcher tests and no_std compile previously passed on the predecessor K-Service branch; failed-start rollback hardening pending this branch's CI; no QEMU generic-launch evidence claimed.",
     "repository_rustfmt": "passed in workflow 51415721146; formatting-only U4 test cleanup.",
-    "u4_host_and_nostd_harness": "failed in workflow 51415721146 because the isolated test harness omitted the shared interrupt ABI module; harness updated to include Core/Interrupts/src/lib.rs; pending CI."
+    "u4_host_and_nostd_harness": "passed in workflow 51417925487.",
+    "i2_host_and_nostd_harness": "failed because the isolated I2 harness omitted the shared CPU and interrupt ABI modules; i2_common.py now supplies the production modules; pending CI."
   },
   "blockers": [
     "K3 runtime still embeds the EchoService ELF as a static test image and hard-codes a two-process/two-thread topology; the new generic launch_service API is not yet invoked by production K3 runtime.",
