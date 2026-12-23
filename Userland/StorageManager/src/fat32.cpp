@@ -400,8 +400,8 @@ public:
             if (!left)
                 break;
             std::uint32_t next = 0;
-            auto io_error = volume_->next_cluster(cluster, next);
-            if (io_error != Error::ok || next >= eoc_min)
+            auto next_error = volume_->next_cluster(cluster, next);
+            if (next_error != Error::ok || next >= eoc_min)
                 return exile::vfs::Error::io;
             cluster = next;
         }
