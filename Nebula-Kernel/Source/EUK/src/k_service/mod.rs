@@ -798,6 +798,7 @@ mod tests {
         fn create_service_thread(
             &mut self,
             _: ServiceId,
+            _: ProcHandle,
         ) -> Result<crate::thread::Handle, Self::Error> {
             Ok(crate::thread::Handle(7))
         }
