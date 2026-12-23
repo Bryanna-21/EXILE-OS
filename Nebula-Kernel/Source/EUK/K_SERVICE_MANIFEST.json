@@ -65,7 +65,8 @@
     "I2 routing-table removal now checks Active state before taking the slot and advances the generation on successful removal, preserving busy routes and invalidating stale handles.",
     "I2 integration harness now resolves the canonical Nebula-Kernel/Source/EUK build tree for default, opt-in and verified-main comparison builds instead of the removed legacy ExileKernel path.",
     "K3 scheduler address-space switching now resolves bounded generation-safe D5 process-slot bindings (CR3, PID and AddressSpace pointer) through a registry instead of a fixed A/B/C switch table; bindings are retired only after D5's address-space teardown gate succeeds.",
-    "K3 host regression harness now tests address-space binding registration, uniqueness, lookup, stale removal and kernel/out-of-range rejection."
+    "K3 host regression harness now tests address-space binding registration, uniqueness, lookup, stale removal and kernel/out-of-range rejection.",
+    "K3 now exposes a D5-bound ServiceThreadFactory adapter: it derives the scheduler address-space identity from the allocated ProcHandle slot and creates a generic ring-3 trampoline thread; the trampoline resolves its launch frame from the current scheduler thread and D5 ownership rather than a fixed A/B/C selector."
   ],
   "validation": {
     "host_supervisor_tests": "passed; K-SERVICE workflow 49905239100.",
