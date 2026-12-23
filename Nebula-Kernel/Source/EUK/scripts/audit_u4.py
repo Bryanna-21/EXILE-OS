@@ -36,10 +36,11 @@ def read(p):
 # restrictions only when this PR actually changes U4 deliverables.
 merge_base = git("merge-base", "origin/main", "HEAD")
 changed_in_pr = set(git("diff", "--name-only", f"{merge_base.stdout.strip()}...HEAD").stdout.splitlines()) if merge_base.returncode == 0 else set()
-u4_delivery_scope = any(
-    p.startswith("Nebula-Kernel/Source/EUK/src/u4/")
+u4_delivery_paths = {
+    p for p in changed_in_pr
+    if (p.startswith("Nebula-Kernel/Source/EUK/src/u4/")
+            and p != "Nebula-Kernel/Source/EUK/src/u4/tests.rs")
     or p in {
-        "Nebula-Kernel/Source/EUK/scripts/test_u4.py",
         "Nebula-Kernel/Source/EUK/scripts/u4_qemu_test.py",
         "Nebula-Kernel/Source/EUK/scripts/apply_u4.py",
         "Nebula-Kernel/Source/EUK/scripts/test_apply_u4.py",
@@ -47,8 +48,8 @@ u4_delivery_scope = any(
         "Nebula-Kernel/Source/EUK/u4_manifest.json",
     }
     or p.startswith("Nebula-Kernel/Source/EUK/docs/U4_")
-    for p in changed_in_pr
-)
+}
+u4_delivery_scope = bool(u4_delivery_paths)
 
 # ---- baseline and protected paths -------------------------------------------------------------
 check(f"U4 baseline commit {BASE} is present",

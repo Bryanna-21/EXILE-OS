@@ -96,6 +96,10 @@ pub enum RestartLaunchError<E> {
     Spawn(SpawnError<E>),
     Bind(super::ServiceError),
     State(super::ServiceError),
+    StartRollback {
+        state: super::ServiceError,
+        rollback: super::ServiceError,
+    },
     Cleanup(ProcessError),
 }
 
@@ -142,10 +146,19 @@ pub fn launch_due_restart<
         return Err(RestartLaunchError::Bind(error));
     }
     if let Err(error) = services.mark_running(request.id, spawned.pid) {
+        // Keep the supervisor record in Stopping until D5 has fully reaped the failed
+        // replacement. process_reaped() is the only path allowed to schedule another attempt.
+        let rollback = services.mark_start_failed(request.id, spawned.pid).err();
         processes
             .exit(env, spawned.process, ExitStatus::Code(-1))
             .map_err(RestartLaunchError::Cleanup)?;
-        return Err(RestartLaunchError::State(error));
+        return Err(match rollback {
+            Some(rollback) => RestartLaunchError::StartRollback {
+                state: error,
+                rollback,
+            },
+            None => RestartLaunchError::State(error),
+        });
     }
     Ok(spawned)
 }
@@ -158,6 +171,10 @@ pub enum LaunchServiceError<E> {
     Commit(super::ServiceError),
     ProcessCleanup(ProcessError),
     State(super::ServiceError),
+    StartRollback {
+        state: super::ServiceError,
+        rollback: super::ServiceError,
+    },
 }
 
 /// Transactional initial launch for a named service. The service identity is reserved before
@@ -208,10 +225,21 @@ pub fn launch_service<const N: usize, const P: usize, E: ProcessEnv, T: ServiceT
         return Err(LaunchServiceError::Commit(error));
     }
     if let Err(error) = services.mark_running(spawned.service, spawned.pid) {
+        // Do not leave a failed launch recorded as Starting. Retain it as Stopping until
+        // D5 reports Zombie; the normal reap path can then apply the bounded restart policy.
+        let rollback = services
+            .mark_start_failed(spawned.service, spawned.pid)
+            .err();
         processes
             .exit(env, spawned.process, ExitStatus::Code(-1))
             .map_err(LaunchServiceError::ProcessCleanup)?;
-        return Err(LaunchServiceError::State(error));
+        return Err(match rollback {
+            Some(rollback) => LaunchServiceError::StartRollback {
+                state: error,
+                rollback,
+            },
+            None => LaunchServiceError::State(error),
+        });
     }
     Ok(spawned)
 }

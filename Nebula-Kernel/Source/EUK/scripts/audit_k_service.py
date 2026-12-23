@@ -44,6 +44,8 @@ need(in_spawn("discard_unowned_thread", "ExitStatus::Code(-1)", "processes.exit(
 need(in_spawn("launch_due_restart", "spawn_elf_service(", "services.bind_restart(request",
               "services.mark_running(request.id"),
      "controlled restart must create a replacement D5 ELF process and rebind the existing service identity")
+need(in_spawn("services.mark_start_failed(request.id, spawned.pid)", "services.mark_start_failed(spawned.service, spawned.pid)"),
+     "failed initial and replacement launches must enter Stopping until D5 reaps the process")
 need("ProcState::Zombie" in module and "ProcessNotReaped" in module
      and "mark_start_failed" in module,
      "supervision must wait for D5 to finish process/thread/address-space reclamation, including failed startup")

@@ -29,6 +29,17 @@ def prelude():
 #[path = "{rpath(ROOT / "src/ioapic.rs")}"] pub mod ioapic;
 #[path = "{rpath(ROOT / "src/i2/mod.rs")}"] pub mod i2;
 '''
+    source += f'''
+#[path = "{rpath(ROOT / "src/cpu.rs")}"] pub mod cpu;
+'''
+    source += f'''
+pub mod nebula_interrupt_contract {{
+    #[path = "{rpath(REPO / "Nebula-Kernel/Core/Interrupts/src/controller.rs")}"] mod controller;
+    pub use controller::{{ControllerCapabilities, ControllerError, ControllerKind, InterruptController}};
+    #[path = "{rpath(REPO / "Nebula-Kernel/Core/Interrupts/src/pic.rs")}"] mod pic;
+    pub use pic::{{pic_eoi_plan, CASCADE, IRQ_COUNT, PIC_EOI, PIC1_CMD, PIC1_DATA, PIC2_CMD, PIC2_DATA}};
+}}
+'''
     return source
 
 def build_test(workdir: pathlib.Path, name: str = "i2-tests") -> pathlib.Path:

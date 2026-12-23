@@ -11,9 +11,11 @@ MIN_TESTS = 30
 rustc = os.environ.get("EUK_HOST_RUSTC", "rustc")
 
 modules = [
+    ("nebula_interrupt_contract", ROOT.parents[2] / "Nebula-Kernel" / "Core" / "Interrupts" / "src" / "lib.rs"),
     ("frame_alloc", SRC / "frame_alloc.rs"),
     ("h2", SRC / "h2" / "mod.rs"),
-    ("d5_address_space", SRC / "d5" / "address_space.rs"),
+    ("address_space", SRC / "d5" / "address_space.rs"),
+    ("d5_nebula_adapter", SRC / "d5" / "nebula_adapter.rs"),
     ("range", SRC / "range.rs"),
     ("virt_addr", SRC / "virt_addr.rs"),
     ("page_perms", SRC / "page_perms.rs"),
@@ -26,6 +28,7 @@ def path_module(name, path):
 source = "#![allow(dead_code, unused_attributes)]\n"
 for name, path in modules:
     source += path_module(name, path)
+source += "pub use h2::nebula_memory_contract;\npub use address_space as d5_address_space;\n"
 source += "pub mod e3 { pub mod vm {\n"
 for name in ("geometry", "guard", "tlb", "x86_64"):
     source += path_module(name, SRC / "e3" / "vm" / f"{name}.rs")
@@ -51,6 +54,7 @@ with tempfile.TemporaryDirectory(prefix="euk-u4-") as temp:
 # no_std compilation of the production (non-test) U4 tree together with its dependencies.
 trap_modules = [("frame", SRC / "frame.rs"), ("gdt", SRC / "gdt.rs"), ("idt", SRC / "idt.rs"), ("stacks", SRC / "stacks.rs"), ("traps", SRC / "traps.rs")]
 nostd = "#![no_std]\n#![allow(dead_code, unused_attributes)]\n" + "".join(path_module(n, p) for n, p in modules + trap_modules)
+nostd += "pub use h2::nebula_memory_contract;\npub use address_space as d5_address_space;\n"
 nostd += "pub mod e3 { pub mod vm {\n"
 for name in ("geometry", "guard", "tlb", "x86_64"):
     nostd += path_module(name, SRC / "e3" / "vm" / f"{name}.rs")

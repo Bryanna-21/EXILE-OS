@@ -42,11 +42,17 @@ impl<const N: usize> RoutingTable<N> {
         if i >= N || self.generations[i] != h.generation {
             return Err(I2Error::StaleRoute);
         }
-        let r = self.slots[i].take().ok_or(I2Error::RouteNotFound)?;
+        let r = self.slots[i].as_ref().ok_or(I2Error::RouteNotFound)?;
         if r.state() == RouteState::Active {
             return Err(I2Error::RouteBusy);
         }
-        Ok(r)
+        let next_generation = self.generations[i]
+            .checked_add(1)
+            .filter(|generation| *generation != 0)
+            .ok_or(I2Error::GenerationExhausted)?;
+        let removed = self.slots[i].take().ok_or(I2Error::RouteNotFound)?;
+        self.generations[i] = next_generation;
+        Ok(removed)
     }
     pub fn len(&self) -> usize {
         self.slots.iter().filter(|x| x.is_some()).count()
