@@ -32,7 +32,9 @@
     "Nebula-Kernel/Source/EUK/scripts/i2_common.py",
     "Nebula-Kernel/Source/EUK/src/i2/tests.rs",
     "Nebula-Kernel/Source/EUK/src/i2/routing_table.rs",
-    "Nebula-Kernel/Source/EUK/scripts/test_i2_integration.py"
+    "Nebula-Kernel/Source/EUK/scripts/test_i2_integration.py",
+    "Nebula-Kernel/Source/EUK/src/k3/address_space_registry.rs",
+    "Nebula-Kernel/Source/EUK/src/k3/mod.rs"
   ],
   "default_boot_path_changed": false,
   "reused": [
@@ -61,7 +63,9 @@
     "Transactional named-service launcher composes reservation, generic D5 ELF spawn, process binding and Running publication; partial launch failures roll back the reservation and D5 process.",
     "Failed initial and replacement launches transition their service record from Starting to Stopping before D5 exit; the record remains supervised until D5 reports Zombie, and rollback-transition failures are surfaced explicitly.",
     "I2 routing-table removal now checks Active state before taking the slot and advances the generation on successful removal, preserving busy routes and invalidating stale handles.",
-    "I2 integration harness now resolves the canonical Nebula-Kernel/Source/EUK build tree for default, opt-in and verified-main comparison builds instead of the removed legacy ExileKernel path."
+    "I2 integration harness now resolves the canonical Nebula-Kernel/Source/EUK build tree for default, opt-in and verified-main comparison builds instead of the removed legacy ExileKernel path.",
+    "K3 scheduler address-space switching now resolves bounded generation-safe D5 process-slot bindings (CR3, PID and AddressSpace pointer) through a registry instead of a fixed A/B/C switch table; bindings are retired only after D5's address-space teardown gate succeeds.",
+    "K3 host regression harness now tests address-space binding registration, uniqueness, lookup, stale removal and kernel/out-of-range rejection."
   ],
   "validation": {
     "host_supervisor_tests": "passed; K-SERVICE workflow 49905239100.",
@@ -80,23 +84,24 @@
     "u4_host_and_nostd_harness": "passed in workflow 51417925487.",
     "i2_host_and_nostd_harness": "previous I2 harness run exposed two routing-table defects: active-route removal discarded the entry before returning RouteBusy, and removed handles were reported RouteNotFound instead of StaleRoute; fixed transactionally, pending CI.",
     "i2_host_and_no_std_harness": "I2 production-source host tests passed (213 total); integration harness path failure identified and corrected; full default/opt-in/base comparison pending fresh CI.",
-    "validation_run": "pending"
+    "validation_run": "pending",
+    "k3_address_space_registry": "host tests and no_std compile pending this branch's CI; no QEMU generic-service launch or restart evidence claimed."
   },
   "blockers": [
-    "K3 runtime still embeds the EchoService ELF as a static test image and hard-codes a two-process/two-thread topology; the new generic launch_service API is not yet invoked by production K3 runtime.",
     "K3 syscall handler has no user ABI for service-directory lookup/connect/accept or generic request/response service IPC.",
     "K3IpcRuntime composes D6 ServiceManager for the static fixture, but no general user-service syscall ABI or independently launched service topology exists.",
     "D6 ServiceManager's RestartHandler is an interface; the K-SERVICE restart scheduler is not yet connected to a concrete production D5 process/thread spawner.",
     "The D6 EchoService helper remains a kernel-polled host-test helper; the separate static ring-3 fixture now has pc/q35 evidence but does not prove generic service startup or supervision.",
-    "K4 per_cpu_scheduler.rs currently states that per-CPU runqueues and scheduler migration remain unimplemented; AP user-service scheduling is not claimed."
+    "K4 per_cpu_scheduler.rs currently states that per-CPU runqueues and scheduler migration remain unimplemented; AP user-service scheduling is not claimed.",
+    "K3 runtime still uses the static EchoService fixture and its startup topology; the generic transactional launch_service API is not yet invoked by a production K3 service manager."
   ],
   "exit_criteria_not_met": [
-    "Invoke the new transactional launch_service API from a production K3 service manager using an independently selected ELF image, rather than the static EchoService fixture.",
+    "Wire the generic transactional launch_service API into a K3 service manager with a scheduler thread factory bound to the D5 process slot and an independently selected ELF image.",
     "Expose capability-controlled service directory lookup/connect/accept to independently launched user-space clients and servers.",
     "Connect bounded K-SERVICE restart scheduling to a concrete D5 ProcessTable + K4 scheduler respawner; restart a crashed EchoService with a fresh PID, address space, listener, IPC channel and capabilities.",
     "Demonstrate repeated service crash/restart limits and resource cleanup on pc and q35 QEMU.",
     "Demonstrate resource-specific grant, denial and revocation from the actual ring-3 service processes."
   ],
-  "candidate_commit": "delivery/k-service-startup-rollback-2026-12-23",
+  "candidate_commit": "delivery/k-service-production-runtime-2026-12-24",
   "validation_run": "pending"
 }
