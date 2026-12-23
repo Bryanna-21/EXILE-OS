@@ -11,7 +11,15 @@
 
 using namespace exile::storage;
 using namespace exile::storage::fat32;
-using namespace exile::vfs;
+using exile::vfs::Access;
+using exile::vfs::Credentials;
+using exile::vfs::FilesystemCapabilities;
+using exile::vfs::Handle;
+using exile::vfs::MemoryFilesystem;
+using exile::vfs::Metadata;
+using exile::vfs::NodeType;
+using exile::vfs::OpenOptions;
+using exile::vfs::Vfs;
 
 namespace {
 void put16(std::vector<std::uint8_t>& b, std::size_t p, std::uint16_t v)

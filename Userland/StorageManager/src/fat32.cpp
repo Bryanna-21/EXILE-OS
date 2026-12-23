@@ -280,8 +280,7 @@ public:
     std::string_view type() const noexcept override { return "fat32"; }
     std::shared_ptr<exile::vfs::Filesystem> vfs_filesystem() const noexcept override
     {
-        return std::const_pointer_cast<Filesystem>(
-            std::static_pointer_cast<const Filesystem>(shared_from_this()));
+        return self_.lock();
     }
     bool supports(exile::vfs::NodeType type) const noexcept override
     {
@@ -362,6 +361,8 @@ public:
         const auto remaining = std::min<std::uint64_t>(length, entry.size - offset);
         auto* out = static_cast<std::uint8_t*>(output);
         const auto cluster_index = offset / volume_->cluster_bytes;
+        if (cluster_index >= volume_->cluster_count)
+            return exile::vfs::Error::io;
         auto within = static_cast<std::size_t>(offset % volume_->cluster_bytes);
         std::uint32_t cluster = entry.cluster;
         if (!cluster && entry.size)
@@ -441,13 +442,7 @@ public:
     }
 
 private:
-    struct EnableShared : std::enable_shared_from_this<Filesystem> { };
     std::shared_ptr<Volume> volume_;
-
-    std::shared_ptr<Filesystem> shared_from_this()
-    {
-        return self_.lock();
-    }
 public:
     void set_self(std::shared_ptr<Filesystem> self) { self_ = std::move(self); }
 private:
