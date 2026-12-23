@@ -41,7 +41,6 @@ u4_delivery_paths = {
     if (p.startswith("Nebula-Kernel/Source/EUK/src/u4/")
             and p != "Nebula-Kernel/Source/EUK/src/u4/tests.rs")
     or p in {
-        "Nebula-Kernel/Source/EUK/scripts/test_u4.py",
         "Nebula-Kernel/Source/EUK/scripts/u4_qemu_test.py",
         "Nebula-Kernel/Source/EUK/scripts/apply_u4.py",
         "Nebula-Kernel/Source/EUK/scripts/test_apply_u4.py",
