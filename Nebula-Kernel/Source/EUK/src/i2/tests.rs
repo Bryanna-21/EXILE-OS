@@ -593,7 +593,7 @@ fn legacy_pic_source_uses_reserved_vector_range() {
             };
             Ok(controller::RoutePlan::Pic {
                 irq,
-                vector: r.vector,
+                vector: r.vector.raw(),
             })
         }
         fn apply(
