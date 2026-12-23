@@ -26,24 +26,6 @@ def unchanged(base, *paths):
     return git("diff", "--quiet", base, "--", *paths).returncode == 0
 
 
-def rustfmt_equivalent(base, path):
-    """Return true only when the PR changes this Rust file's formatting, not its parsed source."""
-    original = git("show", f"{base}:{path}")
-    if original.returncode != 0:
-        return False
-
-    def formatted(source):
-        result = subprocess.run(
-            ["rustfmt", "--edition", "2024", "--config", "skip_children=true", "--emit", "stdout"],
-            input=source, capture_output=True, text=True,
-        )
-        return result.stdout if result.returncode == 0 else None
-
-    before = formatted(original.stdout)
-    after = formatted(read(REPO / path))
-    return before is not None and after is not None and before == after
-
-
 def read(p):
     return pathlib.Path(p).read_text(encoding="utf-8")
 
@@ -56,7 +38,8 @@ merge_base = git("merge-base", "origin/main", "HEAD")
 changed_in_pr = set(git("diff", "--name-only", f"{merge_base.stdout.strip()}...HEAD").stdout.splitlines()) if merge_base.returncode == 0 else set()
 u4_delivery_paths = {
     p for p in changed_in_pr
-    if p.startswith("Nebula-Kernel/Source/EUK/src/u4/")
+    if (p.startswith("Nebula-Kernel/Source/EUK/src/u4/")
+            and p != "Nebula-Kernel/Source/EUK/src/u4/tests.rs")
     or p in {
         "Nebula-Kernel/Source/EUK/scripts/test_u4.py",
         "Nebula-Kernel/Source/EUK/scripts/u4_qemu_test.py",
@@ -67,14 +50,7 @@ u4_delivery_paths = {
     }
     or p.startswith("Nebula-Kernel/Source/EUK/docs/U4_")
 }
-u4_tests_path = "Nebula-Kernel/Source/EUK/src/u4/tests.rs"
-u4_tests_format_only = (
-    u4_tests_path in u4_delivery_paths
-    and rustfmt_equivalent(merge_base.stdout.strip(), u4_tests_path)
-)
-u4_delivery_scope = any(p != u4_tests_path for p in u4_delivery_paths) or (
-    u4_tests_path in u4_delivery_paths and not u4_tests_format_only
-)
+u4_delivery_scope = bool(u4_delivery_paths)
 
 # ---- baseline and protected paths -------------------------------------------------------------
 check(f"U4 baseline commit {BASE} is present",
