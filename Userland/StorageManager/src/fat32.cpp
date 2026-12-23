@@ -187,6 +187,9 @@ Error make_volume(DeviceRegistry& devices, DeviceId id, Partition const& partiti
         return error;
     if (!(partition.device == id) || partition.block_count == 0)
         return Error::invalid_argument;
+    if (partition.first_lba >= snapshot.info.block_count
+        || partition.block_count > snapshot.info.block_count - partition.first_lba)
+        return Error::out_of_range;
     std::shared_ptr<Volume> volume;
     try {
         volume = std::make_shared<Volume>(Volume { devices, id, partition });
@@ -226,7 +229,8 @@ Error make_volume(DeviceRegistry& devices, DeviceId id, Partition const& partiti
     if (bytes_per_sector != volume->sector_size || !power_of_two(sectors_per_cluster)
         || sectors_per_cluster > 128 || reserved == 0 || (fats != 1 && fats != 2)
         || root_entries != 0 || total16 != 0 || fat16 != 0 || fat32 == 0
-        || fs_version != 0 || (ext_signature != 0x28 && ext_signature != 0x29))
+        || ext_flags != 0 || fs_version != 0
+        || (ext_signature != 0x28 && ext_signature != 0x29))
         return Error::unsupported;
 
     std::uint32_t const total = total32;
@@ -264,7 +268,8 @@ Error make_volume(DeviceRegistry& devices, DeviceId id, Partition const& partiti
         return error;
     auto const fat0 = le32(fat_header) & 0x0fffffffu;
     auto const fat1 = le32(fat_header + 4) & 0x0fffffffu;
-    if ((fat0 & 0x0fffff00u) != 0x0fffff00u || fat1 < eoc_min)
+    if ((fat0 & 0x0fffff00u) != 0x0fffff00u || (fat0 & 0xffu) != boot[21]
+        || fat1 < eoc_min)
         return Error::malformed;
     result = std::move(volume);
     return Error::ok;

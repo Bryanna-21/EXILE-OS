@@ -74,6 +74,7 @@ struct ImageDisk final : BlockDevice {
         put16(image, boot + 17, 0);
         put16(image, boot + 19, 0);
         put16(image, boot + 22, 0);
+        image[boot + 21] = 0xf8;
         put32(image, boot + 32, total);
         put32(image, boot + 36, fat_sectors);
         put16(image, boot + 40, 0);
