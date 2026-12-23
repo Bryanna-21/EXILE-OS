@@ -96,7 +96,10 @@ pub enum RestartLaunchError<E> {
     Spawn(SpawnError<E>),
     Bind(super::ServiceError),
     State(super::ServiceError),
-    StartRollback { state: super::ServiceError, rollback: super::ServiceError },
+    StartRollback {
+        state: super::ServiceError,
+        rollback: super::ServiceError,
+    },
     Cleanup(ProcessError),
 }
 
@@ -150,7 +153,10 @@ pub fn launch_due_restart<
             .exit(env, spawned.process, ExitStatus::Code(-1))
             .map_err(RestartLaunchError::Cleanup)?;
         return Err(match rollback {
-            Some(rollback) => RestartLaunchError::StartRollback { state: error, rollback },
+            Some(rollback) => RestartLaunchError::StartRollback {
+                state: error,
+                rollback,
+            },
             None => RestartLaunchError::State(error),
         });
     }
@@ -218,12 +224,17 @@ pub fn launch_service<const N: usize, const P: usize, E: ProcessEnv, T: ServiceT
     if let Err(error) = services.mark_running(spawned.service, spawned.pid) {
         // Do not leave a failed launch recorded as Starting. Retain it as Stopping until
         // D5 reports Zombie; the normal reap path can then apply the bounded restart policy.
-        let rollback = services.mark_start_failed(spawned.service, spawned.pid).err();
+        let rollback = services
+            .mark_start_failed(spawned.service, spawned.pid)
+            .err();
         processes
             .exit(env, spawned.process, ExitStatus::Code(-1))
             .map_err(LaunchServiceError::ProcessCleanup)?;
         return Err(match rollback {
-            Some(rollback) => LaunchServiceError::StartRollback { state: error, rollback },
+            Some(rollback) => LaunchServiceError::StartRollback {
+                state: error,
+                rollback,
+            },
             None => LaunchServiceError::State(error),
         });
     }
