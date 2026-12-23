@@ -30,7 +30,8 @@
     "Nebula-Kernel/Source/EUK/scripts/audit_u4.py",
     "Nebula-Kernel/Source/EUK/scripts/test_u4.py",
     "Nebula-Kernel/Source/EUK/scripts/i2_common.py",
-    "Nebula-Kernel/Source/EUK/src/i2/tests.rs"
+    "Nebula-Kernel/Source/EUK/src/i2/tests.rs",
+    "Nebula-Kernel/Source/EUK/src/i2/routing_table.rs"
   ],
   "default_boot_path_changed": false,
   "reused": [
@@ -57,7 +58,8 @@
     "Due-restart executor composes the bounded supervisor request with the D5 ELF loader, a real scheduler-thread factory, and generation-safe service identity rebinding; production K3 runtime invocation remains pending.",
     "Generation-safe service identity reservation before process creation; reservation commit/cancel prevents slot/name races and stale-token reuse.",
     "Transactional named-service launcher composes reservation, generic D5 ELF spawn, process binding and Running publication; partial launch failures roll back the reservation and D5 process.",
-    "Failed initial and replacement launches transition their service record from Starting to Stopping before D5 exit; the record remains supervised until D5 reports Zombie, and rollback-transition failures are surfaced explicitly."
+    "Failed initial and replacement launches transition their service record from Starting to Stopping before D5 exit; the record remains supervised until D5 reports Zombie, and rollback-transition failures are surfaced explicitly.",
+    "I2 routing-table removal now checks Active state before taking the slot and advances the generation on successful removal, preserving busy routes and invalidating stale handles."
   ],
   "validation": {
     "host_supervisor_tests": "passed; K-SERVICE workflow 49905239100.",
@@ -74,7 +76,7 @@
     "generic_initial_launch": "host reservation/launcher tests and no_std compile previously passed on the predecessor K-Service branch; failed-start rollback hardening pending this branch's CI; no QEMU generic-launch evidence claimed.",
     "repository_rustfmt": "passed in workflow 51415721146; formatting-only U4 test cleanup.",
     "u4_host_and_nostd_harness": "passed in workflow 51417925487.",
-    "i2_host_and_nostd_harness": "previous run isolated the remaining test adapter type mismatch (Vector wrapper passed where raw u8 is required); corrected with r.vector.raw(); pending CI."
+    "i2_host_and_nostd_harness": "previous I2 harness run exposed two routing-table defects: active-route removal discarded the entry before returning RouteBusy, and removed handles were reported RouteNotFound instead of StaleRoute; fixed transactionally, pending CI."
   },
   "blockers": [
     "K3 runtime still embeds the EchoService ELF as a static test image and hard-codes a two-process/two-thread topology; the new generic launch_service API is not yet invoked by production K3 runtime.",
