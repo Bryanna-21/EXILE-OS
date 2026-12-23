@@ -7,6 +7,7 @@
 #![allow(dead_code)]
 
 pub mod address_space_owner;
+pub mod address_space_registry;
 pub mod capability_binding;
 pub mod cr3_switch;
 pub mod ipc_runtime;
