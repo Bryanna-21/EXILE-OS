@@ -30,6 +30,7 @@ use crate::frame::TrapFrame;
 use crate::g4::loader;
 use crate::gdt::{USER_CODE, USER_DATA};
 use crate::k3::address_space_registry::{AddressSpaceBinding, AddressSpaceRegistry};
+#[cfg(euk_k_service)]
 use crate::k_service::{ServiceId, ServiceThreadFactory};
 use crate::k3::cr3_switch;
 use crate::k3::ipc_runtime::K3IpcRuntime;
@@ -755,6 +756,7 @@ extern "sysv64" fn k3_process_entry(_selector: u64) -> i32 {
     }
 }
 
+#[cfg(euk_k_service)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum K3ServiceThreadError {
     WrongCpu,
@@ -765,10 +767,12 @@ enum K3ServiceThreadError {
 
 /// Architecture adapter for the existing generic D5 ELF service launcher. The D5 slot determines
 /// the scheduler address-space identity; D5 remains the owner of the process and its page tables.
+#[cfg(euk_k_service)]
 struct K3ServiceThreadFactory {
     scheduler: &'static K3Scheduler,
 }
 
+#[cfg(euk_k_service)]
 impl ServiceThreadFactory for K3ServiceThreadFactory {
     type Error = K3ServiceThreadError;
 
