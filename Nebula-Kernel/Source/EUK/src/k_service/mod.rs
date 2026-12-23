@@ -15,8 +15,8 @@ pub use capability::{
     grant_service_capability, revoke_service_capabilities, revoke_service_capability,
 };
 pub use spawn::{
-    RestartLaunchError, ServiceThreadFactory, SpawnError, SpawnedService, launch_due_restart,
-    spawn_elf_service,
+    LaunchServiceError, RestartLaunchError, ServiceThreadFactory, SpawnError, SpawnedService,
+    launch_due_restart, launch_service, spawn_elf_service,
 };
 
 use crate::d6::object::Owner;
@@ -503,6 +503,31 @@ pub enum ServiceError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+
+    #[test]
+    fn reservation_precedes_spawn_and_prevents_name_or_slot_races() {
+        let mut services = ServiceTable::<2>::new();
+        let reservation = services.reserve(b"storage", RestartPolicy::Never).unwrap();
+        assert_eq!(services.reserved(), 1);
+        assert_eq!(services.live(), 0);
+        assert_eq!(services.reserve(b"storage", RestartPolicy::Never), Err(ServiceError::NameTaken));
+        assert_eq!(services.commit_reservation(reservation, ProcHandle(1), Pid(10)), Ok(reservation.id()));
+        assert_eq!(services.reserved(), 0);
+        assert_eq!(services.state(reservation.id()), Ok(ServiceState::Starting));
+        assert_eq!(services.check_invariants(), Ok(()));
+    }
+
+    #[test]
+    fn cancelled_reservation_invalidates_copied_identity() {
+        let mut services = ServiceTable::<1>::new();
+        let reservation = services.reserve(b"network", RestartPolicy::Never).unwrap();
+        services.cancel_reservation(reservation).unwrap();
+        assert_eq!(services.commit_reservation(reservation, ProcHandle(1), Pid(10)), Err(ServiceError::Stale));
+        let next = services.reserve(b"network", RestartPolicy::Never).unwrap();
+        assert_ne!(next.id().generation(), reservation.id().generation());
+        assert_eq!(services.check_invariants(), Ok(()));
+    }
 
     #[test]
     fn restart_uses_bounded_exponential_backoff_and_new_process_identity() {
