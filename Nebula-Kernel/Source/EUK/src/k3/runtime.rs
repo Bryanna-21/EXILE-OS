@@ -634,15 +634,16 @@ fn k3_switch_thread(
     let (cr3, pid, space, active) = if address_space == crate::thread::KERNEL_ADDRESS_SPACE {
         (kernel_root, 0, core::ptr::null_mut(), 0)
     } else {
-        let binding = K3_ADDRESS_SPACES
-            .lookup(address_space)
-            .unwrap_or_else(|| fail("K3 dispatcher received an unregistered D5 address-space identity"));
+        let binding = K3_ADDRESS_SPACES.lookup(address_space).unwrap_or_else(|| {
+            fail("K3 dispatcher received an unregistered D5 address-space identity")
+        });
         (
             binding.cr3,
             binding.pid,
             binding.space as *mut AddressSpace,
-            u8::try_from(binding.id)
-                .unwrap_or_else(|_| fail("K3 address-space identity exceeds active-process encoding")),
+            u8::try_from(binding.id).unwrap_or_else(|_| {
+                fail("K3 address-space identity exceeds active-process encoding")
+            }),
         )
     };
     if cr3 == 0
@@ -2402,18 +2403,22 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     K3_CR3_B.store(launch_b.cr3, Ordering::Release);
     K3_SPACE_A.store(space_a_ptr, Ordering::Release);
     K3_SPACE_B.store(space_b_ptr, Ordering::Release);
-    if K3_ADDRESS_SPACES.register(AddressSpaceBinding {
-        id: address_space_a,
-        cr3: launch_a.cr3,
-        pid: launch_a.pid.0,
-        space: space_a_ptr as usize,
-    }).is_err()
-        || K3_ADDRESS_SPACES.register(AddressSpaceBinding {
-            id: address_space_b,
-            cr3: launch_b.cr3,
-            pid: launch_b.pid.0,
-            space: space_b_ptr as usize,
-        }).is_err()
+    if K3_ADDRESS_SPACES
+        .register(AddressSpaceBinding {
+            id: address_space_a,
+            cr3: launch_a.cr3,
+            pid: launch_a.pid.0,
+            space: space_a_ptr as usize,
+        })
+        .is_err()
+        || K3_ADDRESS_SPACES
+            .register(AddressSpaceBinding {
+                id: address_space_b,
+                cr3: launch_b.cr3,
+                pid: launch_b.pid.0,
+                space: space_b_ptr as usize,
+            })
+            .is_err()
     {
         fail("K3 D5 address-space binding registry publication");
     }
@@ -2733,12 +2738,14 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         let address_space_c = AddressSpaceRegistry::<4>::id_for_process_slot(handle_c.index())
             .unwrap_or_else(|_| fail("K3 AP process C has no scheduler address-space slot"));
         if address_space_c != K3_ADDRESS_SPACE_C
-            || K3_ADDRESS_SPACES.register(AddressSpaceBinding {
-                id: address_space_c,
-                cr3: launch_c.cr3,
-                pid: launch_c.pid.0,
-                space: space_c_ptr as usize,
-            }).is_err()
+            || K3_ADDRESS_SPACES
+                .register(AddressSpaceBinding {
+                    id: address_space_c,
+                    cr3: launch_c.cr3,
+                    pid: launch_c.pid.0,
+                    space: space_c_ptr as usize,
+                })
+                .is_err()
         {
             fail("K3 AP process C D5 address-space binding registry publication");
         }
