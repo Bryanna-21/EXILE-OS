@@ -122,9 +122,9 @@ impl<const N: usize> AddressSpaceRegistry<N> {
         let _guard = self.lock();
         // SAFETY: the registry lock excludes concurrent readers and writers.
         let entries = unsafe { &mut *self.entries.get() };
-        let index = entries.iter().position(|entry| {
-            entry.is_some_and(|binding| binding.space == space)
-        })?;
+        let index = entries
+            .iter()
+            .position(|entry| entry.is_some_and(|binding| binding.space == space))?;
         entries[index].take()
     }
 
@@ -146,19 +146,18 @@ mod tests {
     use super::*;
 
     fn binding(id: u16, pid: u64, cr3: u64, space: usize) -> Binding {
-        Binding { id, pid, cr3, space }
+        Binding {
+            id,
+            pid,
+            cr3,
+            space,
+        }
     }
 
     #[test]
     fn process_slot_maps_to_non_kernel_scheduler_identity() {
-        assert_eq!(
-            AddressSpaceRegistry::<4>::id_for_process_slot(0),
-            Ok(1)
-        );
-        assert_eq!(
-            AddressSpaceRegistry::<4>::id_for_process_slot(3),
-            Ok(4)
-        );
+        assert_eq!(AddressSpaceRegistry::<4>::id_for_process_slot(0), Ok(1));
+        assert_eq!(AddressSpaceRegistry::<4>::id_for_process_slot(3), Ok(4));
     }
 
     #[test]
