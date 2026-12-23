@@ -27,6 +27,16 @@ build_dir = pathlib.Path(os.environ.get("EUK_TEST_BUILD", root / "build")) / "b3
 build_dir.mkdir(parents=True, exist_ok=True)
 rustc = os.environ.get("EUK_HOST_RUSTC", "rustc")
 
+# B3's frame compatibility layer re-exports the shared interrupt/trap-frame ABI. Keep the
+# generated host crate aligned with kernel.rs by declaring that exact shared contract at root.
+interrupt_contract = root.parents[2] / "Nebula-Kernel" / "Core" / "Interrupts" / "src" / "lib.rs"
+if not interrupt_contract.is_file():
+    raise SystemExit(f"Missing shared interrupt contract: {interrupt_contract}")
+contract_decl = (
+    f'#[allow(unused_attributes)]\n#[path = "{interrupt_contract}"]\n'
+    "pub mod nebula_interrupt_contract;\n"
+)
+
 # Existing EUK modules B3 builds on (declared at crate root so their `crate::` paths resolve).
 deps = {
     "frame": "src/frame.rs",
@@ -54,7 +64,7 @@ for rel in list(deps.values()) + list(b3.values()):
     if not (root / rel).is_file():
         raise SystemExit(f"Missing source: {root / rel}")
 
-decls = "".join(
+decls = contract_decl + "".join(
     f'#[path = "{root / path}"]\npub mod {name};\n'
     for name, path in {**deps, **b3}.items()
 )

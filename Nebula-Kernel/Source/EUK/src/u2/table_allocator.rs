@@ -68,10 +68,9 @@ impl<F: FrameAlloc, const N: usize> TableFrames<F, N> {
         if self.len == N {
             return Err(Error::OutOfFrames);
         }
-        let frame = self
-            .frames
-            .allocate_frame()
-            .map_err(|_| Error::OutOfFrames)?;
+        // Preserve typed provider failures (notably Misaligned) instead of flattening every
+        // allocation error into OutOfFrames. This keeps the D5/Nebula contract observable.
+        let frame = self.frames.allocate_frame().map_err(Error::from)?;
         let pa = frame.get();
         let bad = if pa == 0 || pa & (PAGE - 1) != 0 {
             Some(Error::Unaligned)
