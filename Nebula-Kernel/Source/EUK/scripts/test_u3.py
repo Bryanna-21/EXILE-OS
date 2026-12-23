@@ -13,7 +13,8 @@ rustc = os.environ.get("EUK_HOST_RUSTC", "rustc")
 modules = [
     ("frame_alloc", SRC / "frame_alloc.rs"),
     ("h2", SRC / "h2" / "mod.rs"),
-    ("d5_address_space", SRC / "d5" / "address_space.rs"),
+    ("address_space", SRC / "d5" / "address_space.rs"),
+    ("d5_nebula_adapter", SRC / "d5" / "nebula_adapter.rs"),
     ("range", SRC / "range.rs"),
     ("virt_addr", SRC / "virt_addr.rs"),
     ("page_perms", SRC / "page_perms.rs"),
@@ -26,6 +27,7 @@ def path_module(name, path):
 source = "#![allow(dead_code, unused_attributes)]\n"
 for name, path in modules:
     source += path_module(name, path)
+source += "pub use h2::nebula_memory_contract;\\npub use address_space as d5_address_space;\\n"
 source += "pub mod e3 { pub mod vm {\n"
 for name in ("geometry", "guard", "tlb", "x86_64"):
     source += path_module(name, SRC / "e3" / "vm" / f"{name}.rs")
@@ -50,6 +52,7 @@ with tempfile.TemporaryDirectory(prefix="euk-u3-") as temp:
 
 # no_std compilation of the production (non-test) U3 tree together with its dependencies.
 nostd = "#![no_std]\n#![allow(dead_code, unused_attributes)]\n" + "".join(path_module(n, p) for n, p in modules)
+nostd += "pub use h2::nebula_memory_contract;\\npub use address_space as d5_address_space;\\n"
 nostd += "pub mod e3 { pub mod vm {\n"
 for name in ("geometry", "guard", "tlb", "x86_64"):
     nostd += path_module(name, SRC / "e3" / "vm" / f"{name}.rs")
