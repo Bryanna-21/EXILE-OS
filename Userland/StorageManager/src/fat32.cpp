@@ -378,8 +378,8 @@ public:
             if (!visited.insert(cluster).second)
                 return exile::vfs::Error::io;
             std::uint32_t next = 0;
-            error = volume_->next_cluster(cluster, next);
-            if (error != Error::ok || next >= eoc_min)
+            auto io_error = volume_->next_cluster(cluster, next);
+            if (io_error != Error::ok || next >= eoc_min)
                 return exile::vfs::Error::io;
             cluster = next;
         }
@@ -388,8 +388,8 @@ public:
             if (!visited.insert(cluster).second)
                 return exile::vfs::Error::io;
             std::vector<std::uint8_t> data;
-            error = volume_->read_cluster(cluster, data);
-            if (error != Error::ok)
+            auto io_error = volume_->read_cluster(cluster, data);
+            if (io_error != Error::ok)
                 return exile::vfs::Error::io;
             const auto amount = static_cast<std::size_t>(
                 std::min<std::uint64_t>(left, data.size() - within));
