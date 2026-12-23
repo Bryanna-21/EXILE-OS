@@ -47,7 +47,9 @@
     "K3 runtime now registers the second independent ring-3 process as the D6 `echo` service, grants the client LOOKUP and service REGISTER directory capabilities, and obtains the client/server channel through D6 connect/accept.",
     "The ring-3 EchoService fixture receives the client's request, echoes the payload into a Response message, sends it through its process-owned D6 endpoint, and then deliberately faults to exercise service crash notification and D6 cleanup.",
     "Transactional service capability plans grant resource-specific D6 handles charged to the receiving process quota; partial startup failure revokes all prior grants, and teardown revokes each grant subtree.",
-    "Due-restart executor composes the bounded supervisor request with the D5 ELF loader, a real scheduler-thread factory, and generation-safe service identity rebinding; production K3 runtime invocation remains pending."
+    "Due-restart executor composes the bounded supervisor request with the D5 ELF loader, a real scheduler-thread factory, and generation-safe service identity rebinding; production K3 runtime invocation remains pending.",
+    "Generation-safe service identity reservation before process creation; reservation commit/cancel prevents slot/name races and stale-token reuse.",
+    "Transactional named-service launcher composes reservation, generic D5 ELF spawn, process binding and Running publication; partial launch failures roll back the reservation and D5 process."
   ],
   "validation": {
     "host_supervisor_tests": "passed; K-SERVICE workflow 49905239100.",
@@ -60,10 +62,11 @@
     "supervised_restart_runtime": "not implemented for production: bounded restart policy exists, but no concrete generic D5 process/thread respawner is wired.",
     "qemu_pc": "passed static ring-3 EchoService fixture on pc in workflow 49905239100; no generic-service or restart acceptance claimed.",
     "qemu_q35": "passed static ring-3 EchoService fixture on q35 in workflow 49905239100; no generic-service or restart acceptance claimed.",
-    "physical_hardware": "not performed"
+    "physical_hardware": "not performed",
+    "generic_initial_launch": "host reservation/launcher tests and no_std compile pending CI; no QEMU generic-launch evidence claimed."
   },
   "blockers": [
-    "K3 runtime still embeds the EchoService ELF as a static test image and hard-codes a two-process/two-thread topology; it does not yet call the generic spawn_elf_service API for arbitrary service images.",
+    "K3 runtime still embeds the EchoService ELF as a static test image and hard-codes a two-process/two-thread topology; the new generic launch_service API is not yet invoked by production K3 runtime.",
     "K3 syscall handler has no user ABI for service-directory lookup/connect/accept or generic request/response service IPC.",
     "K3IpcRuntime composes D6 ServiceManager for the static fixture, but no general user-service syscall ABI or independently launched service topology exists.",
     "D6 ServiceManager's RestartHandler is an interface; the K-SERVICE restart scheduler is not yet connected to a concrete production D5 process/thread spawner.",
@@ -71,7 +74,7 @@
     "K4 per_cpu_scheduler.rs currently states that per-CPU runqueues and scheduler migration remain unimplemented; AP user-service scheduling is not claimed."
   ],
   "exit_criteria_not_met": [
-    "Use the generic spawn_elf_service helper from production K3 service startup to launch arbitrary service ELF images rather than the current static two-process fixture.",
+    "Invoke the new transactional launch_service API from a production K3 service manager using an independently selected ELF image, rather than the static EchoService fixture.",
     "Expose capability-controlled service directory lookup/connect/accept to independently launched user-space clients and servers.",
     "Connect bounded K-SERVICE restart scheduling to a concrete D5 ProcessTable + K4 scheduler respawner; restart a crashed EchoService with a fresh PID, address space, listener, IPC channel and capabilities.",
     "Demonstrate repeated service crash/restart limits and resource cleanup on pc and q35 QEMU.",

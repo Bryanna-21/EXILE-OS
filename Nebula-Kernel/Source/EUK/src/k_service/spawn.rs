@@ -149,3 +149,69 @@ pub fn launch_due_restart<
     }
     Ok(spawned)
 }
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum LaunchServiceError<E> {
+    Reserve(super::ServiceError),
+    Spawn(SpawnError<E>),
+    ReservationCleanup(super::ServiceError),
+    Commit(super::ServiceError),
+    ProcessCleanup(ProcessError),
+    State(super::ServiceError),
+}
+
+/// Transactional initial launch for a named service. The service identity is reserved before
+/// D5 allocates a process, so the scheduler thread receives a stable ServiceId without guessing
+/// a free slot. Any failed stage rolls back the reservation and/or D5 process.
+pub fn launch_service<const N: usize, const P: usize, E: ProcessEnv, T: ServiceThreadFactory>(
+    services: &mut super::ServiceTable<N>,
+    processes: &mut ProcessTable<P>,
+    env: &mut E,
+    threads: &mut T,
+    name: &[u8],
+    policy: super::RestartPolicy,
+    parent: Option<ProcHandle>,
+    limits: Limits,
+    kernel_pml4: u64,
+    image: &[u8],
+    user_arg: u64,
+) -> Result<SpawnedService, LaunchServiceError<T::Error>> {
+    let reservation = services
+        .reserve(name, policy)
+        .map_err(LaunchServiceError::Reserve)?;
+    let spawned = match spawn_elf_service(
+        processes,
+        env,
+        threads,
+        reservation.id(),
+        parent,
+        limits,
+        kernel_pml4,
+        image,
+        user_arg,
+    ) {
+        Ok(spawned) => spawned,
+        Err(error) => {
+            services
+                .cancel_reservation(reservation)
+                .map_err(LaunchServiceError::ReservationCleanup)?;
+            return Err(LaunchServiceError::Spawn(error));
+        }
+    };
+    if let Err(error) = services.commit_reservation(reservation, spawned.process, spawned.pid) {
+        processes
+            .exit(env, spawned.process, ExitStatus::Code(-1))
+            .map_err(LaunchServiceError::ProcessCleanup)?;
+        services
+            .cancel_reservation(reservation)
+            .map_err(LaunchServiceError::ReservationCleanup)?;
+        return Err(LaunchServiceError::Commit(error));
+    }
+    if let Err(error) = services.mark_running(spawned.service, spawned.pid) {
+        processes
+            .exit(env, spawned.process, ExitStatus::Code(-1))
+            .map_err(LaunchServiceError::ProcessCleanup)?;
+        return Err(LaunchServiceError::State(error));
+    }
+    Ok(spawned)
+}
