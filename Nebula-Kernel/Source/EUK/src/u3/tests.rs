@@ -40,6 +40,24 @@ struct Mem {
     fail_at: Option<usize>,
     fail_at_second: Option<usize>,
 }
+impl Mem {
+    fn read_u64(&self, address: u64) -> Result<u64, crate::d5_address_space::MemError> {
+        self.inner.read_u64(address)
+    }
+    fn write_u64(&mut self, address: u64, value: u64) -> Result<(), crate::d5_address_space::MemError> {
+        self.inner.write_u64(address, value)
+    }
+    fn read_bytes(&self, address: u64, output: &mut [u8]) -> Result<(), crate::d5_address_space::MemError> {
+        self.inner.read_bytes(address, output)
+    }
+    fn write_bytes(&mut self, address: u64, input: &[u8]) -> Result<(), crate::d5_address_space::MemError> {
+        self.inner.write_bytes(address, input)
+    }
+    fn zero_page(&mut self, address: u64) -> Result<(), crate::d5_address_space::MemError> {
+        self.inner.zero_page(address)
+    }
+}
+
 impl crate::nebula_memory_contract::PhysicalMemory for Mem {
     fn read_u64(&self, address: crate::nebula_memory_contract::PhysAddr) -> Result<u64, crate::nebula_memory_contract::MemoryError> {
         self.inner.read_u64(address.get()).map_err(|_| crate::nebula_memory_contract::MemoryError::PhysicalAccessFailed)
