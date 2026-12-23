@@ -2,7 +2,7 @@
 //! `DirectPhys` reads and writes page-table memory through the U2 direct map, so U3 no longer
 //! depends on the transitional identity window. `run_on_stack` executes a function on a mapped
 //! U3 stack.
-use crate::d5_address_space::{MemError, PhysMem};
+use crate::nebula_memory_contract::{FrameAddr, MemoryError, PhysAddr, PhysicalMemory};
 use crate::u2::layout::{DIRECT_MAP_BASE, DIRECT_MAP_LIMIT};
 
 pub struct DirectPhys;
@@ -15,17 +15,16 @@ impl DirectPhys {
         }
         Ok((DIRECT_MAP_BASE + pa) as *mut u8)
     }
-}
 
-impl PhysMem for DirectPhys {
-    fn read_u64(&self, pa: u64) -> Result<u64, MemError> {
+    fn read_word(&self, pa: u64) -> Result<u64, MemError> {
         if pa % 8 != 0 {
             return Err(MemError);
         }
         // SAFETY: bounds-checked against the direct map, which is mapped RW for usable RAM.
         Ok(unsafe { (Self::ptr(pa, 8)? as *const u64).read_volatile() })
     }
-    fn write_u64(&mut self, pa: u64, value: u64) -> Result<(), MemError> {
+
+    fn write_word(&mut self, pa: u64, value: u64) -> Result<(), MemError> {
         if pa % 8 != 0 {
             return Err(MemError);
         }
@@ -33,7 +32,8 @@ impl PhysMem for DirectPhys {
         unsafe { (Self::ptr(pa, 8)? as *mut u64).write_volatile(value) };
         Ok(())
     }
-    fn read_bytes(&self, pa: u64, out: &mut [u8]) -> Result<(), MemError> {
+
+    fn read_range(&self, pa: u64, out: &mut [u8]) -> Result<(), MemError> {
         let p = Self::ptr(pa, out.len() as u64)?;
         for (i, b) in out.iter_mut().enumerate() {
             // SAFETY: range checked above.
@@ -41,7 +41,8 @@ impl PhysMem for DirectPhys {
         }
         Ok(())
     }
-    fn write_bytes(&mut self, pa: u64, data: &[u8]) -> Result<(), MemError> {
+
+    fn write_range(&mut self, pa: u64, data: &[u8]) -> Result<(), MemError> {
         let p = Self::ptr(pa, data.len() as u64)?;
         for (i, b) in data.iter().enumerate() {
             // SAFETY: range checked above.
@@ -49,6 +50,7 @@ impl PhysMem for DirectPhys {
         }
         Ok(())
     }
+
     fn zero_page(&mut self, pa: u64) -> Result<(), MemError> {
         if pa % 4096 != 0 {
             return Err(MemError);
@@ -59,6 +61,33 @@ impl PhysMem for DirectPhys {
             unsafe { p.add(i).write_volatile(0) };
         }
         Ok(())
+    }
+}
+
+impl PhysicalMemory for DirectPhys {
+    fn read_u64(&self, address: PhysAddr) -> Result<u64, MemoryError> {
+        self.read_word(address.get())
+            .map_err(|_| MemoryError::PhysicalAccessFailed)
+    }
+
+    fn write_u64(&mut self, address: PhysAddr, value: u64) -> Result<(), MemoryError> {
+        self.write_word(address.get(), value)
+            .map_err(|_| MemoryError::PhysicalAccessFailed)
+    }
+
+    fn read_bytes(&self, address: PhysAddr, output: &mut [u8]) -> Result<(), MemoryError> {
+        self.read_range(address.get(), output)
+            .map_err(|_| MemoryError::PhysicalAccessFailed)
+    }
+
+    fn write_bytes(&mut self, address: PhysAddr, input: &[u8]) -> Result<(), MemoryError> {
+        self.write_range(address.get(), input)
+            .map_err(|_| MemoryError::PhysicalAccessFailed)
+    }
+
+    fn zero_frame(&mut self, frame: FrameAddr) -> Result<(), MemoryError> {
+        self.zero_page(frame.get())
+            .map_err(|_| MemoryError::PhysicalAccessFailed)
     }
 }
 
@@ -82,3 +111,6 @@ pub unsafe fn run_on_stack(top: u64, f: extern "C" fn()) {
         );
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct MemError;
