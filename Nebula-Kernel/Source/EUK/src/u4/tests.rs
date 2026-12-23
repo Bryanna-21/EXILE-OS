@@ -10,7 +10,6 @@ use super::region::{Region, RegionMap};
 use super::report::{region_name, write_diagnosis, Sink};
 use super::trap_memory::{TrapMemory, MAX_OBJECTS};
 use super::Error;
-use crate::d5_address_space::PhysMem;
 use crate::u2::layout::{DIRECT_MAP_BASE, KERNEL_IMAGE_BASE, KSTACK_AREA_BASE};
 use crate::u2::mapping_apply::map_page;
 use crate::u2::mapping_plan::{PERMS_DATA, PERMS_RODATA, PERMS_TEXT};
