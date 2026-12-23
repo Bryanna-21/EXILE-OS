@@ -171,7 +171,10 @@ pub enum LaunchServiceError<E> {
     Commit(super::ServiceError),
     ProcessCleanup(ProcessError),
     State(super::ServiceError),
-    StartRollback { state: super::ServiceError, rollback: super::ServiceError },
+    StartRollback {
+        state: super::ServiceError,
+        rollback: super::ServiceError,
+    },
 }
 
 /// Transactional initial launch for a named service. The service identity is reserved before
