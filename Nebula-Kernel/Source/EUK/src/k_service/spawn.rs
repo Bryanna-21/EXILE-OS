@@ -208,7 +208,8 @@ pub fn launch_service<const N: usize, const P: usize, E: ProcessEnv, T: ServiceT
         return Err(LaunchServiceError::Commit(error));
     }
     if let Err(error) = services.mark_running(spawned.service, spawned.pid) {
-        processes.exit(env, spawned.process, ExitStatus::Code(-1))
+        processes
+            .exit(env, spawned.process, ExitStatus::Code(-1))
             .map_err(LaunchServiceError::ProcessCleanup)?;
         return Err(LaunchServiceError::State(error));
     }
