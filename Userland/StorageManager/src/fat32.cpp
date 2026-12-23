@@ -320,15 +320,18 @@ void append_utf8(std::string& out, std::uint16_t c)
     }
 }
 
-class Filesystem final : public VfsFilesystemInstance,
-                         public exile::vfs::Filesystem {
+class Filesystem final : public VfsFilesystemInstance
+    , public exile::vfs::Filesystem {
 public:
     explicit Filesystem(std::shared_ptr<Volume> volume)
         : volume_(std::move(volume))
     {
     }
 
-    std::string_view type() const noexcept override { return "fat32"; }
+    std::string_view type() const noexcept override
+    {
+        return "fat32";
+    }
     std::shared_ptr<exile::vfs::Filesystem> vfs_filesystem() const noexcept override
     {
         return self_.lock();
@@ -350,16 +353,30 @@ public:
     }
 
     exile::vfs::Error create(std::string_view, exile::vfs::NodeType, std::uint32_t,
-        exile::vfs::Credentials const&) override { return exile::vfs::Error::read_only; }
+        exile::vfs::Credentials const&) override
+    {
+        return exile::vfs::Error::read_only;
+    }
     exile::vfs::Error remove(std::string_view, bool, exile::vfs::Credentials const&) override
-    { return exile::vfs::Error::read_only; }
+    {
+        return exile::vfs::Error::read_only;
+    }
     exile::vfs::Error write(std::string_view, std::uint64_t, void const*, std::size_t,
         std::size_t& done, exile::vfs::Credentials const&) override
-    { done = 0; return exile::vfs::Error::read_only; }
+    {
+        done = 0;
+        return exile::vfs::Error::read_only;
+    }
     exile::vfs::Error truncate(std::string_view, std::uint64_t,
-        exile::vfs::Credentials const&) override { return exile::vfs::Error::read_only; }
+        exile::vfs::Credentials const&) override
+    {
+        return exile::vfs::Error::read_only;
+    }
     exile::vfs::Error rename(std::string_view, std::string_view,
-        exile::vfs::Credentials const&) override { return exile::vfs::Error::read_only; }
+        exile::vfs::Credentials const&) override
+    {
+        return exile::vfs::Error::read_only;
+    }
 
     exile::vfs::Error stat(std::string_view path, exile::vfs::Metadata& metadata,
         exile::vfs::Credentials const&) override
@@ -371,7 +388,8 @@ public:
             return error;
         metadata = {};
         metadata.type = root || (entry.attributes & 0x10)
-            ? exile::vfs::NodeType::directory : exile::vfs::NodeType::regular;
+            ? exile::vfs::NodeType::directory
+            : exile::vfs::NodeType::regular;
         metadata.size = metadata.type == exile::vfs::NodeType::directory ? 0 : entry.size;
         metadata.mode = metadata.type == exile::vfs::NodeType::directory ? 0555 : 0444;
         metadata.inode = root ? volume_->root_cluster : entry.cluster;
@@ -426,7 +444,8 @@ public:
                 return exile::vfs::Error::io;
             cluster = next;
             return cycle.advance() == Error::ok
-                ? exile::vfs::Error::ok : exile::vfs::Error::io;
+                ? exile::vfs::Error::ok
+                : exile::vfs::Error::io;
         };
         for (std::uint64_t index = 0; index < cluster_index; ++index) {
             auto step_error = advance_cluster();
@@ -474,7 +493,8 @@ public:
             for (auto const& child : entries) {
                 exile::vfs::Metadata metadata;
                 metadata.type = (child.attributes & 0x10)
-                    ? exile::vfs::NodeType::directory : exile::vfs::NodeType::regular;
+                    ? exile::vfs::NodeType::directory
+                    : exile::vfs::NodeType::regular;
                 metadata.size = metadata.type == exile::vfs::NodeType::directory ? 0 : child.size;
                 metadata.mode = metadata.type == exile::vfs::NodeType::directory ? 0555 : 0444;
                 metadata.inode = child.cluster;
@@ -487,14 +507,14 @@ public:
         return exile::vfs::Error::ok;
     }
 
-private:
-    std::shared_ptr<Volume> volume_;
 public:
     void set_self(std::shared_ptr<Filesystem> self)
     {
         self_ = std::move(self);
     }
+
 private:
+    std::shared_ptr<Volume> volume_;
     std::weak_ptr<Filesystem> self_;
 
     exile::vfs::Error directory(std::uint32_t first, std::vector<Entry>& out)

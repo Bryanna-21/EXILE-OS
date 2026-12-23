@@ -89,9 +89,9 @@ struct ImageDisk final : BlockDevice {
         for (auto base : { fat0, fat1 }) {
             put32(image, base, 0x0ffffff8);
             put32(image, base + 4, 0x0fffffff);
-            put32(image, base + 8, 0x0fffffff); // root cluster 2
-            put32(image, base + 12, 5); // file cluster 3 continues at cluster 5
-            put32(image, base + 20, 0x0fffffff); // file cluster 5
+            put32(image, base + 8, 0x0fffffff);
+            put32(image, base + 12, 5);
+            put32(image, base + 20, 0x0fffffff);
         }
         auto const root = std::size_t(1 + data_start) * 512;
         std::memcpy(image.data() + root, "HELLO   TXT", 11);
