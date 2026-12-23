@@ -328,16 +328,16 @@ public:
     {
     }
 
-    std::string_view type() noexcept const override { return "fat32"; }
-    std::shared_ptr<exile::vfs::Filesystem> vfs_filesystem() noexcept const override
+    std::string_view type() const noexcept override { return "fat32"; }
+    std::shared_ptr<exile::vfs::Filesystem> vfs_filesystem() const noexcept override
     {
         return self_.lock();
     }
-    bool supports(exile::vfs::NodeType type) noexcept const override
+    bool supports(exile::vfs::NodeType type) const noexcept override
     {
         return type == exile::vfs::NodeType::regular || type == exile::vfs::NodeType::directory;
     }
-    exile::vfs::FilesystemCapabilities capabilities() noexcept const override
+    exile::vfs::FilesystemCapabilities capabilities() const noexcept override
     {
         exile::vfs::FilesystemCapabilities c;
         c.read = true;
