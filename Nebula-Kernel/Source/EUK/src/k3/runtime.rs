@@ -786,7 +786,7 @@ impl ServiceThreadFactory for K3ServiceThreadFactory {
         }
         let address_space = AddressSpaceRegistry::<4>::id_for_process_slot(process.index())
             .map_err(|_| K3ServiceThreadError::AddressSpace)?;
-        let priority = Priority::new(4).ok_or(K3ServiceThreadError::Priority)?;
+        let priority = Priority::new(4).map_err(|_| K3ServiceThreadError::Priority)?;
         self.scheduler
             .create_in_space(
                 k3_entry(k3_process_entry),
