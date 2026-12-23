@@ -7,7 +7,6 @@ use core::cell::UnsafeCell;
 use core::hint::spin_loop;
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use crate::process::ProcHandle;
 use crate::thread::AddressSpaceId;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,8 +62,8 @@ impl<const N: usize> AddressSpaceRegistry<N> {
 
     /// Derives the scheduler identity from the D5 process slot. D5 cannot reuse that slot until
     /// every owned thread has been collected, so a reused ID cannot refer to a live old process.
-    pub fn id_for_process(process: ProcHandle) -> Result<AddressSpaceId, Error> {
-        let raw = process.index().checked_add(1).ok_or(Error::Invalid)?;
+    pub fn id_for_process_slot(slot: usize) -> Result<AddressSpaceId, Error> {
+        let raw = slot.checked_add(1).ok_or(Error::Invalid)?;
         let id = AddressSpaceId::try_from(raw).map_err(|_| Error::Invalid)?;
         if id == crate::thread::KERNEL_ADDRESS_SPACE || raw > N {
             return Err(Error::Invalid);
@@ -153,11 +152,11 @@ mod tests {
     #[test]
     fn process_slot_maps_to_non_kernel_scheduler_identity() {
         assert_eq!(
-            AddressSpaceRegistry::<4>::id_for_process(ProcHandle::test_handle(0)),
+            AddressSpaceRegistry::<4>::id_for_process_slot(0),
             Ok(1)
         );
         assert_eq!(
-            AddressSpaceRegistry::<4>::id_for_process(ProcHandle::test_handle(3)),
+            AddressSpaceRegistry::<4>::id_for_process_slot(3),
             Ok(4)
         );
     }
