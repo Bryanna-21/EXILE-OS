@@ -2,7 +2,6 @@
 //! `KernelFrames`, journalled transactions and table walker, with page tables living in a fake
 //! physical arena; deliberate corruption proves the audit fails closed.
 use super::*;
-use crate::d5_address_space::PhysMem;
 use crate::e3::vm::tlb::{TlbError, TlbInvalidator};
 use crate::frame_alloc::{FrameAllocator, FrameRange};
 use crate::h2::H2Memory;
@@ -41,33 +40,90 @@ struct Mem {
     fail_at: Option<usize>,
     fail_at_second: Option<usize>,
 }
-impl PhysMem for Mem {
-    fn read_u64(&self, pa: u64) -> Result<u64, crate::d5_address_space::MemError> {
-        self.inner.read_u64(pa)
+impl Mem {
+    fn read_u64(&self, address: u64) -> Result<u64, crate::d5_address_space::MemError> {
+        self.inner.read_u64(address)
     }
-    fn write_u64(&mut self, pa: u64, v: u64) -> Result<(), crate::d5_address_space::MemError> {
-        self.count += 1;
-        if self.fail_at == Some(self.count) {
-            self.fail_at = None;
-            return Err(crate::d5_address_space::MemError);
-        }
-        if self.fail_at_second == Some(self.count) {
-            self.fail_at_second = None;
-            return Err(crate::d5_address_space::MemError);
-        }
-        self.inner.write_u64(pa, v)
+    fn write_u64(
+        &mut self,
+        address: u64,
+        value: u64,
+    ) -> Result<(), crate::d5_address_space::MemError> {
+        self.inner.write_u64(address, value)
     }
-    fn read_bytes(&self, pa: u64, o: &mut [u8]) -> Result<(), crate::d5_address_space::MemError> {
-        self.inner.read_bytes(pa, o)
+    fn read_bytes(
+        &self,
+        address: u64,
+        output: &mut [u8],
+    ) -> Result<(), crate::d5_address_space::MemError> {
+        self.inner.read_bytes(address, output)
     }
-    fn write_bytes(&mut self, pa: u64, d: &[u8]) -> Result<(), crate::d5_address_space::MemError> {
-        self.inner.write_bytes(pa, d)
+    fn write_bytes(
+        &mut self,
+        address: u64,
+        input: &[u8],
+    ) -> Result<(), crate::d5_address_space::MemError> {
+        self.inner.write_bytes(address, input)
     }
-    fn zero_page(&mut self, pa: u64) -> Result<(), crate::d5_address_space::MemError> {
-        self.inner.zero_page(pa)
+    fn zero_page(&mut self, address: u64) -> Result<(), crate::d5_address_space::MemError> {
+        self.inner.zero_page(address)
     }
 }
 
+impl crate::nebula_memory_contract::PhysicalMemory for Mem {
+    fn read_u64(
+        &self,
+        address: crate::nebula_memory_contract::PhysAddr,
+    ) -> Result<u64, crate::nebula_memory_contract::MemoryError> {
+        self.inner
+            .read_u64(address.get())
+            .map_err(|_| crate::nebula_memory_contract::MemoryError::PhysicalAccessFailed)
+    }
+    fn write_u64(
+        &mut self,
+        address: crate::nebula_memory_contract::PhysAddr,
+        value: u64,
+    ) -> Result<(), crate::nebula_memory_contract::MemoryError> {
+        self.count += 1;
+        if self.fail_at == Some(self.count) {
+            self.fail_at = None;
+            return Err(crate::nebula_memory_contract::MemoryError::PhysicalAccessFailed);
+        }
+        if self.fail_at_second == Some(self.count) {
+            self.fail_at_second = None;
+            return Err(crate::nebula_memory_contract::MemoryError::PhysicalAccessFailed);
+        }
+        self.inner
+            .write_u64(address.get(), value)
+            .map_err(|_| crate::nebula_memory_contract::MemoryError::PhysicalAccessFailed)
+    }
+    fn read_bytes(
+        &self,
+        address: crate::nebula_memory_contract::PhysAddr,
+        output: &mut [u8],
+    ) -> Result<(), crate::nebula_memory_contract::MemoryError> {
+        self.inner
+            .read_bytes(address.get(), output)
+            .map_err(|_| crate::nebula_memory_contract::MemoryError::PhysicalAccessFailed)
+    }
+    fn write_bytes(
+        &mut self,
+        address: crate::nebula_memory_contract::PhysAddr,
+        input: &[u8],
+    ) -> Result<(), crate::nebula_memory_contract::MemoryError> {
+        self.inner
+            .write_bytes(address.get(), input)
+            .map_err(|_| crate::nebula_memory_contract::MemoryError::PhysicalAccessFailed)
+    }
+    fn zero_frame(
+        &mut self,
+        frame: crate::nebula_memory_contract::FrameAddr,
+    ) -> Result<(), crate::nebula_memory_contract::MemoryError> {
+        self.inner
+            .zero_page(frame.get())
+            .map_err(|_| crate::nebula_memory_contract::MemoryError::PhysicalAccessFailed)
+    }
+}
 fn arena_with_root() -> Mem {
     let mut m = ArenaPhys::new();
     // PML4[286] -> PDPT, as the U2 template pre-creates it.

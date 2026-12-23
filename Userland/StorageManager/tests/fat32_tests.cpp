@@ -1,8 +1,13 @@
 #include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -165,6 +170,124 @@ bool integration_read_and_read_only()
     assert(manager.remove_device(id) == Error::ok);
     return true;
 }
+struct FileImageDisk final : BlockDevice {
+    explicit FileImageDisk(std::filesystem::path path)
+        : path(std::move(path))
+    {
+    }
+
+    DeviceInfo info() const override
+    {
+        return { "fat32-file-image", 512, ImageDisk::sectors, true, false };
+    }
+
+    Error read(Request request, std::uint8_t* out, std::size_t bytes) override
+    {
+        if (!request.blocks || request.lba > ImageDisk::sectors
+            || request.blocks > ImageDisk::sectors - request.lba
+            || bytes != std::size_t(request.blocks) * 512 || !out)
+            return Error::out_of_range;
+
+        std::ifstream image(path, std::ios::binary);
+        if (!image)
+            return Error::io;
+        auto const offset = request.lba * 512;
+        if (offset > static_cast<std::uint64_t>(std::numeric_limits<std::streamoff>::max()))
+            return Error::out_of_range;
+        image.seekg(static_cast<std::streamoff>(offset));
+        if (!image)
+            return Error::io;
+        image.read(reinterpret_cast<char*>(out), static_cast<std::streamsize>(bytes));
+        return image && static_cast<std::size_t>(image.gcount()) == bytes
+            ? Error::ok
+            : Error::io;
+    }
+
+    Error write(Request, std::uint8_t const*, std::size_t) override
+    {
+        return Error::read_only;
+    }
+
+    std::filesystem::path path;
+};
+
+bool file_backed_image_mount_read()
+{
+    auto fixture = std::make_shared<ImageDisk>();
+    fixture->build();
+
+    auto const stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    auto const path = std::filesystem::temp_directory_path()
+        / ("exile-fat32-runtime-" + std::to_string(stamp) + ".img");
+    struct RemoveImage {
+        std::filesystem::path path;
+        ~RemoveImage()
+        {
+            std::error_code error;
+            std::filesystem::remove(path, error);
+        }
+    } cleanup { path };
+
+    {
+        std::ofstream output(path, std::ios::binary | std::ios::trunc);
+        if (!output)
+            return false;
+        output.write(reinterpret_cast<char const*>(fixture->image.data()),
+            static_cast<std::streamsize>(fixture->image.size()));
+        output.flush();
+        if (!output)
+            return false;
+    }
+    auto const image_size = std::filesystem::file_size(path);
+    if (image_size != fixture->image.size())
+        return false;
+
+    auto disk = std::make_shared<FileImageDisk>(path);
+    DeviceRegistry devices;
+    DeviceId id;
+    assert(devices.register_device(disk, id) == Error::ok);
+    PartitionManager partitions(devices);
+    PartitionScan scan;
+    assert(partitions.scan(id, scan) == Error::ok && scan.partitions.size() == 1);
+
+    FilesystemRegistry drivers;
+    assert(drivers.register_driver(std::make_shared<Driver>()) == Error::ok);
+    Vfs vfs;
+    Credentials root { 0, 0, true };
+    assert(vfs.register_type("exile-memfs", [] { return std::make_shared<MemoryFilesystem>(); }) == exile::vfs::Error::ok);
+    assert(vfs.mount_new("/", "exile-memfs", {}, root) == exile::vfs::Error::ok);
+    assert(vfs.mkdir("/disk", 0755, root) == exile::vfs::Error::ok);
+    VfsMountAdapter adapter(vfs, root);
+    assert(adapter.register_filesystem_type("fat32") == Error::ok);
+    StorageManager manager(devices, partitions, drivers, adapter);
+    assert(manager.mount(id, scan.partitions[0], "/disk", true) == Error::ok);
+
+    Metadata metadata;
+    assert(vfs.stat("/disk/HELLO.TXT", metadata, root) == exile::vfs::Error::ok);
+    assert(metadata.type == NodeType::regular && metadata.size == 600);
+    Handle handle;
+    OpenOptions options;
+    options.access = Access::read_only;
+    assert(vfs.open("/disk/HELLO.TXT", options, root, handle) == exile::vfs::Error::ok);
+    char data[5] {};
+    std::size_t done = 0;
+    assert(vfs.read(handle, data, sizeof(data), done) == exile::vfs::Error::ok);
+    assert(done == sizeof(data) && std::string(data, done) == "hello");
+    assert(vfs.close(handle) == exile::vfs::Error::ok);
+
+    std::vector<DirEntry> entries;
+    assert(vfs.enumerate("/disk", entries, root) == exile::vfs::Error::ok);
+    assert(entries.size() == 1 && entries[0].name == "HELLO.TXT");
+    FilesystemCapabilities capabilities;
+    assert(vfs.filesystem_capabilities("/disk", capabilities, root) == exile::vfs::Error::ok);
+    assert(capabilities.read && !capabilities.write && !capabilities.create
+        && capabilities.persistent && capabilities.block_backed);
+    assert(manager.unmount("/disk") == Error::ok);
+    assert(manager.remove_device(id) == Error::ok);
+    std::cout << "FAT32 file-backed disk-image integration passed\\n";
+    return true;
+}
+
 bool cyclic_cluster_chain_rejected()
 {
     auto disk = std::make_shared<ImageDisk>();
@@ -231,6 +354,7 @@ bool malformed_volume_rejected()
 int main()
 {
     assert(integration_read_and_read_only());
+    assert(file_backed_image_mount_read());
     assert(cyclic_cluster_chain_rejected());
     assert(malformed_volume_rejected());
     std::cout << "FAT32 read-only tests passed\n";

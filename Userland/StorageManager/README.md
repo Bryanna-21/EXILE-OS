@@ -1,10 +1,19 @@
 # EXILE-OS Storage Manager (ESM)
 
-Portable C++17 storage-coordination core. It registers block devices, validates block I/O, discovers MBR/GPT partitions, probes explicitly registered filesystem drivers, and coordinates mount/unmount through a narrow VFS adapter.
+Portable C++17 storage-coordination core. It registers block devices, validates block I/O, discovers MBR/GPT partitions, probes explicitly registered filesystem drivers, and coordinates mount/unmount through the VFS adapter.
 
-This is a host-testable component, not a production hardware service. The only block device used by tests is an in-memory fixture. No FAT/ext4/NTFS driver, physical controller, ESS service ABI, syscall ABI, or kernel bridge is included.
+## Filesystem support
 
-## Build
+- **FAT32:** read-only driver with boot-sector and volume geometry validation, FAT chain traversal, directory enumeration, 8.3 names, validated VFAT long names, and file reads across fragmented clusters.
+- FAT32 write, create, remove, rename, truncate, and repair operations are deliberately unsupported.
+
+## Validation boundary
+
+ESM and the C++ VFS are currently host-testable components. Their tests exercise in-memory block devices and a file-backed FAT32 disk-image fixture, including partition discovery, mount, VFS lookup/read/enumeration, read-only behavior, unmount, and device removal.
+
+This does **not** establish a production kernel storage path or QEMU guest disk mount. The EUK Rust block module currently defines a checked block-I/O contract but no production controller driver; the EUK Rust VFS currently provides bounded metadata/path operations, not a disk-backed filesystem. No controller, kernel-to-userland block-device ABI, storage-service ABI, or syscall bridge is claimed here. Physical hardware and target-kernel validation remain separate work.
+
+## Build and test
 
 ```sh
 cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug
@@ -19,6 +28,10 @@ Sanitizers: configure with `-DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno
 
 ## Layout
 
-- `include/exile/storage/storage_manager.hpp`: public interfaces.
-- `src/storage_manager.cpp`: registry, I/O validation, MBR/GPT parser, driver registry, VFS orchestration.
-- `tests/esm_tests.cpp`: host fixtures and regression groups.
+- `include/exile/storage/storage_manager.hpp`: public storage and filesystem-driver interfaces.
+- `include/exile/storage/fat32.hpp`: read-only FAT32 driver interface.
+- `include/exile/storage/vfs_mount_adapter.hpp`: ESM-to-C++-VFS mount adapter.
+- `src/storage_manager.cpp`: device registry, checked I/O, MBR/GPT parser, driver registry, and mount orchestration.
+- `src/fat32.cpp`: FAT32 volume validation, cluster traversal, namespace, and read path.
+- `src/vfs_mount_adapter.cpp`: concrete C++ VFS registration and lifecycle adapter.
+- `tests/esm_tests.cpp`, `tests/esm_vfs_adapter_tests.cpp`, `tests/fat32_tests.cpp`: host regression suites.
