@@ -31,7 +31,6 @@ def prelude():
 '''
     source += f'''
 #[path = "{rpath(ROOT / "src/cpu.rs")}"] pub mod cpu;
-#[path = "{rpath(REPO / "Nebula-Kernel" / "Core" / "Interrupts" / "src" / "lib.rs")}"] pub mod nebula_interrupt_contract;
 '''
     return source
 
