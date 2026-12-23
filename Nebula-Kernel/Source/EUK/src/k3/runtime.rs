@@ -30,6 +30,7 @@ use crate::frame::TrapFrame;
 use crate::g4::loader;
 use crate::gdt::{USER_CODE, USER_DATA};
 use crate::k3::address_space_registry::{AddressSpaceBinding, AddressSpaceRegistry};
+use crate::k_service::{ServiceId, ServiceThreadFactory};
 use crate::k3::cr3_switch;
 use crate::k3::ipc_runtime::K3IpcRuntime;
 use crate::kstack::{GUARD_BYTES, StackPool};
@@ -728,27 +729,22 @@ extern "sysv64" fn k3_thread_exit(status: i32) -> ! {
     unsafe { dispatch::exit_current(k3_local_slot(), status) }
 }
 
-extern "sysv64" fn k3_process_entry(which: u64) -> i32 {
+extern "sysv64" fn k3_process_entry(_selector: u64) -> i32 {
     let cpu = crate::smp::cpu_local::current_id();
     let state_guard = K3_RUNTIME_LOCK.lock();
     let (processes, env) = unsafe { runtime_state(&state_guard) };
-    let (thread, owner_cpu) = match which {
-        1 => (env.thread_a, env.cpu_a),
-        2 => (env.thread_b, env.cpu_b),
-        3 => (
-            env.thread_c
-                .unwrap_or_else(|| fail("K3 AP process thread was not registered")),
-            env.cpu_c
-                .unwrap_or_else(|| fail("K3 AP process CPU was not registered")),
-        ),
-        _ => fail("K3 process trampoline received an invalid process selector"),
-    };
-    if owner_cpu != cpu {
-        fail("K3 process trampoline ran on the wrong CPU");
-    }
+    // Resolve the launch frame from the scheduler's current thread and D5's authoritative
+    // ownership table. A service launch must not depend on a fixture-specific A/B/C selector.
+    let thread = env
+        .scheduler
+        .current()
+        .unwrap_or_else(|| fail("K3 process trampoline has no current scheduler thread"));
+    let owner = processes
+        .owner_of_on(cpu, thread)
+        .unwrap_or_else(|| fail("K3 process trampoline thread has no D5 process owner"));
     let launch = match processes.launch_info_on(cpu, thread) {
-        Some(launch) => launch,
-        None => fail("K3 process trampoline has no D5 launch frame"),
+        Some(launch) if processes.pid(owner) == Ok(launch.pid) => launch,
+        _ => fail("K3 process trampoline has no matching D5 launch frame"),
     };
     let frame = launch.frame;
     release_runtime_state(processes, env);
@@ -756,6 +752,51 @@ extern "sysv64" fn k3_process_entry(which: u64) -> i32 {
     match unsafe { enter_user(&frame) } {
         Ok(never) => match never {},
         Err(_) => fail("K3 process ring-3 entry rejected"),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum K3ServiceThreadError {
+    WrongCpu,
+    AddressSpace,
+    Priority,
+    Scheduler(KThreadError),
+}
+
+/// Architecture adapter for the existing generic D5 ELF service launcher. The D5 slot determines
+/// the scheduler address-space identity; D5 remains the owner of the process and its page tables.
+struct K3ServiceThreadFactory {
+    scheduler: &'static K3Scheduler,
+}
+
+impl ServiceThreadFactory for K3ServiceThreadFactory {
+    type Error = K3ServiceThreadError;
+
+    fn create_service_thread(
+        &mut self,
+        _service: ServiceId,
+        process: ProcHandle,
+    ) -> Result<crate::thread::Handle, Self::Error> {
+        if crate::smp::cpu_local::current_id() != 0 {
+            return Err(K3ServiceThreadError::WrongCpu);
+        }
+        let address_space = AddressSpaceRegistry::<4>::id_for_process_slot(process.index())
+            .map_err(|_| K3ServiceThreadError::AddressSpace)?;
+        let priority = Priority::new(4).ok_or(K3ServiceThreadError::Priority)?;
+        self.scheduler
+            .create_in_space(
+                k3_entry(k3_process_entry),
+                0,
+                priority,
+                address_space,
+            )
+            .map_err(K3ServiceThreadError::Scheduler)
+    }
+
+    fn discard_unowned_thread(&mut self, thread: crate::thread::Handle) {
+        if self.scheduler.reap(thread).is_err() {
+            fail("K3 could not discard an unattached service thread");
+        }
     }
 }
 
