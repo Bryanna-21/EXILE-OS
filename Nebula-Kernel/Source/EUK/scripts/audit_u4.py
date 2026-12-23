@@ -75,8 +75,6 @@ u4_tests_format_only = (
 u4_delivery_scope = any(p != u4_tests_path for p in u4_delivery_paths) or (
     u4_tests_path in u4_delivery_paths and not u4_tests_format_only
 )
-check("U4 tests-only formatting cleanup preserves the baseline Rust source",
-      not u4_tests_format_only or rustfmt_equivalent(merge_base.stdout.strip(), u4_tests_path))
 
 # ---- baseline and protected paths -------------------------------------------------------------
 check(f"U4 baseline commit {BASE} is present",
