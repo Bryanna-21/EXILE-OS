@@ -29,6 +29,7 @@ use crate::dispatch::{self, Cluster, CpuHooks, Kernel, KernelSlot};
 use crate::frame::TrapFrame;
 use crate::g4::loader;
 use crate::gdt::{USER_CODE, USER_DATA};
+use crate::k3::address_space_registry::{AddressSpaceBinding, AddressSpaceRegistry};
 use crate::k3::cr3_switch;
 use crate::k3::ipc_runtime::K3IpcRuntime;
 use crate::kstack::{GUARD_BYTES, StackPool};
@@ -89,6 +90,7 @@ struct StaticCell<T>(UnsafeCell<T>);
 unsafe impl<T> Sync for StaticCell<T> {}
 
 static K3_IPC_STORAGE: StaticCell<K3IpcRuntime> = StaticCell(UnsafeCell::new(K3IpcRuntime::new()));
+static K3_ADDRESS_SPACES: AddressSpaceRegistry<4> = AddressSpaceRegistry::new();
 static K3_SYNC_STORAGE: StaticCell<SyncDomain<4, 96>> =
     StaticCell(UnsafeCell::new(SyncDomain::new()));
 
@@ -532,6 +534,9 @@ impl ProcessEnv for K3ProcessEnv<'_> {
         space
             .destroy(mem, frames)
             .map_err(crate::process::Error::Space)?;
+        // D5 has completed the cross-CPU active-root check before this mapping is retired.
+        // Remove by the owned AddressSpace pointer, not by a fixed A/B/C process label.
+        let _ = K3_ADDRESS_SPACES.remove_by_space(space_ptr);
         if K3_SPACE_A.load(Ordering::Acquire) == space_ptr {
             K3_SPACE_A.store(core::ptr::null_mut(), Ordering::Release);
             K3_CR3_A.store(0, Ordering::Release);
@@ -626,27 +631,19 @@ fn k3_switch_thread(
     }
     // Address-space ownership is read from the canonical scheduler's SwitchPlan.
     // This avoids a second thread-to-space authority in the architecture hook.
-    let (cr3, pid, space, active) = match address_space {
-        K3_ADDRESS_SPACE_A => (
-            K3_CR3_A.load(Ordering::Acquire),
-            PID_A.load(Ordering::Acquire),
-            K3_SPACE_A.load(Ordering::Acquire),
-            1,
-        ),
-        K3_ADDRESS_SPACE_B => (
-            K3_CR3_B.load(Ordering::Acquire),
-            PID_B.load(Ordering::Acquire),
-            K3_SPACE_B.load(Ordering::Acquire),
-            2,
-        ),
-        K3_ADDRESS_SPACE_C => (
-            K3_CR3_C.load(Ordering::Acquire),
-            PID_C.load(Ordering::Acquire),
-            K3_SPACE_C.load(Ordering::Acquire),
-            3,
-        ),
-        crate::thread::KERNEL_ADDRESS_SPACE => (kernel_root, 0, core::ptr::null_mut(), 0),
-        _ => fail("K3 dispatcher received an unregistered address-space identity"),
+    let (cr3, pid, space, active) = if address_space == crate::thread::KERNEL_ADDRESS_SPACE {
+        (kernel_root, 0, core::ptr::null_mut(), 0)
+    } else {
+        let binding = K3_ADDRESS_SPACES
+            .lookup(address_space)
+            .unwrap_or_else(|| fail("K3 dispatcher received an unregistered D5 address-space identity"));
+        (
+            binding.cr3,
+            binding.pid,
+            binding.space as *mut AddressSpace,
+            u8::try_from(binding.id)
+                .unwrap_or_else(|_| fail("K3 address-space identity exceeds active-process encoding")),
+        )
     };
     if cr3 == 0
         || (active != 0 && space.is_null())
@@ -2394,10 +2391,32 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     if space_a_ptr == space_b_ptr {
         fail("K3 process address-space pointer map aliases");
     }
+    let address_space_a = AddressSpaceRegistry::<4>::id_for_process_slot(handle_a.index())
+        .unwrap_or_else(|_| fail("K3 process A has no scheduler address-space slot"));
+    let address_space_b = AddressSpaceRegistry::<4>::id_for_process_slot(handle_b.index())
+        .unwrap_or_else(|_| fail("K3 process B has no scheduler address-space slot"));
+    if address_space_a != K3_ADDRESS_SPACE_A || address_space_b != K3_ADDRESS_SPACE_B {
+        fail("K3 initial process slots do not match their scheduler address-space identities");
+    }
     K3_CR3_A.store(launch_a.cr3, Ordering::Release);
     K3_CR3_B.store(launch_b.cr3, Ordering::Release);
     K3_SPACE_A.store(space_a_ptr, Ordering::Release);
     K3_SPACE_B.store(space_b_ptr, Ordering::Release);
+    if K3_ADDRESS_SPACES.register(AddressSpaceBinding {
+        id: address_space_a,
+        cr3: launch_a.cr3,
+        pid: launch_a.pid.0,
+        space: space_a_ptr as usize,
+    }).is_err()
+        || K3_ADDRESS_SPACES.register(AddressSpaceBinding {
+            id: address_space_b,
+            cr3: launch_b.cr3,
+            pid: launch_b.pid.0,
+            space: space_b_ptr as usize,
+        }).is_err()
+    {
+        fail("K3 D5 address-space binding registry publication");
+    }
     if K3_CR3_A.load(Ordering::Acquire) != launch_a.cr3
         || K3_CR3_B.load(Ordering::Acquire) != launch_b.cr3
         || K3_SPACE_A.load(Ordering::Acquire) != space_a_ptr
@@ -2710,6 +2729,18 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         };
         if space_c_ptr.is_null() || launch_c.cr3 == 0 {
             fail("K3 AP process C address-space publication is invalid");
+        }
+        let address_space_c = AddressSpaceRegistry::<4>::id_for_process_slot(handle_c.index())
+            .unwrap_or_else(|_| fail("K3 AP process C has no scheduler address-space slot"));
+        if address_space_c != K3_ADDRESS_SPACE_C
+            || K3_ADDRESS_SPACES.register(AddressSpaceBinding {
+                id: address_space_c,
+                cr3: launch_c.cr3,
+                pid: launch_c.pid.0,
+                space: space_c_ptr as usize,
+            }).is_err()
+        {
+            fail("K3 AP process C D5 address-space binding registry publication");
         }
         K3_CR3_C.store(launch_c.cr3, Ordering::Release);
         K3_SPACE_C.store(space_c_ptr, Ordering::Release);
