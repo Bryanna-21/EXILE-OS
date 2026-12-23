@@ -9,7 +9,8 @@ use crate::u2::Error;
 fn pt_of<M: PhysMem>(mem: &M, root: u64, va: u64) -> Result<Option<u64>, Error> {
     let mut t = root;
     for level in [3u32, 2, 1] {
-        let e = mem.read_u64(t + 8 * index(va, level))?;
+        let address = crate::nebula_memory_contract::PhysAddr::new(t + 8 * index(va, level))?;
+        let e = mem.read_u64(address)?;
         if e & P == 0 {
             return Ok(None);
         }
