@@ -154,7 +154,9 @@ pub struct ServiceReservation {
     policy: RestartPolicy,
 }
 impl ServiceReservation {
-    pub const fn id(self) -> ServiceId { self.id }
+    pub const fn id(self) -> ServiceId {
+        self.id
+    }
 }
 
 pub struct ServiceTable<const N: usize> {
@@ -210,17 +212,26 @@ impl<const N: usize> ServiceTable<N> {
         name: &[u8],
         policy: RestartPolicy,
     ) -> Result<ServiceReservation, ServiceError> {
-        if N > u16::MAX as usize { return Err(ServiceError::Full); }
+        if N > u16::MAX as usize {
+            return Err(ServiceError::Full);
+        }
         let name = ServiceName::new(name).map_err(|_| ServiceError::InvalidName)?;
-        if !policy.valid() { return Err(ServiceError::InvalidPolicy); }
+        if !policy.valid() {
+            return Err(ServiceError::InvalidPolicy);
+        }
         if self.slots.iter().flatten().any(|r| r.name == name)
-            || self.reservations.iter().flatten().any(|r| r.name == name) {
+            || self.reservations.iter().flatten().any(|r| r.name == name)
+        {
             return Err(ServiceError::NameTaken);
         }
-        let slot = (0..N).find(|i| self.slots[*i].is_none() && self.reservations[*i].is_none())
+        let slot = (0..N)
+            .find(|i| self.slots[*i].is_none() && self.reservations[*i].is_none())
             .ok_or(ServiceError::Full)?;
         let reservation = ServiceReservation {
-            id: ServiceId { slot: slot as u16, generation: self.generations[slot] },
+            id: ServiceId {
+                slot: slot as u16,
+                generation: self.generations[slot],
+            },
             name,
             policy,
         };
@@ -229,13 +240,19 @@ impl<const N: usize> ServiceTable<N> {
     }
 
     /// Cancel an uncommitted reservation and advance its generation so copied tokens go stale.
-    pub fn cancel_reservation(&mut self, reservation: ServiceReservation) -> Result<(), ServiceError> {
+    pub fn cancel_reservation(
+        &mut self,
+        reservation: ServiceReservation,
+    ) -> Result<(), ServiceError> {
         let slot = reservation.id.slot();
         if self.reservations.get(slot).copied().flatten() != Some(reservation)
-            || self.generations.get(slot).copied() != Some(reservation.id.generation) {
+            || self.generations.get(slot).copied() != Some(reservation.id.generation)
+        {
             return Err(ServiceError::Stale);
         }
-        let next = self.generations[slot].checked_add(1).ok_or(ServiceError::GenerationExhausted)?;
+        let next = self.generations[slot]
+            .checked_add(1)
+            .ok_or(ServiceError::GenerationExhausted)?;
         self.reservations[slot] = None;
         self.generations[slot] = next;
         Ok(())
@@ -254,15 +271,27 @@ impl<const N: usize> ServiceTable<N> {
             || self.generations.get(slot).copied() != Some(reservation.id.generation) {
             return Err(ServiceError::Stale);
         }
-        if self.slots.iter().flatten().any(|r| r.process == process || r.pid == pid) {
+        if self
+            .slots
+            .iter()
+            .flatten()
+            .any(|r| r.process == process || r.pid == pid)
+        {
             return Err(ServiceError::ProcessTaken);
         }
         let owner = Owner::from_pid(pid).map_err(|_| ServiceError::InvalidOwner)?;
         self.reservations[slot] = None;
         self.slots[slot] = Some(Record {
-            id: reservation.id, name: reservation.name, process, pid, owner,
-            state: ServiceState::Starting, policy: reservation.policy, restarts: 0,
-            restart_at: 0, last_exit: None,
+            id: reservation.id,
+            name: reservation.name,
+            process,
+            pid,
+            owner,
+            state: ServiceState::Starting,
+            policy: reservation.policy,
+            restarts: 0,
+            restart_at: 0,
+            last_exit: None,
         });
         Ok(reservation.id)
     }
@@ -449,10 +478,23 @@ impl<const N: usize> ServiceTable<N> {
     pub fn check_invariants(&self) -> Result<(), ServiceError> {
         for (i, reservation) in self.reservations.iter().enumerate() {
             if let Some(reservation) = reservation {
-                if reservation.id.slot() != i || reservation.id.generation != self.generations[i]
+                if reservation.id.slot() != i
+                    || reservation.id.generation != self.generations[i]
                     || self.slots[i].is_some()
-                    || self.reservations.iter().flatten().filter(|other| other.name == reservation.name).count()
-                        + self.slots.iter().flatten().filter(|other| other.name == reservation.name).count() != 1 {
+                    || self
+                        .reservations
+                        .iter()
+                        .flatten()
+                        .filter(|other| other.name == reservation.name)
+                        .count()
+                        + self
+                            .slots
+                            .iter()
+                            .flatten()
+                            .filter(|other| other.name == reservation.name)
+                            .count()
+                        != 1
+                {
                     return Err(ServiceError::Corrupt);
                 }
             }
@@ -504,15 +546,20 @@ pub enum ServiceError {
 mod tests {
     use super::*;
 
-
     #[test]
     fn reservation_precedes_spawn_and_prevents_name_or_slot_races() {
         let mut services = ServiceTable::<2>::new();
         let reservation = services.reserve(b"storage", RestartPolicy::Never).unwrap();
         assert_eq!(services.reserved(), 1);
         assert_eq!(services.live(), 0);
-        assert_eq!(services.reserve(b"storage", RestartPolicy::Never), Err(ServiceError::NameTaken));
-        assert_eq!(services.commit_reservation(reservation, ProcHandle(1), Pid(10)), Ok(reservation.id()));
+        assert_eq!(
+            services.reserve(b"storage", RestartPolicy::Never),
+            Err(ServiceError::NameTaken)
+        );
+        assert_eq!(
+            services.commit_reservation(reservation, ProcHandle(1), Pid(10)),
+            Ok(reservation.id())
+        );
         assert_eq!(services.reserved(), 0);
         assert_eq!(services.state(reservation.id()), Ok(ServiceState::Starting));
         assert_eq!(services.check_invariants(), Ok(()));
@@ -523,7 +570,10 @@ mod tests {
         let mut services = ServiceTable::<1>::new();
         let reservation = services.reserve(b"network", RestartPolicy::Never).unwrap();
         services.cancel_reservation(reservation).unwrap();
-        assert_eq!(services.commit_reservation(reservation, ProcHandle(1), Pid(10)), Err(ServiceError::Stale));
+        assert_eq!(
+            services.commit_reservation(reservation, ProcHandle(1), Pid(10)),
+            Err(ServiceError::Stale)
+        );
         let next = services.reserve(b"network", RestartPolicy::Never).unwrap();
         assert_ne!(next.id().generation(), reservation.id().generation());
         assert_eq!(services.check_invariants(), Ok(()));
