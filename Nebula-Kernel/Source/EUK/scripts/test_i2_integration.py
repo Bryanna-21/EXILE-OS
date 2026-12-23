@@ -7,7 +7,7 @@ env = dict(os.environ)
 env.setdefault("EUK_ALLOW_UNPINNED_RUSTC", "1")
 
 def build(tree, *flags):
-    kernel = tree / "ExileKernel"
+    kernel = tree / "Nebula-Kernel" / "Source" / "EUK"
     result = subprocess.run([sys.executable, str(kernel / "scripts" / "build.py"), *flags],
                             cwd=tree, env=env, capture_output=True, text=True, timeout=900)
     if result.returncode:
