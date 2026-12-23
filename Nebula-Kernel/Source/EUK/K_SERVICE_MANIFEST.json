@@ -26,7 +26,9 @@
     "Nebula-Kernel/Source/EUK/scripts/test_k3_ipc_runtime.py",
     "Nebula-Kernel/Source/EUK/src/k_service/spawn.rs",
     "Nebula-Kernel/Source/EUK/scripts/audit_k_service.py",
-    "Nebula-Kernel/Source/EUK/src/u4/tests.rs"
+    "Nebula-Kernel/Source/EUK/src/u4/tests.rs",
+    "Nebula-Kernel/Source/EUK/scripts/audit_u4.py",
+    "Nebula-Kernel/Source/EUK/scripts/test_u4.py"
   ],
   "default_boot_path_changed": false,
   "reused": [
@@ -68,7 +70,8 @@
     "qemu_q35": "passed static ring-3 EchoService fixture on q35 in workflow 49905239100; no generic-service or restart acceptance claimed.",
     "physical_hardware": "not performed",
     "generic_initial_launch": "host reservation/launcher tests and no_std compile previously passed on the predecessor K-Service branch; failed-start rollback hardening pending this branch's CI; no QEMU generic-launch evidence claimed.",
-    "repository_rustfmt": "format-only cleanup of pre-existing U4 host tests required by repository-wide Rust formatting gate; pending this branch's CI."
+    "repository_rustfmt": "passed in workflow 51415721146; formatting-only U4 test cleanup.",
+    "u4_host_and_nostd_harness": "failed in workflow 51415721146 because the isolated test harness omitted the shared interrupt ABI module; harness updated to include Core/Interrupts/src/lib.rs; pending CI."
   },
   "blockers": [
     "K3 runtime still embeds the EchoService ELF as a static test image and hard-codes a two-process/two-thread topology; the new generic launch_service API is not yet invoked by production K3 runtime.",
