@@ -268,7 +268,8 @@ impl<const N: usize> ServiceTable<N> {
     ) -> Result<ServiceId, ServiceError> {
         let slot = reservation.id.slot();
         if self.reservations.get(slot).copied().flatten() != Some(reservation)
-            || self.generations.get(slot).copied() != Some(reservation.id.generation) {
+            || self.generations.get(slot).copied() != Some(reservation.id.generation)
+        {
             return Err(ServiceError::Stale);
         }
         if self
@@ -303,7 +304,12 @@ impl<const N: usize> ServiceTable<N> {
         pid: Pid,
         policy: RestartPolicy,
     ) -> Result<ServiceId, ServiceError> {
-        if self.slots.iter().flatten().any(|r| r.process == process || r.pid == pid) {
+        if self
+            .slots
+            .iter()
+            .flatten()
+            .any(|r| r.process == process || r.pid == pid)
+        {
             return Err(ServiceError::ProcessTaken);
         }
         let reservation = self.reserve(name, policy)?;
