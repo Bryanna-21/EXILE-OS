@@ -10,7 +10,11 @@ use crate::tls::TlsContext;
 
 pub trait ServiceThreadFactory {
     type Error;
-    fn create_service_thread(&mut self, service: ServiceId) -> Result<Handle, Self::Error>;
+    fn create_service_thread(
+        &mut self,
+        service: ServiceId,
+        process: ProcHandle,
+    ) -> Result<Handle, Self::Error>;
     fn discard_unowned_thread(&mut self, thread: Handle);
 }
 
@@ -59,7 +63,7 @@ pub fn spawn_elf_service<const P: usize, E: ProcessEnv, T: ServiceThreadFactory>
             return Err(SpawnError::Process(error));
         }
     };
-    let thread = match threads.create_service_thread(service) {
+    let thread = match threads.create_service_thread(service, process) {
         Ok(thread) => thread,
         Err(error) => {
             processes
