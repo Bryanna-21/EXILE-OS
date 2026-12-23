@@ -18,16 +18,19 @@ constexpr std::uint32_t bad_cluster = 0x0ffffff7u;
 constexpr std::uint32_t reserved_min = 0x0ffffff0u;
 constexpr std::uint32_t max_cluster_count = 0x0fffffedu;
 
-std::uint16_t le16(const std::uint8_t* p)
+std::uint16_t le16(std::uint8_t const* p)
 {
     return static_cast<std::uint16_t>(p[0] | (std::uint16_t(p[1]) << 8));
 }
-std::uint32_t le32(const std::uint8_t* p)
+std::uint32_t le32(std::uint8_t const* p)
 {
     return std::uint32_t(p[0]) | (std::uint32_t(p[1]) << 8)
         | (std::uint32_t(p[2]) << 16) | (std::uint32_t(p[3]) << 24);
 }
-bool power_of_two(std::uint32_t n) { return n && !(n & (n - 1)); }
+bool power_of_two(std::uint32_t n)
+{
+    return n && !(n & (n - 1));
+}
 
 struct Volume {
     DeviceRegistry& devices;
@@ -50,7 +53,7 @@ struct Volume {
             return Error::out_of_range;
         if (partition.first_lba > UINT64_MAX - sector)
             return Error::overflow;
-        const auto bytes = std::uint64_t(count) * sector_size;
+        auto const bytes = std::uint64_t(count) * sector_size;
         if (bytes > SIZE_MAX)
             return Error::overflow;
         return devices.read(device, { partition.first_lba + sector, count },
@@ -61,14 +64,14 @@ struct Volume {
     {
         if (length && !out)
             return Error::invalid_argument;
-        const std::uint64_t volume_bytes = std::uint64_t(total_sectors) * sector_size;
+        std::uint64_t const volume_bytes = std::uint64_t(total_sectors) * sector_size;
         if (offset > volume_bytes || length > volume_bytes - offset)
             return Error::out_of_range;
         if (!length)
             return Error::ok;
-        const auto first = offset / sector_size;
-        const auto last = (offset + length - 1) / sector_size;
-        const auto count64 = last - first + 1;
+        auto const first = offset / sector_size;
+        auto const last = (offset + length - 1) / sector_size;
+        auto const count64 = last - first + 1;
         if (count64 > UINT32_MAX || count64 > SIZE_MAX / sector_size)
             return Error::overflow;
         std::vector<std::uint8_t> scratch;
@@ -81,7 +84,7 @@ struct Volume {
             static_cast<std::uint32_t>(count64), scratch.data());
         if (error != Error::ok)
             return error;
-        const auto within = static_cast<std::size_t>(offset % sector_size);
+        auto const within = static_cast<std::size_t>(offset % sector_size);
         std::memcpy(out, scratch.data() + within, length);
         return Error::ok;
     }
@@ -96,7 +99,7 @@ struct Volume {
         if (!valid_cluster(cluster))
             return Error::malformed;
         std::uint8_t raw[4] {};
-        const std::uint64_t fat_offset = std::uint64_t(reserved_sectors) * sector_size
+        std::uint64_t const fat_offset = std::uint64_t(reserved_sectors) * sector_size
             + std::uint64_t(cluster) * 4;
         auto error = read_bytes(fat_offset, sizeof(raw), raw);
         if (error != Error::ok)
@@ -113,7 +116,7 @@ struct Volume {
     {
         if (!valid_cluster(cluster))
             return Error::malformed;
-        const std::uint64_t sector = std::uint64_t(first_data_sector)
+        std::uint64_t const sector = std::uint64_t(first_data_sector)
             + std::uint64_t(cluster - 2) * sectors_per_cluster;
         if (sector > UINT32_MAX || sector + sectors_per_cluster > total_sectors)
             return Error::out_of_range;
@@ -207,18 +210,18 @@ Error make_volume(DeviceRegistry& devices, DeviceId id, Partition const& partiti
     if (boot[510] != 0x55 || boot[511] != 0xaa)
         return Error::malformed;
 
-    const auto bytes_per_sector = le16(boot.data() + 11);
-    const auto sectors_per_cluster = boot[13];
-    const auto reserved = le16(boot.data() + 14);
-    const auto fats = boot[16];
-    const auto root_entries = le16(boot.data() + 17);
-    const auto total16 = le16(boot.data() + 19);
-    const auto fat16 = le16(boot.data() + 22);
-    const auto total32 = le32(boot.data() + 32);
-    const auto fat32 = le32(boot.data() + 36);
-    const auto fs_version = le16(boot.data() + 42);
-    const auto root_cluster = le32(boot.data() + 44) & 0x0fffffffu;
-    const auto ext_signature = boot[66];
+    auto const bytes_per_sector = le16(boot.data() + 11);
+    auto const sectors_per_cluster = boot[13];
+    auto const reserved = le16(boot.data() + 14);
+    auto const fats = boot[16];
+    auto const root_entries = le16(boot.data() + 17);
+    auto const total16 = le16(boot.data() + 19);
+    auto const fat16 = le16(boot.data() + 22);
+    auto const total32 = le32(boot.data() + 32);
+    auto const fat32 = le32(boot.data() + 36);
+    auto const fs_version = le16(boot.data() + 42);
+    auto const root_cluster = le32(boot.data() + 44) & 0x0fffffffu;
+    auto const ext_signature = boot[66];
 
     if (bytes_per_sector != volume->sector_size || !power_of_two(sectors_per_cluster)
         || sectors_per_cluster > 128 || reserved == 0 || (fats != 1 && fats != 2)
@@ -226,18 +229,18 @@ Error make_volume(DeviceRegistry& devices, DeviceId id, Partition const& partiti
         || fs_version != 0 || (ext_signature != 0x28 && ext_signature != 0x29))
         return Error::unsupported;
 
-    const std::uint32_t total = total32;
+    std::uint32_t const total = total32;
     if (!total || total > partition.block_count)
         return Error::out_of_range;
-    const std::uint64_t metadata_sectors = std::uint64_t(reserved)
+    std::uint64_t const metadata_sectors = std::uint64_t(reserved)
         + std::uint64_t(fats) * fat32;
     if (metadata_sectors >= total || metadata_sectors > UINT32_MAX)
         return Error::malformed;
-    const auto data_sectors = std::uint64_t(total) - metadata_sectors;
-    const auto clusters64 = data_sectors / sectors_per_cluster;
+    auto const data_sectors = std::uint64_t(total) - metadata_sectors;
+    auto const clusters64 = data_sectors / sectors_per_cluster;
     if (clusters64 < 65525 || clusters64 > max_cluster_count)
         return Error::unsupported;
-    const auto fat_entries = (std::uint64_t(fat32) * bytes_per_sector) / 4;
+    auto const fat_entries = (std::uint64_t(fat32) * bytes_per_sector) / 4;
     if (fat_entries < clusters64 + 2 || !root_cluster
         || root_cluster < 2 || root_cluster >= clusters64 + 2)
         return Error::malformed;
@@ -259,8 +262,8 @@ Error make_volume(DeviceRegistry& devices, DeviceId id, Partition const& partiti
         sizeof(fat_header), fat_header);
     if (error != Error::ok)
         return error;
-    const auto fat0 = le32(fat_header) & 0x0fffffffu;
-    const auto fat1 = le32(fat_header + 4) & 0x0fffffffu;
+    auto const fat0 = le32(fat_header) & 0x0fffffffu;
+    auto const fat1 = le32(fat_header + 4) & 0x0fffffffu;
     if ((fat0 & 0x0fffff00u) != 0x0fffff00u || fat1 < eoc_min)
         return Error::malformed;
     result = std::move(volume);
@@ -274,10 +277,10 @@ struct Entry {
     std::uint32_t size {};
 };
 
-std::string short_name(const std::uint8_t* entry)
+std::string short_name(std::uint8_t const* entry)
 {
-    std::string base(reinterpret_cast<const char*>(entry), 8);
-    std::string ext(reinterpret_cast<const char*>(entry + 8), 3);
+    std::string base(reinterpret_cast<char const*>(entry), 8);
+    std::string ext(reinterpret_cast<char const*>(entry + 8), 3);
     while (!base.empty() && base.back() == ' ')
         base.pop_back();
     while (!ext.empty() && ext.back() == ' ')
@@ -293,7 +296,7 @@ std::string short_name(const std::uint8_t* entry)
     return ext.empty() ? base : base + "." + ext;
 }
 
-std::uint8_t lfn_checksum(const std::uint8_t* name)
+std::uint8_t lfn_checksum(std::uint8_t const* name)
 {
     std::uint8_t sum = 0;
     for (unsigned i = 0; i < 11; ++i)
@@ -325,16 +328,16 @@ public:
     {
     }
 
-    std::string_view type() const noexcept override { return "fat32"; }
-    std::shared_ptr<exile::vfs::Filesystem> vfs_filesystem() const noexcept override
+    std::string_view type() noexcept const override { return "fat32"; }
+    std::shared_ptr<exile::vfs::Filesystem> vfs_filesystem() noexcept const override
     {
         return self_.lock();
     }
-    bool supports(exile::vfs::NodeType type) const noexcept override
+    bool supports(exile::vfs::NodeType type) noexcept const override
     {
         return type == exile::vfs::NodeType::regular || type == exile::vfs::NodeType::directory;
     }
-    exile::vfs::FilesystemCapabilities capabilities() const noexcept override
+    exile::vfs::FilesystemCapabilities capabilities() noexcept const override
     {
         exile::vfs::FilesystemCapabilities c;
         c.read = true;
@@ -347,19 +350,19 @@ public:
     }
 
     exile::vfs::Error create(std::string_view, exile::vfs::NodeType, std::uint32_t,
-        const exile::vfs::Credentials&) override { return exile::vfs::Error::read_only; }
-    exile::vfs::Error remove(std::string_view, bool, const exile::vfs::Credentials&) override
+        exile::vfs::Credentials const&) override { return exile::vfs::Error::read_only; }
+    exile::vfs::Error remove(std::string_view, bool, exile::vfs::Credentials const&) override
     { return exile::vfs::Error::read_only; }
-    exile::vfs::Error write(std::string_view, std::uint64_t, const void*, std::size_t,
-        std::size_t& done, const exile::vfs::Credentials&) override
+    exile::vfs::Error write(std::string_view, std::uint64_t, void const*, std::size_t,
+        std::size_t& done, exile::vfs::Credentials const&) override
     { done = 0; return exile::vfs::Error::read_only; }
     exile::vfs::Error truncate(std::string_view, std::uint64_t,
-        const exile::vfs::Credentials&) override { return exile::vfs::Error::read_only; }
+        exile::vfs::Credentials const&) override { return exile::vfs::Error::read_only; }
     exile::vfs::Error rename(std::string_view, std::string_view,
-        const exile::vfs::Credentials&) override { return exile::vfs::Error::read_only; }
+        exile::vfs::Credentials const&) override { return exile::vfs::Error::read_only; }
 
     exile::vfs::Error stat(std::string_view path, exile::vfs::Metadata& metadata,
-        const exile::vfs::Credentials&) override
+        exile::vfs::Credentials const&) override
     {
         Entry entry;
         bool root = false;
@@ -376,7 +379,7 @@ public:
     }
 
     exile::vfs::Error check_access(std::string_view path, exile::vfs::Access access,
-        const exile::vfs::Credentials&) override
+        exile::vfs::Credentials const&) override
     {
         Entry entry;
         bool root = false;
@@ -392,7 +395,7 @@ public:
     }
 
     exile::vfs::Error read(std::string_view path, std::uint64_t offset, void* output,
-        std::size_t length, std::size_t& done, const exile::vfs::Credentials&) override
+        std::size_t length, std::size_t& done, exile::vfs::Credentials const&) override
     {
         done = 0;
         if (length && !output)
@@ -406,9 +409,9 @@ public:
             return exile::vfs::Error::is_directory;
         if (offset >= entry.size || length == 0)
             return exile::vfs::Error::ok;
-        const auto remaining = std::min<std::uint64_t>(length, entry.size - offset);
+        auto const remaining = std::min<std::uint64_t>(length, entry.size - offset);
         auto* out = static_cast<std::uint8_t*>(output);
-        const auto cluster_index = offset / volume_->cluster_bytes;
+        auto const cluster_index = offset / volume_->cluster_bytes;
         if (cluster_index >= volume_->cluster_count)
             return exile::vfs::Error::io;
         auto within = static_cast<std::size_t>(offset % volume_->cluster_bytes);
@@ -436,7 +439,7 @@ public:
             auto io_error = volume_->read_cluster(cluster, data);
             if (io_error != Error::ok)
                 return exile::vfs::Error::io;
-            const auto amount = static_cast<std::size_t>(
+            auto const amount = static_cast<std::size_t>(
                 std::min<std::uint64_t>(left, data.size() - within));
             std::memcpy(out + done, data.data() + within, amount);
             done += amount;
@@ -452,7 +455,7 @@ public:
     }
 
     exile::vfs::Error enumerate(std::string_view path, std::vector<exile::vfs::DirEntry>& out,
-        const exile::vfs::Credentials&) override
+        exile::vfs::Credentials const&) override
     {
         Entry entry;
         bool root = false;
@@ -487,7 +490,10 @@ public:
 private:
     std::shared_ptr<Volume> volume_;
 public:
-    void set_self(std::shared_ptr<Filesystem> self) { self_ = std::move(self); }
+    void set_self(std::shared_ptr<Filesystem> self)
+    {
+        self_ = std::move(self);
+    }
 private:
     std::weak_ptr<Filesystem> self_;
 
@@ -501,14 +507,14 @@ private:
         std::vector<std::uint16_t> long_name;
         std::uint8_t long_checksum = 0;
         bool long_active = false;
-        const std::size_t offsets[] = { 1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30 };
+        std::size_t const offsets[] = { 1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30 };
         for (std::uint32_t hops = 0; hops < volume_->cluster_count; ++hops) {
             std::vector<std::uint8_t> data;
             auto error = volume_->read_cluster(cluster, data);
             if (error != Error::ok)
                 return exile::vfs::Error::io;
             for (std::size_t pos = 0; pos + 32 <= data.size(); pos += 32) {
-                const auto* raw = data.data() + pos;
+                auto const* raw = data.data() + pos;
                 if (raw[0] == 0)
                     return exile::vfs::Error::ok;
                 if (raw[0] == 0xe5) {
@@ -517,7 +523,7 @@ private:
                     continue;
                 }
                 if (raw[11] == 0x0f) {
-                    const auto order = raw[0] & 0x1f;
+                    auto const order = raw[0] & 0x1f;
                     if (raw[0] & 0x40) {
                         if (!order || order > 20) {
                             long_active = false;
@@ -533,7 +539,7 @@ private:
                         long_name.clear();
                         continue;
                     }
-                    const auto base = std::size_t(order - 1) * 13;
+                    auto const base = std::size_t(order - 1) * 13;
                     for (std::size_t i = 0; i < 13; ++i)
                         long_name[base + i] = le16(raw + offsets[i]);
                     continue;
@@ -644,7 +650,7 @@ private:
 int Driver::probe(DeviceId id, Partition const& partition, DeviceRegistry& devices)
 {
     std::shared_ptr<Volume> volume;
-    const auto error = make_volume(devices, id, partition, volume);
+    auto const error = make_volume(devices, id, partition, volume);
     if (error == Error::ok)
         return 90;
     if (error == Error::io || error == Error::unavailable)

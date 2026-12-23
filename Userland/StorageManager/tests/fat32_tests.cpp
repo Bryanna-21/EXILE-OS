@@ -1,28 +1,29 @@
-#include <exile/storage/fat32.hpp>
-#include <exile/storage/vfs_mount_adapter.hpp>
-#include <exile/vfs/vfs.hpp>
-
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
 #include <memory>
+#include <string>
 #include <vector>
+
+#include <exile/storage/fat32.hpp>
+#include <exile/storage/vfs_mount_adapter.hpp>
+#include <exile/vfs/vfs.hpp>
 
 using namespace exile::storage;
 using namespace exile::storage::fat32;
 using exile::vfs::Access;
 using exile::vfs::Credentials;
+using exile::vfs::DirEntry;
 using exile::vfs::FilesystemCapabilities;
 using exile::vfs::Handle;
 using exile::vfs::MemoryFilesystem;
 using exile::vfs::Metadata;
 using exile::vfs::NodeType;
 using exile::vfs::OpenOptions;
-using exile::vfs::Vfs;
 using exile::vfs::SeekWhence;
-using exile::vfs::DirEntry;
+using exile::vfs::Vfs;
 
 namespace {
 void put16(std::vector<std::uint8_t>& b, std::size_t p, std::uint16_t v)
@@ -38,7 +39,7 @@ void put32(std::vector<std::uint8_t>& b, std::size_t p, std::uint32_t v)
 struct ImageDisk final : BlockDevice {
     static constexpr std::uint32_t sectors = 66582;
     std::vector<std::uint8_t> image = std::vector<std::uint8_t>(std::size_t(sectors) * 512);
-    DeviceInfo info() const override { return { "fat32-test", 512, sectors, false, true }; }
+    DeviceInfo info() override const { return { "fat32-test", 512, sectors, false, true }; }
     Error read(Request q, std::uint8_t* out, std::size_t bytes) override
     {
         if (!q.blocks || q.lba > sectors || q.blocks > sectors - q.lba
@@ -47,7 +48,10 @@ struct ImageDisk final : BlockDevice {
         std::memcpy(out, image.data() + std::size_t(q.lba) * 512, bytes);
         return Error::ok;
     }
-    Error write(Request, const std::uint8_t*, std::size_t) override { return Error::read_only; }
+    Error write(Request, std::uint8_t const*, std::size_t) override
+    {
+        return Error::read_only;
+    }
     void build()
     {
         // MBR: one FAT32 LBA partition at sector 1.
@@ -80,8 +84,8 @@ struct ImageDisk final : BlockDevice {
         image[boot + 510] = 0x55;
         image[boot + 511] = 0xaa;
 
-        const auto fat0 = std::size_t(1 + reserved) * 512;
-        const auto fat1 = fat0 + std::size_t(fat_sectors) * 512;
+        auto const fat0 = std::size_t(1 + reserved) * 512;
+        auto const fat1 = fat0 + std::size_t(fat_sectors) * 512;
         for (auto base : { fat0, fat1 }) {
             put32(image, base, 0x0ffffff8);
             put32(image, base + 4, 0x0fffffff);
@@ -89,17 +93,17 @@ struct ImageDisk final : BlockDevice {
             put32(image, base + 12, 5); // file cluster 3 continues at cluster 5
             put32(image, base + 20, 0x0fffffff); // file cluster 5
         }
-        const auto root = std::size_t(1 + data_start) * 512;
+        auto const root = std::size_t(1 + data_start) * 512;
         std::memcpy(image.data() + root, "HELLO   TXT", 11);
         image[root + 11] = 0x20;
         put16(image, root + 20, 0);
         put16(image, root + 26, 3);
         put32(image, root + 28, 600);
         image[root + 32] = 0;
-        const auto file = std::size_t(1 + data_start + 1) * 512;
+        auto const file = std::size_t(1 + data_start + 1) * 512;
         std::fill(image.begin() + file, image.begin() + file + 512, 'a');
         std::memcpy(image.data() + file, "hello", 5);
-        const auto fragmented = std::size_t(1 + data_start + 3) * 512;
+        auto const fragmented = std::size_t(1 + data_start + 3) * 512;
         std::fill(image.begin() + fragmented, image.begin() + fragmented + 512, 'b');
     }
 };
@@ -164,8 +168,8 @@ bool cyclic_cluster_chain_rejected()
 {
     auto disk = std::make_shared<ImageDisk>();
     disk->build();
-    const auto fat0 = std::size_t(1 + 32) * 512;
-    const auto fat1 = fat0 + std::size_t(512) * 512;
+    auto const fat0 = std::size_t(1 + 32) * 512;
+    auto const fat1 = fat0 + std::size_t(512) * 512;
     put32(disk->image, fat0 + 12, 3);
     put32(disk->image, fat1 + 12, 3);
 
