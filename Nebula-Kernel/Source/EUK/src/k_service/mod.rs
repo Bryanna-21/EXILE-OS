@@ -818,7 +818,13 @@ mod tests {
             0,
         )
         .unwrap();
-        assert_eq!(launched.service, ServiceId { slot: 0, generation: 0 });
+        assert_eq!(
+            launched.service,
+            ServiceId {
+                slot: 0,
+                generation: 0,
+            }
+        );
         assert_eq!(launched.process, ProcHandle(2));
         assert_eq!(services.reserved(), 0);
         assert_eq!(services.live(), 1);
