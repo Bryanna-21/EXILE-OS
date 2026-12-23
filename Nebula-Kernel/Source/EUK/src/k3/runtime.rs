@@ -29,9 +29,9 @@ use crate::dispatch::{self, Cluster, CpuHooks, Kernel, KernelSlot};
 use crate::frame::TrapFrame;
 use crate::g4::loader;
 use crate::gdt::{USER_CODE, USER_DATA};
-use crate::k3::address_space_registry::{AddressSpaceBinding, AddressSpaceRegistry};
 #[cfg(euk_k_service)]
 use crate::k_service::{ServiceId, ServiceThreadFactory};
+use crate::k3::address_space_registry::{AddressSpaceBinding, AddressSpaceRegistry};
 use crate::k3::cr3_switch;
 use crate::k3::ipc_runtime::K3IpcRuntime;
 use crate::kstack::{GUARD_BYTES, StackPool};
@@ -788,12 +788,7 @@ impl ServiceThreadFactory for K3ServiceThreadFactory {
             .map_err(|_| K3ServiceThreadError::AddressSpace)?;
         let priority = Priority::new(4).map_err(|_| K3ServiceThreadError::Priority)?;
         self.scheduler
-            .create_in_space(
-                k3_entry(k3_process_entry),
-                0,
-                priority,
-                address_space,
-            )
+            .create_in_space(k3_entry(k3_process_entry), 0, priority, address_space)
             .map_err(K3ServiceThreadError::Scheduler)
     }
 
