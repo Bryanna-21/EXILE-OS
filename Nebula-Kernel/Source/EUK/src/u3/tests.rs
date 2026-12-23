@@ -44,13 +44,25 @@ impl Mem {
     fn read_u64(&self, address: u64) -> Result<u64, crate::d5_address_space::MemError> {
         self.inner.read_u64(address)
     }
-    fn write_u64(&mut self, address: u64, value: u64) -> Result<(), crate::d5_address_space::MemError> {
+    fn write_u64(
+        &mut self,
+        address: u64,
+        value: u64,
+    ) -> Result<(), crate::d5_address_space::MemError> {
         self.inner.write_u64(address, value)
     }
-    fn read_bytes(&self, address: u64, output: &mut [u8]) -> Result<(), crate::d5_address_space::MemError> {
+    fn read_bytes(
+        &self,
+        address: u64,
+        output: &mut [u8],
+    ) -> Result<(), crate::d5_address_space::MemError> {
         self.inner.read_bytes(address, output)
     }
-    fn write_bytes(&mut self, address: u64, input: &[u8]) -> Result<(), crate::d5_address_space::MemError> {
+    fn write_bytes(
+        &mut self,
+        address: u64,
+        input: &[u8],
+    ) -> Result<(), crate::d5_address_space::MemError> {
         self.inner.write_bytes(address, input)
     }
     fn zero_page(&mut self, address: u64) -> Result<(), crate::d5_address_space::MemError> {
