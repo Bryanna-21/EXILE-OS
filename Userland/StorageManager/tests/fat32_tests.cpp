@@ -39,7 +39,7 @@ void put32(std::vector<std::uint8_t>& b, std::size_t p, std::uint32_t v)
 struct ImageDisk final : BlockDevice {
     static constexpr std::uint32_t sectors = 66582;
     std::vector<std::uint8_t> image = std::vector<std::uint8_t>(std::size_t(sectors) * 512);
-    DeviceInfo info() override const { return { "fat32-test", 512, sectors, false, true }; }
+    DeviceInfo info() const override { return { "fat32-test", 512, sectors, false, true }; }
     Error read(Request q, std::uint8_t* out, std::size_t bytes) override
     {
         if (!q.blocks || q.lba > sectors || q.blocks > sectors - q.lba
