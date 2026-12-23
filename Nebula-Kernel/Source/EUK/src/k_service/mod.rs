@@ -799,6 +799,36 @@ mod tests {
     }
 
     #[test]
+    fn generic_named_service_launch_commits_identity_after_d5_spawn() {
+        let mut services = ServiceTable::<2>::new();
+        let mut processes = ProcessTable::<4>::new();
+        let mut env = FakeEnv;
+        let mut threads = FakeThreads;
+        let launched = launch_service(
+            &mut services,
+            &mut processes,
+            &mut env,
+            &mut threads,
+            b"storage",
+            RestartPolicy::Never,
+            None,
+            crate::process::Limits,
+            0x1000,
+            b"\\x7fELF",
+            0,
+        )
+        .unwrap();
+        assert_eq!(launched.service, ServiceId { slot: 0, generation: 0 });
+        assert_eq!(launched.process, ProcHandle(2));
+        assert_eq!(services.reserved(), 0);
+        assert_eq!(services.live(), 1);
+        assert_eq!(services.state(launched.service), Ok(ServiceState::Running));
+        assert_eq!(services.pid(launched.service), Ok(launched.pid));
+        assert_eq!(processes.spawn_calls, 1);
+        assert_eq!(services.check_invariants(), Ok(()));
+    }
+
+    #[test]
     fn due_restart_launches_a_new_d5_elf_process_and_rebinds_identity() {
         let mut services = ServiceTable::<2>::new();
         let id = services
