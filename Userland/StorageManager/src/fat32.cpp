@@ -220,6 +220,7 @@ Error make_volume(DeviceRegistry& devices, DeviceId id, Partition const& partiti
     auto const root_entries = le16(boot.data() + 17);
     auto const total16 = le16(boot.data() + 19);
     auto const fat16 = le16(boot.data() + 22);
+    auto const ext_flags = le16(boot.data() + 40);
     auto const total32 = le32(boot.data() + 32);
     auto const fat32 = le32(boot.data() + 36);
     auto const fs_version = le16(boot.data() + 42);
