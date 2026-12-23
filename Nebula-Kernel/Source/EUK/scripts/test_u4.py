@@ -11,6 +11,7 @@ MIN_TESTS = 30
 rustc = os.environ.get("EUK_HOST_RUSTC", "rustc")
 
 modules = [
+    ("nebula_interrupt_contract", ROOT.parents[2] / "Nebula-Kernel" / "Core" / "Interrupts" / "src" / "lib.rs"),
     ("frame_alloc", SRC / "frame_alloc.rs"),
     ("h2", SRC / "h2" / "mod.rs"),
     ("address_space", SRC / "d5" / "address_space.rs"),
