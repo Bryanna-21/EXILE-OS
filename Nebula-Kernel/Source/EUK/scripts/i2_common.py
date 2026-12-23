@@ -29,6 +29,10 @@ def prelude():
 #[path = "{rpath(ROOT / "src/ioapic.rs")}"] pub mod ioapic;
 #[path = "{rpath(ROOT / "src/i2/mod.rs")}"] pub mod i2;
 '''
+    source += f'''
+#[path = "{rpath(ROOT / "src/cpu.rs")}"] pub mod cpu;
+#[path = "{rpath(REPO / "Nebula-Kernel" / "Core" / "Interrupts" / "src" / "lib.rs")}"] pub mod nebula_interrupt_contract;
+'''
     return source
 
 def build_test(workdir: pathlib.Path, name: str = "i2-tests") -> pathlib.Path:
