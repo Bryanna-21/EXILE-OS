@@ -163,12 +163,7 @@ pub enum LaunchServiceError<E> {
 /// Transactional initial launch for a named service. The service identity is reserved before
 /// D5 allocates a process, so the scheduler thread receives a stable ServiceId without guessing
 /// a free slot. Any failed stage rolls back the reservation and/or D5 process.
-pub fn launch_service<
-    const N: usize,
-    const P: usize,
-    E: ProcessEnv,
-    T: ServiceThreadFactory,
->(
+pub fn launch_service<const N: usize, const P: usize, E: ProcessEnv, T: ServiceThreadFactory>(
     services: &mut super::ServiceTable<N>,
     processes: &mut ProcessTable<P>,
     env: &mut E,
@@ -181,21 +176,34 @@ pub fn launch_service<
     image: &[u8],
     user_arg: u64,
 ) -> Result<SpawnedService, LaunchServiceError<T::Error>> {
-    let reservation = services.reserve(name, policy).map_err(LaunchServiceError::Reserve)?;
+    let reservation = services
+        .reserve(name, policy)
+        .map_err(LaunchServiceError::Reserve)?;
     let spawned = match spawn_elf_service(
-        processes, env, threads, reservation.id(), parent, limits, kernel_pml4, image, user_arg,
+        processes,
+        env,
+        threads,
+        reservation.id(),
+        parent,
+        limits,
+        kernel_pml4,
+        image,
+        user_arg,
     ) {
         Ok(spawned) => spawned,
         Err(error) => {
-            services.cancel_reservation(reservation)
+            services
+                .cancel_reservation(reservation)
                 .map_err(LaunchServiceError::ReservationCleanup)?;
             return Err(LaunchServiceError::Spawn(error));
         }
     };
     if let Err(error) = services.commit_reservation(reservation, spawned.process, spawned.pid) {
-        processes.exit(env, spawned.process, ExitStatus::Code(-1))
+        processes
+            .exit(env, spawned.process, ExitStatus::Code(-1))
             .map_err(LaunchServiceError::ProcessCleanup)?;
-        services.cancel_reservation(reservation)
+        services
+            .cancel_reservation(reservation)
             .map_err(LaunchServiceError::ReservationCleanup)?;
         return Err(LaunchServiceError::Commit(error));
     }
