@@ -3,7 +3,7 @@ description: Validate hosted and freestanding OMNI batches and ABI/IPC contracts
 runs:
   using: composite
   steps:
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: exile-toolchain-manifest
         path: ${{ runner.temp }}/toolchain

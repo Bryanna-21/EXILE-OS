@@ -3,15 +3,15 @@ description: Boot the produced ISO artifact and run pc/q35 and EUK QEMU regressi
 runs:
   using: composite
   steps:
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: exile-kernel-acceptance-image
         path: ${{ runner.temp }}/image
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: exile-quality-evidence
         path: ${{ runner.temp }}/quality
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: exile-variant-builds
         path: ${{ runner.temp }}/variants
