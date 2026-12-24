@@ -7,6 +7,12 @@ Portable C++17 storage-coordination core. It registers block devices, validates 
 - **FAT32:** read-only driver with boot-sector and volume geometry validation, FAT chain traversal, directory enumeration, 8.3 names, validated VFAT long names, and file reads across fragmented clusters.
 - FAT32 write, create, remove, rename, truncate, and repair operations are deliberately unsupported.
 
+## User-space storage service core
+
+`storage_service.hpp` exposes a transport-neutral control plane for device enumeration and inspection, partition discovery, verified partition mounting, unmounting, and safe device removal. Mount requests select a freshly discovered partition by index; the service never accepts caller-supplied partition geometry. Mount paths are bounded and reject traversal, empty components, embedded NULs, and the filesystem root.
+
+This is the service-side core, not a running daemon or a kernel IPC bridge. It is deliberately transport-neutral because the production kernel-to-userland block-device channel and syscall dispatch are not yet wired. A future IPC endpoint can map authenticated, bounded messages onto this API without changing storage ownership or trusting client-supplied device objects.
+
 ## Validation boundary
 
 ESM and the C++ VFS are currently host-testable components. Their tests exercise in-memory block devices and a file-backed FAT32 disk-image fixture, including partition discovery, mount, VFS lookup/read/enumeration, read-only behavior, unmount, and device removal.
