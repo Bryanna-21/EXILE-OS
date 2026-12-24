@@ -711,4 +711,90 @@ mod tests {
 
         rig.check();
     }
+
+    #[test]
+    fn service_directory_register_lookup_connect_accept_and_exchange_are_process_owned() {
+        use crate::d6::service::{Access, RestartPolicy, ServiceLimits};
+
+        let mut runtime = K3IpcRuntime::new();
+        let mut rig = Rig::new();
+        let server = Pid(701);
+        let client = Pid(702);
+        runtime.register_process(server).unwrap();
+        runtime.register_process(client).unwrap();
+
+        runtime.initialize_service_directory().unwrap();
+        let server_directory = runtime
+            .grant_service_directory(server, Rights::REGISTER)
+            .unwrap();
+        let client_directory = runtime
+            .grant_service_directory(client, Rights::LOOKUP)
+            .unwrap();
+        let listener = runtime
+            .create_service_listener(&mut rig.env(), server)
+            .unwrap();
+        let (service, management) = runtime
+            .register_listener_service(
+                server,
+                server_directory,
+                b"storage",
+                listener,
+                RestartPolicy::Never,
+                Access::Open,
+                ServiceLimits::DEFAULT,
+            )
+            .unwrap();
+        assert!(management.raw() != 0);
+
+        let info = runtime
+            .lookup_service(client, client_directory, b"storage")
+            .unwrap();
+        assert_eq!(info.id, service);
+        assert_eq!(info.state, crate::d6::service::ServiceState::Available);
+        assert_eq!(info.clients, 0);
+
+        let client_endpoint = runtime
+            .connect_service(&mut rig.env(), client, client_directory, b"storage")
+            .unwrap();
+        let (server_endpoint, peer) = runtime
+            .accept_service(&mut rig.env(), server, listener)
+            .unwrap();
+        assert_eq!(peer, K3IpcRuntime::owner_for(client).unwrap());
+
+        runtime
+            .send_message(
+                &mut rig.env(),
+                client,
+                client_endpoint,
+                0x5354_4F52,
+                b"storage-list",
+            )
+            .unwrap();
+        let request = runtime
+            .receive(&mut rig.env(), server, server_endpoint)
+            .unwrap();
+        assert_eq!(request.sender, K3IpcRuntime::owner_for(client).unwrap());
+        assert_eq!(request.tag, 0x5354_4F52);
+        assert_eq!(request.payload(), b"storage-list");
+
+        runtime
+            .send_message(
+                &mut rig.env(),
+                server,
+                server_endpoint,
+                0x5354_4F52,
+                b"storage-ready",
+            )
+            .unwrap();
+        let response = runtime
+            .receive(&mut rig.env(), client, client_endpoint)
+            .unwrap();
+        assert_eq!(response.sender, K3IpcRuntime::owner_for(server).unwrap());
+        assert_eq!(response.tag, 0x5354_4F52);
+        assert_eq!(response.payload(), b"storage-ready");
+
+        runtime.check_invariants().unwrap();
+        rig.check();
+    }
+
 }
