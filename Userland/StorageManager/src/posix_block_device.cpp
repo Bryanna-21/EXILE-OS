@@ -90,15 +90,14 @@ Error PosixBlockDevice::open(std::string const& path, DeviceInfo info, std::shar
 
 DeviceInfo PosixBlockDevice::info() const
 {
-    DeviceInfo result;
-    result.name = info_.name;
-    result.block_size = info_.block_size;
-    result.block_count = info_.block_count;
-    result.read_only = info_.read_only;
-    result.removable = info_.removable;
-    return result;
+    return DeviceInfo {
+        std::string(info_.name.data(), info_.name.size()),
+        info_.block_size,
+        info_.block_count,
+        info_.read_only,
+        info_.removable
+    };
 }
-
 Error PosixBlockDevice::read(Request request, uint8_t* output, size_t size)
 {
     return transfer(false, request, output, size);
