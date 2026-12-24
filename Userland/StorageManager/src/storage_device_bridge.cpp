@@ -1,7 +1,6 @@
 #include <exile/storage/storage_device_bridge.hpp>
 #include <exile/storage/posix_block_device.hpp>
 
-#include <algorithm>
 #include <new>
 #include <set>
 #include <utility>
@@ -60,6 +59,8 @@ Error StorageDeviceBridge::refresh(BlockDeviceDiscovery& discovery)
 
     struct Pending {
         std::string identity;
+        std::string path;
+        DeviceInfo info;
         std::shared_ptr<PosixBlockDevice> device;
     };
     std::vector<Pending> pending;
@@ -71,48 +72,44 @@ Error StorageDeviceBridge::refresh(BlockDeviceDiscovery& discovery)
             error = PosixBlockDevice::open(device.path, device.info, backend);
             if (error != Error::ok)
                 return error;
-            pending.push_back({ device.identity, std::move(backend) });
+            pending.push_back({ device.identity, device.path, device.info, std::move(backend) });
         }
     } catch (std::bad_alloc const&) {
         return Error::unavailable;
     }
 
+    // Register only after every new backend has opened successfully. If registry
+    // insertion fails, remove all additions from this refresh before returning.
     std::vector<std::pair<std::size_t, DeviceId>> registered;
     try {
         registered.reserve(pending.size());
-        for (std::size_t index = 0; index < pending.size(); ++index) {\n            auto& item = pending[index];
+        for (std::size_t index = 0; index < pending.size(); ++index) {
             DeviceId id;
-            error = registry_.register_device(item.device, id);
+            error = registry_.register_device(pending[index].device, id);
             if (error != Error::ok) {
+                bool rollback_ok = true;
                 for (auto const& added : registered)
-                    (void)registry_.unregister_device(added.second);
-                return error;
+                    rollback_ok = registry_.unregister_device(added.second) == Error::ok && rollback_ok;
+                return rollback_ok ? error : Error::io;
             }
             registered.emplace_back(index, id);
         }
 
         for (auto const& added : registered) {
-            auto pending_device = std::find_if(pending.begin(), pending.end(), [&](Pending const& item) {
-                return item.identity == added.first;
-            });
-            auto discovered_device = std::find_if(discovered.begin(), discovered.end(), [&](DiscoveredBlockDevice const& item) {
-                return item.identity == added.first;
-            });
-            if (pending_device == pending.end() || discovered_device == discovered.end()) {
-                for (auto const& rollback : registered)
-                    (void)registry_.unregister_device(rollback.second);
-                return Error::io;
-            }
-            devices_.emplace(added.first, Entry { added.second, discovered_device->path, pending_device->device->info() });
+            auto const& item = pending[added.first];
+            devices_.emplace(item.identity, Entry { added.second, item.path, item.info });
         }
     } catch (std::bad_alloc const&) {
+        bool rollback_ok = true;
         for (auto const& added : registered) {
             devices_.erase(pending[added.first].identity);
-            (void)registry_.unregister_device(added.second);
+            rollback_ok = registry_.unregister_device(added.second) == Error::ok && rollback_ok;
         }
-        return Error::unavailable;
+        return rollback_ok ? Error::unavailable : Error::io;
     }
 
+    // A disappeared but mounted device remains registered; StorageManager is the
+    // authority that prevents removal while a filesystem still owns the device.
     for (auto it = devices_.begin(); it != devices_.end();) {
         if (identities.find(it->first) != identities.end()) {
             ++it;
