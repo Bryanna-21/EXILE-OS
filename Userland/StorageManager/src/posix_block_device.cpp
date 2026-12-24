@@ -3,6 +3,8 @@
 #include <cerrno>
 #include <fcntl.h>
 #include <limits>
+#include <new>
+#include <utility>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -72,10 +74,15 @@ Error PosixBlockDevice::open(std::string const& path, DeviceInfo info, std::shar
         }
     }
 
-    try {
-        output = std::shared_ptr<PosixBlockDevice>(new PosixBlockDevice(fd, std::move(info)));
-    } catch (std::bad_alloc const&) {
+    auto* instance = new (std::nothrow) PosixBlockDevice(fd, std::move(info));
+    if (!instance) {
         (void)::close(fd);
+        return Error::unavailable;
+    }
+    try {
+        output = std::shared_ptr<PosixBlockDevice>(instance);
+    } catch (std::bad_alloc const&) {
+        // shared_ptr deletes instance if control-block allocation fails.
         return Error::unavailable;
     }
     return Error::ok;
