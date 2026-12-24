@@ -245,7 +245,7 @@ def audit_protected():
                     and base_action.count(k2_anchor) == 1
                     and current_action == base_action.replace(k2_anchor, k2_matrix, 1)
                 )
-                upload_v4 = "    - uses: actions/upload-artifact@v4\\n"
+                upload_v4 = "    - uses: actions/upload-artifact@v4\n"
                 allowed_upload_artifact_upgrade = (
                     base_action is not None
                     and base_action.count(upload_v4) == 1
