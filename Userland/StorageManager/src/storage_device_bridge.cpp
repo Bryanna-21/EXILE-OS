@@ -1,5 +1,5 @@
-#include <exile/storage/storage_device_bridge.hpp>
 #include <exile/storage/posix_block_device.hpp>
+#include <exile/storage/storage_device_bridge.hpp>
 
 #include <new>
 #include <set>
