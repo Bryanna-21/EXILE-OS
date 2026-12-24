@@ -1,4 +1,4 @@
-#include <cassert>
+#include <algorithm>\n#include <cassert>
 #include <cstring>
 #include <exile/storage/storage_service.hpp>
 #include <iostream>
