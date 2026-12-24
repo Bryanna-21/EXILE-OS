@@ -188,12 +188,13 @@ pub enum LaunchServiceError<E> {
 /// a supervisor from accidentally restarting one service with another service's image.
 pub fn launch_due_catalog_restart<
     'a,
+    const C: usize,
     const N: usize,
     const P: usize,
     E: ProcessEnv,
     T: ServiceThreadFactory,
 >(
-    catalog: &super::ServiceImageCatalog<'a, N>,
+    catalog: &super::ServiceImageCatalog<'a, C>,
     services: &mut super::ServiceTable<N>,
     processes: &mut ProcessTable<P>,
     env: &mut E,
