@@ -21,7 +21,7 @@ pub use image_catalog::{
 };
 pub use spawn::{
     LaunchServiceError, RestartLaunchError, ServiceThreadFactory, SpawnError, SpawnedService,
-    launch_catalog_service, launch_due_restart, launch_service, spawn_elf_service,
+    launch_catalog_service, launch_due_catalog_restart, launch_due_restart, launch_service, spawn_elf_service,
 };
 
 use crate::d6::object::Owner;
