@@ -60,7 +60,7 @@ impl<'a, const N: usize> ServiceImageCatalog<'a, N> {
                 || !entry.name.iter().all(|byte| {
                     byte.is_ascii_lowercase()
                         || byte.is_ascii_digit()
-                        || matches!(byte, b'.' | b'_' | b'-')
+                        || matches!(*byte, b'.' | b'_' | b'-')
                 })
             {
                 return Err(CatalogError::InvalidName);
