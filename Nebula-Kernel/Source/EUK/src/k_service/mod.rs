@@ -995,14 +995,48 @@ mod tests {
             .process_reaped(id, &processes, ExitKind::Crash, 1)
             .unwrap()
             .unwrap();
-        let other_image = [0u8; 1];
+        let mut image = std::vec![0u8; 120];
+        image[..7].copy_from_slice(b"\\x7fELF\\x02\\x01\\x01");
+        image[16..18].copy_from_slice(&2u16.to_le_bytes());
+        image[18..20].copy_from_slice(&X86_64_ELF_MACHINE.to_le_bytes());
+        image[20..24].copy_from_slice(&1u32.to_le_bytes());
+        image[24..32].copy_from_slice(&0x400000u64.to_le_bytes());
+        image[32..40].copy_from_slice(&64u64.to_le_bytes());
+        image[52..54].copy_from_slice(&64u16.to_le_bytes());
+        image[54..56].copy_from_slice(&56u16.to_le_bytes());
+        image[56..58].copy_from_slice(&1u16.to_le_bytes());
+        image[64..68].copy_from_slice(&1u32.to_le_bytes());
+        image[68..72].copy_from_slice(&5u32.to_le_bytes());
+        image[72..80].copy_from_slice(&120u64.to_le_bytes());
+        image[80..88].copy_from_slice(&0x400000u64.to_le_bytes());
+        image[104..112].copy_from_slice(&0x1000u64.to_le_bytes());
+        image[112..120].copy_from_slice(&1u64.to_le_bytes());
         let catalog = ServiceImageCatalog::<1>::new([Some(ServiceImage::new(
             b"storage",
-            &other_image,
+            &image,
             0,
             RestartPolicy::Never,
-        ))]);
-        assert!(matches!(catalog, Err(CatalogError::InvalidElf(_))));
+        ))])
+        .unwrap();
+        let mut env = FakeEnv;
+        let mut threads = FakeThreads;
+        assert_eq!(
+            launch_due_catalog_restart(
+                &catalog,
+                &mut services,
+                &mut processes,
+                &mut env,
+                &mut threads,
+                request,
+                2,
+                None,
+                crate::process::Limits,
+                0x1000,
+            ),
+            Err(RestartLaunchError::CatalogEntryMissing),
+        );
+        assert_eq!(processes.spawn_calls, 0);
+        assert_eq!(services.state(id), Ok(ServiceState::Backoff));
     }
 
     #[test]
