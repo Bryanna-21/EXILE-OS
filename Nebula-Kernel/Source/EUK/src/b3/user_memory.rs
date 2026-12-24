@@ -100,25 +100,23 @@ pub(crate) mod tests {
         pub written: usize,
     }
 
-    impl PhysMem for Flaky {
-        fn read_u64(&self, pa: u64) -> Result<u64, MemError> {
-            self.inner.read_u64(pa)
+    impl crate::nebula_memory_contract::PhysicalMemory for Flaky {
+        fn read_u64(&self, pa: crate::nebula_memory_contract::PhysAddr) -> Result<u64, crate::nebula_memory_contract::MemoryError> {
+            self.inner.read_u64(pa.get()).map_err(|_| crate::nebula_memory_contract::MemoryError::PhysicalAccessFailed)
         }
-        fn write_u64(&mut self, pa: u64, v: u64) -> Result<(), MemError> {
-            self.inner.write_u64(pa, v)
+        fn write_u64(&mut self, pa: crate::nebula_memory_contract::PhysAddr, value: u64) -> Result<(), crate::nebula_memory_contract::MemoryError> {
+            self.inner.write_u64(pa.get(), value).map_err(|_| crate::nebula_memory_contract::MemoryError::PhysicalAccessFailed)
         }
-        fn read_bytes(&self, pa: u64, out: &mut [u8]) -> Result<(), MemError> {
-            self.inner.read_bytes(pa, out)
+        fn read_bytes(&self, pa: crate::nebula_memory_contract::PhysAddr, out: &mut [u8]) -> Result<(), crate::nebula_memory_contract::MemoryError> {
+            self.inner.read_bytes(pa.get(), out).map_err(|_| crate::nebula_memory_contract::MemoryError::PhysicalAccessFailed)
         }
-        fn write_bytes(&mut self, pa: u64, d: &[u8]) -> Result<(), MemError> {
-            if self.fail_writes {
-                return Err(MemError);
-            }
-            self.written += d.len();
-            self.inner.write_bytes(pa, d)
+        fn write_bytes(&mut self, pa: crate::nebula_memory_contract::PhysAddr, data: &[u8]) -> Result<(), crate::nebula_memory_contract::MemoryError> {
+            if self.fail_writes { return Err(crate::nebula_memory_contract::MemoryError::PhysicalAccessFailed); }
+            self.written += data.len();
+            self.inner.write_bytes(pa.get(), data).map_err(|_| crate::nebula_memory_contract::MemoryError::PhysicalAccessFailed)
         }
-        fn zero_page(&mut self, pa: u64) -> Result<(), MemError> {
-            self.inner.zero_page(pa)
+        fn zero_frame(&mut self, frame: crate::nebula_memory_contract::FrameAddr) -> Result<(), crate::nebula_memory_contract::MemoryError> {
+            self.inner.zero_page(frame.get()).map_err(|_| crate::nebula_memory_contract::MemoryError::PhysicalAccessFailed)
         }
     }
 
