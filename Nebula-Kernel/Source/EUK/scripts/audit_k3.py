@@ -333,13 +333,20 @@ need("let cpu = crate::smp::cpu_local::current_id() as usize" in runtime
      and "[Option<(crate::thread::Handle, ProcHandle, i32)>; crate::smp::MAX_CPUS]" in runtime
      and "(*K3_EXIT_PENDING.0.get())[cpu]" in runtime,
      "deferred exit/reap continuations must be CPU-local because local Handles can collide")
+syscall_body = runtime.split("fn syscall_handler(frame: &mut TrapFrame)", 1)[1].split("fn handle_user_fault", 1)[0]
+process_entry_body = runtime.split('extern "sysv64" fn k3_process_entry', 1)[1].split("extern \"sysv64\" fn k3_idle", 1)[0]
+idle_body = runtime.split('extern "sysv64" fn k3_idle', 1)[1].split("fn k3_timer_irq", 1)[0]
+timer_body = runtime.split("fn k3_timer_irq", 1)[1].split("fn ", 1)[0]
 need("fn k3_require_bsp()" in runtime
-     and "k3_require_bsp();" in runtime
      and "fn syscall_handler(frame: &mut TrapFrame)" in runtime
-     and "fn k3_process_entry(which: u64)" in runtime
      and "fn handle_user_fault(frame: &mut TrapFrame, cr2: u64)" in runtime
-     and "k3_require_bsp();" not in runtime.split("fn syscall_handler(frame: &mut TrapFrame)", 1)[1].split("fn handle_user_fault", 1)[0]
-     and "k3_require_bsp();" not in runtime.split('extern "sysv64" fn k3_process_entry', 1)[1].split("fn k3_idle", 1)[0],
+     and 'extern "sysv64" fn k3_process_entry(_selector: u64) -> i32' in runtime
+     and "let cpu = crate::smp::cpu_local::current_id();" in syscall_body
+     and "let cpu = crate::smp::cpu_local::current_id();" in process_entry_body
+     and "k3_require_bsp();" not in syscall_body
+     and "k3_require_bsp();" not in process_entry_body
+     and "k3_require_bsp();" in idle_body
+     and "k3_require_bsp();" in timer_body,
      "D5 process entry and syscalls must be CPU-qualified while the BSP-only timer/idle paths remain guarded")
 need("crate::k3::runtime::ap_enter(cpu)" in kernel,
      "the SMP AP bootstrap must hand K3 profiles into their per-CPU dispatcher")
