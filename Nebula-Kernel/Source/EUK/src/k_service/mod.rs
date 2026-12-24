@@ -932,7 +932,7 @@ mod tests {
             .unwrap();
 
         let mut image = std::vec![0u8; 120];
-        image[..7].copy_from_slice(b"\\x7fELF\\x02\\x01\\x01");
+        image[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
         image[16..18].copy_from_slice(&2u16.to_le_bytes());
         image[18..20].copy_from_slice(&X86_64_ELF_MACHINE.to_le_bytes());
         image[20..24].copy_from_slice(&1u32.to_le_bytes());
@@ -999,7 +999,7 @@ mod tests {
             .unwrap()
             .unwrap();
         let mut image = std::vec![0u8; 120];
-        image[..7].copy_from_slice(b"\\x7fELF\\x02\\x01\\x01");
+        image[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
         image[16..18].copy_from_slice(&2u16.to_le_bytes());
         image[18..20].copy_from_slice(&X86_64_ELF_MACHINE.to_le_bytes());
         image[20..24].copy_from_slice(&1u32.to_le_bytes());
