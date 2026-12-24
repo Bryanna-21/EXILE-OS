@@ -82,7 +82,8 @@ Error StorageService::remove_device(DeviceId id)
 
 std::vector<MountedVolume> StorageService::mounted_volumes() const
 {
-    return manager_.mounted();
+    auto volumes = manager_.mounted();
+    return volumes;
 }
 
 } // namespace exile::storage
