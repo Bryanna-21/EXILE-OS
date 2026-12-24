@@ -13,7 +13,10 @@ if not RUSTC:
 
 STUBS = r'''
 #![allow(dead_code)]
+#[path = "__ELF_MODULE_PATH__"]
+mod elf_validation;
 mod elf {
+    pub use crate::elf_validation::{validate_elf64, ElfError};
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub struct LoadedImage { pub entry: u64, pub initial_sp: u64 }
 }
@@ -70,6 +73,7 @@ mod tls { #[derive(Default)] pub struct TlsContext; }
 mod k_service;
 fn main() {}
 '''.replace("__MODULE_PATH__", str(ROOT / "src" / "k_service" / "mod.rs").replace("\\", "\\\\"))
+   .replace("__ELF_MODULE_PATH__", str(ROOT / "src" / "elf.rs").replace("\\", "\\\\"))
 
 with tempfile.TemporaryDirectory(prefix="euk-k-service-") as td:
     source = Path(td) / "k_service_tests.rs"
