@@ -13,6 +13,10 @@ Portable C++17 storage-coordination core. It registers block devices, validates 
 
 This is the service-side core, not a running daemon or a kernel IPC bridge. It is deliberately transport-neutral because the production kernel-to-userland block-device channel and syscall dispatch are not yet wired. A future IPC endpoint can map authenticated, bounded messages onto this API without changing storage ownership or trusting client-supplied device objects.
 
+## POSIX block-device adapter
+
+`posix_block_device.hpp` adds a bounded POSIX `pread`/`pwrite` adapter for regular disk-image files and block-device nodes. It validates supplied geometry, rejects non-regular/non-block paths, checks regular-image capacity, handles interrupted/short I/O, enforces read-only mode, and avoids following a final-component symlink when `O_NOFOLLOW` is available. Device identity and block geometry are deliberately supplied by a trusted discovery layer; the adapter does not infer them from arbitrary paths. This is an I/O backend and integration seam, not a running storage daemon or a kernel transport.
+
 ## Validation boundary
 
 ESM and the C++ VFS are currently host-testable components. Their tests exercise in-memory block devices and a file-backed FAT32 disk-image fixture, including partition discovery, mount, VFS lookup/read/enumeration, read-only behavior, unmount, and device removal.
@@ -36,8 +40,10 @@ Sanitizers: configure with `-DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno
 
 - `include/exile/storage/storage_manager.hpp`: public storage and filesystem-driver interfaces.
 - `include/exile/storage/fat32.hpp`: read-only FAT32 driver interface.
+- `include/exile/storage/posix_block_device.hpp`: bounded POSIX block-device I/O adapter.
 - `include/exile/storage/vfs_mount_adapter.hpp`: ESM-to-C++-VFS mount adapter.
 - `src/storage_manager.cpp`: device registry, checked I/O, MBR/GPT parser, driver registry, and mount orchestration.
 - `src/fat32.cpp`: FAT32 volume validation, cluster traversal, namespace, and read path.
+- `src/posix_block_device.cpp`: checked file/block-device node I/O.
 - `src/vfs_mount_adapter.cpp`: concrete C++ VFS registration and lifecycle adapter.
-- `tests/esm_tests.cpp`, `tests/esm_vfs_adapter_tests.cpp`, `tests/fat32_tests.cpp`: host regression suites.
+- `tests/esm_tests.cpp`, `tests/esm_vfs_adapter_tests.cpp`, `tests/fat32_tests.cpp`, `tests/storage_service_tests.cpp`, and `tests/posix_block_device_tests.cpp`: host regression suites.

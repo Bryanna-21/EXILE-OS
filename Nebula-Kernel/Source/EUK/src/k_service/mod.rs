@@ -932,7 +932,7 @@ mod tests {
             .unwrap();
 
         let mut image = std::vec![0u8; 120];
-        image[..7].copy_from_slice(b"\\x7fELF\\x02\\x01\\x01");
+        image[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
         image[16..18].copy_from_slice(&2u16.to_le_bytes());
         image[18..20].copy_from_slice(&X86_64_ELF_MACHINE.to_le_bytes());
         image[20..24].copy_from_slice(&1u32.to_le_bytes());
@@ -969,7 +969,8 @@ mod tests {
 
         assert_eq!(launched.process, ProcHandle(2));
         assert_eq!(launched.pid, Pid(11));
-        assert_eq!(launched.image.entry, 0x400000);
+        // The host ProcessEnv maps the validated ELF into its test address space at 0x1000.
+        assert_eq!(launched.image.entry, 0x1000);
         assert_eq!(services.pid(id), Ok(Pid(11)));
         assert_eq!(services.state(id), Ok(ServiceState::Running));
         assert_eq!(processes.spawn_calls, 1);
@@ -999,7 +1000,7 @@ mod tests {
             .unwrap()
             .unwrap();
         let mut image = std::vec![0u8; 120];
-        image[..7].copy_from_slice(b"\\x7fELF\\x02\\x01\\x01");
+        image[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
         image[16..18].copy_from_slice(&2u16.to_le_bytes());
         image[18..20].copy_from_slice(&X86_64_ELF_MACHINE.to_le_bytes());
         image[20..24].copy_from_slice(&1u32.to_le_bytes());

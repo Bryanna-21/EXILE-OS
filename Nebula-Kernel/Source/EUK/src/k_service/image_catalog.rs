@@ -4,7 +4,7 @@
 //! Entries borrow immutable image bytes and carry the startup argument and K-Service restart
 //! policy. No filesystem, dynamic allocation, syscall ABI, or boot-path dependency is introduced.
 
-use crate::elf::{ElfError, validate_elf64};
+use crate::elf::{Error as ElfError, validate};
 
 pub const MAX_SERVICE_IMAGE_NAME: usize = 16;
 pub const MAX_SERVICE_IMAGE_SEGMENTS: usize = 16;
@@ -88,8 +88,7 @@ impl<'a, const N: usize> ServiceImageCatalog<'a, N> {
             if entry.image.is_empty() {
                 return Err(CatalogError::InvalidElf(ElfError::Truncated));
             }
-            validate_elf64::<MAX_SERVICE_IMAGE_SEGMENTS>(entry.image, X86_64_ELF_MACHINE)
-                .map_err(CatalogError::InvalidElf)?;
+            validate(entry.image).map_err(CatalogError::InvalidElf)?;
             len = len.checked_add(1).ok_or(CatalogError::Full)?;
         }
         if len == 0 {
@@ -118,7 +117,7 @@ mod tests {
     use super::*;
 
     fn valid_elf() -> std::vec::Vec<u8> {
-        let mut bytes = std::vec![0u8; 120];
+        let mut bytes = std::vec![0u8; 0x1001];
         bytes[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
         bytes[16..18].copy_from_slice(&2u16.to_le_bytes());
         bytes[18..20].copy_from_slice(&X86_64_ELF_MACHINE.to_le_bytes());
@@ -130,9 +129,11 @@ mod tests {
         bytes[56..58].copy_from_slice(&1u16.to_le_bytes());
         bytes[64..68].copy_from_slice(&1u32.to_le_bytes());
         bytes[68..72].copy_from_slice(&5u32.to_le_bytes());
-        bytes[72..80].copy_from_slice(&120u64.to_le_bytes());
+        bytes[72..80].copy_from_slice(&0x1000u64.to_le_bytes());
         bytes[80..88].copy_from_slice(&0x400000u64.to_le_bytes());
+        bytes[96..104].copy_from_slice(&1u64.to_le_bytes());
         bytes[104..112].copy_from_slice(&0x1000u64.to_le_bytes());
+        bytes[0x1000] = 0xC3;
         bytes[112..120].copy_from_slice(&1u64.to_le_bytes());
         bytes
     }

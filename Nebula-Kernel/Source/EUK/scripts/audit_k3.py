@@ -187,7 +187,7 @@ test_action = (REPO / ".github/actions/test/action.yml").read_text(encoding="utf
 need("uses: ./.github/actions/euk" in pipeline and "uses: ./.github/actions/test" in pipeline,
      "staged pipeline must wire EUK host validation and runtime acceptance")
 need("nasm" in euk_action.lower() and "test_k3.py" in euk_action
-     and "test_k3_ipc_runtime.py" in euk_action,
+     and "test_k3_ipc_runtime.py" in (ROOT / "scripts/test_k3.py").read_text(encoding="utf-8"),
      "EUK stage must install NASM and run K3 host/IPC regression suites")
 need("test_k3_ring3_qemu.py" in test_action,
      "runtime stage must retain the K3/K4 pc/q35 QEMU regression")
@@ -333,13 +333,20 @@ need("let cpu = crate::smp::cpu_local::current_id() as usize" in runtime
      and "[Option<(crate::thread::Handle, ProcHandle, i32)>; crate::smp::MAX_CPUS]" in runtime
      and "(*K3_EXIT_PENDING.0.get())[cpu]" in runtime,
      "deferred exit/reap continuations must be CPU-local because local Handles can collide")
+syscall_body = runtime.split("fn syscall_handler(frame: &mut TrapFrame)", 1)[1].split("fn handle_user_fault", 1)[0]
+process_entry_body = runtime.split('extern "sysv64" fn k3_process_entry', 1)[1].split("extern \"sysv64\" fn k3_idle", 1)[0]
+idle_body = runtime.split('extern "sysv64" fn k3_idle', 1)[1].split("fn k3_timer_irq", 1)[0]
+timer_body = runtime.split("fn k3_timer_irq", 1)[1].split("fn ", 1)[0]
 need("fn k3_require_bsp()" in runtime
-     and "k3_require_bsp();" in runtime
      and "fn syscall_handler(frame: &mut TrapFrame)" in runtime
-     and "fn k3_process_entry(which: u64)" in runtime
      and "fn handle_user_fault(frame: &mut TrapFrame, cr2: u64)" in runtime
-     and "k3_require_bsp();" not in runtime.split("fn syscall_handler(frame: &mut TrapFrame)", 1)[1].split("fn handle_user_fault", 1)[0]
-     and "k3_require_bsp();" not in runtime.split('extern "sysv64" fn k3_process_entry', 1)[1].split("fn k3_idle", 1)[0],
+     and 'extern "sysv64" fn k3_process_entry(_selector: u64) -> i32' in runtime
+     and "let cpu = crate::smp::cpu_local::current_id();" in syscall_body
+     and "let cpu = crate::smp::cpu_local::current_id();" in process_entry_body
+     and "k3_require_bsp();" not in syscall_body
+     and "k3_require_bsp();" not in process_entry_body
+     and "k3_require_bsp();" in idle_body
+     and "k3_require_bsp();" in timer_body,
      "D5 process entry and syscalls must be CPU-qualified while the BSP-only timer/idle paths remain guarded")
 need("crate::k3::runtime::ap_enter(cpu)" in kernel,
      "the SMP AP bootstrap must hand K3 profiles into their per-CPU dispatcher")
@@ -416,7 +423,7 @@ need("K3 per-process kernel stacks distinct and switched ok" in runtime
      and "K3 canonical scheduler address-space ownership mismatch" in runtime
      and "K3_ADDRESS_SPACE_A" in runtime and "K3_ADDRESS_SPACE_B" in runtime
      and "address_space: crate::thread::AddressSpaceId" in runtime
-     and "K3 dispatcher received an unregistered address-space identity" in runtime
+     and "K3 dispatcher received an unregistered D5 address-space identity" in runtime
      and "K3 canonical address-space identities registered" in runtime,
      "K3 architecture switch must own distinct stacks, update TSS/SYSCALL state and reclaim only after switch completion")
 need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "SyscallError::NoSys" in runtime
