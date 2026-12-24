@@ -249,8 +249,8 @@ def audit_protected():
                 # version. Compare the normalized action to main so this narrow
                 # dependency bump does not look like an unauthorized EUK change.
                 normalized_download_action = re.sub(
-                    r"(^[ \\t]*-[ \\t]*uses:[ \\t]*actions/download-artifact)@v8([ \\t]*$)",
-                    r"\\1@v4\\2",
+                    r"(^[ \t]*-[ \t]*uses:[ \t]*actions/download-artifact)@v8([ \t]*$)",
+                    r"\1@v4\2",
                     current_action,
                     flags=re.MULTILINE,
                 )
