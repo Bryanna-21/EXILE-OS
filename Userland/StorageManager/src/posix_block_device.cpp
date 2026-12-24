@@ -51,7 +51,7 @@ Error PosixBlockDevice::open(std::string const& path, DeviceInfo info, std::shar
     if (fd < 0)
         return errno == ENOENT ? Error::not_found : Error::io;
 
-    struct stat status{};
+    struct stat status {};
     if (::fstat(fd, &status) < 0) {
         (void)::close(fd);
         return Error::io;
@@ -87,7 +87,7 @@ Error PosixBlockDevice::open(std::string const& path, DeviceInfo info, std::shar
 }
 
 #if defined(__GNUC__) && !defined(__clang__)
-#  pragma GCC diagnostic push
+# pragma GCC diagnostic push
 #  pragma GCC diagnostic ignored "-Wanalyzer-use-of-uninitialized-value"
 #endif
 DeviceInfo PosixBlockDevice::info() const
