@@ -31,8 +31,8 @@ use crate::g4::loader;
 use crate::gdt::{USER_CODE, USER_DATA};
 #[cfg(euk_k_service)]
 use crate::k_service::{
-    launch_service, RestartPolicy as KServiceRestartPolicy, ServiceId, ServiceTable,
-    ServiceThreadFactory,
+    RestartPolicy as KServiceRestartPolicy, ServiceId, ServiceTable, ServiceThreadFactory,
+    launch_service,
 };
 use crate::k3::address_space_registry::{AddressSpaceBinding, AddressSpaceRegistry};
 use crate::k3::cr3_switch;
@@ -826,18 +826,23 @@ impl ProcessEnv for K3ServiceLaunchEnv<'_> {
     }
 
     fn kill_thread(&mut self, thread: crate::thread::Handle, status: i32) -> Result<(), EnvError> {
-        self.scheduler.kill(thread, status).map_err(|error| match error {
-            ThreadError::Stale => EnvError::Gone,
-            _ => EnvError::Failed,
-        })
+        self.scheduler
+            .kill(thread, status)
+            .map_err(|error| match error {
+                ThreadError::Stale => EnvError::Gone,
+                _ => EnvError::Failed,
+            })
     }
 
     fn reap_thread(&mut self, thread: crate::thread::Handle) -> Result<(), EnvError> {
-        self.scheduler.reap(thread).map(|_| ()).map_err(|error| match error {
-            KThreadError::Thread(ThreadError::Stale) => EnvError::Gone,
-            KThreadError::Thread(ThreadError::StillOnCpu) => EnvError::StillOnCpu,
-            _ => EnvError::Failed,
-        })
+        self.scheduler
+            .reap(thread)
+            .map(|_| ())
+            .map_err(|error| match error {
+                KThreadError::Thread(ThreadError::Stale) => EnvError::Gone,
+                KThreadError::Thread(ThreadError::StillOnCpu) => EnvError::StillOnCpu,
+                _ => EnvError::Failed,
+            })
     }
 
     fn free_tls(&mut self, _key: u64) -> Result<(), EnvError> {
