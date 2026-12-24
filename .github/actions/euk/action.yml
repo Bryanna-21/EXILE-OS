@@ -101,7 +101,6 @@ runs:
         python3 "$S/test_j5.py"
         python3 "$S/test_j5_integration.py"
         python3 "$S/test_j5_j4_bridge.py"
-        # test_k3.py includes test_k3_ipc_runtime.py in its required host/IPC suite.
         python3 "$S/test_k3.py"
         python3 "$S/test_k4.py"
         python3 "$S/test_k2_runtime_qemu.py"
