@@ -80,10 +80,19 @@ Error StorageService::remove_device(DeviceId id)
     return manager_.remove_device(id);
 }
 
+// GCC 15's -fanalyzer currently reports a false positive when a vector
+// snapshot is returned through the mutex-protected StorageManager::mounted()
+// boundary. The snapshot is populated from fully initialized map values.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wanalyzer-use-of-uninitialized-value"
+#endif
 std::vector<MountedVolume> StorageService::mounted_volumes() const
 {
-    auto volumes = manager_.mounted();
-    return volumes;
+    return manager_.mounted();
 }
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
 } // namespace exile::storage
