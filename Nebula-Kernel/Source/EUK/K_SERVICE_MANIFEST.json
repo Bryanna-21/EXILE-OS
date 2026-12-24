@@ -34,7 +34,8 @@
     "Nebula-Kernel/Source/EUK/src/i2/routing_table.rs",
     "Nebula-Kernel/Source/EUK/scripts/test_i2_integration.py",
     "Nebula-Kernel/Source/EUK/src/k3/address_space_registry.rs",
-    "Nebula-Kernel/Source/EUK/src/k3/mod.rs"
+    "Nebula-Kernel/Source/EUK/src/k3/mod.rs",
+    "Nebula-Kernel/Source/EUK/src/k_service/image_catalog.rs"
   ],
   "default_boot_path_changed": false,
   "reused": [
@@ -67,7 +68,8 @@
     "K3 scheduler address-space switching now resolves bounded generation-safe D5 process-slot bindings (CR3, PID and AddressSpace pointer) through a registry instead of a fixed A/B/C switch table; bindings are retired only after D5's address-space teardown gate succeeds.",
     "K3 host regression harness now tests address-space binding registration, uniqueness, lookup, stale removal and kernel/out-of-range rejection.",
     "K3 now exposes a D5-bound ServiceThreadFactory adapter: it derives the scheduler address-space identity from the allocated ProcHandle slot and creates a generic ring-3 trampoline thread; the trampoline resolves its launch frame from the current scheduler thread and D5 ownership rather than a fixed A/B/C selector.",
-    "Opt-in K3 runtime now creates the EchoService fixture process through transactional launch_service(), using the D5-bound K3 scheduler adapter; the service thread remains unschedulable until its D5-derived address-space binding is published under the runtime lock."
+    "Opt-in K3 runtime now creates the EchoService fixture process through transactional launch_service(), using the D5-bound K3 scheduler adapter; the service thread remains unschedulable until its D5-derived address-space binding is published under the runtime lock.",
+    "A bounded immutable service-image catalog validates service names and ELF64 x86-64 images before launch; each entry carries its startup argument and restart policy, and the opt-in K3 EchoService launch now resolves through the catalog-backed launcher."
   ],
   "validation": {
     "host_supervisor_tests": "passed; K-SERVICE workflow 49905239100.",
@@ -88,7 +90,8 @@
     "i2_host_and_no_std_harness": "I2 production-source host tests passed (213 total); integration harness path failure identified and corrected; full default/opt-in/base comparison pending fresh CI.",
     "validation_run": "pending",
     "k3_address_space_registry": "host tests and no_std compile pending this branch's CI; no QEMU generic-service launch or restart evidence claimed.",
-    "k3_live_service_launch": "pending this branch's CI; opt-in K3 runtime now invokes launch_service for the existing Echo fixture, with no generic-service or restart QEMU acceptance claimed."
+    "k3_live_service_launch": "catalog-backed EchoService launch pending this branch's CI; no multi-service QEMU or restart acceptance claimed.",
+    "k3_service_image_catalog": "host tests and no_std compilation pending this branch's CI; catalog currently contains only the existing EchoService fixture."
   },
   "blockers": [
     "K3 syscall handler has no user ABI for service-directory lookup/connect/accept or generic request/response service IPC.",
@@ -99,7 +102,7 @@
     "The live launcher currently selects only the existing static K3 Echo fixture ELF; no independent service image catalog or general service startup ABI exists."
   ],
   "exit_criteria_not_met": [
-    "Replace the single static Echo fixture image selection with an explicit, validated service-image catalog and service-specific startup metadata.",
+    "Expand the validated static catalog into a trusted image-discovery and loading policy suitable for additional built-in services; external image sources remain unsupported.",
     "Expose capability-controlled service directory lookup/connect/accept to independently launched user-space clients and servers.",
     "Connect bounded K-SERVICE restart scheduling to a concrete D5 ProcessTable + K4 scheduler respawner; restart a crashed EchoService with a fresh PID, address space, listener, IPC channel and capabilities.",
     "Demonstrate repeated service crash/restart limits and resource cleanup on pc and q35 QEMU.",
