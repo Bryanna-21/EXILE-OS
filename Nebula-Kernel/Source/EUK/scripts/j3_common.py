@@ -9,7 +9,11 @@ def path_literal(path):
     return str(path.resolve()).replace("\\", "\\\\").replace('"', '\\"')
 
 def prelude():
-    return j2_common.prelude() + f'\n#[path = "{path_literal(ROOT / "src/j3/mod.rs")}"] pub mod j3;\n'
+    return (
+        j2_common.prelude()
+        + f'\n#[path = "{path_literal(ROOT / "src/j2/mod.rs")}"] pub mod j2;\n'
+        + f'\n#[path = "{path_literal(ROOT / "src/j3/mod.rs")}"] pub mod j3;\n'
+    )
 
 def build_test(workdir):
     workdir.mkdir(parents=True, exist_ok=True)
