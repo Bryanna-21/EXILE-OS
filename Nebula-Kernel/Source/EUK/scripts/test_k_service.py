@@ -11,7 +11,7 @@ RUSTC = os.environ.get("EUK_RUSTC") or shutil.which("rustc")
 if not RUSTC:
     raise SystemExit("K-SERVICE tests require the pinned rustc toolchain")
 
-STUBS = r'''
+STUBS = (r'''
 #![allow(dead_code)]
 #[path = "__ELF_MODULE_PATH__"]
 mod elf_validation;
@@ -73,7 +73,7 @@ mod tls { #[derive(Default)] pub struct TlsContext; }
 mod k_service;
 fn main() {}
 '''.replace("__MODULE_PATH__", str(ROOT / "src" / "k_service" / "mod.rs").replace("\\", "\\\\"))
-   .replace("__ELF_MODULE_PATH__", str(ROOT / "src" / "elf.rs").replace("\\", "\\\\"))
+   .replace("__ELF_MODULE_PATH__", str(ROOT / "src" / "elf.rs").replace("\\", "\\\\")))
 
 with tempfile.TemporaryDirectory(prefix="euk-k-service-") as td:
     source = Path(td) / "k_service_tests.rs"
