@@ -6,7 +6,7 @@
   "development_branch": "euk/k-service-userspace-services",
   "status": "implementation-foundation-not-acceptance",
   "architecture": "D5-backed ELF service process launch and bounded generation-safe supervisor state; D6 remains the authoritative capability/IPC/service-directory implementation.",
-  "new_file_count": 7,
+  "new_file_count": 8,
   "new_paths": [
     "Nebula-Kernel/Source/EUK/src/k_service/mod.rs",
     "Nebula-Kernel/Source/EUK/src/k_service/spawn.rs",
@@ -14,7 +14,8 @@
     "Nebula-Kernel/Source/EUK/scripts/audit_k_service.py",
     "Nebula-Kernel/Source/EUK/K_SERVICE_MANIFEST.json",
     ".github/workflows/euk-k-service.yml",
-    "Nebula-Kernel/Source/EUK/src/k_service/capability.rs"
+    "Nebula-Kernel/Source/EUK/src/k_service/capability.rs",
+    "Nebula-Kernel/Source/EUK/src/k_service/image_catalog.rs"
   ],
   "modified_paths": [
     "Nebula-Kernel/Source/EUK/src/kernel.rs",
@@ -34,8 +35,7 @@
     "Nebula-Kernel/Source/EUK/src/i2/routing_table.rs",
     "Nebula-Kernel/Source/EUK/scripts/test_i2_integration.py",
     "Nebula-Kernel/Source/EUK/src/k3/address_space_registry.rs",
-    "Nebula-Kernel/Source/EUK/src/k3/mod.rs",
-    "Nebula-Kernel/Source/EUK/src/k_service/image_catalog.rs"
+    "Nebula-Kernel/Source/EUK/src/k3/mod.rs"
   ],
   "default_boot_path_changed": false,
   "reused": [
