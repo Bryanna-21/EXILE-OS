@@ -21,7 +21,8 @@ pub use image_catalog::{
 };
 pub use spawn::{
     LaunchServiceError, RestartLaunchError, ServiceThreadFactory, SpawnError, SpawnedService,
-    launch_catalog_service, launch_due_catalog_restart, launch_due_restart, launch_service, spawn_elf_service,
+    launch_catalog_service, launch_due_catalog_restart, launch_due_restart, launch_service,
+    spawn_elf_service,
 };
 
 use crate::d6::object::Owner;
@@ -910,7 +911,6 @@ mod tests {
         assert_eq!(services.check_invariants(), Ok(()));
     }
 
-
     #[test]
     fn catalog_restart_uses_the_matching_service_image_and_startup_argument() {
         let policy = RestartPolicy::OnFailure {
@@ -919,7 +919,9 @@ mod tests {
             max_backoff: 10,
         };
         let mut services = ServiceTable::<2>::new();
-        let id = services.register(b"echo", ProcHandle(1), Pid(10), policy).unwrap();
+        let id = services
+            .register(b"echo", ProcHandle(1), Pid(10), policy)
+            .unwrap();
         services.mark_running(id, Pid(10)).unwrap();
 
         let mut processes = ProcessTable::<4>::new();
@@ -945,13 +947,9 @@ mod tests {
         image[80..88].copy_from_slice(&0x400000u64.to_le_bytes());
         image[104..112].copy_from_slice(&0x1000u64.to_le_bytes());
         image[112..120].copy_from_slice(&1u64.to_le_bytes());
-        let catalog = ServiceImageCatalog::<1>::new([Some(ServiceImage::new(
-            b"echo",
-            &image,
-            0xB,
-            policy,
-        ))])
-        .unwrap();
+        let catalog =
+            ServiceImageCatalog::<1>::new([Some(ServiceImage::new(b"echo", &image, 0xB, policy))])
+                .unwrap();
 
         let mut env = FakeEnv;
         let mut threads = FakeThreads;
@@ -982,11 +980,16 @@ mod tests {
     fn catalog_restart_rejects_missing_service_image_without_spawning() {
         let mut services = ServiceTable::<1>::new();
         let id = services
-            .register(b"echo", ProcHandle(1), Pid(10), RestartPolicy::OnFailure {
-                max_restarts: 1,
-                initial_backoff: 1,
-                max_backoff: 2,
-            })
+            .register(
+                b"echo",
+                ProcHandle(1),
+                Pid(10),
+                RestartPolicy::OnFailure {
+                    max_restarts: 1,
+                    initial_backoff: 1,
+                    max_backoff: 2,
+                },
+            )
             .unwrap();
         services.mark_running(id, Pid(10)).unwrap();
         let mut processes = ProcessTable::<2>::new();
