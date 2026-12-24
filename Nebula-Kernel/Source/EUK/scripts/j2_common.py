@@ -13,6 +13,12 @@ def prelude():
         "pub mod nebula_interrupt_contract;\n"
     )
     base = j1_common.prelude()
+    # J1 uses a lightweight IRQ-vector classifier stub. J2 exercises the real IRQ
+    # table, so remove that stub before adding the production irq.rs module below.
+    irq_stub = "pub mod irq {{\n    #[derive(Debug, Clone, Copy, PartialEq, Eq)] pub enum VectorClass {{ Exception, Legacy, Dynamic, Reserved, Spurious }}\n    pub const fn classify_vector(vector: u8) -> VectorClass {{\n        match vector {{ 0..=0x1f => VectorClass::Exception, 0x20..=0x2f => VectorClass::Legacy, 0x30..=0xef => VectorClass::Dynamic, 0xf0..=0xfe => VectorClass::Reserved, 0xff => VectorClass::Spurious }}\n    }}\n}}\n"
+    if base.count(irq_stub) != 1:
+        raise RuntimeError("J1 harness IRQ stub changed; refusing to build a duplicate IRQ module")
+    base = base.replace(irq_stub, "", 1)
     lines = base.splitlines(keepends=True)
     boundary = 0
     while boundary < len(lines) and lines[boundary].lstrip().startswith("#!["):
