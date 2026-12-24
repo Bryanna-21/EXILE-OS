@@ -1,5 +1,3 @@
-#include <exile/storage/posix_block_device.hpp>
-
 #include <cerrno>
 #include <fcntl.h>
 #include <limits>
@@ -7,6 +5,8 @@
 #include <utility>
 #include <sys/stat.h>
 #include <unistd.h>
+
+#include <exile/storage/posix_block_device.hpp>
 
 namespace exile::storage {
 
@@ -53,7 +53,7 @@ Error PosixBlockDevice::open(std::string const& path, DeviceInfo info, std::shar
     if (fd < 0)
         return errno == ENOENT ? Error::not_found : Error::io;
 
-    struct stat status {};
+    struct stat status{};
     if (::fstat(fd, &status) < 0) {
         (void)::close(fd);
         return Error::io;
@@ -90,7 +90,13 @@ Error PosixBlockDevice::open(std::string const& path, DeviceInfo info, std::shar
 
 DeviceInfo PosixBlockDevice::info() const
 {
-    return info_;
+    DeviceInfo result;
+    result.name = info_.name;
+    result.block_size = info_.block_size;
+    result.block_count = info_.block_count;
+    result.read_only = info_.read_only;
+    result.removable = info_.removable;
+    return result;
 }
 
 Error PosixBlockDevice::read(Request request, uint8_t* output, size_t size)
