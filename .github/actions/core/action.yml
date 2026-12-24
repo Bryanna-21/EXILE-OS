@@ -45,7 +45,7 @@ runs:
         }
         Path(os.environ["RUNNER_TEMP"], "core-evidence.json").write_text(json.dumps(report, indent=2) + "\n")
         PY
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: exile-core-evidence
         path: ${{ runner.temp }}/core-evidence.json

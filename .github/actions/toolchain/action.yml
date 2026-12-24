@@ -59,7 +59,7 @@ runs:
                 raise SystemExit(f"toolchain manifest mismatch for {key}: {manifest.get(key)!r}")
         print("Pinned toolchain manifest: PASS")
         PY
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: exile-toolchain-manifest
         path: ${{ runner.temp }}/exile-toolchain-manifest.json

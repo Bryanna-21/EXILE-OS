@@ -245,9 +245,19 @@ def audit_protected():
                     and base_action.count(k2_anchor) == 1
                     and current_action == base_action.replace(k2_anchor, k2_matrix, 1)
                 )
-                require(base_action is not None and
-                        (current_action == base_action or allowed_k2_runtime_addition),
-                        "downstream PR changed the consolidated EUK action outside the exact K2 runtime test addition")
+                upload_v4 = "    - uses: actions/upload-artifact@v4\n"
+                allowed_upload_artifact_upgrade = (
+                    base_action is not None
+                    and base_action.count(upload_v4) == 1
+                    and current_action == base_action.replace(
+                        upload_v4, upload_v4.replace("@v4", "@v7"), 1
+                    )
+                )
+                require(base_action is not None and (
+                    current_action == base_action
+                    or allowed_k2_runtime_addition
+                    or allowed_upload_artifact_upgrade
+                ), "downstream PR changed the consolidated EUK action outside the exact K2 runtime test addition or upload-artifact v4-to-v7 upgrade")
                 continue
             if rel == "Nebula-Kernel/Source/EUK/scripts/test_i1_integration.py" and head != m["branch"]:
                 current = f.read_text(encoding="utf-8")
@@ -318,3 +328,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+# The downstream artifact-action exception is intentionally exact and single-occurrence.
