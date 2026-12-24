@@ -328,3 +328,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+# The downstream artifact-action exception is intentionally exact and single-occurrence.
