@@ -31,8 +31,8 @@ use crate::g4::loader;
 use crate::gdt::{USER_CODE, USER_DATA};
 #[cfg(euk_k_service)]
 use crate::k_service::{
-    ServiceId, ServiceImage, ServiceImageCatalog, ServiceTable, ServiceThreadFactory,
-    launch_catalog_service,
+    ExitKind, ServiceId, ServiceImage, ServiceImageCatalog, ServiceState, ServiceTable,
+    ServiceThreadFactory, launch_catalog_service,
 };
 use crate::k3::address_space_registry::{AddressSpaceBinding, AddressSpaceRegistry};
 use crate::k3::cr3_switch;
@@ -162,6 +162,8 @@ static K3_SCHEDULER: K3Scheduler = K3Scheduler {
 static K3_EXIT_PENDING: StaticCell<
     [Option<(crate::thread::Handle, ProcHandle, i32)>; crate::smp::MAX_CPUS],
 > = StaticCell(UnsafeCell::new([None; crate::smp::MAX_CPUS]));
+#[cfg(euk_k_service)]
+static K3_SERVICE_TABLE_PTR: AtomicPtr<ServiceTable<4>> = AtomicPtr::new(core::ptr::null_mut());
 /// Serializes every mutable access to the pinned K3 process table and environment. The ticket
 /// lock masks local IRQs and preemption while held; it must never span a scheduler switch.
 type K3RuntimeGuard = TicketGuard<'static, ()>;
@@ -703,6 +705,32 @@ fn k3_switch_complete(previous: Option<crate::thread::Handle>) {
     {
         fail("K3 D5 thread-exit collection failed after architecture context switch");
     }
+    #[cfg(euk_k_service)]
+    {
+        // K-Service observes exit only after D5 has collected the switched-out thread. At this
+        // point the process is Zombie and its address space/thread teardown is complete.
+        let table_ptr = K3_SERVICE_TABLE_PTR.load(Ordering::Acquire);
+        if table_ptr.is_null() {
+            fail("K-Service reaper has no published service table");
+        }
+        let pid = processes
+            .pid(process)
+            .unwrap_or_else(|_| fail("K-Service reaper cannot resolve the reaped D5 PID"));
+        let table = unsafe { &mut *table_ptr };
+        if let Some(service) = table.service_for_process(pid) {
+            let exit_kind = match status {
+                0 => ExitKind::Clean,
+                -1 => ExitKind::Fault,
+                _ => ExitKind::Crash,
+            };
+            if table
+                .process_reaped(service, processes, exit_kind, crate::timer::CLOCK.ticks())
+                .is_err()
+            {
+                fail("K-Service rejected the D5-confirmed process-reap event");
+            }
+        }
+    }
     let remaining = K3_LIVE_PROCESSES.fetch_sub(1, Ordering::AcqRel);
     if remaining == 0 {
         fail("K3 live-process accounting underflow");
@@ -1122,6 +1150,20 @@ fn syscall_handler(frame: &mut TrapFrame) {
                     || reaped_status != ExitStatus::Code(-1)
                 {
                     fail("deferred process-B exit status or reclamation failed");
+                }
+                #[cfg(euk_k_service)]
+                {
+                    let table_ptr = K3_SERVICE_TABLE_PTR.load(Ordering::Acquire);
+                    if table_ptr.is_null() {
+                        fail("K-Service reaper table disappeared before parent reap");
+                    }
+                    let table = unsafe { &mut *table_ptr };
+                    let service = table
+                        .service_for_process(Pid(reaped_pid.0))
+                        .unwrap_or_else(|| fail("K-Service lost the reaped EchoService identity"));
+                    if table.state(service) != Ok(ServiceState::Failed) {
+                        fail("K-Service did not publish the faulted service's terminal state");
+                    }
                 }
                 if let Some(handle_c) = env.handle_c.take() {
                     let (pid_c, status_c) = match processes.wait_child(handle_a, handle_c) {
@@ -2410,6 +2452,8 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
 
     #[cfg(euk_k_service)]
     let mut service_table = ServiceTable::<4>::new();
+    #[cfg(euk_k_service)]
+    K3_SERVICE_TABLE_PTR.store(&mut service_table, Ordering::Release);
     #[cfg(euk_k_service)]
     let service_launch_guard = K3_RUNTIME_LOCK.lock();
     #[cfg(euk_k_service)]
