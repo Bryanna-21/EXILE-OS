@@ -4,7 +4,7 @@
 //! Entries borrow immutable image bytes and carry the startup argument and K-Service restart
 //! policy. No filesystem, dynamic allocation, syscall ABI, or boot-path dependency is introduced.
 
-use crate::elf::{validate_elf64, ElfError};
+use crate::elf::{ElfError, validate_elf64};
 
 pub const MAX_SERVICE_IMAGE_NAME: usize = 16;
 pub const MAX_SERVICE_IMAGE_SEGMENTS: usize = 16;
@@ -34,13 +34,26 @@ impl<'a> ServiceImage<'a> {
         user_arg: u64,
         restart: super::RestartPolicy,
     ) -> Self {
-        Self { name, image, user_arg, restart }
+        Self {
+            name,
+            image,
+            user_arg,
+            restart,
+        }
     }
 
-    pub const fn name(&self) -> &'a [u8] { self.name }
-    pub const fn image(&self) -> &'a [u8] { self.image }
-    pub const fn user_arg(&self) -> u64 { self.user_arg }
-    pub const fn restart_policy(&self) -> super::RestartPolicy { self.restart }
+    pub const fn name(&self) -> &'a [u8] {
+        self.name
+    }
+    pub const fn image(&self) -> &'a [u8] {
+        self.image
+    }
+    pub const fn user_arg(&self) -> u64 {
+        self.user_arg
+    }
+    pub const fn restart_policy(&self) -> super::RestartPolicy {
+        self.restart
+    }
 }
 
 pub struct ServiceImageCatalog<'a, const N: usize> {
@@ -75,11 +88,8 @@ impl<'a, const N: usize> ServiceImageCatalog<'a, N> {
             if entry.image.is_empty() {
                 return Err(CatalogError::InvalidElf(ElfError::Truncated));
             }
-            validate_elf64::<MAX_SERVICE_IMAGE_SEGMENTS>(
-                entry.image,
-                X86_64_ELF_MACHINE,
-            )
-            .map_err(CatalogError::InvalidElf)?;
+            validate_elf64::<MAX_SERVICE_IMAGE_SEGMENTS>(entry.image, X86_64_ELF_MACHINE)
+                .map_err(CatalogError::InvalidElf)?;
             len = len.checked_add(1).ok_or(CatalogError::Full)?;
         }
         if len == 0 {
@@ -95,8 +105,12 @@ impl<'a, const N: usize> ServiceImageCatalog<'a, N> {
             .find(|entry| entry.name == name)
     }
 
-    pub const fn len(&self) -> usize { self.len }
-    pub const fn is_empty(&self) -> bool { self.len == 0 }
+    pub const fn len(&self) -> usize {
+        self.len
+    }
+    pub const fn is_empty(&self) -> bool {
+        self.len == 0
+    }
 }
 
 #[cfg(test)]
@@ -127,9 +141,15 @@ mod tests {
     fn validates_and_resolves_named_image_metadata() {
         let image = valid_elf();
         let catalog = ServiceImageCatalog::<2>::new([
-            Some(ServiceImage::new(b"echo", &image, 0xB, super::super::RestartPolicy::Never)),
+            Some(ServiceImage::new(
+                b"echo",
+                &image,
+                0xB,
+                super::super::RestartPolicy::Never,
+            )),
             None,
-        ]).unwrap();
+        ])
+        .unwrap();
         let entry = catalog.get(b"echo").unwrap();
         assert_eq!(catalog.len(), 1);
         assert_eq!(entry.user_arg(), 0xB);
@@ -141,22 +161,38 @@ mod tests {
     fn rejects_duplicate_and_invalid_names() {
         let image = valid_elf();
         let duplicate = ServiceImageCatalog::<2>::new([
-            Some(ServiceImage::new(b"echo", &image, 1, super::super::RestartPolicy::Never)),
-            Some(ServiceImage::new(b"echo", &image, 2, super::super::RestartPolicy::Never)),
+            Some(ServiceImage::new(
+                b"echo",
+                &image,
+                1,
+                super::super::RestartPolicy::Never,
+            )),
+            Some(ServiceImage::new(
+                b"echo",
+                &image,
+                2,
+                super::super::RestartPolicy::Never,
+            )),
         ]);
         assert!(matches!(duplicate, Err(CatalogError::DuplicateName)));
-        let invalid = ServiceImageCatalog::<1>::new([
-            Some(ServiceImage::new(b"Echo", &image, 1, super::super::RestartPolicy::Never)),
-        ]);
+        let invalid = ServiceImageCatalog::<1>::new([Some(ServiceImage::new(
+            b"Echo",
+            &image,
+            1,
+            super::super::RestartPolicy::Never,
+        ))]);
         assert!(matches!(invalid, Err(CatalogError::InvalidName)));
     }
 
     #[test]
     fn rejects_malformed_elf_and_empty_catalog() {
         let malformed = [0u8; 64];
-        let invalid = ServiceImageCatalog::<1>::new([
-            Some(ServiceImage::new(b"bad", &malformed, 0, super::super::RestartPolicy::Never)),
-        ]);
+        let invalid = ServiceImageCatalog::<1>::new([Some(ServiceImage::new(
+            b"bad",
+            &malformed,
+            0,
+            super::super::RestartPolicy::Never,
+        ))]);
         assert!(matches!(invalid, Err(CatalogError::InvalidElf(_))));
         assert!(matches!(
             ServiceImageCatalog::<1>::new([None]),
