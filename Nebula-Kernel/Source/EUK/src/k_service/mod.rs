@@ -7,6 +7,7 @@
 
 #[cfg(not(test))]
 mod capability;
+mod image_catalog;
 mod spawn;
 
 #[cfg(not(test))]
@@ -14,9 +15,13 @@ pub use capability::{
     CapabilityError, ServiceCapabilitySet, ServiceCapabilitySpec, grant_service_capabilities,
     grant_service_capability, revoke_service_capabilities, revoke_service_capability,
 };
+pub use image_catalog::{
+    CatalogError, MAX_SERVICE_IMAGE_NAME, MAX_SERVICE_IMAGE_SEGMENTS, ServiceImage,
+    ServiceImageCatalog, X86_64_ELF_MACHINE,
+};
 pub use spawn::{
     LaunchServiceError, RestartLaunchError, ServiceThreadFactory, SpawnError, SpawnedService,
-    launch_due_restart, launch_service, spawn_elf_service,
+    launch_catalog_service, launch_due_restart, launch_service, spawn_elf_service,
 };
 
 use crate::d6::object::Owner;

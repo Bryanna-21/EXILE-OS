@@ -247,3 +247,40 @@ pub fn launch_service<const N: usize, const P: usize, E: ProcessEnv, T: ServiceT
     }
     Ok(spawned)
 }
+
+/// Launches a catalog entry only after the catalog has validated its service name and ELF.
+/// The catalog supplies the canonical restart policy and user startup argument.
+pub fn launch_catalog_service<
+    'a,
+    const N: usize,
+    const P: usize,
+    E: ProcessEnv,
+    T: ServiceThreadFactory,
+>(
+    catalog: &super::ServiceImageCatalog<'a, N>,
+    services: &mut super::ServiceTable<N>,
+    processes: &mut ProcessTable<P>,
+    env: &mut E,
+    threads: &mut T,
+    name: &[u8],
+    parent: Option<ProcHandle>,
+    limits: Limits,
+    kernel_pml4: u64,
+) -> Result<SpawnedService, LaunchServiceError<T::Error>> {
+    let image = catalog
+        .get(name)
+        .ok_or(LaunchServiceError::CatalogEntryMissing)?;
+    launch_service(
+        services,
+        processes,
+        env,
+        threads,
+        image.name(),
+        image.restart_policy(),
+        parent,
+        limits,
+        kernel_pml4,
+        image.image(),
+        image.user_arg(),
+    )
+}
