@@ -796,5 +796,4 @@ mod tests {
         runtime.check_invariants().unwrap();
         rig.check();
     }
-
 }
