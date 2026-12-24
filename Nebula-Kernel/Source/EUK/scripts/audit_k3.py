@@ -187,7 +187,7 @@ test_action = (REPO / ".github/actions/test/action.yml").read_text(encoding="utf
 need("uses: ./.github/actions/euk" in pipeline and "uses: ./.github/actions/test" in pipeline,
      "staged pipeline must wire EUK host validation and runtime acceptance")
 need("nasm" in euk_action.lower() and "test_k3.py" in euk_action
-     and "test_k3_ipc_runtime.py" in euk_action,
+     and "test_k3_ipc_runtime.py" in (ROOT / "scripts/test_k3.py").read_text(encoding="utf-8"),
      "EUK stage must install NASM and run K3 host/IPC regression suites")
 need("test_k3_ring3_qemu.py" in test_action,
      "runtime stage must retain the K3/K4 pc/q35 QEMU regression")
