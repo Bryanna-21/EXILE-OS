@@ -21,7 +21,8 @@ pub use image_catalog::{
 };
 pub use spawn::{
     LaunchServiceError, RestartLaunchError, ServiceThreadFactory, SpawnError, SpawnedService,
-    launch_catalog_service, launch_due_restart, launch_service, spawn_elf_service,
+    launch_catalog_service, launch_due_catalog_restart, launch_due_restart, launch_service,
+    spawn_elf_service,
 };
 
 use crate::d6::object::Owner;
@@ -908,6 +909,137 @@ mod tests {
         assert_eq!(services.pid(id), Ok(Pid(11)));
         assert_eq!(services.state(id), Ok(ServiceState::Running));
         assert_eq!(services.check_invariants(), Ok(()));
+    }
+
+    #[test]
+    fn catalog_restart_uses_the_matching_service_image_and_startup_argument() {
+        let policy = RestartPolicy::OnFailure {
+            max_restarts: 1,
+            initial_backoff: 5,
+            max_backoff: 10,
+        };
+        let mut services = ServiceTable::<2>::new();
+        let id = services
+            .register(b"echo", ProcHandle(1), Pid(10), policy)
+            .unwrap();
+        services.mark_running(id, Pid(10)).unwrap();
+
+        let mut processes = ProcessTable::<4>::new();
+        processes.set_state(ProcHandle(1), ProcState::Zombie);
+        let request = services
+            .process_reaped(id, &processes, ExitKind::Crash, 100)
+            .unwrap()
+            .unwrap();
+
+        let mut image = std::vec![0u8; 120];
+        image[..7].copy_from_slice(b"\\x7fELF\\x02\\x01\\x01");
+        image[16..18].copy_from_slice(&2u16.to_le_bytes());
+        image[18..20].copy_from_slice(&X86_64_ELF_MACHINE.to_le_bytes());
+        image[20..24].copy_from_slice(&1u32.to_le_bytes());
+        image[24..32].copy_from_slice(&0x400000u64.to_le_bytes());
+        image[32..40].copy_from_slice(&64u64.to_le_bytes());
+        image[52..54].copy_from_slice(&64u16.to_le_bytes());
+        image[54..56].copy_from_slice(&56u16.to_le_bytes());
+        image[56..58].copy_from_slice(&1u16.to_le_bytes());
+        image[64..68].copy_from_slice(&1u32.to_le_bytes());
+        image[68..72].copy_from_slice(&5u32.to_le_bytes());
+        image[72..80].copy_from_slice(&120u64.to_le_bytes());
+        image[80..88].copy_from_slice(&0x400000u64.to_le_bytes());
+        image[104..112].copy_from_slice(&0x1000u64.to_le_bytes());
+        image[112..120].copy_from_slice(&1u64.to_le_bytes());
+        let catalog =
+            ServiceImageCatalog::<1>::new([Some(ServiceImage::new(b"echo", &image, 0xB, policy))])
+                .unwrap();
+
+        let mut env = FakeEnv;
+        let mut threads = FakeThreads;
+        let launched = launch_due_catalog_restart(
+            &catalog,
+            &mut services,
+            &mut processes,
+            &mut env,
+            &mut threads,
+            request,
+            105,
+            None,
+            crate::process::Limits,
+            0x1000,
+        )
+        .unwrap();
+
+        assert_eq!(launched.process, ProcHandle(2));
+        assert_eq!(launched.pid, Pid(11));
+        assert_eq!(launched.image.entry, 0x400000);
+        assert_eq!(services.pid(id), Ok(Pid(11)));
+        assert_eq!(services.state(id), Ok(ServiceState::Running));
+        assert_eq!(processes.spawn_calls, 1);
+        assert_eq!(services.check_invariants(), Ok(()));
+    }
+
+    #[test]
+    fn catalog_restart_rejects_missing_service_image_without_spawning() {
+        let mut services = ServiceTable::<1>::new();
+        let id = services
+            .register(
+                b"echo",
+                ProcHandle(1),
+                Pid(10),
+                RestartPolicy::OnFailure {
+                    max_restarts: 1,
+                    initial_backoff: 1,
+                    max_backoff: 2,
+                },
+            )
+            .unwrap();
+        services.mark_running(id, Pid(10)).unwrap();
+        let mut processes = ProcessTable::<2>::new();
+        processes.set_state(ProcHandle(1), ProcState::Zombie);
+        let request = services
+            .process_reaped(id, &processes, ExitKind::Crash, 1)
+            .unwrap()
+            .unwrap();
+        let mut image = std::vec![0u8; 120];
+        image[..7].copy_from_slice(b"\\x7fELF\\x02\\x01\\x01");
+        image[16..18].copy_from_slice(&2u16.to_le_bytes());
+        image[18..20].copy_from_slice(&X86_64_ELF_MACHINE.to_le_bytes());
+        image[20..24].copy_from_slice(&1u32.to_le_bytes());
+        image[24..32].copy_from_slice(&0x400000u64.to_le_bytes());
+        image[32..40].copy_from_slice(&64u64.to_le_bytes());
+        image[52..54].copy_from_slice(&64u16.to_le_bytes());
+        image[54..56].copy_from_slice(&56u16.to_le_bytes());
+        image[56..58].copy_from_slice(&1u16.to_le_bytes());
+        image[64..68].copy_from_slice(&1u32.to_le_bytes());
+        image[68..72].copy_from_slice(&5u32.to_le_bytes());
+        image[72..80].copy_from_slice(&120u64.to_le_bytes());
+        image[80..88].copy_from_slice(&0x400000u64.to_le_bytes());
+        image[104..112].copy_from_slice(&0x1000u64.to_le_bytes());
+        image[112..120].copy_from_slice(&1u64.to_le_bytes());
+        let catalog = ServiceImageCatalog::<1>::new([Some(ServiceImage::new(
+            b"storage",
+            &image,
+            0,
+            RestartPolicy::Never,
+        ))])
+        .unwrap();
+        let mut env = FakeEnv;
+        let mut threads = FakeThreads;
+        assert_eq!(
+            launch_due_catalog_restart(
+                &catalog,
+                &mut services,
+                &mut processes,
+                &mut env,
+                &mut threads,
+                request,
+                2,
+                None,
+                crate::process::Limits,
+                0x1000,
+            ),
+            Err(RestartLaunchError::CatalogEntryMissing),
+        );
+        assert_eq!(processes.spawn_calls, 0);
+        assert_eq!(services.state(id), Ok(ServiceState::Backoff));
     }
 
     #[test]

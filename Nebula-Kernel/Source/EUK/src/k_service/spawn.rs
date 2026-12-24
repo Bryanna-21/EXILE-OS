@@ -97,6 +97,7 @@ pub fn spawn_elf_service<const P: usize, E: ProcessEnv, T: ServiceThreadFactory>
 #[derive(Debug, PartialEq, Eq)]
 pub enum RestartLaunchError<E> {
     NotDue,
+    CatalogEntryMissing,
     Spawn(SpawnError<E>),
     Bind(super::ServiceError),
     State(super::ServiceError),
@@ -169,6 +170,7 @@ pub fn launch_due_restart<
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum LaunchServiceError<E> {
+    CatalogEntryMissing,
     Reserve(super::ServiceError),
     Spawn(SpawnError<E>),
     ReservationCleanup(super::ServiceError),
@@ -179,6 +181,45 @@ pub enum LaunchServiceError<E> {
         state: super::ServiceError,
         rollback: super::ServiceError,
     },
+}
+
+/// Launches a due restart using the immutable catalog entry matching the service identity.
+/// The request's canonical D6 service name selects both the ELF and startup argument, preventing
+/// a supervisor from accidentally restarting one service with another service's image.
+pub fn launch_due_catalog_restart<
+    'a,
+    const N: usize,
+    const P: usize,
+    E: ProcessEnv,
+    T: ServiceThreadFactory,
+>(
+    catalog: &super::ServiceImageCatalog<'a, N>,
+    services: &mut super::ServiceTable<N>,
+    processes: &mut ProcessTable<P>,
+    env: &mut E,
+    threads: &mut T,
+    request: super::RestartRequest,
+    now: u64,
+    parent: Option<ProcHandle>,
+    limits: Limits,
+    kernel_pml4: u64,
+) -> Result<SpawnedService, RestartLaunchError<T::Error>> {
+    let image = catalog
+        .get(request.name.as_bytes())
+        .ok_or(RestartLaunchError::CatalogEntryMissing)?;
+    launch_due_restart(
+        services,
+        processes,
+        env,
+        threads,
+        request,
+        now,
+        parent,
+        limits,
+        kernel_pml4,
+        image.image(),
+        image.user_arg(),
+    )
 }
 
 /// Transactional initial launch for a named service. The service identity is reserved before
