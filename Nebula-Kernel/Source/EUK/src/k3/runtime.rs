@@ -2421,8 +2421,12 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         };
         let mut factory = K3ServiceThreadFactory { scheduler };
         let catalog = ServiceImageCatalog::<1>::new([Some(ServiceImage::new(
-            b"echo", USER_ELF, PROCESS_B_ARG, crate::k_service::RestartPolicy::Never,
-        ))]).unwrap_or_else(|_| fail("K-SERVICE image catalog validation failed"));
+            b"echo",
+            USER_ELF,
+            PROCESS_B_ARG,
+            crate::k_service::RestartPolicy::Never,
+        ))])
+        .unwrap_or_else(|_| fail("K-SERVICE image catalog validation failed"));
         let spawned = match launch_catalog_service(
             &catalog,
             &mut service_table,
