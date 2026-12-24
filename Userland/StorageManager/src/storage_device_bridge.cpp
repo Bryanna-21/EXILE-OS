@@ -1,6 +1,8 @@
 #include <exile/storage/storage_device_bridge.hpp>
 #include <exile/storage/posix_block_device.hpp>
 
+#include <algorithm>
+#include <new>
 #include <set>
 #include <utility>
 
@@ -75,10 +77,10 @@ Error StorageDeviceBridge::refresh(BlockDeviceDiscovery& discovery)
         return Error::unavailable;
     }
 
-    std::vector<std::pair<std::string, DeviceId>> registered;
+    std::vector<std::pair<std::size_t, DeviceId>> registered;
     try {
         registered.reserve(pending.size());
-        for (auto& item : pending) {
+        for (std::size_t index = 0; index < pending.size(); ++index) {\n            auto& item = pending[index];
             DeviceId id;
             error = registry_.register_device(item.device, id);
             if (error != Error::ok) {
@@ -86,7 +88,7 @@ Error StorageDeviceBridge::refresh(BlockDeviceDiscovery& discovery)
                     (void)registry_.unregister_device(added.second);
                 return error;
             }
-            registered.emplace_back(item.identity, id);
+            registered.emplace_back(index, id);
         }
 
         for (auto const& added : registered) {
@@ -105,7 +107,7 @@ Error StorageDeviceBridge::refresh(BlockDeviceDiscovery& discovery)
         }
     } catch (std::bad_alloc const&) {
         for (auto const& added : registered) {
-            devices_.erase(added.first);
+            devices_.erase(pending[added.first].identity);
             (void)registry_.unregister_device(added.second);
         }
         return Error::unavailable;
