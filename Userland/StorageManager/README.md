@@ -15,7 +15,7 @@ This is the service-side core, not a running daemon or a kernel IPC bridge. It i
 
 ## POSIX block-device adapter
 
-`posix_block_device.hpp` adds a bounded POSIX `pread`/`pwrite` adapter for regular disk-image files and block-device nodes. It validates supplied geometry, rejects non-regular/non-block paths, checks regular-image capacity, handles interrupted/short I/O, enforces read-only mode, and avoids following a final-component symlink when `O_NOFOLLOW` is available. Device identity and block geometry are deliberately supplied by a trusted discovery layer; the adapter does not infer them from arbitrary paths. This is an I/O backend and integration seam, not a running storage daemon or a kernel transport.
+`posix_block_device.hpp` adds a bounded POSIX `pread`/`pwrite` adapter for regular disk-image files and block-device nodes. It validates supplied geometry, rejects non-regular/non-block paths, checks regular-image capacity, handles interrupted/short I/O, enforces read-only mode, and avoids following a final-component symlink when `O_NOFOLLOW` is available. Device identity and block geometry are deliberately supplied by a trusted discovery layer; the adapter does not infer them from arbitrary paths. This is an I/O backend and integration seam, not a running storage daemon or a kernel transport. `storage_device_bridge.hpp` now connects a trusted discovery provider's stable identity, path, and geometry records to this backend and the ESM registry. It rejects duplicate identities/paths, refuses silent identity rebinding when geometry changes, treats failed enumeration as distinct from an empty bus, and removes disappeared devices through the Storage Manager so mounted devices remain protected. The provider is deliberately injected: this bridge does not scan sysfs, probe PCI, or invent a kernel-to-userland device ABI.
 
 ## Validation boundary
 
@@ -41,9 +41,11 @@ Sanitizers: configure with `-DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno
 - `include/exile/storage/storage_manager.hpp`: public storage and filesystem-driver interfaces.
 - `include/exile/storage/fat32.hpp`: read-only FAT32 driver interface.
 - `include/exile/storage/posix_block_device.hpp`: bounded POSIX block-device I/O adapter.
+- `include/exile/storage/storage_device_bridge.hpp`: trusted-discovery-to-backend registration bridge.
 - `include/exile/storage/vfs_mount_adapter.hpp`: ESM-to-C++-VFS mount adapter.
 - `src/storage_manager.cpp`: device registry, checked I/O, MBR/GPT parser, driver registry, and mount orchestration.
 - `src/fat32.cpp`: FAT32 volume validation, cluster traversal, namespace, and read path.
 - `src/posix_block_device.cpp`: checked file/block-device node I/O.
+- `src/storage_device_bridge.cpp`: discovery snapshot validation, backend creation, registration, and safe removal.
 - `src/vfs_mount_adapter.cpp`: concrete C++ VFS registration and lifecycle adapter.
-- `tests/esm_tests.cpp`, `tests/esm_vfs_adapter_tests.cpp`, `tests/fat32_tests.cpp`, `tests/storage_service_tests.cpp`, and `tests/posix_block_device_tests.cpp`: host regression suites.
+- `tests/esm_tests.cpp`, `tests/esm_vfs_adapter_tests.cpp`, `tests/fat32_tests.cpp`, `tests/storage_service_tests.cpp`, `tests/posix_block_device_tests.cpp`, and `tests/storage_device_bridge_tests.cpp`: host regression suites.
