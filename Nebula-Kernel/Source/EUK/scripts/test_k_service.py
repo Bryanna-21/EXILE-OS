@@ -16,7 +16,10 @@ STUBS = (r'''
 #[path = "__ELF_MODULE_PATH__"]
 mod elf_validation;
 mod elf {
-    pub use crate::elf_validation::{validate_elf64, ElfError};
+    pub use crate::elf_validation::ElfError as Error;
+    pub fn validate(image: &[u8]) -> Result<(), Error> {
+        crate::elf_validation::validate_elf64::<16>(image, 62).map(|_| ())
+    }
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub struct LoadedImage { pub entry: u64, pub initial_sp: u64 }
 }
