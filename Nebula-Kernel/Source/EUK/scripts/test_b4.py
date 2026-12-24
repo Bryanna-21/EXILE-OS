@@ -72,8 +72,7 @@ for rel in list(deps.values()) + b3_files + changed_outside_b3:
 decls = "".join(f'#[path = "{root / p}"]\npub mod {n};\n' for n, p in deps.items())
 # Mirror the kernel crate-root modules required by the current D5 compatibility layer.
 decls += f'#[path = "{root / "../../Core/Interrupts/src/lib.rs"}"]\npub mod nebula_interrupt_contract;\n'
-decls += f'#[path = "{root / "h2/mod.rs"}"]\npub mod h2;\n'
-decls += 'pub use h2::nebula_memory_contract;\n'
+decls += f'#[path = "{root / "../../Core/Memory/src/lib.rs"}"]\npub mod nebula_memory_contract;\n'
 decls += f'#[path = "{root / "d5/nebula_adapter.rs"}"]\npub mod d5_nebula_adapter;\n'
 decls += f'#[path = "{root / b3_root}"]\npub mod b3;\n'
 
