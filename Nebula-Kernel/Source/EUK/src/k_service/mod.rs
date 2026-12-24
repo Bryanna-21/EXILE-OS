@@ -969,7 +969,8 @@ mod tests {
 
         assert_eq!(launched.process, ProcHandle(2));
         assert_eq!(launched.pid, Pid(11));
-        assert_eq!(launched.image.entry, 0x400000);
+        // The host ProcessEnv maps the validated ELF into its test address space at 0x1000.
+        assert_eq!(launched.image.entry, 0x1000);
         assert_eq!(services.pid(id), Ok(Pid(11)));
         assert_eq!(services.state(id), Ok(ServiceState::Running));
         assert_eq!(processes.spawn_calls, 1);
