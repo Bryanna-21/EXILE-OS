@@ -30,7 +30,10 @@ use crate::frame::TrapFrame;
 use crate::g4::loader;
 use crate::gdt::{USER_CODE, USER_DATA};
 #[cfg(euk_k_service)]
-use crate::k_service::{ServiceId, ServiceThreadFactory};
+use crate::k_service::{
+    launch_service, RestartPolicy as KServiceRestartPolicy, ServiceId, ServiceTable,
+    ServiceThreadFactory,
+};
 use crate::k3::address_space_registry::{AddressSpaceBinding, AddressSpaceRegistry};
 use crate::k3::cr3_switch;
 use crate::k3::ipc_runtime::K3IpcRuntime;
@@ -796,6 +799,49 @@ impl ServiceThreadFactory for K3ServiceThreadFactory {
         if self.scheduler.reap(thread).is_err() {
             fail("K3 could not discard an unattached service thread");
         }
+    }
+}
+
+/// Minimal D5 environment used only while the opt-in live service launcher constructs a
+/// process. The full K3ProcessEnv is published after both fixture processes and D6 handles exist.
+#[cfg(euk_k_service)]
+struct K3ServiceLaunchEnv<'a> {
+    physical: &'a mut dyn PhysMem,
+    frames: &'a mut dyn FrameAlloc,
+    scheduler: &'static K3Scheduler,
+}
+
+#[cfg(euk_k_service)]
+impl ProcessEnv for K3ServiceLaunchEnv<'_> {
+    fn phys(&mut self) -> (&mut dyn PhysMem, &mut dyn FrameAlloc) {
+        (&mut *self.physical, &mut *self.frames)
+    }
+
+    fn current_thread(&self) -> Option<crate::thread::Handle> {
+        self.scheduler.current()
+    }
+
+    fn active_cr3(&self) -> u64 {
+        crate::smp::cpu_local::current().active_cr3()
+    }
+
+    fn kill_thread(&mut self, thread: crate::thread::Handle, status: i32) -> Result<(), EnvError> {
+        self.scheduler.kill(thread, status).map_err(|error| match error {
+            ThreadError::Stale => EnvError::Gone,
+            _ => EnvError::Failed,
+        })
+    }
+
+    fn reap_thread(&mut self, thread: crate::thread::Handle) -> Result<(), EnvError> {
+        self.scheduler.reap(thread).map(|_| ()).map_err(|error| match error {
+            KThreadError::Thread(ThreadError::Stale) => EnvError::Gone,
+            KThreadError::Thread(ThreadError::StillOnCpu) => EnvError::StillOnCpu,
+            _ => EnvError::Failed,
+        })
+    }
+
+    fn free_tls(&mut self, _key: u64) -> Result<(), EnvError> {
+        Ok(())
     }
 }
 
@@ -2233,14 +2279,17 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         fail("process A private user mappings");
     }
 
+    #[cfg(not(euk_k_service))]
     let mut space_b = match AddressSpace::new(&mut physical, frames, kernel_root) {
         Ok(space) => space,
         Err(_) => fail("D5 process B address-space creation"),
     };
+    #[cfg(not(euk_k_service))]
     let image_b = match loader::load(USER_ELF, &mut space_b, &mut physical, frames) {
         Ok(image) => image,
         Err(_) => fail("G4 process B ELF load"),
     };
+    #[cfg(not(euk_k_service))]
     if space_b
         .map_anon(&mut physical, frames, USER_DATA_VA, 4096, Perms::rw())
         .is_err()
@@ -2344,32 +2393,87 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     if ipc.check_invariants().is_err() || sync.live_objects() != 0 || sync.waiting_threads() != 0 {
         fail("K3 static D6 IPC/SyncDomain storage is not clean at startup");
     }
-    // Start B first so its user-origin receive blocks before A sends the message. Both
-    // threads are created by the existing dispatcher, which allocates and owns their stacks.
+    // Start B first so its user-origin receive blocks before A sends the message.
+    // With K-Service enabled, B is created by the transactional D5 ELF launcher; the K3-only
+    // build retains the original static fixture path.
     let priority = Priority::new(4).unwrap();
     let mut processes = core::pin::pin!(ProcessTable::<4>::new());
     let handle_a = match processes.create(None, Limits::DEFAULT, space_a) {
         Ok(handle) => handle,
         Err(_) => fail("D5 process A registration"),
     };
+
+    #[cfg(euk_k_service)]
+    let mut service_table = ServiceTable::<4>::new();
+    #[cfg(euk_k_service)]
+    let service_launch_guard = K3_RUNTIME_LOCK.lock();
+    #[cfg(euk_k_service)]
+    let (handle_b, thread_b) = {
+        let mut launch_env = K3ServiceLaunchEnv {
+            physical: &mut physical,
+            frames,
+            scheduler,
+        };
+        let mut factory = K3ServiceThreadFactory { scheduler };
+        let spawned = match launch_service(
+            &mut service_table,
+            processes.as_mut().get_mut(),
+            &mut launch_env,
+            &mut factory,
+            b"echo",
+            KServiceRestartPolicy::Never,
+            Some(handle_a),
+            Limits::DEFAULT,
+            kernel_root,
+            USER_ELF,
+            PROCESS_B_ARG,
+        ) {
+            Ok(spawned) => spawned,
+            Err(_) => fail("K-SERVICE transactional D5 ELF launch failed"),
+        };
+        // The new thread is Ready but cannot run until the runtime lock is released. Finish
+        // its private mappings now; its D5-derived CR3/PID binding is published below.
+        let (memory, frame_alloc) = launch_env.phys();
+        let space = match processes.space_mut(spawned.process) {
+            Ok(Some(space)) => space,
+            _ => fail("K-SERVICE D5-owned address space missing after launch"),
+        };
+        if space
+            .map_anon(memory, frame_alloc, USER_DATA_VA, 4096, Perms::rw())
+            .is_err()
+            || space
+                .map_anon(memory, frame_alloc, USER_MSG_VA, 4096, Perms::ro())
+                .is_err()
+            || space
+                .map_anon(memory, frame_alloc, USER_IPC_VA, 4096, Perms::rw())
+                .is_err()
+            || space.load_bytes(memory, USER_MSG_VA, MSG_B).is_err()
+        {
+            fail("K-SERVICE private user mappings");
+        }
+        drop(launch_env);
+        (spawned.process, spawned.thread)
+    };
+
+    #[cfg(not(euk_k_service))]
     let handle_b = match processes.create(Some(handle_a), Limits::DEFAULT, space_b) {
         Ok(handle) => handle,
         Err(_) => fail("D5 process B registration"),
     };
-    // The scheduler owns each thread's address-space identity. The architecture hook
-    // consumes that identity directly when it activates the corresponding CR3.
+    #[cfg(not(euk_k_service))]
     let thread_b = match scheduler.create_in_space(
         k3_entry(k3_process_entry),
-        2,
+        PROCESS_B_ARG,
         priority,
         K3_ADDRESS_SPACE_B,
     ) {
         Ok(thread) => thread,
         Err(_) => fail("D5 process B thread/stack allocation"),
     };
+
     let thread_a = match scheduler.create_in_space(
         k3_entry(k3_process_entry),
-        1,
+        PROCESS_A_ARG,
         priority,
         K3_ADDRESS_SPACE_A,
     ) {
@@ -2385,6 +2489,17 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
     if canonical_spaces != (Some(K3_ADDRESS_SPACE_A), Some(K3_ADDRESS_SPACE_B)) {
         fail("K3 canonical scheduler address-space ownership mismatch");
     }
+    #[cfg(euk_k_service)]
+    if processes
+        .add_thread_on(handle_a, 0, thread_a, None, TlsContext::default())
+        .is_err()
+        || processes
+            .prepare_launch_on(handle_a, 0, thread_a, &image_a.loaded, PROCESS_A_ARG)
+            .is_err()
+    {
+        fail("D5 client process thread ownership or launch preparation");
+    }
+    #[cfg(not(euk_k_service))]
     if processes
         .add_thread_on(handle_a, 0, thread_a, None, TlsContext::default())
         .is_err()
@@ -2470,6 +2585,8 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
         fail("K3 thread-to-address-space map publication verification");
     }
     crate::serial("EUK: K3 canonical address-space identities registered\n");
+    #[cfg(euk_k_service)]
+    drop(service_launch_guard);
 
     let pid_a = Pid(launch_a.pid.0);
     let pid_b = Pid(launch_b.pid.0);
