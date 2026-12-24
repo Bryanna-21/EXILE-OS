@@ -16,8 +16,8 @@ pub use capability::{
     grant_service_capability, revoke_service_capabilities, revoke_service_capability,
 };
 pub use image_catalog::{
-    CatalogError, ServiceImage, ServiceImageCatalog, MAX_SERVICE_IMAGE_NAME,
-    MAX_SERVICE_IMAGE_SEGMENTS, X86_64_ELF_MACHINE,
+    CatalogError, MAX_SERVICE_IMAGE_NAME, MAX_SERVICE_IMAGE_SEGMENTS, ServiceImage,
+    ServiceImageCatalog, X86_64_ELF_MACHINE,
 };
 pub use spawn::{
     LaunchServiceError, RestartLaunchError, ServiceThreadFactory, SpawnError, SpawnedService,
