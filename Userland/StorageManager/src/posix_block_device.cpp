@@ -86,23 +86,16 @@ Error PosixBlockDevice::open(std::string const& path, DeviceInfo info, std::shar
     return Error::ok;
 }
 
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wanalyzer-use-of-uninitialized-value"
-#endif
 DeviceInfo PosixBlockDevice::info() const
 {
-    return DeviceInfo {
-        std::string(info_.name.data(), info_.name.size()),
-        info_.block_size,
-        info_.block_count,
-        info_.read_only,
-        info_.removable
-    };
+    DeviceInfo result {};
+    result.name.assign(info_.name.data(), info_.name.size());
+    result.block_size = info_.block_size;
+    result.block_count = info_.block_count;
+    result.read_only = info_.read_only;
+    result.removable = info_.removable;
+    return result;
 }
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 Error PosixBlockDevice::read(Request request, uint8_t* output, size_t size)
 {
     return transfer(false, request, output, size);
