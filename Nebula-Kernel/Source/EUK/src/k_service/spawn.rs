@@ -169,6 +169,7 @@ pub fn launch_due_restart<
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum LaunchServiceError<E> {
+    CatalogEntryMissing,
     Reserve(super::ServiceError),
     Spawn(SpawnError<E>),
     ReservationCleanup(super::ServiceError),
