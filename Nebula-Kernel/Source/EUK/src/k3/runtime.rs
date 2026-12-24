@@ -31,8 +31,8 @@ use crate::g4::loader;
 use crate::gdt::{USER_CODE, USER_DATA};
 #[cfg(euk_k_service)]
 use crate::k_service::{
-    RestartPolicy as KServiceRestartPolicy, ServiceId, ServiceTable, ServiceThreadFactory,
-    launch_service,
+    ServiceId, ServiceImage, ServiceImageCatalog, ServiceTable, ServiceThreadFactory,
+    launch_catalog_service,
 };
 use crate::k3::address_space_registry::{AddressSpaceBinding, AddressSpaceRegistry};
 use crate::k3::cr3_switch;
@@ -2420,18 +2420,19 @@ pub fn run<const N: usize>(frames: &mut KernelFrames<'_, '_, 64, 64, N>, kernel_
             scheduler,
         };
         let mut factory = K3ServiceThreadFactory { scheduler };
-        let spawned = match launch_service(
+        let catalog = ServiceImageCatalog::<1>::new([Some(ServiceImage::new(
+            b"echo", USER_ELF, PROCESS_B_ARG, crate::k_service::RestartPolicy::Never,
+        ))]).unwrap_or_else(|_| fail("K-SERVICE image catalog validation failed"));
+        let spawned = match launch_catalog_service(
+            &catalog,
             &mut service_table,
             processes.as_mut().get_mut(),
             &mut launch_env,
             &mut factory,
             b"echo",
-            KServiceRestartPolicy::Never,
             Some(handle_a),
             Limits::DEFAULT,
             kernel_root,
-            USER_ELF,
-            PROCESS_B_ARG,
         ) {
             Ok(spawned) => spawned,
             Err(_) => fail("K-SERVICE transactional D5 ELF launch failed"),
