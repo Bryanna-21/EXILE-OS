@@ -245,9 +245,23 @@ def audit_protected():
                     and base_action.count(k2_anchor) == 1
                     and current_action == base_action.replace(k2_anchor, k2_matrix, 1)
                 )
+                # Dependabot may update only the pinned download-artifact major
+                # version. Compare the normalized action to main so this narrow
+                # dependency bump does not look like an unauthorized EUK change.
+                normalized_download_action = re.sub(
+                    r"(^[ \\t]*-[ \\t]*uses:[ \\t]*actions/download-artifact)@v8([ \\t]*$)",
+                    r"\\1@v4\\2",
+                    current_action,
+                    flags=re.MULTILINE,
+                )
+                allowed_download_artifact_bump = (
+                    base_action is not None
+                    and normalized_download_action == base_action
+                )
                 require(base_action is not None and
-                        (current_action == base_action or allowed_k2_runtime_addition),
-                        "downstream PR changed the consolidated EUK action outside the exact K2 runtime test addition")
+                        (current_action == base_action or allowed_k2_runtime_addition
+                         or allowed_download_artifact_bump),
+                        "downstream PR changed the consolidated EUK action outside the exact K2 runtime test addition or download-artifact version bump")
                 continue
             if rel == "Nebula-Kernel/Source/EUK/scripts/test_i1_integration.py" and head != m["branch"]:
                 current = f.read_text(encoding="utf-8")
