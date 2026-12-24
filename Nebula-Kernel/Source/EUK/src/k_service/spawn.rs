@@ -183,7 +183,6 @@ pub enum LaunchServiceError<E> {
     },
 }
 
-
 /// Launches a due restart using the immutable catalog entry matching the service identity.
 /// The request's canonical D6 service name selects both the ELF and startup argument, preventing
 /// a supervisor from accidentally restarting one service with another service's image.
