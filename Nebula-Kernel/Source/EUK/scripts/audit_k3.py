@@ -423,7 +423,7 @@ need("K3 per-process kernel stacks distinct and switched ok" in runtime
      and "K3 canonical scheduler address-space ownership mismatch" in runtime
      and "K3_ADDRESS_SPACE_A" in runtime and "K3_ADDRESS_SPACE_B" in runtime
      and "address_space: crate::thread::AddressSpaceId" in runtime
-     and "K3 dispatcher received an unregistered address-space identity" in runtime
+     and "K3 dispatcher received an unregistered D5 address-space identity" in runtime
      and "K3 canonical address-space identities registered" in runtime,
      "K3 architecture switch must own distinct stacks, update TSS/SYSCALL state and reclaim only after switch completion")
 need("Sysno::GetPid" in runtime and "Sysno::Yield" in runtime and "SyscallError::NoSys" in runtime
