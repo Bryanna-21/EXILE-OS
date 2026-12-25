@@ -20,7 +20,7 @@ Error Manager::register_service(Definition definition)
     return Error::ok;
 }
 
-void Manager::set_state(const std::string& name, State state, std::string error)
+void Manager::set_state(std::string const &name, State state, std::string error)
 {
     std::lock_guard lock(state_mutex_);
     auto it = entries_.find(name);
@@ -32,8 +32,8 @@ void Manager::set_state(const std::string& name, State state, std::string error)
         ++it->second.status.generation;
 }
 
-Error Manager::start_locked(const std::string& name, std::vector<std::string>& started,
-    std::vector<std::string>& visiting)
+Error Manager::start_locked(std::string const &name, std::vector<std::string> &started,
+    std::vector<std::string> &visiting)
 {
     auto it = entries_.find(name);
     if (it == entries_.end())
@@ -106,8 +106,8 @@ Error Manager::start(std::string_view requested)
     return error;
 }
 
-Error Manager::stop_locked(const std::string& name, std::vector<std::string>& stopped,
-    std::vector<std::string>& visiting)
+Error Manager::stop_locked(std::string const &name, std::vector<std::string> &stopped,
+    std::vector<std::string> &visiting)
 {
     auto it = entries_.find(name);
     if (it == entries_.end())
@@ -237,26 +237,16 @@ std::vector<Snapshot> Manager::snapshots() const
 const char* error_name(Error error) noexcept
 {
     switch (error) {
-    case Error::ok:
-        return "ok";
-    case Error::invalid_argument:
-        return "invalid_argument";
-    case Error::already_registered:
-        return "already_registered";
-    case Error::not_found:
-        return "not_found";
-    case Error::dependency_missing:
-        return "dependency_missing";
-    case Error::dependency_cycle:
-        return "dependency_cycle";
-    case Error::dependency_failed:
-        return "dependency_failed";
-    case Error::start_failed:
-        return "start_failed";
-    case Error::stop_failed:
-        return "stop_failed";
-    case Error::busy:
-        return "busy";
+    case Error::ok: return "ok";
+    case Error::invalid_argument: return "invalid_argument";
+    case Error::already_registered: return "already_registered";
+    case Error::not_found: return "not_found";
+    case Error::dependency_missing: return "dependency_missing";
+    case Error::dependency_cycle: return "dependency_cycle";
+    case Error::dependency_failed: return "dependency_failed";
+    case Error::start_failed: return "start_failed";
+    case Error::stop_failed: return "stop_failed";
+    case Error::busy: return "busy";
     }
     return "unknown";
 }
@@ -264,16 +254,11 @@ const char* error_name(Error error) noexcept
 const char* state_name(State state) noexcept
 {
     switch (state) {
-    case State::stopped:
-        return "stopped";
-    case State::starting:
-        return "starting";
-    case State::running:
-        return "running";
-    case State::stopping:
-        return "stopping";
-    case State::failed:
-        return "failed";
+    case State::stopped: return "stopped";
+    case State::starting: return "starting";
+    case State::running: return "running";
+    case State::stopping: return "stopping";
+    case State::failed: return "failed";
     }
     return "unknown";
 }
