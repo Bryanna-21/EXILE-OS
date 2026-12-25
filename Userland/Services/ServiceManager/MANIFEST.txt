@@ -1,0 +1,15 @@
+EXILE-OS REMAINING SYSTEMS — PHASE 1 SERVICE MANAGER FOUNDATION
+
+Integrated paths:
+- Userland/Services/ServiceManager/include/exile/services/service_manager.hpp
+- Userland/Services/ServiceManager/src/service_manager.cpp
+- Userland/Services/ServiceManager/CMakeLists.txt
+- Tests/ServiceManager/CMakeLists.txt
+- Tests/ServiceManager/service_manager_tests.cpp
+- Userland/Services/ServiceManager/config/service-manager.example.json
+- Userland/Services/ServiceManager/REPORTS/
+
+Build scope: hosted C++17 only.
+Kernel/default boot path modified: no.
+Legacy Kernel/ modified: no.
+Target/QEMU/physical hardware evidence: none.

@@ -1,1 +1,2 @@
 add_subdirectory(SystemServer)
+add_subdirectory(ServiceManager)
