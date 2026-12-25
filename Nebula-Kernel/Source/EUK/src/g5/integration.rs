@@ -33,9 +33,7 @@ pub fn route<const N: usize>(
     policy: &SyscallPolicy,
     registry: &Registry<N>,
 ) -> Result<Route, Errno> {
-    if number > crate::g5::numbers::MAX
-        || crate::g5::numbers::is_reserved(number)
-    {
+    if number > crate::g5::numbers::MAX || crate::g5::numbers::is_reserved(number) {
         return Ok(Route::Reject);
     }
 
@@ -140,25 +138,21 @@ pub fn handle_g5_core<const N: usize>(
             );
         }
         Err(error) => {
-            return crate::usermode::apply_outcome(
-                frame,
-                SyscallOutcome::Return(error.result()),
-            );
+            return crate::usermode::apply_outcome(frame, SyscallOutcome::Return(error.result()));
         }
     }
 
     let raw = RegisterArgs::new(
         frame.rax,
-        [frame.rdi, frame.rsi, frame.rdx, frame.r10, frame.r8, frame.r9],
+        [
+            frame.rdi, frame.rsi, frame.rdx, frame.r10, frame.r8, frame.r9,
+        ],
     );
 
     let result = match G5Args::try_from(raw) {
         Ok(args) => match dispatch::dispatch(
             services,
-            &crate::g5::security_context::SecurityContext::from_trusted_caller(
-                caller,
-                *policy,
-            ),
+            &crate::g5::security_context::SecurityContext::from_trusted_caller(caller, *policy),
             &args,
             registry,
         ) {
@@ -176,12 +170,8 @@ pub fn handle_g5_core<const N: usize>(
 mod tests {
     use super::*;
     use crate::g5::{
-        arguments::SyscallArgs,
-        errors::Errno,
-        numbers,
-        process_identity::ProcessIdentity,
-        service::KernelServices,
-        syscall_registry::Registry,
+        arguments::SyscallArgs, errors::Errno, numbers, process_identity::ProcessIdentity,
+        service::KernelServices, syscall_registry::Registry,
     };
 
     fn stub_handler(
@@ -219,8 +209,12 @@ mod tests {
     fn registered_core_and_extension_numbers_are_routable() {
         let policy = permitted_policy(&[numbers::SYS_CLOCK_GET, numbers::EXTENSION_FIRST]);
         let mut registry = Registry::<4>::new();
-        registry.register(numbers::SYS_CLOCK_GET, stub_handler).unwrap();
-        registry.register(numbers::EXTENSION_FIRST, stub_handler).unwrap();
+        registry
+            .register(numbers::SYS_CLOCK_GET, stub_handler)
+            .unwrap();
+        registry
+            .register(numbers::EXTENSION_FIRST, stub_handler)
+            .unwrap();
 
         assert_eq!(
             route(numbers::SYS_CLOCK_GET, &policy, &registry),
@@ -250,7 +244,6 @@ mod tests {
             Ok(Route::Reject)
         );
     }
-
 
     struct ExtensionTestServices {
         clock_calls: usize,
@@ -312,19 +305,14 @@ mod tests {
     #[test]
     fn registered_extension_dispatch_executes_its_handler() {
         let identity = ProcessIdentity::from_kernel(77, 3).unwrap();
-        let caller = crate::g5::owner_context::current_caller(
-            &ExtensionTestResolver(identity),
-        )
-        .unwrap();
+        let caller =
+            crate::g5::owner_context::current_caller(&ExtensionTestResolver(identity)).unwrap();
 
         let mut policy = SyscallPolicy::deny_all();
         policy.allow(numbers::EXTENSION_FIRST).unwrap();
 
         let context =
-            crate::g5::security_context::SecurityContext::from_trusted_caller(
-                caller,
-                policy,
-            );
+            crate::g5::security_context::SecurityContext::from_trusted_caller(caller, policy);
 
         let mut registry = Registry::<2>::new();
         registry
@@ -338,12 +326,7 @@ mod tests {
 
         let mut services = ExtensionTestServices { clock_calls: 0 };
 
-        let result = crate::g5::dispatch::dispatch(
-            &mut services,
-            &context,
-            &args,
-            &registry,
-        );
+        let result = crate::g5::dispatch::dispatch(&mut services, &context, &args, &registry);
 
         assert_eq!(result, Ok(0x1234));
         assert_eq!(services.clock_calls, 1);
@@ -351,16 +334,15 @@ mod tests {
 
     #[test]
     fn denied_reserved_and_unassigned_numbers_never_route() {
-        let policy = permitted_policy(&[
-            numbers::SYS_CLOCK_GET,
-            numbers::RESERVED_FIRST,
-            9,
-            15,
-        ]);
+        let policy = permitted_policy(&[numbers::SYS_CLOCK_GET, numbers::RESERVED_FIRST, 9, 15]);
         let registry = Registry::<2>::new();
 
         assert_eq!(
-            route(numbers::SYS_CLOCK_GET, &SyscallPolicy::deny_all(), &registry),
+            route(
+                numbers::SYS_CLOCK_GET,
+                &SyscallPolicy::deny_all(),
+                &registry
+            ),
             Err(Errno::Permission)
         );
         assert_eq!(
