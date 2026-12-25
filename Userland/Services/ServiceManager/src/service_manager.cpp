@@ -234,6 +234,7 @@ std::vector<Snapshot> Manager::snapshots() const
     return result;
 }
 
+// Keep error names stable for diagnostics and audit output.
 char const* error_name(Error error) noexcept
 {
     switch (error) {
