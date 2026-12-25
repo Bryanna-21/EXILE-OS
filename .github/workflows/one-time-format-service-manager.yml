@@ -1,0 +1,32 @@
+name: One-time ServiceManager formatter
+on:
+  push:
+    branches:
+      - delivery/nebula-process-hardware-2026-12-25
+permissions:
+  contents: write
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: delivery/nebula-process-hardware-2026-12-25
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install clang-format
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-format
+      - name: Format and commit
+        run: |
+          clang-format --version
+          clang-format -i Userland/Services/ServiceManager/src/service_manager.cpp
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Userland/Services/ServiceManager/src/service_manager.cpp
+          if git diff --cached --quiet; then
+            echo "No formatting changes required"
+            exit 0
+          fi
+          git commit -m "style(userland): apply clang-format 18 to ServiceManager"
+          git push origin HEAD:delivery/nebula-process-hardware-2026-12-25
