@@ -1,16 +1,11 @@
 //! Routing adapter that preserves the established D5 and B3 syscall implementations.
+use crate::g5::{
+    abi::RegisterArgs, arguments::SyscallArgs as G5Args, dispatch, errors::Errno,
+    policy::SyscallPolicy, service::KernelServices, syscall_registry::Registry,
+};
 use crate::{
     frame::TrapFrame,
     usermode::{FrameDisposition, SyscallHost, SyscallOutcome, UserMemory},
-};
-use crate::g5::{
-    abi::RegisterArgs,
-    arguments::SyscallArgs as G5Args,
-    dispatch,
-    errors::Errno,
-    policy::SyscallPolicy,
-    service::KernelServices,
-    syscall_registry::Registry,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
