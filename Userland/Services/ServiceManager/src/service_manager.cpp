@@ -20,7 +20,7 @@ Error Manager::register_service(Definition definition)
     return Error::ok;
 }
 
-void Manager::set_state(const std::string& name, State state, std::string error)
+void Manager::set_state(std::string const &name, State state, std::string error)
 {
     std::lock_guard lock(state_mutex_);
     auto it = entries_.find(name);
@@ -32,8 +32,8 @@ void Manager::set_state(const std::string& name, State state, std::string error)
         ++it->second.status.generation;
 }
 
-Error Manager::start_locked(const std::string& name, std::vector<std::string>& started,
-    std::vector<std::string>& visiting)
+Error Manager::start_locked(std::string const &name, std::vector<std::string> &started,
+    std::vector<std::string> &visiting)
 {
     auto it = entries_.find(name);
     if (it == entries_.end())
@@ -63,7 +63,11 @@ Error Manager::start_locked(const std::string& name, std::vector<std::string>& s
 
     set_state(name, State::starting);
     bool success = false;
-    try { success = it->second.definition.start(); } catch (...) { success = false; }
+    try {
+        success = it->second.definition.start();
+    } catch (...) {
+        success = false;
+    }
     if (!success) {
         set_state(name, State::failed, "start callback failed or threw");
         return Error::start_failed;
@@ -91,15 +95,19 @@ Error Manager::start(std::string_view requested)
             continue;
         set_state(*it, State::stopping);
         bool stopped = false;
-        try { stopped = entry->second.definition.stop(); } catch (...) { stopped = false; }
+        try {
+            stopped = entry->second.definition.stop();
+        } catch (...) {
+            stopped = false;
+        }
         set_state(*it, stopped ? State::stopped : State::failed,
             stopped ? std::string {} : "rollback stop failed or threw");
     }
     return error;
 }
 
-Error Manager::stop_locked(const std::string& name, std::vector<std::string>& stopped,
-    std::vector<std::string>& visiting)
+Error Manager::stop_locked(std::string const &name, std::vector<std::string> &stopped,
+    std::vector<std::string> &visiting)
 {
     auto it = entries_.find(name);
     if (it == entries_.end())
@@ -137,7 +145,11 @@ Error Manager::stop_locked(const std::string& name, std::vector<std::string>& st
     }
     set_state(name, State::stopping);
     bool success = false;
-    try { success = it->second.definition.stop(); } catch (...) { success = false; }
+    try {
+        success = it->second.definition.stop();
+    } catch (...) {
+        success = false;
+    }
     if (!success) {
         set_state(name, State::failed, "stop callback failed or threw");
         return Error::stop_failed;
@@ -191,7 +203,11 @@ Error Manager::health_check()
         if (current != State::running || !entry.definition.healthy)
             continue;
         bool healthy = false;
-        try { healthy = entry.definition.healthy(); } catch (...) { healthy = false; }
+        try {
+            healthy = entry.definition.healthy();
+        } catch (...) {
+            healthy = false;
+        }
         if (!healthy)
             set_state(name, State::failed, "health callback reported failure");
     }
