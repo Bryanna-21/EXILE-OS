@@ -222,6 +222,28 @@ mod tests {
     }
 
     #[test]
+    fn registered_d6_ipc_handlers_route_without_claiming_legacy_b3() {
+        let policy = permitted_policy(&[numbers::D6_IPC_SEND, numbers::B3_IPC_FIRST]);
+        let mut registry = Registry::<2>::new();
+        registry
+            .register(numbers::D6_IPC_SEND, stub_handler)
+            .unwrap();
+
+        assert_eq!(
+            route(numbers::D6_IPC_SEND, &policy, &registry),
+            Ok(Route::G5D6Ipc)
+        );
+        assert_eq!(
+            route(numbers::B3_IPC_FIRST, &policy, &registry),
+            Ok(Route::ExistingB3Ipc)
+        );
+        assert_eq!(
+            registry.register(numbers::B3_IPC_FIRST, stub_handler),
+            Err(Errno::Invalid)
+        );
+    }
+
+    #[test]
     fn established_d5_and_ipc_ranges_keep_their_owners() {
         let policy = permitted_policy(&[numbers::SYS_GETPID, numbers::B3_IPC_FIRST]);
         let registry = Registry::<1>::new();
