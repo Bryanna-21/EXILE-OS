@@ -436,7 +436,7 @@ mod tests {
 
     #[test]
     fn d6_ipc_dispatch_rejects_denied_and_unregistered_calls() {
-        use crate::usermode::{build_user_frame, FrameDisposition, ReturnPath};
+        use crate::usermode::{FrameDisposition, ReturnPath, build_user_frame};
 
         let identity = ProcessIdentity::from_kernel(89, 5).unwrap();
         let caller =
