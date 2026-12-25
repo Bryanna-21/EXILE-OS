@@ -166,10 +166,10 @@ pub fn handle_g5_core<const N: usize>(
 ///
 /// The caller identity must come from the scheduler/process-table resolver. This adapter only
 /// accepts the reserved D6 range; legacy B3 calls remain owned by the B3 dispatcher.
-pub fn handle_g5_d6_ipc<const N: usize>(
+pub fn handle_g5_d6_ipc<const N: usize, T: Copy>(
     frame: &mut TrapFrame,
     services: &mut dyn KernelServices,
-    caller: crate::g5::owner_context::TrustedCaller<crate::thread::Handle>,
+    caller: crate::g5::owner_context::TrustedCaller<T>,
     policy: &SyscallPolicy,
     registry: &Registry<N>,
 ) -> FrameDisposition {
@@ -406,6 +406,82 @@ mod tests {
 
         assert_eq!(result, Ok(0x1234));
         assert_eq!(services.clock_calls, 1);
+    }
+
+    #[test]
+    fn registered_d6_ipc_dispatch_uses_trusted_identity_and_policy() {
+        use crate::usermode::{build_user_frame, FrameDisposition, ReturnPath};
+
+        let identity = ProcessIdentity::from_kernel(88, 4).unwrap();
+        let caller =
+            crate::g5::owner_context::current_caller(&ExtensionTestResolver(identity)).unwrap();
+        let mut policy = SyscallPolicy::deny_all();
+        policy.allow(numbers::D6_IPC_SEND).unwrap();
+
+        let mut registry = Registry::<2>::new();
+        registry
+            .register(numbers::D6_IPC_SEND, extension_test_handler)
+            .unwrap();
+
+        let mut frame = build_user_frame(0x1000, 0x8000, 0).unwrap();
+        frame.rax = numbers::D6_IPC_SEND as u64;
+        let mut services = ExtensionTestServices { clock_calls: 0 };
+
+        assert_eq!(
+            handle_g5_d6_ipc(
+                &mut frame,
+                &mut services,
+                caller,
+                &policy,
+                &registry,
+            ),
+            FrameDisposition::Return(ReturnPath::Sysret)
+        );
+        assert_eq!(frame.rax, 0x1234);
+        assert_eq!(services.clock_calls, 1);
+    }
+
+    #[test]
+    fn d6_ipc_dispatch_rejects_denied_and_unregistered_calls() {
+        use crate::usermode::{build_user_frame, FrameDisposition, ReturnPath};
+
+        let identity = ProcessIdentity::from_kernel(89, 5).unwrap();
+        let caller =
+            crate::g5::owner_context::current_caller(&ExtensionTestResolver(identity)).unwrap();
+        let registry = Registry::<1>::new();
+        let mut services = ExtensionTestServices { clock_calls: 0 };
+
+        let mut denied = build_user_frame(0x1000, 0x8000, 0).unwrap();
+        denied.rax = numbers::D6_IPC_SEND as u64;
+        assert_eq!(
+            handle_g5_d6_ipc(
+                &mut denied,
+                &mut services,
+                caller,
+                &SyscallPolicy::deny_all(),
+                &registry,
+            ),
+            FrameDisposition::Return(ReturnPath::Sysret)
+        );
+        assert_eq!(denied.rax as i64, Errno::Permission.result());
+        assert_eq!(services.clock_calls, 0);
+
+        let mut unregistered = build_user_frame(0x1000, 0x8000, 0).unwrap();
+        unregistered.rax = numbers::D6_IPC_SEND as u64;
+        let mut policy = SyscallPolicy::deny_all();
+        policy.allow(numbers::D6_IPC_SEND).unwrap();
+        assert_eq!(
+            handle_g5_d6_ipc(
+                &mut unregistered,
+                &mut services,
+                caller,
+                &policy,
+                &registry,
+            ),
+            FrameDisposition::Return(ReturnPath::Sysret)
+        );
+        assert_eq!(unregistered.rax as i64, Errno::NotSupported.result());
+        assert_eq!(services.clock_calls, 0);
     }
 
     #[test]
