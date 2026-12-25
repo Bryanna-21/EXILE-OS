@@ -303,7 +303,11 @@ mod tests {
 
     #[test]
     fn established_d5_and_ipc_ranges_keep_their_owners() {
-        let policy = permitted_policy(&[numbers::SYS_GETPID, numbers::B3_IPC_FIRST]);
+        let policy = permitted_policy(&[
+            numbers::SYS_GETPID,
+            numbers::B3_IPC_FIRST,
+            numbers::D6_IPC_FIRST,
+        ]);
         let registry = Registry::<1>::new();
 
         assert_eq!(
