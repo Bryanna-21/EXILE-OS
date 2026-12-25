@@ -161,6 +161,65 @@ pub fn handle_g5_core<const N: usize>(
     crate::usermode::apply_outcome(frame, SyscallOutcome::Return(result))
 }
 
+
+/// Executes a registered D6 IPC call through the same trusted G5 policy and handler registry.
+///
+/// The caller identity must come from the scheduler/process-table resolver. This adapter only
+/// accepts the reserved D6 range; legacy B3 calls remain owned by the B3 dispatcher.
+pub fn handle_g5_d6_ipc<const N: usize>(
+    frame: &mut TrapFrame,
+    services: &mut dyn KernelServices,
+    caller: crate::g5::owner_context::TrustedCaller<crate::thread::Handle>,
+    policy: &SyscallPolicy,
+    registry: &Registry<N>,
+) -> FrameDisposition {
+    let number = match u16::try_from(frame.rax) {
+        Ok(number) => number,
+        Err(_) => {
+            return crate::usermode::apply_outcome(
+                frame,
+                SyscallOutcome::Return(Errno::NotSupported.result()),
+            );
+        }
+    };
+
+    match route(number, policy, registry) {
+        Ok(Route::G5D6Ipc) => {}
+        Ok(_) => {
+            return crate::usermode::apply_outcome(
+                frame,
+                SyscallOutcome::Return(Errno::NotSupported.result()),
+            );
+        }
+        Err(error) => {
+            return crate::usermode::apply_outcome(frame, SyscallOutcome::Return(error.result()));
+        }
+    }
+
+    let raw = RegisterArgs::new(
+        frame.rax,
+        [
+            frame.rdi, frame.rsi, frame.rdx, frame.r10, frame.r8, frame.r9,
+        ],
+    );
+
+    let result = match G5Args::try_from(raw) {
+        Ok(args) => match dispatch::dispatch(
+            services,
+            &crate::g5::security_context::SecurityContext::from_trusted_caller(caller, *policy),
+            &args,
+            registry,
+        ) {
+            Ok(value) if value <= i64::MAX as u64 => value as i64,
+            Ok(_) => Errno::Invalid.result(),
+            Err(error) => error.result(),
+        },
+        Err(error) => error.result(),
+    };
+
+    crate::usermode::apply_outcome(frame, SyscallOutcome::Return(result))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
