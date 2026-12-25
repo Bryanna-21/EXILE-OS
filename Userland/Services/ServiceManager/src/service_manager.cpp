@@ -63,7 +63,11 @@ Error Manager::start_locked(const std::string& name, std::vector<std::string>& s
 
     set_state(name, State::starting);
     bool success = false;
-    try { success = it->second.definition.start(); } catch (...) { success = false; }
+    try {
+        success = it->second.definition.start();
+    } catch (...) {
+        success = false;
+    }
     if (!success) {
         set_state(name, State::failed, "start callback failed or threw");
         return Error::start_failed;
@@ -91,7 +95,11 @@ Error Manager::start(std::string_view requested)
             continue;
         set_state(*it, State::stopping);
         bool stopped = false;
-        try { stopped = entry->second.definition.stop(); } catch (...) { stopped = false; }
+        try {
+            stopped = entry->second.definition.stop();
+        } catch (...) {
+            stopped = false;
+        }
         set_state(*it, stopped ? State::stopped : State::failed,
             stopped ? std::string {} : "rollback stop failed or threw");
     }
@@ -137,7 +145,11 @@ Error Manager::stop_locked(const std::string& name, std::vector<std::string>& st
     }
     set_state(name, State::stopping);
     bool success = false;
-    try { success = it->second.definition.stop(); } catch (...) { success = false; }
+    try {
+        success = it->second.definition.stop();
+    } catch (...) {
+        success = false;
+    }
     if (!success) {
         set_state(name, State::failed, "stop callback failed or threw");
         return Error::stop_failed;
@@ -191,7 +203,11 @@ Error Manager::health_check()
         if (current != State::running || !entry.definition.healthy)
             continue;
         bool healthy = false;
-        try { healthy = entry.definition.healthy(); } catch (...) { healthy = false; }
+        try {
+            healthy = entry.definition.healthy();
+        } catch (...) {
+            healthy = false;
+        }
         if (!healthy)
             set_state(name, State::failed, "health callback reported failure");
     }
@@ -221,16 +237,26 @@ std::vector<Snapshot> Manager::snapshots() const
 const char* error_name(Error error) noexcept
 {
     switch (error) {
-    case Error::ok: return "ok";
-    case Error::invalid_argument: return "invalid_argument";
-    case Error::already_registered: return "already_registered";
-    case Error::not_found: return "not_found";
-    case Error::dependency_missing: return "dependency_missing";
-    case Error::dependency_cycle: return "dependency_cycle";
-    case Error::dependency_failed: return "dependency_failed";
-    case Error::start_failed: return "start_failed";
-    case Error::stop_failed: return "stop_failed";
-    case Error::busy: return "busy";
+    case Error::ok:
+        return "ok";
+    case Error::invalid_argument:
+        return "invalid_argument";
+    case Error::already_registered:
+        return "already_registered";
+    case Error::not_found:
+        return "not_found";
+    case Error::dependency_missing:
+        return "dependency_missing";
+    case Error::dependency_cycle:
+        return "dependency_cycle";
+    case Error::dependency_failed:
+        return "dependency_failed";
+    case Error::start_failed:
+        return "start_failed";
+    case Error::stop_failed:
+        return "stop_failed";
+    case Error::busy:
+        return "busy";
     }
     return "unknown";
 }
@@ -238,11 +264,16 @@ const char* error_name(Error error) noexcept
 const char* state_name(State state) noexcept
 {
     switch (state) {
-    case State::stopped: return "stopped";
-    case State::starting: return "starting";
-    case State::running: return "running";
-    case State::stopping: return "stopping";
-    case State::failed: return "failed";
+    case State::stopped:
+        return "stopped";
+    case State::starting:
+        return "starting";
+    case State::running:
+        return "running";
+    case State::stopping:
+        return "stopping";
+    case State::failed:
+        return "failed";
     }
     return "unknown";
 }
