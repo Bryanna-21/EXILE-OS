@@ -34,13 +34,14 @@ use crate::k_service::{
     ExitKind, ServiceId, ServiceImage, ServiceImageCatalog, ServiceState, ServiceTable,
     ServiceThreadFactory, launch_catalog_service,
 };
-use crate::k3::address_space_registry::{AddressSpaceBinding, AddressSpaceRegistry};
+use crate::k3::address_space_registry::{AddressSpaceRegistry, Binding as AddressSpaceBinding};
 use crate::k3::cr3_switch;
 use crate::k3::ipc_runtime::K3IpcRuntime;
 use crate::kstack::{GUARD_BYTES, StackPool};
 use crate::kthread::{
     Config as KThreadConfig, Error as KThreadError, MemError, StackMemory, ThreadParams,
 };
+use crate::nebula_memory_contract::{PhysAddr, PhysicalMemory};
 use crate::process::{
     EnvError, ExitStatus, Limits, Pid, ProcHandle, ProcState, ProcessEnv, ProcessTable,
 };
@@ -543,7 +544,7 @@ impl ProcessEnv for K3ProcessEnv<'_> {
             .map_err(crate::process::Error::Space)?;
         // D5 has completed the cross-CPU active-root check before this mapping is retired.
         // Remove by the owned AddressSpace pointer, not by a fixed A/B/C process label.
-        let _ = K3_ADDRESS_SPACES.remove_by_space(space_ptr);
+        let _ = K3_ADDRESS_SPACES.remove_by_space(space_ptr as usize);
         if K3_SPACE_A.load(Ordering::Acquire) == space_ptr {
             K3_SPACE_A.store(core::ptr::null_mut(), Ordering::Release);
             K3_CR3_A.store(0, Ordering::Release);
@@ -699,6 +700,12 @@ fn k3_switch_complete(previous: Option<crate::thread::Handle>) {
         return;
     }
     let (processes, env) = unsafe { runtime_state(&state_guard) };
+    // Capture the PID before collection: D5 releases a parentless process as soon as its last
+    // thread is collected, after which the handle is stale.
+    #[cfg(euk_k_service)]
+    let reaped_pid = processes
+        .pid(process)
+        .unwrap_or_else(|_| fail("K-Service reaper cannot resolve the exiting D5 PID"));
     if processes
         .thread_exited_on(env, cpu as u32, process, thread, status)
         .is_err()
@@ -713,11 +720,8 @@ fn k3_switch_complete(previous: Option<crate::thread::Handle>) {
         if table_ptr.is_null() {
             fail("K-Service reaper has no published service table");
         }
-        let pid = processes
-            .pid(process)
-            .unwrap_or_else(|_| fail("K-Service reaper cannot resolve the reaped D5 PID"));
         let table = unsafe { &mut *table_ptr };
-        if let Some(service) = table.service_for_process(pid) {
+        if let Some(service) = table.service_for_process(reaped_pid) {
             let exit_kind = match status {
                 0 => ExitKind::Clean,
                 -1 => ExitKind::Fault,
@@ -1063,7 +1067,8 @@ fn fail(reason: &str) -> ! {
 
 fn read_word(physical: &DirectPhys, address: u64) -> u64 {
     let mut bytes = [0u8; 8];
-    if physical.read_bytes(address, &mut bytes).is_err() {
+    let read = PhysAddr::new(address).and_then(|address| physical.read_bytes(address, &mut bytes));
+    if read.is_err() {
         fail("private user data frame outside the kernel direct map");
     }
     u64::from_le_bytes(bytes)
