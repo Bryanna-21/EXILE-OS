@@ -9,10 +9,12 @@ Error Manager::register_service(Definition definition)
 {
     if (definition.name.empty() || !definition.start || !definition.stop)
         return Error::invalid_argument;
+
     std::lock_guard operation(operation_mutex_);
     std::lock_guard state(state_mutex_);
     if (entries_.find(definition.name) != entries_.end())
         return Error::already_registered;
+
     auto name = definition.name;
     Snapshot status;
     status.name = name;
@@ -20,26 +22,28 @@ Error Manager::register_service(Definition definition)
     return Error::ok;
 }
 
-void Manager::set_state(const std::string& name, State state, std::string error)
+void Manager::set_state(std::string const &name, State state, std::string error)
 {
     std::lock_guard lock(state_mutex_);
     auto it = entries_.find(name);
     if (it == entries_.end())
         return;
+
     it->second.status.state = state;
     it->second.status.last_error = std::move(error);
     if (state == State::running)
         ++it->second.status.generation;
 }
 
-Error Manager::start_locked(const std::string& name, std::vector<std::string>& started,
-    std::vector<std::string>& visiting)
+Error Manager::start_locked(std::string const &name, std::vector<std::string> &started,
+    std::vector<std::string> &visiting)
 {
     auto it = entries_.find(name);
     if (it == entries_.end())
         return Error::not_found;
     if (std::find(visiting.begin(), visiting.end(), name) != visiting.end())
         return Error::dependency_cycle;
+
     {
         std::lock_guard lock(state_mutex_);
         auto state = it->second.status.state;
@@ -50,7 +54,7 @@ Error Manager::start_locked(const std::string& name, std::vector<std::string>& s
     }
 
     visiting.push_back(name);
-    for (auto const& dependency : it->second.definition.dependencies) {
+    for (auto const &dependency : it->second.definition.dependencies) {
         auto error = start_locked(dependency, started, visiting);
         if (error != Error::ok) {
             visiting.pop_back();
@@ -63,11 +67,16 @@ Error Manager::start_locked(const std::string& name, std::vector<std::string>& s
 
     set_state(name, State::starting);
     bool success = false;
-    try { success = it->second.definition.start(); } catch (...) { success = false; }
+    try {
+        success = it->second.definition.start();
+    } catch (...) {
+        success = false;
+    }
     if (!success) {
         set_state(name, State::failed, "start callback failed or threw");
         return Error::start_failed;
     }
+
     set_state(name, State::running);
     started.push_back(name);
     return Error::ok;
@@ -77,6 +86,7 @@ Error Manager::start(std::string_view requested)
 {
     if (requested.empty())
         return Error::invalid_argument;
+
     std::lock_guard operation(operation_mutex_);
     std::vector<std::string> started;
     std::vector<std::string> visiting;
@@ -89,30 +99,37 @@ Error Manager::start(std::string_view requested)
         auto entry = entries_.find(*it);
         if (entry == entries_.end())
             continue;
+
         set_state(*it, State::stopping);
         bool stopped = false;
-        try { stopped = entry->second.definition.stop(); } catch (...) { stopped = false; }
+        try {
+            stopped = entry->second.definition.stop();
+        } catch (...) {
+            stopped = false;
+        }
         set_state(*it, stopped ? State::stopped : State::failed,
             stopped ? std::string {} : "rollback stop failed or threw");
     }
     return error;
 }
 
-Error Manager::stop_locked(const std::string& name, std::vector<std::string>& stopped,
-    std::vector<std::string>& visiting)
+Error Manager::stop_locked(std::string const &name, std::vector<std::string> &stopped,
+    std::vector<std::string> &visiting)
 {
     auto it = entries_.find(name);
     if (it == entries_.end())
         return Error::not_found;
     if (std::find(visiting.begin(), visiting.end(), name) != visiting.end())
         return Error::dependency_cycle;
+
     visiting.push_back(name);
 
     // Dependents must stop before the service they rely on.
-    for (auto const& [other_name, other] : entries_) {
+    for (auto const &[other_name, other] : entries_) {
         if (std::find(other.definition.dependencies.begin(), other.definition.dependencies.end(), name)
             == other.definition.dependencies.end())
             continue;
+
         State dependent_state;
         {
             std::lock_guard lock(state_mutex_);
@@ -135,13 +152,19 @@ Error Manager::stop_locked(const std::string& name, std::vector<std::string>& st
         if (it->second.status.state != State::running && it->second.status.state != State::failed)
             return Error::busy;
     }
+
     set_state(name, State::stopping);
     bool success = false;
-    try { success = it->second.definition.stop(); } catch (...) { success = false; }
+    try {
+        success = it->second.definition.stop();
+    } catch (...) {
+        success = false;
+    }
     if (!success) {
         set_state(name, State::failed, "stop callback failed or threw");
         return Error::stop_failed;
     }
+
     set_state(name, State::stopped);
     stopped.push_back(name);
     return Error::ok;
@@ -151,6 +174,7 @@ Error Manager::stop(std::string_view requested)
 {
     if (requested.empty())
         return Error::invalid_argument;
+
     std::lock_guard operation(operation_mutex_);
     std::vector<std::string> stopped;
     std::vector<std::string> visiting;
@@ -163,13 +187,14 @@ Error Manager::restart_failed()
     std::vector<std::string> candidates;
     {
         std::lock_guard lock(state_mutex_);
-        for (auto const& [name, entry] : entries_) {
+        for (auto const &[name, entry] : entries_) {
             if (entry.status.state == State::failed
                 && entry.definition.restart_policy != RestartPolicy::never)
                 candidates.push_back(name);
         }
     }
-    for (auto const& name : candidates) {
+
+    for (auto const &name : candidates) {
         std::vector<std::string> started;
         std::vector<std::string> visiting;
         auto error = start_locked(name, started, visiting);
@@ -182,7 +207,7 @@ Error Manager::restart_failed()
 Error Manager::health_check()
 {
     std::lock_guard operation(operation_mutex_);
-    for (auto& [name, entry] : entries_) {
+    for (auto &[name, entry] : entries_) {
         State current;
         {
             std::lock_guard lock(state_mutex_);
@@ -190,20 +215,26 @@ Error Manager::health_check()
         }
         if (current != State::running || !entry.definition.healthy)
             continue;
+
         bool healthy = false;
-        try { healthy = entry.definition.healthy(); } catch (...) { healthy = false; }
+        try {
+            healthy = entry.definition.healthy();
+        } catch (...) {
+            healthy = false;
+        }
         if (!healthy)
             set_state(name, State::failed, "health callback reported failure");
     }
     return Error::ok;
 }
 
-bool Manager::snapshot(std::string_view name, Snapshot& out) const
+bool Manager::snapshot(std::string_view name, Snapshot &out) const
 {
     std::lock_guard lock(state_mutex_);
     auto it = entries_.find(name);
     if (it == entries_.end())
         return false;
+
     out = it->second.status;
     return true;
 }
@@ -213,36 +244,51 @@ std::vector<Snapshot> Manager::snapshots() const
     std::lock_guard lock(state_mutex_);
     std::vector<Snapshot> result;
     result.reserve(entries_.size());
-    for (auto const& [_, entry] : entries_)
+    for (auto const &[_, entry] : entries_)
         result.push_back(entry.status);
     return result;
 }
 
-const char* error_name(Error error) noexcept
+char const *error_name(Error error) noexcept
 {
     switch (error) {
-    case Error::ok: return "ok";
-    case Error::invalid_argument: return "invalid_argument";
-    case Error::already_registered: return "already_registered";
-    case Error::not_found: return "not_found";
-    case Error::dependency_missing: return "dependency_missing";
-    case Error::dependency_cycle: return "dependency_cycle";
-    case Error::dependency_failed: return "dependency_failed";
-    case Error::start_failed: return "start_failed";
-    case Error::stop_failed: return "stop_failed";
-    case Error::busy: return "busy";
+    case Error::ok:
+        return "ok";
+    case Error::invalid_argument:
+        return "invalid_argument";
+    case Error::already_registered:
+        return "already_registered";
+    case Error::not_found:
+        return "not_found";
+    case Error::dependency_missing:
+        return "dependency_missing";
+    case Error::dependency_cycle:
+        return "dependency_cycle";
+    case Error::dependency_failed:
+        return "dependency_failed";
+    case Error::start_failed:
+        return "start_failed";
+    case Error::stop_failed:
+        return "stop_failed";
+    case Error::busy:
+        return "busy";
     }
     return "unknown";
 }
 
-const char* state_name(State state) noexcept
+char const *state_name(State state) noexcept
 {
     switch (state) {
-    case State::stopped: return "stopped";
-    case State::starting: return "starting";
-    case State::running: return "running";
-    case State::stopping: return "stopping";
-    case State::failed: return "failed";
+    case State::stopped:
+        return "stopped";
+    case State::starting:
+        return "starting";
+    case State::running:
+        return "running";
+    case State::stopping:
+        return "stopping";
+    case State::failed:
+        return "failed";
     }
     return "unknown";
 }
