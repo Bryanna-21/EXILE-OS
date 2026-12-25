@@ -242,8 +242,12 @@ mod tests {
             Ok(Route::ExistingD5)
         );
         assert_eq!(
-            route(numbers::IPC_FIRST, &policy, &registry),
+            route(numbers::B3_IPC_FIRST, &policy, &registry),
             Ok(Route::ExistingB3Ipc)
+        );
+        assert_eq!(
+            route(numbers::D6_IPC_FIRST, &policy, &registry),
+            Ok(Route::Reject)
         );
     }
 
