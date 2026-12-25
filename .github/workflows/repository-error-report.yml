@@ -1,0 +1,217 @@
+name: Repository Error Report
+
+on:
+  workflow_run:
+    workflows:
+      - EXILE OS CI Pipeline
+      - Storage Manager VFS Integration
+      - EXILE Toolchain
+    types: [completed]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 2 * * *"
+
+permissions:
+  actions: read
+  checks: read
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: repository-error-report
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    name: Collect repository CI failures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Collect recent workflow runs, failed jobs, steps, and log excerpts
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const { data } = await github.rest.actions.listWorkflowRunsForRepo({
+              owner, repo, per_page: 100
+            });
+            const terminalFailures = new Set(['failure', 'timed_out', 'action_required', 'startup_failure']);
+            const selected = data.workflow_runs.filter(run =>
+              terminalFailures.has(run.conclusion) || run.conclusion === 'cancelled'
+            ).slice(0, 40);
+
+            // On workflow_run, explicitly retain the triggering run even if pagination/filtering changes.
+            if (context.eventName === 'workflow_run') {
+              const trigger = context.payload.workflow_run;
+              if (trigger && !selected.some(run => run.id === trigger.id) &&
+                  (terminalFailures.has(trigger.conclusion) || trigger.conclusion === 'cancelled')) {
+                selected.unshift(trigger);
+              }
+            }
+
+            const reports = [];
+            for (const run of selected) {
+              const jobsResponse = await github.rest.actions.listJobsForWorkflowRun({
+                owner, repo, run_id: run.id, per_page: 100
+              });
+              const failedJobs = jobsResponse.data.jobs.filter(job =>
+                job.conclusion && job.conclusion !== 'success' && job.conclusion !== 'skipped'
+              );
+              const jobs = [];
+              for (const job of failedJobs) {
+                let log = '';
+                try {
+                  const response = await github.request(
+                    'GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs',
+                    { owner, repo, job_id: job.id, request: { redirect: 'manual' } }
+                  );
+                  if (response.headers.location) {
+                    const downloaded = await fetch(response.headers.location);
+                    if (downloaded.ok) log = await downloaded.text();
+                  } else if (typeof response.data === 'string') {
+                    log = response.data;
+                  }
+                } catch (error) {
+                  log = 'Log retrieval unavailable: ' + error.message;
+                }
+                const lines = log.split(/\r?\n/);
+                const matches = [];
+                const pattern = /(error:|fatal:|failed|failure|exception|traceback|undefined reference|cannot find|not found|assertion|panicked|warning:)/i;
+                for (let i = 0; i < lines.length; i++) {
+                  if (pattern.test(lines[i])) {
+                    matches.push(lines.slice(Math.max(0, i - 1), Math.min(lines.length, i + 3)).join('\n'));
+                  }
+                }
+                const excerpt = [...new Set(matches)].slice(-35).join('\n...\n').slice(-14000);
+                jobs.push({
+                  name: job.name, conclusion: job.conclusion, html_url: job.html_url,
+                  started_at: job.started_at, completed_at: job.completed_at,
+                  failed_steps: (job.steps || []).filter(step =>
+                    step.conclusion && step.conclusion !== 'success' && step.conclusion !== 'skipped'
+                  ).map(step => ({ name: step.name, conclusion: step.conclusion })),
+                  log_excerpt: excerpt || (log ? log.slice(-5000) : 'No log excerpt could be retrieved.')
+                });
+              }
+              reports.push({
+                id: run.id, name: run.name, workflow_id: run.workflow_id,
+                event: run.event, status: run.status, conclusion: run.conclusion,
+                branch: run.head_branch, commit: run.head_sha,
+                created_at: run.created_at, updated_at: run.updated_at,
+                html_url: run.html_url, jobs
+              });
+            }
+
+            const payload = {
+              repository: owner + '/' + repo,
+              generated_at: new Date().toISOString(),
+              trigger: context.eventName,
+              scanned_runs: data.total_count,
+              included_failures: reports.length,
+              reports
+            };
+            fs.writeFileSync('repository-errors.json', JSON.stringify(payload, null, 2));
+            core.info(`Scanned latest ${data.workflow_runs.length} workflow runs; included ${reports.length} failed/cancelled runs.`);
+
+      - name: Install PDF generator
+        run: python -m pip install --disable-pip-version-check reportlab
+
+      - name: Generate PDF report
+        run: |
+          python - <<'PY'
+          import json
+          from xml.sax.saxutils import escape
+          from reportlab.lib import colors
+          from reportlab.lib.enums import TA_CENTER
+          from reportlab.lib.pagesizes import A4
+          from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+          from reportlab.lib.units import mm
+          from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak, Preformatted, KeepTogether
+
+          with open("repository-errors.json", encoding="utf-8") as f:
+              data = json.load(f)
+
+          doc = SimpleDocTemplate(
+              "repository-errors.pdf", pagesize=A4,
+              rightMargin=16*mm, leftMargin=16*mm, topMargin=17*mm, bottomMargin=17*mm
+          )
+          styles = getSampleStyleSheet()
+          styles.add(ParagraphStyle(name="ReportTitle", parent=styles["Title"], alignment=TA_CENTER, textColor=colors.HexColor("#17365D"), spaceAfter=8))
+          styles.add(ParagraphStyle(name="Small", parent=styles["BodyText"], fontSize=8, leading=10, textColor=colors.HexColor("#444444")))
+          styles.add(ParagraphStyle(name="JobHeading", parent=styles["Heading3"], fontSize=10, leading=12, spaceBefore=8, spaceAfter=4))
+          styles.add(ParagraphStyle(name="Log", fontName="Courier", fontSize=6.4, leading=8, leftIndent=5, rightIndent=5, backColor=colors.HexColor("#F1F3F5"), borderPadding=5, spaceAfter=6, wordWrap="CJK"))
+
+          story = [
+              Paragraph("EXILE-OS Repository Error Report", styles["ReportTitle"]),
+              Paragraph("Generated: " + escape(data["generated_at"]) + " | Trigger: " + escape(data["trigger"]), styles["Small"]),
+              Paragraph("Repository: " + escape(data["repository"]), styles["Small"]),
+              Spacer(1, 5*mm)
+          ]
+          summary = [
+              ["Metric", "Result"],
+              ["Workflow runs scanned (latest page)", str(data["scanned_runs"])],
+              ["Failed or cancelled runs included", str(data["included_failures"])],
+              ["Report scope", "GitHub Actions workflow failures; not a full source-code static analysis"]
+          ]
+          table = Table(summary, colWidths=[65*mm, 105*mm])
+          table.setStyle(TableStyle([
+              ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#17365D")),
+              ("TEXTCOLOR", (0,0), (-1,0), colors.white),
+              ("FONTNAME", (0,0), (-1,0), "Helvetica-Bold"),
+              ("GRID", (0,0), (-1,-1), .35, colors.HexColor("#B7C9D6")),
+              ("BACKGROUND", (0,1), (-1,-1), colors.HexColor("#F5F8FA")),
+              ("VALIGN", (0,0), (-1,-1), "TOP"),
+              ("FONTSIZE", (0,0), (-1,-1), 8),
+              ("LEFTPADDING", (0,0), (-1,-1), 6),
+              ("RIGHTPADDING", (0,0), (-1,-1), 6),
+              ("TOPPADDING", (0,0), (-1,-1), 5),
+              ("BOTTOMPADDING", (0,0), (-1,-1), 5)
+          ]))
+          story += [table, Spacer(1, 6*mm)]
+
+          if not data["reports"]:
+              story.append(Paragraph("No failed or cancelled workflow runs were found in the latest 100 runs.", styles["Heading2"]))
+          for index, run in enumerate(data["reports"], 1):
+              story.append(Paragraph(f"{index}. {escape(str(run.get('name') or 'Unnamed workflow'))} — {escape(str(run.get('conclusion') or 'unknown').upper())}", styles["Heading2"]))
+              details = (
+                  f"Branch: {run.get('branch') or 'unknown'}<br/>"
+                  f"Commit: {run.get('commit') or 'unknown'}<br/>"
+                  f"Event: {run.get('event') or 'unknown'} | Run ID: {run.get('id')}<br/>"
+                  f"Created: {run.get('created_at') or 'unknown'}<br/>"
+                  f"Run: <link href=\"{escape(run.get('html_url') or '')}\" color=\"#1155CC\">{escape(run.get('html_url') or 'Open run')}</link>"
+              )
+              story.append(Paragraph(details, styles["Small"]))
+              if not run.get("jobs"):
+                  story.append(Paragraph("No failed job details were returned for this run.", styles["Small"]))
+              for job in run.get("jobs", []):
+                  failed_steps = job.get("failed_steps") or []
+                  step_text = ", ".join(f"{s.get('name')} ({s.get('conclusion')})" for s in failed_steps) or "No individual failed step was identified"
+                  story.append(KeepTogether([
+                      Paragraph(f"Job: {escape(job.get('name') or 'unknown')} — {escape(str(job.get('conclusion') or 'unknown'))}", styles["JobHeading"]),
+                      Paragraph("Failed steps: " + escape(step_text), styles["Small"])
+                  ]))
+                  excerpt = (job.get("log_excerpt") or "No log excerpt available.")[:14000]
+                  story.append(Preformatted(excerpt, styles["Log"], maxLineLength=115))
+              story.append(Spacer(1, 4*mm))
+
+          def footer(canvas, document):
+              canvas.saveState()
+              canvas.setFont("Helvetica", 7)
+              canvas.setFillColor(colors.HexColor("#666666"))
+              canvas.drawString(16*mm, 9*mm, "EXILE-OS CI diagnostics — verify against the live GitHub run before changing code")
+              canvas.drawRightString(A4[0]-16*mm, 9*mm, f"Page {document.page}")
+              canvas.restoreState()
+
+          doc.build(story, onFirstPage=footer, onLaterPages=footer)
+          PY
+
+      - name: Upload PDF and raw diagnostic data
+        uses: actions/upload-artifact@v7
+        with:
+          name: exile-os-repository-error-report
+          path: |
+            repository-errors.pdf
+            repository-errors.json
+          if-no-files-found: error
+          retention-days: 30
