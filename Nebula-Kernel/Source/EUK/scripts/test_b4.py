@@ -75,6 +75,7 @@ decls += f'#[path = "{root / "../../Core/Interrupts/src/lib.rs"}"]\npub mod nebu
 decls += f'#[path = "{root / "../../Core/Memory/src/lib.rs"}"]\npub mod nebula_memory_contract;\n'
 decls += f'#[path = "{root / "src/d5/nebula_adapter.rs"}"]\npub mod d5_nebula_adapter;\n'
 decls += f'#[path = "{root / b3_root}"]\npub mod b3;\n'
+decls += f'pub mod e3 {{ pub mod vm {{ #[path = "{root / "src/e3/vm/tlb.rs"}"] pub mod tlb; }} }}\n'
 
 # --------------------------------------------------------------------------------------------
 print("== Host tests: B3 + B4 (real scheduler, real context switches, real process table)", flush=True)

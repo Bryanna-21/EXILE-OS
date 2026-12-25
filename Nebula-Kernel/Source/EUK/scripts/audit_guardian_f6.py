@@ -315,7 +315,17 @@ def main() -> None:
     if "guardian_f6" in kernel:
         raise SystemExit("F6 validation must not add a production boot module")
 
-    workflow = (REPO / ".github/workflows/guardian-f6.yml").read_text(encoding="utf-8")
+    dedicated = REPO / ".github/workflows/guardian-f6.yml"
+    if dedicated.is_file():
+        workflow = dedicated.read_text(encoding="utf-8")
+    else:
+        workflow = "\n".join(
+            (REPO / name).read_text(encoding="utf-8")
+            for name in (".github/workflows/pipeline.yml", ".github/actions/euk/action.yml")
+        )
+        for runner in ("test_guardian_f6.py", "test_guardian_f7.py"):
+            if runner not in workflow:
+                raise SystemExit(f"consolidated EUK action omits required GUARDIAN runner: {runner}")
     if "permissions:" not in workflow or "contents: read" not in workflow:
         raise SystemExit("F6 workflow must use read-only repository permissions")
     if "continue-on-error" in workflow or "|| true" in workflow:
