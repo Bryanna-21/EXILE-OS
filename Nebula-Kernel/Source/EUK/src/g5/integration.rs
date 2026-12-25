@@ -161,7 +161,6 @@ pub fn handle_g5_core<const N: usize>(
     crate::usermode::apply_outcome(frame, SyscallOutcome::Return(result))
 }
 
-
 /// Executes a registered D6 IPC call through the same trusted G5 policy and handler registry.
 ///
 /// The caller identity must come from the scheduler/process-table resolver. This adapter only
@@ -410,7 +409,7 @@ mod tests {
 
     #[test]
     fn registered_d6_ipc_dispatch_uses_trusted_identity_and_policy() {
-        use crate::usermode::{build_user_frame, FrameDisposition, ReturnPath};
+        use crate::usermode::{FrameDisposition, ReturnPath, build_user_frame};
 
         let identity = ProcessIdentity::from_kernel(88, 4).unwrap();
         let caller =
@@ -428,13 +427,7 @@ mod tests {
         let mut services = ExtensionTestServices { clock_calls: 0 };
 
         assert_eq!(
-            handle_g5_d6_ipc(
-                &mut frame,
-                &mut services,
-                caller,
-                &policy,
-                &registry,
-            ),
+            handle_g5_d6_ipc(&mut frame, &mut services, caller, &policy, &registry,),
             FrameDisposition::Return(ReturnPath::Sysret)
         );
         assert_eq!(frame.rax, 0x1234);
@@ -443,7 +436,7 @@ mod tests {
 
     #[test]
     fn d6_ipc_dispatch_rejects_denied_and_unregistered_calls() {
-        use crate::usermode::{build_user_frame, FrameDisposition, ReturnPath};
+        use crate::usermode::{FrameDisposition, ReturnPath, build_user_frame};
 
         let identity = ProcessIdentity::from_kernel(89, 5).unwrap();
         let caller =
@@ -471,13 +464,7 @@ mod tests {
         let mut policy = SyscallPolicy::deny_all();
         policy.allow(numbers::D6_IPC_SEND).unwrap();
         assert_eq!(
-            handle_g5_d6_ipc(
-                &mut unregistered,
-                &mut services,
-                caller,
-                &policy,
-                &registry,
-            ),
+            handle_g5_d6_ipc(&mut unregistered, &mut services, caller, &policy, &registry,),
             FrameDisposition::Return(ReturnPath::Sysret)
         );
         assert_eq!(unregistered.rax as i64, Errno::NotSupported.result());
