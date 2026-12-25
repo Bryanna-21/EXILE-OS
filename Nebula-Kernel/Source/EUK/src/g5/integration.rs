@@ -17,6 +17,7 @@ use crate::g5::{
 pub enum Route {
     ExistingD5,
     ExistingB3Ipc,
+    G5D6Ipc,
     G5Core,
     ExistingExtension,
     Reject,
@@ -46,8 +47,16 @@ pub fn route<const N: usize>(
         return Ok(Route::ExistingD5);
     }
 
-    if crate::g5::numbers::is_ipc(number) {
+    if crate::g5::numbers::is_b3_ipc(number) {
         return Ok(Route::ExistingB3Ipc);
+    }
+
+    if crate::g5::numbers::is_d6_ipc(number) {
+        return Ok(if registry.lookup(number).is_some() {
+            Route::G5D6Ipc
+        } else {
+            Route::Reject
+        });
     }
 
     if crate::g5::numbers::is_defined_core(number) {
@@ -225,7 +234,7 @@ mod tests {
 
     #[test]
     fn established_d5_and_ipc_ranges_keep_their_owners() {
-        let policy = permitted_policy(&[numbers::SYS_GETPID, numbers::IPC_FIRST]);
+        let policy = permitted_policy(&[numbers::SYS_GETPID, numbers::B3_IPC_FIRST]);
         let registry = Registry::<1>::new();
 
         assert_eq!(
