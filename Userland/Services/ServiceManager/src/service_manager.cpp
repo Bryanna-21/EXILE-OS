@@ -22,7 +22,7 @@ Error Manager::register_service(Definition definition)
     return Error::ok;
 }
 
-void Manager::set_state(std::string const &name, State state, std::string error)
+void Manager::set_state(const std::string& name, State state, std::string error)
 {
     std::lock_guard lock(state_mutex_);
     auto it = entries_.find(name);
@@ -35,8 +35,8 @@ void Manager::set_state(std::string const &name, State state, std::string error)
         ++it->second.status.generation;
 }
 
-Error Manager::start_locked(std::string const &name, std::vector<std::string> &started,
-    std::vector<std::string> &visiting)
+Error Manager::start_locked(const std::string& name, std::vector<std::string>& started,
+    std::vector<std::string>& visiting)
 {
     auto it = entries_.find(name);
     if (it == entries_.end())
@@ -54,7 +54,7 @@ Error Manager::start_locked(std::string const &name, std::vector<std::string> &s
     }
 
     visiting.push_back(name);
-    for (auto const &dependency : it->second.definition.dependencies) {
+    for (const auto& dependency : it->second.definition.dependencies) {
         auto error = start_locked(dependency, started, visiting);
         if (error != Error::ok) {
             visiting.pop_back();
@@ -113,8 +113,8 @@ Error Manager::start(std::string_view requested)
     return error;
 }
 
-Error Manager::stop_locked(std::string const &name, std::vector<std::string> &stopped,
-    std::vector<std::string> &visiting)
+Error Manager::stop_locked(const std::string& name, std::vector<std::string>& stopped,
+    std::vector<std::string>& visiting)
 {
     auto it = entries_.find(name);
     if (it == entries_.end())
@@ -125,7 +125,7 @@ Error Manager::stop_locked(std::string const &name, std::vector<std::string> &st
     visiting.push_back(name);
 
     // Dependents must stop before the service they rely on.
-    for (auto const &[other_name, other] : entries_) {
+    for (const auto& [other_name, other] : entries_) {
         if (std::find(other.definition.dependencies.begin(), other.definition.dependencies.end(), name)
             == other.definition.dependencies.end())
             continue;
@@ -187,14 +187,14 @@ Error Manager::restart_failed()
     std::vector<std::string> candidates;
     {
         std::lock_guard lock(state_mutex_);
-        for (auto const &[name, entry] : entries_) {
+        for (const auto& [name, entry] : entries_) {
             if (entry.status.state == State::failed
                 && entry.definition.restart_policy != RestartPolicy::never)
                 candidates.push_back(name);
         }
     }
 
-    for (auto const &name : candidates) {
+    for (const auto& name : candidates) {
         std::vector<std::string> started;
         std::vector<std::string> visiting;
         auto error = start_locked(name, started, visiting);
@@ -207,7 +207,7 @@ Error Manager::restart_failed()
 Error Manager::health_check()
 {
     std::lock_guard operation(operation_mutex_);
-    for (auto &[name, entry] : entries_) {
+    for (auto& [name, entry] : entries_) {
         State current;
         {
             std::lock_guard lock(state_mutex_);
@@ -228,7 +228,7 @@ Error Manager::health_check()
     return Error::ok;
 }
 
-bool Manager::snapshot(std::string_view name, Snapshot &out) const
+bool Manager::snapshot(std::string_view name, Snapshot& out) const
 {
     std::lock_guard lock(state_mutex_);
     auto it = entries_.find(name);
@@ -244,12 +244,12 @@ std::vector<Snapshot> Manager::snapshots() const
     std::lock_guard lock(state_mutex_);
     std::vector<Snapshot> result;
     result.reserve(entries_.size());
-    for (auto const &[_, entry] : entries_)
+    for (const auto& [_, entry] : entries_)
         result.push_back(entry.status);
     return result;
 }
 
-char const *error_name(Error error) noexcept
+const char*error_name(Error error) noexcept
 {
     switch (error) {
     case Error::ok:
@@ -276,7 +276,7 @@ char const *error_name(Error error) noexcept
     return "unknown";
 }
 
-char const *state_name(State state) noexcept
+const char*state_name(State state) noexcept
 {
     switch (state) {
     case State::stopped:
