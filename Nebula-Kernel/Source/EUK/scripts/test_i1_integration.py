@@ -156,6 +156,11 @@ if "--regressions" in sys.argv:
             report(script, "SKIPPED", "not present")
             continue
         r = sh([sys.executable, str(p)], env=env, timeout=900)
+        if r.returncode != 0:
+            print(f"--- {script} stdout ---", flush=True)
+            print(r.stdout, end="" if r.stdout.endswith("\\n") else "\\n", flush=True)
+            print(f"--- {script} stderr ---", flush=True)
+            print(r.stderr, end="" if r.stderr.endswith("\\n") else "\\n", flush=True)
         report(script, "PASS" if r.returncode == 0 else "FAIL", (r.stdout + r.stderr).strip().splitlines()[-1][:120] if (r.stdout + r.stderr).strip() else "")
 
 failed = [n for n, s in results if s == "FAIL"]
