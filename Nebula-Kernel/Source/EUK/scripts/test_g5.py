@@ -7,6 +7,7 @@ TSS updates, page-fault containment, or QEMU hardware behavior.
 import os
 import pathlib
 import subprocess
+import sys
 
 root = pathlib.Path(__file__).resolve().parents[1]
 repo = root.parents[2]
@@ -85,14 +86,17 @@ host_result = subprocess.run(
     env={**os.environ, "RUST_MIN_STACK": "16777216"},
 )
 if host_result.returncode != 0:
-    # The I1 integration wrapper captures this script's output and reports only
-    # the exception summary. Include the child diagnostics in the exception so
-    # a failing G5 test remains actionable without modifying the audited wrapper.
-    raise RuntimeError(
-        f"G5 host test executable exited {host_result.returncode}\\n"
-        f"stdout (last 12000 chars):\\n{host_result.stdout[-12000:]}\\n"
-        f"stderr (last 12000 chars):\\n{host_result.stderr[-12000:]}"
+    # Keep the diagnostic on one line: the audited I1 wrapper reports only the
+    # final output line for each nested regression script.
+    print(
+        "G5 host test executable failed: "
+        f"returncode={host_result.returncode}; "
+        f"stdout={host_result.stdout[-4000:]!r}; "
+        f"stderr={host_result.stderr[-4000:]!r}",
+        file=sys.stderr,
+        flush=True,
     )
+    raise RuntimeError("G5 host test executable failed; see preceding diagnostic")
 print(host_result.stdout, end="", flush=True)
 print(host_result.stderr, end="", flush=True)
 
