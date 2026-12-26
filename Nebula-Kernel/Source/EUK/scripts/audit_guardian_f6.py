@@ -269,14 +269,17 @@ def main() -> None:
     # CI repair branch: exact files only, no directory is opened.
     ci_green_paths = ({
         ".github/actions/euk/action.yml",
+        "Nebula-Kernel/Source/EUK/J2_MANIFEST.json",
+        "Nebula-Kernel/Source/EUK/J3_MANIFEST.json",
         "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",
         "Nebula-Kernel/Source/EUK/scripts/audit_i1.py",
         "Nebula-Kernel/Source/EUK/scripts/audit_j1.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
         "Nebula-Kernel/Source/EUK/scripts/test_b4.py",
         "Nebula-Kernel/Source/EUK/src/g5/integration.rs",
         "Nebula-Kernel/Source/EUK/src/k3/runtime.rs",
         "Nebula-Kernel/Source/EUK/src/k_service/spawn.rs",
-        "Nebula-Kernel/Source/EUK/src/kernel.rs",
         "Userland/Services/ServiceManager/src/service_manager.cpp",
     } if head == "fix/ci-green-2026-12-25" else set())
     unexpected = sorted(p for p in set(changed) - ci_green_paths - consolidation_paths - boot_profile_paths - memory_contract_paths - memory_adapter_paths - omni_memory_adapter_paths - d5_memory_adapter_paths - nebula_paths - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS - K_SERVICE_PATHS - K6_PATHS - K7_PATHS - J5_VALIDATION_PATHS - NATIVE_BUILD_TOOLCHAIN_PATHS - NEBULA_CONFORMANCE_PATHS - inventory_paths - interrupt_contract_paths - ci_repair_paths if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES)))

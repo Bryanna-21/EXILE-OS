@@ -258,7 +258,8 @@ if os.environ.get("EUK_SKIP_B4_FORMAT_CHECK") == "1":
     print("== rustfmt check skipped by caller: this integration-only run changes no B4 Rust source", flush=True)
 elif shutil.which("rustfmt"):
     print("== rustfmt --check: every changed or new Rust file", flush=True)
-    for rel in b3_files + changed_outside_b3:
+    # src/kernel.rs is exempt, as in the CI quality action: audit_k1/h1/k4 match its exact text.
+    for rel in b3_files + [p for p in changed_outside_b3 if p != "src/kernel.rs"]:
         subprocess.run(
             ["rustfmt", "--edition=2024", "--check", "--config", "skip_children=true",
              str(root / rel)],

@@ -153,14 +153,17 @@ if nebula_branch == "nebula/per-cpu-runtime-2026-12-21":
 if nebula_branch == "fix/ci-green-2026-12-25":
     allowed += (
         ".github/actions/euk/action.yml",
+        "Nebula-Kernel/Source/EUK/J2_MANIFEST.json",
+        "Nebula-Kernel/Source/EUK/J3_MANIFEST.json",
         "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",
         "Nebula-Kernel/Source/EUK/scripts/audit_i1.py",
         "Nebula-Kernel/Source/EUK/scripts/audit_j1.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
         "Nebula-Kernel/Source/EUK/scripts/test_b4.py",
         "Nebula-Kernel/Source/EUK/src/g5/integration.rs",
         "Nebula-Kernel/Source/EUK/src/k3/runtime.rs",
         "Nebula-Kernel/Source/EUK/src/k_service/spawn.rs",
-        "Nebula-Kernel/Source/EUK/src/kernel.rs",
         "Userland/Services/ServiceManager/src/service_manager.cpp",
     )
 

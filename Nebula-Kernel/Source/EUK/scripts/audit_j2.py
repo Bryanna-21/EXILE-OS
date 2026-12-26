@@ -236,6 +236,23 @@ try:
   if head == "nebula/final-acceptance-retirement-2026-12-20":
    allowed += ("ExileKernel/", "OMNI-Kernel/", ".github/workflows/nebula-consolidation.yml",
                "Nebula-Kernel/scripts/audit_legacy_retirement.py")
+ # CI repair branch: exact files only, no directory is opened.
+ if head == "fix/ci-green-2026-12-25":
+  allowed += (
+   ".github/actions/euk/action.yml",
+   "Nebula-Kernel/Source/EUK/J2_MANIFEST.json",
+   "Nebula-Kernel/Source/EUK/J3_MANIFEST.json",
+   "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",
+   "Nebula-Kernel/Source/EUK/scripts/audit_i1.py",
+   "Nebula-Kernel/Source/EUK/scripts/audit_j1.py",
+   "Nebula-Kernel/Source/EUK/scripts/audit_j2.py",
+   "Nebula-Kernel/Source/EUK/scripts/audit_j3.py",
+   "Nebula-Kernel/Source/EUK/scripts/test_b4.py",
+   "Nebula-Kernel/Source/EUK/src/g5/integration.rs",
+   "Nebula-Kernel/Source/EUK/src/k3/runtime.rs",
+   "Nebula-Kernel/Source/EUK/src/k_service/spawn.rs",
+   "Userland/Services/ServiceManager/src/service_manager.cpp",
+  )
  for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
 except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline path audit unavailable")
 # The default cfg expression must not include J2 unless explicitly requested.
