@@ -77,7 +77,24 @@ windows_compiler = os.name == "nt" or rustc.lower().endswith(".exe") or host_tar
 host_bin = out / ("g5-tests.exe" if windows_compiler else "g5-tests")
 print("== G5 host tests (policy, ABI, ownership adapters, user-copy, audit)", flush=True)
 subprocess.run([rustc, *target_args, "--edition=2024", "--test", str(host_root), "-o", str(host_bin)], check=True)
-subprocess.run([str(host_bin), "--test-threads=1"], check=True, env={**os.environ, "RUST_MIN_STACK": "16777216"})
+host_result = subprocess.run(
+    [str(host_bin), "--test-threads=1"],
+    check=False,
+    capture_output=True,
+    text=True,
+    env={**os.environ, "RUST_MIN_STACK": "16777216"},
+)
+if host_result.returncode != 0:
+    # The I1 integration wrapper captures this script's output and reports only
+    # the exception summary. Include the child diagnostics in the exception so
+    # a failing G5 test remains actionable without modifying the audited wrapper.
+    raise RuntimeError(
+        f"G5 host test executable exited {host_result.returncode}\\n"
+        f"stdout (last 12000 chars):\\n{host_result.stdout[-12000:]}\\n"
+        f"stderr (last 12000 chars):\\n{host_result.stderr[-12000:]}"
+    )
+print(host_result.stdout, end="", flush=True)
+print(host_result.stderr, end="", flush=True)
 
 nostd_root = out / "g5_nostd_root.rs"
 nostd_root.write_text("#![no_std]\n#![allow(dead_code,unused_imports)]\n" + decls, encoding="utf-8")
