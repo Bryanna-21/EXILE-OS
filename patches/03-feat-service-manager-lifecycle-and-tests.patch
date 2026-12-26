@@ -1,0 +1,621 @@
+diff --git a/Userland/Services/ServiceManager/CMakeLists.txt b/Userland/Services/ServiceManager/CMakeLists.txt
+index 0b88bc2f..d80ced0b 100644
+--- a/Userland/Services/ServiceManager/CMakeLists.txt
++++ b/Userland/Services/ServiceManager/CMakeLists.txt
+@@ -1,3 +1,8 @@
++cmake_minimum_required(VERSION 3.20)
++project(exile_service_manager LANGUAGES CXX)
++
++option(SM_BUILD_TESTS "Build ServiceManager host regression tests" OFF)
++
+ add_library(exile_service_manager
+     src/service_manager.cpp
+ )
+@@ -6,3 +11,13 @@ target_include_directories(exile_service_manager
+ )
+ target_compile_features(exile_service_manager PUBLIC cxx_std_17)
+ target_compile_options(exile_service_manager PRIVATE -Wall -Wextra -Wpedantic -Werror)
++
++if(SM_BUILD_TESTS)
++    enable_testing()
++    add_executable(service_manager_tests
++        tests/service_manager_tests.cpp
++    )
++    target_link_libraries(service_manager_tests PRIVATE exile_service_manager)
++    target_compile_options(service_manager_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
++    add_test(NAME service_manager_tests COMMAND service_manager_tests)
++endif()
+diff --git a/Userland/Services/ServiceManager/include/exile/services/service_manager.hpp b/Userland/Services/ServiceManager/include/exile/services/service_manager.hpp
+index e71e592e..8632acde 100644
+--- a/Userland/Services/ServiceManager/include/exile/services/service_manager.hpp
++++ b/Userland/Services/ServiceManager/include/exile/services/service_manager.hpp
+@@ -26,8 +26,10 @@ enum class Error : std::uint8_t {
+     dependency_missing,
+     dependency_cycle,
+     dependency_failed,
++    dependency_in_use,
+     start_failed,
+     stop_failed,
++    restart_limit_reached,
+     busy
+ };
+ 
+@@ -35,6 +37,7 @@ struct Definition {
+     std::string name;
+     std::vector<std::string> dependencies;
+     RestartPolicy restart_policy { RestartPolicy::on_failure };
++    std::uint32_t max_restarts { 3 };
+     std::function<bool()> start;
+     std::function<bool()> stop;
+     std::function<bool()> healthy;
+@@ -44,20 +47,36 @@ struct Snapshot {
+     std::string name;
+     State state { State::stopped };
+     std::uint64_t generation { 0 };
++    std::uint32_t restart_count { 0 };
+     std::string last_error;
+ };
+ 
++struct Event {
++    std::uint64_t sequence { 0 };
++    std::string service;
++    State state { State::stopped };
++    std::string detail;
++};
++
+ // Policy/lifecycle coordinator. Callbacks must be bound to approved EXILE process
+ // and D6 interfaces by a later target integration adapter.
+ class Manager final {
+ public:
++    static constexpr std::size_t max_events = 128;
++
+     Error register_service(Definition definition);
++    Error unregister_service(std::string_view name);
+     Error start(std::string_view name);
+     Error stop(std::string_view name);
++    Error start_all();
++    Error stop_all();
+     Error restart_failed();
+     Error health_check();
++    bool is_running(std::string_view name) const;
++    std::vector<std::string> running_services() const;
+     bool snapshot(std::string_view name, Snapshot& out) const;
+     std::vector<Snapshot> snapshots() const;
++    std::vector<Event> events() const;
+ 
+ private:
+     struct Entry {
+@@ -69,10 +88,14 @@ private:
+     Error stop_locked(std::string const& name, std::vector<std::string>& stopped,
+         std::vector<std::string>& visiting);
+     void set_state(std::string const& name, State state, std::string error = {});
++    void record_event_locked(std::string service, State state, std::string detail);
++    void rollback_started_locked(std::vector<std::string> const& started);
+ 
+     mutable std::mutex state_mutex_;
+     std::mutex operation_mutex_;
+     std::map<std::string, Entry, std::less<>> entries_;
++    std::vector<Event> events_;
++    std::uint64_t next_event_sequence_ { 1 };
+ };
+ 
+ char const* error_name(Error) noexcept;
+diff --git a/Userland/Services/ServiceManager/src/service_manager.cpp b/Userland/Services/ServiceManager/src/service_manager.cpp
+index f13ab893..ea74b20d 100644
+--- a/Userland/Services/ServiceManager/src/service_manager.cpp
++++ b/Userland/Services/ServiceManager/src/service_manager.cpp
+@@ -5,6 +5,32 @@
+ 
+ namespace exile::services {
+ 
++void Manager::record_event_locked(std::string service, State state, std::string detail)
++{
++    if (events_.size() >= max_events)
++        events_.erase(events_.begin());
++    events_.push_back(Event { next_event_sequence_++, std::move(service), state, std::move(detail) });
++}
++
++void Manager::rollback_started_locked(std::vector<std::string> const& started)
++{
++    // Roll back only services started by this request, in reverse order.
++    for (auto it = started.rbegin(); it != started.rend(); ++it) {
++        auto entry = entries_.find(*it);
++        if (entry == entries_.end())
++            continue;
++        set_state(*it, State::stopping, "rollback");
++        bool stopped = false;
++        try {
++            stopped = entry->second.definition.stop();
++        } catch (...) {
++            stopped = false;
++        }
++        set_state(*it, stopped ? State::stopped : State::failed,
++            stopped ? std::string {} : "rollback stop failed or threw");
++    }
++}
++
+ Error Manager::register_service(Definition definition)
+ {
+     if (definition.name.empty() || !definition.start || !definition.stop)
+@@ -16,10 +42,35 @@ Error Manager::register_service(Definition definition)
+     auto name = definition.name;
+     Snapshot status;
+     status.name = name;
++    record_event_locked(name, State::stopped, "registered");
+     entries_.emplace(std::move(name), Entry { std::move(definition), std::move(status) });
+     return Error::ok;
+ }
+ 
++Error Manager::unregister_service(std::string_view name)
++{
++    if (name.empty())
++        return Error::invalid_argument;
++    std::lock_guard operation(operation_mutex_);
++    std::lock_guard state(state_mutex_);
++    auto it = entries_.find(name);
++    if (it == entries_.end())
++        return Error::not_found;
++    auto current = it->second.status.state;
++    if (current != State::stopped && current != State::failed)
++        return Error::busy;
++    for (auto const& [other_name, other] : entries_) {
++        if (other_name == name)
++            continue;
++        if (std::find(other.definition.dependencies.begin(), other.definition.dependencies.end(), name)
++            != other.definition.dependencies.end())
++            return Error::dependency_in_use;
++    }
++    record_event_locked(std::string(name), State::stopped, "unregistered");
++    entries_.erase(it);
++    return Error::ok;
++}
++
+ void Manager::set_state(std::string const& name, State state, std::string error)
+ {
+     std::lock_guard lock(state_mutex_);
+@@ -27,9 +78,10 @@ void Manager::set_state(std::string const& name, State state, std::string error)
+     if (it == entries_.end())
+         return;
+     it->second.status.state = state;
+-    it->second.status.last_error = std::move(error);
++    it->second.status.last_error = error;
+     if (state == State::running)
+         ++it->second.status.generation;
++    record_event_locked(name, state, std::move(error));
+ }
+ 
+ Error Manager::start_locked(std::string const& name, std::vector<std::string>& started,
+@@ -88,22 +140,28 @@ Error Manager::start(std::string_view requested)
+     if (error == Error::ok)
+         return error;
+ 
+-    // Roll back only services started by this request, in reverse order.
+-    for (auto it = started.rbegin(); it != started.rend(); ++it) {
+-        auto entry = entries_.find(*it);
+-        if (entry == entries_.end())
+-            continue;
+-        set_state(*it, State::stopping);
+-        bool stopped = false;
+-        try {
+-            stopped = entry->second.definition.stop();
+-        } catch (...) {
+-            stopped = false;
++    rollback_started_locked(started);
++    return error;
++}
++
++Error Manager::start_all()
++{
++    std::lock_guard operation(operation_mutex_);
++    std::vector<std::string> names;
++    names.reserve(entries_.size());
++    for (auto const& [name, _] : entries_)
++        names.push_back(name);
++
++    std::vector<std::string> started;
++    for (auto const& name : names) {
++        std::vector<std::string> visiting;
++        auto error = start_locked(name, started, visiting);
++        if (error != Error::ok) {
++            rollback_started_locked(started);
++            return error;
+         }
+-        set_state(*it, stopped ? State::stopped : State::failed,
+-            stopped ? std::string {} : "rollback stop failed or threw");
+     }
+-    return error;
++    return Error::ok;
+ }
+ 
+ Error Manager::stop_locked(std::string const& name, std::vector<std::string>& stopped,
+@@ -154,6 +212,10 @@ Error Manager::stop_locked(std::string const& name, std::vector<std::string>& st
+         set_state(name, State::failed, "stop callback failed or threw");
+         return Error::stop_failed;
+     }
++    {
++        std::lock_guard lock(state_mutex_);
++        it->second.status.restart_count = 0;
++    }
+     set_state(name, State::stopped);
+     stopped.push_back(name);
+     return Error::ok;
+@@ -169,26 +231,62 @@ Error Manager::stop(std::string_view requested)
+     return stop_locked(std::string(requested), stopped, visiting);
+ }
+ 
++Error Manager::stop_all()
++{
++    std::lock_guard operation(operation_mutex_);
++    std::vector<std::string> names;
++    names.reserve(entries_.size());
++    for (auto const& [name, _] : entries_)
++        names.push_back(name);
++
++    Error first_error = Error::ok;
++    for (auto const& name : names) {
++        std::vector<std::string> stopped;
++        std::vector<std::string> visiting;
++        auto error = stop_locked(name, stopped, visiting);
++        if (error != Error::ok && first_error == Error::ok)
++            first_error = error;
++    }
++    return first_error;
++}
++
+ Error Manager::restart_failed()
+ {
+     std::lock_guard operation(operation_mutex_);
+     std::vector<std::string> candidates;
++    bool limit_hit = false;
+     {
+         std::lock_guard lock(state_mutex_);
+-        for (auto const& [name, entry] : entries_) {
+-            if (entry.status.state == State::failed
+-                && entry.definition.restart_policy != RestartPolicy::never)
+-                candidates.push_back(name);
++        for (auto& [name, entry] : entries_) {
++            if (entry.status.state != State::failed
++                || entry.definition.restart_policy == RestartPolicy::never)
++                continue;
++            if (entry.status.restart_count >= entry.definition.max_restarts) {
++                entry.status.last_error = "restart limit reached";
++                record_event_locked(name, State::failed, "restart limit reached");
++                limit_hit = true;
++                continue;
++            }
++            candidates.push_back(name);
+         }
+     }
++    Error first_error = limit_hit ? Error::restart_limit_reached : Error::ok;
+     for (auto const& name : candidates) {
++        {
++            std::lock_guard lock(state_mutex_);
++            auto it = entries_.find(name);
++            if (it == entries_.end())
++                continue;
++            ++it->second.status.restart_count;
++            record_event_locked(name, State::starting, "restart attempt");
++        }
+         std::vector<std::string> started;
+         std::vector<std::string> visiting;
+         auto error = start_locked(name, started, visiting);
+-        if (error != Error::ok)
+-            return error;
++        if (error != Error::ok && first_error == Error::ok)
++            first_error = error;
+     }
+-    return Error::ok;
++    return first_error;
+ }
+ 
+ Error Manager::health_check()
+@@ -214,6 +312,24 @@ Error Manager::health_check()
+     return Error::ok;
+ }
+ 
++bool Manager::is_running(std::string_view name) const
++{
++    std::lock_guard lock(state_mutex_);
++    auto it = entries_.find(name);
++    return it != entries_.end() && it->second.status.state == State::running;
++}
++
++std::vector<std::string> Manager::running_services() const
++{
++    std::lock_guard lock(state_mutex_);
++    std::vector<std::string> result;
++    for (auto const& [name, entry] : entries_) {
++        if (entry.status.state == State::running)
++            result.push_back(name);
++    }
++    return result;
++}
++
+ bool Manager::snapshot(std::string_view name, Snapshot& out) const
+ {
+     std::lock_guard lock(state_mutex_);
+@@ -234,6 +350,12 @@ std::vector<Snapshot> Manager::snapshots() const
+     return result;
+ }
+ 
++std::vector<Event> Manager::events() const
++{
++    std::lock_guard lock(state_mutex_);
++    return events_;
++}
++
+ char const* error_name(Error error) noexcept
+ {
+     switch (error) {
+@@ -251,10 +373,14 @@ char const* error_name(Error error) noexcept
+         return "dependency_cycle";
+     case Error::dependency_failed:
+         return "dependency_failed";
++    case Error::dependency_in_use:
++        return "dependency_in_use";
+     case Error::start_failed:
+         return "start_failed";
+     case Error::stop_failed:
+         return "stop_failed";
++    case Error::restart_limit_reached:
++        return "restart_limit_reached";
+     case Error::busy:
+         return "busy";
+     }
+diff --git a/Userland/Services/ServiceManager/tests/service_manager_tests.cpp b/Userland/Services/ServiceManager/tests/service_manager_tests.cpp
+new file mode 100644
+index 00000000..897ad5ad
+--- /dev/null
++++ b/Userland/Services/ServiceManager/tests/service_manager_tests.cpp
+@@ -0,0 +1,251 @@
++#include <exile/services/service_manager.hpp>
++
++#include <atomic>
++#include <cstdlib>
++#include <iostream>
++#include <stdexcept>
++#include <string>
++#include <thread>
++#include <vector>
++
++using namespace exile::services;
++
++namespace {
++
++void check(bool condition, char const* expr, int line)
++{
++    if (!condition) {
++        std::cerr << "FAIL line " << line << ": " << expr << '\n';
++        std::exit(1);
++    }
++}
++
++#define EXPECT(cond) check((cond), #cond, __LINE__)
++
++void test_dependency_order_and_reverse_stop()
++{
++    Manager mgr;
++    std::vector<std::string> log;
++
++    auto mk = [&](std::string name, std::vector<std::string> deps) {
++        return Definition {
++            name,
++            std::move(deps),
++            RestartPolicy::on_failure,
++            3,
++            [&log, name] {
++                log.push_back("start:" + name);
++                return true;
++            },
++            [&log, name] {
++                log.push_back("stop:" + name);
++                return true;
++            },
++            {}
++        };
++    };
++
++    EXPECT(mgr.register_service(mk("storage", {})) == Error::ok);
++    EXPECT(mgr.register_service(mk("network", { "storage" })) == Error::ok);
++    EXPECT(mgr.register_service(mk("pkg", { "storage", "network" })) == Error::ok);
++
++    EXPECT(mgr.start("pkg") == Error::ok);
++    EXPECT((log == std::vector<std::string> { "start:storage", "start:network", "start:pkg" }));
++    EXPECT(mgr.is_running("storage"));
++    EXPECT(mgr.is_running("network"));
++    EXPECT(mgr.is_running("pkg"));
++    EXPECT((mgr.running_services() == std::vector<std::string> { "network", "pkg", "storage" }));
++
++    log.clear();
++    EXPECT(mgr.stop("storage") == Error::ok);
++    EXPECT(log.size() == 3);
++    EXPECT(log.back() == "stop:storage");
++    EXPECT(!mgr.is_running("storage"));
++    EXPECT(!mgr.is_running("network"));
++    EXPECT(!mgr.is_running("pkg"));
++}
++
++void test_cycle_and_missing_dependency_rejected()
++{
++    Manager mgr;
++    auto noop = [] { return true; };
++
++    EXPECT(mgr.register_service(Definition { "a", { "b" }, RestartPolicy::never, 0, noop, noop, {} }) == Error::ok);
++    EXPECT(mgr.register_service(Definition { "b", { "a" }, RestartPolicy::never, 0, noop, noop, {} }) == Error::ok);
++    EXPECT(mgr.start("a") == Error::dependency_cycle);
++
++    EXPECT(mgr.register_service(Definition { "orphan", { "ghost" }, RestartPolicy::never, 0, noop, noop, {} }) == Error::ok);
++    EXPECT(mgr.start("orphan") == Error::dependency_missing);
++}
++
++void test_rollback_on_start_failure()
++{
++    Manager mgr;
++    std::vector<std::string> log;
++
++    EXPECT(mgr.register_service(Definition {
++               "base",
++               {},
++               RestartPolicy::on_failure,
++               3,
++               [&] {
++                   log.push_back("start:base");
++                   return true;
++               },
++               [&] {
++                   log.push_back("stop:base");
++                   return true;
++               },
++               {} })
++        == Error::ok);
++
++    EXPECT(mgr.register_service(Definition {
++               "boom",
++               { "base" },
++               RestartPolicy::on_failure,
++               3,
++               [&]() -> bool {
++                   log.push_back("start:boom");
++                   throw std::runtime_error("boom");
++               },
++               [&] {
++                   log.push_back("stop:boom");
++                   return true;
++               },
++               {} })
++        == Error::ok);
++
++    EXPECT(mgr.start("boom") == Error::start_failed);
++    EXPECT((log == std::vector<std::string> { "start:base", "start:boom", "stop:base" }));
++    EXPECT(!mgr.is_running("base"));
++    Snapshot snap;
++    EXPECT(mgr.snapshot("boom", snap));
++    EXPECT(snap.state == State::failed);
++}
++
++void test_bounded_restarts_and_health_checks()
++{
++    Manager mgr;
++    int starts = 0;
++    bool healthy = true;
++    bool allow_start = false;
++
++    EXPECT(mgr.register_service(Definition {
++               "svc",
++               {},
++               RestartPolicy::on_failure,
++               2,
++               [&] {
++                   ++starts;
++                   return allow_start;
++               },
++               [] { return true; },
++               [&] { return healthy; } })
++        == Error::ok);
++
++    EXPECT(mgr.start("svc") == Error::start_failed);
++    EXPECT(mgr.restart_failed() == Error::start_failed);
++    EXPECT(mgr.restart_failed() == Error::start_failed);
++    EXPECT(mgr.restart_failed() == Error::restart_limit_reached);
++    EXPECT(starts == 3);
++
++    Snapshot snap;
++    EXPECT(mgr.snapshot("svc", snap));
++    EXPECT(snap.restart_count == 2);
++
++    // Manual stop clears restart accounting so a repaired service can run again.
++    allow_start = true;
++    EXPECT(mgr.stop("svc") == Error::ok);
++    EXPECT(mgr.start("svc") == Error::ok);
++    EXPECT(mgr.snapshot("svc", snap));
++    EXPECT(snap.restart_count == 0);
++    EXPECT(snap.state == State::running);
++
++    // Failed health check marks running service failed, and restart_failed recovers it.
++    healthy = false;
++    EXPECT(mgr.health_check() == Error::ok);
++    EXPECT(mgr.snapshot("svc", snap));
++    EXPECT(snap.state == State::failed);
++
++    healthy = true;
++    EXPECT(mgr.restart_failed() == Error::ok);
++    EXPECT(mgr.is_running("svc"));
++}
++
++void test_unregister_and_batch_lifecycle()
++{
++    Manager mgr;
++    auto noop = [] { return true; };
++
++    EXPECT(mgr.register_service(Definition { "core", {}, RestartPolicy::never, 0, noop, noop, {} }) == Error::ok);
++    EXPECT(mgr.register_service(Definition { "app", { "core" }, RestartPolicy::never, 0, noop, noop, {} }) == Error::ok);
++
++    EXPECT(mgr.unregister_service("core") == Error::dependency_in_use);
++    EXPECT(mgr.start_all() == Error::ok);
++    EXPECT(mgr.is_running("core"));
++    EXPECT(mgr.is_running("app"));
++    EXPECT(mgr.unregister_service("app") == Error::busy);
++
++    EXPECT(mgr.stop_all() == Error::ok);
++    EXPECT(mgr.running_services().empty());
++    EXPECT(mgr.unregister_service("app") == Error::ok);
++    EXPECT(mgr.unregister_service("core") == Error::ok);
++    EXPECT(mgr.unregister_service("core") == Error::not_found);
++}
++
++void test_event_ring_buffer_is_bounded()
++{
++    Manager mgr;
++    auto noop = [] { return true; };
++    EXPECT(mgr.register_service(Definition { "tick", {}, RestartPolicy::never, 0, noop, noop, {} }) == Error::ok);
++
++    for (int i = 0; i < 60; ++i) {
++        EXPECT(mgr.start("tick") == Error::ok);
++        EXPECT(mgr.stop("tick") == Error::ok);
++    }
++
++    auto events = mgr.events();
++    EXPECT(events.size() == Manager::max_events);
++    for (std::size_t i = 1; i < events.size(); ++i)
++        EXPECT(events[i].sequence > events[i - 1].sequence);
++}
++
++void test_concurrent_snapshots_and_lifecycle()
++{
++    Manager mgr;
++    std::atomic<bool> done { false };
++    auto noop = [] { return true; };
++    EXPECT(mgr.register_service(Definition { "worker", {}, RestartPolicy::on_failure, 3, noop, noop, noop }) == Error::ok);
++
++    std::thread reader([&] {
++        while (!done.load(std::memory_order_acquire)) {
++            auto snaps = mgr.snapshots();
++            EXPECT(snaps.size() == 1);
++            (void)mgr.events();
++            (void)mgr.running_services();
++        }
++    });
++
++    for (int i = 0; i < 50; ++i) {
++        EXPECT(mgr.start("worker") == Error::ok);
++        EXPECT(mgr.health_check() == Error::ok);
++        EXPECT(mgr.stop("worker") == Error::ok);
++    }
++    done.store(true, std::memory_order_release);
++    reader.join();
++}
++
++} // namespace
++
++int main()
++{
++    test_dependency_order_and_reverse_stop();
++    test_cycle_and_missing_dependency_rejected();
++    test_rollback_on_start_failure();
++    test_bounded_restarts_and_health_checks();
++    test_unregister_and_batch_lifecycle();
++    test_event_ring_buffer_is_bounded();
++    test_concurrent_snapshots_and_lifecycle();
++    std::cout << "All ServiceManager tests passed.\n";
++    return 0;
++}
