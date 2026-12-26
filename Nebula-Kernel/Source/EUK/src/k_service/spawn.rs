@@ -294,12 +294,13 @@ pub fn launch_service<const N: usize, const P: usize, E: ProcessEnv, T: ServiceT
 /// The catalog supplies the canonical restart policy and user startup argument.
 pub fn launch_catalog_service<
     'a,
+    const C: usize,
     const N: usize,
     const P: usize,
     E: ProcessEnv,
     T: ServiceThreadFactory,
 >(
-    catalog: &super::ServiceImageCatalog<'a, N>,
+    catalog: &super::ServiceImageCatalog<'a, C>,
     services: &mut super::ServiceTable<N>,
     processes: &mut ProcessTable<P>,
     env: &mut E,

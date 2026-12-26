@@ -69,6 +69,15 @@ decls = shared_decls + "".join(
     f'#[path = "{rust_path(root / path)}"]\npub mod {name};\n'
     for name, path in mods.items()
 )
+# D6 is compiled alongside G5 so the real IPC syscall handlers are tested.
+d6_modules = (
+    "capability", "object", "handle", "ipc", "ipc_message", "ipc_endpoint",
+    "ipc_transfer", "ipc_wait", "service", "driver",
+)
+decls += "pub mod d6 {\n" + "".join(
+    f'    #[path = "{rust_path(root / "src/d6" / (name + ".rs"))}"]\n    pub mod {name};\n'
+    for name in d6_modules
+) + "}\n"
 decls += f'#[path = "{rust_path(root / "src/g5/mod.rs")}"]\npub mod g5;\n'
 
 host_root = out / "g5_host_root.rs"
@@ -76,11 +85,11 @@ host_root.write_text("#![allow(dead_code,unused_imports)]\n" + decls, encoding="
 windows_compiler = os.name == "nt" or rustc.lower().endswith(".exe") or host_target.endswith(("windows-gnu", "windows-msvc"))
 host_bin = out / ("g5-tests.exe" if windows_compiler else "g5-tests")
 print("== G5 host tests (policy, ABI, ownership adapters, user-copy, audit)", flush=True)
-subprocess.run([rustc, *target_args, "--edition=2024", "--test", str(host_root), "-o", str(host_bin)], check=True)
+subprocess.run([rustc, *target_args, "--edition=2024", "--cfg", "euk_d6", "--test", str(host_root), "-o", str(host_bin)], check=True)
 subprocess.run([str(host_bin), "--test-threads=1"], check=True, env={**os.environ, "RUST_MIN_STACK": "16777216"})
 
 nostd_root = out / "g5_nostd_root.rs"
 nostd_root.write_text("#![no_std]\n#![allow(dead_code,unused_imports)]\n" + decls, encoding="utf-8")
 print("== G5 no_std metadata compile (host target core; not x86_64-unknown-none)", flush=True)
-subprocess.run([rustc, *target_args, "--edition=2024", "--crate-type=lib", "--emit=metadata", str(nostd_root), "-o", str(out / "g5_nostd.rmeta")], check=True)
+subprocess.run([rustc, *target_args, "--edition=2024", "--cfg", "euk_d6", "--crate-type=lib", "--emit=metadata", str(nostd_root), "-o", str(out / "g5_nostd.rmeta")], check=True)
 print("G5 host tests and no_std metadata compilation passed.", flush=True)

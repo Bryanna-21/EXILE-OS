@@ -14,6 +14,9 @@ pub mod capability_owner;
 pub mod capability_transfer;
 pub mod copy_user;
 pub mod d5_owner;
+// Needs the D6 subsystem, which only `--d6`/`--k3` images compile.
+#[cfg(euk_d6)]
+pub mod d6_ipc;
 pub mod dispatch;
 pub mod entry;
 pub mod errors;

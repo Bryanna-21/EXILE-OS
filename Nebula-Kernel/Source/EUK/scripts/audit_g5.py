@@ -13,7 +13,7 @@ expected = {
     "process_policy_table.rs", "owner_context.rs", "return_path.rs",
     "return_validation.rs", "security_context.rs", "selftest.rs", "service.rs",
     "syscall_frame.rs", "syscall_registry.rs", "user_range.rs", "user_string.rs",
-    "d5_owner.rs",
+    "d5_owner.rs", "d6_ipc.rs",
 }
 actual = {p.name for p in g5.glob("*.rs")}
 missing = expected - actual
