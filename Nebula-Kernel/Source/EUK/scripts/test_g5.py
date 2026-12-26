@@ -86,17 +86,15 @@ host_result = subprocess.run(
     env={**os.environ, "RUST_MIN_STACK": "16777216"},
 )
 if host_result.returncode != 0:
-    # Keep the diagnostic on one line: the audited I1 wrapper reports only the
-    # final output line for each nested regression script.
-    print(
+    # The audited I1 wrapper captures this script and reports only its final
+    # output line. SystemExit preserves the actual process result on that line.
+    diagnostic = (
         "G5 host test executable failed: "
         f"returncode={host_result.returncode}; "
         f"stdout={host_result.stdout[-4000:]!r}; "
-        f"stderr={host_result.stderr[-4000:]!r}",
-        file=sys.stderr,
-        flush=True,
+        f"stderr={host_result.stderr[-4000:]!r}"
     )
-    raise RuntimeError("G5 host test executable failed; see preceding diagnostic")
+    raise SystemExit(diagnostic)
 print(host_result.stdout, end="", flush=True)
 print(host_result.stderr, end="", flush=True)
 
