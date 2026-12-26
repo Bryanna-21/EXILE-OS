@@ -253,11 +253,29 @@ def audit_protected():
                         upload_v4, upload_v4.replace("@v4", "@v7"), 1
                     )
                 )
+                # K4's dedicated audit and explicit opt-in SMP build are required
+                # by audit_k4.py; permit only these exact additions to the shared stage.
+                k4_audit_anchor = "audit_vm_runtime.py; do\n"
+                k4_audit_matrix = "audit_vm_runtime.py audit_k4.py; do\n"
+                k4_build_anchor = '        python3 "$S/test_k4.py"\n'
+                k4_build_matrix = (
+                    k4_build_anchor
+                    + '        # test_k4.py executes build.py --k4 --smp as an opt-in compile.\n'
+                )
+                allowed_k4_addition = (
+                    base_action is not None
+                    and base_action.count(k4_audit_anchor) == 1
+                    and base_action.count(k4_build_anchor) == 1
+                    and current_action == base_action.replace(
+                        k4_audit_anchor, k4_audit_matrix, 1
+                    ).replace(k4_build_anchor, k4_build_matrix, 1)
+                )
                 require(base_action is not None and (
                     current_action == base_action
                     or allowed_k2_runtime_addition
                     or allowed_upload_artifact_upgrade
-                ), "downstream PR changed the consolidated EUK action outside the exact K2 runtime test addition or upload-artifact v4-to-v7 upgrade")
+                    or allowed_k4_addition
+                ), "downstream PR changed the consolidated EUK action outside the exact K2 runtime, K4 audit/SMP, or upload-artifact upgrade")
                 continue
             if rel == "Nebula-Kernel/Source/EUK/scripts/test_i1_integration.py" and head != m["branch"]:
                 current = f.read_text(encoding="utf-8")
