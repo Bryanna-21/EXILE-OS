@@ -242,10 +242,12 @@ def audit_protected():
                 # Downstream maintenance can legitimately require more than one at once.
                 expected_action = base_action
                 if expected_action is not None:
+                    k2_runtime = '        python3 "$S/test_k2_runtime_qemu.py"\n'
                     k2_anchor = '        python3 "$S/test_k4.py"\n'
-                    k2_matrix = k2_anchor + '        python3 "$S/test_k2_runtime_qemu.py"\n'
-                    if expected_action.count(k2_anchor) == 1:
-                        expected_action = expected_action.replace(k2_anchor, k2_matrix, 1)
+                    # Main already contains the K2 runtime invocation. Only add it
+                    # when validating an older base action that lacks the invocation.
+                    if k2_runtime not in expected_action and expected_action.count(k2_anchor) == 1:
+                        expected_action = expected_action.replace(k2_anchor, k2_anchor + k2_runtime, 1)
                     upload_v4 = "    - uses: actions/upload-artifact@v4\n"
                     if expected_action.count(upload_v4) == 1:
                         expected_action = expected_action.replace(
