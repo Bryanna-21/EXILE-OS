@@ -156,14 +156,7 @@ if "--regressions" in sys.argv:
             report(script, "SKIPPED", "not present")
             continue
         r = sh([sys.executable, str(p)], env=env, timeout=900)
-        output = (r.stdout + r.stderr).strip()
-        if r.returncode == 0:
-            detail = output.splitlines()[-1][:120] if output else ""
-        else:
-            # Preserve nested test-runner diagnostics in CI; the final exception
-            # line alone often hides the failing Rust assertion and its context.
-            detail = "\\n".join(output.splitlines()[-45:])[:6000] if output else "no subprocess output"
-        report(script, "PASS" if r.returncode == 0 else "FAIL", detail)
+        report(script, "PASS" if r.returncode == 0 else "FAIL", (r.stdout + r.stderr).strip().splitlines()[-1][:120] if (r.stdout + r.stderr).strip() else "")
 
 failed = [n for n, s in results if s == "FAIL"]
 print(f"\nI1 integration: {sum(s == 'PASS' for _, s in results)} passed, {len(failed)} failed, {sum(s == 'SKIPPED' for _, s in results)} skipped")
