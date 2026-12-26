@@ -1,0 +1,1347 @@
+diff --git a/Userland/PackageManager/CMakeLists.txt b/Userland/PackageManager/CMakeLists.txt
+new file mode 100644
+index 00000000..acdd913b
+--- /dev/null
++++ b/Userland/PackageManager/CMakeLists.txt
+@@ -0,0 +1,24 @@
++cmake_minimum_required(VERSION 3.20)
++project(exile_package_manager LANGUAGES CXX)
++
++option(EPKG_BUILD_TESTS "Build PackageManager host regression tests" ON)
++
++add_library(exile_pkg_core
++    src/sha256.cpp
++    src/package_manager.cpp
++)
++target_include_directories(exile_pkg_core PUBLIC include)
++target_compile_features(exile_pkg_core PUBLIC cxx_std_17)
++target_compile_options(exile_pkg_core PRIVATE -Wall -Wextra -Wpedantic -Werror)
++
++add_executable(epkg src/epkg_main.cpp)
++target_link_libraries(epkg PRIVATE exile_pkg_core)
++target_compile_options(epkg PRIVATE -Wall -Wextra -Wpedantic -Werror)
++
++if(EPKG_BUILD_TESTS)
++    enable_testing()
++    add_executable(package_manager_tests tests/package_manager_tests.cpp)
++    target_link_libraries(package_manager_tests PRIVATE exile_pkg_core)
++    target_compile_options(package_manager_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
++    add_test(NAME package_manager_tests COMMAND package_manager_tests)
++endif()
+diff --git a/Userland/PackageManager/include/exile/pkg/package_manager.hpp b/Userland/PackageManager/include/exile/pkg/package_manager.hpp
+new file mode 100644
+index 00000000..18661bca
+--- /dev/null
++++ b/Userland/PackageManager/include/exile/pkg/package_manager.hpp
+@@ -0,0 +1,124 @@
++#pragma once
++
++#include <cstdint>
++#include <functional>
++#include <map>
++#include <string>
++#include <string_view>
++#include <vector>
++
++namespace exile::pkg {
++
++enum class Error : uint8_t {
++    ok,
++    invalid_argument,
++    invalid_manifest,
++    invalid_version,
++    not_found,
++    already_installed,
++    dependency_missing,
++    dependency_cycle,
++    dependency_in_use,
++    version_mismatch,
++    conflict,
++    integrity_failed,
++    size_mismatch,
++    downgrade_rejected,
++    no_rollback_history,
++    io_error
++};
++
++char const* error_name(Error error) noexcept;
++
++struct Version {
++    uint32_t major { 0 };
++    uint32_t minor { 0 };
++    uint32_t patch { 0 };
++
++    static bool parse(std::string_view text, Version& out) noexcept;
++    std::string to_string() const;
++    int compare(Version const& other) const noexcept;
++    bool operator==(Version const& other) const noexcept { return compare(other) == 0; }
++    bool operator!=(Version const& other) const noexcept { return compare(other) != 0; }
++    bool operator<(Version const& other) const noexcept { return compare(other) < 0; }
++    bool operator<=(Version const& other) const noexcept { return compare(other) <= 0; }
++    bool operator>(Version const& other) const noexcept { return compare(other) > 0; }
++    bool operator>=(Version const& other) const noexcept { return compare(other) >= 0; }
++};
++
++enum class ConstraintOp : uint8_t {
++    any,
++    eq,
++    ge,
++    le,
++    gt,
++    lt
++};
++
++struct Dependency {
++    std::string name;
++    ConstraintOp op { ConstraintOp::any };
++    Version version {};
++
++    bool satisfied_by(Version const& candidate) const noexcept;
++    static bool parse(std::string_view text, Dependency& out);
++    std::string to_string() const;
++};
++
++struct Manifest {
++    std::string name;
++    Version version {};
++    std::string arch;
++    std::string description;
++    std::string sha256;
++    uint64_t size { 0 };
++    std::vector<Dependency> depends;
++    std::vector<std::string> conflicts;
++
++    static Error parse(std::string_view text, Manifest& out);
++    std::string serialize() const;
++    bool valid() const noexcept;
++};
++
++using PayloadProvider = std::function<bool(Manifest const&, std::string& bytes_out)>;
++
++class Repository final {
++public:
++    Error add(Manifest manifest);
++    Error load_directory(std::string const& dir_path);
++    bool find(std::string_view name, Manifest& out) const;
++    std::vector<Manifest> list() const;
++    std::vector<Manifest> search(std::string_view query) const;
++
++private:
++    std::map<std::string, Manifest, std::less<>> packages_;
++};
++
++class PackageDb final {
++public:
++    // Resolve deterministic topological install order for `requested` and its
++    // transitive dependencies, checking missing deps, version constraints,
++    // cycles, and conflicts with already-installed or planned packages.
++    Error plan_install(Repository const& repo, std::string_view requested, std::vector<Manifest>& install_order) const;
++
++    Error install(Repository const& repo, std::string_view requested, PayloadProvider const& provider);
++    Error upgrade(Repository const& repo, std::string_view name, PayloadProvider const& provider);
++    Error remove(std::string_view name);
++    Error rollback(std::string_view name);
++    Error verify(std::string_view name, PayloadProvider const& provider) const;
++
++    bool find(std::string_view name, Manifest& out) const;
++    bool has_rollback(std::string_view name) const;
++    std::vector<Manifest> installed() const;
++
++    Error save(std::string const& path) const;
++    Error load(std::string const& path);
++
++private:
++    static Error verify_payload(Manifest const& manifest, PayloadProvider const& provider);
++
++    std::map<std::string, Manifest, std::less<>> installed_;
++    std::map<std::string, Manifest, std::less<>> rollback_;
++};
++
++} // namespace exile::pkg
+diff --git a/Userland/PackageManager/include/exile/pkg/sha256.hpp b/Userland/PackageManager/include/exile/pkg/sha256.hpp
+new file mode 100644
+index 00000000..6de3bef0
+--- /dev/null
++++ b/Userland/PackageManager/include/exile/pkg/sha256.hpp
+@@ -0,0 +1,18 @@
++#pragma once
++
++#include <array>
++#include <cstddef>
++#include <cstdint>
++#include <string>
++
++namespace exile::pkg {
++
++using Sha256Digest = std::array<uint8_t, 32>;
++
++Sha256Digest sha256(uint8_t const* data, size_t len) noexcept;
++Sha256Digest sha256_bytes(std::string const& bytes) noexcept;
++std::string sha256_hex(Sha256Digest const& digest);
++std::string sha256_hex(uint8_t const* data, size_t len);
++bool is_valid_sha256_hex(std::string const& value) noexcept;
++
++} // namespace exile::pkg
+diff --git a/Userland/PackageManager/src/epkg_main.cpp b/Userland/PackageManager/src/epkg_main.cpp
+new file mode 100644
+index 00000000..930295f3
+--- /dev/null
++++ b/Userland/PackageManager/src/epkg_main.cpp
+@@ -0,0 +1,111 @@
++#include <exile/pkg/package_manager.hpp>
++
++#include <filesystem>
++#include <fstream>
++#include <iostream>
++#include <sstream>
++
++using namespace exile::pkg;
++
++namespace {
++
++bool read_payload_file(std::string const& repo_dir, Manifest const& manifest, std::string& out)
++{
++    auto path = std::filesystem::path(repo_dir) / (manifest.name + "-" + manifest.version.to_string() + ".epkg");
++    std::ifstream in(path, std::ios::binary);
++    if (!in)
++        return false;
++    std::ostringstream buf;
++    buf << in.rdbuf();
++    out = buf.str();
++    return true;
++}
++
++void usage()
++{
++    std::cerr << "Usage: epkg <db-path> <repo-dir> <command> [package]\n"
++              << "Commands: list | plan <pkg> | install <pkg> | upgrade <pkg> | remove <pkg> | rollback <pkg> | verify <pkg>\n";
++}
++
++} // namespace
++
++int main(int argc, char** argv)
++{
++    if (argc < 4) {
++        usage();
++        return 2;
++    }
++    std::string db_path = argv[1];
++    std::string repo_dir = argv[2];
++    std::string cmd = argv[3];
++
++    PackageDb db;
++    if (std::filesystem::exists(db_path)) {
++        auto err = db.load(db_path);
++        if (err != Error::ok) {
++            std::cerr << "Failed to load database: " << error_name(err) << '\n';
++            return 1;
++        }
++    }
++
++    Repository repo;
++    if (cmd != "list" && cmd != "remove" && cmd != "rollback" && cmd != "verify") {
++        auto err = repo.load_directory(repo_dir);
++        if (err != Error::ok) {
++            std::cerr << "Failed to load repository: " << error_name(err) << '\n';
++            return 1;
++        }
++    }
++
++    auto provider = [&](Manifest const& m, std::string& out) {
++        return read_payload_file(repo_dir, m, out);
++    };
++
++    if (cmd == "list") {
++        for (auto const& m : db.installed())
++            std::cout << m.name << " " << m.version.to_string() << " (" << m.arch << ")\n";
++        return 0;
++    }
++    if (argc < 5) {
++        usage();
++        return 2;
++    }
++    std::string target = argv[4];
++    Error err = Error::invalid_argument;
++    if (cmd == "plan") {
++        std::vector<Manifest> order;
++        err = db.plan_install(repo, target, order);
++        if (err == Error::ok) {
++            for (auto const& m : order)
++                std::cout << m.name << " " << m.version.to_string() << '\n';
++            return 0;
++        }
++    } else if (cmd == "install") {
++        err = db.install(repo, target, provider);
++        if (err == Error::ok)
++            err = db.save(db_path);
++    } else if (cmd == "upgrade") {
++        err = db.upgrade(repo, target, provider);
++        if (err == Error::ok)
++            err = db.save(db_path);
++    } else if (cmd == "remove") {
++        err = db.remove(target);
++        if (err == Error::ok)
++            err = db.save(db_path);
++    } else if (cmd == "rollback") {
++        err = db.rollback(target);
++        if (err == Error::ok)
++            err = db.save(db_path);
++    } else if (cmd == "verify") {
++        err = db.verify(target, provider);
++    } else {
++        usage();
++        return 2;
++    }
++
++    if (err != Error::ok) {
++        std::cerr << cmd << " failed: " << error_name(err) << '\n';
++        return 1;
++    }
++    return 0;
++}
+diff --git a/Userland/PackageManager/src/package_manager.cpp b/Userland/PackageManager/src/package_manager.cpp
+new file mode 100644
+index 00000000..830eec98
+--- /dev/null
++++ b/Userland/PackageManager/src/package_manager.cpp
+@@ -0,0 +1,689 @@
++#include <exile/pkg/package_manager.hpp>
++#include <exile/pkg/sha256.hpp>
++
++#include <algorithm>
++#include <charconv>
++#include <filesystem>
++#include <fstream>
++#include <set>
++#include <sstream>
++
++namespace exile::pkg {
++namespace {
++
++bool is_valid_name(std::string_view name) noexcept
++{
++    if (name.empty() || name.size() > 64)
++        return false;
++    for (char ch : name) {
++        bool ok = (ch >= 'a' && ch <= 'z')
++            || (ch >= '0' && ch <= '9')
++            || ch == '-' || ch == '_' || ch == '.';
++        if (!ok)
++            return false;
++    }
++    return name.front() != '.' && name.front() != '-';
++}
++
++std::string_view trim(std::string_view sv) noexcept
++{
++    while (!sv.empty() && (sv.front() == ' ' || sv.front() == '\t' || sv.front() == '\r'))
++        sv.remove_prefix(1);
++    while (!sv.empty() && (sv.back() == ' ' || sv.back() == '\t' || sv.back() == '\r'))
++        sv.remove_suffix(1);
++    return sv;
++}
++
++bool parse_u32(std::string_view text, uint32_t& out) noexcept
++{
++    if (text.empty())
++        return false;
++    uint32_t value = 0;
++    auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
++    if (ec != std::errc() || ptr != text.data() + text.size())
++        return false;
++    out = value;
++    return true;
++}
++
++bool parse_u64(std::string_view text, uint64_t& out) noexcept
++{
++    if (text.empty())
++        return false;
++    uint64_t value = 0;
++    auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
++    if (ec != std::errc() || ptr != text.data() + text.size())
++        return false;
++    out = value;
++    return true;
++}
++
++std::vector<std::string_view> split_csv(std::string_view text)
++{
++    std::vector<std::string_view> out;
++    size_t pos = 0;
++    while (pos < text.size()) {
++        auto comma = text.find(',', pos);
++        auto part = trim(comma == std::string_view::npos ? text.substr(pos) : text.substr(pos, comma - pos));
++        if (!part.empty())
++            out.push_back(part);
++        if (comma == std::string_view::npos)
++            break;
++        pos = comma + 1;
++    }
++    return out;
++}
++
++std::string lowercase(std::string_view sv)
++{
++    std::string out(sv);
++    for (char& ch : out) {
++        if (ch >= 'A' && ch <= 'Z')
++            ch = static_cast<char>(ch - 'A' + 'a');
++    }
++    return out;
++}
++
++Error resolve_recursive(
++    Repository const& repo,
++    std::map<std::string, Manifest, std::less<>> const& installed,
++    std::string const& name,
++    std::set<std::string>& visiting,
++    std::set<std::string>& visited,
++    std::vector<Manifest>& order)
++{
++    if (visited.count(name) != 0)
++        return Error::ok;
++    if (visiting.count(name) != 0)
++        return Error::dependency_cycle;
++
++    Manifest manifest;
++    if (!repo.find(name, manifest))
++        return Error::not_found;
++
++    visiting.insert(name);
++    for (auto const& dep : manifest.depends) {
++        Manifest dep_manifest;
++        bool in_installed = false;
++        auto inst_it = installed.find(dep.name);
++        if (inst_it != installed.end()) {
++            dep_manifest = inst_it->second;
++            in_installed = true;
++        }
++        Manifest repo_manifest;
++        bool in_repo = repo.find(dep.name, repo_manifest);
++        if (!in_installed && !in_repo)
++            return Error::dependency_missing;
++
++        if (in_installed) {
++            if (!dep.satisfied_by(dep_manifest.version))
++                return Error::version_mismatch;
++            continue;
++        }
++        if (!dep.satisfied_by(repo_manifest.version))
++            return Error::version_mismatch;
++        auto err = resolve_recursive(repo, installed, dep.name, visiting, visited, order);
++        if (err != Error::ok)
++            return err;
++    }
++    visiting.erase(name);
++
++    if (installed.find(name) == installed.end()) {
++        visited.insert(name);
++        order.push_back(std::move(manifest));
++    }
++    return Error::ok;
++}
++
++} // namespace
++
++char const* error_name(Error error) noexcept
++{
++    switch (error) {
++    case Error::ok:
++        return "ok";
++    case Error::invalid_argument:
++        return "invalid_argument";
++    case Error::invalid_manifest:
++        return "invalid_manifest";
++    case Error::invalid_version:
++        return "invalid_version";
++    case Error::not_found:
++        return "not_found";
++    case Error::already_installed:
++        return "already_installed";
++    case Error::dependency_missing:
++        return "dependency_missing";
++    case Error::dependency_cycle:
++        return "dependency_cycle";
++    case Error::dependency_in_use:
++        return "dependency_in_use";
++    case Error::version_mismatch:
++        return "version_mismatch";
++    case Error::conflict:
++        return "conflict";
++    case Error::integrity_failed:
++        return "integrity_failed";
++    case Error::size_mismatch:
++        return "size_mismatch";
++    case Error::downgrade_rejected:
++        return "downgrade_rejected";
++    case Error::no_rollback_history:
++        return "no_rollback_history";
++    case Error::io_error:
++        return "io_error";
++    }
++    return "unknown";
++}
++
++bool Version::parse(std::string_view text, Version& out) noexcept
++{
++    text = trim(text);
++    auto d1 = text.find('.');
++    if (d1 == std::string_view::npos)
++        return false;
++    auto d2 = text.find('.', d1 + 1);
++    if (d2 == std::string_view::npos)
++        return false;
++    if (text.find('.', d2 + 1) != std::string_view::npos)
++        return false;
++    Version parsed {};
++    if (!parse_u32(text.substr(0, d1), parsed.major))
++        return false;
++    if (!parse_u32(text.substr(d1 + 1, d2 - d1 - 1), parsed.minor))
++        return false;
++    if (!parse_u32(text.substr(d2 + 1), parsed.patch))
++        return false;
++    out = parsed;
++    return true;
++}
++
++std::string Version::to_string() const
++{
++    return std::to_string(major) + "." + std::to_string(minor) + "." + std::to_string(patch);
++}
++
++int Version::compare(Version const& other) const noexcept
++{
++    if (major != other.major)
++        return major < other.major ? -1 : 1;
++    if (minor != other.minor)
++        return minor < other.minor ? -1 : 1;
++    if (patch != other.patch)
++        return patch < other.patch ? -1 : 1;
++    return 0;
++}
++
++bool Dependency::satisfied_by(Version const& candidate) const noexcept
++{
++    switch (op) {
++    case ConstraintOp::any:
++        return true;
++    case ConstraintOp::eq:
++        return candidate == version;
++    case ConstraintOp::ge:
++        return candidate >= version;
++    case ConstraintOp::le:
++        return candidate <= version;
++    case ConstraintOp::gt:
++        return candidate > version;
++    case ConstraintOp::lt:
++        return candidate < version;
++    }
++    return false;
++}
++
++bool Dependency::parse(std::string_view text, Dependency& out)
++{
++    text = trim(text);
++    if (text.empty())
++        return false;
++    size_t op_pos = text.find_first_of("<>=!");
++    if (op_pos == std::string_view::npos) {
++        if (!is_valid_name(text))
++            return false;
++        out = Dependency { std::string(text), ConstraintOp::any, {} };
++        return true;
++    }
++    auto pkg_name = trim(text.substr(0, op_pos));
++    if (!is_valid_name(pkg_name))
++        return false;
++    auto rest = text.substr(op_pos);
++    ConstraintOp op = ConstraintOp::any;
++    if (rest.rfind(">=", 0) == 0) {
++        op = ConstraintOp::ge;
++        rest.remove_prefix(2);
++    } else if (rest.rfind("<=", 0) == 0) {
++        op = ConstraintOp::le;
++        rest.remove_prefix(2);
++    } else if (rest.rfind(">", 0) == 0) {
++        op = ConstraintOp::gt;
++        rest.remove_prefix(1);
++    } else if (rest.rfind("<", 0) == 0) {
++        op = ConstraintOp::lt;
++        rest.remove_prefix(1);
++    } else if (rest.rfind("=", 0) == 0) {
++        op = ConstraintOp::eq;
++        rest.remove_prefix(1);
++    } else {
++        return false;
++    }
++    Version ver {};
++    if (!Version::parse(rest, ver))
++        return false;
++    out = Dependency { std::string(pkg_name), op, ver };
++    return true;
++}
++
++std::string Dependency::to_string() const
++{
++    switch (op) {
++    case ConstraintOp::any:
++        return name;
++    case ConstraintOp::eq:
++        return name + "=" + version.to_string();
++    case ConstraintOp::ge:
++        return name + ">=" + version.to_string();
++    case ConstraintOp::le:
++        return name + "<=" + version.to_string();
++    case ConstraintOp::gt:
++        return name + ">" + version.to_string();
++    case ConstraintOp::lt:
++        return name + "<" + version.to_string();
++    }
++    return name;
++}
++
++bool Manifest::valid() const noexcept
++{
++    return is_valid_name(name) && !arch.empty() && is_valid_sha256_hex(sha256);
++}
++
++Error Manifest::parse(std::string_view text, Manifest& out)
++{
++    Manifest parsed {};
++    bool has_version = false;
++    size_t pos = 0;
++    while (pos < text.size()) {
++        auto nl = text.find('\n', pos);
++        auto line = trim(nl == std::string_view::npos ? text.substr(pos) : text.substr(pos, nl - pos));
++        pos = (nl == std::string_view::npos) ? text.size() : nl + 1;
++        if (line.empty() || line.front() == '#')
++            continue;
++        auto eq = line.find('=');
++        if (eq == std::string_view::npos)
++            return Error::invalid_manifest;
++        auto key = trim(line.substr(0, eq));
++        auto value = trim(line.substr(eq + 1));
++        if (key == "name") {
++            parsed.name = std::string(value);
++        } else if (key == "version") {
++            if (!Version::parse(value, parsed.version))
++                return Error::invalid_version;
++            has_version = true;
++        } else if (key == "arch") {
++            parsed.arch = std::string(value);
++        } else if (key == "description") {
++            parsed.description = std::string(value);
++        } else if (key == "sha256") {
++            parsed.sha256 = lowercase(value);
++        } else if (key == "size") {
++            if (!parse_u64(value, parsed.size))
++                return Error::invalid_manifest;
++        } else if (key == "depends") {
++            for (auto part : split_csv(value)) {
++                Dependency dep;
++                if (!Dependency::parse(part, dep))
++                    return Error::invalid_manifest;
++                parsed.depends.push_back(std::move(dep));
++            }
++        } else if (key == "conflicts") {
++            for (auto part : split_csv(value)) {
++                if (!is_valid_name(part))
++                    return Error::invalid_manifest;
++                parsed.conflicts.emplace_back(part);
++            }
++        } else {
++            return Error::invalid_manifest;
++        }
++    }
++    if (!has_version || !parsed.valid())
++        return Error::invalid_manifest;
++    out = std::move(parsed);
++    return Error::ok;
++}
++
++std::string Manifest::serialize() const
++{
++    std::ostringstream os;
++    os << "name=" << name << "\n";
++    os << "version=" << version.to_string() << "\n";
++    os << "arch=" << arch << "\n";
++    if (!description.empty())
++        os << "description=" << description << "\n";
++    os << "sha256=" << sha256 << "\n";
++    os << "size=" << size << "\n";
++    if (!depends.empty()) {
++        os << "depends=";
++        for (size_t i = 0; i < depends.size(); ++i) {
++            if (i > 0)
++                os << ",";
++            os << depends[i].to_string();
++        }
++        os << "\n";
++    }
++    if (!conflicts.empty()) {
++        os << "conflicts=";
++        for (size_t i = 0; i < conflicts.size(); ++i) {
++            if (i > 0)
++                os << ",";
++            os << conflicts[i];
++        }
++        os << "\n";
++    }
++    return os.str();
++}
++
++Error Repository::add(Manifest manifest)
++{
++    if (!manifest.valid())
++        return Error::invalid_manifest;
++    packages_[manifest.name] = std::move(manifest);
++    return Error::ok;
++}
++
++Error Repository::load_directory(std::string const& dir_path)
++{
++    std::error_code ec;
++    if (!std::filesystem::is_directory(dir_path, ec))
++        return Error::io_error;
++    for (auto const& entry : std::filesystem::directory_iterator(dir_path, ec)) {
++        if (ec)
++            return Error::io_error;
++        if (!entry.is_regular_file(ec) || entry.path().extension() != ".epkgm")
++            continue;
++        std::ifstream in(entry.path());
++        if (!in)
++            return Error::io_error;
++        std::ostringstream buf;
++        buf << in.rdbuf();
++        Manifest manifest;
++        auto err = Manifest::parse(buf.str(), manifest);
++        if (err != Error::ok)
++            return err;
++        packages_[manifest.name] = std::move(manifest);
++    }
++    return Error::ok;
++}
++
++bool Repository::find(std::string_view name, Manifest& out) const
++{
++    auto it = packages_.find(name);
++    if (it == packages_.end())
++        return false;
++    out = it->second;
++    return true;
++}
++
++std::vector<Manifest> Repository::list() const
++{
++    std::vector<Manifest> out;
++    out.reserve(packages_.size());
++    for (auto const& [_, m] : packages_)
++        out.push_back(m);
++    return out;
++}
++
++std::vector<Manifest> Repository::search(std::string_view query) const
++{
++    auto needle = lowercase(query);
++    std::vector<Manifest> out;
++    for (auto const& [_, m] : packages_) {
++        if (lowercase(m.name).find(needle) != std::string::npos
++            || lowercase(m.description).find(needle) != std::string::npos) {
++            out.push_back(m);
++        }
++    }
++    return out;
++}
++
++Error PackageDb::verify_payload(Manifest const& manifest, PayloadProvider const& provider)
++{
++    if (!provider)
++        return Error::invalid_argument;
++    std::string bytes;
++    if (!provider(manifest, bytes))
++        return Error::io_error;
++    if (bytes.size() != manifest.size)
++        return Error::size_mismatch;
++    if (sha256_hex(sha256_bytes(bytes)) != manifest.sha256)
++        return Error::integrity_failed;
++    return Error::ok;
++}
++
++Error PackageDb::plan_install(
++    Repository const& repo,
++    std::string_view requested,
++    std::vector<Manifest>& install_order) const
++{
++    install_order.clear();
++    if (!is_valid_name(requested))
++        return Error::invalid_argument;
++    if (installed_.find(requested) != installed_.end())
++        return Error::already_installed;
++
++    std::set<std::string> visiting;
++    std::set<std::string> visited;
++    auto err = resolve_recursive(repo, installed_, std::string(requested), visiting, visited, install_order);
++    if (err != Error::ok) {
++        install_order.clear();
++        return err;
++    }
++
++    // Check conflicts bidirectionally against installed and planned packages.
++    std::set<std::string> final_names;
++    for (auto const& [name, _] : installed_)
++        final_names.insert(name);
++    for (auto const& pkg : install_order)
++        final_names.insert(pkg.name);
++
++    for (auto const& pkg : install_order) {
++        for (auto const& conflict : pkg.conflicts) {
++            if (conflict != pkg.name && final_names.count(conflict) != 0) {
++                install_order.clear();
++                return Error::conflict;
++            }
++        }
++    }
++    for (auto const& [_, inst] : installed_) {
++        for (auto const& conflict : inst.conflicts) {
++            if (visited.count(conflict) != 0) {
++                install_order.clear();
++                return Error::conflict;
++            }
++        }
++    }
++    return Error::ok;
++}
++
++Error PackageDb::install(Repository const& repo, std::string_view requested, PayloadProvider const& provider)
++{
++    std::vector<Manifest> order;
++    auto err = plan_install(repo, requested, order);
++    if (err != Error::ok)
++        return err;
++
++    // Verify all payloads before committing any state change.
++    for (auto const& pkg : order) {
++        if ((err = verify_payload(pkg, provider)) != Error::ok)
++            return err;
++    }
++    for (auto& pkg : order)
++        installed_[pkg.name] = std::move(pkg);
++    return Error::ok;
++}
++
++Error PackageDb::upgrade(Repository const& repo, std::string_view name, PayloadProvider const& provider)
++{
++    auto inst_it = installed_.find(name);
++    if (inst_it == installed_.end())
++        return Error::not_found;
++    Manifest next;
++    if (!repo.find(name, next))
++        return Error::not_found;
++    if (next.version <= inst_it->second.version)
++        return Error::downgrade_rejected;
++
++    for (auto const& dep : next.depends) {
++        auto dep_it = installed_.find(dep.name);
++        if (dep_it == installed_.end())
++            return Error::dependency_missing;
++        if (!dep.satisfied_by(dep_it->second.version))
++            return Error::version_mismatch;
++    }
++    for (auto const& conflict : next.conflicts) {
++        if (conflict != next.name && installed_.find(conflict) != installed_.end())
++            return Error::conflict;
++    }
++    auto err = verify_payload(next, provider);
++    if (err != Error::ok)
++        return err;
++
++    rollback_[inst_it->first] = inst_it->second;
++    inst_it->second = std::move(next);
++    return Error::ok;
++}
++
++Error PackageDb::remove(std::string_view name)
++{
++    auto it = installed_.find(name);
++    if (it == installed_.end())
++        return Error::not_found;
++    for (auto const& [other_name, other] : installed_) {
++        if (other_name == name)
++            continue;
++        for (auto const& dep : other.depends) {
++            if (dep.name == name)
++                return Error::dependency_in_use;
++        }
++    }
++    installed_.erase(it);
++    rollback_.erase(std::string(name));
++    return Error::ok;
++}
++
++Error PackageDb::rollback(std::string_view name)
++{
++    auto inst_it = installed_.find(name);
++    if (inst_it == installed_.end())
++        return Error::not_found;
++    auto rb_it = rollback_.find(name);
++    if (rb_it == rollback_.end())
++        return Error::no_rollback_history;
++    std::swap(inst_it->second, rb_it->second);
++    return Error::ok;
++}
++
++Error PackageDb::verify(std::string_view name, PayloadProvider const& provider) const
++{
++    auto it = installed_.find(name);
++    if (it == installed_.end())
++        return Error::not_found;
++    return verify_payload(it->second, provider);
++}
++
++bool PackageDb::find(std::string_view name, Manifest& out) const
++{
++    auto it = installed_.find(name);
++    if (it == installed_.end())
++        return false;
++    out = it->second;
++    return true;
++}
++
++bool PackageDb::has_rollback(std::string_view name) const
++{
++    return rollback_.find(name) != rollback_.end();
++}
++
++std::vector<Manifest> PackageDb::installed() const
++{
++    std::vector<Manifest> out;
++    out.reserve(installed_.size());
++    for (auto const& [_, m] : installed_)
++        out.push_back(m);
++    return out;
++}
++
++Error PackageDb::save(std::string const& path) const
++{
++    std::string tmp_path = path + ".tmp";
++    std::ofstream out(tmp_path, std::ios::trunc);
++    if (!out)
++        return Error::io_error;
++    for (auto const& [_, m] : installed_)
++        out << "[installed]\n"
++            << m.serialize() << "\n";
++    for (auto const& [_, m] : rollback_)
++        out << "[rollback]\n"
++            << m.serialize() << "\n";
++    out.flush();
++    if (!out.good())
++        return Error::io_error;
++    out.close();
++    std::error_code ec;
++    std::filesystem::rename(tmp_path, path, ec);
++    return ec ? Error::io_error : Error::ok;
++}
++
++Error PackageDb::load(std::string const& path)
++{
++    std::ifstream in(path);
++    if (!in)
++        return Error::io_error;
++    std::map<std::string, Manifest, std::less<>> new_installed;
++    std::map<std::string, Manifest, std::less<>> new_rollback;
++    std::string section;
++    std::ostringstream block;
++    auto flush_block = [&]() -> Error {
++        if (section.empty())
++            return Error::ok;
++        auto content = block.str();
++        block.str("");
++        block.clear();
++        if (trim(content).empty())
++            return Error::ok;
++        Manifest m;
++        auto err = Manifest::parse(content, m);
++        if (err != Error::ok)
++            return err;
++        if (section == "installed")
++            new_installed[m.name] = std::move(m);
++        else if (section == "rollback")
++            new_rollback[m.name] = std::move(m);
++        else
++            return Error::invalid_manifest;
++        return Error::ok;
++    };
++
++    std::string line;
++    while (std::getline(in, line)) {
++        auto trimmed = trim(line);
++        if (trimmed == "[installed]" || trimmed == "[rollback]") {
++            auto err = flush_block();
++            if (err != Error::ok)
++                return err;
++            section = (trimmed == "[installed]") ? "installed" : "rollback";
++        } else {
++            block << line << "\n";
++        }
++    }
++    auto err = flush_block();
++    if (err != Error::ok)
++        return err;
++    installed_ = std::move(new_installed);
++    rollback_ = std::move(new_rollback);
++    return Error::ok;
++}
++
++} // namespace exile::pkg
+diff --git a/Userland/PackageManager/src/sha256.cpp b/Userland/PackageManager/src/sha256.cpp
+new file mode 100644
+index 00000000..7659ccc3
+--- /dev/null
++++ b/Userland/PackageManager/src/sha256.cpp
+@@ -0,0 +1,159 @@
++#include <exile/pkg/sha256.hpp>
++
++#include <array>
++#include <cstring>
++
++namespace exile::pkg {
++namespace {
++
++constexpr std::array<uint32_t, 64> kRoundConstants = {
++    0x428a2f98U, 0x71374491U, 0xb5c0fbcfU, 0xe9b5dba5U, 0x3956c25bU, 0x59f111f1U, 0x923f82a4U, 0xab1c5ed5U,
++    0xd807aa98U, 0x12835b01U, 0x243185beU, 0x550c7dc3U, 0x72be5d74U, 0x80deb1feU, 0x9bdc06a7U, 0xc19bf174U,
++    0xe49b69c1U, 0xefbe4786U, 0x0fc19dc6U, 0x240ca1ccU, 0x2de92c6fU, 0x4a7484aaU, 0x5cb0a9dcU, 0x76f988daU,
++    0x983e5152U, 0xa831c66dU, 0xb00327c8U, 0xbf597fc7U, 0xc6e00bf3U, 0xd5a79147U, 0x06ca6351U, 0x14292967U,
++    0x27b70a85U, 0x2e1b2138U, 0x4d2c6dfcU, 0x53380d13U, 0x650a7354U, 0x766a0abbU, 0x81c2c92eU, 0x92722c85U,
++    0xa2bfe8a1U, 0xa81a664bU, 0xc24b8b70U, 0xc76c51a3U, 0xd192e819U, 0xd6990624U, 0xf40e3585U, 0x106aa070U,
++    0x19a4c116U, 0x1e376c08U, 0x2748774cU, 0x34b0bcb5U, 0x391c0cb3U, 0x4ed8aa4aU, 0x5b9cca4fU, 0x682e6ff3U,
++    0x748f82eeU, 0x78a5636fU, 0x84c87814U, 0x8cc70208U, 0x90befffaU, 0xa4506cebU, 0xbef9a3f7U, 0xc67178f2U
++};
++
++inline uint32_t rotr(uint32_t x, unsigned n) noexcept
++{
++    return (x >> n) | (x << (32U - n));
++}
++
++inline uint32_t read_be32(uint8_t const* p) noexcept
++{
++    return (static_cast<uint32_t>(p[0]) << 24U)
++        | (static_cast<uint32_t>(p[1]) << 16U)
++        | (static_cast<uint32_t>(p[2]) << 8U)
++        | static_cast<uint32_t>(p[3]);
++}
++
++inline void write_be32(uint8_t* p, uint32_t v) noexcept
++{
++    p[0] = static_cast<uint8_t>((v >> 24U) & 0xFFU);
++    p[1] = static_cast<uint8_t>((v >> 16U) & 0xFFU);
++    p[2] = static_cast<uint8_t>((v >> 8U) & 0xFFU);
++    p[3] = static_cast<uint8_t>(v & 0xFFU);
++}
++
++void compress(std::array<uint32_t, 8>& state, uint8_t const block[64]) noexcept
++{
++    uint32_t w[64] {};
++    for (size_t i = 0; i < 16; ++i)
++        w[i] = read_be32(block + i * 4);
++    for (size_t i = 16; i < 64; ++i) {
++        uint32_t s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
++        uint32_t s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
++        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
++    }
++
++    uint32_t a = state[0];
++    uint32_t b = state[1];
++    uint32_t c = state[2];
++    uint32_t d = state[3];
++    uint32_t e = state[4];
++    uint32_t f = state[5];
++    uint32_t g = state[6];
++    uint32_t h = state[7];
++
++    for (size_t i = 0; i < 64; ++i) {
++        uint32_t s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
++        uint32_t ch = (e & f) ^ ((~e) & g);
++        uint32_t temp1 = h + s1 + ch + kRoundConstants[i] + w[i];
++        uint32_t s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
++        uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
++        uint32_t temp2 = s0 + maj;
++
++        h = g;
++        g = f;
++        f = e;
++        e = d + temp1;
++        d = c;
++        c = b;
++        b = a;
++        a = temp1 + temp2;
++    }
++
++    state[0] += a;
++    state[1] += b;
++    state[2] += c;
++    state[3] += d;
++    state[4] += e;
++    state[5] += f;
++    state[6] += g;
++    state[7] += h;
++}
++
++} // namespace
++
++Sha256Digest sha256(uint8_t const* data, size_t len) noexcept
++{
++    std::array<uint32_t, 8> state = {
++        0x6a09e667U, 0xbb67ae85U, 0x3c6ef372U, 0xa54ff53aU,
++        0x510e527fU, 0x9b05688cU, 0x1f83d9abU, 0x5be0cd19U
++    };
++
++    size_t offset = 0;
++    while (len - offset >= 64) {
++        compress(state, data + offset);
++        offset += 64;
++    }
++
++    uint8_t tail[128] {};
++    size_t rem = len - offset;
++    if (rem > 0)
++        std::memcpy(tail, data + offset, rem);
++    tail[rem] = 0x80U;
++
++    size_t total_block_bytes = (rem + 9 <= 64) ? 64 : 128;
++    uint64_t bit_len = static_cast<uint64_t>(len) * 8ULL;
++    write_be32(tail + total_block_bytes - 8, static_cast<uint32_t>(bit_len >> 32U));
++    write_be32(tail + total_block_bytes - 4, static_cast<uint32_t>(bit_len & 0xFFFFFFFFULL));
++
++    compress(state, tail);
++    if (total_block_bytes == 128)
++        compress(state, tail + 64);
++
++    Sha256Digest digest {};
++    for (size_t i = 0; i < 8; ++i)
++        write_be32(digest.data() + i * 4, state[i]);
++    return digest;
++}
++
++Sha256Digest sha256_bytes(std::string const& bytes) noexcept
++{
++    return sha256(reinterpret_cast<uint8_t const*>(bytes.data()), bytes.size());
++}
++
++std::string sha256_hex(Sha256Digest const& digest)
++{
++    static constexpr char kHex[] = "0123456789abcdef";
++    std::string out;
++    out.resize(64);
++    for (size_t i = 0; i < digest.size(); ++i) {
++        out[i * 2] = kHex[(digest[i] >> 4U) & 0x0FU];
++        out[i * 2 + 1] = kHex[digest[i] & 0x0FU];
++    }
++    return out;
++}
++
++std::string sha256_hex(uint8_t const* data, size_t len)
++{
++    return sha256_hex(sha256(data, len));
++}
++
++bool is_valid_sha256_hex(std::string const& value) noexcept
++{
++    if (value.size() != 64)
++        return false;
++    for (char ch : value) {
++        bool ok = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
++        if (!ok)
++            return false;
++    }
++    return true;
++}
++
++} // namespace exile::pkg
+diff --git a/Userland/PackageManager/tests/package_manager_tests.cpp b/Userland/PackageManager/tests/package_manager_tests.cpp
+new file mode 100644
+index 00000000..cc6c1f85
+--- /dev/null
++++ b/Userland/PackageManager/tests/package_manager_tests.cpp
+@@ -0,0 +1,180 @@
++#include <exile/pkg/package_manager.hpp>
++#include <exile/pkg/sha256.hpp>
++
++#include <cstdlib>
++#include <filesystem>
++#include <iostream>
++#include <map>
++#include <string>
++#include <vector>
++
++using namespace exile::pkg;
++
++namespace {
++
++void check(bool condition, char const* expr, int line)
++{
++    if (!condition) {
++        std::cerr << "FAIL line " << line << ": " << expr << '\n';
++        std::exit(1);
++    }
++}
++
++#define EXPECT(cond) check((cond), #cond, __LINE__)
++
++Manifest make_pkg(
++    std::string name,
++    std::string version,
++    std::string payload,
++    std::string depends = "",
++    std::string conflicts = "")
++{
++    std::string text = "name=" + name + "\n"
++        + "version=" + version + "\n"
++        + "arch=x86_64\n"
++        + "sha256=" + sha256_hex(sha256_bytes(payload)) + "\n"
++        + "size=" + std::to_string(payload.size()) + "\n";
++    if (!depends.empty())
++        text += "depends=" + depends + "\n";
++    if (!conflicts.empty())
++        text += "conflicts=" + conflicts + "\n";
++    Manifest m;
++    EXPECT(Manifest::parse(text, m) == Error::ok);
++    return m;
++}
++
++void test_sha256_nist_vectors()
++{
++    EXPECT(sha256_hex(sha256_bytes("")) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
++    EXPECT(sha256_hex(sha256_bytes("abc")) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
++    EXPECT(sha256_hex(sha256_bytes("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"))
++        == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
++}
++
++void test_version_and_constraints()
++{
++    Version a, b;
++    EXPECT(Version::parse("1.2.3", a));
++    EXPECT(Version::parse("1.2.10", b));
++    EXPECT(a < b);
++    EXPECT(!Version::parse("1.2", a));
++
++    Dependency dep;
++    EXPECT(Dependency::parse("libcore>=1.2.0", dep));
++    EXPECT(dep.satisfied_by(a));
++    EXPECT(!dep.satisfied_by(Version { 1, 1, 9 }));
++}
++
++void test_dependency_resolution_cycles_and_conflicts()
++{
++    Repository repo;
++    std::map<std::string, std::string> blobs = {
++        { "libc", "libc-payload" },
++        { "libnet", "libnet-payload" },
++        { "browser", "browser-payload" },
++        { "alt-net", "alt-net-payload" },
++        { "cyc-a", "a" },
++        { "cyc-b", "b" },
++    };
++
++    EXPECT(repo.add(make_pkg("libc", "1.0.0", blobs["libc"])) == Error::ok);
++    EXPECT(repo.add(make_pkg("libnet", "2.1.0", blobs["libnet"], "libc>=1.0.0")) == Error::ok);
++    EXPECT(repo.add(make_pkg("browser", "0.9.0", blobs["browser"], "libnet>=2.0.0,libc>=1.0.0")) == Error::ok);
++    EXPECT(repo.add(make_pkg("alt-net", "1.0.0", blobs["alt-net"], "", "libnet")) == Error::ok);
++    EXPECT(repo.add(make_pkg("cyc-a", "1.0.0", blobs["cyc-a"], "cyc-b")) == Error::ok);
++    EXPECT(repo.add(make_pkg("cyc-b", "1.0.0", blobs["cyc-b"], "cyc-a")) == Error::ok);
++
++    PackageDb db;
++    auto provider = [&](Manifest const& m, std::string& out) {
++        auto it = blobs.find(m.name);
++        if (it == blobs.end())
++            return false;
++        out = it->second;
++        return true;
++    };
++
++    std::vector<Manifest> plan;
++    EXPECT(db.plan_install(repo, "browser", plan) == Error::ok);
++    EXPECT(plan.size() == 3);
++    EXPECT(plan[0].name == "libc");
++    EXPECT(plan[1].name == "libnet");
++    EXPECT(plan[2].name == "browser");
++
++    EXPECT(db.plan_install(repo, "cyc-a", plan) == Error::dependency_cycle);
++
++    // Tampered payload must abort the whole transaction cleanly.
++    auto bad_provider = [&](Manifest const& m, std::string& out) {
++        out = (m.name == "libnet") ? "TAMPERED!!!!!!" : blobs[m.name];
++        return true;
++    };
++    EXPECT(db.install(repo, "browser", bad_provider) == Error::integrity_failed);
++    EXPECT(db.installed().empty());
++
++    // Valid install succeeds atomically.
++    EXPECT(db.install(repo, "browser", provider) == Error::ok);
++    EXPECT(db.installed().size() == 3);
++    EXPECT(db.verify("browser", provider) == Error::ok);
++    EXPECT(db.install(repo, "alt-net", provider) == Error::conflict);
++    EXPECT(db.remove("libc") == Error::dependency_in_use);
++}
++
++void test_upgrade_rollback_and_persistence()
++{
++    Repository repo;
++    std::map<std::string, std::string> blobs = {
++        { "editor-1.0.0", "editor-v1" },
++        { "editor-1.1.0", "editor-v2-data" },
++    };
++    auto provider = [&](Manifest const& m, std::string& out) {
++        auto it = blobs.find(m.name + "-" + m.version.to_string());
++        if (it == blobs.end())
++            return false;
++        out = it->second;
++        return true;
++    };
++
++    EXPECT(repo.add(make_pkg("editor", "1.0.0", blobs["editor-1.0.0"])) == Error::ok);
++    PackageDb db;
++    EXPECT(db.install(repo, "editor", provider) == Error::ok);
++
++    // Downgrade/same-version rejected.
++    EXPECT(db.upgrade(repo, "editor", provider) == Error::downgrade_rejected);
++
++    // Upgrade preserves rollback history.
++    EXPECT(repo.add(make_pkg("editor", "1.1.0", blobs["editor-1.1.0"])) == Error::ok);
++    EXPECT(db.upgrade(repo, "editor", provider) == Error::ok);
++    EXPECT(db.has_rollback("editor"));
++
++    auto db_path = (std::filesystem::temp_directory_path() / "exile_pkg_test.db").string();
++    std::filesystem::remove(db_path);
++    EXPECT(db.save(db_path) == Error::ok);
++
++    PackageDb reloaded;
++    EXPECT(reloaded.load(db_path) == Error::ok);
++    Manifest m;
++    EXPECT(reloaded.find("editor", m));
++    EXPECT(m.version == (Version { 1, 1, 0 }));
++    EXPECT(reloaded.has_rollback("editor"));
++
++    // Rollback restores 1.0.0 cleanly.
++    EXPECT(reloaded.rollback("editor") == Error::ok);
++    EXPECT(reloaded.find("editor", m));
++    EXPECT(m.version == (Version { 1, 0, 0 }));
++    EXPECT(reloaded.verify("editor", provider) == Error::ok);
++
++    EXPECT(reloaded.remove("editor") == Error::ok);
++    EXPECT(reloaded.installed().empty());
++    std::filesystem::remove(db_path);
++}
++
++} // namespace
++
++int main()
++{
++    test_sha256_nist_vectors();
++    test_version_and_constraints();
++    test_dependency_resolution_cycles_and_conflicts();
++    test_upgrade_rollback_and_persistence();
++    std::cout << "All PackageManager tests passed.\n";
++    return 0;
++}

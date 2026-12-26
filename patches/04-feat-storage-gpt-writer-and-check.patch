@@ -1,0 +1,622 @@
+diff --git a/Userland/StorageManager/CMakeLists.txt b/Userland/StorageManager/CMakeLists.txt
+index b9f9561c..96a2fe5e 100644
+--- a/Userland/StorageManager/CMakeLists.txt
++++ b/Userland/StorageManager/CMakeLists.txt
+@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16)
+ project(EXILEStorageManager LANGUAGES CXX)
+ option(ESM_BUILD_TESTS "Build host tests" ON)
+ add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../VFS ${CMAKE_CURRENT_BINARY_DIR}/vfs-core)
+-add_library(exile_storage_manager src/storage_manager.cpp src/vfs_mount_adapter.cpp src/fat32.cpp src/storage_service.cpp src/posix_block_device.cpp src/storage_device_bridge.cpp)
++add_library(exile_storage_manager src/storage_manager.cpp src/vfs_mount_adapter.cpp src/fat32.cpp src/storage_service.cpp src/posix_block_device.cpp src/storage_device_bridge.cpp src/gpt_writer.cpp)
+ target_include_directories(exile_storage_manager PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+ target_compile_features(exile_storage_manager PUBLIC cxx_std_17)
+ target_compile_options(exile_storage_manager PRIVATE -Wall -Wextra -Wpedantic -Werror)
+@@ -34,6 +34,10 @@ if(ESM_BUILD_TESTS)
+     target_link_libraries(storage_device_bridge_tests PRIVATE exile_storage_manager)
+     target_compile_options(storage_device_bridge_tests PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+     add_test(NAME storage_device_bridge_tests COMMAND storage_device_bridge_tests)
++    add_executable(gpt_writer_tests tests/gpt_writer_tests.cpp)
++    target_link_libraries(gpt_writer_tests PRIVATE exile_storage_manager)
++    target_compile_options(gpt_writer_tests PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
++    add_test(NAME gpt_writer_tests COMMAND gpt_writer_tests)
+     add_executable(vfs_regression_tests ${CMAKE_CURRENT_SOURCE_DIR}/../VFS/tests/vfs_tests.cpp)
+     target_link_libraries(vfs_regression_tests PRIVATE exile_vfs_core Threads::Threads)
+     target_compile_options(vfs_regression_tests PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+diff --git a/Userland/StorageManager/include/exile/storage/gpt_writer.hpp b/Userland/StorageManager/include/exile/storage/gpt_writer.hpp
+new file mode 100644
+index 00000000..80c440af
+--- /dev/null
++++ b/Userland/StorageManager/include/exile/storage/gpt_writer.hpp
+@@ -0,0 +1,59 @@
++#pragma once
++
++#include <exile/storage/storage_manager.hpp>
++
++#include <array>
++#include <cstdint>
++#include <vector>
++
++namespace exile::storage {
++
++struct GptPartitionSpec {
++    std::array<uint8_t, 16> type_guid {};
++    std::array<uint8_t, 16> unique_guid {};
++    uint64_t first_lba { 0 };
++    uint64_t block_count { 0 };
++};
++
++struct GptIntegrityReport {
++    bool primary_header_ok { false };
++    bool primary_entries_ok { false };
++    bool backup_header_ok { false };
++    bool backup_entries_ok { false };
++    bool disk_guids_match { false };
++    bool entry_crcs_match { false };
++    uint64_t first_usable_lba { 0 };
++    uint64_t last_usable_lba { 0 };
++    uint32_t partition_count { 0 };
++
++    bool healthy() const noexcept
++    {
++        return primary_header_ok && primary_entries_ok
++            && backup_header_ok && backup_entries_ok
++            && disk_guids_match && entry_crcs_match;
++    }
++};
++
++// Write a protective MBR, primary GPT header + entry table, and backup GPT
++// entry table + header to the registered block device.
++Error format_gpt(
++    DeviceRegistry& registry,
++    DeviceId device,
++    std::array<uint8_t, 16> const& disk_guid,
++    std::vector<GptPartitionSpec> const& partitions,
++    uint32_t entry_count = 128);
++
++// Verify both primary and backup GPT headers, CRCs, entry arrays, and bounds.
++Error verify_gpt(
++    DeviceRegistry& registry,
++    DeviceId device,
++    GptIntegrityReport& report);
++
++// Recover a damaged primary GPT from a verified backup GPT, or a damaged
++// backup GPT from a verified primary GPT. Fails if both copies are damaged.
++Error repair_gpt(
++    DeviceRegistry& registry,
++    DeviceId device,
++    GptIntegrityReport& before_repair);
++
++} // namespace exile::storage
+diff --git a/Userland/StorageManager/src/gpt_writer.cpp b/Userland/StorageManager/src/gpt_writer.cpp
+new file mode 100644
+index 00000000..ca1c2940
+--- /dev/null
++++ b/Userland/StorageManager/src/gpt_writer.cpp
+@@ -0,0 +1,366 @@
++#include <exile/storage/gpt_writer.hpp>
++
++#include <algorithm>
++#include <cstring>
++#include <limits>
++
++namespace exile::storage {
++namespace {
++
++constexpr uint32_t kGptHeaderSize = 92;
++constexpr uint32_t kGptEntrySize = 128;
++constexpr uint32_t kGptRevision = 0x00010000U;
++constexpr uint32_t kMinEntries = 1;
++constexpr uint32_t kMaxEntries = 16384;
++
++void put_u32(uint8_t* p, uint32_t v) noexcept
++{
++    for (int i = 0; i < 4; ++i)
++        p[i] = static_cast<uint8_t>((v >> (8 * i)) & 0xFFU);
++}
++
++void put_u64(uint8_t* p, uint64_t v) noexcept
++{
++    for (int i = 0; i < 8; ++i)
++        p[i] = static_cast<uint8_t>((v >> (8 * i)) & 0xFFU);
++}
++
++uint32_t get_u32(uint8_t const* p) noexcept
++{
++    uint32_t v = 0;
++    for (int i = 0; i < 4; ++i)
++        v |= static_cast<uint32_t>(p[i]) << (8 * i);
++    return v;
++}
++
++uint64_t get_u64(uint8_t const* p) noexcept
++{
++    uint64_t v = 0;
++    for (int i = 0; i < 8; ++i)
++        v |= static_cast<uint64_t>(p[i]) << (8 * i);
++    return v;
++}
++
++bool is_zero_guid(uint8_t const* p) noexcept
++{
++    return std::all_of(p, p + 16, [](uint8_t b) { return b == 0; });
++}
++
++struct ParsedHeader {
++    uint64_t current_lba { 0 };
++    uint64_t backup_lba { 0 };
++    uint64_t first_usable_lba { 0 };
++    uint64_t last_usable_lba { 0 };
++    std::array<uint8_t, 16> disk_guid {};
++    uint64_t entries_lba { 0 };
++    uint32_t entry_count { 0 };
++    uint32_t entry_size { 0 };
++    uint32_t entries_crc32 { 0 };
++};
++
++bool parse_and_check_header(
++    std::vector<uint8_t> const& sector,
++    uint64_t expected_lba,
++    uint64_t block_count,
++    uint32_t block_size,
++    ParsedHeader& out) noexcept
++{
++    if (sector.size() < kGptHeaderSize || std::memcmp(sector.data(), "EFI PART", 8) != 0)
++        return false;
++    uint32_t header_size = get_u32(sector.data() + 12);
++    if (header_size < kGptHeaderSize || header_size > block_size)
++        return false;
++    uint32_t recorded_crc = get_u32(sector.data() + 16);
++    std::vector<uint8_t> copy(sector.begin(), sector.begin() + header_size);
++    std::fill(copy.begin() + 16, copy.begin() + 20, uint8_t { 0 });
++    if (PartitionManager::crc32(copy.data(), copy.size()) != recorded_crc)
++        return false;
++
++    out.current_lba = get_u64(sector.data() + 24);
++    out.backup_lba = get_u64(sector.data() + 32);
++    out.first_usable_lba = get_u64(sector.data() + 40);
++    out.last_usable_lba = get_u64(sector.data() + 48);
++    std::copy(sector.begin() + 56, sector.begin() + 72, out.disk_guid.begin());
++    out.entries_lba = get_u64(sector.data() + 72);
++    out.entry_count = get_u32(sector.data() + 80);
++    out.entry_size = get_u32(sector.data() + 84);
++    out.entries_crc32 = get_u32(sector.data() + 88);
++
++    if (out.current_lba != expected_lba || out.backup_lba >= block_count)
++        return false;
++    if (out.first_usable_lba > out.last_usable_lba || out.last_usable_lba >= block_count)
++        return false;
++    if (out.entry_count < kMinEntries || out.entry_count > kMaxEntries)
++        return false;
++    if (out.entry_size < kGptEntrySize || out.entry_size > 4096 || (out.entry_size % 8) != 0)
++        return false;
++    uint64_t bytes = static_cast<uint64_t>(out.entry_count) * out.entry_size;
++    if (bytes > 16ULL * 1024 * 1024 || out.entries_lba >= block_count)
++        return false;
++    uint64_t blocks = (bytes + block_size - 1) / block_size;
++    return blocks <= block_count - out.entries_lba;
++}
++
++std::vector<uint8_t> build_header_sector(
++    uint32_t block_size,
++    uint64_t current_lba,
++    uint64_t backup_lba,
++    uint64_t first_usable_lba,
++    uint64_t last_usable_lba,
++    std::array<uint8_t, 16> const& disk_guid,
++    uint64_t entries_lba,
++    uint32_t entry_count,
++    uint32_t entries_crc)
++{
++    std::vector<uint8_t> h(block_size, 0);
++    std::memcpy(h.data(), "EFI PART", 8);
++    put_u32(h.data() + 8, kGptRevision);
++    put_u32(h.data() + 12, kGptHeaderSize);
++    put_u64(h.data() + 24, current_lba);
++    put_u64(h.data() + 32, backup_lba);
++    put_u64(h.data() + 40, first_usable_lba);
++    put_u64(h.data() + 48, last_usable_lba);
++    std::copy(disk_guid.begin(), disk_guid.end(), h.begin() + 56);
++    put_u64(h.data() + 72, entries_lba);
++    put_u32(h.data() + 80, entry_count);
++    put_u32(h.data() + 84, kGptEntrySize);
++    put_u32(h.data() + 88, entries_crc);
++    put_u32(h.data() + 16, PartitionManager::crc32(h.data(), kGptHeaderSize));
++    return h;
++}
++
++bool read_and_check_entries(
++    DeviceRegistry& registry,
++    DeviceId device,
++    uint32_t block_size,
++    ParsedHeader const& header,
++    std::vector<uint8_t>& table_out,
++    uint32_t& live_count)
++{
++    uint64_t bytes = static_cast<uint64_t>(header.entry_count) * header.entry_size;
++    uint64_t blocks = (bytes + block_size - 1) / block_size;
++    if (blocks > std::numeric_limits<uint32_t>::max())
++        return false;
++    table_out.assign(static_cast<size_t>(blocks) * block_size, 0);
++    if (registry.read(device, { header.entries_lba, static_cast<uint32_t>(blocks) }, table_out.data(), table_out.size()) != Error::ok)
++        return false;
++    if (PartitionManager::crc32(table_out.data(), static_cast<size_t>(bytes)) != header.entries_crc32)
++        return false;
++
++    std::vector<std::pair<uint64_t, uint64_t>> ranges;
++    for (uint32_t i = 0; i < header.entry_count; ++i) {
++        uint8_t const* entry = table_out.data() + static_cast<size_t>(i) * header.entry_size;
++        if (is_zero_guid(entry))
++            continue;
++        uint64_t start = get_u64(entry + 32);
++        uint64_t end = get_u64(entry + 40);
++        if (start > end || start < header.first_usable_lba || end > header.last_usable_lba)
++            return false;
++        ranges.emplace_back(start, end);
++    }
++    std::sort(ranges.begin(), ranges.end());
++    for (size_t i = 1; i < ranges.size(); ++i) {
++        if (ranges[i].first <= ranges[i - 1].second)
++            return false;
++    }
++    live_count = static_cast<uint32_t>(ranges.size());
++    return true;
++}
++
++} // namespace
++
++Error format_gpt(
++    DeviceRegistry& registry,
++    DeviceId device,
++    std::array<uint8_t, 16> const& disk_guid,
++    std::vector<GptPartitionSpec> const& partitions,
++    uint32_t entry_count)
++{
++    DeviceSnapshot snap;
++    auto err = registry.inspect(device, snap);
++    if (err != Error::ok)
++        return err;
++    if (snap.info.read_only)
++        return Error::read_only;
++    if (snap.info.block_size < 512)
++        return Error::unsupported;
++    if (entry_count < kMinEntries || entry_count > kMaxEntries || partitions.size() > entry_count)
++        return Error::invalid_argument;
++    if (is_zero_guid(disk_guid.data()))
++        return Error::invalid_argument;
++
++    uint64_t table_bytes = static_cast<uint64_t>(entry_count) * kGptEntrySize;
++    if (table_bytes > 16ULL * 1024 * 1024)
++        return Error::invalid_argument;
++    uint64_t table_blocks = (table_bytes + snap.info.block_size - 1) / snap.info.block_size;
++    // MBR (1) + primary header (1) + primary entries + >=1 usable block + backup entries + backup header (1).
++    uint64_t overhead = 3 + 2 * table_blocks;
++    if (snap.info.block_count <= overhead)
++        return Error::out_of_range;
++
++    uint64_t first_usable = 2 + table_blocks;
++    uint64_t last_usable = snap.info.block_count - 2 - table_blocks;
++    uint64_t backup_header_lba = snap.info.block_count - 1;
++    uint64_t backup_entries_lba = backup_header_lba - table_blocks;
++
++    // Validate partition specs before writing anything to the device.
++    std::vector<std::pair<uint64_t, uint64_t>> ranges;
++    ranges.reserve(partitions.size());
++    for (auto const& part : partitions) {
++        if (is_zero_guid(part.type_guid.data()) || part.block_count == 0)
++            return Error::invalid_argument;
++        if (part.first_lba < first_usable || part.first_lba > last_usable)
++            return Error::out_of_range;
++        if (part.block_count - 1 > last_usable - part.first_lba)
++            return Error::out_of_range;
++        ranges.emplace_back(part.first_lba, part.first_lba + part.block_count - 1);
++    }
++    std::sort(ranges.begin(), ranges.end());
++    for (size_t i = 1; i < ranges.size(); ++i) {
++        if (ranges[i].first <= ranges[i - 1].second)
++            return Error::overlap;
++    }
++
++    // Build protective MBR at LBA 0.
++    std::vector<uint8_t> mbr(snap.info.block_size, 0);
++    uint8_t* pte = mbr.data() + 446;
++    pte[4] = 0xEE;
++    put_u32(pte + 8, 1);
++    uint64_t protected_blocks = snap.info.block_count - 1;
++    put_u32(pte + 12, static_cast<uint32_t>(std::min<uint64_t>(protected_blocks, 0xFFFFFFFFULL)));
++    mbr[510] = 0x55;
++    mbr[511] = 0xAA;
++
++    // Build partition entry table.
++    std::vector<uint8_t> table(static_cast<size_t>(table_blocks) * snap.info.block_size, 0);
++    for (size_t i = 0; i < partitions.size(); ++i) {
++        uint8_t* entry = table.data() + i * kGptEntrySize;
++        auto const& part = partitions[i];
++        std::copy(part.type_guid.begin(), part.type_guid.end(), entry);
++        std::copy(part.unique_guid.begin(), part.unique_guid.end(), entry + 16);
++        put_u64(entry + 32, part.first_lba);
++        put_u64(entry + 40, part.first_lba + part.block_count - 1);
++    }
++    uint32_t entries_crc = PartitionManager::crc32(table.data(), static_cast<size_t>(table_bytes));
++
++    auto primary_header = build_header_sector(
++        snap.info.block_size, 1, backup_header_lba, first_usable, last_usable,
++        disk_guid, 2, entry_count, entries_crc);
++    auto backup_header = build_header_sector(
++        snap.info.block_size, backup_header_lba, 1, first_usable, last_usable,
++        disk_guid, backup_entries_lba, entry_count, entries_crc);
++
++    uint32_t tb = static_cast<uint32_t>(table_blocks);
++    if ((err = registry.write(device, { 0, 1 }, mbr.data(), mbr.size())) != Error::ok)
++        return err;
++    if ((err = registry.write(device, { 2, tb }, table.data(), table.size())) != Error::ok)
++        return err;
++    if ((err = registry.write(device, { 1, 1 }, primary_header.data(), primary_header.size())) != Error::ok)
++        return err;
++    if ((err = registry.write(device, { backup_entries_lba, tb }, table.data(), table.size())) != Error::ok)
++        return err;
++    return registry.write(device, { backup_header_lba, 1 }, backup_header.data(), backup_header.size());
++}
++
++Error verify_gpt(DeviceRegistry& registry, DeviceId device, GptIntegrityReport& report)
++{
++    report = GptIntegrityReport {};
++    DeviceSnapshot snap;
++    auto err = registry.inspect(device, snap);
++    if (err != Error::ok)
++        return err;
++    if (snap.info.block_size < 512 || snap.info.block_count < 6)
++        return Error::malformed;
++
++    std::vector<uint8_t> primary_sec(snap.info.block_size);
++    std::vector<uint8_t> backup_sec(snap.info.block_size);
++    if ((err = registry.read(device, { 1, 1 }, primary_sec.data(), primary_sec.size())) != Error::ok)
++        return err;
++    if ((err = registry.read(device, { snap.info.block_count - 1, 1 }, backup_sec.data(), backup_sec.size())) != Error::ok)
++        return err;
++
++    ParsedHeader primary {};
++    ParsedHeader backup {};
++    report.primary_header_ok = parse_and_check_header(primary_sec, 1, snap.info.block_count, snap.info.block_size, primary);
++    report.backup_header_ok = parse_and_check_header(backup_sec, snap.info.block_count - 1, snap.info.block_count, snap.info.block_size, backup);
++
++    std::vector<uint8_t> table;
++    uint32_t primary_live = 0;
++    uint32_t backup_live = 0;
++    if (report.primary_header_ok) {
++        report.primary_entries_ok = read_and_check_entries(registry, device, snap.info.block_size, primary, table, primary_live);
++        report.first_usable_lba = primary.first_usable_lba;
++        report.last_usable_lba = primary.last_usable_lba;
++        report.partition_count = primary_live;
++    }
++    if (report.backup_header_ok) {
++        report.backup_entries_ok = read_and_check_entries(registry, device, snap.info.block_size, backup, table, backup_live);
++        if (!report.primary_header_ok) {
++            report.first_usable_lba = backup.first_usable_lba;
++            report.last_usable_lba = backup.last_usable_lba;
++            report.partition_count = backup_live;
++        }
++    }
++    if (report.primary_header_ok && report.backup_header_ok) {
++        report.disk_guids_match = (primary.disk_guid == backup.disk_guid);
++        report.entry_crcs_match = (primary.entries_crc32 == backup.entries_crc32);
++    }
++    return Error::ok;
++}
++
++Error repair_gpt(DeviceRegistry& registry, DeviceId device, GptIntegrityReport& before_repair)
++{
++    auto err = verify_gpt(registry, device, before_repair);
++    if (err != Error::ok)
++        return err;
++    if (before_repair.healthy())
++        return Error::ok;
++
++    DeviceSnapshot snap;
++    if ((err = registry.inspect(device, snap)) != Error::ok)
++        return err;
++    if (snap.info.read_only)
++        return Error::read_only;
++
++    bool primary_good = before_repair.primary_header_ok && before_repair.primary_entries_ok;
++    bool backup_good = before_repair.backup_header_ok && before_repair.backup_entries_ok;
++    if (!primary_good && !backup_good)
++        return Error::checksum;
++
++    uint64_t source_lba = primary_good ? 1 : (snap.info.block_count - 1);
++    std::vector<uint8_t> source_sec(snap.info.block_size);
++    if ((err = registry.read(device, { source_lba, 1 }, source_sec.data(), source_sec.size())) != Error::ok)
++        return err;
++
++    ParsedHeader src {};
++    if (!parse_and_check_header(source_sec, source_lba, snap.info.block_count, snap.info.block_size, src))
++        return Error::checksum;
++
++    std::vector<uint8_t> table;
++    uint32_t live = 0;
++    if (!read_and_check_entries(registry, device, snap.info.block_size, src, table, live))
++        return Error::checksum;
++
++    uint64_t table_bytes = static_cast<uint64_t>(src.entry_count) * src.entry_size;
++    uint64_t table_blocks = (table_bytes + snap.info.block_size - 1) / snap.info.block_size;
++    uint64_t backup_header_lba = snap.info.block_count - 1;
++    uint64_t target_header_lba = primary_good ? backup_header_lba : 1;
++    uint64_t target_entries_lba = primary_good ? (backup_header_lba - table_blocks) : 2;
++
++    auto rebuilt = build_header_sector(
++        snap.info.block_size,
++        target_header_lba,
++        source_lba,
++        src.first_usable_lba,
++        src.last_usable_lba,
++        src.disk_guid,
++        target_entries_lba,
++        src.entry_count,
++        src.entries_crc32);
++
++    if ((err = registry.write(device, { target_entries_lba, static_cast<uint32_t>(table_blocks) }, table.data(), table.size())) != Error::ok)
++        return err;
++    return registry.write(device, { target_header_lba, 1 }, rebuilt.data(), rebuilt.size());
++}
++
++} // namespace exile::storage
+diff --git a/Userland/StorageManager/tests/gpt_writer_tests.cpp b/Userland/StorageManager/tests/gpt_writer_tests.cpp
+new file mode 100644
+index 00000000..0d34bdb4
+--- /dev/null
++++ b/Userland/StorageManager/tests/gpt_writer_tests.cpp
+@@ -0,0 +1,155 @@
++#include <exile/storage/gpt_writer.hpp>
++
++#include <cassert>
++#include <cstring>
++#include <iostream>
++#include <memory>
++#include <vector>
++
++using namespace exile::storage;
++
++namespace {
++
++class MemoryBlockDevice final : public BlockDevice {
++public:
++    MemoryBlockDevice(uint32_t block_size, uint64_t block_count, bool read_only = false, std::string name = "memdisk")
++        : info_ { std::move(name), block_size, block_count, read_only, false }
++        , data_(static_cast<size_t>(block_size) * static_cast<size_t>(block_count), 0)
++    {
++    }
++
++    DeviceInfo info() const override { return info_; }
++
++    Error read(Request req, uint8_t* out, size_t len) override
++    {
++        size_t offset = static_cast<size_t>(req.lba) * info_.block_size;
++        size_t bytes = static_cast<size_t>(req.blocks) * info_.block_size;
++        if (offset + bytes > data_.size() || len < bytes)
++            return Error::out_of_range;
++        std::memcpy(out, data_.data() + offset, bytes);
++        return Error::ok;
++    }
++
++    Error write(Request req, uint8_t const* in, size_t len) override
++    {
++        if (info_.read_only)
++            return Error::read_only;
++        size_t offset = static_cast<size_t>(req.lba) * info_.block_size;
++        size_t bytes = static_cast<size_t>(req.blocks) * info_.block_size;
++        if (offset + bytes > data_.size() || len < bytes)
++            return Error::out_of_range;
++        std::memcpy(data_.data() + offset, in, bytes);
++        return Error::ok;
++    }
++
++    void corrupt_byte(uint64_t lba, size_t offset)
++    {
++        data_[static_cast<size_t>(lba) * info_.block_size + offset] ^= 0xFFU;
++    }
++
++private:
++    DeviceInfo info_;
++    std::vector<uint8_t> data_;
++};
++
++std::array<uint8_t, 16> make_guid(uint8_t tag)
++{
++    std::array<uint8_t, 16> g {};
++    g.fill(tag);
++    return g;
++}
++
++void test_format_scan_and_verify()
++{
++    DeviceRegistry reg;
++    auto dev = std::make_shared<MemoryBlockDevice>(512, 2048);
++    DeviceId id {};
++    assert(reg.register_device(dev, id) == Error::ok);
++
++    std::vector<GptPartitionSpec> specs = {
++        { make_guid(0x11), make_guid(0xA1), 64, 512 },
++        { make_guid(0x22), make_guid(0xB2), 576, 1024 },
++    };
++
++    assert(format_gpt(reg, id, make_guid(0x99), specs) == Error::ok);
++
++    PartitionManager pm(reg);
++    PartitionScan scan;
++    assert(pm.scan(id, scan) == Error::ok);
++    assert(scan.table == PartitionTable::gpt);
++    assert(scan.partitions.size() == 2);
++    assert(scan.partitions[0].first_lba == 64);
++    assert(scan.partitions[0].block_count == 512);
++    assert(scan.partitions[1].first_lba == 576);
++    assert(scan.partitions[1].block_count == 1024);
++
++    GptIntegrityReport report;
++    assert(verify_gpt(reg, id, report) == Error::ok);
++    assert(report.healthy());
++    assert(report.partition_count == 2);
++}
++
++void test_rejects_overlap_and_readonly()
++{
++    DeviceRegistry reg;
++    auto rw = std::make_shared<MemoryBlockDevice>(512, 2048, false, "memdisk-rw");
++    auto ro = std::make_shared<MemoryBlockDevice>(512, 2048, true, "memdisk-ro");
++    DeviceId rw_id {}, ro_id {};
++    assert(reg.register_device(rw, rw_id) == Error::ok);
++    assert(reg.register_device(ro, ro_id) == Error::ok);
++
++    std::vector<GptPartitionSpec> overlapping = {
++        { make_guid(0x11), make_guid(0xA1), 100, 200 },
++        { make_guid(0x22), make_guid(0xB2), 250, 200 },
++    };
++    assert(format_gpt(reg, rw_id, make_guid(0x42), overlapping) == Error::overlap);
++    assert(format_gpt(reg, ro_id, make_guid(0x42), {}) == Error::read_only);
++    assert(format_gpt(reg, rw_id, make_guid(0x00), {}) == Error::invalid_argument);
++}
++
++void test_repair_primary_and_backup()
++{
++    DeviceRegistry reg;
++    auto dev = std::make_shared<MemoryBlockDevice>(512, 2048);
++    DeviceId id {};
++    assert(reg.register_device(dev, id) == Error::ok);
++
++    std::vector<GptPartitionSpec> specs = {
++        { make_guid(0x33), make_guid(0xC3), 128, 256 },
++    };
++    assert(format_gpt(reg, id, make_guid(0x77), specs) == Error::ok);
++
++    // Corrupt primary header and recover from backup.
++    dev->corrupt_byte(1, 30);
++    GptIntegrityReport before {};
++    assert(repair_gpt(reg, id, before) == Error::ok);
++    assert(!before.primary_header_ok);
++    assert(before.backup_header_ok);
++    GptIntegrityReport after {};
++    assert(verify_gpt(reg, id, after) == Error::ok);
++    assert(after.healthy());
++
++    // Corrupt backup entry table and recover from primary.
++    dev->corrupt_byte(2047 - 32, 0);
++    assert(repair_gpt(reg, id, before) == Error::ok);
++    assert(before.primary_header_ok);
++    assert(!before.backup_entries_ok);
++    assert(verify_gpt(reg, id, after) == Error::ok);
++    assert(after.healthy());
++
++    // Corrupt both headers: repair must refuse cleanly.
++    dev->corrupt_byte(1, 0);
++    dev->corrupt_byte(2047, 0);
++    assert(repair_gpt(reg, id, before) == Error::checksum);
++}
++
++} // namespace
++
++int main()
++{
++    test_format_scan_and_verify();
++    test_rejects_overlap_and_readonly();
++    test_repair_primary_and_backup();
++    std::cout << "All GPT writer tests passed.\n";
++    return 0;
++}
