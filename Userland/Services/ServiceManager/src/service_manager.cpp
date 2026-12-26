@@ -20,7 +20,7 @@ Error Manager::register_service(Definition definition)
     return Error::ok;
 }
 
-void Manager::set_state(std::string const &name, State state, std::string error)
+void Manager::set_state(std::string const& name, State state, std::string error)
 {
     std::lock_guard lock(state_mutex_);
     auto it = entries_.find(name);
@@ -32,8 +32,8 @@ void Manager::set_state(std::string const &name, State state, std::string error)
         ++it->second.status.generation;
 }
 
-Error Manager::start_locked(std::string const &name, std::vector<std::string> &started,
-    std::vector<std::string> &visiting)
+Error Manager::start_locked(std::string const& name, std::vector<std::string>& started,
+    std::vector<std::string>& visiting)
 {
     auto it = entries_.find(name);
     if (it == entries_.end())
@@ -106,8 +106,8 @@ Error Manager::start(std::string_view requested)
     return error;
 }
 
-Error Manager::stop_locked(std::string const &name,
-    std::vector<std::string> &stopped, std::vector<std::string> &visiting)
+Error Manager::stop_locked(std::string const& name, std::vector<std::string>& stopped,
+    std::vector<std::string>& visiting)
 {
     auto it = entries_.find(name);
     if (it == entries_.end())
