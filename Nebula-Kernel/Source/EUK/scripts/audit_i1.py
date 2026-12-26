@@ -219,6 +219,8 @@ def audit_protected():
                     "Nebula-Kernel/Source/EUK/src/g5/integration.rs",
                     "Nebula-Kernel/Source/EUK/src/k3/runtime.rs",
                     "Nebula-Kernel/Source/EUK/src/k_service/spawn.rs",
+                    "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
+                    "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/nebula_runtime.rs",
                     "Userland/Services/ServiceManager/src/service_manager.cpp",
                 })
             if head in {"euk/k2-runtime-acceptance-completion", "fix/pr244-post-merge-validation"}:

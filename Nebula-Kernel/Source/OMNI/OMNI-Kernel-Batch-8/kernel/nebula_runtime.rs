@@ -281,7 +281,9 @@ unsafe extern "C" fn nebula_ipc_syscall_dispatch(frame: *mut SyscallFrame) {
 }
 
 const THREADS: usize = 8;
-const STACK_BYTES: u64 = 16 * 1024;
+// The spawn syscall parses and loads an ELF image on the caller's kernel stack (about 21 KiB
+// deep). The guard range is not mapped out, so an overflow corrupts the neighbouring stack.
+const STACK_BYTES: u64 = 32 * 1024;
 const SLOT_BYTES: u64 = STACK_BYTES + GUARD_BYTES;
 const ARENA_BYTES: usize = THREADS * SLOT_BYTES as usize;
 

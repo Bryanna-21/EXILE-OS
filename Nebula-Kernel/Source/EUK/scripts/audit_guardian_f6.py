@@ -280,6 +280,8 @@ def main() -> None:
         "Nebula-Kernel/Source/EUK/src/g5/integration.rs",
         "Nebula-Kernel/Source/EUK/src/k3/runtime.rs",
         "Nebula-Kernel/Source/EUK/src/k_service/spawn.rs",
+        "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/nebula_runtime.rs",
         "Userland/Services/ServiceManager/src/service_manager.cpp",
     } if head == "fix/ci-green-2026-12-25" else set())
     unexpected = sorted(p for p in set(changed) - ci_green_paths - consolidation_paths - boot_profile_paths - memory_contract_paths - memory_adapter_paths - omni_memory_adapter_paths - d5_memory_adapter_paths - nebula_paths - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS - K_SERVICE_PATHS - K6_PATHS - K7_PATHS - J5_VALIDATION_PATHS - NATIVE_BUILD_TOOLCHAIN_PATHS - NEBULA_CONFORMANCE_PATHS - inventory_paths - interrupt_contract_paths - ci_repair_paths if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES)))

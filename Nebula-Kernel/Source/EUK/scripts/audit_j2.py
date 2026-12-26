@@ -251,6 +251,8 @@ try:
    "Nebula-Kernel/Source/EUK/src/g5/integration.rs",
    "Nebula-Kernel/Source/EUK/src/k3/runtime.rs",
    "Nebula-Kernel/Source/EUK/src/k_service/spawn.rs",
+   "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
+   "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/nebula_runtime.rs",
    "Userland/Services/ServiceManager/src/service_manager.cpp",
   )
  for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
