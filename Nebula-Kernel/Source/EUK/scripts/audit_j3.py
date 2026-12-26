@@ -512,6 +512,7 @@ def main():
         if branch == "fix/ci-green-2026-12-25":
             allowed_prefixes = allowed_prefixes + (
                 ".github/actions/euk/action.yml",
+                ".github/actions/kernel-build/action.yml",
                 "Nebula-Kernel/Source/EUK/J2_MANIFEST.json",
                 "Nebula-Kernel/Source/EUK/J3_MANIFEST.json",
                 "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",

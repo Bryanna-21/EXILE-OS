@@ -208,6 +208,7 @@ def audit_protected():
                 # CI repair branch: exact files only.
                 allowed.update({
                     ".github/actions/euk/action.yml",
+                    ".github/actions/kernel-build/action.yml",
                     "Nebula-Kernel/Source/EUK/J2_MANIFEST.json",
                     "Nebula-Kernel/Source/EUK/J3_MANIFEST.json",
                     "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",

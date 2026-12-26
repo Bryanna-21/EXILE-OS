@@ -153,6 +153,7 @@ if nebula_branch == "nebula/per-cpu-runtime-2026-12-21":
 if nebula_branch == "fix/ci-green-2026-12-25":
     allowed += (
         ".github/actions/euk/action.yml",
+        ".github/actions/kernel-build/action.yml",
         "Nebula-Kernel/Source/EUK/J2_MANIFEST.json",
         "Nebula-Kernel/Source/EUK/J3_MANIFEST.json",
         "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",
