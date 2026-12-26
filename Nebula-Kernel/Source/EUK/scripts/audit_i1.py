@@ -255,7 +255,7 @@ def audit_protected():
                     k4_audit_matrix = "audit_vm_runtime.py audit_k4.py; do\n"
                     if expected_action.count(k4_audit_anchor) == 1:
                         expected_action = expected_action.replace(k4_audit_anchor, k4_audit_matrix, 1)
-                    k4_build_anchor = '        python3 "$S/test_k4.py"\n'
+                    k4_build_anchor = '        python3 "$S/test_k2_runtime_qemu.py"\n'
                     k4_build_matrix = (
                         k4_build_anchor
                         + '        # test_k4.py executes build.py --k4 --smp as an opt-in compile.\n'
