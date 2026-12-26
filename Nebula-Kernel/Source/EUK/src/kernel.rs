@@ -2,14 +2,14 @@
 #![no_main]
 mod boot_foundation;
 mod bootinfo;
-#[cfg(any(euk_uefi, test))]
-#[allow(dead_code)]
-mod uefi_boot;
 mod cpu;
 mod frame;
 mod gdt;
 mod idt;
 mod memory;
+#[cfg(any(euk_uefi, test))]
+#[allow(dead_code)]
+mod uefi_boot;
 
 // E3 virtual-memory foundation and its shared primitives.
 #[allow(dead_code)]
@@ -54,15 +54,15 @@ mod u2;
 #[allow(dead_code)]
 mod u3;
 // U4: high-half trap and fault readiness; opt-in only.
-#[cfg(euk_u4)]
-#[allow(dead_code)]
-mod u4;
 #[allow(dead_code)]
 mod heap;
 #[allow(dead_code)]
 mod heap_backing;
 #[allow(dead_code)]
 mod page_perms;
+#[cfg(euk_u4)]
+#[allow(dead_code)]
+mod u4;
 #[allow(dead_code)]
 mod virt_addr;
 // Mission F3: opt-in hardware-backed inactive address-space self-test (cfg euk_vm_selftest).
@@ -90,10 +90,10 @@ mod apic;
 mod hpet;
 #[allow(dead_code)]
 mod ioapic;
-#[cfg(euk_k2_trap)]
-mod k2_ioapic;
 #[allow(dead_code)]
 mod irq;
+#[cfg(euk_k2_trap)]
+mod k2_ioapic;
 #[allow(dead_code)]
 mod pic;
 #[allow(dead_code)]
@@ -191,11 +191,11 @@ mod pci;
 // G2 resource/DMA foundation: compiled only by the explicit --g2 build.
 #[cfg(euk_g2)]
 #[allow(dead_code)]
-#[path = "g2/mod.rs"]
-mod g2;
+mod dma;
 #[cfg(euk_g2)]
 #[allow(dead_code)]
-mod dma;
+#[path = "g2/mod.rs"]
+mod g2;
 // G4 ELF64 executable loading and process-image handoff; opt-in only.
 #[cfg(euk_g4)]
 #[allow(dead_code)]
@@ -369,11 +369,7 @@ fn init_physical_memory_intervals(
     let ceiling = MAP_LIMIT as u64;
 
     alloc
-        .init(
-            memmap_norm::usable_ranges(intervals),
-            reservations,
-            ceiling,
-        )
+        .init(memmap_norm::usable_ranges(intervals), reservations, ceiling)
         .map_err(|_| "early allocator init")
 }
 
@@ -433,10 +429,21 @@ fn trap_dispatch_body(frame: &mut frame::TrapFrame) {
     // U4 adds a diagnosis only after the unchanged C2 fatal report; it never changes the action.
     #[cfg(euk_u4)]
     if matches!(action, traps::Action::Fatal) {
-        let cr2_for_u4 = if frame.vector == 8 { unsafe { traps::read_cr2() } } else { cr2 };
+        let cr2_for_u4 = if frame.vector == 8 {
+            unsafe { traps::read_cr2() }
+        } else {
+            cr2
+        };
         let diag = unsafe { traps::trap_report() };
         diag.clear();
-        if u4::runtime::diagnose_into(frame.vector, frame.error_code, cr2_for_u4, frame.rip, frame.rsp, diag) {
+        if u4::runtime::diagnose_into(
+            frame.vector,
+            frame.error_code,
+            cr2_for_u4,
+            frame.rip,
+            frame.rsp,
+            diag,
+        ) {
             serial(diag.as_str());
         }
     }
@@ -553,7 +560,9 @@ fn irq_selftest() {
     // K2 uses the identity-mapped branch to retain MADT topology for its opt-in IOAPIC test.
     #[cfg(euk_k3_runtime)]
     let (_madt, hpet_table): (Option<acpi::madt::Madt>, Option<hpet::HpetTable>) = {
-        serial("EUK: K3 high-half IRQ path uses PIT; ACPI identity scan skipped after U2 CR3 switch\n");
+        serial(
+            "EUK: K3 high-half IRQ path uses PIT; ACPI identity scan skipped after U2 CR3 switch\n",
+        );
         (None, None)
     };
     #[cfg(not(euk_k3_runtime))]
@@ -660,7 +669,9 @@ fn irq_selftest() {
     // The opt-in K2 profile proves a real MADT-routed IOAPIC interrupt.
     #[cfg(euk_k2_trap)]
     {
-        let topology = _madt.as_ref().unwrap_or_else(|| fail("K2 requires ACPI MADT"));
+        let topology = _madt
+            .as_ref()
+            .unwrap_or_else(|| fail("K2 requires ACPI MADT"));
         if let Err(error) = k2_ioapic::run(topology, limit) {
             serial("EUK: IOAPIC selftest refused: ");
             serial(error);
@@ -766,7 +777,14 @@ pub extern "C" fn kernel_main(magic: u32, info: u32) -> ! {
         fail(reason);
     }
 
-    boot_tail(alloc, &regions[..count], None, info as u64, address as u64, length as u64)
+    boot_tail(
+        alloc,
+        &regions[..count],
+        None,
+        info as u64,
+        address as u64,
+        length as u64,
+    )
 }
 /// Everything after physical-memory reservation: shared verbatim by the Multiboot and UEFI entry
 /// paths (frame-allocator handoff, kernel heap, optional self-tests).
@@ -782,7 +800,9 @@ fn boot_tail(
 ) -> ! {
     // Verify one real page is allocated outside the protected bootstrap prefix.
     let probe_page = match alloc.alloc_pages(1) {
-        Ok(page) if page.start() >= BOOTSTRAP_PREFIX && page.end() <= MAP_LIMIT as u64 => page.start(),
+        Ok(page) if page.start() >= BOOTSTRAP_PREFIX && page.end() <= MAP_LIMIT as u64 => {
+            page.start()
+        }
         _ => fail("early allocator self-check"),
     };
 
@@ -882,7 +902,13 @@ fn boot_tail(
     #[cfg(all(euk_irq, not(euk_high_half)))]
     irq_selftest();
     #[cfg(all(euk_smp, not(euk_high_half)))]
-    smp_boot::run(smp_madt.expect("SMP MADT was discovered before U2"), regions, info, address, length);
+    smp_boot::run(
+        smp_madt.expect("SMP MADT was discovered before U2"),
+        regions,
+        info,
+        address,
+        length,
+    );
 
     #[cfg(all(euk_smp, euk_high_half))]
     smp_boot::prepare_trampoline(regions, info, address, length);
@@ -892,7 +918,6 @@ fn boot_tail(
     #[cfg(not(euk_high_half))]
     after_boot()
 }
-
 
 #[cfg(euk_pci)]
 fn pci_serial_hex(value: u64) {
@@ -908,7 +933,10 @@ fn pci_serial_hex(value: u64) {
 fn pci_serial_dec(mut value: usize) {
     let mut buf = [0u8; 20];
     let mut at = buf.len();
-    if value == 0 { at -= 1; buf[at] = b'0'; }
+    if value == 0 {
+        at -= 1;
+        buf[at] = b'0';
+    }
     while value != 0 {
         at -= 1;
         buf[at] = b'0' + (value % 10) as u8;
@@ -921,7 +949,9 @@ fn pci_serial_dec(mut value: usize) {
 fn pci_selftest() {
     // G1 runs on the BSP after memory/heap setup and before SMP startup.
     // SAFETY: kernel executes at CPL0; CLI establishes the required no-interrupt window.
-    unsafe { asm!("cli", options(nomem, nostack)); }
+    unsafe {
+        asm!("cli", options(nomem, nostack));
+    }
     // SAFETY: IF=0 and no other CPU has been started in this boot path.
     let io = unsafe { pci::HardwareConfigAccess::new() };
     let mut config = pci::ConfigMechanism1::new(io);
@@ -960,7 +990,9 @@ fn pci_selftest() {
         pci_serial_hex(u64::from(function.revision_id));
         serial("\n");
     }
-    serial("EUK PCI: discovery complete; drivers_started=0 bus_master=0 BAR_sizing=disabled ECAM=disabled\n");
+    serial(
+        "EUK PCI: discovery complete; drivers_started=0 bus_master=0 BAR_sizing=disabled ECAM=disabled\n",
+    );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -981,7 +1013,11 @@ fn uefi_hex(value: u64) {
         let nibble = ((value >> (shift * 4)) & 0xf) as u8;
         if nibble != 0 || started || shift == 0 {
             started = true;
-            let c = if nibble < 10 { b'0' + nibble } else { b'a' + nibble - 10 };
+            let c = if nibble < 10 {
+                b'0' + nibble
+            } else {
+                b'a' + nibble - 10
+            };
             let buf = [c];
             if let Ok(t) = core::str::from_utf8(&buf) {
                 serial(t);
@@ -1059,7 +1095,12 @@ pub extern "C" fn kernel_main_uefi(info_paddr: u64) -> ! {
     };
     let kernel_start = core::ptr::addr_of!(__kernel_start) as u64;
     let kernel_end = core::ptr::addr_of!(__kernel_end) as u64;
-    if let Err(e) = uefi_boot::check_kernel(&info, kernel_start, kernel_end, euk_uefi_entry as usize as u64) {
+    if let Err(e) = uefi_boot::check_kernel(
+        &info,
+        kernel_start,
+        kernel_end,
+        euk_uefi_entry as usize as u64,
+    ) {
         fail(e.as_str());
     }
     let usable = boot.usable_ranges().count();
@@ -1090,7 +1131,9 @@ pub extern "C" fn kernel_main_uefi(info_paddr: u64) -> ! {
         // which is inside the identity map on every platform EUK supports so far. Check the
         // signature rather than trusting the pointer.
         let mut sig = [0u8; 8];
-        if uefi_boot::PhysRead::read(&IdentityPhys, info.rsdp_paddr, &mut sig).is_err() || &sig != b"RSD PTR " {
+        if uefi_boot::PhysRead::read(&IdentityPhys, info.rsdp_paddr, &mut sig).is_err()
+            || &sig != b"RSD PTR "
+        {
             fail("uefi rsdp signature");
         }
         serial("EUK: UEFI ACPI RSDP=");
@@ -1116,9 +1159,15 @@ pub extern "C" fn kernel_main_uefi(info_paddr: u64) -> ! {
         fail(reason);
     }
     serial("EUK: UEFI physical memory reserved\n");
-    boot_tail(alloc, &[], Some(boot.normalized), info_paddr, info.memmap_paddr, map_bytes)
+    boot_tail(
+        alloc,
+        &[],
+        Some(boot.normalized),
+        info_paddr,
+        info.memmap_paddr,
+        map_bytes,
+    )
 }
-
 
 #[cfg(not(euk_d3_demo))]
 fn after_boot() -> ! {
@@ -1134,13 +1183,12 @@ fn panic(_info: &PanicInfo) -> ! {
     fail("Rust panic")
 }
 
-
 #[cfg(euk_smp)]
 mod smp_boot {
     use super::*;
     use crate::apic::Mode;
-    use crate::smp::ticket_lock::TicketLock;
     use crate::smp::local_apic::ApicAccess;
+    use crate::smp::ticket_lock::TicketLock;
     use crate::smp::{MAX_CPUS, cpu_local, fpu, local_apic, startup, timer, topology};
     use core::fmt::Write;
 
@@ -1170,7 +1218,10 @@ mod smp_boot {
 
     /// One whole line, atomically with respect to every other CPU's lines.
     pub fn log(args: core::fmt::Arguments) {
-        let mut l = Line { buf: [0; 192], len: 0 };
+        let mut l = Line {
+            buf: [0; 192],
+            len: 0,
+        };
         let _ = l.write_fmt(args);
         l.buf[l.len] = b'\n';
         l.len += 1;
@@ -1229,12 +1280,24 @@ mod smp_boot {
             a
         };
         let n = regions.len().min(128);
-        if !startup::region_available(&avail[..n], startup::TRAMPOLINE_BASE, startup::TRAMPOLINE_REGION_LEN) {
+        if !startup::region_available(
+            &avail[..n],
+            startup::TRAMPOLINE_BASE,
+            startup::TRAMPOLINE_REGION_LEN,
+        ) {
             die("trampoline code and parameter pages are not free RAM");
         }
-        if overlaps(startup::TRAMPOLINE_BASE, startup::TRAMPOLINE_REGION_LEN, info, 116)
-            || overlaps(startup::TRAMPOLINE_BASE, startup::TRAMPOLINE_REGION_LEN, map_addr, map_len)
-        {
+        if overlaps(
+            startup::TRAMPOLINE_BASE,
+            startup::TRAMPOLINE_REGION_LEN,
+            info,
+            116,
+        ) || overlaps(
+            startup::TRAMPOLINE_BASE,
+            startup::TRAMPOLINE_REGION_LEN,
+            map_addr,
+            map_len,
+        ) {
             die("trampoline region overlaps boot information");
         }
         startup::set_ap_main(ap_main);
@@ -1248,8 +1311,14 @@ mod smp_boot {
     pub fn run(madt: acpi::madt::Madt, regions: &[Region], info: u64, map_addr: u64, map_len: u64) {
         // 1. APIC hardware setup on the BSP using the prevalidated firmware topology.
         // SAFETY: CPUID exists (bootstrap verified it).
-        let Some(info_cpu) = (unsafe { cpu::CpuInfo::detect() }) else { die("CPUID detect") };
-        let want = if cfg!(euk_smp_x2apic) { Mode::X2Apic } else { Mode::XApic };
+        let Some(info_cpu) = (unsafe { cpu::CpuInfo::detect() }) else {
+            die("CPUID detect")
+        };
+        let want = if cfg!(euk_smp_x2apic) {
+            Mode::X2Apic
+        } else {
+            Mode::XApic
+        };
         let mode = match apic::select_mode(&info_cpu, want) {
             Ok(m) => m,
             Err(_) => die("requested APIC mode unsupported"),
@@ -1259,7 +1328,13 @@ mod smp_boot {
             Ok(id) => id,
             Err(_) => die("BSP local APIC init failed"),
         };
-        let topo = match topology::Topology::build(madt.cpus(), madt.lapic_address, bsp_apic, mode, MAX_CPUS) {
+        let topo = match topology::Topology::build(
+            madt.cpus(),
+            madt.lapic_address,
+            bsp_apic,
+            mode,
+            MAX_CPUS,
+        ) {
             Ok(t) => t,
             Err(_) => die("topology invalid"),
         };
@@ -1267,7 +1342,11 @@ mod smp_boot {
             "EUK: SMP topology cpus={} bsp_apic={} mode={} dropped={}",
             topo.count(),
             bsp_apic,
-            if mode == Mode::X2Apic { "x2apic" } else { "xapic" },
+            if mode == Mode::X2Apic {
+                "x2apic"
+            } else {
+                "xapic"
+            },
             topo.dropped
         );
 
@@ -1282,7 +1361,8 @@ mod smp_boot {
         if cpu_local::init_slot(0, bsp_apic, (rsp + 15) & !15).is_err() {
             die("BSP slot");
         }
-        cpu_local::cpu(0).map(|c| c.transition(cpu_local::CpuState::Offline, cpu_local::CpuState::Online));
+        cpu_local::cpu(0)
+            .map(|c| c.transition(cpu_local::CpuState::Offline, cpu_local::CpuState::Online));
         if cpu_local::install_gs(0).is_err() {
             die("BSP GS base");
         }
@@ -1331,7 +1411,9 @@ mod smp_boot {
         let ap_stack_map_limit = core::ptr::addr_of!(__hh_stack_top) as u64;
         #[cfg(not(euk_high_half))]
         let ap_stack_map_limit = MAP_LIMIT as u64;
-        let mut plat = startup::HwPlatform { map_limit: ap_stack_map_limit };
+        let mut plat = startup::HwPlatform {
+            map_limit: ap_stack_map_limit,
+        };
         let report = startup::start_all(&mut plat, &topo, &startup::Timeouts::DEFAULT);
         for (i, e) in report.errors.iter().enumerate() {
             if let Some(e) = e {
@@ -1339,7 +1421,12 @@ mod smp_boot {
             }
         }
         let online = cpu_local::online_count();
-        slog!("EUK: SMP online={} of {} (failed={})", online, topo.count(), report.failed);
+        slog!(
+            "EUK: SMP online={} of {} (failed={})",
+            online,
+            topo.count(),
+            report.failed
+        );
         if report.failed != 0 || online as usize != topo.count() {
             die("not every CPU came online");
         }
@@ -1449,19 +1536,29 @@ mod smp_boot {
             }
         }
         let got = wait_until(2_000_000, || {
-            aps().all(|c| cpu_local::cpu(c).is_some_and(|s| s.ipi_handled[0].load(Ordering::Acquire) >= 1))
+            aps().all(|c| {
+                cpu_local::cpu(c).is_some_and(|s| s.ipi_handled[0].load(Ordering::Acquire) >= 1)
+            })
         });
         if !got {
             die("reschedule IPI not handled by every AP");
         }
-        if !aps().all(|c| cpu_local::cpu(c).is_some_and(|s| s.need_resched.load(Ordering::Acquire))) {
+        if !aps().all(|c| cpu_local::cpu(c).is_some_and(|s| s.need_resched.load(Ordering::Acquire)))
+        {
             die("reschedule IPI did not set need_resched");
         }
         let want_mask = aps().fold(0u64, |m, c| m | 1 << c);
-        if !wait_until(2_000_000, || ipi::announced_mask() & want_mask == want_mask && (ap_count == 0 || ipi::online_ipis_seen() >= 1)) {
+        if !wait_until(2_000_000, || {
+            ipi::announced_mask() & want_mask == want_mask
+                && (ap_count == 0 || ipi::online_ipis_seen() >= 1)
+        }) {
             die("cpu-online IPIs not received by BSP");
         }
-        slog!("EUK: SMP ipi ok bsp->ap reschedule={} ap->bsp online={}", ap_count, ipi::online_ipis_seen());
+        slog!(
+            "EUK: SMP ipi ok bsp->ap reschedule={} ap->bsp online={}",
+            ap_count,
+            ipi::online_ipis_seen()
+        );
 
         // Call-function: runs on the target CPU.
         for c in aps() {
@@ -1469,7 +1566,9 @@ mod smp_boot {
                 die("call-function failed");
             }
         }
-        if !aps().all(|c| CALL_HITS[c as usize].load(Ordering::SeqCst) == 1) || CALL_WRONG_CPU.load(Ordering::SeqCst) != 0 {
+        if !aps().all(|c| CALL_HITS[c as usize].load(Ordering::SeqCst) == 1)
+            || CALL_WRONG_CPU.load(Ordering::SeqCst) != 0
+        {
             die("call-function ran on the wrong CPU");
         }
         slog!("EUK: SMP call-function ok targets={}", ap_count);
@@ -1482,13 +1581,23 @@ mod smp_boot {
                 die("timer start call failed");
             }
         }
-        let all = || (0..n as u32).filter(|&c| c == 0 || cpu_local::cpu(c).is_some_and(|s| s.is_online()));
-        if !wait_until(3_000_000, || all().all(|c| cpu_local::cpu(c).is_some_and(|s| s.timer_ticks.load(Ordering::Acquire) >= 25))) {
+        let all = || {
+            (0..n as u32).filter(|&c| c == 0 || cpu_local::cpu(c).is_some_and(|s| s.is_online()))
+        };
+        if !wait_until(3_000_000, || {
+            all().all(|c| {
+                cpu_local::cpu(c).is_some_and(|s| s.timer_ticks.load(Ordering::Acquire) >= 25)
+            })
+        }) {
             die("per-CPU timer ticks missing");
         }
         for c in all() {
             if let Some(s) = cpu_local::cpu(c) {
-                slog!("EUK: SMP timer cpu={} ticks={}", c, s.timer_ticks.load(Ordering::Acquire));
+                slog!(
+                    "EUK: SMP timer cpu={} ticks={}",
+                    c,
+                    s.timer_ticks.load(Ordering::Acquire)
+                );
             }
         }
         slog!("EUK: SMP timer ok cpus={}", all().count());
@@ -1513,12 +1622,16 @@ mod smp_boot {
             slog!("EUK: SMP lock count={} expected={}", count, expect);
             die("ticket lock lost updates");
         }
-        slog!("EUK: SMP lock ok total={} contended={} tick-hook-hits={}", count, LOCK_VALUE.contended(), hook);
+        slog!(
+            "EUK: SMP lock ok total={} contended={} tick-hook-hits={}",
+            count,
+            LOCK_VALUE.contended(),
+            hook
+        );
 
         shootdown_test(n);
         fpu_isr_test();
     }
-
 
     // ---- multi-CPU scheduler test ----------------------------------------------------------
     // One `Kernel` per CPU in a `Cluster`; worker threads on real kernel stacks, switched by the
@@ -1624,7 +1737,12 @@ mod smp_boot {
         }
         unsafe fn h_fpu_switch(prev: *mut u8, next: *const u8) {
             // SAFETY: both are FpuAreas of the same kernel; IF=0 on this CPU.
-            let r = unsafe { fpu::switch(&mut *(prev as *mut fpu::FpuState), &*(next as *const fpu::FpuState)) };
+            let r = unsafe {
+                fpu::switch(
+                    &mut *(prev as *mut fpu::FpuState),
+                    &*(next as *const fpu::FpuState),
+                )
+            };
             if r.is_err() {
                 SWITCH_ERR.fetch_add(1, Ordering::SeqCst);
             }
@@ -1632,7 +1750,11 @@ mod smp_boot {
         fn h_kick(cpu: usize) {
             let _ = ipi::send(&mut HwSender, IpiKind::Reschedule, cpu as u32);
         }
-        fn h_switch_thread(_thread: crate::thread::Handle, _stack_top: u64, _address_space: crate::thread::AddressSpaceId) {
+        fn h_switch_thread(
+            _thread: crate::thread::Handle,
+            _stack_top: u64,
+            _address_space: crate::thread::AddressSpaceId,
+        ) {
             // The K4 scheduler test runs kernel threads only; K3 installs the process CR3/TSS hook.
         }
         fn h_switch_complete(_previous: Option<crate::thread::Handle>) {
@@ -1677,7 +1799,10 @@ mod smp_boot {
         }
 
         extern "sysv64" fn first_run() {
-            chk(local().with(|k| k.complete_switch()), "scheduler complete_switch");
+            chk(
+                local().with(|k| k.complete_switch()),
+                "scheduler complete_switch",
+            );
             // A new thread starts with IF=0 (RFLAGS is not part of the frame).
             // SAFETY: the dispatcher state for this switch is complete; locks are not held.
             unsafe { asm!("sti", options(nomem, nostack)) };
@@ -1703,11 +1828,17 @@ mod smp_boot {
         }
         fn yield_here() {
             // SAFETY: IF cleared by `irq_off`; static per-CPU kernel.
-            chk(irq_off(|| unsafe { dispatch::yield_now(local()) }), "scheduler yield");
+            chk(
+                irq_off(|| unsafe { dispatch::yield_now(local()) }),
+                "scheduler yield",
+            );
         }
         fn preempt_here() -> bool {
             // SAFETY: as above.
-            chk(irq_off(|| unsafe { dispatch::preempt_point(local()) }), "scheduler preempt point")
+            chk(
+                irq_off(|| unsafe { dispatch::preempt_point(local()) }),
+                "scheduler preempt point",
+            )
         }
 
         // -- worker threads -------------------------------------------------------------------
@@ -1739,7 +1870,9 @@ mod smp_boot {
             };
         }
         fn pattern(w: usize, round: u32) -> [u64; 16] {
-            core::array::from_fn(|i| 0x5EED_0000_0000_0000 ^ (w as u64) << 40 ^ (round as u64) << 16 ^ i as u64)
+            core::array::from_fn(|i| {
+                0x5EED_0000_0000_0000 ^ (w as u64) << 40 ^ (round as u64) << 16 ^ i as u64
+            })
         }
 
         extern "sysv64" fn worker(arg: u64) -> i32 {
@@ -1786,7 +1919,15 @@ mod smp_boot {
                 unsafe { read_xmm(&mut got) };
                 if got != pat {
                     if FPU_BAD.fetch_add(1, Ordering::SeqCst) == 0 {
-                        slog!("EUK: SMP sched fpu mismatch w={} round={} cpu={} got0={:#x} want0={:#x} got1={:#x}", w, round, cpu_local::current_id(), got[0], pat[0], got[2]);
+                        slog!(
+                            "EUK: SMP sched fpu mismatch w={} round={} cpu={} got0={:#x} want0={:#x} got1={:#x}",
+                            w,
+                            round,
+                            cpu_local::current_id(),
+                            got[0],
+                            pat[0],
+                            got[2]
+                        );
                     }
                 }
                 if sum(&vars) != want_sum {
@@ -1796,7 +1937,10 @@ mod smp_boot {
                 if round == 3 && w % 2 == 0 {
                     // Timer-driven wake-up on this CPU's own scheduler.
                     // SAFETY: IF cleared inside `irq_off`.
-                    chk(irq_off(|| unsafe { dispatch::sleep_current(local(), 2) }), "scheduler sleep");
+                    chk(
+                        irq_off(|| unsafe { dispatch::sleep_current(local(), 2) }),
+                        "scheduler sleep",
+                    );
                 }
             }
             IN_USE[w].store(0, Ordering::SeqCst);
@@ -1806,7 +1950,10 @@ mod smp_boot {
 
         extern "sysv64" fn waiter(_: u64) -> i32 {
             // SAFETY: IF cleared inside `irq_off`.
-            let _ = chk(irq_off(|| unsafe { dispatch::block_current(local(), BlockReason::Event(7)) }), "waiter block");
+            let _ = chk(
+                irq_off(|| unsafe { dispatch::block_current(local(), BlockReason::Event(7)) }),
+                "waiter block",
+            );
             WAITER_WOKE.store(1 + cpu_local::current_id(), Ordering::SeqCst);
             DONE.fetch_add(1, Ordering::SeqCst);
             0
@@ -1827,9 +1974,13 @@ mod smp_boot {
             while WAITER_WOKE.load(Ordering::SeqCst) == 0 {
                 let wake_result = {
                     #[cfg(euk_k4_smp)]
-                    { crate::k4::per_cpu_scheduler::wake_owned(&CLUSTER, target) }
+                    {
+                        crate::k4::per_cpu_scheduler::wake_owned(&CLUSTER, target)
+                    }
                     #[cfg(not(euk_k4_smp))]
-                    { CLUSTER.wake(target) }
+                    {
+                        CLUSTER.wake(target)
+                    }
                 };
                 if let Ok(crate::sched::WakeOutcome::Woken) = wake_result {
                     if remote {
@@ -1856,7 +2007,10 @@ mod smp_boot {
                 // SAFETY: ring 0.
                 unsafe { asm!("cli", options(nomem, nostack)) };
                 // SAFETY: IF=0 on this CPU.
-                let switched = chk(unsafe { dispatch::preempt_point(local()) }, "idle preempt point");
+                let switched = chk(
+                    unsafe { dispatch::preempt_point(local()) },
+                    "idle preempt point",
+                );
                 if !switched {
                     // SAFETY: `sti; hlt` is atomic with respect to interrupt delivery.
                     unsafe { asm!("sti", "hlt", options(nomem, nostack)) };
@@ -1896,7 +2050,13 @@ mod smp_boot {
                 if PROGRESS[w].load(Ordering::SeqCst) != ROUNDS {
                     die("a worker lost progress");
                 }
-                slog!("EUK: SMP sched worker {} cpu={} rounds={} preempted={}", w, m.trailing_zeros(), ROUNDS, PREEMPTED[w].load(Ordering::SeqCst));
+                slog!(
+                    "EUK: SMP sched worker {} cpu={} rounds={} preempted={}",
+                    w,
+                    m.trailing_zeros(),
+                    ROUNDS,
+                    PREEMPTED[w].load(Ordering::SeqCst)
+                );
             }
             if cpus_used.count_ones() as usize != n {
                 slog!("EUK: SMP sched cpu usage mask {:#x}", cpus_used);
@@ -1914,18 +2074,25 @@ mod smp_boot {
             if SWITCH_ERR.load(Ordering::SeqCst) != 0 {
                 die("FPU switch error");
             }
-            if n >= 2 && (WAITER_WOKE.load(Ordering::SeqCst) != 2 || WAKE_REMOTE.load(Ordering::SeqCst) == 0) {
+            if n >= 2
+                && (WAITER_WOKE.load(Ordering::SeqCst) != 2
+                    || WAKE_REMOTE.load(Ordering::SeqCst) == 0)
+            {
                 die("remote wake did not reach the waiter on CPU 1");
             }
             if preempted == 0 {
                 die("no timer-driven preemption observed");
             }
             for c in 0..n {
-                let ok = CLUSTER.slot(c).is_some_and(|s| s.with(|k| k.check_accounting().is_ok() && k.sched().check_invariants().is_ok()));
+                let ok = CLUSTER.slot(c).is_some_and(|s| {
+                    s.with(|k| k.check_accounting().is_ok() && k.sched().check_invariants().is_ok())
+                });
                 if !ok {
                     die("per-CPU scheduler accounting inconsistent");
                 }
-                let (sw, live) = CLUSTER.slot(c).map_or((0, 0), |s| s.with(|k| (k.switch_count(), k.sched().live_threads())));
+                let (sw, live) = CLUSTER.slot(c).map_or((0, 0), |s| {
+                    s.with(|k| (k.switch_count(), k.sched().live_threads()))
+                });
                 slog!("EUK: SMP sched cpu={} switches={} live={}", c, sw, live);
             }
             slog!(
@@ -1964,17 +2131,50 @@ mod smp_boot {
             let text_end = core::ptr::addr_of!(__text_end) as usize as u64;
             for c in 0..n {
                 // Only the address is taken; the pool is used solely through RawMem.
-                let lo = core::ptr::addr_of_mut!(POOLS) as usize + c * core::mem::size_of::<PoolMem>();
-                let pool = chk(StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, map_limit), "stack pool");
-                let cfg = Config { text_start, text_end, trampoline: switch::trampoline_address() };
-                let k = chk(dispatch::Kernel::new(cfg, pool, RawMem { lo, hi: lo + POOL_BYTES }), "kernel init");
+                let lo =
+                    core::ptr::addr_of_mut!(POOLS) as usize + c * core::mem::size_of::<PoolMem>();
+                let pool = chk(
+                    StackPool::new(lo as u64, POOL_BYTES as u64, STACK_BYTES, map_limit),
+                    "stack pool",
+                );
+                let cfg = Config {
+                    text_start,
+                    text_end,
+                    trampoline: switch::trampoline_address(),
+                };
+                let k = chk(
+                    dispatch::Kernel::new(
+                        cfg,
+                        pool,
+                        RawMem {
+                            lo,
+                            hi: lo + POOL_BYTES,
+                        },
+                    ),
+                    "kernel init",
+                );
                 chk(CLUSTER.install(c, k), "cluster install");
-                chk(CLUSTER.slot(c).map_or(Err(()), |s| s.with(|k| k.create_idle(entry(idle), 0)).map_err(|_| ())), "create idle");
+                chk(
+                    CLUSTER.slot(c).map_or(Err(()), |s| {
+                        s.with(|k| k.create_idle(entry(idle), 0)).map_err(|_| ())
+                    }),
+                    "create idle",
+                );
             }
             let prio = chk(Priority::new(4), "priority");
             // All workers start on CPU 0 ...
             for w in 0..2 * n {
-                chk(CLUSTER.create_on(0, ThreadParams { entry: entry(worker), arg: w as u64, priority: prio }), "create worker");
+                chk(
+                    CLUSTER.create_on(
+                        0,
+                        ThreadParams {
+                            entry: entry(worker),
+                            arg: w as u64,
+                            priority: prio,
+                        },
+                    ),
+                    "create worker",
+                );
             }
             // ... then never-run threads are migrated until the load is balanced.
             #[cfg(euk_k4_smp)]
@@ -2001,15 +2201,33 @@ mod smp_boot {
                 count
             };
             let loads: [usize; CPUS] = core::array::from_fn(|c| CLUSTER.load(c).unwrap_or(0));
-            slog!("EUK: SMP sched placement moved={} loads={:?}", moved, &loads[..n]);
+            slog!(
+                "EUK: SMP sched placement moved={} loads={:?}",
+                moved,
+                &loads[..n]
+            );
             if moved != 2 * n - 2 || loads[..n].iter().any(|&l| l != 2) {
                 die("migration did not balance the workers");
             }
             let mut total = 2 * n as u32;
             if n >= 2 {
-                let g = chk(CLUSTER.create_on(1, ThreadParams { entry: entry(waiter), arg: WAITER_ARG, priority: prio }), "create waiter");
+                let g = chk(
+                    CLUSTER.create_on(
+                        1,
+                        ThreadParams {
+                            entry: entry(waiter),
+                            arg: WAITER_ARG,
+                            priority: prio,
+                        },
+                    ),
+                    "create waiter",
+                );
                 *WAITER.lock() = Some(g);
-                let waker_params = ThreadParams { entry: entry(waker), arg: WAKER_ARG, priority: prio };
+                let waker_params = ThreadParams {
+                    entry: entry(waker),
+                    arg: WAKER_ARG,
+                    priority: prio,
+                };
                 #[cfg(euk_k4_smp)]
                 let waker_handle = chk(
                     crate::k4::per_cpu_scheduler::create_balanced(&CLUSTER, mask, waker_params),
@@ -2076,7 +2294,10 @@ mod smp_boot {
                 die("shootdown probe call");
             }
         }
-        if !(0..n).filter(|&c| c == 0 || ap_list().any(|a| a as usize == c)).all(|c| PROBE[c].load(Ordering::SeqCst) == 0xAAAA_AAAA_AAAA_AAAA) {
+        if !(0..n)
+            .filter(|&c| c == 0 || ap_list().any(|a| a as usize == c))
+            .all(|c| PROBE[c].load(Ordering::SeqCst) == 0xAAAA_AAAA_AAAA_AAAA)
+        {
             die("shootdown setup: translation A not seen");
         }
         // Retarget the page without any invalidation, then look again: remote CPUs still hold
@@ -2086,10 +2307,14 @@ mod smp_boot {
         for c in ap_list() {
             let _ = ipi::call_on(&mut HwSender, c, probe, 0, SPIN);
         }
-        let stale = ap_list().filter(|&c| PROBE[c as usize].load(Ordering::SeqCst) == 0xAAAA_AAAA_AAAA_AAAA).count();
+        let stale = ap_list()
+            .filter(|&c| PROBE[c as usize].load(Ordering::SeqCst) == 0xAAAA_AAAA_AAAA_AAAA)
+            .count();
         let targets = ap_list().fold(0u64, |m, c| m | 1 << c);
         let t0 = timer::now_tsc();
-        if crate::smp::shootdown::shootdown(crate::smp::shootdown::Request::Page(TEST_VA), targets).is_err() {
+        if crate::smp::shootdown::shootdown(crate::smp::shootdown::Request::Page(TEST_VA), targets)
+            .is_err()
+        {
             die("TLB shootdown failed");
         }
         let us = timer::tsc_to_us(timer::now_tsc().wrapping_sub(t0)).unwrap_or(0);
@@ -2099,7 +2324,9 @@ mod smp_boot {
                 die("shootdown verify call");
             }
         }
-        let fresh = (0..n).filter(|&c| c == 0 || ap_list().any(|a| a as usize == c)).all(|c| PROBE[c].load(Ordering::SeqCst) == 0xBBBB_BBBB_BBBB_BBBB);
+        let fresh = (0..n)
+            .filter(|&c| c == 0 || ap_list().any(|a| a as usize == c))
+            .all(|c| PROBE[c].load(Ordering::SeqCst) == 0xBBBB_BBBB_BBBB_BBBB);
         if !fresh {
             die("stale translation survived the shootdown");
         }
@@ -2153,7 +2380,10 @@ mod g5;
 mod hh {
     use super::*;
     use crate::h2::H2Memory;
-    use crate::u2::{boot_adapter::{live, KernelFrames}, layout};
+    use crate::u2::{
+        boot_adapter::{KernelFrames, live},
+        layout,
+    };
 
     unsafe extern "C" {
         static __hh_text_start: u8;
@@ -2221,7 +2451,8 @@ mod hh {
         let hooks = live::Hooks { text, hex, dec };
 
         // The high-half U2 configuration is Multiboot-only and BSP-only.
-        let usable = regions.iter()
+        let usable = regions
+            .iter()
             .filter(|region| region.kind == 1)
             .filter_map(|region| {
                 let end = region.end.min(MAP_LIMIT as u64);
@@ -2230,9 +2461,7 @@ mod hh {
 
         // SAFETY: U2 validates IF=0, BSP-only operation, the bootstrap tables,
         // the current code/stack mappings, and the new root before switching CR3.
-        let outcome = match unsafe {
-            live::activate(&mut adapter, usable, 1, &hooks)
-        } {
+        let outcome = match unsafe { live::activate(&mut adapter, usable, 1, &hooks) } {
             Ok(outcome) => outcome,
             Err(error) => {
                 serial("EUK: U2 activation refused: ");
@@ -2299,29 +2528,35 @@ mod hh {
         serial("EUK: U2 probes ok (data, stack, direct-map, serial)\n");
         #[cfg(euk_vm_selftest)]
         crate::vm_selftest::run_active(&mut adapter, outcome.root, MAP_LIMIT as u64);
-    #[cfg(euk_u4)]
-    super::u4_run(outcome.root);
+        #[cfg(euk_u4)]
+        super::u4_run(outcome.root);
 
-    // U2 verified the uncached APIC MMIO leaf in the active root; do not dereference
-    // the bootstrap page-directory alias after the high-half transition.
-    #[cfg(euk_smp)]
-    super::smp::local_apic::mark_u2_window_ready();
+        // U2 verified the uncached APIC MMIO leaf in the active root; do not dereference
+        // the bootstrap page-directory alias after the high-half transition.
+        #[cfg(euk_smp)]
+        super::smp::local_apic::mark_u2_window_ready();
 
-    // The high-half U4 runtime has now loaded the shared IDT and verified its handlers.
-    // Start APs only after that point so the BSP can safely capture and publish its IDTR.
-    #[cfg(euk_smp)]
-    super::smp_boot::run(smp_madt.unwrap_or_else(|| fail("SMP MADT cache missing")), regions, boot_info, map_address, map_length);
+        // The high-half U4 runtime has now loaded the shared IDT and verified its handlers.
+        // Start APs only after that point so the BSP can safely capture and publish its IDTR.
+        #[cfg(euk_smp)]
+        super::smp_boot::run(
+            smp_madt.unwrap_or_else(|| fail("SMP MADT cache missing")),
+            regions,
+            boot_info,
+            map_address,
+            map_length,
+        );
 
-    #[cfg(euk_u3)]
-    super::u3_run(&mut adapter, outcome.root);
+        #[cfg(euk_u3)]
+        super::u3_run(&mut adapter, outcome.root);
 
-    // U4 has now loaded the high-half GDT/TSS/IDT. Only now may a high-half build
-    // initialize the shared PIC controller and exercise the legacy timer interrupt.
-    #[cfg(all(euk_irq, euk_high_half, euk_u4))]
-    irq_selftest();
+        // U4 has now loaded the high-half GDT/TSS/IDT. Only now may a high-half build
+        // initialize the shared PIC controller and exercise the legacy timer interrupt.
+        #[cfg(all(euk_irq, euk_high_half, euk_u4))]
+        irq_selftest();
 
-    #[cfg(euk_k3_runtime)]
-    super::k3::runtime::run(&mut adapter, outcome.root);
+        #[cfg(euk_k3_runtime)]
+        super::k3::runtime::run(&mut adapter, outcome.root);
 
         fault_probe();
 
@@ -2392,7 +2627,9 @@ static U3_PROBE_SUM: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU
 extern "C" fn u3_probe() {
     let rsp: u64;
     // SAFETY: reads RSP only.
-    unsafe { asm!("mov {}, rsp", out(reg) rsp, options(nomem, nostack, preserves_flags)); }
+    unsafe {
+        asm!("mov {}, rsp", out(reg) rsp, options(nomem, nostack, preserves_flags));
+    }
     U3_RSP_SEEN.store(rsp, core::sync::atomic::Ordering::SeqCst);
     let mut buf = [0u8; 6144];
     let mut sum = 0u64;
@@ -2424,13 +2661,20 @@ fn u3_run<const N: usize>(
     root: u64,
 ) {
     use core::sync::atomic::Ordering;
-    use u3::{hw, Geometry, StackVm};
+    use u3::{Geometry, StackVm, hw};
     let text = |s: &str| serial(s);
     let geometry = match Geometry::new(16384, 4) {
         Ok(g) => g,
         Err(_) => fail("U3 geometry"),
     };
-    let mut vm = match StackVm::new(hw::DirectPhys, u2::tlb::HwTlb, root, geometry, frames, u2::layout::DIRECT_MAP_LIMIT) {
+    let mut vm = match StackVm::new(
+        hw::DirectPhys,
+        u2::tlb::HwTlb,
+        root,
+        geometry,
+        frames,
+        u2::layout::DIRECT_MAP_LIMIT,
+    ) {
         Ok(vm) => vm,
         Err(_) => fail("U3 stack vm init"),
     };
@@ -2440,8 +2684,14 @@ fn u3_run<const N: usize>(
     if vm.audit().is_err() {
         fail("U3 initial audit");
     }
-    let mut a = match vm.create() { Ok(s) => s, Err(_) => fail("U3 create a") };
-    let mut b = match vm.create() { Ok(s) => s, Err(_) => fail("U3 create b") };
+    let mut a = match vm.create() {
+        Ok(s) => s,
+        Err(_) => fail("U3 create a"),
+    };
+    let mut b = match vm.create() {
+        Ok(s) => s,
+        Err(_) => fail("U3 create b"),
+    };
     for (name, s) in [("a", &a), ("b", &b)] {
         text("EUK: U3 stack ");
         text(name);
@@ -2490,7 +2740,10 @@ fn u3_run<const N: usize>(
         fail("U3 destroy b");
     }
     // The freed slot is reusable and starts unmapped.
-    let mut c = match vm.create() { Ok(s) => s, Err(_) => fail("U3 recreate") };
+    let mut c = match vm.create() {
+        Ok(s) => s,
+        Err(_) => fail("U3 recreate"),
+    };
     if c.slot() != b.slot() || vm.audit().is_err() {
         fail("U3 slot reuse");
     }
@@ -2507,7 +2760,6 @@ fn u3_run<const N: usize>(
     hh::dec(vm.table_frames() as u64);
     text("\nEUK: U3 selftest ok\n");
 }
-
 
 // ---- U4: trap and fault readiness (cfg euk_u4 only) ----
 #[cfg(euk_u4)]
@@ -2545,19 +2797,43 @@ fn u4_run(root: u64) {
 #[inline(never)]
 fn u4_probe() {
     #[cfg(euk_u4_probe_text_write)]
-    { serial("EUK: U4 probe text_write\n"); u4::probes::text_write(); }
+    {
+        serial("EUK: U4 probe text_write\n");
+        u4::probes::text_write();
+    }
     #[cfg(euk_u4_probe_rodata_write)]
-    { serial("EUK: U4 probe rodata_write\n"); u4::probes::rodata_write(); }
+    {
+        serial("EUK: U4 probe rodata_write\n");
+        u4::probes::rodata_write();
+    }
     #[cfg(euk_u4_probe_data_exec)]
-    { serial("EUK: U4 probe data_exec\n"); u4::probes::data_exec(); }
+    {
+        serial("EUK: U4 probe data_exec\n");
+        u4::probes::data_exec();
+    }
     #[cfg(euk_u4_probe_null)]
-    { serial("EUK: U4 probe null\n"); u4::probes::null_deref(); }
+    {
+        serial("EUK: U4 probe null\n");
+        u4::probes::null_deref();
+    }
     #[cfg(euk_u4_probe_gp)]
-    { serial("EUK: U4 probe gp\n"); u4::probes::general_protection(); }
+    {
+        serial("EUK: U4 probe gp\n");
+        u4::probes::general_protection();
+    }
     #[cfg(euk_u4_probe_boot_overflow)]
-    { serial("EUK: U4 probe boot_overflow\n"); u4::probes::boot_overflow(); }
-    #[cfg(any(euk_u4_probe_text_write, euk_u4_probe_rodata_write, euk_u4_probe_data_exec,
-        euk_u4_probe_null, euk_u4_probe_gp, euk_u4_probe_boot_overflow))]
+    {
+        serial("EUK: U4 probe boot_overflow\n");
+        u4::probes::boot_overflow();
+    }
+    #[cfg(any(
+        euk_u4_probe_text_write,
+        euk_u4_probe_rodata_write,
+        euk_u4_probe_data_exec,
+        euk_u4_probe_null,
+        euk_u4_probe_gp,
+        euk_u4_probe_boot_overflow
+    ))]
     fail("U4 probe did not fault");
 }
 

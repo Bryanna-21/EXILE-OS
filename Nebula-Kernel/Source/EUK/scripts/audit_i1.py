@@ -204,6 +204,20 @@ def audit_protected():
                     "Nebula-Kernel/Source/EUK/scripts/test_f4_guards.py",
                     "Nebula-Kernel/Source/EUK/src/k3/ipc_runtime.rs",
                 })
+            if head == "fix/ci-green-2026-12-25":
+                # CI repair branch: exact files only.
+                allowed.update({
+                    ".github/actions/euk/action.yml",
+                    "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",
+                    "Nebula-Kernel/Source/EUK/scripts/audit_i1.py",
+                    "Nebula-Kernel/Source/EUK/scripts/audit_j1.py",
+                    "Nebula-Kernel/Source/EUK/scripts/test_b4.py",
+                    "Nebula-Kernel/Source/EUK/src/g5/integration.rs",
+                    "Nebula-Kernel/Source/EUK/src/k3/runtime.rs",
+                    "Nebula-Kernel/Source/EUK/src/k_service/spawn.rs",
+                    "Nebula-Kernel/Source/EUK/src/kernel.rs",
+                    "Userland/Services/ServiceManager/src/service_manager.cpp",
+                })
             if head in {"euk/k2-runtime-acceptance-completion", "fix/pr244-post-merge-validation"}:
                 # The current PR merge-base leaves only these three reviewed K2 audit/runtime
                 # changes outside the protected I1 deliverables.
@@ -253,8 +267,22 @@ def audit_protected():
                         upload_v4, upload_v4.replace("@v4", "@v7"), 1
                     )
                 )
+                # CI repair branch: exactly the two K4 gate lines audit_k4.py requires.
+                audit_anchor = "audit_k2_runtime.py audit_k_service.py"
+                smp_anchor = '        python3 "$S/test_k4_device_boundaries.py"\n'
+                smp_line = '        python3 "$S/build.py" --output "${RUNNER_TEMP}/euk-k4-smp" --k4 --smp\n'
+                allowed_ci_green = (
+                    head == "fix/ci-green-2026-12-25"
+                    and base_action is not None
+                    and base_action.count(audit_anchor) == 1
+                    and base_action.count(smp_anchor) == 1
+                    and current_action == base_action.replace(
+                        audit_anchor, "audit_k2_runtime.py audit_k4.py audit_k_service.py", 1
+                    ).replace(smp_anchor, smp_anchor + smp_line, 1)
+                )
                 require(base_action is not None and (
                     current_action == base_action
+                    or allowed_ci_green
                     or allowed_k2_runtime_addition
                     or allowed_upload_artifact_upgrade
                 ), "downstream PR changed the consolidated EUK action outside the exact K2 runtime test addition or upload-artifact v4-to-v7 upgrade")

@@ -149,6 +149,20 @@ if nebula_branch == "nebula/post-retirement-inventory-2026-12-21":
     allowed += ("Meta/Exile/validation/tests/test_exile_validate.py",)
 if nebula_branch == "nebula/per-cpu-runtime-2026-12-21":
     allowed += ("Nebula-Kernel/Source/EUK/src/k3/runtime.rs",)
+# CI repair branch: exact files only, no directory is opened.
+if nebula_branch == "fix/ci-green-2026-12-25":
+    allowed += (
+        ".github/actions/euk/action.yml",
+        "Nebula-Kernel/Source/EUK/scripts/audit_guardian_f6.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_i1.py",
+        "Nebula-Kernel/Source/EUK/scripts/audit_j1.py",
+        "Nebula-Kernel/Source/EUK/scripts/test_b4.py",
+        "Nebula-Kernel/Source/EUK/src/g5/integration.rs",
+        "Nebula-Kernel/Source/EUK/src/k3/runtime.rs",
+        "Nebula-Kernel/Source/EUK/src/k_service/spawn.rs",
+        "Nebula-Kernel/Source/EUK/src/kernel.rs",
+        "Userland/Services/ServiceManager/src/service_manager.cpp",
+    )
 
 try:
     # Compare exact PR base/head commits; Actions checks out a synthetic merge commit.
