@@ -1,0 +1,162 @@
+diff --git a/Userland/Services/ServiceManager/include/exile/services/service_manager.hpp b/Userland/Services/ServiceManager/include/exile/services/service_manager.hpp
+index 34cb7543..e71e592e 100644
+--- a/Userland/Services/ServiceManager/include/exile/services/service_manager.hpp
++++ b/Userland/Services/ServiceManager/include/exile/services/service_manager.hpp
+@@ -10,11 +10,25 @@
+ 
+ namespace exile::services {
+ 
+-enum class State : std::uint8_t { stopped, starting, running, stopping, failed };
+-enum class RestartPolicy : std::uint8_t { never, on_failure, always };
++enum class State : std::uint8_t { stopped,
++    starting,
++    running,
++    stopping,
++    failed };
++enum class RestartPolicy : std::uint8_t { never,
++    on_failure,
++    always };
+ enum class Error : std::uint8_t {
+-    ok, invalid_argument, already_registered, not_found, dependency_missing,
+-    dependency_cycle, dependency_failed, start_failed, stop_failed, busy
++    ok,
++    invalid_argument,
++    already_registered,
++    not_found,
++    dependency_missing,
++    dependency_cycle,
++    dependency_failed,
++    start_failed,
++    stop_failed,
++    busy
+ };
+ 
+ struct Definition {
+@@ -46,19 +60,22 @@ public:
+     std::vector<Snapshot> snapshots() const;
+ 
+ private:
+-    struct Entry { Definition definition; Snapshot status; };
+-    Error start_locked(const std::string& name, std::vector<std::string>& started,
++    struct Entry {
++        Definition definition;
++        Snapshot status;
++    };
++    Error start_locked(std::string const& name, std::vector<std::string>& started,
+         std::vector<std::string>& visiting);
+-    Error stop_locked(const std::string& name, std::vector<std::string>& stopped,
++    Error stop_locked(std::string const& name, std::vector<std::string>& stopped,
+         std::vector<std::string>& visiting);
+-    void set_state(const std::string& name, State state, std::string error = {});
++    void set_state(std::string const& name, State state, std::string error = {});
+ 
+     mutable std::mutex state_mutex_;
+     std::mutex operation_mutex_;
+     std::map<std::string, Entry, std::less<>> entries_;
+ };
+ 
+-const char* error_name(Error) noexcept;
+-const char* state_name(State) noexcept;
++char const* error_name(Error) noexcept;
++char const* state_name(State) noexcept;
+ 
+ } // namespace exile::services
+diff --git a/Userland/Services/ServiceManager/src/service_manager.cpp b/Userland/Services/ServiceManager/src/service_manager.cpp
+index 3affa84c..f13ab893 100644
+--- a/Userland/Services/ServiceManager/src/service_manager.cpp
++++ b/Userland/Services/ServiceManager/src/service_manager.cpp
+@@ -20,7 +20,7 @@ Error Manager::register_service(Definition definition)
+     return Error::ok;
+ }
+ 
+-void Manager::set_state(std::string const &name, State state, std::string error)
++void Manager::set_state(std::string const& name, State state, std::string error)
+ {
+     std::lock_guard lock(state_mutex_);
+     auto it = entries_.find(name);
+@@ -32,8 +32,8 @@ void Manager::set_state(std::string const &name, State state, std::string error)
+         ++it->second.status.generation;
+ }
+ 
+-Error Manager::start_locked(std::string const &name, std::vector<std::string> &started,
+-    std::vector<std::string> &visiting)
++Error Manager::start_locked(std::string const& name, std::vector<std::string>& started,
++    std::vector<std::string>& visiting)
+ {
+     auto it = entries_.find(name);
+     if (it == entries_.end())
+@@ -106,8 +106,8 @@ Error Manager::start(std::string_view requested)
+     return error;
+ }
+ 
+-Error Manager::stop_locked(std::string const &name, std::vector<std::string> &stopped,
+-    std::vector<std::string> &visiting)
++Error Manager::stop_locked(std::string const& name, std::vector<std::string>& stopped,
++    std::vector<std::string>& visiting)
+ {
+     auto it = entries_.find(name);
+     if (it == entries_.end())
+@@ -234,31 +234,46 @@ std::vector<Snapshot> Manager::snapshots() const
+     return result;
+ }
+ 
+-const char* error_name(Error error) noexcept
++char const* error_name(Error error) noexcept
+ {
+     switch (error) {
+-    case Error::ok: return "ok";
+-    case Error::invalid_argument: return "invalid_argument";
+-    case Error::already_registered: return "already_registered";
+-    case Error::not_found: return "not_found";
+-    case Error::dependency_missing: return "dependency_missing";
+-    case Error::dependency_cycle: return "dependency_cycle";
+-    case Error::dependency_failed: return "dependency_failed";
+-    case Error::start_failed: return "start_failed";
+-    case Error::stop_failed: return "stop_failed";
+-    case Error::busy: return "busy";
++    case Error::ok:
++        return "ok";
++    case Error::invalid_argument:
++        return "invalid_argument";
++    case Error::already_registered:
++        return "already_registered";
++    case Error::not_found:
++        return "not_found";
++    case Error::dependency_missing:
++        return "dependency_missing";
++    case Error::dependency_cycle:
++        return "dependency_cycle";
++    case Error::dependency_failed:
++        return "dependency_failed";
++    case Error::start_failed:
++        return "start_failed";
++    case Error::stop_failed:
++        return "stop_failed";
++    case Error::busy:
++        return "busy";
+     }
+     return "unknown";
+ }
+ 
+-const char* state_name(State state) noexcept
++char const* state_name(State state) noexcept
+ {
+     switch (state) {
+-    case State::stopped: return "stopped";
+-    case State::starting: return "starting";
+-    case State::running: return "running";
+-    case State::stopping: return "stopping";
+-    case State::failed: return "failed";
++    case State::stopped:
++        return "stopped";
++    case State::starting:
++        return "starting";
++    case State::running:
++        return "running";
++    case State::stopping:
++        return "stopping";
++    case State::failed:
++        return "failed";
+     }
+     return "unknown";
+ }

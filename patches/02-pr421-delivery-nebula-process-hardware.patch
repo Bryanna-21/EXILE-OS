@@ -1,0 +1,723 @@
+diff --git a/Nebula-Kernel/Source/EUK/docs/G5_D6_IPC_SYSCALLS.md b/Nebula-Kernel/Source/EUK/docs/G5_D6_IPC_SYSCALLS.md
+new file mode 100644
+index 00000000..343a858f
+--- /dev/null
++++ b/Nebula-Kernel/Source/EUK/docs/G5_D6_IPC_SYSCALLS.md
+@@ -0,0 +1,19 @@
++# G5 handlers for D6 IPC
++
++Source: `src/g5/d6_ipc.rs` (compiled when both G5 and D6 are enabled).
++
++| Number | Call | State |
++|---|---|---|
++| 0x49 | send (wire message, including capability transfers) | handler, hosted tests |
++| 0x4A | receive, non-blocking; capacity >= 176 bytes | handler, hosted tests |
++| 0x4F | cancel | handler, not separately tested at this layer |
++| 0x50 | close | handler, hosted tests |
++| 0x4B-0x4E | send-handle, timed receive, grant send/receive | not registered; rejected |
++
++Registers: RDI handle, RSI buffer, RDX length or capacity.
++
++**Not wired into the live SYSCALL entry.** No booted image calls these handlers yet.
++The ring-3 QEMU test exercises D6 through the K3 runtime's own syscall path instead.
++To wire them in, the production trap path must build `D6IpcServices` under the D6 lock,
++call `handle_g5_d6_ipc`, and give each process a `SyscallPolicy`.
++The wire format carries no sender identity, so a receiver cannot learn who sent a message.
+diff --git a/Nebula-Kernel/Source/EUK/scripts/audit_g5.py b/Nebula-Kernel/Source/EUK/scripts/audit_g5.py
+index 2b1cff9b..6a11cd1b 100644
+--- a/Nebula-Kernel/Source/EUK/scripts/audit_g5.py
++++ b/Nebula-Kernel/Source/EUK/scripts/audit_g5.py
+@@ -13,7 +13,7 @@ expected = {
+     "process_policy_table.rs", "owner_context.rs", "return_path.rs",
+     "return_validation.rs", "security_context.rs", "selftest.rs", "service.rs",
+     "syscall_frame.rs", "syscall_registry.rs", "user_range.rs", "user_string.rs",
+-    "d5_owner.rs",
++    "d5_owner.rs", "d6_ipc.rs",
+ }
+ actual = {p.name for p in g5.glob("*.rs")}
+ missing = expected - actual
+diff --git a/Nebula-Kernel/Source/EUK/scripts/test_g5.py b/Nebula-Kernel/Source/EUK/scripts/test_g5.py
+index 39dc80d7..68fb5429 100644
+--- a/Nebula-Kernel/Source/EUK/scripts/test_g5.py
++++ b/Nebula-Kernel/Source/EUK/scripts/test_g5.py
+@@ -69,6 +69,15 @@ decls = shared_decls + "".join(
+     f'#[path = "{rust_path(root / path)}"]\npub mod {name};\n'
+     for name, path in mods.items()
+ )
++# D6 is compiled alongside G5 so the real IPC syscall handlers are tested.
++d6_modules = (
++    "capability", "object", "handle", "ipc", "ipc_message", "ipc_endpoint",
++    "ipc_transfer", "ipc_wait", "service", "driver",
++)
++decls += "pub mod d6 {\n" + "".join(
++    f'    #[path = "{rust_path(root / "src/d6" / (name + ".rs"))}"]\n    pub mod {name};\n'
++    for name in d6_modules
++) + "}\n"
+ decls += f'#[path = "{rust_path(root / "src/g5/mod.rs")}"]\npub mod g5;\n'
+ 
+ host_root = out / "g5_host_root.rs"
+@@ -76,11 +85,11 @@ host_root.write_text("#![allow(dead_code,unused_imports)]\n" + decls, encoding="
+ windows_compiler = os.name == "nt" or rustc.lower().endswith(".exe") or host_target.endswith(("windows-gnu", "windows-msvc"))
+ host_bin = out / ("g5-tests.exe" if windows_compiler else "g5-tests")
+ print("== G5 host tests (policy, ABI, ownership adapters, user-copy, audit)", flush=True)
+-subprocess.run([rustc, *target_args, "--edition=2024", "--test", str(host_root), "-o", str(host_bin)], check=True)
++subprocess.run([rustc, *target_args, "--edition=2024", "--cfg", "euk_d6", "--test", str(host_root), "-o", str(host_bin)], check=True)
+ subprocess.run([str(host_bin), "--test-threads=1"], check=True, env={**os.environ, "RUST_MIN_STACK": "16777216"})
+ 
+ nostd_root = out / "g5_nostd_root.rs"
+ nostd_root.write_text("#![no_std]\n#![allow(dead_code,unused_imports)]\n" + decls, encoding="utf-8")
+ print("== G5 no_std metadata compile (host target core; not x86_64-unknown-none)", flush=True)
+-subprocess.run([rustc, *target_args, "--edition=2024", "--crate-type=lib", "--emit=metadata", str(nostd_root), "-o", str(out / "g5_nostd.rmeta")], check=True)
++subprocess.run([rustc, *target_args, "--edition=2024", "--cfg", "euk_d6", "--crate-type=lib", "--emit=metadata", str(nostd_root), "-o", str(out / "g5_nostd.rmeta")], check=True)
+ print("G5 host tests and no_std metadata compilation passed.", flush=True)
+diff --git a/Nebula-Kernel/Source/EUK/src/g5/d6_ipc.rs b/Nebula-Kernel/Source/EUK/src/g5/d6_ipc.rs
+new file mode 100644
+index 00000000..de68be4e
+--- /dev/null
++++ b/Nebula-Kernel/Source/EUK/src/g5/d6_ipc.rs
+@@ -0,0 +1,479 @@
++//! Real G5 handlers for the non-blocking D6 capability IPC calls.
++//!
++//! [`D6IpcServices`] borrows the kernel-owned D6 `Ipc` state, scheduler/sync environment and the
++//! caller's user memory. It creates no second IPC store. The D6 owner is derived only from the
++//! trusted [`ProcessIdentity`]; no syscall argument names a process.
++//!
++//! Register ABI (handle in RDI, buffer in RSI, length/capacity in RDX):
++//! * `D6_IPC_SEND`: buffer holds a D6 wire message (capability transfers included); returns the
++//!   message id.
++//! * `D6_IPC_RECEIVE`: capacity must be at least [`MAX_WIRE`]; returns the bytes written.
++//! * `D6_IPC_CANCEL`, `D6_IPC_CLOSE`: handle only; return 0.
++//!
++//! Blocking, timed and grant calls are deliberately not registered: they need scheduler
++//! suspension that this adapter does not perform, so they are rejected.
++//!
++//! The caller must hold the D6 lock for the whole call, which also keeps the caller's mappings
++//! stable between the writability check and the copy-out.
++
++use crate::d6::handle::Handle;
++use crate::d6::ipc::Ipc;
++use crate::d6::ipc_message::{HEADER_LEN, MAX_PAYLOAD, MAX_TRANSFERS, TRANSFER_LEN};
++use crate::d6::ipc_wait::Env;
++use crate::d6::object::{Error, Owner};
++use crate::g5::{
++    arguments::SyscallArgs, errors::Errno, numbers, process_identity::ProcessIdentity,
++    service::KernelServices, syscall_registry::Registry, user_range::validate_user_range,
++};
++use crate::process::Pid;
++use crate::usermode::UserMemory;
++
++/// Largest encoded D6 message.
++pub const MAX_WIRE: usize = HEADER_LEN + MAX_TRANSFERS * TRANSFER_LEN + MAX_PAYLOAD;
++
++pub struct D6IpcServices<'a, 'e, M: UserMemory, const N: usize, const S: usize> {
++    pub ipc: &'a mut Ipc,
++    pub env: Env<'e, N, S>,
++    pub memory: &'a mut M,
++}
++
++fn errno(error: Error) -> Errno {
++    match error {
++        Error::BadHandle | Error::Stale | Error::Revoked | Error::WrongKind => Errno::BadHandle,
++        Error::RightsDenied
++        | Error::RightsEscalation
++        | Error::NotOwner
++        | Error::NoSuchProcess
++        | Error::ReservedOwner => Errno::Permission,
++        Error::QueueFull | Error::QueueEmpty | Error::WouldBlock => Errno::Again,
++        Error::PeerClosed | Error::EndpointClosed => Errno::Io,
++        Error::Cancelled => Errno::Interrupted,
++        Error::HandlesExhausted | Error::DestinationFull => Errno::TooManyFiles,
++        Error::CapsExhausted | Error::ObjectsExhausted | Error::QuotaExceeded => Errno::NoMemory,
++        Error::Busy => Errno::Busy,
++        _ => Errno::Invalid,
++    }
++}
++
++fn owner(caller: ProcessIdentity) -> Result<Owner, Errno> {
++    Owner::from_pid(Pid(caller.pid())).map_err(errno)
++}
++
++impl<M: UserMemory, const N: usize, const S: usize> KernelServices
++    for D6IpcServices<'_, '_, M, N, S>
++{
++    fn process_id(&mut self, caller: ProcessIdentity) -> Result<u64, Errno> {
++        Ok(caller.pid())
++    }
++    fn exit_process(&mut self, _: ProcessIdentity, _: i32) -> Result<(), Errno> {
++        Err(Errno::NotSupported)
++    }
++    fn yield_current(&mut self, _: ProcessIdentity) -> Result<(), Errno> {
++        Err(Errno::NotSupported)
++    }
++    fn monotonic_time(&mut self, _: ProcessIdentity) -> Result<u64, Errno> {
++        Err(Errno::NotSupported)
++    }
++    fn memory_query(&mut self, _: ProcessIdentity, _: u64) -> Result<u64, Errno> {
++        Err(Errno::NotSupported)
++    }
++
++    fn close_handle(&mut self, caller: ProcessIdentity, handle: u32) -> Result<(), Errno> {
++        self.ipc
++            .close_handle(&mut self.env, owner(caller)?, Handle::from_raw(handle))
++            .map_err(errno)
++    }
++
++    fn ipc_send(
++        &mut self,
++        caller: ProcessIdentity,
++        handle: u32,
++        address: u64,
++        len: usize,
++    ) -> Result<u64, Errno> {
++        if !(HEADER_LEN..=MAX_WIRE).contains(&len) {
++            return Err(Errno::Invalid);
++        }
++        validate_user_range(address, len).map_err(|_| Errno::Fault)?;
++        let owner = owner(caller)?;
++        let mut wire = [0u8; MAX_WIRE];
++        self.memory
++            .copy_from_user(address, &mut wire[..len])
++            .map_err(|_| Errno::Fault)?;
++        self.ipc
++            .send_wire(&mut self.env, owner, Handle::from_raw(handle), &wire[..len])
++            .map(|id| id.0)
++            .map_err(errno)
++    }
++
++    fn ipc_receive(
++        &mut self,
++        caller: ProcessIdentity,
++        handle: u32,
++        address: u64,
++        capacity: usize,
++    ) -> Result<u64, Errno> {
++        // Every check that can fail on the user buffer happens before the dequeue, so a bad
++        // buffer never consumes a message or installs transferred capabilities.
++        if capacity < MAX_WIRE {
++            return Err(Errno::Invalid);
++        }
++        validate_user_range(address, MAX_WIRE).map_err(|_| Errno::Fault)?;
++        self.memory
++            .check(address, MAX_WIRE as u64, true)
++            .map_err(|_| Errno::Fault)?;
++        let message = self
++            .ipc
++            .recv(&mut self.env, owner(caller)?, Handle::from_raw(handle))
++            .map_err(errno)?;
++        let mut wire = [0u8; MAX_WIRE];
++        let len = message.encode(&mut wire).map_err(errno)?;
++        self.memory
++            .copy_to_user(address, &wire[..len])
++            .map_err(|_| Errno::Fault)?;
++        Ok(len as u64)
++    }
++
++    fn ipc_cancel(&mut self, caller: ProcessIdentity, handle: u32) -> Result<(), Errno> {
++        self.ipc
++            .cancel_endpoint(&mut self.env, owner(caller)?, Handle::from_raw(handle))
++            .map(|_| ())
++            .map_err(errno)
++    }
++}
++
++fn handle_arg(args: &SyscallArgs) -> Result<u32, Errno> {
++    match u32::try_from(args.values[0]) {
++        Ok(handle) if handle != 0 => Ok(handle),
++        _ => Err(Errno::BadHandle),
++    }
++}
++
++fn send(s: &mut dyn KernelServices, p: ProcessIdentity, a: &SyscallArgs) -> Result<u64, Errno> {
++    s.ipc_send(p, handle_arg(a)?, a.values[1], a.usize_arg(2)?)
++}
++fn receive(s: &mut dyn KernelServices, p: ProcessIdentity, a: &SyscallArgs) -> Result<u64, Errno> {
++    s.ipc_receive(p, handle_arg(a)?, a.values[1], a.usize_arg(2)?)
++}
++fn cancel(s: &mut dyn KernelServices, p: ProcessIdentity, a: &SyscallArgs) -> Result<u64, Errno> {
++    s.ipc_cancel(p, handle_arg(a)?).map(|()| 0)
++}
++fn close(s: &mut dyn KernelServices, p: ProcessIdentity, a: &SyscallArgs) -> Result<u64, Errno> {
++    s.close_handle(p, handle_arg(a)?).map(|()| 0)
++}
++
++/// Registers exactly the implemented D6 calls.
++pub fn register<const R: usize>(registry: &mut Registry<R>) -> Result<(), Errno> {
++    registry.register(numbers::D6_IPC_SEND, send)?;
++    registry.register(numbers::D6_IPC_RECEIVE, receive)?;
++    registry.register(numbers::D6_IPC_CANCEL, cancel)?;
++    registry.register(numbers::D6_IPC_CLOSE, close)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::d6::ipc::testutil::Rig;
++    use crate::g5::{
++        integration::handle_g5_d6_ipc,
++        owner_context::{ThreadOwnerResolver, TrustedCaller, current_caller},
++        policy::SyscallPolicy,
++    };
++    use crate::usermode::{SyscallError, USER_START, build_user_frame};
++
++    const BASE: u64 = USER_START;
++    const SIZE: usize = 4096;
++
++    struct Mem {
++        bytes: [u8; SIZE],
++        writable: bool,
++    }
++    impl Mem {
++        fn at(&self, start: u64, len: u64) -> Result<usize, SyscallError> {
++            let offset = start.checked_sub(BASE).ok_or(SyscallError::Fault)?;
++            match offset.checked_add(len) {
++                Some(end) if end <= SIZE as u64 => Ok(offset as usize),
++                _ => Err(SyscallError::Fault),
++            }
++        }
++    }
++    impl UserMemory for Mem {
++        fn check(&self, start: u64, len: u64, write: bool) -> Result<(), SyscallError> {
++            if write && !self.writable {
++                return Err(SyscallError::Fault);
++            }
++            self.at(start, len).map(|_| ())
++        }
++        fn copy_from_user(&self, src: u64, dst: &mut [u8]) -> Result<(), SyscallError> {
++            let at = self.at(src, dst.len() as u64)?;
++            dst.copy_from_slice(&self.bytes[at..at + dst.len()]);
++            Ok(())
++        }
++        fn copy_to_user(&mut self, dst: u64, src: &[u8]) -> Result<(), SyscallError> {
++            self.check(dst, src.len() as u64, true)?;
++            let at = self.at(dst, src.len() as u64)?;
++            self.bytes[at..at + src.len()].copy_from_slice(src);
++            Ok(())
++        }
++    }
++
++    struct Who(u64);
++    impl ThreadOwnerResolver for Who {
++        type Thread = u8;
++        fn current_thread(&self) -> Option<u8> {
++            Some(1)
++        }
++        fn is_idle(&self, _: u8) -> bool {
++            false
++        }
++        fn process_of(&self, _: u8) -> Option<ProcessIdentity> {
++            ProcessIdentity::from_kernel(self.0, 1)
++        }
++    }
++    fn caller(pid: u64) -> TrustedCaller<u8> {
++        current_caller(&Who(pid)).unwrap()
++    }
++
++    /// Runs one call through the real trap-frame adapter and returns RAX.
++    fn call(rig: &mut Rig, mem: &mut Mem, pid: u64, number: u16, args: [u64; 3]) -> i64 {
++        let mut registry = Registry::<8>::new();
++        register(&mut registry).unwrap();
++        let mut policy = SyscallPolicy::deny_all();
++        for n in numbers::D6_IPC_FIRST..=numbers::D6_IPC_LAST {
++            policy.allow(n).unwrap();
++        }
++        let mut frame = build_user_frame(0x40_0000, 0x50_0000, 0).unwrap();
++        frame.rax = u64::from(number);
++        [frame.rdi, frame.rsi, frame.rdx] = args;
++        let mut services = D6IpcServices {
++            ipc: &mut rig.ipc,
++            env: Env {
++                sched: &mut rig.sched,
++                sync: &mut rig.sync,
++            },
++            memory: mem,
++        };
++        handle_g5_d6_ipc(&mut frame, &mut services, caller(pid), &policy, &registry);
++        frame.rax as i64
++    }
++
++    fn put_message(mem: &mut Mem, payload: &[u8]) -> u64 {
++        let message = crate::d6::ipc::testutil::msg(crate::d6::ipc::testutil::p(9), 7, payload);
++        message.encode(&mut mem.bytes).unwrap() as u64
++    }
++
++    fn setup() -> (Rig, Mem, u64, u64) {
++        let mut rig = Rig::new();
++        let (a, b) = (rig.proc(1), rig.proc(2));
++        let (ha, hb) = rig.pair(a, b);
++        let mem = Mem {
++            bytes: [0; SIZE],
++            writable: true,
++        };
++        (rig, mem, u64::from(ha.raw()), u64::from(hb.raw()))
++    }
++
++    const OUT: u64 = BASE + 2048;
++    const CAP: u64 = MAX_WIRE as u64;
++
++    #[test]
++    fn send_and_receive_between_two_processes() {
++        let (mut rig, mut mem, ha, hb) = setup();
++        let len = put_message(&mut mem, b"hello");
++        assert_eq!(
++            call(&mut rig, &mut mem, 1, numbers::D6_IPC_SEND, [ha, BASE, len]),
++            1
++        );
++        assert_eq!(
++            call(
++                &mut rig,
++                &mut mem,
++                2,
++                numbers::D6_IPC_RECEIVE,
++                [hb, OUT, CAP]
++            ),
++            len as i64
++        );
++        assert_eq!(&mem.bytes[2048 + HEADER_LEN..][..5], b"hello");
++        assert_eq!(
++            call(
++                &mut rig,
++                &mut mem,
++                2,
++                numbers::D6_IPC_RECEIVE,
++                [hb, OUT, CAP]
++            ),
++            Errno::Again.result()
++        );
++        rig.check();
++    }
++
++    #[test]
++    fn a_process_cannot_use_another_processes_handle() {
++        let (mut rig, mut mem, ha, _) = setup();
++        rig.proc(3);
++        let len = put_message(&mut mem, b"x");
++        assert!(call(&mut rig, &mut mem, 3, numbers::D6_IPC_SEND, [ha, BASE, len]) < 0);
++        assert!(call(&mut rig, &mut mem, 3, numbers::D6_IPC_CLOSE, [ha, 0, 0]) < 0);
++        assert_eq!(rig.ipc.stats().sent, 0);
++        rig.check();
++    }
++
++    #[test]
++    fn bad_buffers_fail_without_consuming_the_message() {
++        let (mut rig, mut mem, ha, hb) = setup();
++        let len = put_message(&mut mem, b"keep");
++        call(&mut rig, &mut mem, 1, numbers::D6_IPC_SEND, [ha, BASE, len]);
++        let kernel = 0xffff_8000_0000_0000;
++        for (address, capacity, expected) in [
++            (0, CAP, Errno::Fault),
++            (kernel, CAP, Errno::Fault),
++            (u64::MAX - 4, CAP, Errno::Fault),
++            (OUT, CAP - 1, Errno::Invalid),
++        ] {
++            assert_eq!(
++                call(
++                    &mut rig,
++                    &mut mem,
++                    2,
++                    numbers::D6_IPC_RECEIVE,
++                    [hb, address, capacity]
++                ),
++                expected.result()
++            );
++        }
++        mem.writable = false;
++        assert_eq!(
++            call(
++                &mut rig,
++                &mut mem,
++                2,
++                numbers::D6_IPC_RECEIVE,
++                [hb, OUT, CAP]
++            ),
++            Errno::Fault.result()
++        );
++        assert_eq!(rig.ipc.stats().received, 0);
++        mem.writable = true;
++        assert_eq!(
++            call(
++                &mut rig,
++                &mut mem,
++                2,
++                numbers::D6_IPC_RECEIVE,
++                [hb, OUT, CAP]
++            ),
++            len as i64
++        );
++        rig.check();
++    }
++
++    #[test]
++    fn send_rejects_hostile_lengths_and_pointers() {
++        let (mut rig, mut mem, ha, _) = setup();
++        for (address, len) in [
++            (BASE, 0),
++            (BASE, MAX_WIRE as u64 + 1),
++            (BASE, u64::MAX),
++            (0, HEADER_LEN as u64),
++            (u64::MAX - 1, HEADER_LEN as u64),
++        ] {
++            assert!(
++                call(
++                    &mut rig,
++                    &mut mem,
++                    1,
++                    numbers::D6_IPC_SEND,
++                    [ha, address, len]
++                ) < 0
++            );
++        }
++        assert_eq!(
++            call(
++                &mut rig,
++                &mut mem,
++                1,
++                numbers::D6_IPC_SEND,
++                [1 << 40, BASE, 16]
++            ),
++            Errno::BadHandle.result()
++        );
++        assert_eq!(rig.ipc.stats().sent, 0);
++        rig.check();
++    }
++
++    #[test]
++    fn closed_handle_is_dead_and_unimplemented_calls_are_rejected() {
++        let (mut rig, mut mem, ha, hb) = setup();
++        assert_eq!(
++            call(&mut rig, &mut mem, 1, numbers::D6_IPC_CLOSE, [ha, 0, 0]),
++            0
++        );
++        assert_eq!(
++            call(&mut rig, &mut mem, 1, numbers::D6_IPC_CLOSE, [ha, 0, 0]),
++            Errno::BadHandle.result()
++        );
++        assert_eq!(
++            call(
++                &mut rig,
++                &mut mem,
++                2,
++                numbers::D6_IPC_RECEIVE,
++                [hb, OUT, CAP]
++            ),
++            Errno::Io.result()
++        );
++        for number in [
++            numbers::D6_IPC_SEND_HANDLE,
++            numbers::D6_IPC_RECEIVE_TIMED,
++            numbers::D6_IPC_SEND_GRANT,
++            numbers::D6_IPC_RECEIVE_GRANT,
++        ] {
++            assert_eq!(
++                call(&mut rig, &mut mem, 2, number, [hb, 0, 0]),
++                Errno::NotSupported.result()
++            );
++        }
++        rig.check();
++    }
++
++    #[test]
++    fn a_capability_moves_to_the_receiver_only_through_the_message() {
++        let mut rig = Rig::new();
++        let (a, b) = (rig.proc(1), rig.proc(2));
++        let (ha, hb) = rig.pair(a, b);
++        let (extra, _) = rig.pair(a, a);
++        let mut mem = Mem {
++            bytes: [0; SIZE],
++            writable: true,
++        };
++        let request = crate::d6::ipc_message::TransferRequest {
++            handle: extra.raw(),
++            rights: crate::d6::capability::Rights::SEND,
++        };
++        let len = crate::d6::ipc::testutil::msg(a, 1, b"cap")
++            .with_transfers(&[request])
++            .unwrap()
++            .encode(&mut mem.bytes)
++            .unwrap() as u64;
++        let (ha, hb) = (u64::from(ha.raw()), u64::from(hb.raw()));
++        assert!(call(&mut rig, &mut mem, 1, numbers::D6_IPC_SEND, [ha, BASE, len]) > 0);
++        assert_eq!(
++            call(
++                &mut rig,
++                &mut mem,
++                2,
++                numbers::D6_IPC_RECEIVE,
++                [hb, OUT, CAP]
++            ),
++            len as i64
++        );
++        let at = 2048 + HEADER_LEN;
++        let received = u32::from_le_bytes(mem.bytes[at..at + 4].try_into().unwrap());
++        assert_eq!(
++            rig.ipc.rights_of(b, Handle::from_raw(received)).unwrap(),
++            crate::d6::capability::Rights::SEND
++        );
++        rig.check();
++    }
++}
+diff --git a/Nebula-Kernel/Source/EUK/src/g5/integration.rs b/Nebula-Kernel/Source/EUK/src/g5/integration.rs
+index dbfd2f0a..374c8562 100644
+--- a/Nebula-Kernel/Source/EUK/src/g5/integration.rs
++++ b/Nebula-Kernel/Source/EUK/src/g5/integration.rs
+@@ -303,7 +303,11 @@ mod tests {
+ 
+     #[test]
+     fn established_d5_and_ipc_ranges_keep_their_owners() {
+-        let policy = permitted_policy(&[numbers::SYS_GETPID, numbers::B3_IPC_FIRST]);
++        let policy = permitted_policy(&[
++            numbers::SYS_GETPID,
++            numbers::B3_IPC_FIRST,
++            numbers::D6_IPC_FIRST,
++        ]);
+         let registry = Registry::<1>::new();
+ 
+         assert_eq!(
+diff --git a/Nebula-Kernel/Source/EUK/src/g5/mod.rs b/Nebula-Kernel/Source/EUK/src/g5/mod.rs
+index d64a3733..75327b19 100644
+--- a/Nebula-Kernel/Source/EUK/src/g5/mod.rs
++++ b/Nebula-Kernel/Source/EUK/src/g5/mod.rs
+@@ -14,6 +14,9 @@ pub mod capability_owner;
+ pub mod capability_transfer;
+ pub mod copy_user;
+ pub mod d5_owner;
++// Needs the D6 subsystem, which only `--d6`/`--k3` images compile.
++#[cfg(euk_d6)]
++pub mod d6_ipc;
+ pub mod dispatch;
+ pub mod entry;
+ pub mod errors;
+diff --git a/Nebula-Kernel/Source/EUK/src/g5/service.rs b/Nebula-Kernel/Source/EUK/src/g5/service.rs
+index 6b9e1073..6d554854 100644
+--- a/Nebula-Kernel/Source/EUK/src/g5/service.rs
++++ b/Nebula-Kernel/Source/EUK/src/g5/service.rs
+@@ -3,12 +3,39 @@
+ //! This is currently an interface and host-test seam, not a production backend.
+ //! No production implementation is wired into Kernel, Cluster, D5, or B3 yet.
+ //! G5 syscalls must not be described as live until a real implementation is connected.
+-use crate::g5::{errors::Errno,process_identity::ProcessIdentity};
++
++use crate::g5::{errors::Errno, process_identity::ProcessIdentity};
++
+ pub trait KernelServices {
+- fn process_id(&mut self, caller:ProcessIdentity)->Result<u64,Errno>;
+- fn exit_process(&mut self, caller:ProcessIdentity, status:i32)->Result<(),Errno>;
+- fn yield_current(&mut self, caller:ProcessIdentity)->Result<(),Errno>;
+- fn monotonic_time(&mut self, caller:ProcessIdentity)->Result<u64,Errno>;
+- fn close_handle(&mut self, caller:ProcessIdentity, handle:u32)->Result<(),Errno>;
+- fn memory_query(&mut self, caller:ProcessIdentity, address:u64)->Result<u64,Errno>;
++    fn process_id(&mut self, caller: ProcessIdentity) -> Result<u64, Errno>;
++    fn exit_process(&mut self, caller: ProcessIdentity, status: i32) -> Result<(), Errno>;
++    fn yield_current(&mut self, caller: ProcessIdentity) -> Result<(), Errno>;
++    fn monotonic_time(&mut self, caller: ProcessIdentity) -> Result<u64, Errno>;
++    fn close_handle(&mut self, caller: ProcessIdentity, handle: u32) -> Result<(), Errno>;
++    fn memory_query(&mut self, caller: ProcessIdentity, address: u64) -> Result<u64, Errno>;
++
++    // D6 IPC operations. Backends without IPC fail closed by default.
++    fn ipc_send(
++        &mut self,
++        _caller: ProcessIdentity,
++        _handle: u32,
++        _address: u64,
++        _len: usize,
++    ) -> Result<u64, Errno> {
++        Err(Errno::NotSupported)
++    }
++
++    fn ipc_receive(
++        &mut self,
++        _caller: ProcessIdentity,
++        _handle: u32,
++        _address: u64,
++        _capacity: usize,
++    ) -> Result<u64, Errno> {
++        Err(Errno::NotSupported)
++    }
++
++    fn ipc_cancel(&mut self, _caller: ProcessIdentity, _handle: u32) -> Result<(), Errno> {
++        Err(Errno::NotSupported)
++    }
+ }
+diff --git a/Nebula-Kernel/Source/EUK/src/k3/runtime.rs b/Nebula-Kernel/Source/EUK/src/k3/runtime.rs
+index 24d89d49..969dd382 100644
+--- a/Nebula-Kernel/Source/EUK/src/k3/runtime.rs
++++ b/Nebula-Kernel/Source/EUK/src/k3/runtime.rs
+@@ -34,13 +34,14 @@ use crate::k_service::{
+     ExitKind, ServiceId, ServiceImage, ServiceImageCatalog, ServiceState, ServiceTable,
+     ServiceThreadFactory, launch_catalog_service,
+ };
+-use crate::k3::address_space_registry::{AddressSpaceBinding, AddressSpaceRegistry};
++use crate::k3::address_space_registry::{AddressSpaceRegistry, Binding as AddressSpaceBinding};
+ use crate::k3::cr3_switch;
+ use crate::k3::ipc_runtime::K3IpcRuntime;
+ use crate::kstack::{GUARD_BYTES, StackPool};
+ use crate::kthread::{
+     Config as KThreadConfig, Error as KThreadError, MemError, StackMemory, ThreadParams,
+ };
++use crate::nebula_memory_contract::{PhysAddr, PhysicalMemory};
+ use crate::process::{
+     EnvError, ExitStatus, Limits, Pid, ProcHandle, ProcState, ProcessEnv, ProcessTable,
+ };
+@@ -543,7 +544,7 @@ impl ProcessEnv for K3ProcessEnv<'_> {
+             .map_err(crate::process::Error::Space)?;
+         // D5 has completed the cross-CPU active-root check before this mapping is retired.
+         // Remove by the owned AddressSpace pointer, not by a fixed A/B/C process label.
+-        let _ = K3_ADDRESS_SPACES.remove_by_space(space_ptr);
++        let _ = K3_ADDRESS_SPACES.remove_by_space(space_ptr as usize);
+         if K3_SPACE_A.load(Ordering::Acquire) == space_ptr {
+             K3_SPACE_A.store(core::ptr::null_mut(), Ordering::Release);
+             K3_CR3_A.store(0, Ordering::Release);
+@@ -699,6 +700,12 @@ fn k3_switch_complete(previous: Option<crate::thread::Handle>) {
+         return;
+     }
+     let (processes, env) = unsafe { runtime_state(&state_guard) };
++    // Capture the PID before collection: D5 releases a parentless process as soon as its last
++    // thread is collected, after which the handle is stale.
++    #[cfg(euk_k_service)]
++    let reaped_pid = processes
++        .pid(process)
++        .unwrap_or_else(|_| fail("K-Service reaper cannot resolve the exiting D5 PID"));
+     if processes
+         .thread_exited_on(env, cpu as u32, process, thread, status)
+         .is_err()
+@@ -713,11 +720,8 @@ fn k3_switch_complete(previous: Option<crate::thread::Handle>) {
+         if table_ptr.is_null() {
+             fail("K-Service reaper has no published service table");
+         }
+-        let pid = processes
+-            .pid(process)
+-            .unwrap_or_else(|_| fail("K-Service reaper cannot resolve the reaped D5 PID"));
+         let table = unsafe { &mut *table_ptr };
+-        if let Some(service) = table.service_for_process(pid) {
++        if let Some(service) = table.service_for_process(reaped_pid) {
+             let exit_kind = match status {
+                 0 => ExitKind::Clean,
+                 -1 => ExitKind::Fault,
+@@ -1063,7 +1067,8 @@ fn fail(reason: &str) -> ! {
+ 
+ fn read_word(physical: &DirectPhys, address: u64) -> u64 {
+     let mut bytes = [0u8; 8];
+-    if physical.read_bytes(address, &mut bytes).is_err() {
++    let read = PhysAddr::new(address).and_then(|address| physical.read_bytes(address, &mut bytes));
++    if read.is_err() {
+         fail("private user data frame outside the kernel direct map");
+     }
+     u64::from_le_bytes(bytes)
+diff --git a/Nebula-Kernel/Source/EUK/src/k_service/spawn.rs b/Nebula-Kernel/Source/EUK/src/k_service/spawn.rs
+index b4885db7..378f9a57 100644
+--- a/Nebula-Kernel/Source/EUK/src/k_service/spawn.rs
++++ b/Nebula-Kernel/Source/EUK/src/k_service/spawn.rs
+@@ -294,12 +294,13 @@ pub fn launch_service<const N: usize, const P: usize, E: ProcessEnv, T: ServiceT
+ /// The catalog supplies the canonical restart policy and user startup argument.
+ pub fn launch_catalog_service<
+     'a,
++    const C: usize,
+     const N: usize,
+     const P: usize,
+     E: ProcessEnv,
+     T: ServiceThreadFactory,
+ >(
+-    catalog: &super::ServiceImageCatalog<'a, N>,
++    catalog: &super::ServiceImageCatalog<'a, C>,
+     services: &mut super::ServiceTable<N>,
+     processes: &mut ProcessTable<P>,
+     env: &mut E,
