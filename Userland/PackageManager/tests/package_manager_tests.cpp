@@ -179,7 +179,8 @@ void test_upgrade_preserves_dependents_and_conflicts()
     };
     auto provider = [&](Manifest const& m, std::string& out) {
         auto it = blobs.find(m.name + "-" + m.version.to_string());
-        if (it == blobs.end()) return false;
+        if (it == blobs.end())
+            return false;
         out = it->second;
         return true;
     };
@@ -206,7 +207,8 @@ void test_rollback_preserves_installed_dependents()
     };
     auto provider = [&](Manifest const& m, std::string& out) {
         auto it = blobs.find(m.name + "-" + m.version.to_string());
-        if (it == blobs.end()) return false;
+        if (it == blobs.end())
+            return false;
         out = it->second;
         return true;
     };
