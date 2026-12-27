@@ -296,13 +296,26 @@ std::string Dependency::to_string() const
 
 bool Manifest::valid() const noexcept
 {
-    return is_valid_name(name) && !arch.empty() && is_valid_sha256_hex(sha256);
+    if (!is_valid_name(name) || !is_valid_name(arch) || !is_valid_sha256_hex(sha256))
+        return false;
+    for (auto const& dep : depends) {
+        if (!is_valid_name(dep.name)
+            || static_cast<uint8_t>(dep.op) > static_cast<uint8_t>(ConstraintOp::lt))
+            return false;
+    }
+    for (auto const& conflict : conflicts) {
+        if (!is_valid_name(conflict))
+            return false;
+    }
+    return true;
 }
 
 Error Manifest::parse(std::string_view text, Manifest& out)
 {
     Manifest parsed {};
     bool has_version = false;
+    bool has_size = false;
+    std::set<std::string> seen_keys;
     size_t pos = 0;
     while (pos < text.size()) {
         auto nl = text.find('\n', pos);
@@ -315,6 +328,8 @@ Error Manifest::parse(std::string_view text, Manifest& out)
             return Error::invalid_manifest;
         auto key = trim(line.substr(0, eq));
         auto value = trim(line.substr(eq + 1));
+        if (key.empty() || !seen_keys.emplace(key).second)
+            return Error::invalid_manifest;
         if (key == "name") {
             parsed.name = std::string(value);
         } else if (key == "version") {
@@ -330,6 +345,7 @@ Error Manifest::parse(std::string_view text, Manifest& out)
         } else if (key == "size") {
             if (!parse_u64(value, parsed.size))
                 return Error::invalid_manifest;
+            has_size = true;
         } else if (key == "depends") {
             for (auto part : split_csv(value)) {
                 Dependency dep;
@@ -347,7 +363,7 @@ Error Manifest::parse(std::string_view text, Manifest& out)
             return Error::invalid_manifest;
         }
     }
-    if (!has_version || !parsed.valid())
+    if (!has_version || !has_size || !parsed.valid())
         return Error::invalid_manifest;
     out = std::move(parsed);
     return Error::ok;
@@ -397,22 +413,32 @@ Error Repository::load_directory(std::string const& dir_path)
     std::error_code ec;
     if (!std::filesystem::is_directory(dir_path, ec))
         return Error::io_error;
+    std::map<std::string, Manifest, std::less<>> loaded;
     for (auto const& entry : std::filesystem::directory_iterator(dir_path, ec)) {
         if (ec)
             return Error::io_error;
-        if (!entry.is_regular_file(ec) || entry.path().extension() != ".epkgm")
+        bool regular_file = entry.is_regular_file(ec);
+        if (ec)
+            return Error::io_error;
+        if (!regular_file || entry.path().extension() != ".epkgm")
             continue;
         std::ifstream in(entry.path());
         if (!in)
             return Error::io_error;
         std::ostringstream buf;
         buf << in.rdbuf();
+        if (!in.good() && !in.eof())
+            return Error::io_error;
         Manifest manifest;
         auto err = Manifest::parse(buf.str(), manifest);
         if (err != Error::ok)
             return err;
-        packages_[manifest.name] = std::move(manifest);
+        if (!loaded.emplace(manifest.name, std::move(manifest)).second)
+            return Error::invalid_manifest;
     }
+    if (ec)
+        return Error::io_error;
+    packages_ = std::move(loaded);
     return Error::ok;
 }
 
