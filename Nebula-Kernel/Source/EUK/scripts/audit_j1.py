@@ -152,7 +152,7 @@ if nebula_branch == "nebula/per-cpu-runtime-2026-12-21":
 
 # Storage GPT writer delivery: permit only its exact implementation, tests,
 # build registration, and the two shared validation-action edits on this branch.
-# Package Manager core delivery: admit only its seven exact implementation/build/test files.
+# Package Manager delivery: admit only its reviewed implementation, test, and CI integration files.
 if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "feat/package-manager-core-2026-12-26":
     allowed += (
         "Userland/PackageManager/CMakeLists.txt",
