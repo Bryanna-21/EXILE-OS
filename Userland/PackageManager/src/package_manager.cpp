@@ -591,6 +591,20 @@ Error PackageDb::rollback(std::string_view name)
     auto rb_it = rollback_.find(name);
     if (rb_it == rollback_.end())
         return Error::no_rollback_history;
+    // Restoring an older version must not invalidate packages installed since the upgrade.
+    auto const& candidate = rb_it->second;
+    for (auto const& [other_name, other] : installed_) {
+        if (other_name == name)
+            continue;
+        for (auto const& dep : other.depends) {
+            if (dep.name == name && !dep.satisfied_by(candidate.version))
+                return Error::version_mismatch;
+        }
+        if (std::find(other.conflicts.begin(), other.conflicts.end(), candidate.name) != other.conflicts.end())
+            return Error::conflict;
+        if (std::find(candidate.conflicts.begin(), candidate.conflicts.end(), other_name) != candidate.conflicts.end())
+            return Error::conflict;
+    }
     std::swap(inst_it->second, rb_it->second);
     return Error::ok;
 }
