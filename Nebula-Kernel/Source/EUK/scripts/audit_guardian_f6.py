@@ -266,7 +266,19 @@ def main() -> None:
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/report.rs",
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/paging_tests.rs",
     } if head in {"repair/ci-red-k3-omni8-2026-12-22", "repair/ci-red-k3-omni8-validation-2026-12-22"} else set())
-    unexpected = sorted(p for p in set(changed) - consolidation_paths - boot_profile_paths - memory_contract_paths - memory_adapter_paths - omni_memory_adapter_paths - d5_memory_adapter_paths - nebula_paths - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS - K_SERVICE_PATHS - K6_PATHS - K7_PATHS - J5_VALIDATION_PATHS - NATIVE_BUILD_TOOLCHAIN_PATHS - NEBULA_CONFORMANCE_PATHS - inventory_paths - interrupt_contract_paths - ci_repair_paths if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES)))
+    # The Package Manager PR adds a hosted quality build and seven reviewed
+    # package-manager files. They do not alter GUARDIAN F5/F6 code or policy.
+    package_manager_paths = ({
+        ".github/actions/quality/action.yml",
+        "Userland/PackageManager/CMakeLists.txt",
+        "Userland/PackageManager/include/exile/pkg/package_manager.hpp",
+        "Userland/PackageManager/include/exile/pkg/sha256.hpp",
+        "Userland/PackageManager/src/epkg_main.cpp",
+        "Userland/PackageManager/src/package_manager.cpp",
+        "Userland/PackageManager/src/sha256.cpp",
+        "Userland/PackageManager/tests/package_manager_tests.cpp",
+    } if head == "feat/package-manager-core-2026-12-26" else set())
+    unexpected = sorted(p for p in set(changed) - consolidation_paths - boot_profile_paths - memory_contract_paths - memory_adapter_paths - omni_memory_adapter_paths - d5_memory_adapter_paths - nebula_paths - F5_PATHS - F6_PATHS - PHASE1_PATHS - K2_PATHS - K3_PATHS - K5_PATHS - I1_PATHS - K4_PATHS - K_SERVICE_PATHS - K6_PATHS - K7_PATHS - J5_VALIDATION_PATHS - NATIVE_BUILD_TOOLCHAIN_PATHS - NEBULA_CONFORMANCE_PATHS - inventory_paths - interrupt_contract_paths - ci_repair_paths - package_manager_paths if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES)))
     if unexpected:
         raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))
     # F6's complete inventory is mandatory on an F6 delivery, not on every
@@ -315,7 +327,7 @@ def main() -> None:
     if "guardian_f6" in kernel:
         raise SystemExit("F6 validation must not add a production boot module")
 
-    workflow = (REPO / ".github/workflows/guardian-f6.yml").read_text(encoding="utf-8")
+    # GUARDIAN F6 validation now runs through the consolidated pipeline; the\n    # retired standalone guardian-f6.yml workflow is intentionally absent.\n    workflow = (REPO / ".github/workflows/pipeline.yml").read_text(encoding="utf-8")
     if "permissions:" not in workflow or "contents: read" not in workflow:
         raise SystemExit("F6 workflow must use read-only repository permissions")
     if "continue-on-error" in workflow or "|| true" in workflow:

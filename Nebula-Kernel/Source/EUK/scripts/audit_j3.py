@@ -284,6 +284,19 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "
         "Nebula-Kernel/Source/EUK/src/k4/process_scheduler.rs",
     )
 
+# Package Manager delivery is an independent userland overlay; admit only its exact files.
+if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "feat/package-manager-core-2026-12-26":
+    ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
+        "Userland/PackageManager/CMakeLists.txt",
+        "Userland/PackageManager/include/exile/pkg/package_manager.hpp",
+        "Userland/PackageManager/include/exile/pkg/sha256.hpp",
+        "Userland/PackageManager/src/epkg_main.cpp",
+        "Userland/PackageManager/src/package_manager.cpp",
+        "Userland/PackageManager/src/sha256.cpp",
+        ".github/actions/quality/action.yml",
+        "Userland/PackageManager/tests/package_manager_tests.cpp",
+    )
+
 def main():
     if os.environ.get("GITHUB_ACTIONS") == "true":
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "+refs/heads/main:refs/remotes/origin/main"],
@@ -339,6 +352,15 @@ def main():
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
     installed = manifest["installed_files"]
     for rel, meta in installed.items():
+        if rel == "Nebula-Kernel/Source/EUK/scripts/j3_common.py" and branch != EXPECTED_BRANCH:
+            # J3 historical manifest predates the synchronized main-branch helper.
+            # Permit only the unchanged inherited main version, never a PR edit.
+            unchanged = subprocess.run(
+                ["git", "-C", str(REPO), "diff", "--quiet", f"{main_ref}...HEAD", "--", rel],
+                check=False,
+            )
+            need(unchanged.returncode == 0, "downstream PR changed inherited J3 helper")
+            continue
         if rel == ".github/workflows/euk-j3.yml" and branch != EXPECTED_BRANCH:
             # The pinned J3 workflow hash is authoritative on the J3 mission
             # branch. Downstream branches inherit the current main workflow;

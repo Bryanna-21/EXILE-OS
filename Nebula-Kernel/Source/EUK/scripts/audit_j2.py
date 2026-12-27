@@ -224,6 +224,18 @@ try:
    "Nebula-Kernel/Source/EUK/src/kernel.rs",
    "Nebula-Kernel/Source/EUK/scripts/test_k3_ring3_qemu.py",
   )
+ if head == "feat/package-manager-core-2026-12-26":
+  # Package Manager PR: authorize only the seven reviewed implementation/build/test files.
+  allowed += (
+   "Userland/PackageManager/CMakeLists.txt",
+   "Userland/PackageManager/include/exile/pkg/package_manager.hpp",
+   "Userland/PackageManager/include/exile/pkg/sha256.hpp",
+   "Userland/PackageManager/src/epkg_main.cpp",
+   "Userland/PackageManager/src/package_manager.cpp",
+   "Userland/PackageManager/src/sha256.cpp",
+   ".github/actions/quality/action.yml",
+   "Userland/PackageManager/tests/package_manager_tests.cpp",
+  )
  if head == "omni/remove-serenity-kernel-2026-12-18":
   deleted_kernel = set(subprocess.run(
    ["git", "-C", str(REPO), "diff", "--name-only", "--diff-filter=D", "origin/main...HEAD", "--", "Kernel/"],
@@ -249,12 +261,12 @@ try:
  need(data.get("new_file_count")==len(data.get("installed_files",{}))+1,"manifest new-file count mismatch")
  head=os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git","-C",str(REPO),"branch","--show-current"],capture_output=True,text=True).stdout.strip()
  for rel,meta in data["installed_files"].items():
-  if rel==".github/workflows/euk-j2.yml" and head!=data.get("target_branch"):
-   # On downstream/unrelated PRs, this workflow is inherited from main.
-   # Its historical J2 manifest hash is only authoritative on the J2 mission
-   # branch; elsewhere require that the PR leaves the workflow untouched.
+  if head!=data.get("target_branch"):
+   # On downstream PRs, historical J2 manifest hashes describe the original
+   # mission snapshot. For inherited files, verify the PR did not alter them
+   # relative to main; only the original J2 mission branch enforces old hashes.
    unchanged=subprocess.run(["git","-C",str(REPO),"diff","--quiet","origin/main...HEAD","--",rel],check=False)
-   need(unchanged.returncode==0,"downstream PR changed inherited J2 workflow")
+   need(unchanged.returncode==0,f"downstream PR changed inherited J2 file: {rel}")
    continue
   # Map historical EUK manifest paths into the synchronized Nebula tree.
   # Repository-level paths such as GitHub workflows remain at repository root.

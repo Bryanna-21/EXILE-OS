@@ -262,7 +262,8 @@ def audit_protected():
                         k4_build_anchor
                         + '        # test_k4.py executes build.py --k4 --smp as an opt-in compile.\n'
                     )
-                    if expected_action.count(k4_build_anchor) == 1:
+                    k4_build_comment = '        # test_k4.py executes build.py --k4 --smp as an opt-in compile.\n'
+                    if expected_action.count(k4_build_anchor) == 1 and k4_build_comment not in expected_action:
                         expected_action = expected_action.replace(k4_build_anchor, k4_build_matrix, 1)
                 require(base_action is not None and current_action == expected_action,
                         "downstream PR changed the consolidated EUK action outside the exact reviewed K2 runtime, K4 audit/SMP, and upload-artifact transformations")
