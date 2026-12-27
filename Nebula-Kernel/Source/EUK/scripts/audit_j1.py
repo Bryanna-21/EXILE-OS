@@ -152,6 +152,18 @@ if nebula_branch == "nebula/per-cpu-runtime-2026-12-21":
 
 # Storage GPT writer delivery: permit only its exact implementation, tests,
 # build registration, and the two shared validation-action edits on this branch.
+# Package Manager core delivery: admit only its seven exact implementation/build/test files.
+if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "feat/package-manager-core-2026-12-26":
+    allowed += (
+        "Userland/PackageManager/CMakeLists.txt",
+        "Userland/PackageManager/include/exile/pkg/package_manager.hpp",
+        "Userland/PackageManager/include/exile/pkg/sha256.hpp",
+        "Userland/PackageManager/src/epkg_main.cpp",
+        "Userland/PackageManager/src/package_manager.cpp",
+        "Userland/PackageManager/src/sha256.cpp",
+        "Userland/PackageManager/tests/package_manager_tests.cpp",
+    )
+
 if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "delivery/storage-gpt-writer-2026-12-26":
     allowed += (
         ".github/actions/euk/action.yml",
