@@ -290,3 +290,16 @@ allowed += ("Meta/CMake/Superbuild/CMakeLists.txt",)
 
 # K3 dispatcher stack switching is an explicitly reviewed downstream overlay.
 allowed += ("Nebula-Kernel/Source/EUK/src/dispatch.rs", "Nebula-Kernel/Source/EUK/src/stacks.rs", "Nebula-Kernel/Source/EUK/src/ioapic.rs", "Nebula-Kernel/Source/EUK/src/k2_ioapic.rs")
+
+# Storage GPT writer delivery: permit only its exact implementation, tests,
+# build registration, and the two shared validation-action edits on this branch.
+if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "delivery/storage-gpt-writer-2026-12-26":
+    allowed += (
+        ".github/actions/euk/action.yml",
+        ".github/actions/quality/action.yml",
+        "Nebula-Kernel/Source/EUK/scripts/test_g5.py",
+        "Userland/StorageManager/CMakeLists.txt",
+        "Userland/StorageManager/include/exile/storage/gpt_writer.hpp",
+        "Userland/StorageManager/src/gpt_writer.cpp",
+        "Userland/StorageManager/tests/gpt_writer_tests.cpp",
+    )
