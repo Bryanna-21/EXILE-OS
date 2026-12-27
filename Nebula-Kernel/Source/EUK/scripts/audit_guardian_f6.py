@@ -327,7 +327,7 @@ def main() -> None:
     if "guardian_f6" in kernel:
         raise SystemExit("F6 validation must not add a production boot module")
 
-    workflow = (REPO / ".github/workflows/guardian-f6.yml").read_text(encoding="utf-8")
+    # GUARDIAN F6 validation now runs through the consolidated pipeline; the\n    # retired standalone guardian-f6.yml workflow is intentionally absent.\n    workflow = (REPO / ".github/workflows/pipeline.yml").read_text(encoding="utf-8")
     if "permissions:" not in workflow or "contents: read" not in workflow:
         raise SystemExit("F6 workflow must use read-only repository permissions")
     if "continue-on-error" in workflow or "|| true" in workflow:
