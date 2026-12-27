@@ -196,6 +196,29 @@ void test_upgrade_preserves_dependents_and_conflicts()
     EXPECT(repo.add(make_pkg("editor", "1.2.0", blobs["editor-1.2.0"], "", "plugin")) == Error::ok);
     EXPECT(db.upgrade(repo, "editor", provider) == Error::conflict);
 }
+void test_rollback_preserves_installed_dependents()
+{
+    Repository repo;
+    std::map<std::string, std::string> blobs = {
+        { "core-1.0.0", "core-v1" },
+        { "core-1.1.0", "core-v2" },
+        { "client-1.0.0", "client" },
+    };
+    auto provider = [&](Manifest const& m, std::string& out) {
+        auto it = blobs.find(m.name + "-" + m.version.to_string());
+        if (it == blobs.end()) return false;
+        out = it->second;
+        return true;
+    };
+    EXPECT(repo.add(make_pkg("core", "1.0.0", blobs["core-1.0.0"])) == Error::ok);
+    PackageDb db;
+    EXPECT(db.install(repo, "core", provider) == Error::ok);
+    EXPECT(repo.add(make_pkg("core", "1.1.0", blobs["core-1.1.0"])) == Error::ok);
+    EXPECT(db.upgrade(repo, "core", provider) == Error::ok);
+    EXPECT(repo.add(make_pkg("client", "1.0.0", blobs["client-1.0.0"], "core>=1.1.0")) == Error::ok);
+    EXPECT(db.install(repo, "client", provider) == Error::ok);
+    EXPECT(db.rollback("core") == Error::version_mismatch);
+}
 } // namespace
 
 int main()
@@ -205,6 +228,7 @@ int main()
     test_dependency_resolution_cycles_and_conflicts();
     test_upgrade_rollback_and_persistence();
     test_upgrade_preserves_dependents_and_conflicts();
+    test_rollback_preserves_installed_dependents();
     std::cout << "All PackageManager tests passed.\n";
     return 0;
 }
