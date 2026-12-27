@@ -236,7 +236,7 @@ def audit_protected():
                 # The dedicated I1 workflow was consolidated into the shared EUK
                 # composite action. Downstream PRs must preserve that base action;
                 # the action itself invokes the I1 validation scripts.
-                base_action = git("show", "origin/main:.github/actions/euk/action.yml")
+                base_action = git("show", "FETCH_HEAD:.github/actions/euk/action.yml")
                 current_action = f.read_text(encoding="utf-8")
                 # Compose only individually reviewed, exact action transformations.
                 # Downstream maintenance can legitimately require more than one at once.
@@ -262,7 +262,8 @@ def audit_protected():
                         k4_build_anchor
                         + '        # test_k4.py executes build.py --k4 --smp as an opt-in compile.\n'
                     )
-                    if expected_action.count(k4_build_anchor) == 1:
+                    k4_build_comment = '        # test_k4.py executes build.py --k4 --smp as an opt-in compile.\\n'
+                    if expected_action.count(k4_build_anchor) == 1 and k4_build_comment not in expected_action:
                         expected_action = expected_action.replace(k4_build_anchor, k4_build_matrix, 1)
                 require(base_action is not None and current_action == expected_action,
                         "downstream PR changed the consolidated EUK action outside the exact reviewed K2 runtime, K4 audit/SMP, and upload-artifact transformations")
