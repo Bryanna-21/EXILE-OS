@@ -233,6 +233,7 @@ try:
    "Userland/PackageManager/src/epkg_main.cpp",
    "Userland/PackageManager/src/package_manager.cpp",
    "Userland/PackageManager/src/sha256.cpp",
+   ".github/actions/quality/action.yml",
    "Userland/PackageManager/tests/package_manager_tests.cpp",
   )
  if head == "omni/remove-serenity-kernel-2026-12-18":
