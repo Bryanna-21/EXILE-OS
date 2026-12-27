@@ -51,6 +51,30 @@ void test_sha256_nist_vectors()
         == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
 }
 
+void test_manifest_validation_rejects_ambiguous_metadata()
+{
+    auto digest = sha256_hex(sha256_bytes("payload"));
+    std::string valid = "name=sample\nversion=1.0.0\narch=x86_64\nsha256="
+        + digest + "\nsize=7\n";
+    Manifest parsed;
+    EXPECT(Manifest::parse(valid, parsed) == Error::ok);
+
+    EXPECT(Manifest::parse(
+               "name=sample\nname=other\nversion=1.0.0\narch=x86_64\nsha256="
+                   + digest + "\nsize=7\n",
+               parsed)
+        == Error::invalid_manifest);
+    EXPECT(Manifest::parse(
+               "name=sample\nversion=1.0.0\narch=x86_64\nsha256=" + digest + "\n",
+               parsed)
+        == Error::invalid_manifest);
+
+    auto invalid_dependency = make_pkg("sample", "1.0.0", "payload");
+    invalid_dependency.depends.push_back(Dependency { "../escape", ConstraintOp::any, {} });
+    Repository repo;
+    EXPECT(repo.add(std::move(invalid_dependency)) == Error::invalid_manifest);
+}
+
 void test_version_and_constraints()
 {
     Version a, b;
@@ -226,6 +250,7 @@ void test_rollback_preserves_installed_dependents()
 int main()
 {
     test_sha256_nist_vectors();
+    test_manifest_validation_rejects_ambiguous_metadata();
     test_version_and_constraints();
     test_dependency_resolution_cycles_and_conflicts();
     test_upgrade_rollback_and_persistence();
