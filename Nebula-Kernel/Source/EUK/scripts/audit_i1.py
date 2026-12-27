@@ -236,7 +236,7 @@ def audit_protected():
                 # The dedicated I1 workflow was consolidated into the shared EUK
                 # composite action. Downstream PRs must preserve that base action;
                 # the action itself invokes the I1 validation scripts.
-                base_action = git("show", "origin/main:.github/actions/euk/action.yml")
+                base_action = git("show", "FETCH_HEAD:.github/actions/euk/action.yml")
                 current_action = f.read_text(encoding="utf-8")
                 # Compose only individually reviewed, exact action transformations.
                 # Downstream maintenance can legitimately require more than one at once.
