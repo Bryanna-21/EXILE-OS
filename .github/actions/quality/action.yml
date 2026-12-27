@@ -87,6 +87,13 @@ runs:
         else
           echo "No changed C/C++ sources require formatting checks."
         fi
+    - name: Build and test Package Manager core
+      shell: bash
+      run: |
+        set -euo pipefail
+        cmake -S Userland/PackageManager -B "${RUNNER_TEMP}/exile-package-manager-build" -DEPKG_BUILD_TESTS=ON
+        cmake --build "${RUNNER_TEMP}/exile-package-manager-build" --parallel 2
+        ctest --test-dir "${RUNNER_TEMP}/exile-package-manager-build" --output-on-failure
     - name: Check formatting of changed EUK Rust modules
       shell: bash
       env:
