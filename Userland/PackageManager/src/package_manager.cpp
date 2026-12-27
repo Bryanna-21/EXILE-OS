@@ -545,6 +545,17 @@ Error PackageDb::upgrade(Repository const& repo, std::string_view name, PayloadP
         if (conflict != next.name && installed_.find(conflict) != installed_.end())
             return Error::conflict;
     }
+    // An upgrade must preserve constraints declared by already-installed dependents.
+    for (auto const& [other_name, other] : installed_) {
+        if (other_name == name)
+            continue;
+        for (auto const& dep : other.depends) {
+            if (dep.name == name && !dep.satisfied_by(next.version))
+                return Error::version_mismatch;
+        }
+        if (std::find(other.conflicts.begin(), other.conflicts.end(), next.name) != other.conflicts.end())
+            return Error::conflict;
+    }
     auto err = verify_payload(next, provider);
     if (err != Error::ok)
         return err;
