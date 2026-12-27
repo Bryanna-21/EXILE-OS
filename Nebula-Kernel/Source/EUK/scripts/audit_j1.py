@@ -303,4 +303,3 @@ allowed += ("Meta/CMake/Superbuild/CMakeLists.txt",)
 
 # K3 dispatcher stack switching is an explicitly reviewed downstream overlay.
 allowed += ("Nebula-Kernel/Source/EUK/src/dispatch.rs", "Nebula-Kernel/Source/EUK/src/stacks.rs", "Nebula-Kernel/Source/EUK/src/ioapic.rs", "Nebula-Kernel/Source/EUK/src/k2_ioapic.rs")
-
