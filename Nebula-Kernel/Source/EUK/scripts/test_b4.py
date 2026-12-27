@@ -71,8 +71,17 @@ for rel in list(deps.values()) + b3_files + changed_outside_b3:
 
 decls = "".join(f'#[path = "{root / p}"]\npub mod {n};\n' for n, p in deps.items())
 # Mirror the kernel crate-root modules required by the current D5 compatibility layer.
-decls += f'#[path = "{root / "../../Core/Interrupts/src/lib.rs"}"]\npub mod nebula_interrupt_contract;\n'
-decls += f'#[path = "{root / "../../Core/Memory/src/lib.rs"}"]\npub mod nebula_memory_contract;\n'
+# These files are also compiled as nested modules in this host harness; their crate-level
+# no_std attributes are therefore unused here. Keep the source attributes intact for real
+# crate-root builds, but locally allow this expected nested-module lint.
+decls += f'#[allow(unused_attributes)]\n#[path = "{root / "../../Core/Interrupts/src/lib.rs"}"]\npub mod nebula_interrupt_contract;\n'
+decls += f'#[allow(unused_attributes)]\n#[path = "{root / "../../Core/Memory/src/lib.rs"}"]\npub mod nebula_memory_contract;\n'
+# E3 imports the same crate-root memory primitives and H2 ownership layer as the kernel.
+decls += f'#[path = "{root / "src/frame_alloc.rs"}"]\npub mod frame_alloc;\n'
+decls += f'#[path = "{root / "src/page_perms.rs"}"]\npub mod page_perms;\n'
+decls += f'#[allow(unused_attributes)]\n#[path = "{root / "src/virt_addr.rs"}"]\npub mod virt_addr;\n'
+decls += f'#[path = "{root / "src/h2/mod.rs"}"]\npub mod h2;\n'
+decls += f'#[path = "{root / "src/e3/mod.rs"}"]\npub mod e3;\n'
 decls += f'#[path = "{root / "src/d5/nebula_adapter.rs"}"]\npub mod d5_nebula_adapter;\n'
 decls += f'#[path = "{root / b3_root}"]\npub mod b3;\n'
 
