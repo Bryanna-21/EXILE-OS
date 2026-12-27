@@ -284,6 +284,18 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "
         "Nebula-Kernel/Source/EUK/src/k4/process_scheduler.rs",
     )
 
+# Package Manager delivery is an independent userland overlay; admit only its exact files.
+if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "feat/package-manager-core-2026-12-26":
+    ALLOWED_PREFIXES = ALLOWED_PREFIXES + (
+        "Userland/PackageManager/CMakeLists.txt",
+        "Userland/PackageManager/include/exile/pkg/package_manager.hpp",
+        "Userland/PackageManager/include/exile/pkg/sha256.hpp",
+        "Userland/PackageManager/src/epkg_main.cpp",
+        "Userland/PackageManager/src/package_manager.cpp",
+        "Userland/PackageManager/src/sha256.cpp",
+        "Userland/PackageManager/tests/package_manager_tests.cpp",
+    )
+
 def main():
     if os.environ.get("GITHUB_ACTIONS") == "true":
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "+refs/heads/main:refs/remotes/origin/main"],
