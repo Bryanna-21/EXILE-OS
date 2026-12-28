@@ -17,7 +17,7 @@ runs:
       run: |
         cargo test --offline --locked --manifest-path Meta/Exile/platform/Cargo.toml
         python3 -I -B Meta/Exile/installer/tests/test_exile_disk.py
-    - name: Build native init and interactive shell ELF modules
+    - name: Build native PID 1 interactive shell ELF
       shell: bash
       run: |
         set -euo pipefail
