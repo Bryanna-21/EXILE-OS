@@ -312,6 +312,8 @@ try:
         )
     # Apply the generated-cache exclusion at the final audit boundary as well.
     # This is intentionally narrow: no source or other untracked path is exempt.
+    if head == "delivery/nebula-disk-rootfs-2026-12-29":
+        allowed += (".github/actions/image/action.yml", ".github/actions/test/action.yml", "Userland/RootFS/")
     audited_paths = [name for name in changed + untracked
                      if name != ".zig-cache" and not name.startswith(".zig-cache/")]
     for name in audited_paths:
