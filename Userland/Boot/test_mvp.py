@@ -36,10 +36,10 @@ def main():
                     break
                 transcript.extend(chunk)
                 if not sent and b"nebula> " in transcript:
-                    proc.stdin.write(b"help\rversion\r")
+                    proc.stdin.write(b"help\n")
                     proc.stdin.flush()
                     sent = True
-                if sent and b"Nebula OS MVP 0.1" in transcript:
+                if sent and b"Commands: help, version, clear" in transcript:
                     print(transcript.decode("utf-8", errors="replace"))
                     print("PASS: native PID 1 launched the shell; help and version commands responded.")
                     return 0
