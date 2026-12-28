@@ -175,7 +175,7 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "
         ".github/actions/userland/action.yml",
         ".github/actions/image/action.yml",
         ".github/actions/test/action.yml",
-        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/nebula_runtime.rs",
         "Userland/Boot/",
     )
 
