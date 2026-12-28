@@ -49,7 +49,7 @@ runs:
             "rootfs_produced": False,
             "installable_os": False,
             "status": "native-boot-payload-built",
-            "reason": "CI builds native PID 1 and shell ELF modules for the Multiboot boot image. A disk-backed root filesystem and installable disk image are still outstanding."
+            "reason": "CI builds a native PID 1 shell ELF for the Multiboot boot image. A disk-backed root filesystem and installable disk image are still outstanding."
         }
         Path(os.environ["RUNNER_TEMP"], "exile-userland-status.json").write_text(json.dumps(manifest, indent=2) + "\n")
         print(json.dumps(manifest, indent=2))
