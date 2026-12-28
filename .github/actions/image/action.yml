@@ -11,6 +11,14 @@ runs:
       with:
         name: exile-userland-status
         path: ${{ runner.temp }}/userland
+    - uses: actions/download-artifact@v4
+      with:
+        name: exile-native-kernel
+        path: ${{ runner.temp }}/native-kernel
+    - uses: actions/download-artifact@v4
+      with:
+        name: exile-native-userland
+        path: ${{ runner.temp }}/native-userland
     - name: Install GRUB and ISO tools
       shell: bash
       run: |
