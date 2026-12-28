@@ -267,6 +267,16 @@ unsafe extern "C" fn nebula_ipc_syscall_dispatch(frame: *mut SyscallFrame) {
             let _ = unsafe { runtime.preempt_point() };
             return;
         }
+        SYS_CONSOLE_WRITE => {
+            frame.rax = console_write_syscall(space, frame) as u64;
+            let _ = unsafe { runtime.preempt_point() };
+            return;
+        }
+        SYS_CONSOLE_READ => {
+            frame.rax = console_read_syscall(space, frame) as u64;
+            let _ = unsafe { runtime.preempt_point() };
+            return;
+        }
         _ => {}
     }
     // SAFETY: IDENTITIES is static and its mutable operations are serialized at
@@ -782,6 +792,9 @@ const SYS_SERVICE_SUPERVISE: u64 = 0x1FB;
 const SYS_SERVICE_HEARTBEAT: u64 = 0x1FC;
 const SYS_SERVICE_STOP_POLL: u64 = 0x1FD;
 const SYS_SERVICE_STOP_ACK: u64 = 0x1FE;
+const SYS_CONSOLE_WRITE: u64 = 0x200;
+const SYS_CONSOLE_READ: u64 = 0x201;
+const CONSOLE_IO_MAX: usize = 256;
 const SERVICE_NAME: &[u8] = b"omni-service";
 const SERVICE_HEALTH_TIMEOUT: u64 = 20;
 const MAX_RUNTIME_SERVICES: usize = 8;
@@ -1589,6 +1602,51 @@ fn service_supervise_syscall(caller: u32, parent_space: SpaceId, frame: &Syscall
             return -17;
         }
     }
+}
+
+
+/// Bounded serial-console I/O for the first native userland. The caller's SpaceId
+/// comes from the canonical identity map; all user buffers pass through NebulaIpcMemory.
+fn console_write_syscall(space: SpaceId, frame: &SyscallFrame) -> i64 {
+    let length = match usize::try_from(frame.rsi) {
+        Ok(length) if length <= CONSOLE_IO_MAX => length,
+        _ => return -1,
+    };
+    if length == 0 {
+        return 0;
+    }
+    let mut bytes = [0u8; CONSOLE_IO_MAX];
+    if NebulaIpcMemory::copy_in(space, frame.rdi, &mut bytes[..length]).is_err() {
+        return -32;
+    }
+    for byte in &bytes[..length] {
+        putc(*byte);
+    }
+    length as i64
+}
+
+/// Non-blocking COM1 input. Empty input returns -11 so the user process can yield.
+fn console_read_syscall(space: SpaceId, frame: &SyscallFrame) -> i64 {
+    let capacity = match usize::try_from(frame.rsi) {
+        Ok(capacity) if capacity <= CONSOLE_IO_MAX => capacity,
+        _ => return -1,
+    };
+    if capacity == 0 {
+        return 0;
+    }
+    let mut bytes = [0u8; CONSOLE_IO_MAX];
+    let mut count = 0usize;
+    while count < capacity && inb(COM1 + 5) & 1 != 0 {
+        bytes[count] = inb(COM1);
+        count += 1;
+    }
+    if count == 0 {
+        return -11;
+    }
+    if NebulaIpcMemory.copy_out(space, frame.rdi, &bytes[..count]).is_err() {
+        return -32;
+    }
+    count as i64
 }
 
 fn process_spawn_syscall(caller: u32, parent_space: SpaceId, frame: &SyscallFrame) -> i64 {
