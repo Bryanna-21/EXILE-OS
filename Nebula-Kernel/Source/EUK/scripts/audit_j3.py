@@ -357,6 +357,7 @@ def main():
             ".github/actions/test/action.yml",
             "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/nebula_runtime.rs",
             "Userland/Boot/",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/build.sh",
         )
     if branch == "delivery/euk-k5-release-readiness-2026-12-12":
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
