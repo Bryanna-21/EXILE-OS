@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-ROOT="$(cd "$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
-OUT="\${1:-\${TMPDIR:-/tmp}/nebula-rootfs}"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+OUT="${1:-${TMPDIR:-/tmp}/nebula-rootfs}"
 mkdir -p "$OUT"
 for tool in sfdisk mformat mmd mcopy mdir sha256sum; do
     command -v "$tool" >/dev/null 2>&1 || { echo "missing required tool: $tool" >&2; exit 2; }
@@ -10,7 +10,7 @@ IMAGE="$OUT/nebula-rootfs.img"
 rm -f "$IMAGE"
 truncate -s 128M "$IMAGE"
 printf 'label: dos\nunit: sectors\nstart=2048, type=c\n' | sfdisk "$IMAGE" >/dev/null
-VOLUME="\${IMAGE}@@1048576"
+VOLUME="${IMAGE}@@1048576"
 mformat -i "$VOLUME" -F ::
 mmd -i "$VOLUME" ::/etc ::/bin ::/sbin ::/var
 mcopy -i "$VOLUME" "$ROOT/etc/os-release" ::/etc/os-release
