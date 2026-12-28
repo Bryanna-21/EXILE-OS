@@ -58,6 +58,18 @@ runs:
             "runtime_validation_required": True
         }
         (temp / "image-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        mvp = {
+            "artifact": "exile-os-mvp.iso",
+            "kind": "native-userland-boot-image",
+            "architecture": "x86_64",
+            "bootloader": "GRUB/Multiboot",
+            "pid1": "native ELF module; respawns nebula-shell",
+            "console": "bounded COM1 serial read/write syscalls",
+            "rootfs_included": False,
+            "installable_os": False,
+            "runtime_validation_required": True
+        }
+        (temp / "mvp-image-manifest.json").write_text(json.dumps(mvp, indent=2) + "\n")
         PY
     - uses: actions/upload-artifact@v7
       with:
