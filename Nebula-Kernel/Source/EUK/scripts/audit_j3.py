@@ -553,6 +553,12 @@ def main():
                 "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/paging_tests.rs",
                 "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-9/src/lib.rs",
             )
+        if branch == "delivery/nebula-disk-rootfs-2026-12-29":
+            allowed_prefixes = allowed_prefixes + (
+                ".github/actions/image/action.yml",
+                ".github/actions/test/action.yml",
+                "Userland/RootFS/",
+            )
         for record in changed:
             status, rel = record.split("\t", 1)
             if rel.startswith("Kernel/"):
