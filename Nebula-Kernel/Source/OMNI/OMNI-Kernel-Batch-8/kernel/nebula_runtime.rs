@@ -508,7 +508,8 @@ extern "sysv64" fn thread_exit(status: i32) -> ! {
     nebula_process_test,
     nebula_supervision_test,
     nebula_graceful_stop_test,
-    nebula_multi_service_test
+    nebula_multi_service_test,
+    nebula_native_init
 ))]
 fn build_user_space(ram_top: u64) -> (u64, u64) {
     let (module_start, module_len) = boot_module_range(b"omni-init")
@@ -559,7 +560,8 @@ fn build_user_space(ram_top: u64) -> (u64, u64) {
     nebula_process_test,
     nebula_supervision_test,
     nebula_graceful_stop_test,
-    nebula_multi_service_test
+    nebula_multi_service_test,
+    nebula_native_init
 )))]
 fn build_user_space(ram_top: u64) -> (u64, u64) {
     let blob_start = sym!(omni8_nebula_user_blob_start);
