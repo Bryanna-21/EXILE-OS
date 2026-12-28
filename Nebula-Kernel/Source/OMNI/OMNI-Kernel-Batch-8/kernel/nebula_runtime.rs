@@ -479,7 +479,7 @@ fn record_process_exit(abi_id: u32, status: i32) {
 }
 
 extern "sysv64" fn thread_exit(status: i32) -> ! {
-    out!("NEBULA THREAD EXIT: status={}\\n", status);
+    out!("NEBULA THREAD EXIT: status={}\n", status);
     // The dispatcher switch contract requires IF=0 and no held scheduler lock.
     let _ = irq_save();
     let runtime = unsafe { SyscallRuntime::new(&SLOT) };
@@ -1797,7 +1797,7 @@ fn process_spawn_named(caller: u32, parent_space: SpaceId, module_name: &[u8]) -
     }) {
         fail("Nebula child resource registry publication");
     }
-    out!("NEBULA CHILD PUBLISHED: pid={} abi={} space={} root={:#x} entry={:#x} stack={:#x}\\n", pid.raw(), abi_id, space, resources.root, loaded.entry, loaded.stack_pointer);
+    out!("NEBULA CHILD PUBLISHED: pid={} abi={} space={} root={:#x} entry={:#x} stack={:#x}\n", pid.raw(), abi_id, space, resources.root, loaded.entry, loaded.stack_pointer);
     drop(sink);
     pid.raw() as i64
 }
