@@ -78,5 +78,8 @@ runs:
           ${{ runner.temp }}/exile-kernel-acceptance.iso
           ${{ runner.temp }}/SHA256SUMS
           ${{ runner.temp }}/image-manifest.json
+          ${{ runner.temp }}/exile-os-mvp.iso
+          ${{ runner.temp }}/mvp-SHA256SUMS
+          ${{ runner.temp }}/mvp-image-manifest.json
         if-no-files-found: error
         retention-days: 30
