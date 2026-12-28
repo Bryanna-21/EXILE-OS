@@ -2,11 +2,12 @@
 
 This directory contains the first native x86-64 userland payload used by the MVP boot image.
 
-- `init.S` is PID 1. It launches the `nebula-shell` Multiboot module and waits for its exit before restarting it.
+- `init.S` includes the interactive `shell.S` program, which runs directly as native PID 1.
 - `shell.S` is a ring-3 interactive serial shell with `help`, `version`, and `clear` commands.
+- PID 1 and the shell remain one process for this first bootable slice. Splitting them into separate processes is gated on the canonical child-process spawn/wait regression path becoming QEMU-green; the existing failure is not hidden by this MVP.
 - `userland.ld` separates executable/read-only and writable ELF load segments (W^X).
 - `build.sh` builds both static ELF64 modules using the CI-provided GNU toolchain.
-- `grub-mvp.cfg` loads the native kernel, PID 1 and shell as Multiboot modules.
+- `grub-mvp.cfg` loads the native kernel and PID 1 as Multiboot modules.
 - `test_mvp.py` boots the assembled ISO under QEMU and checks the shell prompt and help response.
 
 ## Initial syscall ABI
