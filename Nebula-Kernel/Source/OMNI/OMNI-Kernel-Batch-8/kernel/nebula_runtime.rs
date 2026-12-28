@@ -1797,7 +1797,7 @@ fn process_spawn_named(caller: u32, parent_space: SpaceId, module_name: &[u8]) -
     }) {
         fail("Nebula child resource registry publication");
     }
-    out!("NEBULA CHILD PUBLISHED: pid={} abi={} space={} root={:#x} entry={:#x} stack={:#x}\\n", pid.raw(), abi_id, space, root, loaded.entry, loaded.stack_pointer);
+    out!("NEBULA CHILD PUBLISHED: pid={} abi={} space={} root={:#x} entry={:#x} stack={:#x}\\n", pid.raw(), abi_id, space, resources.root, loaded.entry, loaded.stack_pointer);
     drop(sink);
     pid.raw() as i64
 }
