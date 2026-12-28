@@ -47,6 +47,7 @@ case "$VARIANT" in
     native-supervision) RUSTCFG+=(--cfg omni8_ring3 --cfg omni8_native_init --cfg omni8_service_supervision) ;;
     preempt) RUSTCFG+=(--cfg omni8_preempt) ;;
     nebula-runtime) RUSTCFG+=(--cfg nebula_runtime) ;;
+    nebula-native-init) RUSTCFG+=(--cfg nebula_runtime --cfg nebula_native_init) ;;
     nebula-spawn) RUSTCFG+=(--cfg nebula_runtime --cfg nebula_process_test) ;;
     nebula-supervision) RUSTCFG+=(--cfg nebula_runtime --cfg nebula_supervision_test) ;;
     nebula-graceful-stop) RUSTCFG+=(--cfg nebula_runtime --cfg nebula_graceful_stop_test) ;;
@@ -64,7 +65,7 @@ case "$PROFILE" in
     *) echo "build.sh: unknown profile: $PROFILE" >&2; exit 2 ;;
 esac
 
-CHECKCFG=(--check-cfg 'cfg(test_exit)' --check-cfg 'cfg(omni8_ring3)' --check-cfg 'cfg(omni8_preempt)' --check-cfg 'cfg(omni8_user_fault)' --check-cfg 'cfg(omni8_fault_trap)' --check-cfg 'cfg(omni8_native_init)' --check-cfg 'cfg(nebula_runtime)' --check-cfg 'cfg(nebula_process_test)' --check-cfg 'cfg(nebula_supervision_test)' --check-cfg 'cfg(nebula_graceful_stop_test)' --check-cfg 'cfg(nebula_multi_service_test)')
+CHECKCFG=(--check-cfg 'cfg(test_exit)' --check-cfg 'cfg(omni8_ring3)' --check-cfg 'cfg(omni8_preempt)' --check-cfg 'cfg(omni8_user_fault)' --check-cfg 'cfg(omni8_fault_trap)' --check-cfg 'cfg(omni8_native_init)' --check-cfg 'cfg(nebula_runtime)' --check-cfg 'cfg(nebula_native_init)' --check-cfg 'cfg(nebula_process_test)' --check-cfg 'cfg(nebula_supervision_test)' --check-cfg 'cfg(nebula_graceful_stop_test)' --check-cfg 'cfg(nebula_multi_service_test)')
 COMMON=(--edition 2024 -C panic=abort -C relocation-model=static -C no-redzone=yes -C debuginfo=0
         -C codegen-units=1 -C embed-bitcode=no "${OPT[@]}" --remap-path-prefix "$ROOT=." --remap-path-prefix "$B7=../OMNI-Kernel-Batch-7"
         -L "dependency=$OUT")

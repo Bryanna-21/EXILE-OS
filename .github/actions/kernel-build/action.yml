@@ -60,6 +60,20 @@ runs:
         grep -q 'target=x86_64-unknown-none' "${RUNNER_TEMP}/exile-kernel/build-info.txt"
         file "${RUNNER_TEMP}/exile-kernel/kernel.elf"
         sha256sum "${RUNNER_TEMP}/exile-kernel/kernel.elf" > "${RUNNER_TEMP}/exile-kernel/SHA256SUMS"
+    - name: Build native PID 1 kernel (production mode, no test-exit hook)
+      shell: bash
+      run: |
+        bash Nebula-Kernel/build.sh --variant nebula-native-init --out "${RUNNER_TEMP}/exile-native-kernel"
+        test -s "${RUNNER_TEMP}/exile-native-kernel/kernel.elf"
+        grep -q 'variant=nebula-native-init' "${RUNNER_TEMP}/exile-native-kernel/build-info.txt"
+        grep -q 'target=x86_64-unknown-none' "${RUNNER_TEMP}/exile-native-kernel/build-info.txt"
+        sha256sum "${RUNNER_TEMP}/exile-native-kernel/kernel.elf" > "${RUNNER_TEMP}/exile-native-kernel/SHA256SUMS"
+    - uses: actions/upload-artifact@v7
+      with:
+        name: exile-native-kernel
+        path: ${{ runner.temp }}/exile-native-kernel/
+        if-no-files-found: error
+        retention-days: 30
     - name: Build all pinned bare-metal variants reproducibly
       shell: bash
       run: |

@@ -11,6 +11,14 @@ runs:
       with:
         name: exile-userland-status
         path: ${{ runner.temp }}/userland
+    - uses: actions/download-artifact@v4
+      with:
+        name: exile-native-kernel
+        path: ${{ runner.temp }}/native-kernel
+    - uses: actions/download-artifact@v4
+      with:
+        name: exile-native-userland
+        path: ${{ runner.temp }}/native-userland
     - name: Install GRUB and ISO tools
       shell: bash
       run: |
@@ -26,6 +34,12 @@ runs:
         cp "$KERNEL" "${RUNNER_TEMP}/iso-root/boot/omni8.elf"
         cp Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/boot/grub.cfg "${RUNNER_TEMP}/iso-root/boot/grub/grub.cfg"
         grub-mkrescue -o "${RUNNER_TEMP}/exile-kernel-acceptance.iso" "${RUNNER_TEMP}/iso-root"
+        mkdir -p "${RUNNER_TEMP}/mvp-iso-root/boot/grub"
+        cp "${RUNNER_TEMP}/native-kernel/kernel.elf" "${RUNNER_TEMP}/mvp-iso-root/boot/nebula-kernel.elf"
+        cp "${RUNNER_TEMP}/native-userland/nebula-init.elf" "${RUNNER_TEMP}/mvp-iso-root/boot/nebula-init.elf"
+        cp Userland/Boot/grub-mvp.cfg "${RUNNER_TEMP}/mvp-iso-root/boot/grub/grub.cfg"
+        grub-mkrescue -o "${RUNNER_TEMP}/exile-os-mvp.iso" "${RUNNER_TEMP}/mvp-iso-root"
+        sha256sum "${RUNNER_TEMP}/exile-os-mvp.iso" > "${RUNNER_TEMP}/mvp-SHA256SUMS"
         sha256sum "${RUNNER_TEMP}/exile-kernel-acceptance.iso" > "${RUNNER_TEMP}/SHA256SUMS"
         python3 - <<'PY'
         import json, os
@@ -43,6 +57,18 @@ runs:
             "runtime_validation_required": True
         }
         (temp / "image-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        mvp = {
+            "artifact": "exile-os-mvp.iso",
+            "kind": "native-userland-boot-image",
+            "architecture": "x86_64",
+            "bootloader": "GRUB/Multiboot",
+            "pid1": "native ELF interactive shell; shell runs as PID 1",
+            "console": "bounded COM1 serial read/write syscalls",
+            "rootfs_included": False,
+            "installable_os": False,
+            "runtime_validation_required": True
+        }
+        (temp / "mvp-image-manifest.json").write_text(json.dumps(mvp, indent=2) + "\n")
         PY
     - uses: actions/upload-artifact@v7
       with:
@@ -51,5 +77,8 @@ runs:
           ${{ runner.temp }}/exile-kernel-acceptance.iso
           ${{ runner.temp }}/SHA256SUMS
           ${{ runner.temp }}/image-manifest.json
+          ${{ runner.temp }}/exile-os-mvp.iso
+          ${{ runner.temp }}/mvp-SHA256SUMS
+          ${{ runner.temp }}/mvp-image-manifest.json
         if-no-files-found: error
         retention-days: 30

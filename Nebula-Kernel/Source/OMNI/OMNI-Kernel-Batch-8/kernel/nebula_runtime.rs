@@ -267,6 +267,16 @@ unsafe extern "C" fn nebula_ipc_syscall_dispatch(frame: *mut SyscallFrame) {
             let _ = unsafe { runtime.preempt_point() };
             return;
         }
+        SYS_CONSOLE_WRITE => {
+            frame.rax = console_write_syscall(space, frame) as u64;
+            let _ = unsafe { runtime.preempt_point() };
+            return;
+        }
+        SYS_CONSOLE_READ => {
+            frame.rax = console_read_syscall(space, frame) as u64;
+            let _ = unsafe { runtime.preempt_point() };
+            return;
+        }
         _ => {}
     }
     // SAFETY: IDENTITIES is static and its mutable operations are serialized at
@@ -420,6 +430,7 @@ unsafe fn fpu_switch(prev: *mut u8, next: *const u8) {
 fn switch_thread(handle: crate::nebula_scheduler_core::thread::Handle, stack_top: u64, space: u16) {
     let root = address_space_root(space)
         .unwrap_or_else(|| fail("Nebula switch selected an unregistered address space"));
+    out!("NEBULA SWITCH: space={} root={:#x} stack={:#x}\n", space, root, stack_top);
     if read_cr3() != root {
         write_cr3(root);
     }
@@ -468,6 +479,7 @@ fn record_process_exit(abi_id: u32, status: i32) {
 }
 
 extern "sysv64" fn thread_exit(status: i32) -> ! {
+    out!("NEBULA THREAD EXIT: status={}\n", status);
     // The dispatcher switch contract requires IF=0 and no held scheduler lock.
     let _ = irq_save();
     let runtime = unsafe { SyscallRuntime::new(&SLOT) };
@@ -498,7 +510,8 @@ extern "sysv64" fn thread_exit(status: i32) -> ! {
     nebula_process_test,
     nebula_supervision_test,
     nebula_graceful_stop_test,
-    nebula_multi_service_test
+    nebula_multi_service_test,
+    nebula_native_init
 ))]
 fn build_user_space(ram_top: u64) -> (u64, u64) {
     let (module_start, module_len) = boot_module_range(b"omni-init")
@@ -549,7 +562,8 @@ fn build_user_space(ram_top: u64) -> (u64, u64) {
     nebula_process_test,
     nebula_supervision_test,
     nebula_graceful_stop_test,
-    nebula_multi_service_test
+    nebula_multi_service_test,
+    nebula_native_init
 )))]
 fn build_user_space(ram_top: u64) -> (u64, u64) {
     let blob_start = sym!(omni8_nebula_user_blob_start);
@@ -596,6 +610,7 @@ fn build_user_space(ram_top: u64) -> (u64, u64) {
 extern "C" fn user_mode_entry(abi_id: u64) -> i32 {
     let process = unsafe { PROCESS_TABLE.get().by_abi_thread(abi_id as u32) }
         .unwrap_or_else(|| fail("Nebula ring-3 process record missing"));
+    out!("NEBULA USER ENTRY: abi={} pid={} space={} entry={:#x} stack={:#x}\n", abi_id, process.pid().raw(), process.address_space(), process.entry(), process.stack_pointer());
     let frame = omni8::usermode::iret_frame(process.entry(), process.stack_pointer(), USER_WINDOW)
         .unwrap_or_else(|_| fail("Nebula ring-3 IRET frame"));
     // Keep the IRET frame on this scheduler-owned kernel stack; assembly consumes it
@@ -782,6 +797,9 @@ const SYS_SERVICE_SUPERVISE: u64 = 0x1FB;
 const SYS_SERVICE_HEARTBEAT: u64 = 0x1FC;
 const SYS_SERVICE_STOP_POLL: u64 = 0x1FD;
 const SYS_SERVICE_STOP_ACK: u64 = 0x1FE;
+const SYS_CONSOLE_WRITE: u64 = 0x200;
+const SYS_CONSOLE_READ: u64 = 0x201;
+const CONSOLE_IO_MAX: usize = 256;
 const SERVICE_NAME: &[u8] = b"omni-service";
 const SERVICE_HEALTH_TIMEOUT: u64 = 20;
 const MAX_RUNTIME_SERVICES: usize = 8;
@@ -1591,6 +1609,51 @@ fn service_supervise_syscall(caller: u32, parent_space: SpaceId, frame: &Syscall
     }
 }
 
+
+/// Bounded serial-console I/O for the first native userland. The caller's SpaceId
+/// comes from the canonical identity map; all user buffers pass through NebulaIpcMemory.
+fn console_write_syscall(space: SpaceId, frame: &SyscallFrame) -> i64 {
+    let length = match usize::try_from(frame.rsi) {
+        Ok(length) if length <= CONSOLE_IO_MAX => length,
+        _ => return -1,
+    };
+    if length == 0 {
+        return 0;
+    }
+    let mut bytes = [0u8; CONSOLE_IO_MAX];
+    if NebulaIpcMemory::copy_in(space, frame.rdi, &mut bytes[..length]).is_err() {
+        return -32;
+    }
+    for byte in &bytes[..length] {
+        putc(*byte);
+    }
+    length as i64
+}
+
+/// Non-blocking COM1 input. Empty input returns -11 so the user process can yield.
+fn console_read_syscall(space: SpaceId, frame: &SyscallFrame) -> i64 {
+    let capacity = match usize::try_from(frame.rsi) {
+        Ok(capacity) if capacity <= CONSOLE_IO_MAX => capacity,
+        _ => return -1,
+    };
+    if capacity == 0 {
+        return 0;
+    }
+    let mut bytes = [0u8; CONSOLE_IO_MAX];
+    let mut count = 0usize;
+    while count < capacity && inb(COM1 + 5) & 1 != 0 {
+        bytes[count] = inb(COM1);
+        count += 1;
+    }
+    if count == 0 {
+        return -11;
+    }
+    if NebulaIpcMemory.copy_out(space, frame.rdi, &bytes[..count]).is_err() {
+        return -32;
+    }
+    count as i64
+}
+
 fn process_spawn_syscall(caller: u32, parent_space: SpaceId, frame: &SyscallFrame) -> i64 {
     if frame.rsi == 0
         || frame.rsi > omni8::process::MAX_MODULE_NAME as u64
@@ -1734,6 +1797,7 @@ fn process_spawn_named(caller: u32, parent_space: SpaceId, module_name: &[u8]) -
     }) {
         fail("Nebula child resource registry publication");
     }
+    out!("NEBULA CHILD PUBLISHED: pid={} abi={} space={} root={:#x} entry={:#x} stack={:#x}\n", pid.raw(), abi_id, space, root, loaded.entry, loaded.stack_pointer);
     drop(sink);
     pid.raw() as i64
 }
