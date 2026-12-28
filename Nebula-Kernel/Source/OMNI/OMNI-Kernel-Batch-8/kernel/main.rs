@@ -14,8 +14,6 @@
 // Build variants compile different stages out, which leaves their inputs unused.
 #![allow(dead_code)]
 
-#[cfg(ata_pio_test)]
-mod ata_pio;
 
 #[cfg(nebula_runtime)]
 extern crate nebula_scheduler_core;
@@ -365,6 +363,9 @@ impl Write for Serial {
 macro_rules! out {
     ($($a:tt)*) => {{ let _ = write!(Serial, $($a)*); }};
 }
+
+#[cfg(ata_pio_test)]
+mod ata_pio;
 
 #[cfg(nebula_runtime)]
 mod nebula_runtime;
