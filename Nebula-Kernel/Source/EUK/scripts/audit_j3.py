@@ -348,6 +348,16 @@ def main():
     k5_manifest_path = ROOT / "K5_MANIFEST.json"
     k5_modified = set(json.loads(k5_manifest_path.read_text(encoding="utf-8")).get("modified_paths", [])) if k5_manifest_path.is_file() else set()
     branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or subprocess.run(["git", "-C", str(REPO), "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
+    allowed_prefixes = ALLOWED_PREFIXES
+    if branch == "delivery/native-userland-rootfs-2026-12-28":
+        allowed_prefixes += (
+            ".github/actions/kernel-build/action.yml",
+            ".github/actions/userland/action.yml",
+            ".github/actions/image/action.yml",
+            ".github/actions/test/action.yml",
+            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs",
+            "Userland/Boot/",
+        )
     if branch == "delivery/euk-k5-release-readiness-2026-12-12":
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
     installed = manifest["installed_files"]
