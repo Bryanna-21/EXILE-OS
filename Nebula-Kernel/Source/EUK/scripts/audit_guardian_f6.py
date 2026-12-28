@@ -281,6 +281,14 @@ def main() -> None:
     rootfs_delivery_paths = ({
         ".github/actions/image/action.yml",
         ".github/actions/test/action.yml",
+        "Userland/RootFS/README.md",
+        "Userland/RootFS/build.sh",
+        "Userland/RootFS/etc/os-release",
+        "Userland/RootFS/etc/fstab",
+        "Userland/RootFS/etc/motd",
+        "Userland/RootFS/bin/README",
+        "Userland/RootFS/sbin/README",
+        "Userland/RootFS/var/README",
     } if head == "delivery/nebula-disk-rootfs-2026-12-29" else set())
     native_userland_paths = ({
         ".github/actions/kernel-build/action.yml",
