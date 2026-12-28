@@ -83,5 +83,5 @@ pub fn run_test() {
         });
     }
     if &sector[..8]!=b"EXILEATA" { crate::fail("ATA sector payload"); }
-    crate::out!("OMNI8 ATA: primary-master LBA28 reads verified\\n");
+    out!("OMNI8 ATA: primary-master LBA28 reads verified\n");
 }
