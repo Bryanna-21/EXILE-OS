@@ -430,6 +430,7 @@ unsafe fn fpu_switch(prev: *mut u8, next: *const u8) {
 fn switch_thread(handle: crate::nebula_scheduler_core::thread::Handle, stack_top: u64, space: u16) {
     let root = address_space_root(space)
         .unwrap_or_else(|| fail("Nebula switch selected an unregistered address space"));
+    out!("NEBULA SWITCH: space={} root={:#x} stack={:#x}\n", space, root, stack_top);
     if read_cr3() != root {
         write_cr3(root);
     }
@@ -478,6 +479,7 @@ fn record_process_exit(abi_id: u32, status: i32) {
 }
 
 extern "sysv64" fn thread_exit(status: i32) -> ! {
+    out!("NEBULA THREAD EXIT: status={}\\n", status);
     // The dispatcher switch contract requires IF=0 and no held scheduler lock.
     let _ = irq_save();
     let runtime = unsafe { SyscallRuntime::new(&SLOT) };
@@ -608,6 +610,7 @@ fn build_user_space(ram_top: u64) -> (u64, u64) {
 extern "C" fn user_mode_entry(abi_id: u64) -> i32 {
     let process = unsafe { PROCESS_TABLE.get().by_abi_thread(abi_id as u32) }
         .unwrap_or_else(|| fail("Nebula ring-3 process record missing"));
+    out!("NEBULA USER ENTRY: abi={} pid={} space={} entry={:#x} stack={:#x}\n", abi_id, process.pid().raw(), process.address_space(), process.entry(), process.stack_pointer());
     let frame = omni8::usermode::iret_frame(process.entry(), process.stack_pointer(), USER_WINDOW)
         .unwrap_or_else(|_| fail("Nebula ring-3 IRET frame"));
     // Keep the IRET frame on this scheduler-owned kernel stack; assembly consumes it
@@ -1794,6 +1797,7 @@ fn process_spawn_named(caller: u32, parent_space: SpaceId, module_name: &[u8]) -
     }) {
         fail("Nebula child resource registry publication");
     }
+    out!("NEBULA CHILD PUBLISHED: pid={} abi={} space={} root={:#x} entry={:#x} stack={:#x}\\n", pid.raw(), abi_id, space, root, loaded.entry, loaded.stack_pointer);
     drop(sink);
     pid.raw() as i64
 }
