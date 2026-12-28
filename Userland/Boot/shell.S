@@ -14,7 +14,7 @@ _start:
 .Lread:
     leaq .Linput(%rip), %rdi
     movl $64, %esi
-    movl $0x1FE, %eax
+    movl $0x201, %eax
     syscall
     cmpq $-11, %rax
     je .Lyield
@@ -119,7 +119,7 @@ _start:
     jmp .Lread
 
 .Lwrite:
-    movl $0x1FD, %eax
+    movl $0x200, %eax
     syscall
     ret
 
