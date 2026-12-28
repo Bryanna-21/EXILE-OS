@@ -262,6 +262,8 @@ unsafe extern "C" fn omni8_ipc_syscall_dispatch(frame: *mut SyscallFrame) {
             | native_init_stage::SYS_PROCESS_WAIT
             | native_init_stage::SYS_SERVICE_SUPERVISE
             | native_init_stage::SYS_SERVICE_HEARTBEAT
+            | native_init_stage::SYS_CONSOLE_WRITE
+            | native_init_stage::SYS_CONSOLE_READ
     ) {
         native_init_stage::process_syscall(unsafe { &mut *frame });
     } else {
@@ -1565,6 +1567,9 @@ mod native_init_stage {
     pub const SYS_PROCESS_WAIT: u64 = 0x1FA;
     pub const SYS_SERVICE_SUPERVISE: u64 = 0x1FB;
     pub const SYS_SERVICE_HEARTBEAT: u64 = 0x1FC;
+    pub const SYS_CONSOLE_WRITE: u64 = 0x1FD;
+    pub const SYS_CONSOLE_READ: u64 = 0x1FE;
+    const CONSOLE_IO_MAX: usize = 256;
     const SERVICE_NAME: &[u8] = b"omni-service";
     const SERVICE_HEALTH_TIMEOUT: u64 = 20;
     const SERVICE_SHUTDOWN_TIMEOUT: u64 = 5;
@@ -2100,7 +2105,44 @@ mod native_init_stage {
         }
     }
 
+
+    /// Bounded serial-console I/O for the first native userland. The caller's address space
+    /// comes from the scheduler; user pointers are copied only through the validated backing.
+    fn console_syscall(frame: &SyscallFrame) -> i64 {
+        let Some(thread) = KERNEL.sched.current() else { return -17; };
+        let Some(space) = KERNEL.sched.space_of(thread) else { return -17; };
+        let length = match usize::try_from(frame.rsi) {
+            Ok(n) if n <= CONSOLE_IO_MAX => n,
+            _ => return -1,
+        };
+        if length == 0 { return 0; }
+        match frame.rax {
+            SYS_CONSOLE_WRITE => {
+                let mut bytes = [0u8; CONSOLE_IO_MAX];
+                if !USER_BACKING.read(space, frame.rdi, &mut bytes[..length]) { return -32; }
+                for byte in &bytes[..length] { putc(*byte); }
+                length as i64
+            }
+            SYS_CONSOLE_READ => {
+                let mut bytes = [0u8; CONSOLE_IO_MAX];
+                let mut count = 0usize;
+                while count < length && inb(COM1 + 5) & 1 != 0 {
+                    bytes[count] = inb(COM1);
+                    count += 1;
+                }
+                if count == 0 { return -11; }
+                if !USER_BACKING.write(space, frame.rdi, &bytes[..count]) { return -32; }
+                count as i64
+            }
+            _ => -33,
+        }
+    }
+
     pub(super) fn process_syscall(frame: &mut SyscallFrame) {
+        if matches!(frame.rax, SYS_CONSOLE_WRITE | SYS_CONSOLE_READ) {
+            frame.rax = console_syscall(frame) as u64;
+            return;
+        }
         frame.rax = match frame.rax {
             SYS_PROCESS_SPAWN => spawn_syscall(frame),
             SYS_PROCESS_WAIT => wait_syscall(frame),
