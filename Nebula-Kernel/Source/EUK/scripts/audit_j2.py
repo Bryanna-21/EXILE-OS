@@ -173,7 +173,7 @@ try:
               "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/paging.rs",
               "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/frames.rs",
               "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/paging_tests.rs",
-              "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs")
+              "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/nebula_runtime.rs")
  if head in ("nebula/memory-physical-access-bridge-2026-12-21", "nebula/d5-address-space-contract-adapter-2026-12-21", "nebula/omni-address-space-contract-adapter-2026-12-21", "nebula/omni-paging-contract-integration-2026-12-21", "nebula/address-space-translation-contract-2026-12-21", "nebula/address-space-lifecycle-contract-2026-12-21", "nebula/tlb-invalidation-contract-2026-12-21", "nebula/euk-cluster-tlb-shared-adapter-2026-12-21", "nebula/runtime-enforce-address-space-inactive-preflight-2026-12-21"):
   allowed += ("Nebula-Kernel/Source/EUK/src/d5/nebula_adapter.rs",
               "Nebula-Kernel/Source/EUK/src/d5/address_space.rs")
@@ -191,7 +191,7 @@ try:
               ".github/workflows/nebula-consolidation.yml",
               "Nebula-Kernel/Source/EUK/src/frame.rs",
               "Nebula-Kernel/Source/EUK/src/d5/nebula_adapter.rs",
-              "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs",
+              "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/nebula_runtime.rs",
               "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/report.rs",
               "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/arch/x86_64/isr.S",
               "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/gen_isr.py",
@@ -202,7 +202,7 @@ try:
               "Nebula-Kernel/Core/Interrupts/src/pic.rs",
               "Nebula-Kernel/Source/EUK/src/pic.rs",
               "Nebula-Kernel/Core/Interrupts/src/controller.rs",
-              "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs")
+              "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/nebula_runtime.rs")
  if head == "nebula/post-retirement-inventory-2026-12-21":
   allowed += ("Nebula-Kernel/CONSOLIDATION.json",)
   allowed += ("Meta/Exile/validation/tests/test_exile_validate.py",)
@@ -257,7 +257,7 @@ try:
    ".github/actions/userland/action.yml",
    ".github/actions/image/action.yml",
    ".github/actions/test/action.yml",
-   "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs",
+   "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/nebula_runtime.rs",
    "Userland/Boot/",
   )
  for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
