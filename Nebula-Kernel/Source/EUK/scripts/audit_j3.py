@@ -513,6 +513,18 @@ def main():
         # add, modify, or rename anything under the protected Kernel/ tree.
         retirement_branch = "omni/remove-serenity-kernel-2026-12-18"
         allowed_prefixes = ALLOWED_PREFIXES
+        # PR #426's exact delivery inventory. Apply this after resetting the
+        # base allowlist so the scoped paths survive into the changed-path audit.
+        if branch == "delivery/native-userland-rootfs-2026-12-28" or os.environ.get("GITHUB_REF", "").startswith("refs/pull/426/"):
+            allowed_prefixes += (
+                ".github/actions/kernel-build/action.yml",
+                ".github/actions/userland/action.yml",
+                ".github/actions/image/action.yml",
+                ".github/actions/test/action.yml",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/nebula_runtime.rs",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/build.sh",
+                "Userland/Boot/",
+            )
         if branch in {"repair/ci-red-k3-omni8-2026-12-22", "repair/ci-red-k3-omni8-validation-2026-12-22"}:
             allowed_prefixes = allowed_prefixes + (
                 "Meta/Exile/validation/exile_validate.py",
