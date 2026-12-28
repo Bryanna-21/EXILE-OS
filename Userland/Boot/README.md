@@ -2,8 +2,7 @@
 
 This directory contains the first native x86-64 userland payload used by the MVP boot image.
 
-- `init.S` includes the interactive `shell.S` program, which runs directly as native PID 1.
-- `shell.S` is a ring-3 interactive serial shell with `help`, `version`, and `clear` commands.
+- `init.S` is the ring-3 interactive serial shell and runs directly as native PID 1. It provides `help`, `version`, and `clear`.
 - PID 1 and the shell remain one process for this first bootable slice. Splitting them into separate processes is gated on the canonical child-process spawn/wait regression path becoming QEMU-green; the existing failure is not hidden by this MVP.
 - `userland.ld` separates executable/read-only and writable ELF load segments (W^X).
 - `build.sh` builds both static ELF64 modules using the CI-provided GNU toolchain.
