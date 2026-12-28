@@ -4,7 +4,7 @@
   "purpose": "Explicit Nebula migration integrity overlay. The original manifest.json is preserved and pinned by its Git blob ID; this overlay authenticates the current staged package files, including runtime integration and archived CI documents.",
   "base_manifest_git_blob_sha": "6078af1f66e93cb2c563b71c8ae01b9b092ec32c",
   "hash_algorithm": "Git blob object ID (SHA-1) plus exact byte length",
-  "file_count": 91,
+  "file_count": 93,
   "files": [
     {
       "path": "arch/x86_64/boot.S",
@@ -107,9 +107,14 @@
       "bytes": 990
     },
     {
+      "path": "kernel/ata_pio.rs",
+      "git_blob_sha": "fde611e7754e677456a76750e0c1ceb6a5a8caf4",
+      "bytes": 3557
+    },
+    {
       "path": "kernel/main.rs",
-      "git_blob_sha": "6a1ae6887736403460fd519a5130744501b55707",
-      "bytes": 107967
+      "git_blob_sha": "015442e5add9bb33fc52c524f2c6815197977314",
+      "bytes": 108052
     },
     {
       "path": "kernel/nebula_runtime.rs",
@@ -133,8 +138,8 @@
     },
     {
       "path": "scripts/build.sh",
-      "git_blob_sha": "38fbc1a15c8fbc184d6ab2fc6795165370364acc",
-      "bytes": 6556
+      "git_blob_sha": "302ceefa3355816f5978c9b301f3182349b5b28d",
+      "bytes": 6774
     },
     {
       "path": "scripts/check_asm.py",
@@ -153,8 +158,8 @@
     },
     {
       "path": "scripts/qemu_test.py",
-      "git_blob_sha": "5dd67e04f5ea058c517d89a25401b8127ce46665",
-      "bytes": 16069
+      "git_blob_sha": "0810d7ddee19dba58536fe16d840238b16612c7c",
+      "bytes": 16455
     },
     {
       "path": "scripts/verify.sh",
@@ -255,6 +260,11 @@
       "path": "tests/elf_tests.rs",
       "git_blob_sha": "5f92ba907e10f1ee78accfee88f7758ef0582511",
       "bytes": 12047
+    },
+    {
+      "path": "tests/expected/ata-pio.txt",
+      "git_blob_sha": "2d3c3610513765c3446ab7fb018c15cdc1203835",
+      "bytes": 730
     },
     {
       "path": "tests/expected/base.txt",
