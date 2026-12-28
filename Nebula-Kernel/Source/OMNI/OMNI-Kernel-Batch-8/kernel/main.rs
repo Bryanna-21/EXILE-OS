@@ -2109,17 +2109,25 @@ mod native_init_stage {
     /// Bounded serial-console I/O for the first native userland. The caller's address space
     /// comes from the scheduler; user pointers are copied only through the validated backing.
     fn console_syscall(frame: &SyscallFrame) -> i64 {
-        let Some(thread) = KERNEL.sched.current() else { return -17; };
-        let Some(space) = KERNEL.sched.space_of(thread) else { return -17; };
+        let Some(thread) = KERNEL.sched.current() else {
+            return -17;
+        };
+        let Some(space) = KERNEL.sched.space_of(thread) else {
+            return -17;
+        };
         let length = match usize::try_from(frame.rsi) {
             Ok(n) if n <= CONSOLE_IO_MAX => n,
             _ => return -1,
         };
-        if length == 0 { return 0; }
+        if length == 0 {
+            return 0;
+        }
         match frame.rax {
             SYS_CONSOLE_WRITE => {
                 let mut bytes = [0u8; CONSOLE_IO_MAX];
-                if !USER_BACKING.read(space, frame.rdi, &mut bytes[..length]) { return -32; }
+                if !USER_BACKING.read(space, frame.rdi, &mut bytes[..length]) {
+                    return -32;
+                }
                 for byte in &bytes[..length] { putc(*byte); }
                 length as i64
             }
@@ -2130,8 +2138,12 @@ mod native_init_stage {
                     bytes[count] = inb(COM1);
                     count += 1;
                 }
-                if count == 0 { return -11; }
-                if !USER_BACKING.write(space, frame.rdi, &bytes[..count]) { return -32; }
+                if count == 0 {
+                    return -11;
+                }
+                if !USER_BACKING.write(space, frame.rdi, &bytes[..count]) {
+                    return -32;
+                }
                 count as i64
             }
             _ => -33,
