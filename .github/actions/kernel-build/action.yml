@@ -72,6 +72,7 @@ runs:
           ${{ runner.temp }}/exile-variants/build-manifest.json
           ${{ runner.temp }}/exile-variants/SHA256SUMS
           ${{ runner.temp }}/exile-variants/variants/
+          ${{ runner.temp }}/exile-variants/repro/
         if-no-files-found: error
         retention-days: 30
     - uses: actions/upload-artifact@v7
