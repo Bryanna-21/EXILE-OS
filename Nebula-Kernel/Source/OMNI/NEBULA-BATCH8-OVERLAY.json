@@ -163,8 +163,8 @@
     },
     {
       "path": "scripts/verify.sh",
-      "git_blob_sha": "df1c06a87c2b691ff78eb3a4cc83847a2a013c45",
-      "bytes": 17183
+      "git_blob_sha": "c200644a1adee6132ffaa5b79da8a7dee8dfcde3",
+      "bytes": 17228
     },
     {
       "path": "src/desc.rs",
