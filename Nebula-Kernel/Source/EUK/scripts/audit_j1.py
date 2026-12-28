@@ -169,6 +169,16 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "
 if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "fix/guardian-f6-audit-workflow-scope-2026-12-28":
     allowed += (".github/actions/kernel-build/action.yml",)
 
+if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "delivery/native-userland-rootfs-2026-12-28":
+    allowed += (
+        ".github/actions/kernel-build/action.yml",
+        ".github/actions/userland/action.yml",
+        ".github/actions/image/action.yml",
+        ".github/actions/test/action.yml",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs",
+        "Userland/Boot/",
+    )
+
 if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "delivery/storage-gpt-writer-2026-12-26":
     allowed += (
         ".github/actions/euk/action.yml",
