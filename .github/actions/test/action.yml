@@ -40,7 +40,7 @@ runs:
       shell: bash
       run: |
         sudo apt-get update
-        sudo apt-get install -y --no-install-recommends gcc binutils lld nasm cmake qemu-system-x86 grub-pc-bin grub-common xorriso mtools ovmf
+        sudo apt-get install -y --no-install-recommends gcc binutils lld nasm cmake qemu-system-x86 grub-pc-bin grub-common xorriso mtools dosfstools fdisk ovmf
     - name: Validate disk root filesystem artifact
       shell: bash
       run: |
