@@ -5,7 +5,7 @@ This directory contains the first native x86-64 userland payload used by the MVP
 - `init.S` is the ring-3 interactive serial shell and runs directly as native PID 1. It provides `help`, `version`, and `clear`.
 - PID 1 and the shell remain one process for this first bootable slice. Splitting them into separate processes is gated on the canonical child-process spawn/wait regression path becoming QEMU-green; the existing failure is not hidden by this MVP.
 - `userland.ld` separates executable/read-only and writable ELF load segments (W^X).
-- `build.sh` builds both static ELF64 modules using the CI-provided GNU toolchain.
+- `build.sh` builds the static ELF64 PID 1 module using the CI-provided GNU toolchain.
 - `grub-mvp.cfg` loads the native kernel and PID 1 as Multiboot modules.
 - `test_mvp.py` boots the assembled ISO under QEMU and checks the shell prompt and help response.
 
