@@ -28,6 +28,7 @@ EXPECT_DIR = os.path.join(ROOT, "tests", "expected")
 PASS_STATUS, FAIL_STATUS = 33, 35  # isa-debug-exit: (value << 1) | 1 for 0x10 and 0x11
 CASES = {
     "base": ("base", PASS_STATUS),
+    "ata-pio": ("ata-pio-test", PASS_STATUS),
     "ring3": ("ring3", PASS_STATUS),
     "preempt": ("preempt", PASS_STATUS),
     "nebula-runtime": ("nebula-runtime", PASS_STATUS),
@@ -249,6 +250,14 @@ def run_case(name, qemu, grub, out, timeout):
     if mk.returncode != 0:
         return "FAIL", f"grub-mkrescue failed:\n{mk.stderr[-2000:]}"
     cmd = [qemu, *QEMU_ARGS, "-cdrom", iso]
+    if name == "ata-pio":
+        disk = os.path.join(work, "ata-fixture.img")
+        image = bytearray(4 * 1024 * 1024)
+        image[510:512] = bytes((0x55, 0xAA))
+        image[512:520] = b"EXILEATA"
+        with open(disk, "wb") as f:
+            f.write(image)
+        cmd.extend(["-drive", f"file={disk},format=raw,if=ide,index=0"])
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         status, serial, timed_out = r.returncode, r.stdout, False

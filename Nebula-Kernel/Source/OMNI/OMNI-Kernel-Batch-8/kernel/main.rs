@@ -14,6 +14,7 @@
 // Build variants compile different stages out, which leaves their inputs unused.
 #![allow(dead_code)]
 
+
 #[cfg(nebula_runtime)]
 extern crate nebula_scheduler_core;
 
@@ -362,6 +363,9 @@ impl Write for Serial {
 macro_rules! out {
     ($($a:tt)*) => {{ let _ = write!(Serial, $($a)*); }};
 }
+
+#[cfg(ata_pio_test)]
+mod ata_pio;
 
 #[cfg(nebula_runtime)]
 mod nebula_runtime;
@@ -2870,6 +2874,8 @@ pub extern "C" fn omni8_main(magic: u32, info: u32) -> ! {
     selftest_timer();
     #[cfg(nebula_runtime)]
     nebula_runtime::run(ram_top, info as u64);
+    #[cfg(ata_pio_test)]
+    ata_pio::run_test();
     #[cfg(omni8_preempt)]
     preempt_stage::run();
     #[cfg(omni8_ring3)]

@@ -57,7 +57,7 @@ required=(
   README.md REPORT.md EXILE-OS-STATUS.md manifest.json Cargo.toml Cargo.lock
   src/lib.rs src/desc.rs src/idt.rs src/multiboot.rs src/frames.rs src/paging.rs
   src/report.rs src/selftest.rs src/timer.rs src/usermode.rs src/process.rs src/process_table.rs src/modules.rs
-  kernel/main.rs kernel/nebula_runtime.rs link/linker.ld boot/grub.cfg
+  kernel/main.rs kernel/nebula_runtime.rs kernel/ata_pio.rs link/linker.ld boot/grub.cfg
   arch/x86_64/boot.S arch/x86_64/isr.S arch/x86_64/probe.S
   tests/desc_tests.rs tests/idt_tests.rs tests/paging_tests.rs tests/frames_tests.rs
   tests/multiboot_tests.rs tests/timer_usermode_tests.rs tests/selftest_tests.rs
@@ -66,7 +66,7 @@ required=(
   tests/expected/trap-fault.txt tests/expected/magic-fault.txt tests/expected/cpu-fault.txt
   tests/expected/native-init.txt tests/expected/native-spawn.txt tests/expected/native-supervision.txt
   tests/expected/nebula-runtime.txt tests/expected/nebula-spawn.txt tests/expected/nebula-supervision.txt
-  tests/expected/nebula-graceful-stop.txt tests/expected/nebula-multi-service.txt
+  tests/expected/nebula-graceful-stop.txt tests/expected/nebula-multi-service.txt tests/expected/ata-pio.txt
   tests/fixtures/omni-init.S tests/fixtures/omni-init-b16.S tests/fixtures/omni-init.ld
   tests/fixtures/omni-child.S tests/fixtures/omni-child.ld tests/fixtures/omni-init-b18.S tests/fixtures/omni-service.S
   tests/fixtures/omni-init.ld tests/fixtures/nebula-init.S tests/fixtures/nebula-init-supervision.S
