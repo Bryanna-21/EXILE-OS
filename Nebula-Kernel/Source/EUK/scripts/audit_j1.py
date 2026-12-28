@@ -165,6 +165,10 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "
         "Userland/PackageManager/tests/package_manager_tests.cpp",
     )
 
+# Reproducibility artifact packaging fix: permit only the shared kernel-build action on this repair branch.
+if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "fix/guardian-f6-audit-workflow-scope-2026-12-28":
+    allowed += (".github/actions/kernel-build/action.yml",)
+
 if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) == "delivery/storage-gpt-writer-2026-12-26":
     allowed += (
         ".github/actions/euk/action.yml",
