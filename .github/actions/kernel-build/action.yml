@@ -71,7 +71,7 @@ runs:
     - uses: actions/upload-artifact@v7
       with:
         name: exile-native-kernel
-        path: ${RUNNER_TEMP}/exile-native-kernel/
+        path: ${{ runner.temp }}/exile-native-kernel/
         if-no-files-found: error
         retention-days: 30
     - name: Build all pinned bare-metal variants reproducibly
