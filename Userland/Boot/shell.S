@@ -1,4 +1,4 @@
-/* Minimal interactive native shell: help, version, clear, and line echo. */
+/* Minimal interactive native shell used directly as PID 1 for the first bootable slice. */
 .section .text
 .global _start
 .type _start, @function
