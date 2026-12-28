@@ -63,9 +63,9 @@ runs:
     - name: Build native PID 1 kernel (production mode, no test-exit hook)
       shell: bash
       run: |
-        bash Nebula-Kernel/build.sh --variant native-init --out "${RUNNER_TEMP}/exile-native-kernel"
+        bash Nebula-Kernel/build.sh --variant nebula-native-init --out "${RUNNER_TEMP}/exile-native-kernel"
         test -s "${RUNNER_TEMP}/exile-native-kernel/kernel.elf"
-        grep -q 'variant=native-init' "${RUNNER_TEMP}/exile-native-kernel/build-info.txt"
+        grep -q 'variant=nebula-native-init' "${RUNNER_TEMP}/exile-native-kernel/build-info.txt"
         grep -q 'target=x86_64-unknown-none' "${RUNNER_TEMP}/exile-native-kernel/build-info.txt"
         sha256sum "${RUNNER_TEMP}/exile-native-kernel/kernel.elf" > "${RUNNER_TEMP}/exile-native-kernel/SHA256SUMS"
     - uses: actions/upload-artifact@v7
