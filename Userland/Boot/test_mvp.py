@@ -34,6 +34,9 @@ def main():
                 if not chunk:
                     break
                 transcript.extend(chunk)
+                if b"OMNI8 FAIL:" in transcript or b"NEBULA FAIL:" in transcript:
+                    print(transcript.decode("utf-8", errors="replace"))
+                    raise SystemExit("FAIL: kernel reported a boot/runtime error")
                 if not sent and b"nebula> " in transcript:
                     proc.stdin.write(b"help\n")
                     proc.stdin.flush()
