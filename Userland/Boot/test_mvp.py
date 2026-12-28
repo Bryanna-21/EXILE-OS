@@ -25,6 +25,7 @@ def main():
                             stderr=subprocess.STDOUT, bufsize=0)
     transcript = bytearray()
     sent = False
+    sent_version = False
     deadline = time.monotonic() + 75
     try:
         while time.monotonic() < deadline:
