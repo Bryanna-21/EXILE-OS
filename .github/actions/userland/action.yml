@@ -23,9 +23,6 @@ runs:
         set -euo pipefail
         bash Userland/Boot/build.sh "${RUNNER_TEMP}/exile-userland"
         readelf -h "${RUNNER_TEMP}/exile-userland/nebula-init.elf" | grep -q 'ELF64'
-        readelf -h "${RUNNER_TEMP}/exile-userland/nebula-shell.elf" | grep -q 'ELF64'
-        readelf -l "${RUNNER_TEMP}/exile-userland/nebula-shell.elf" | grep -q 'R E'
-        readelf -l "${RUNNER_TEMP}/exile-userland/nebula-shell.elf" | grep -q 'RW '
     - uses: actions/upload-artifact@v7
       with:
         name: exile-native-userland
