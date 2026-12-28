@@ -9,6 +9,10 @@ runs:
         path: ${{ runner.temp }}/image
     - uses: actions/download-artifact@v4
       with:
+        name: exile-rootfs-disk
+        path: ${{ runner.temp }}/rootfs
+    - uses: actions/download-artifact@v4
+      with:
         name: exile-quality-evidence
         path: ${{ runner.temp }}/quality
     - uses: actions/download-artifact@v4
@@ -36,7 +40,22 @@ runs:
       shell: bash
       run: |
         sudo apt-get update
-        sudo apt-get install -y --no-install-recommends gcc binutils lld nasm cmake qemu-system-x86 grub-pc-bin grub-common xorriso mtools ovmf
+        sudo apt-get install -y --no-install-recommends gcc binutils lld nasm cmake qemu-system-x86 grub-pc-bin grub-common xorriso mtools dosfstools fdisk ovmf
+    - name: Validate disk root filesystem artifact
+      shell: bash
+      run: |
+        set -euo pipefail
+        IMAGE="${RUNNER_TEMP}/rootfs/nebula-rootfs.img"
+        test -s "$IMAGE"
+        sha256sum --check "${RUNNER_TEMP}/rootfs/SHA256SUMS"
+        sfdisk --verify "$IMAGE"
+        PARTITION="${RUNNER_TEMP}/rootfs/nebula-rootfs-partition.img"
+        dd if="$IMAGE" of="$PARTITION" bs=512 skip=2048 status=none
+        fsck.fat -n "$PARTITION"
+        VOLUME="${IMAGE}@@1048576"
+        mdir -i "$VOLUME" ::/etc
+        mtype -i "$VOLUME" ::/etc/os-release | grep -q 'PRETTY_NAME="EXILE OS Nebula"'
+        python3 -c "import json,pathlib; m=json.loads(pathlib.Path('${RUNNER_TEMP}/rootfs/rootfs-manifest.json').read_text()); assert m['status']=='disk-rootfs-image-built' and m['kernel_mount_integration'] is False and m['installable_os'] is False, m"
     - name: Boot the exact ISO artifact produced by the image stage
       shell: bash
       run: |

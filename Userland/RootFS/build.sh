@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+OUT="${1:-${TMPDIR:-/tmp}/nebula-rootfs}"
+mkdir -p "$OUT"
+for tool in sfdisk mformat mmd mcopy mdir sha256sum; do
+    command -v "$tool" >/dev/null 2>&1 || { echo "missing required tool: $tool" >&2; exit 2; }
+done
+IMAGE="$OUT/nebula-rootfs.img"
+rm -f "$IMAGE"
+truncate -s 128M "$IMAGE"
+printf 'label: dos\nunit: sectors\nstart=2048, type=c\n' | sfdisk "$IMAGE" >/dev/null
+VOLUME="${IMAGE}@@1048576"
+mformat -i "$VOLUME" -F ::
+mmd -i "$VOLUME" ::/etc ::/bin ::/sbin ::/var
+mcopy -i "$VOLUME" "$ROOT/etc/os-release" ::/etc/os-release
+mcopy -i "$VOLUME" "$ROOT/etc/fstab" ::/etc/fstab
+mcopy -i "$VOLUME" "$ROOT/etc/motd" ::/etc/motd
+mcopy -i "$VOLUME" "$ROOT/bin/README" ::/bin/README
+mcopy -i "$VOLUME" "$ROOT/sbin/README" ::/sbin/README
+mcopy -i "$VOLUME" "$ROOT/var/README" ::/var/README
+mdir -i "$VOLUME" ::/
+sha256sum "$IMAGE" > "$OUT/SHA256SUMS"
+cat > "$OUT/rootfs-manifest.json" <<'JSON'
+{
+  "artifact": "nebula-rootfs.img",
+  "format": "MBR + FAT32",
+  "partition": 1,
+  "partition_start_lba": 2048,
+  "partition_type": "0x0c",
+  "filesystem": "FAT32",
+  "filesystem_writable": true,
+  "contents": ["/etc/os-release", "/etc/fstab", "/etc/motd", "/bin/README", "/sbin/README", "/var/README"],
+  "kernel_mount_integration": false,
+  "installable_os": false,
+  "status": "disk-rootfs-image-built"
+}
+JSON
+echo "$OUT"
