@@ -1,0 +1,25 @@
+# Nebula native boot userland
+
+This directory contains the first native x86-64 userland payload used by the MVP boot image.
+
+- `init.S` is PID 1. It launches the `nebula-shell` Multiboot module and waits for its exit before restarting it.
+- `shell.S` is a ring-3 interactive serial shell with `help`, `version`, and `clear` commands.
+- `userland.ld` separates executable/read-only and writable ELF load segments (W^X).
+- `build.sh` builds both static ELF64 modules using the CI-provided GNU toolchain.
+- `grub-mvp.cfg` loads the native kernel, PID 1 and shell as Multiboot modules.
+- `test_mvp.py` boots the assembled ISO under QEMU and checks the shell prompt and help response.
+
+## Initial syscall ABI
+
+The native-init kernel variant exposes these bounded COM1 console calls:
+
+| Number | Name | Contract |
+| --- | --- | --- |
+| `0x1FD` | console write | `rdi` user buffer, `rsi` byte count (0–256); returns bytes written or a negative error |
+| `0x1FE` | console read | `rdi` writable user buffer, `rsi` capacity (0–256); non-blocking, returns bytes read or `-11` when no input is ready |
+
+The kernel validates the complete user buffer through its registered address-space mapping before copying. Reads are non-blocking so a user process can yield instead of pinning the CPU while waiting for serial input.
+
+## Current limits
+
+This is a first bootable userland slice, not a complete installable OS. The MVP image does not yet contain a disk-backed root filesystem, writable FAT32, a device-backed terminal service, or an installer. The console ABI is an early x86-64 serial bring-up interface; it is not the final terminal/device ABI.
