@@ -1,7 +1,8 @@
 ENTRY(_start)
 PHDRS
 {
-    image PT_LOAD FLAGS(7);
+    text PT_LOAD FLAGS(5);
+    data PT_LOAD FLAGS(6);
 }
 SECTIONS
 {
@@ -10,16 +11,16 @@ SECTIONS
     {
         *(.text*)
         *(.rodata*)
-    } :image
+    } :text
     .data : ALIGN(4096)
     {
         *(.data*)
-    } :image
+    } :data
     .bss : ALIGN(4096)
     {
         *(.bss*)
         *(COMMON)
-    } :image
+    } :data
     /DISCARD/ :
     {
         *(.comment*)
