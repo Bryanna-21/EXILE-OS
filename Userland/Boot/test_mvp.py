@@ -25,7 +25,6 @@ def main():
                             stderr=subprocess.STDOUT, bufsize=0)
     transcript = bytearray()
     sent = False
-    sent_version = False
     deadline = time.monotonic() + 75
     try:
         while time.monotonic() < deadline:
@@ -41,7 +40,7 @@ def main():
                     sent = True
                 if sent and b"Commands: help, version, clear" in transcript:
                     print(transcript.decode("utf-8", errors="replace"))
-                    print("PASS: native PID 1 launched the shell; help and version commands responded.")
+                    print("PASS: native PID 1 launched the shell; help command responded.")
                     return 0
             if proc.poll() is not None:
                 break
