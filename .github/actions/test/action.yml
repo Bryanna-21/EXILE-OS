@@ -49,7 +49,9 @@ runs:
         test -s "$IMAGE"
         sha256sum --check "${RUNNER_TEMP}/rootfs/SHA256SUMS"
         sfdisk --verify "$IMAGE"
-        fsck.fat -n --offset=2048 "$IMAGE"
+        PARTITION="${RUNNER_TEMP}/rootfs/nebula-rootfs-partition.img"
+        dd if="$IMAGE" of="$PARTITION" bs=512 skip=2048 status=none
+        fsck.fat -n "$PARTITION"
         VOLUME="${IMAGE}@@1048576"
         mdir -i "$VOLUME" ::/etc
         mtype -i "$VOLUME" ::/etc/os-release | grep -q 'PRETTY_NAME="EXILE OS Nebula"'
