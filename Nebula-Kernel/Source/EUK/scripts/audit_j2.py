@@ -248,6 +248,9 @@ try:
   if head == "nebula/final-acceptance-retirement-2026-12-20":
    allowed += ("ExileKernel/", "OMNI-Kernel/", ".github/workflows/nebula-consolidation.yml",
                "Nebula-Kernel/scripts/audit_legacy_retirement.py")
+ if head == "fix/guardian-f6-audit-workflow-scope-2026-12-28":
+  # Exact shared artifact action change required to retain reproducibility inputs.
+  allowed += (".github/actions/kernel-build/action.yml",)
  for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
 except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline path audit unavailable")
 # The default cfg expression must not include J2 unless explicitly requested.
