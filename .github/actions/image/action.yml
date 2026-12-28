@@ -23,13 +23,14 @@ runs:
       shell: bash
       run: |
         sudo apt-get update
-        sudo apt-get install -y --no-install-recommends grub-pc-bin grub-common xorriso mtools
+        sudo apt-get install -y --no-install-recommends grub-pc-bin grub-common xorriso mtools dosfstools fdisk
     - name: Build bootable kernel acceptance ISO
       shell: bash
       run: |
         set -euo pipefail
         KERNEL="${RUNNER_TEMP}/kernel/kernel.elf"
         test -s "$KERNEL"
+        bash Userland/RootFS/build.sh "${RUNNER_TEMP}/rootfs"
         mkdir -p "${RUNNER_TEMP}/iso-root/boot/grub"
         cp "$KERNEL" "${RUNNER_TEMP}/iso-root/boot/omni8.elf"
         cp Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/boot/grub.cfg "${RUNNER_TEMP}/iso-root/boot/grub/grub.cfg"
@@ -80,5 +81,15 @@ runs:
           ${{ runner.temp }}/exile-os-mvp.iso
           ${{ runner.temp }}/mvp-SHA256SUMS
           ${{ runner.temp }}/mvp-image-manifest.json
+        if-no-files-found: error
+        retention-days: 30
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: exile-rootfs-disk
+        path: |
+          ${{ runner.temp }}/rootfs/nebula-rootfs.img
+          ${{ runner.temp }}/rootfs/SHA256SUMS
+          ${{ runner.temp }}/rootfs/rootfs-manifest.json
         if-no-files-found: error
         retention-days: 30
