@@ -3,6 +3,7 @@
 .global _start
 .type _start, @function
 _start:
+    xorq %r12, %r12
     leaq .Lbanner(%rip), %rdi
     movl $.Lbanner_len, %esi
     call .Lwrite
