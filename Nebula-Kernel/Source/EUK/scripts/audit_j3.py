@@ -131,7 +131,7 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/paging.rs",
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/src/frames.rs",
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/paging_tests.rs",
-        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/nebula_runtime.rs",
         "Nebula-Kernel/Source/EUK/src/d5/nebula_adapter.rs",
         "Nebula-Kernel/Core/Interrupts/",
         "Nebula-Kernel/Source/EUK/src/idt.rs",
@@ -148,7 +148,7 @@ if (os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME")) in {
         "Nebula-Kernel/Core/Interrupts/src/pic.rs",
         "Nebula-Kernel/Source/EUK/src/pic.rs",
         "Nebula-Kernel/Core/Interrupts/src/controller.rs",
-        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/nebula_runtime.rs",
         "Nebula-Kernel/Source/EUK/src/d5/address_space.rs",
         "Nebula-Kernel/Source/EUK/src/kernel.rs",
         ".github/workflows/nebula-consolidation.yml",
@@ -355,7 +355,7 @@ def main():
             ".github/actions/userland/action.yml",
             ".github/actions/image/action.yml",
             ".github/actions/test/action.yml",
-            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs",
+            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/nebula_runtime.rs",
             "Userland/Boot/",
         )
     if branch == "delivery/euk-k5-release-readiness-2026-12-12":
