@@ -34,6 +34,13 @@ runs:
         cp "$KERNEL" "${RUNNER_TEMP}/iso-root/boot/omni8.elf"
         cp Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/boot/grub.cfg "${RUNNER_TEMP}/iso-root/boot/grub/grub.cfg"
         grub-mkrescue -o "${RUNNER_TEMP}/exile-kernel-acceptance.iso" "${RUNNER_TEMP}/iso-root"
+        mkdir -p "${RUNNER_TEMP}/mvp-iso-root/boot/grub"
+        cp "${RUNNER_TEMP}/native-kernel/kernel.elf" "${RUNNER_TEMP}/mvp-iso-root/boot/nebula-kernel.elf"
+        cp "${RUNNER_TEMP}/native-userland/nebula-init.elf" "${RUNNER_TEMP}/mvp-iso-root/boot/nebula-init.elf"
+        cp "${RUNNER_TEMP}/native-userland/nebula-shell.elf" "${RUNNER_TEMP}/mvp-iso-root/boot/nebula-shell.elf"
+        cp Userland/Boot/grub-mvp.cfg "${RUNNER_TEMP}/mvp-iso-root/boot/grub/grub.cfg"
+        grub-mkrescue -o "${RUNNER_TEMP}/exile-os-mvp.iso" "${RUNNER_TEMP}/mvp-iso-root"
+        sha256sum "${RUNNER_TEMP}/exile-os-mvp.iso" > "${RUNNER_TEMP}/mvp-SHA256SUMS"
         sha256sum "${RUNNER_TEMP}/exile-kernel-acceptance.iso" > "${RUNNER_TEMP}/SHA256SUMS"
         python3 - <<'PY'
         import json, os
