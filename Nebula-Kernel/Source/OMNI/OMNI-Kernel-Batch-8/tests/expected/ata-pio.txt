@@ -19,5 +19,5 @@ OMNI8 TRAP: null-read pagefault ok
 OMNI8 TRAP: positive controls ok
 OMNI8 SCHED: order ok switches=12
 OMNI8 TIMER: ticks ok
-OMNI8 ATA: sector reads, MBR partition and FAT32 BPB verified
+OMNI8 ATA: real FAT32 /etc/os-release read verified
 OMNI8 TEST PASS
