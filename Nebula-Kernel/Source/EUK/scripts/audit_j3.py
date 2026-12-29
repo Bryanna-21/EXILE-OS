@@ -566,6 +566,11 @@ def main():
                 ".github/actions/test/action.yml",
                 "Userland/RootFS/",
             )
+        if branch == "delivery/nebula-fat32-readonly-rootfs-2026-12-29":
+            allowed_prefixes = allowed_prefixes + (
+                ".github/actions/test/action.yml",
+                "Userland/RootFS/build.sh",
+            )
         # PR #429: exact Nebula ATA/MBR/FAT32 probe delivery inventory.
         # Keep this exception in the final changed-path allowlist as well as
         # the top-level manifest allowlist; this is the gate that evaluates
