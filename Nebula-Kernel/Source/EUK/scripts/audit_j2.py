@@ -265,6 +265,8 @@ try:
   allowed += ("Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json", "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/ata_pio.rs", "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/qemu_test.py", "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/ata-pio.txt")
  if head == "delivery/nebula-disk-rootfs-2026-12-29":
   allowed += (".github/actions/image/action.yml", ".github/actions/test/action.yml", "Userland/RootFS/")
+ if head == "delivery/nebula-fat32-readonly-rootfs-2026-12-29":
+  allowed += (".github/actions/test/action.yml", "Userland/RootFS/build.sh")
  for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
 except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline path audit unavailable")
 # The default cfg expression must not include J2 unless explicitly requested.
