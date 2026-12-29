@@ -112,7 +112,7 @@ pub fn run_test() {
         crate::fail(match error {
             Error::InvalidLba=>"ATA invalid LBA", Error::NoDevice=>"ATA disk not present",
             Error::Timeout=>"ATA controller timeout", Error::DeviceFault(_)=>"ATA device fault",
-            Error::DeviceError(_)=>"ATA device error",
+            Error::DeviceError(_)=>"ATA device error", _=>"ATA MBR read failed",
         });
     }
     if sector[510]!=0x55 || sector[511]!=0xAA { crate::fail("ATA MBR signature"); }
@@ -120,9 +120,30 @@ pub fn run_test() {
         crate::fail(match error {
             Error::InvalidLba=>"ATA invalid LBA", Error::NoDevice=>"ATA disk not present",
             Error::Timeout=>"ATA controller timeout", Error::DeviceFault(_)=>"ATA device fault",
-            Error::DeviceError(_)=>"ATA device error",
+            Error::DeviceError(_)=>"ATA device error", _=>"ATA sector read failed",
         });
     }
     if &sector[..8]!=b"EXILEATA" { crate::fail("ATA sector payload"); }
-    out!("OMNI8 ATA: primary-master LBA28 reads verified\n");
+    if let Err(error)=read_sector(0,&mut sector) {
+        crate::fail(match error {
+            Error::InvalidLba=>"ATA invalid LBA", Error::NoDevice=>"ATA disk not present",
+            Error::Timeout=>"ATA controller timeout", Error::DeviceFault(_)=>"ATA device fault",
+            Error::DeviceError(_)=>"ATA device error", _=>"ATA MBR reread failed",
+        });
+    }
+    let partition=match find_fat32_partition(&sector) {
+        Ok(partition)=>partition, Err(_)=>crate::fail("ATA FAT32 partition discovery"),
+    };
+    if partition.first_lba!=2048 || partition.sectors==0 { crate::fail("ATA partition bounds"); }
+    if let Err(error)=read_sector(partition.first_lba,&mut sector) {
+        crate::fail(match error {
+            Error::InvalidLba=>"ATA invalid LBA", Error::NoDevice=>"ATA disk not present",
+            Error::Timeout=>"ATA controller timeout", Error::DeviceFault(_)=>"ATA device fault",
+            Error::DeviceError(_)=>"ATA device error", _=>"ATA FAT32 boot read failed",
+        });
+    }
+    if validate_fat32_boot_sector(&sector,partition).is_err() {
+        crate::fail("ATA FAT32 BPB validation");
+    }
+    out!("OMNI8 ATA: sector reads, MBR partition and FAT32 BPB verified\\n");
 }
