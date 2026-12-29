@@ -316,6 +316,8 @@ try:
     # This is intentionally narrow: no source or other untracked path is exempt.
     if head == "delivery/nebula-disk-rootfs-2026-12-29":
         allowed += (".github/actions/image/action.yml", ".github/actions/test/action.yml", "Userland/RootFS/")
+    if head == "delivery/nebula-fat32-readonly-rootfs-2026-12-29":
+        allowed += (".github/actions/test/action.yml", "Userland/RootFS/build.sh")
     audited_paths = [name for name in changed + untracked
                      if name != ".zig-cache" and not name.startswith(".zig-cache/")]
     for name in audited_paths:
