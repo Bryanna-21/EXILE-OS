@@ -359,6 +359,13 @@ def main():
             "Userland/Boot/",
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/build.sh",
         )
+    if branch == "delivery/nebula-mbr-fat32-probe-2026-12-29":
+        allowed_prefixes += (
+            "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
+            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/ata_pio.rs",
+            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/qemu_test.py",
+            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/ata-pio.txt",
+        )
     if branch == "delivery/euk-k5-release-readiness-2026-12-12":
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
     installed = manifest["installed_files"]
@@ -558,6 +565,17 @@ def main():
                 ".github/actions/image/action.yml",
                 ".github/actions/test/action.yml",
                 "Userland/RootFS/",
+            )
+        # PR #429: exact Nebula ATA/MBR/FAT32 probe delivery inventory.
+        # Keep this exception in the final changed-path allowlist as well as
+        # the top-level manifest allowlist; this is the gate that evaluates
+        # git diff --name-status below.
+        if branch == "delivery/nebula-mbr-fat32-probe-2026-12-29" or os.environ.get("GITHUB_REF", "").startswith("refs/pull/429/"):
+            allowed_prefixes = allowed_prefixes + (
+                "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/ata_pio.rs",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/qemu_test.py",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/ata-pio.txt",
             )
         for record in changed:
             status, rel = record.split("\t", 1)

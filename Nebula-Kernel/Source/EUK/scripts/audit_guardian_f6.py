@@ -299,7 +299,13 @@ def main() -> None:
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/build.sh",
     } if head == "delivery/native-userland-rootfs-2026-12-28" else set())
     native_userland_prefixes = (("Userland/Boot/",) if head == "delivery/native-userland-rootfs-2026-12-28" else ())
-    allowed = (consolidation_paths | boot_profile_paths | memory_contract_paths | memory_adapter_paths | omni_memory_adapter_paths | d5_memory_adapter_paths | nebula_paths | F5_PATHS | F6_PATHS | PHASE1_PATHS | K2_PATHS | K3_PATHS | K5_PATHS | I1_PATHS | K4_PATHS | K_SERVICE_PATHS | K6_PATHS | K7_PATHS | J5_VALIDATION_PATHS | NATIVE_BUILD_TOOLCHAIN_PATHS | NEBULA_CONFORMANCE_PATHS | inventory_paths | interrupt_contract_paths | ci_repair_paths | package_manager_paths | native_userland_paths | rootfs_delivery_paths)
+    ata_probe_paths = ({
+        "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/ata_pio.rs",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/qemu_test.py",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/ata-pio.txt",
+    } if head == "delivery/nebula-mbr-fat32-probe-2026-12-29" else set())
+    allowed = (consolidation_paths | boot_profile_paths | memory_contract_paths | memory_adapter_paths | omni_memory_adapter_paths | d5_memory_adapter_paths | nebula_paths | F5_PATHS | F6_PATHS | PHASE1_PATHS | K2_PATHS | K3_PATHS | K5_PATHS | I1_PATHS | K4_PATHS | K_SERVICE_PATHS | K6_PATHS | K7_PATHS | J5_VALIDATION_PATHS | NATIVE_BUILD_TOOLCHAIN_PATHS | NEBULA_CONFORMANCE_PATHS | inventory_paths | interrupt_contract_paths | ci_repair_paths | package_manager_paths | native_userland_paths | rootfs_delivery_paths | ata_probe_paths)
     unexpected = sorted(p for p in set(changed) - allowed if not any(p.startswith(x) for x in (K3_PREFIXES | K2_PREFIXES | set(native_userland_prefixes))))
     if unexpected:
         raise SystemExit("unauthorized F5/F6 path(s): " + ", ".join(unexpected))
