@@ -255,6 +255,22 @@ def run_case(name, qemu, grub, out, timeout):
         image = bytearray(4 * 1024 * 1024)
         image[510:512] = bytes((0x55, 0xAA))
         image[512:520] = b"EXILEATA"
+        # Primary partition 1: FAT32 LBA, beginning at the rootfs builder's LBA 2048.
+        entry = 446
+        image[entry + 4] = 0x0C
+        image[entry + 8:entry + 12] = (2048).to_bytes(4, "little")
+        image[entry + 12:entry + 16] = (2048).to_bytes(4, "little")
+        boot = memoryview(image)[2048 * 512:(2048 + 1) * 512]
+        boot[11:13] = (512).to_bytes(2, "little")
+        boot[13] = 1
+        boot[14:16] = (32).to_bytes(2, "little")
+        boot[16] = 2
+        boot[32:36] = (2048).to_bytes(4, "little")
+        boot[36:40] = (16).to_bytes(4, "little")
+        boot[44:48] = (2).to_bytes(4, "little")
+        boot[66] = 0x29
+        boot[82:90] = b"FAT32   "
+        boot[510:512] = bytes((0x55, 0xAA))
         with open(disk, "wb") as f:
             f.write(image)
         cmd.extend(["-drive", f"file={disk},format=raw,if=ide,index=0"])
