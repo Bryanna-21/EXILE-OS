@@ -108,8 +108,8 @@
     },
     {
       "path": "kernel/ata_pio.rs",
-      "git_blob_sha": "f00f0456d0120f97b80961207732fbdf7b9da26a",
-      "bytes": 3549
+      "git_blob_sha": "2b5184a0658174f8b79f9ad884d8fd485499e012",
+      "bytes": 5357
     },
     {
       "path": "kernel/main.rs",
@@ -158,8 +158,8 @@
     },
     {
       "path": "scripts/qemu_test.py",
-      "git_blob_sha": "0810d7ddee19dba58536fe16d840238b16612c7c",
-      "bytes": 16455
+      "git_blob_sha": "2b2dda951ac22af0290e560d9dc3683394b1fb23",
+      "bytes": 17181
     },
     {
       "path": "scripts/verify.sh",
@@ -263,8 +263,8 @@
     },
     {
       "path": "tests/expected/ata-pio.txt",
-      "git_blob_sha": "2d3c3610513765c3446ab7fb018c15cdc1203835",
-      "bytes": 730
+      "git_blob_sha": "917b8bd8efea5deb5f24379509f927dc856db8fa",
+      "bytes": 745
     },
     {
       "path": "tests/expected/base.txt",
