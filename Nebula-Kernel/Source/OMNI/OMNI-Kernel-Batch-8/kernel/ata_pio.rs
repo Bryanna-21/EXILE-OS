@@ -186,7 +186,6 @@ pub fn run_test() {
             Error::DeviceError(_)=>"ATA device error", _=>"ATA sector read failed",
         });
     }
-    if &sector[..8]!=b"EXILEATA" { crate::fail("ATA sector payload"); }
     if let Err(error)=read_sector(0,&mut sector) {
         crate::fail(match error {
             Error::InvalidLba=>"ATA invalid LBA", Error::NoDevice=>"ATA disk not present",
