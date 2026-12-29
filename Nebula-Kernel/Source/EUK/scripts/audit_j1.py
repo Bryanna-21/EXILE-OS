@@ -311,7 +311,7 @@ try:
             "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/paging_tests.rs",
         )
     if head == "delivery/nebula-mbr-fat32-probe-2026-12-29":
-        allowed += ["Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json","Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/ata_pio.rs","Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/qemu_test.py","Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/ata-pio.txt"]
+        allowed += ("Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json", "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/ata_pio.rs", "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/qemu_test.py", "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/ata-pio.txt")
     # Apply the generated-cache exclusion at the final audit boundary as well.
     # This is intentionally narrow: no source or other untracked path is exempt.
     if head == "delivery/nebula-disk-rootfs-2026-12-29":
