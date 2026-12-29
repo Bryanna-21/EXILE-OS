@@ -359,6 +359,13 @@ def main():
             "Userland/Boot/",
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/build.sh",
         )
+    if branch == "delivery/nebula-mbr-fat32-probe-2026-12-29":
+        allowed_prefixes += (
+            "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
+            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/ata_pio.rs",
+            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/qemu_test.py",
+            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/ata-pio.txt",
+        )
     if branch == "delivery/euk-k5-release-readiness-2026-12-12":
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
     installed = manifest["installed_files"]
