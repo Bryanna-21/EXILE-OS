@@ -108,13 +108,13 @@
     },
     {
       "path": "kernel/ata_pio.rs",
-      "git_blob_sha": "a3cfbf71020671599f07b4f8f2eeb07f5c16d44f",
-      "bytes": 13846
+      "git_blob_sha": "6879215cda685df630d85b2fb63f670e0987a3ee",
+      "bytes": 14168
     },
     {
       "path": "kernel/main.rs",
-      "git_blob_sha": "69d4e08b496b8aa3b38605941e7038745a0cc207",
-      "bytes": 109541
+      "git_blob_sha": "325084f7422d935d2a7c6b6faa7b6bcf41556c13",
+      "bytes": 109587
     },
     {
       "path": "kernel/nebula_runtime.rs",
