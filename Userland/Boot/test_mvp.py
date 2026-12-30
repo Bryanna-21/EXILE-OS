@@ -9,17 +9,22 @@ import time
 
 
 def main():
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: test_mvp.py IMAGE.iso")
+    if len(sys.argv) != 3:
+        raise SystemExit("usage: test_mvp.py IMAGE.iso ROOTFS.img")
     qemu = shutil.which("qemu-system-x86_64")
     if not qemu:
         raise SystemExit("qemu-system-x86_64 is required; MVP boot was not tested")
     image = os.path.abspath(sys.argv[1])
+    disk = os.path.abspath(sys.argv[2])
     if not os.path.isfile(image) or os.path.getsize(image) == 0:
         raise SystemExit("MVP ISO is missing or empty")
+    if not os.path.isfile(disk) or os.path.getsize(disk) == 0:
+        raise SystemExit("FAT32 rootfs disk image is missing or empty")
     command = [
         qemu, "-machine", "pc", "-accel", "tcg", "-cpu", "qemu64",
         "-m", "128M", "-boot", "d", "-cdrom", image, "-display", "none",
+        "-drive", f"file={disk},format=raw,if=none,id=nebula-rootfs",
+        "-device", "ide-hd,drive=nebula-rootfs,bus=ide.0,unit=0",
         "-serial", "stdio", "-monitor", "none", "-no-reboot",
     ]
     proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
