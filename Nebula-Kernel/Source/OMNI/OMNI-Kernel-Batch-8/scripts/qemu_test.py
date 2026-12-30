@@ -41,6 +41,7 @@ CASES = {
     "magic-fault": ("magic-fault", FAIL_STATUS),
     "cpu-fault": ("cpu-fault", FAIL_STATUS),
     "native-init": ("native-init", PASS_STATUS),
+    "native-rootfs": ("native-rootfs", PASS_STATUS),
     "native-spawn": ("native-spawn", PASS_STATUS),
     "native-supervision": ("native-supervision", PASS_STATUS),
 }
@@ -160,20 +161,33 @@ def run_case(name, qemu, grub, out, timeout, disk_image=None):
     os.makedirs(os.path.join(stage, "boot", "grub"), exist_ok=True)
     shutil.copy(elf, os.path.join(stage, "boot", "omni8.elf"))
     grub_cfg = open(os.path.join(ROOT, "boot", "grub.cfg")).read()
-    if name in ("native-init", "native-spawn", "native-supervision", "nebula-spawn", "nebula-supervision", "nebula-graceful-stop", "nebula-multi-service"):
+    if name in ("native-init", "native-rootfs", "native-spawn", "native-supervision", "nebula-spawn", "nebula-supervision", "nebula-graceful-stop", "nebula-multi-service"):
         fixture = os.path.join(ROOT, "tests", "fixtures")
+        repo_root = os.path.abspath(os.path.join(ROOT, "../../../../"))
         init_obj = os.path.join(work, "omni-init.o")
         init_elf = os.path.join(work, "omni-init.elf")
+        if name == "native-rootfs":
+            init_source = os.path.join(repo_root, "Userland", "Boot", "init.S")
+            init_linker = os.path.join(repo_root, "Userland", "Boot", "userland.ld")
+        else:
+            init_source = os.path.join(
+                fixture,
+                "omni-init-b16.S" if name == "native-init" else
+                ("omni-init-b18.S" if name == "native-supervision" else
+                 ("nebula-init.S" if name == "nebula-spawn" else
+                  ("nebula-init-supervision.S" if name == "nebula-supervision" else
+                   ("nebula-init-graceful.S" if name == "nebula-graceful-stop" else
+                    ("nebula-init-multi.S" if name == "nebula-multi-service" else "omni-init.S"))))))
+            init_linker = os.path.join(fixture, "omni-init.ld")
         assemble = subprocess.run(
-            ["gcc", "-m64", "-c", "-ffreestanding", "-fno-pie",
-             os.path.join(fixture, "omni-init-b16.S" if name == "native-init" else ("omni-init-b18.S" if name == "native-supervision" else ("nebula-init.S" if name == "nebula-spawn" else ("nebula-init-supervision.S" if name == "nebula-supervision" else ("nebula-init-graceful.S" if name == "nebula-graceful-stop" else ("nebula-init-multi.S" if name == "nebula-multi-service" else "omni-init.S")))))), "-o", init_obj],
+            ["gcc", "-m64", "-c", "-ffreestanding", "-fno-pie", init_source, "-o", init_obj],
             capture_output=True, text=True,
         )
         if assemble.returncode != 0:
             return "FAIL", f"init fixture assembly failed:\n{assemble.stderr[-2000:]}"
         link = subprocess.run(
             ["ld", "-nostdlib", "-static", "--build-id=none", "-z", "max-page-size=4096",
-             "-T", os.path.join(fixture, "omni-init.ld"), "-o", init_elf, init_obj],
+             "-T", init_linker, "-o", init_elf, init_obj],
             capture_output=True, text=True,
         )
         if link.returncode != 0:
@@ -241,7 +255,7 @@ def run_case(name, qemu, grub, out, timeout, disk_image=None):
                 "    boot",
                 "    module /boot/omni-init.elf omni-init\n    boot",
             )
-    if name in ("native-init", "native-spawn", "native-supervision", "nebula-spawn", "nebula-supervision", "nebula-graceful-stop", "nebula-multi-service") and "module /boot/omni-init.elf omni-init" not in grub_cfg:
+    if name in ("native-init", "native-rootfs", "native-spawn", "native-supervision", "nebula-spawn", "nebula-supervision", "nebula-graceful-stop", "nebula-multi-service") and "module /boot/omni-init.elf omni-init" not in grub_cfg:
         return "FAIL", "native-init module command missing from generated GRUB configuration"
     with open(os.path.join(stage, "boot", "grub", "grub.cfg"), "w") as config:
         config.write(grub_cfg)
@@ -250,16 +264,17 @@ def run_case(name, qemu, grub, out, timeout, disk_image=None):
     if mk.returncode != 0:
         return "FAIL", f"grub-mkrescue failed:\n{mk.stderr[-2000:]}"
     cmd = [qemu, *QEMU_ARGS, "-cdrom", iso]
-    if name == "ata-pio":
+    if name in ("ata-pio", "native-rootfs"):
         if not disk_image:
-            return "FAIL", "ata-pio requires --disk with the real Nebula rootfs image"
+            return "FAIL", f"{name} requires --disk with the real Nebula rootfs image"
         if not os.path.isfile(disk_image) or os.path.getsize(disk_image) == 0:
             return "FAIL", f"provided FAT32 disk image is missing or empty: {disk_image}"
         disk = os.path.abspath(disk_image)
         cmd.extend(["-drive", f"file={disk},format=raw,if=ide,index=0"])
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
-        status, serial, timed_out = r.returncode, r.stdout, False
+        serial_input = b"cat /etc/os-release\\nexit\\n" if name == "native-rootfs" else None
+        r = subprocess.run(cmd, input=serial_input, capture_output=True, text=False, timeout=timeout)
+        status, serial, timed_out = r.returncode, r.stdout.decode("utf-8", "replace"), False
     except subprocess.TimeoutExpired as ex:
         status, serial, timed_out = None, (ex.stdout or b"").decode("utf-8", "replace") if isinstance(ex.stdout, bytes) else (ex.stdout or ""), True
     with open(os.path.join(work, "serial.txt"), "w") as f:
