@@ -36,6 +36,7 @@ def main():
         (b"cat /etc/motd\n", b"Welcome to EXILE OS (Nebula)."),
     ]
     next_command = 0
+    started = False
     deadline = time.monotonic() + 75
     try:
         while time.monotonic() < deadline:
@@ -48,8 +49,12 @@ def main():
                 if b"OMNI8 FAIL:" in transcript or b"NEBULA FAIL:" in transcript:
                     print(transcript.decode("utf-8", errors="replace"))
                     raise SystemExit("FAIL: kernel reported a boot/runtime error")
-                if next_command < len(commands):
-                    command_bytes, expected = commands[next_command]
+                if not started and b"nebula> " in transcript:
+                    proc.stdin.write(commands[0][0])
+                    proc.stdin.flush()
+                    started = True
+                if started and next_command < len(commands):
+                    expected = commands[next_command][1]
                     if expected in transcript:
                         next_command += 1
                         if next_command == len(commands):
@@ -57,9 +62,6 @@ def main():
                             print("PASS: native PID 1 read two distinct files from the FAT32 rootfs.")
                             return 0
                         proc.stdin.write(commands[next_command][0])
-                        proc.stdin.flush()
-                    elif next_command == 0 and b"nebula> " in transcript:
-                        proc.stdin.write(command_bytes)
                         proc.stdin.flush()
             if proc.poll() is not None:
                 break
