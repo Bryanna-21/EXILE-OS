@@ -269,7 +269,7 @@ try:
               "Userland/Boot/init.S",)
  if head == "delivery/nebula-disk-rootfs-2026-12-29":
   allowed += (".github/actions/image/action.yml", ".github/actions/test/action.yml", "Userland/RootFS/")
- if head == "delivery/nebula-fat32-readonly-rootfs-2026-12-29":
+ if head == "delivery/nebula-rootfs-native-file-io-2026-12-30":
   allowed += (".github/actions/test/action.yml", "Userland/RootFS/build.sh",
               "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
               "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/ata_pio.rs",
