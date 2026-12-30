@@ -324,14 +324,14 @@ try:
         allowed += (
             ".github/actions/test/action.yml",
             "Userland/RootFS/build.sh",
+            "Userland/Boot/init.S",
             "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
             "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/ata_pio.rs",
-            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/qemu_test.py",
-            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/ata-pio.txt"
             "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs",
             "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/build.sh",
+            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/qemu_test.py",
+            "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/ata-pio.txt",
             "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/native-rootfs.txt",
-            "Userland/Boot/init.S",,
         )
     audited_paths = [name for name in changed + untracked
                      if name != ".zig-cache" and not name.startswith(".zig-cache/")]
