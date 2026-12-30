@@ -283,7 +283,12 @@ def run_case(name, qemu, grub, out, timeout, disk_image=None):
             proc.stdin.flush()
             proc.stdin.close()
             proc.stdin = None
-            serial_bytes, _ = proc.communicate(timeout=timeout)
+            try:
+                serial_bytes, _ = proc.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                serial_bytes, _ = proc.communicate()
+                raise subprocess.TimeoutExpired(cmd, timeout, output=serial_bytes)
             status, serial, timed_out = proc.returncode, serial_bytes.decode("utf-8", "replace"), False
         else:
             r = subprocess.run(cmd, capture_output=True, text=False, timeout=timeout)
