@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -272,9 +273,20 @@ def run_case(name, qemu, grub, out, timeout, disk_image=None):
         disk = os.path.abspath(disk_image)
         cmd.extend(["-drive", f"file={disk},format=raw,if=ide,index=0"])
     try:
-        serial_input = b"cat /etc/os-release\\nexit\\n" if name == "native-rootfs" else None
-        r = subprocess.run(cmd, input=serial_input, capture_output=True, text=False, timeout=timeout)
-        status, serial, timed_out = r.returncode, r.stdout.decode("utf-8", "replace"), False
+        if name == "native-rootfs":
+            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            time.sleep(2)
+            proc.stdin.write(b"cat /etc/os-release\\n")
+            proc.stdin.flush()
+            time.sleep(0.5)
+            proc.stdin.write(b"exit\\n")
+            proc.stdin.flush()
+            proc.stdin.close()
+            serial_bytes, _ = proc.communicate(timeout=timeout)
+            status, serial, timed_out = proc.returncode, serial_bytes.decode("utf-8", "replace"), False
+        else:
+            r = subprocess.run(cmd, capture_output=True, text=False, timeout=timeout)
+            status, serial, timed_out = r.returncode, r.stdout.decode("utf-8", "replace"), False
     except subprocess.TimeoutExpired as ex:
         status, serial, timed_out = None, (ex.stdout or b"").decode("utf-8", "replace") if isinstance(ex.stdout, bytes) else (ex.stdout or ""), True
     with open(os.path.join(work, "serial.txt"), "w") as f:
