@@ -368,7 +368,7 @@ def main():
                 "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs",
                 "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/build.sh",
                 "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/native-rootfs.txt",
-                "Userland/Boot/init.S",,
+                "Userland/Boot/init.S",
         )
     if branch == "delivery/euk-k5-release-readiness-2026-12-12":
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
@@ -570,7 +570,7 @@ def main():
                 ".github/actions/test/action.yml",
                 "Userland/RootFS/",
             )
-        if branch == "delivery/nebula-fat32-readonly-rootfs-2026-12-29":
+        if branch == "delivery/nebula-rootfs-native-file-io-2026-12-30":
             allowed_prefixes = allowed_prefixes + (
                 ".github/actions/test/action.yml",
                 "Userland/RootFS/build.sh",
