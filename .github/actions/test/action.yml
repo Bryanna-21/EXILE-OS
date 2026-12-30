@@ -83,7 +83,7 @@ runs:
           --expected Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/nebula-runtime.txt
     - name: Boot native-userland MVP and exercise shell commands
       shell: bash
-      run: python3 Userland/Boot/test_mvp.py "${RUNNER_TEMP}/image/exile-os-mvp.iso"
+      run: python3 Userland/Boot/test_mvp.py "${RUNNER_TEMP}/image/exile-os-mvp.iso" "${RUNNER_TEMP}/rootfs/nebula-rootfs.img"
     - name: Run independent OMNI B19 pc and q35 acceptance matrix
       shell: bash
       env:
