@@ -375,7 +375,7 @@ fn finish(ok: bool) -> ! {
     if ok {
         out!("OMNI8 TEST PASS\n");
     }
-    #[cfg(test_exit)]
+    #[cfg(all(test_exit, not(omni8_rootfs)))]
     outl(DEBUG_EXIT, if ok { 0x10 } else { 0x11 });
     #[cfg(not(test_exit))]
     let _ = (outl as fn(u16, u32), DEBUG_EXIT);
@@ -2734,18 +2734,18 @@ mod native_init_stage {
             outb(*port, *value);
         }
         unsafe { asm!("sti", options(nomem, nostack)) };
-        #[cfg(test_exit)]
+        # [cfg(test_exit)]
         let start_ticks = KERNEL.sched.ticks();
-        #[cfg(test_exit)]
+        #[cfg(all(test_exit, not(omni8_rootfs)))]
         let shutdown_after_ticks = if cfg!(omni8_service_supervision) {
             100
         } else {
             3
         };
-        #[cfg(test_exit)]
+        #[cfg(all(test_exit, not(omni8_rootfs)))]
         let mut test_shutdown_sent = false;
         let exit = KERNEL.sched.run(|sched| {
-            #[cfg(test_exit)]
+            #[cfg(all(test_exit, not(omni8_rootfs)))]
             if !test_shutdown_sent
                 && sched.ticks().saturating_sub(start_ticks) >= shutdown_after_ticks
             {
