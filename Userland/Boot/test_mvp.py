@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Boot the native-userland ISO and exercise the serial shell through QEMU."""
+"""Boot native PID 1 and verify multiple real FAT32 rootfs reads through QEMU."""
 import os
 import select
 import shutil
@@ -7,24 +7,36 @@ import subprocess
 import sys
 import time
 
+
 def main():
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: test_mvp.py IMAGE.iso")
+    if len(sys.argv) != 3:
+        raise SystemExit("usage: test_mvp.py IMAGE.iso ROOTFS.img")
     qemu = shutil.which("qemu-system-x86_64")
     if not qemu:
         raise SystemExit("qemu-system-x86_64 is required; MVP boot was not tested")
     image = os.path.abspath(sys.argv[1])
+    disk = os.path.abspath(sys.argv[2])
     if not os.path.isfile(image) or os.path.getsize(image) == 0:
         raise SystemExit("MVP ISO is missing or empty")
+    if not os.path.isfile(disk) or os.path.getsize(disk) == 0:
+        raise SystemExit("FAT32 rootfs disk image is missing or empty")
     command = [
         qemu, "-machine", "pc", "-accel", "tcg", "-cpu", "qemu64",
         "-m", "128M", "-boot", "d", "-cdrom", image, "-display", "none",
+        "-drive", f"file={disk},format=raw,if=none,id=nebula-rootfs",
+        "-device", "ide-hd,drive=nebula-rootfs,bus=ide.0,unit=0",
         "-serial", "stdio", "-monitor", "none", "-no-reboot",
     ]
     proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, bufsize=0)
     transcript = bytearray()
-    sent = False
+    commands = [
+        (b"help\n", b"Commands: help, version, clear, cat <path>"),
+        (b"cat /etc/fstab\n", b"# Nebula MVP filesystem table."),
+        (b"cat /etc/motd\n", b"Welcome to EXILE OS (Nebula)."),
+    ]
+    next_command = 0
+    started = False
     deadline = time.monotonic() + 75
     try:
         while time.monotonic() < deadline:
@@ -37,20 +49,26 @@ def main():
                 if b"OMNI8 FAIL:" in transcript or b"NEBULA FAIL:" in transcript:
                     print(transcript.decode("utf-8", errors="replace"))
                     raise SystemExit("FAIL: kernel reported a boot/runtime error")
-                if not sent and b"nebula> " in transcript:
-                    proc.stdin.write(b"help\n")
+                if not started and b"nebula> " in transcript:
+                    proc.stdin.write(commands[0][0])
                     proc.stdin.flush()
-                    sent = True
-                if sent and b"Commands: help, version, clear" in transcript:
-                    print(transcript.decode("utf-8", errors="replace"))
-                    print("PASS: native PID 1 launched the shell; help command responded.")
-                    return 0
+                    started = True
+                if started and next_command < len(commands):
+                    expected = commands[next_command][1]
+                    if expected in transcript:
+                        next_command += 1
+                        if next_command == len(commands):
+                            print(transcript.decode("utf-8", errors="replace"))
+                            print("PASS: native PID 1 read two distinct files from the FAT32 rootfs.")
+                            return 0
+                        proc.stdin.write(commands[next_command][0])
+                        proc.stdin.flush()
             if proc.poll() is not None:
                 break
         print(transcript.decode("utf-8", errors="replace"))
-        if not sent:
+        if next_command == 0:
             raise SystemExit("FAIL: native shell prompt did not appear")
-        raise SystemExit("FAIL: shell did not answer help/version before timeout")
+        raise SystemExit("FAIL: shell did not complete the multi-file rootfs read test")
     finally:
         if proc.poll() is None:
             proc.terminate()
@@ -59,6 +77,7 @@ def main():
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait()
+
 
 if __name__ == "__main__":
     raise SystemExit(main())

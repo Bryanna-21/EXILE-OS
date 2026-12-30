@@ -107,8 +107,8 @@ _start:
     call .Lwrite
     jmp .Lreset
 .Lcheck_cat:
-    cmpq $19, %r12
-    jne .Lcheck_exit
+    cmpq $5, %r12
+    jb .Lcheck_exit
     cmpb $'c', .Lline
     jne .Lcheck_exit
     cmpb $'a', .Lline+1
@@ -117,38 +117,9 @@ _start:
     jne .Lcheck_exit
     cmpb $' ', .Lline+3
     jne .Lcheck_exit
-    cmpb $'/', .Lline+4
-    jne .Lcheck_exit
-    cmpb $'e', .Lline+5
-    jne .Lcheck_exit
-    cmpb $'t', .Lline+6
-    jne .Lcheck_exit
-    cmpb $'c', .Lline+7
-    jne .Lcheck_exit
-    cmpb $'/', .Lline+8
-    jne .Lcheck_exit
-    cmpb $'o', .Lline+9
-    jne .Lcheck_exit
-    cmpb $'s', .Lline+10
-    jne .Lcheck_exit
-    cmpb $'-', .Lline+11
-    jne .Lcheck_exit
-    cmpb $'r', .Lline+12
-    jne .Lcheck_exit
-    cmpb $'e', .Lline+13
-    jne .Lcheck_exit
-    cmpb $'l', .Lline+14
-    jne .Lcheck_exit
-    cmpb $'e', .Lline+15
-    jne .Lcheck_exit
-    cmpb $'a', .Lline+16
-    jne .Lcheck_exit
-    cmpb $'s', .Lline+17
-    jne .Lcheck_exit
-    cmpb $'e', .Lline+18
-    jne .Lcheck_exit
-    leaq .Lrootfs_path(%rip), %rdi
-    movl $15, %esi
+    leaq .Lline+4(%rip), %rdi
+    movq %r12, %rsi
+    subq $4, %rsi
     leaq .Lfile_buffer(%rip), %rdx
     movl $4096, %r10d
     movl $0x1FD, %eax
@@ -200,14 +171,13 @@ _start:
 .set .Lbanner_len, . - .Lbanner
 .Lprompt_text: .ascii "nebula> "
 .set .Lprompt_len, . - .Lprompt_text
-.Lhelp: .ascii "Commands: help, version, clear, cat /etc/os-release, exit\r\n"
+.Lhelp: .ascii "Commands: help, version, clear, cat <path>, exit\r\n"
 .set .Lhelp_len, . - .Lhelp
 .Lversion: .ascii "Nebula OS MVP 0.1\r\n"
 .set .Lversion_len, . - .Lversion
 .Lclear: .ascii "\033[2J\033[H"
 .set .Lclear_len, . - .Lclear
-.Lrootfs_path: .ascii "/etc/os-release"
-.Lfile_error_text: .ascii "cat: unable to read /etc/os-release\r\n"
+.Lfile_error_text: .ascii "cat: unable to read requested path\r\n"
 .set .Lfile_error_len, . - .Lfile_error_text
 .Lunknown_text: .ascii "Unknown command. Type help.\r\n"
 .set .Lunknown_len, . - .Lunknown_text
