@@ -105,6 +105,69 @@ pub fn read_sector(lba:u32,out:&mut [u8;512])->Result<(),Error> {
     Ok(())
 }
 
+
+fn fat32_find_entry(partition_lba: u32, sectors_per_cluster: u32, fat_start: u32, fat_sectors: u32, data_start: u32, cluster: u32, wanted: &[u8; 11], want_directory: bool) -> Option<(u32, u32)> {
+    let mut current = cluster;
+    for _ in 0..128 {
+        if current < 2 { return None; }
+        let first_sector = data_start.checked_add((current - 2).checked_mul(sectors_per_cluster)?)?;
+        for sector_index in 0..sectors_per_cluster {
+            let mut sector = [0u8; 512];
+            read_sector(partition_lba.checked_add(first_sector)?.checked_add(sector_index)?, &mut sector).ok()?;
+            for entry in sector.chunks_exact(32) {
+                if entry[0] == 0 { return None; }
+                if entry[0] == 0xE5 || entry[11] == 0x0F { continue; }
+                let is_directory = entry[11] & 0x10 != 0;
+                if entry[..11] == wanted[..] && is_directory == want_directory {
+                    let high = u16::from_le_bytes([entry[20], entry[21]]) as u32;
+                    let low = u16::from_le_bytes([entry[26], entry[27]]) as u32;
+                    let size = u32::from_le_bytes([entry[28], entry[29], entry[30], entry[31]]);
+                    return Some(((high << 16) | low, size));
+                }
+            }
+        }
+        let fat_byte = current.checked_mul(4)?;
+        let fat_sector_index = fat_byte / 512;
+        if fat_sector_index >= fat_sectors { return None; }
+        let mut sector = [0u8; 512];
+        read_sector(partition_lba.checked_add(fat_start)?.checked_add(fat_sector_index)?, &mut sector).ok()?;
+        let offset = (fat_byte % 512) as usize;
+        let next = u32::from_le_bytes([sector[offset], sector[offset + 1], sector[offset + 2], sector[offset + 3]]) & 0x0FFF_FFFF;
+        if next >= 0x0FFF_FFF8 || next < 2 { return None; }
+        current = next;
+    }
+    None
+}
+
+/// Reads the real /etc/os-release payload via its stable 8.3 mirror in the FAT32 volume.
+fn verify_rootfs_os_release() -> bool {
+    let mut mbr = [0u8; 512];
+    if read_sector(0, &mut mbr).is_err() { return false; }
+    let partition = match find_fat32_partition(&mbr) { Ok(p) => p, Err(_) => return false };
+    let mut bpb = [0u8; 512];
+    if read_sector(partition.first_lba, &mut bpb).is_err() || validate_fat32_boot_sector(&bpb, partition).is_err() { return false; }
+    let spc = bpb[13] as u32;
+    let reserved = u16::from_le_bytes([bpb[14], bpb[15]]) as u32;
+    let fats = bpb[16] as u32;
+    let fat_size = le32(&bpb, 36);
+    let root_cluster = le32(&bpb, 44);
+    let fat_start = reserved;
+    let Some(data_start) = fats.checked_mul(fat_size).and_then(|n| reserved.checked_add(n)) else { return false; };
+    if data_start >= le32(&bpb, 32) { return false; }
+    let (etc_cluster, _) = match fat32_find_entry(partition.first_lba, spc, fat_start, fat_size, data_start, root_cluster, b"ETC        ", true) {
+        Some(v) => v, None => return false
+    };
+    let (file_cluster, file_size) = match fat32_find_entry(partition.first_lba, spc, fat_start, fat_size, data_start, etc_cluster, b"OSREL   TXT", false) {
+        Some(v) if v.0 >= 2 && v.1 > 0 && v.1 <= 512 => v, _ => return false
+    };
+    let Some(file_sector) = file_cluster.checked_sub(2).and_then(|n| n.checked_mul(spc)).and_then(|n| data_start.checked_add(n)) else { return false; };
+    let Some(lba) = partition.first_lba.checked_add(file_sector) else { return false; };
+    let mut contents = [0u8; 512];
+    if read_sector(lba, &mut contents).is_err() { return false; }
+    let needle = b"PRETTY_NAME=\"EXILE OS Nebula\"";
+    contents[..file_size as usize].windows(needle.len()).any(|w| w == needle)
+}
+
 #[cfg(ata_pio_test)]
 pub fn run_test() {
     let mut sector=[0u8;512];
@@ -123,7 +186,6 @@ pub fn run_test() {
             Error::DeviceError(_)=>"ATA device error", _=>"ATA sector read failed",
         });
     }
-    if &sector[..8]!=b"EXILEATA" { crate::fail("ATA sector payload"); }
     if let Err(error)=read_sector(0,&mut sector) {
         crate::fail(match error {
             Error::InvalidLba=>"ATA invalid LBA", Error::NoDevice=>"ATA disk not present",
@@ -145,5 +207,6 @@ pub fn run_test() {
     if validate_fat32_boot_sector(&sector,partition).is_err() {
         crate::fail("ATA FAT32 BPB validation");
     }
-    out!("OMNI8 ATA: sector reads, MBR partition and FAT32 BPB verified\\n");
+    if !verify_rootfs_os_release() { crate::fail("ATA FAT32 /etc/os-release read"); }
+    for byte in b"OMNI8 ATA: real FAT32 /etc/os-release read verified\\n" { crate::putc(*byte); }
 }

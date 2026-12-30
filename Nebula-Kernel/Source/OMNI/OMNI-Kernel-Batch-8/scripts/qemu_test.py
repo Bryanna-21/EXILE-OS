@@ -9,7 +9,7 @@ NOTHING IS REPORTED AS PASSED UNLESS QEMU ACTUALLY BOOTED THE IMAGE. If qemu-sys
 grub-mkrescue (with xorriso/mtools) is missing, every case is reported "NOT RUN" and the exit
 status is 3. A build failure is a failure, never a skip.
 
-usage: qemu_test.py [--cases base,ring3,...] [--out DIR] [--timeout SECONDS]
+usage: qemu_test.py [--cases base,ring3,...] [--out DIR] [--timeout SECONDS] [--disk IMAGE]
        qemu_test.py --selftest      # checks the transcript matcher only; boots nothing
 Environment: OMNI8_QEMU (default qemu-system-x86_64), OMNI8_GRUB_MKRESCUE (default
 grub-mkrescue, then grub2-mkrescue).
@@ -144,7 +144,7 @@ def find_tools():
     return qemu, grub, missing
 
 
-def run_case(name, qemu, grub, out, timeout):
+def run_case(name, qemu, grub, out, timeout, disk_image=None):
     variant, want_status = CASES[name]
     work = os.path.join(out, name)
     os.makedirs(work, exist_ok=True)
@@ -251,28 +251,11 @@ def run_case(name, qemu, grub, out, timeout):
         return "FAIL", f"grub-mkrescue failed:\n{mk.stderr[-2000:]}"
     cmd = [qemu, *QEMU_ARGS, "-cdrom", iso]
     if name == "ata-pio":
-        disk = os.path.join(work, "ata-fixture.img")
-        image = bytearray(4 * 1024 * 1024)
-        image[510:512] = bytes((0x55, 0xAA))
-        image[512:520] = b"EXILEATA"
-        # Primary partition 1: FAT32 LBA, beginning at the rootfs builder's LBA 2048.
-        entry = 446
-        image[entry + 4] = 0x0C
-        image[entry + 8:entry + 12] = (2048).to_bytes(4, "little")
-        image[entry + 12:entry + 16] = (2048).to_bytes(4, "little")
-        boot = memoryview(image)[2048 * 512:(2048 + 1) * 512]
-        boot[11:13] = (512).to_bytes(2, "little")
-        boot[13] = 1
-        boot[14:16] = (32).to_bytes(2, "little")
-        boot[16] = 2
-        boot[32:36] = (2048).to_bytes(4, "little")
-        boot[36:40] = (16).to_bytes(4, "little")
-        boot[44:48] = (2).to_bytes(4, "little")
-        boot[66] = 0x29
-        boot[82:90] = b"FAT32   "
-        boot[510:512] = bytes((0x55, 0xAA))
-        with open(disk, "wb") as f:
-            f.write(image)
+        if not disk_image:
+            return "FAIL", "ata-pio requires --disk with the real Nebula rootfs image"
+        if not os.path.isfile(disk_image) or os.path.getsize(disk_image) == 0:
+            return "FAIL", f"provided FAT32 disk image is missing or empty: {disk_image}"
+        disk = os.path.abspath(disk_image)
         cmd.extend(["-drive", f"file={disk},format=raw,if=ide,index=0"])
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
@@ -311,7 +294,7 @@ def main():
     args = sys.argv[1:]
     if "--selftest" in args:
         return selftest()
-    names, out, timeout = list(CASES), None, 60
+    names, out, timeout, disk_image = [n for n in CASES if n != "ata-pio"], None, 60, None
     i = 0
     while i < len(args):
         if args[i] == "--cases" and i + 1 < len(args):
@@ -320,6 +303,8 @@ def main():
             out = args[i + 1]; i += 2
         elif args[i] == "--timeout" and i + 1 < len(args):
             timeout = int(args[i + 1]); i += 2
+        elif args[i] == "--disk" and i + 1 < len(args):
+            disk_image = args[i + 1]; i += 2
         else:
             print(__doc__); return 2
     unknown = [n for n in names if n not in CASES]
@@ -334,7 +319,7 @@ def main():
     out = out or tempfile.mkdtemp(prefix="omni8-qemu.")
     failed = 0
     for n in names:
-        res, detail = run_case(n, qemu, grub, out, timeout)
+        res, detail = run_case(n, qemu, grub, out, timeout, disk_image)
         print(f"{res} {n}: {detail}")
         failed += res != "PASS"
     print(f"qemu_test: {len(names) - failed} passed, {failed} failed; artifacts in {out}")

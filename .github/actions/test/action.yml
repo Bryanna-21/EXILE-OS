@@ -56,6 +56,15 @@ runs:
         mdir -i "$VOLUME" ::/etc
         mtype -i "$VOLUME" ::/etc/os-release | grep -q 'PRETTY_NAME="EXILE OS Nebula"'
         python3 -c "import json,pathlib; m=json.loads(pathlib.Path('${RUNNER_TEMP}/rootfs/rootfs-manifest.json').read_text()); assert m['status']=='disk-rootfs-image-built' and m['kernel_mount_integration'] is False and m['installable_os'] is False, m"
+    - name: Boot Nebula ATA against the real FAT32 rootfs artifact
+      shell: bash
+      env:
+        OMNI8_TARGET: x86_64-unknown-none
+      run: |
+        python3 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/qemu_test.py \
+          --cases ata-pio \
+          --disk "${RUNNER_TEMP}/rootfs/nebula-rootfs.img" \
+          --out "${RUNNER_TEMP}/nebula-fat32-read"
     - name: Boot the exact ISO artifact produced by the image stage
       shell: bash
       run: |

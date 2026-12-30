@@ -566,6 +566,15 @@ def main():
                 ".github/actions/test/action.yml",
                 "Userland/RootFS/",
             )
+        if branch == "delivery/nebula-fat32-readonly-rootfs-2026-12-29":
+            allowed_prefixes = allowed_prefixes + (
+                ".github/actions/test/action.yml",
+                "Userland/RootFS/build.sh",
+                "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/ata_pio.rs",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/qemu_test.py",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/ata-pio.txt",
+            )
         # PR #429: exact Nebula ATA/MBR/FAT32 probe delivery inventory.
         # Keep this exception in the final changed-path allowlist as well as
         # the top-level manifest allowlist; this is the gate that evaluates
