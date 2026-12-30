@@ -208,5 +208,5 @@ pub fn run_test() {
         crate::fail("ATA FAT32 BPB validation");
     }
     if !verify_rootfs_os_release() { crate::fail("ATA FAT32 /etc/os-release read"); }
-    out!("OMNI8 ATA: real FAT32 /etc/os-release read verified\\n");
+    for byte in b"OMNI8 ATA: real FAT32 /etc/os-release read verified\\n" { crate::putc(*byte); }
 }
