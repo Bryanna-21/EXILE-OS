@@ -89,7 +89,9 @@ fn wait_ready(require_drq:bool)->Result<u8,Error> {
 /// Read one 512-byte sector from the primary-master ATA device using LBA28.
 pub fn read_sector(lba:u32,out:&mut [u8;512])->Result<(),Error> {
     if lba>0x0FFF_FFFF { return Err(Error::InvalidLba); }
-    let _=wait_ready(false)?;
+    // Select the target device before polling its status register. On an idle
+    // QEMU IDE channel the status register reads 0 until a device is selected;
+    // polling first incorrectly reports a present disk as absent.
     outb(DRIVE,0xE0|((lba>>24) as u8 & 0x0F));
     delay_400ns();
     let _=wait_ready(false)?;
@@ -140,9 +142,6 @@ fn fat32_find_entry(partition_lba: u32, sectors_per_cluster: u32, fat_start: u32
     None
 }
 
-/// Read a file from the real Nebula FAT32 rootfs using the initial stable 8.3 alias.
-/// The first runtime slice intentionally exposes /etc/os-release only; VFAT long-name
-/// lookup and general mount semantics are separate follow-up work.
 /// Read a file from the Nebula FAT32 rootfs using bounded, validated 8.3 path components.
 ///
 /// This is a read-only path resolver, not yet a mounted VFS. Each component is resolved
