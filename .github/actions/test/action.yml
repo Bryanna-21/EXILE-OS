@@ -65,6 +65,15 @@ runs:
           --cases ata-pio \
           --disk "${RUNNER_TEMP}/rootfs/nebula-rootfs.img" \
           --out "${RUNNER_TEMP}/nebula-fat32-read"
+    - name: Boot native PID 1 against the real FAT32 rootfs and read /etc/os-release
+      shell: bash
+      env:
+        OMNI8_TARGET: x86_64-unknown-none
+      run: |
+        python3 Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/qemu_test.py \
+          --cases native-rootfs \
+          --disk "${RUNNER_TEMP}/rootfs/nebula-rootfs.img" \
+          --out "${RUNNER_TEMP}/nebula-native-rootfs"
     - name: Boot the exact ISO artifact produced by the image stage
       shell: bash
       run: |
