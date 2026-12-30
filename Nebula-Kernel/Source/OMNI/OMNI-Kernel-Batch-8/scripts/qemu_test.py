@@ -271,7 +271,7 @@ def run_case(name, qemu, grub, out, timeout, disk_image=None):
         if not os.path.isfile(disk_image) or os.path.getsize(disk_image) == 0:
             return "FAIL", f"provided FAT32 disk image is missing or empty: {disk_image}"
         disk = os.path.abspath(disk_image)
-        cmd.extend(["-drive", f"file={disk},format=raw,if=ide,index=0"])
+        cmd.extend(["-drive", f"file={disk},format=raw,if=none,id=nebula-rootfs", "-device", "ide-hd,drive=nebula-rootfs,bus=ide.0,unit=0"])
     try:
         if name == "native-rootfs":
             proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
