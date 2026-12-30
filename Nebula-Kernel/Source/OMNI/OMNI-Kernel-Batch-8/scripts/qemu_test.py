@@ -282,6 +282,7 @@ def run_case(name, qemu, grub, out, timeout, disk_image=None):
             proc.stdin.write(b"exit\\n")
             proc.stdin.flush()
             proc.stdin.close()
+            proc.stdin = None
             serial_bytes, _ = proc.communicate(timeout=timeout)
             status, serial, timed_out = proc.returncode, serial_bytes.decode("utf-8", "replace"), False
         else:
