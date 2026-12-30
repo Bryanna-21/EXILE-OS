@@ -365,6 +365,10 @@ def main():
             "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/ata_pio.rs",
             "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/qemu_test.py",
             "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/ata-pio.txt",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/build.sh",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/native-rootfs.txt",
+                "Userland/Boot/init.S",
         )
     if branch == "delivery/euk-k5-release-readiness-2026-12-12":
         subprocess.run(["git", "-C", str(REPO), "fetch", "origin", "main"], check=True, capture_output=True, text=True)
@@ -566,14 +570,18 @@ def main():
                 ".github/actions/test/action.yml",
                 "Userland/RootFS/",
             )
-        if branch == "delivery/nebula-fat32-readonly-rootfs-2026-12-29":
+        if branch == "delivery/nebula-rootfs-native-file-io-2026-12-30":
             allowed_prefixes = allowed_prefixes + (
                 ".github/actions/test/action.yml",
                 "Userland/RootFS/build.sh",
+                "Userland/Boot/init.S",
                 "Nebula-Kernel/Source/OMNI/NEBULA-BATCH8-OVERLAY.json",
                 "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/ata_pio.rs",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/build.sh",
                 "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/qemu_test.py",
                 "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/ata-pio.txt",
+                "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/native-rootfs.txt",
             )
         # PR #429: exact Nebula ATA/MBR/FAT32 probe delivery inventory.
         # Keep this exception in the final changed-path allowlist as well as

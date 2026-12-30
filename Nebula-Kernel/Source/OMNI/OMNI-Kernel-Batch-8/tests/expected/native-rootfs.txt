@@ -1,0 +1,10 @@
+# CONTAINS
+OMNI8 BOOT: start
+OMNI8 INITRD: omni-init discovered
+OMNI8 INIT: transactional scheduler launch committed
+Nebula OS shell (native user process)
+nebula> cat /etc/os-release
+PRETTY_NAME="EXILE OS Nebula"
+nebula> exit
+OMNI8 INIT: PID 1 gracefully shut down and resources reclaimed
+OMNI8 TEST PASS

@@ -1,4 +1,4 @@
-/* Native PID 1: minimal interactive serial shell for the first bootable slice. */
+/* Native PID 1: interactive serial shell with read-only rootfs file access. */
 .section .text
 .global _start
 .type _start, @function
@@ -57,13 +57,13 @@ _start:
     cmpq $4, %r12
     jne .Lcheck_version
     cmpb $'h', .Lline
-    jne .Lunknown
+    jne .Lcheck_exit
     cmpb $'e', .Lline+1
-    jne .Lunknown
+    jne .Lcheck_exit
     cmpb $'l', .Lline+2
-    jne .Lunknown
+    jne .Lcheck_exit
     cmpb $'p', .Lline+3
-    jne .Lunknown
+    jne .Lcheck_exit
     leaq .Lhelp(%rip), %rdi
     movl $.Lhelp_len, %esi
     call .Lwrite
@@ -72,40 +72,113 @@ _start:
     cmpq $7, %r12
     jne .Lcheck_clear
     cmpb $'v', .Lline
-    jne .Lunknown
+    jne .Lcheck_clear
     cmpb $'e', .Lline+1
-    jne .Lunknown
+    jne .Lcheck_clear
     cmpb $'r', .Lline+2
-    jne .Lunknown
+    jne .Lcheck_clear
     cmpb $'s', .Lline+3
-    jne .Lunknown
+    jne .Lcheck_clear
     cmpb $'i', .Lline+4
-    jne .Lunknown
+    jne .Lcheck_clear
     cmpb $'o', .Lline+5
-    jne .Lunknown
+    jne .Lcheck_clear
     cmpb $'n', .Lline+6
-    jne .Lunknown
+    jne .Lcheck_clear
     leaq .Lversion(%rip), %rdi
     movl $.Lversion_len, %esi
     call .Lwrite
     jmp .Lreset
 .Lcheck_clear:
     cmpq $5, %r12
-    jne .Lunknown
+    jne .Lcheck_cat
     cmpb $'c', .Lline
-    jne .Lunknown
+    jne .Lcheck_cat
     cmpb $'l', .Lline+1
-    jne .Lunknown
+    jne .Lcheck_cat
     cmpb $'e', .Lline+2
-    jne .Lunknown
+    jne .Lcheck_cat
     cmpb $'a', .Lline+3
-    jne .Lunknown
+    jne .Lcheck_cat
     cmpb $'r', .Lline+4
-    jne .Lunknown
+    jne .Lcheck_cat
     leaq .Lclear(%rip), %rdi
     movl $.Lclear_len, %esi
     call .Lwrite
     jmp .Lreset
+.Lcheck_cat:
+    cmpq $19, %r12
+    jne .Lcheck_exit
+    cmpb $'c', .Lline
+    jne .Lcheck_exit
+    cmpb $'a', .Lline+1
+    jne .Lcheck_exit
+    cmpb $'t', .Lline+2
+    jne .Lcheck_exit
+    cmpb $' ', .Lline+3
+    jne .Lcheck_exit
+    cmpb $'/', .Lline+4
+    jne .Lcheck_exit
+    cmpb $'e', .Lline+5
+    jne .Lcheck_exit
+    cmpb $'t', .Lline+6
+    jne .Lcheck_exit
+    cmpb $'c', .Lline+7
+    jne .Lcheck_exit
+    cmpb $'/', .Lline+8
+    jne .Lcheck_exit
+    cmpb $'o', .Lline+9
+    jne .Lcheck_exit
+    cmpb $'s', .Lline+10
+    jne .Lcheck_exit
+    cmpb $'-', .Lline+11
+    jne .Lcheck_exit
+    cmpb $'r', .Lline+12
+    jne .Lcheck_exit
+    cmpb $'e', .Lline+13
+    jne .Lcheck_exit
+    cmpb $'l', .Lline+14
+    jne .Lcheck_exit
+    cmpb $'e', .Lline+15
+    jne .Lcheck_exit
+    cmpb $'a', .Lline+16
+    jne .Lcheck_exit
+    cmpb $'s', .Lline+17
+    jne .Lcheck_exit
+    cmpb $'e', .Lline+18
+    jne .Lcheck_exit
+    leaq .Lrootfs_path(%rip), %rdi
+    movl $15, %esi
+    leaq .Lfile_buffer(%rip), %rdx
+    movl $4096, %r10d
+    movl $0x1FD, %eax
+    syscall
+    testq %rax, %rax
+    jle .Lfile_error
+    movq %rax, %rsi
+    leaq .Lfile_buffer(%rip), %rdi
+    call .Lwrite
+    jmp .Lreset
+.Lfile_error:
+    leaq .Lfile_error_text(%rip), %rdi
+    movl $.Lfile_error_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lcheck_exit:
+    cmpq $4, %r12
+    jne .Lunknown
+    cmpb $'e', .Lline
+    jne .Lunknown
+    cmpb $'x', .Lline+1
+    jne .Lunknown
+    cmpb $'i', .Lline+2
+    jne .Lunknown
+    cmpb $'t', .Lline+3
+    jne .Lunknown
+    movl $42, %edi
+    movl $0x101, %eax
+    syscall
+    jmp .Lread
 .Lunknown:
     leaq .Lunknown_text(%rip), %rdi
     movl $.Lunknown_len, %esi
@@ -117,7 +190,6 @@ _start:
     movl $0x1F0, %eax
     syscall
     jmp .Lread
-
 .Lwrite:
     movl $0x200, %eax
     syscall
@@ -128,18 +200,24 @@ _start:
 .set .Lbanner_len, . - .Lbanner
 .Lprompt_text: .ascii "nebula> "
 .set .Lprompt_len, . - .Lprompt_text
-.Lhelp: .ascii "Commands: help, version, clear\r\n"
+.Lhelp: .ascii "Commands: help, version, clear, cat /etc/os-release, exit\r\n"
 .set .Lhelp_len, . - .Lhelp
 .Lversion: .ascii "Nebula OS MVP 0.1\r\n"
 .set .Lversion_len, . - .Lversion
 .Lclear: .ascii "\033[2J\033[H"
 .set .Lclear_len, . - .Lclear
+.Lrootfs_path: .ascii "/etc/os-release"
+.Lfile_error_text: .ascii "cat: unable to read /etc/os-release\r\n"
+.set .Lfile_error_len, . - .Lfile_error_text
 .Lunknown_text: .ascii "Unknown command. Type help.\r\n"
 .set .Lunknown_len, . - .Lunknown_text
 .Lnewline: .ascii "\r\n"
 .Lerase: .ascii "\b \b"
+
 .section .bss
 .align 16
 .Linput: .skip 64
 .Lline: .skip 128
 .Lchar: .skip 1
+.align 16
+.Lfile_buffer: .skip 4096

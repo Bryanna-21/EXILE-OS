@@ -9,7 +9,7 @@ const ALT_STATUS:u16=0x3F6; const BSY:u8=0x80; const DRQ:u8=0x08;
 const ERR:u8=0x01; const DF:u8=0x20; const POLL_LIMIT:usize=1_000_000;
 
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
-pub enum Error { InvalidLba, NoDevice, Timeout, DeviceFault(u8), DeviceError(u8), InvalidMbr, NoFat32Partition, InvalidFat32BootSector }
+pub enum Error { InvalidLba, NoDevice, Timeout, DeviceFault(u8), DeviceError(u8), InvalidMbr, NoFat32Partition, InvalidFat32BootSector, InvalidPath, NotFound, BufferTooSmall }
 
 #[derive(Clone, Copy)]
 struct Partition { first_lba: u32, sectors: u32 }
@@ -106,11 +106,12 @@ pub fn read_sector(lba:u32,out:&mut [u8;512])->Result<(),Error> {
 }
 
 
-fn fat32_find_entry(partition_lba: u32, sectors_per_cluster: u32, fat_start: u32, fat_sectors: u32, data_start: u32, cluster: u32, wanted: &[u8; 11], want_directory: bool) -> Option<(u32, u32)> {
+fn fat32_find_entry(partition_lba: u32, sectors_per_cluster: u32, fat_start: u32, fat_sectors: u32, data_start: u32, total_sectors: u32, cluster: u32, wanted: &[u8; 11], want_directory: bool) -> Option<(u32, u32)> {
     let mut current = cluster;
     for _ in 0..128 {
         if current < 2 { return None; }
         let first_sector = data_start.checked_add((current - 2).checked_mul(sectors_per_cluster)?)?;
+        if first_sector.checked_add(sectors_per_cluster)? > total_sectors { return None; }
         for sector_index in 0..sectors_per_cluster {
             let mut sector = [0u8; 512];
             read_sector(partition_lba.checked_add(first_sector)?.checked_add(sector_index)?, &mut sector).ok()?;
@@ -139,6 +140,96 @@ fn fat32_find_entry(partition_lba: u32, sectors_per_cluster: u32, fat_start: u32
     None
 }
 
+/// Read a file from the real Nebula FAT32 rootfs using the initial stable 8.3 alias.
+/// The first runtime slice intentionally exposes /etc/os-release only; VFAT long-name
+/// lookup and general mount semantics are separate follow-up work.
+pub fn read_rootfs_file(path: &[u8], output: &mut [u8]) -> Result<usize, Error> {
+    if path != b"/etc/os-release" && path != b"etc/os-release" {
+        return Err(Error::NotFound);
+    }
+    let mut mbr = [0u8; 512];
+    read_sector(0, &mut mbr)?;
+    let partition = find_fat32_partition(&mbr)?;
+    let mut bpb = [0u8; 512];
+    read_sector(partition.first_lba, &mut bpb)?;
+    validate_fat32_boot_sector(&bpb, partition)?;
+    let spc = bpb[13] as u32;
+    let reserved = u16::from_le_bytes([bpb[14], bpb[15]]) as u32;
+    let fats = bpb[16] as u32;
+    let fat_size = le32(&bpb, 36);
+    let root_cluster = le32(&bpb, 44);
+    let fat_start = reserved;
+    let data_start = fats.checked_mul(fat_size)
+        .and_then(|n| reserved.checked_add(n))
+        .ok_or(Error::InvalidFat32BootSector)?;
+    if spc == 0 || data_start >= le32(&bpb, 32) {
+        return Err(Error::InvalidFat32BootSector);
+    }
+    let (etc_cluster, _) = fat32_find_entry(
+        partition.first_lba, spc, fat_start, fat_size, data_start, le32(&bpb, 32),
+        root_cluster, b"ETC        ", true,
+    ).ok_or(Error::NotFound)?;
+    let (mut cluster, size) = fat32_find_entry(
+        partition.first_lba, spc, fat_start, fat_size, data_start, le32(&bpb, 32),
+        etc_cluster, b"OSREL   TXT", false,
+    ).ok_or(Error::NotFound)?;
+    let length = size as usize;
+    if length > output.len() {
+        return Err(Error::BufferTooSmall);
+    }
+    let mut copied = 0usize;
+    for _ in 0..128 {
+        if copied >= length {
+            return Ok(copied);
+        }
+        if cluster < 2 {
+            return Err(Error::InvalidFat32BootSector);
+        }
+        let first_sector = data_start
+            .checked_add((cluster - 2).checked_mul(spc).ok_or(Error::InvalidFat32BootSector)?)
+            .ok_or(Error::InvalidFat32BootSector)?;
+        if first_sector.checked_add(spc).is_none_or(|end| end > le32(&bpb, 32)) {
+            return Err(Error::InvalidFat32BootSector);
+        }
+        for sector_index in 0..spc {
+            if copied >= length { break; }
+            let lba = partition.first_lba
+                .checked_add(first_sector)
+                .and_then(|n| n.checked_add(sector_index))
+                .ok_or(Error::InvalidFat32BootSector)?;
+            let mut sector = [0u8; 512];
+            read_sector(lba, &mut sector)?;
+            let count = core::cmp::min(512, length - copied);
+            output[copied..copied + count].copy_from_slice(&sector[..count]);
+            copied += count;
+        }
+        if copied >= length {
+            return Ok(copied);
+        }
+        let fat_byte = cluster.checked_mul(4).ok_or(Error::InvalidFat32BootSector)?;
+        let fat_sector_index = fat_byte / 512;
+        if fat_sector_index >= fat_size {
+            return Err(Error::InvalidFat32BootSector);
+        }
+        let mut fat_sector = [0u8; 512];
+        read_sector(
+            partition.first_lba.checked_add(fat_start)
+                .and_then(|n| n.checked_add(fat_sector_index))
+                .ok_or(Error::InvalidFat32BootSector)?,
+            &mut fat_sector,
+        )?;
+        let offset = (fat_byte % 512) as usize;
+        cluster = u32::from_le_bytes([
+            fat_sector[offset], fat_sector[offset + 1],
+            fat_sector[offset + 2], fat_sector[offset + 3],
+        ]) & 0x0FFF_FFFF;
+        if cluster >= 0x0FFF_FFF8 || cluster < 2 {
+            return Err(Error::InvalidFat32BootSector);
+        }
+    }
+    Err(Error::InvalidFat32BootSector)
+}
+
 /// Reads the real /etc/os-release payload via its stable 8.3 mirror in the FAT32 volume.
 fn verify_rootfs_os_release() -> bool {
     let mut mbr = [0u8; 512];
@@ -154,10 +245,10 @@ fn verify_rootfs_os_release() -> bool {
     let fat_start = reserved;
     let Some(data_start) = fats.checked_mul(fat_size).and_then(|n| reserved.checked_add(n)) else { return false; };
     if data_start >= le32(&bpb, 32) { return false; }
-    let (etc_cluster, _) = match fat32_find_entry(partition.first_lba, spc, fat_start, fat_size, data_start, root_cluster, b"ETC        ", true) {
+    let (etc_cluster, _) = match fat32_find_entry(partition.first_lba, spc, fat_start, fat_size, data_start, le32(&bpb, 32), root_cluster, b"ETC        ", true) {
         Some(v) => v, None => return false
     };
-    let (file_cluster, file_size) = match fat32_find_entry(partition.first_lba, spc, fat_start, fat_size, data_start, etc_cluster, b"OSREL   TXT", false) {
+    let (file_cluster, file_size) = match fat32_find_entry(partition.first_lba, spc, fat_start, fat_size, data_start, le32(&bpb, 32), etc_cluster, b"OSREL   TXT", false) {
         Some(v) if v.0 >= 2 && v.1 > 0 && v.1 <= 512 => v, _ => return false
     };
     let Some(file_sector) = file_cluster.checked_sub(2).and_then(|n| n.checked_mul(spc)).and_then(|n| data_start.checked_add(n)) else { return false; };
