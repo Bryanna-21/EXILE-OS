@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Boot the native-userland ISO and exercise the serial shell through QEMU."""
+"""Boot native PID 1 and verify multiple real FAT32 rootfs reads through QEMU."""
 import os
 import select
 import shutil
 import subprocess
 import sys
 import time
+
 
 def main():
     if len(sys.argv) != 2:
@@ -24,7 +25,12 @@ def main():
     proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, bufsize=0)
     transcript = bytearray()
-    sent = False
+    commands = [
+        (b"help\\n", b"Commands: help, version, clear, cat <path>"),
+        (b"cat /etc/fstab\\n", b"# Nebula MVP filesystem table."),
+        (b"cat /etc/motd\\n", b"Welcome to EXILE OS (Nebula)."),
+    ]
+    next_command = 0
     deadline = time.monotonic() + 75
     try:
         while time.monotonic() < deadline:
@@ -37,20 +43,25 @@ def main():
                 if b"OMNI8 FAIL:" in transcript or b"NEBULA FAIL:" in transcript:
                     print(transcript.decode("utf-8", errors="replace"))
                     raise SystemExit("FAIL: kernel reported a boot/runtime error")
-                if not sent and b"nebula> " in transcript:
-                    proc.stdin.write(b"help\n")
-                    proc.stdin.flush()
-                    sent = True
-                if sent and b"Commands: help, version, clear" in transcript:
-                    print(transcript.decode("utf-8", errors="replace"))
-                    print("PASS: native PID 1 launched the shell; help command responded.")
-                    return 0
+                if next_command < len(commands):
+                    command_bytes, expected = commands[next_command]
+                    if expected in transcript:
+                        next_command += 1
+                        if next_command == len(commands):
+                            print(transcript.decode("utf-8", errors="replace"))
+                            print("PASS: native PID 1 read two distinct files from the FAT32 rootfs.")
+                            return 0
+                        proc.stdin.write(commands[next_command][0])
+                        proc.stdin.flush()
+                    elif next_command == 0 and b"nebula> " in transcript:
+                        proc.stdin.write(command_bytes)
+                        proc.stdin.flush()
             if proc.poll() is not None:
                 break
         print(transcript.decode("utf-8", errors="replace"))
-        if not sent:
+        if next_command == 0:
             raise SystemExit("FAIL: native shell prompt did not appear")
-        raise SystemExit("FAIL: shell did not answer help/version before timeout")
+        raise SystemExit("FAIL: shell did not complete the multi-file rootfs read test")
     finally:
         if proc.poll() is None:
             proc.terminate()
@@ -59,6 +70,7 @@ def main():
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait()
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
