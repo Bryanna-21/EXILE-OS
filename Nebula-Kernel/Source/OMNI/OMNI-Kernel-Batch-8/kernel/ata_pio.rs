@@ -143,10 +143,21 @@ fn fat32_find_entry(partition_lba: u32, sectors_per_cluster: u32, fat_start: u32
 /// Read a file from the real Nebula FAT32 rootfs using the initial stable 8.3 alias.
 /// The first runtime slice intentionally exposes /etc/os-release only; VFAT long-name
 /// lookup and general mount semantics are separate follow-up work.
+/// Read a file from the Nebula FAT32 rootfs using bounded, validated 8.3 path components.
+///
+/// This is a read-only path resolver, not yet a mounted VFS. Each component is resolved
+/// relative to the preceding directory cluster. VFAT long-name lookup is intentionally
+/// deferred; ordinary short names (including the rootfs builder's aliases) are supported.
 pub fn read_rootfs_file(path: &[u8], output: &mut [u8]) -> Result<usize, Error> {
-    if path != b"/etc/os-release" && path != b"etc/os-release" {
-        return Err(Error::NotFound);
+    const MAX_PATH: usize = 128;
+    if path.is_empty() || path.len() > MAX_PATH || output.is_empty() {
+        return Err(Error::InvalidPath);
     }
+    let path = path.strip_prefix(b"/").unwrap_or(path);
+    if path.is_empty() || path.ends_with(b"/") || path.contains(&0) {
+        return Err(Error::InvalidPath);
+    }
+
     let mut mbr = [0u8; 512];
     read_sector(0, &mut mbr)?;
     let partition = find_fat32_partition(&mbr)?;
@@ -158,25 +169,60 @@ pub fn read_rootfs_file(path: &[u8], output: &mut [u8]) -> Result<usize, Error> 
     let fats = bpb[16] as u32;
     let fat_size = le32(&bpb, 36);
     let root_cluster = le32(&bpb, 44);
+    let total_sectors = le32(&bpb, 32);
     let fat_start = reserved;
     let data_start = fats.checked_mul(fat_size)
         .and_then(|n| reserved.checked_add(n))
         .ok_or(Error::InvalidFat32BootSector)?;
-    if spc == 0 || data_start >= le32(&bpb, 32) {
+    if spc == 0 || data_start >= total_sectors {
         return Err(Error::InvalidFat32BootSector);
     }
-    let (etc_cluster, _) = fat32_find_entry(
-        partition.first_lba, spc, fat_start, fat_size, data_start, le32(&bpb, 32),
-        root_cluster, b"ETC        ", true,
-    ).ok_or(Error::NotFound)?;
-    let (mut cluster, size) = fat32_find_entry(
-        partition.first_lba, spc, fat_start, fat_size, data_start, le32(&bpb, 32),
-        etc_cluster, b"OSREL   TXT", false,
-    ).ok_or(Error::NotFound)?;
-    let length = size as usize;
+
+    let mut directory = root_cluster;
+    let mut components = path.split(|b| *b == b'/').peekable();
+    let mut file_cluster = 0u32;
+    let mut file_size = 0u32;
+    while let Some(component) = components.next() {
+        if component.is_empty() || component == b"." || component == b".." {
+            return Err(Error::InvalidPath);
+        }
+        let mut alias = [b' '; 11];
+        let dot = component.iter().position(|b| *b == b'.');
+        let (base, extension) = match dot {
+            Some(index) if component[index + 1..].iter().all(|b| *b != b'.') =>
+                (&component[..index], &component[index + 1..]),
+            Some(_) => return Err(Error::InvalidPath),
+            None => (component, &[][..]),
+        };
+        if base.is_empty() || base.len() > 8 || extension.len() > 3 {
+            return Err(Error::InvalidPath);
+        }
+        for (i, byte) in base.iter().chain(extension.iter()).enumerate() {
+            if !byte.is_ascii_alphanumeric() && *byte != b'_' && *byte != b'-' {
+                return Err(Error::InvalidPath);
+            }
+            let target = if i < base.len() { i } else { 8 + i - base.len() };
+            alias[target] = byte.to_ascii_uppercase();
+        }
+
+        let final_component = components.peek().is_none();
+        let (cluster, size) = fat32_find_entry(
+            partition.first_lba, spc, fat_start, fat_size, data_start,
+            total_sectors, directory, &alias, !final_component,
+        ).ok_or(Error::NotFound)?;
+        if final_component {
+            file_cluster = cluster;
+            file_size = size;
+        } else {
+            directory = cluster;
+        }
+    }
+
+    let length = file_size as usize;
     if length > output.len() {
         return Err(Error::BufferTooSmall);
     }
+    let mut cluster = file_cluster;
     let mut copied = 0usize;
     for _ in 0..128 {
         if copied >= length {
@@ -188,7 +234,7 @@ pub fn read_rootfs_file(path: &[u8], output: &mut [u8]) -> Result<usize, Error> 
         let first_sector = data_start
             .checked_add((cluster - 2).checked_mul(spc).ok_or(Error::InvalidFat32BootSector)?)
             .ok_or(Error::InvalidFat32BootSector)?;
-        if first_sector.checked_add(spc).is_none_or(|end| end > le32(&bpb, 32)) {
+        if first_sector.checked_add(spc).is_none_or(|end| end > total_sectors) {
             return Err(Error::InvalidFat32BootSector);
         }
         for sector_index in 0..spc {
