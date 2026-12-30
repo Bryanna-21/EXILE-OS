@@ -108,8 +108,8 @@
     },
     {
       "path": "kernel/ata_pio.rs",
-      "git_blob_sha": "645fe96f1dea031babb9dcb1167f42fe8b135a83",
-      "bytes": 10216
+      "git_blob_sha": "07ae0bca93b35cd245e8bf8cfc959fe0827df034",
+      "bytes": 10246
     },
     {
       "path": "kernel/main.rs",
