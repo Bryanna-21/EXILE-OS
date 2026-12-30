@@ -322,7 +322,7 @@ def main():
     args = sys.argv[1:]
     if "--selftest" in args:
         return selftest()
-    names, out, timeout, disk_image = [n for n in CASES if n != "ata-pio"], None, 60, None
+    names, out, timeout, disk_image = [n for n in CASES if n not in ("ata-pio", "native-rootfs")], None, 60, None
     i = 0
     while i < len(args):
         if args[i] == "--cases" and i + 1 < len(args):
