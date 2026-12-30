@@ -26,9 +26,9 @@ def main():
                             stderr=subprocess.STDOUT, bufsize=0)
     transcript = bytearray()
     commands = [
-        (b"help\\n", b"Commands: help, version, clear, cat <path>"),
-        (b"cat /etc/fstab\\n", b"# Nebula MVP filesystem table."),
-        (b"cat /etc/motd\\n", b"Welcome to EXILE OS (Nebula)."),
+        (b"help\n", b"Commands: help, version, clear, cat <path>"),
+        (b"cat /etc/fstab\n", b"# Nebula MVP filesystem table."),
+        (b"cat /etc/motd\n", b"Welcome to EXILE OS (Nebula)."),
     ]
     next_command = 0
     deadline = time.monotonic() + 75
