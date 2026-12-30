@@ -158,8 +158,8 @@
     },
     {
       "path": "scripts/qemu_test.py",
-      "git_blob_sha": "9bfac9f1369e07a4713da6c1e0199d40a6e8e664",
-      "bytes": 17984
+      "git_blob_sha": "3880ff5d235459226ccf1b3e66109cc593055fb0",
+      "bytes": 18215
     },
     {
       "path": "scripts/verify.sh",
