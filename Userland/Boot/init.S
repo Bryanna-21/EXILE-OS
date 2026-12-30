@@ -91,8 +91,800 @@ _start:
     jmp .Lreset
 .Lcheck_clear:
     cmpq $5, %r12
+    jne .Lcheck_cat
+    cmpb 
     jne .Lunknown
-    cmpb $'c', .Lline
+    cmpb $'l', .Lline+1
+    jne .Lunknown
+    cmpb $'e', .Lline+2
+    jne .Lunknown
+    cmpb $'a', .Lline+3
+    jne .Lunknown
+    cmpb $'r', .Lline+4
+    jne .Lunknown
+    leaq .Lclear(%rip), %rdi
+    movl $.Lclear_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lcheck_cat:
+    cmpq $19, %r12
+    jne .Lcheck_exit
+    cmpb 
+    movl $.Lunknown_len, %esi
+    call .Lwrite
+.Lreset:
+    xorq %r12, %r12
+    jmp .Lprompt
+.Lyield:
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lread
+
+.Lwrite:
+    movl $0x200, %eax
+    syscall
+    ret
+
+.section .rodata
+.Lbanner: .ascii "Nebula OS shell (native user process)\r\nType help for commands.\r\n"
+.set .Lbanner_len, . - .Lbanner
+.Lprompt_text: .ascii "nebula> "
+.set .Lprompt_len, . - .Lprompt_text
+.Lhelp: .ascii "Commands: help, version, clear\r\n"
+.set .Lhelp_len, . - .Lhelp
+.Lversion: .ascii "Nebula OS MVP 0.1\r\n"
+.set .Lversion_len, . - .Lversion
+.Lclear: .ascii "\033[2J\033[H"
+.set .Lclear_len, . - .Lclear
+.Lunknown_text: .ascii "Unknown command. Type help.\r\n"
+.set .Lunknown_len, . - .Lunknown_text
+.Lnewline: .ascii "\r\n"
+.Lerase: .ascii "\b \b"
+.section .bss
+.align 16
+.Linput: .skip 64
+.Lline: .skip 128
+.Lchar: .skip 1
+.align 16
+.Lfile_buffer: .skip 4096
+c', .Lline
+    jne .Lunknown
+    cmpb $'l', .Lline+1
+    jne .Lunknown
+    cmpb $'e', .Lline+2
+    jne .Lunknown
+    cmpb $'a', .Lline+3
+    jne .Lunknown
+    cmpb $'r', .Lline+4
+    jne .Lunknown
+    leaq .Lclear(%rip), %rdi
+    movl $.Lclear_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lunknown:
+    leaq .Lunknown_text(%rip), %rdi
+    movl $.Lunknown_len, %esi
+    call .Lwrite
+.Lreset:
+    xorq %r12, %r12
+    jmp .Lprompt
+.Lyield:
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lread
+
+.Lwrite:
+    movl $0x200, %eax
+    syscall
+    ret
+
+.section .rodata
+.Lbanner: .ascii "Nebula OS shell (native user process)\r\nType help for commands.\r\n"
+.set .Lbanner_len, . - .Lbanner
+.Lprompt_text: .ascii "nebula> "
+.set .Lprompt_len, . - .Lprompt_text
+.Lhelp: .ascii "Commands: help, version, clear\r\n"
+.set .Lhelp_len, . - .Lhelp
+.Lversion: .ascii "Nebula OS MVP 0.1\r\n"
+.set .Lversion_len, . - .Lversion
+.Lclear: .ascii "\033[2J\033[H"
+.set .Lclear_len, . - .Lclear
+.Lunknown_text: .ascii "Unknown command. Type help.\r\n"
+.set .Lunknown_len, . - .Lunknown_text
+.Lnewline: .ascii "\r\n"
+.Lerase: .ascii "\b \b"
+.section .bss
+.align 16
+.Linput: .skip 64
+.Lline: .skip 128
+.Lchar: .skip 1
+c', .Lline
+    jne .Lunknown
+    cmpb 
+    movl $.Lunknown_len, %esi
+    call .Lwrite
+.Lreset:
+    xorq %r12, %r12
+    jmp .Lprompt
+.Lyield:
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lread
+
+.Lwrite:
+    movl $0x200, %eax
+    syscall
+    ret
+
+.section .rodata
+.Lbanner: .ascii "Nebula OS shell (native user process)\r\nType help for commands.\r\n"
+.set .Lbanner_len, . - .Lbanner
+.Lprompt_text: .ascii "nebula> "
+.set .Lprompt_len, . - .Lprompt_text
+.Lhelp: .ascii "Commands: help, version, clear\r\n"
+.set .Lhelp_len, . - .Lhelp
+.Lversion: .ascii "Nebula OS MVP 0.1\r\n"
+.set .Lversion_len, . - .Lversion
+.Lclear: .ascii "\033[2J\033[H"
+.set .Lclear_len, . - .Lclear
+.Lunknown_text: .ascii "Unknown command. Type help.\r\n"
+.set .Lunknown_len, . - .Lunknown_text
+.Lnewline: .ascii "\r\n"
+.Lerase: .ascii "\b \b"
+.section .bss
+.align 16
+.Linput: .skip 64
+.Lline: .skip 128
+.Lchar: .skip 1
+c', .Lline
+    jne .Lunknown
+    cmpb $'l', .Lline+1
+    jne .Lunknown
+    cmpb $'e', .Lline+2
+    jne .Lunknown
+    cmpb $'a', .Lline+3
+    jne .Lunknown
+    cmpb $'r', .Lline+4
+    jne .Lunknown
+    leaq .Lclear(%rip), %rdi
+    movl $.Lclear_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lunknown:
+    leaq .Lunknown_text(%rip), %rdi
+    movl $.Lunknown_len, %esi
+    call .Lwrite
+.Lreset:
+    xorq %r12, %r12
+    jmp .Lprompt
+.Lyield:
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lread
+
+.Lwrite:
+    movl $0x200, %eax
+    syscall
+    ret
+
+.section .rodata
+.Lbanner: .ascii "Nebula OS shell (native user process)\r\nType help for commands.\r\n"
+.set .Lbanner_len, . - .Lbanner
+.Lprompt_text: .ascii "nebula> "
+.set .Lprompt_len, . - .Lprompt_text
+.Lhelp: .ascii "Commands: help, version, clear\r\n"
+.set .Lhelp_len, . - .Lhelp
+.Lversion: .ascii "Nebula OS MVP 0.1\r\n"
+.set .Lversion_len, . - .Lversion
+.Lclear: .ascii "\033[2J\033[H"
+.set .Lclear_len, . - .Lclear
+.Lunknown_text: .ascii "Unknown command. Type help.\r\n"
+.set .Lunknown_len, . - .Lunknown_text
+.Lnewline: .ascii "\r\n"
+.Lerase: .ascii "\b \b"
+.section .bss
+.align 16
+.Linput: .skip 64
+.Lline: .skip 128
+.Lchar: .skip 1
+a', .Lline+1
+    jne .Lunknown
+    cmpb 
+    movl $.Lunknown_len, %esi
+    call .Lwrite
+.Lreset:
+    xorq %r12, %r12
+    jmp .Lprompt
+.Lyield:
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lread
+
+.Lwrite:
+    movl $0x200, %eax
+    syscall
+    ret
+
+.section .rodata
+.Lbanner: .ascii "Nebula OS shell (native user process)\r\nType help for commands.\r\n"
+.set .Lbanner_len, . - .Lbanner
+.Lprompt_text: .ascii "nebula> "
+.set .Lprompt_len, . - .Lprompt_text
+.Lhelp: .ascii "Commands: help, version, clear\r\n"
+.set .Lhelp_len, . - .Lhelp
+.Lversion: .ascii "Nebula OS MVP 0.1\r\n"
+.set .Lversion_len, . - .Lversion
+.Lclear: .ascii "\033[2J\033[H"
+.set .Lclear_len, . - .Lclear
+.Lunknown_text: .ascii "Unknown command. Type help.\r\n"
+.set .Lunknown_len, . - .Lunknown_text
+.Lnewline: .ascii "\r\n"
+.Lerase: .ascii "\b \b"
+.section .bss
+.align 16
+.Linput: .skip 64
+.Lline: .skip 128
+.Lchar: .skip 1
+c', .Lline
+    jne .Lunknown
+    cmpb $'l', .Lline+1
+    jne .Lunknown
+    cmpb $'e', .Lline+2
+    jne .Lunknown
+    cmpb $'a', .Lline+3
+    jne .Lunknown
+    cmpb $'r', .Lline+4
+    jne .Lunknown
+    leaq .Lclear(%rip), %rdi
+    movl $.Lclear_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lunknown:
+    leaq .Lunknown_text(%rip), %rdi
+    movl $.Lunknown_len, %esi
+    call .Lwrite
+.Lreset:
+    xorq %r12, %r12
+    jmp .Lprompt
+.Lyield:
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lread
+
+.Lwrite:
+    movl $0x200, %eax
+    syscall
+    ret
+
+.section .rodata
+.Lbanner: .ascii "Nebula OS shell (native user process)\r\nType help for commands.\r\n"
+.set .Lbanner_len, . - .Lbanner
+.Lprompt_text: .ascii "nebula> "
+.set .Lprompt_len, . - .Lprompt_text
+.Lhelp: .ascii "Commands: help, version, clear\r\n"
+.set .Lhelp_len, . - .Lhelp
+.Lversion: .ascii "Nebula OS MVP 0.1\r\n"
+.set .Lversion_len, . - .Lversion
+.Lclear: .ascii "\033[2J\033[H"
+.set .Lclear_len, . - .Lclear
+.Lunknown_text: .ascii "Unknown command. Type help.\r\n"
+.set .Lunknown_len, . - .Lunknown_text
+.Lnewline: .ascii "\r\n"
+.Lerase: .ascii "\b \b"
+.section .bss
+.align 16
+.Linput: .skip 64
+.Lline: .skip 128
+.Lchar: .skip 1
+t', .Lline+2
+    jne .Lunknown
+    cmpb 
+    movl $.Lunknown_len, %esi
+    call .Lwrite
+.Lreset:
+    xorq %r12, %r12
+    jmp .Lprompt
+.Lyield:
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lread
+
+.Lwrite:
+    movl $0x200, %eax
+    syscall
+    ret
+
+.section .rodata
+.Lbanner: .ascii "Nebula OS shell (native user process)\r\nType help for commands.\r\n"
+.set .Lbanner_len, . - .Lbanner
+.Lprompt_text: .ascii "nebula> "
+.set .Lprompt_len, . - .Lprompt_text
+.Lhelp: .ascii "Commands: help, version, clear\r\n"
+.set .Lhelp_len, . - .Lhelp
+.Lversion: .ascii "Nebula OS MVP 0.1\r\n"
+.set .Lversion_len, . - .Lversion
+.Lclear: .ascii "\033[2J\033[H"
+.set .Lclear_len, . - .Lclear
+.Lunknown_text: .ascii "Unknown command. Type help.\r\n"
+.set .Lunknown_len, . - .Lunknown_text
+.Lnewline: .ascii "\r\n"
+.Lerase: .ascii "\b \b"
+.section .bss
+.align 16
+.Linput: .skip 64
+.Lline: .skip 128
+.Lchar: .skip 1
+c', .Lline
+    jne .Lunknown
+    cmpb $'l', .Lline+1
+    jne .Lunknown
+    cmpb $'e', .Lline+2
+    jne .Lunknown
+    cmpb $'a', .Lline+3
+    jne .Lunknown
+    cmpb $'r', .Lline+4
+    jne .Lunknown
+    leaq .Lclear(%rip), %rdi
+    movl $.Lclear_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lunknown:
+    leaq .Lunknown_text(%rip), %rdi
+    movl $.Lunknown_len, %esi
+    call .Lwrite
+.Lreset:
+    xorq %r12, %r12
+    jmp .Lprompt
+.Lyield:
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lread
+
+.Lwrite:
+    movl $0x200, %eax
+    syscall
+    ret
+
+.section .rodata
+.Lbanner: .ascii "Nebula OS shell (native user process)\r\nType help for commands.\r\n"
+.set .Lbanner_len, . - .Lbanner
+.Lprompt_text: .ascii "nebula> "
+.set .Lprompt_len, . - .Lprompt_text
+.Lhelp: .ascii "Commands: help, version, clear\r\n"
+.set .Lhelp_len, . - .Lhelp
+.Lversion: .ascii "Nebula OS MVP 0.1\r\n"
+.set .Lversion_len, . - .Lversion
+.Lclear: .ascii "\033[2J\033[H"
+.set .Lclear_len, . - .Lclear
+.Lunknown_text: .ascii "Unknown command. Type help.\r\n"
+.set .Lunknown_len, . - .Lunknown_text
+.Lnewline: .ascii "\r\n"
+.Lerase: .ascii "\b \b"
+.section .bss
+.align 16
+.Linput: .skip 64
+.Lline: .skip 128
+.Lchar: .skip 1
+ ', .Lline+3
+    jne .Lunknown
+    leaq .Lrootfs_path(%rip), %rdi
+    movl $15, %esi
+    leaq .Lfile_buffer(%rip), %rdx
+    movl $4096, %r10d
+    movl $0x1FD, %eax
+    syscall
+    testq %rax, %rax
+    jle .Lfile_error
+    movq %rax, %rsi
+    leaq .Lfile_buffer(%rip), %rdi
+    call .Lwrite
+    jmp .Lreset
+.Lfile_error:
+    leaq .Lfile_error_text(%rip), %rdi
+    movl $.Lfile_error_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lcheck_exit:
+    cmpq $4, %r12
+    jne .Lunknown
+    cmpb 
+    movl $.Lunknown_len, %esi
+    call .Lwrite
+.Lreset:
+    xorq %r12, %r12
+    jmp .Lprompt
+.Lyield:
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lread
+
+.Lwrite:
+    movl $0x200, %eax
+    syscall
+    ret
+
+.section .rodata
+.Lbanner: .ascii "Nebula OS shell (native user process)\r\nType help for commands.\r\n"
+.set .Lbanner_len, . - .Lbanner
+.Lprompt_text: .ascii "nebula> "
+.set .Lprompt_len, . - .Lprompt_text
+.Lhelp: .ascii "Commands: help, version, clear\r\n"
+.set .Lhelp_len, . - .Lhelp
+.Lversion: .ascii "Nebula OS MVP 0.1\r\n"
+.set .Lversion_len, . - .Lversion
+.Lclear: .ascii "\033[2J\033[H"
+.set .Lclear_len, . - .Lclear
+.Lunknown_text: .ascii "Unknown command. Type help.\r\n"
+.set .Lunknown_len, . - .Lunknown_text
+.Lnewline: .ascii "\r\n"
+.Lerase: .ascii "\b \b"
+.section .bss
+.align 16
+.Linput: .skip 64
+.Lline: .skip 128
+.Lchar: .skip 1
+c', .Lline
+    jne .Lunknown
+    cmpb $'l', .Lline+1
+    jne .Lunknown
+    cmpb $'e', .Lline+2
+    jne .Lunknown
+    cmpb $'a', .Lline+3
+    jne .Lunknown
+    cmpb $'r', .Lline+4
+    jne .Lunknown
+    leaq .Lclear(%rip), %rdi
+    movl $.Lclear_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lunknown:
+    leaq .Lunknown_text(%rip), %rdi
+    movl $.Lunknown_len, %esi
+    call .Lwrite
+.Lreset:
+    xorq %r12, %r12
+    jmp .Lprompt
+.Lyield:
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lread
+
+.Lwrite:
+    movl $0x200, %eax
+    syscall
+    ret
+
+.section .rodata
+.Lbanner: .ascii "Nebula OS shell (native user process)\r\nType help for commands.\r\n"
+.set .Lbanner_len, . - .Lbanner
+.Lprompt_text: .ascii "nebula> "
+.set .Lprompt_len, . - .Lprompt_text
+.Lhelp: .ascii "Commands: help, version, clear\r\n"
+.set .Lhelp_len, . - .Lhelp
+.Lversion: .ascii "Nebula OS MVP 0.1\r\n"
+.set .Lversion_len, . - .Lversion
+.Lclear: .ascii "\033[2J\033[H"
+.set .Lclear_len, . - .Lclear
+.Lunknown_text: .ascii "Unknown command. Type help.\r\n"
+.set .Lunknown_len, . - .Lunknown_text
+.Lnewline: .ascii "\r\n"
+.Lerase: .ascii "\b \b"
+.section .bss
+.align 16
+.Linput: .skip 64
+.Lline: .skip 128
+.Lchar: .skip 1
+e', .Lline
+    jne .Lunknown
+    cmpb 
+    movl $.Lunknown_len, %esi
+    call .Lwrite
+.Lreset:
+    xorq %r12, %r12
+    jmp .Lprompt
+.Lyield:
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lread
+
+.Lwrite:
+    movl $0x200, %eax
+    syscall
+    ret
+
+.section .rodata
+.Lbanner: .ascii "Nebula OS shell (native user process)\r\nType help for commands.\r\n"
+.set .Lbanner_len, . - .Lbanner
+.Lprompt_text: .ascii "nebula> "
+.set .Lprompt_len, . - .Lprompt_text
+.Lhelp: .ascii "Commands: help, version, clear\r\n"
+.set .Lhelp_len, . - .Lhelp
+.Lversion: .ascii "Nebula OS MVP 0.1\r\n"
+.set .Lversion_len, . - .Lversion
+.Lclear: .ascii "\033[2J\033[H"
+.set .Lclear_len, . - .Lclear
+.Lunknown_text: .ascii "Unknown command. Type help.\r\n"
+.set .Lunknown_len, . - .Lunknown_text
+.Lnewline: .ascii "\r\n"
+.Lerase: .ascii "\b \b"
+.section .bss
+.align 16
+.Linput: .skip 64
+.Lline: .skip 128
+.Lchar: .skip 1
+c', .Lline
+    jne .Lunknown
+    cmpb $'l', .Lline+1
+    jne .Lunknown
+    cmpb $'e', .Lline+2
+    jne .Lunknown
+    cmpb $'a', .Lline+3
+    jne .Lunknown
+    cmpb $'r', .Lline+4
+    jne .Lunknown
+    leaq .Lclear(%rip), %rdi
+    movl $.Lclear_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lunknown:
+    leaq .Lunknown_text(%rip), %rdi
+    movl $.Lunknown_len, %esi
+    call .Lwrite
+.Lreset:
+    xorq %r12, %r12
+    jmp .Lprompt
+.Lyield:
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lread
+
+.Lwrite:
+    movl $0x200, %eax
+    syscall
+    ret
+
+.section .rodata
+.Lbanner: .ascii "Nebula OS shell (native user process)\r\nType help for commands.\r\n"
+.set .Lbanner_len, . - .Lbanner
+.Lprompt_text: .ascii "nebula> "
+.set .Lprompt_len, . - .Lprompt_text
+.Lhelp: .ascii "Commands: help, version, clear\r\n"
+.set .Lhelp_len, . - .Lhelp
+.Lversion: .ascii "Nebula OS MVP 0.1\r\n"
+.set .Lversion_len, . - .Lversion
+.Lclear: .ascii "\033[2J\033[H"
+.set .Lclear_len, . - .Lclear
+.Lunknown_text: .ascii "Unknown command. Type help.\r\n"
+.set .Lunknown_len, . - .Lunknown_text
+.Lnewline: .ascii "\r\n"
+.Lerase: .ascii "\b \b"
+.section .bss
+.align 16
+.Linput: .skip 64
+.Lline: .skip 128
+.Lchar: .skip 1
+x', .Lline+1
+    jne .Lunknown
+    cmpb 
+    movl $.Lunknown_len, %esi
+    call .Lwrite
+.Lreset:
+    xorq %r12, %r12
+    jmp .Lprompt
+.Lyield:
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lread
+
+.Lwrite:
+    movl $0x200, %eax
+    syscall
+    ret
+
+.section .rodata
+.Lbanner: .ascii "Nebula OS shell (native user process)\r\nType help for commands.\r\n"
+.set .Lbanner_len, . - .Lbanner
+.Lprompt_text: .ascii "nebula> "
+.set .Lprompt_len, . - .Lprompt_text
+.Lhelp: .ascii "Commands: help, version, clear\r\n"
+.set .Lhelp_len, . - .Lhelp
+.Lversion: .ascii "Nebula OS MVP 0.1\r\n"
+.set .Lversion_len, . - .Lversion
+.Lclear: .ascii "\033[2J\033[H"
+.set .Lclear_len, . - .Lclear
+.Lunknown_text: .ascii "Unknown command. Type help.\r\n"
+.set .Lunknown_len, . - .Lunknown_text
+.Lnewline: .ascii "\r\n"
+.Lerase: .ascii "\b \b"
+.section .bss
+.align 16
+.Linput: .skip 64
+.Lline: .skip 128
+.Lchar: .skip 1
+c', .Lline
+    jne .Lunknown
+    cmpb $'l', .Lline+1
+    jne .Lunknown
+    cmpb $'e', .Lline+2
+    jne .Lunknown
+    cmpb $'a', .Lline+3
+    jne .Lunknown
+    cmpb $'r', .Lline+4
+    jne .Lunknown
+    leaq .Lclear(%rip), %rdi
+    movl $.Lclear_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lunknown:
+    leaq .Lunknown_text(%rip), %rdi
+    movl $.Lunknown_len, %esi
+    call .Lwrite
+.Lreset:
+    xorq %r12, %r12
+    jmp .Lprompt
+.Lyield:
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lread
+
+.Lwrite:
+    movl $0x200, %eax
+    syscall
+    ret
+
+.section .rodata
+.Lbanner: .ascii "Nebula OS shell (native user process)\r\nType help for commands.\r\n"
+.set .Lbanner_len, . - .Lbanner
+.Lprompt_text: .ascii "nebula> "
+.set .Lprompt_len, . - .Lprompt_text
+.Lhelp: .ascii "Commands: help, version, clear\r\n"
+.set .Lhelp_len, . - .Lhelp
+.Lversion: .ascii "Nebula OS MVP 0.1\r\n"
+.set .Lversion_len, . - .Lversion
+.Lclear: .ascii "\033[2J\033[H"
+.set .Lclear_len, . - .Lclear
+.Lunknown_text: .ascii "Unknown command. Type help.\r\n"
+.set .Lunknown_len, . - .Lunknown_text
+.Lnewline: .ascii "\r\n"
+.Lerase: .ascii "\b \b"
+.section .bss
+.align 16
+.Linput: .skip 64
+.Lline: .skip 128
+.Lchar: .skip 1
+i', .Lline+2
+    jne .Lunknown
+    cmpb 
+    movl $.Lunknown_len, %esi
+    call .Lwrite
+.Lreset:
+    xorq %r12, %r12
+    jmp .Lprompt
+.Lyield:
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lread
+
+.Lwrite:
+    movl $0x200, %eax
+    syscall
+    ret
+
+.section .rodata
+.Lbanner: .ascii "Nebula OS shell (native user process)\r\nType help for commands.\r\n"
+.set .Lbanner_len, . - .Lbanner
+.Lprompt_text: .ascii "nebula> "
+.set .Lprompt_len, . - .Lprompt_text
+.Lhelp: .ascii "Commands: help, version, clear\r\n"
+.set .Lhelp_len, . - .Lhelp
+.Lversion: .ascii "Nebula OS MVP 0.1\r\n"
+.set .Lversion_len, . - .Lversion
+.Lclear: .ascii "\033[2J\033[H"
+.set .Lclear_len, . - .Lclear
+.Lunknown_text: .ascii "Unknown command. Type help.\r\n"
+.set .Lunknown_len, . - .Lunknown_text
+.Lnewline: .ascii "\r\n"
+.Lerase: .ascii "\b \b"
+.section .bss
+.align 16
+.Linput: .skip 64
+.Lline: .skip 128
+.Lchar: .skip 1
+c', .Lline
+    jne .Lunknown
+    cmpb $'l', .Lline+1
+    jne .Lunknown
+    cmpb $'e', .Lline+2
+    jne .Lunknown
+    cmpb $'a', .Lline+3
+    jne .Lunknown
+    cmpb $'r', .Lline+4
+    jne .Lunknown
+    leaq .Lclear(%rip), %rdi
+    movl $.Lclear_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lunknown:
+    leaq .Lunknown_text(%rip), %rdi
+    movl $.Lunknown_len, %esi
+    call .Lwrite
+.Lreset:
+    xorq %r12, %r12
+    jmp .Lprompt
+.Lyield:
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lread
+
+.Lwrite:
+    movl $0x200, %eax
+    syscall
+    ret
+
+.section .rodata
+.Lbanner: .ascii "Nebula OS shell (native user process)\r\nType help for commands.\r\n"
+.set .Lbanner_len, . - .Lbanner
+.Lprompt_text: .ascii "nebula> "
+.set .Lprompt_len, . - .Lprompt_text
+.Lhelp: .ascii "Commands: help, version, clear\r\n"
+.set .Lhelp_len, . - .Lhelp
+.Lversion: .ascii "Nebula OS MVP 0.1\r\n"
+.set .Lversion_len, . - .Lversion
+.Lclear: .ascii "\033[2J\033[H"
+.set .Lclear_len, . - .Lclear
+.Lunknown_text: .ascii "Unknown command. Type help.\r\n"
+.set .Lunknown_len, . - .Lunknown_text
+.Lnewline: .ascii "\r\n"
+.Lerase: .ascii "\b \b"
+.section .bss
+.align 16
+.Linput: .skip 64
+.Lline: .skip 128
+.Lchar: .skip 1
+t', .Lline+3
+    jne .Lunknown
+    movl $42, %edi
+    movl $0x101, %eax
+    syscall
+    jmp .Lread
+.Lunknown:
+    leaq .Lunknown_text(%rip), %rdi
+    movl $.Lunknown_len, %esi
+    call .Lwrite
+.Lreset:
+    xorq %r12, %r12
+    jmp .Lprompt
+.Lyield:
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lread
+
+.Lwrite:
+    movl $0x200, %eax
+    syscall
+    ret
+
+.section .rodata
+.Lbanner: .ascii "Nebula OS shell (native user process)\r\nType help for commands.\r\n"
+.set .Lbanner_len, . - .Lbanner
+.Lprompt_text: .ascii "nebula> "
+.set .Lprompt_len, . - .Lprompt_text
+.Lhelp: .ascii "Commands: help, version, clear\r\n"
+.set .Lhelp_len, . - .Lhelp
+.Lversion: .ascii "Nebula OS MVP 0.1\r\n"
+.set .Lversion_len, . - .Lversion
+.Lclear: .ascii "\033[2J\033[H"
+.set .Lclear_len, . - .Lclear
+.Lunknown_text: .ascii "Unknown command. Type help.\r\n"
+.set .Lunknown_len, . - .Lunknown_text
+.Lnewline: .ascii "\r\n"
+.Lerase: .ascii "\b \b"
+.section .bss
+.align 16
+.Linput: .skip 64
+.Lline: .skip 128
+.Lchar: .skip 1
+c', .Lline
     jne .Lunknown
     cmpb $'l', .Lline+1
     jne .Lunknown
