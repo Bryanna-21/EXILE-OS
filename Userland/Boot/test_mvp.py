@@ -109,10 +109,20 @@ def main():
         raise SystemExit("FAIL: shell did not report the child exit status")
     if "Nebula argv/envp validated" not in first:
         raise SystemExit("FAIL: filesystem-launched application did not receive its argv and environment")
-    if "Nebula service: filesystem manifest launch and heartbeat ok" not in first:\n        raise SystemExit("FAIL: service executable did not run from the mounted filesystem manifest")\n    if first.count("OMNI8 SUPERVISOR: started omni-service PID") != 3:
-        raise SystemExit("FAIL: service supervisor did not launch the initial service and two bounded restarts")
-    if first.count("OMNI8 SUPERVISOR: omni-service PID") != 3 or "restart budget exhausted" not in first:
-        raise SystemExit("FAIL: service exits were not reconciled, reaped and bounded by restart policy")
+    if "OMNI8 SUPERVISOR: discovered 2 service manifests" not in first:
+        raise SystemExit("FAIL: PID 1 did not discover both filesystem service manifests")
+    if first.count("Nebula service: filesystem manifest launch and heartbeat ok") != 6:
+        raise SystemExit("FAIL: both services did not heartbeat across their bounded restart cycles")
+    if first.count("OMNI8 SUPERVISOR: started omni-service PID") != 3:
+        raise SystemExit("FAIL: primary service did not complete its initial launch and two restarts")
+    if first.count("OMNI8 SUPERVISOR: started telemetry PID") != 3:
+        raise SystemExit("FAIL: dependent service did not start after its dependency became healthy")
+    if first.count("OMNI8 SUPERVISOR: omni-service PID") != 3:
+        raise SystemExit("FAIL: primary service exits were not reconciled and reaped")
+    if first.count("OMNI8 SUPERVISOR: telemetry PID") != 3:
+        raise SystemExit("FAIL: dependent service exits were not reconciled and reaped")
+    if "one or more services exhausted policy" not in first:
+        raise SystemExit("FAIL: multi-service restart budgets were not enforced")
     if "saved to /var/NEBULA.TXT" not in first:
         raise SystemExit("FAIL: native shell did not confirm the rootfs write")
     second = run_session(

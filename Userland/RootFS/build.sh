@@ -24,6 +24,7 @@ mcopy -i "$VOLUME" "$OUT/nebula-demo.elf" ::/bin/DEMO.ELF
 mcopy -i "$VOLUME" "$OUT/nebula-service.elf" ::/bin/OMNI-SERVICE.ELF
 mcopy -i "$VOLUME" "$ROOT/etc/os-release" ::/etc/os-release
 mcopy -i "$VOLUME" "$ROOT/etc/services/omni-service.conf" ::/etc/services/omni-service.conf
+mcopy -i "$VOLUME" "$ROOT/etc/services/telemetry.conf" ::/etc/services/telemetry.conf
 : > "$OUT/nebula-persistence-seed"
 mcopy -i "$VOLUME" "$OUT/nebula-persistence-seed" ::/var/NEBULA.TXT
 # Stable 8.3 probe alias for the first kernel FAT32 reader; contents are identical.
@@ -46,7 +47,7 @@ cat > "$OUT/rootfs-manifest.json" <<'JSON'
   "partition_type": "0x0c",
   "filesystem": "FAT32",
   "filesystem_writable": true,
-  "contents": ["/etc/os-release", "/etc/services/omni-service.conf", "/etc/OSREL.TXT", "/etc/fstab", "/etc/motd", "/etc/nebula-long-filename-proof.txt", "/bin/README", "/bin/DEMO.ELF", "/bin/OMNI-SERVICE.ELF", "/sbin/README", "/var/README", "/var/NEBULA.TXT"],
+  "contents": ["/etc/os-release", "/etc/services/omni-service.conf", "/etc/services/telemetry.conf", "/etc/OSREL.TXT", "/etc/fstab", "/etc/motd", "/etc/nebula-long-filename-proof.txt", "/bin/README", "/bin/DEMO.ELF", "/bin/OMNI-SERVICE.ELF", "/sbin/README", "/var/README", "/var/NEBULA.TXT"],
   "kernel_mount_integration": false,
   "installable_os": false,
   "status": "disk-rootfs-image-built"
