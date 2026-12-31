@@ -123,7 +123,6 @@ def main():
         raise SystemExit("FAIL: dependent service exits were not reconciled and reaped")
     if "one or more services exhausted policy" not in first:
         raise SystemExit("FAIL: multi-service restart budgets were not enforced")
-        raise SystemExit("FAIL: service exits were not reconciled, reaped and bounded by restart policy")
     if "saved to /var/NEBULA.TXT" not in first:
         raise SystemExit("FAIL: native shell did not confirm the rootfs write")
     second = run_session(
