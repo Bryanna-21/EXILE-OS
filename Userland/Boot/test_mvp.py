@@ -84,6 +84,7 @@ def main():
         (b"cat /etc/nebula-long-filename-proof.txt\n", b"Welcome to EXILE OS (Nebula)."),
         (b"run nebula-demo\n", b"process completed"),
         (b"exec /bin/DEMO.ELF hello world\n", b"process completed"),
+        (b"exec /bin/OMNI-SERVICE.ELF\n", b"process completed"),
         (b"cat /etc/services/omni-service.conf\n", b"name=omni-service"),
         (b"service\n", b"service supervisor completed"),
         (b"save persistent-across-reboot\n", b"saved to /var/NEBULA.TXT"),
