@@ -77,7 +77,10 @@ pub fn initial_stack_pointer(
         return Err(ElfError::SegmentAddress);
     }
     if env.iter().any(|value| {
-        value.iter().position(|byte| *byte == b'=').is_none_or(|index| index == 0)
+        value
+            .iter()
+            .position(|byte| *byte == b'=')
+            .is_none_or(|index| index == 0)
     }) {
         return Err(ElfError::SegmentAddress);
     }
@@ -117,7 +120,9 @@ fn build_initial_stack(
         if value.len() > MAX_PROCESS_STRING || value.contains(&0) {
             return Err(ElfError::SegmentAddress);
         }
-        total = total.checked_add(value.len() + 1).ok_or(ElfError::AddressOverflow)?;
+        total = total
+            .checked_add(value.len() + 1)
+            .ok_or(ElfError::AddressOverflow)?;
     }
     if total > MAX_PROCESS_STRINGS_BYTES {
         return Err(ElfError::SegmentAddress);
@@ -129,7 +134,9 @@ fn build_initial_stack(
     let mut env_ptrs = [0u64; MAX_PROCESS_ENVIRONMENT];
 
     for (index, value) in args.iter().enumerate().rev() {
-        cursor = cursor.checked_sub(value.len() + 1).ok_or(ElfError::SegmentAddress)?;
+        cursor = cursor
+            .checked_sub(value.len() + 1)
+            .ok_or(ElfError::SegmentAddress)?;
         image[cursor..cursor + value.len()].copy_from_slice(value);
         let address = stack_top
             .checked_sub((INITIAL_STACK_IMAGE_BYTES - cursor) as u64)
@@ -146,11 +153,16 @@ fn build_initial_stack(
     }
 
     let entries = 1usize
-        .checked_add(args.len()).and_then(|n| n.checked_add(1))
-        .and_then(|n| n.checked_add(env.len())).and_then(|n| n.checked_add(3))
+        .checked_add(args.len())
+        .and_then(|n| n.checked_add(1))
+        .and_then(|n| n.checked_add(env.len()))
+        .and_then(|n| n.checked_add(3))
         .ok_or(ElfError::AddressOverflow)?;
     let table_bytes = entries.checked_mul(8).ok_or(ElfError::AddressOverflow)?;
-    let table_start = cursor.checked_sub(table_bytes).ok_or(ElfError::SegmentAddress)? & !15usize;
+    let table_start = cursor
+        .checked_sub(table_bytes)
+        .ok_or(ElfError::SegmentAddress)?
+        & !15usize;
     let stack_pointer = stack_top
         .checked_sub((INITIAL_STACK_IMAGE_BYTES - table_start) as u64)
         .ok_or(ElfError::AddressOverflow)?;
@@ -161,10 +173,11 @@ fn build_initial_stack(
     }
 
     let mut slot = table_start;
-    let write_word = |image: &mut [u8; INITIAL_STACK_IMAGE_BYTES], offset: &mut usize, value: u64| {
-        image[*offset..*offset + 8].copy_from_slice(&value.to_le_bytes());
-        *offset += 8;
-    };
+    let write_word =
+        |image: &mut [u8; INITIAL_STACK_IMAGE_BYTES], offset: &mut usize, value: u64| {
+            image[*offset..*offset + 8].copy_from_slice(&value.to_le_bytes());
+            *offset += 8;
+        };
     write_word(&mut image, &mut slot, args.len() as u64);
     for pointer in arg_ptrs.iter().take(args.len()) {
         write_word(&mut image, &mut slot, *pointer);
@@ -179,9 +192,13 @@ fn build_initial_stack(
 
     let mut page = stack_start;
     while page < stack_top {
-        let target = sink.map_page(page, PF_R | PF_W).ok_or(ElfError::OutOfMemory)?;
+        let target = sink
+            .map_page(page, PF_R | PF_W)
+            .ok_or(ElfError::OutOfMemory)?;
         target.fill(0);
-        let page_end = page.checked_add(PAGE_SIZE).ok_or(ElfError::AddressOverflow)?;
+        let page_end = page
+            .checked_add(PAGE_SIZE)
+            .ok_or(ElfError::AddressOverflow)?;
         let copy_start = core::cmp::max(page, stack_pointer);
         let copy_end = core::cmp::min(page_end, stack_top);
         if copy_start < copy_end {
@@ -217,8 +234,12 @@ pub fn load_process_with_args(
         if stack_pages == 0 || stack_pages > MAX_STACK_PAGES || stack_top % 16 != 0 {
             return Err(ElfError::SegmentAddress);
         }
-        let stack_bytes = stack_pages.checked_mul(PAGE_SIZE).ok_or(ElfError::AddressOverflow)?;
-        let stack_start = stack_top.checked_sub(stack_bytes).ok_or(ElfError::SegmentAddress)?;
+        let stack_bytes = stack_pages
+            .checked_mul(PAGE_SIZE)
+            .ok_or(ElfError::AddressOverflow)?;
+        let stack_start = stack_top
+            .checked_sub(stack_bytes)
+            .ok_or(ElfError::SegmentAddress)?;
         if !window.contains(stack_start, stack_bytes) {
             return Err(ElfError::SegmentAddress);
         }
@@ -227,10 +248,14 @@ pub fn load_process_with_args(
             return Err(ElfError::SegmentOverlap);
         }
         let entry = elf::load(bytes, &image, sink)?;
-        let stack_pointer = build_initial_stack(
-            stack_top, stack_start, window, args, env, sink,
-        )?;
-        Ok(ProcessImage { entry, stack_pointer, stack_start, stack_pages })
+        let stack_pointer =
+            build_initial_stack(stack_top, stack_start, window, args, env, sink)?;
+        Ok(ProcessImage {
+            entry,
+            stack_pointer,
+            stack_start,
+            stack_pages,
+        })
     })();
     match result {
         Ok(process) if sink.commit(process.entry, process.stack_pointer) => Ok(process),
@@ -373,10 +398,8 @@ pub fn launch_process_with_args<S: ProcessSink, R: ProcessScheduler>(
     sink: &mut S,
     scheduler: &mut R,
 ) -> Result<LaunchedProcess<R::Thread>, LaunchError<R::Error>> {
-    let image = load_process_with_args(
-        bytes, window, stack_top, stack_pages, args, env, sink,
-    )
-    .map_err(LaunchError::Load)?;
+    let image = load_process_with_args(bytes, window, stack_top, stack_pages, args, env, sink)
+        .map_err(LaunchError::Load)?;
     match scheduler.spawn(space, image.entry, image.stack_pointer) {
         Ok(thread) => Ok(LaunchedProcess { image, thread }),
         Err(error) => {
