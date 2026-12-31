@@ -409,11 +409,11 @@ _start:
 .Lservice_ok: .ascii "service manager runs in background\r\n"
 .set .Lservice_ok_len, . - .Lservice_ok
 .Lservice_error_text: .ascii "service: supervisor failed\r\n"
+.set .Lservice_error_len, . - .Lservice_error_text
 .Lservice_start_ok: .ascii "background service manager launched\r\n"
 .set .Lservice_start_ok_len, . - .Lservice_start_ok
 .Lservice_start_error: .ascii "service manager failed to start\r\n"
 .set .Lservice_start_error_len, . - .Lservice_start_error
-.set .Lservice_error_len, . - .Lservice_error_text
 .Lpersist_path: .ascii "/var/NEBULA.TXT"
 .Ldefault_env: .asciz "NEBULA_OS=EXILE"
     .asciz "PATH=/bin"
