@@ -52,12 +52,53 @@ pub const MAX_PROCESS_STRING: usize = 128;
 pub const MAX_PROCESS_STRINGS_BYTES: usize = 1024;
 const INITIAL_STACK_IMAGE_BYTES: usize = 2048;
 
+/// Calculate the deterministic initial RSP for a bounded argv/envp pair before mapping pages.
+pub fn initial_stack_pointer(
+    stack_top: u64,
+    args: &[&[u8]],
+    env: &[&[u8]],
+) -> Result<u64, ElfError> {
+    if stack_top % 16 != 0
+        || args.len() > MAX_PROCESS_ARGUMENTS
+        || env.len() > MAX_PROCESS_ENVIRONMENT
+    {
+        return Err(ElfError::SegmentAddress);
+    }
+    let mut total = 0usize;
+    for value in args.iter().chain(env.iter()) {
+        if value.len() > MAX_PROCESS_STRING || value.contains(&0) {
+            return Err(ElfError::SegmentAddress);
+        }
+        total = total
+            .checked_add(value.len() + 1)
+            .ok_or(ElfError::AddressOverflow)?;
+    }
+    if total > MAX_PROCESS_STRINGS_BYTES {
+        return Err(ElfError::SegmentAddress);
+    }
+    let cursor = INITIAL_STACK_IMAGE_BYTES
+        .checked_sub(total)
+        .ok_or(ElfError::SegmentAddress)?;
+    let entries = args
+        .len()
+        .checked_add(env.len())
+        .and_then(|count| count.checked_add(5))
+        .ok_or(ElfError::AddressOverflow)?;
+    let table_bytes = entries.checked_mul(8).ok_or(ElfError::AddressOverflow)?;
+    let table_start = cursor
+        .checked_sub(table_bytes)
+        .ok_or(ElfError::SegmentAddress)?
+        & !15usize;
+    stack_top
+        .checked_sub((INITIAL_STACK_IMAGE_BYTES - table_start) as u64)
+        .ok_or(ElfError::AddressOverflow)
+}
+
 /// Build a conventional x86-64 process-entry stack containing argc, argv, envp and AT_NULL.
 /// Strings are copied into the stack image before any page is published to the scheduler.
 fn build_initial_stack(
     stack_top: u64,
     stack_start: u64,
-    stack_pages: u64,
     window: UserWindow,
     args: &[&[u8]],
     env: &[&[u8]],
@@ -180,7 +221,7 @@ pub fn load_process_with_args(
         }
         let entry = elf::load(bytes, &image, sink)?;
         let stack_pointer = build_initial_stack(
-            stack_top, stack_start, stack_pages, window, args, env, sink,
+            stack_top, stack_start, window, args, env, sink,
         )?;
         Ok(ProcessImage { entry, stack_pointer, stack_start, stack_pages })
     })();
