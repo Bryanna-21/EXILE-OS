@@ -23,6 +23,7 @@ _start:
     call .Lwrite
     jmp .Lprompt
 .Lservices_started:
+    movb $1, .Lservice_started(%rip)
     leaq .Lservice_start_ok(%rip), %rdi
     movl $.Lservice_start_ok_len, %esi
     call .Lwrite
@@ -351,6 +352,8 @@ _start:
     jne .Lcheck_exit
     cmpb $101, .Lline+6
     jne .Lcheck_exit
+    cmpb $1, .Lservice_started(%rip)
+    jne .Lservice_error
     leaq .Lservice_ok(%rip), %rdi
     movl $.Lservice_ok_len, %esi
     call .Lwrite
@@ -441,3 +444,4 @@ _start:
 .align 8
 .Lchild_pid: .quad 0
 .Lchild_status: .quad 0
+.Lservice_started: .skip 1
