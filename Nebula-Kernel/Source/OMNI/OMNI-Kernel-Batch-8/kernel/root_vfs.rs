@@ -1,5 +1,4 @@
 //! Kernel-owned root VFS mount boundary for the ATA-backed FAT32 root volume.
-use core::hint::spin_loop;
 use core::sync::atomic::{AtomicU8, Ordering};
 
 use super::ata_pio::{self, Error};
@@ -13,23 +12,13 @@ static ROOT_STATE: AtomicU8 = AtomicU8::new(UNMOUNTED);
 pub fn mount() -> Result<bool, Error> {
     match ROOT_STATE.load(Ordering::Acquire) {
         MOUNTED => return Ok(false),
-        MOUNTING => {
-            for _ in 0..1_000_000 {
-                spin_loop();
-                match ROOT_STATE.load(Ordering::Acquire) {
-                    MOUNTED => return Ok(false),
-                    UNMOUNTED => return mount(),
-                    _ => {}
-                }
-            }
-            return Err(Error::Timeout);
-        }
+        MOUNTING => return Err(Error::Timeout),
         _ => {}
     }
-    if ROOT_STATE.compare_exchange(
+    if let Err(state) = ROOT_STATE.compare_exchange(
         UNMOUNTED, MOUNTING, Ordering::AcqRel, Ordering::Acquire
-    ).is_err() {
-        return mount();
+    ) {
+        return if state == MOUNTED { Ok(false) } else { Err(Error::Timeout) };
     }
     match ata_pio::mount_rootfs() {
         Ok(()) => {
