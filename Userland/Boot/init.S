@@ -260,8 +260,8 @@ _start:
     subq $5, %rsi
     xorq %rdx, %rdx
     xorq %r10, %r10
-    xorq %r8, %r8
-    xorq %r9, %r9
+    leaq .Ldefault_env(%rip), %r8
+    movl $.Ldefault_env_len, %r9d
     movl $0x1F8, %eax
     syscall
     testq %rax, %rax
@@ -328,6 +328,8 @@ _start:
 .Llist_error_text: .ascii "ls: unable to list directory\r\n"
 .set .Llist_error_len, . - .Llist_error_text
 .Lpersist_path: .ascii "/var/NEBULA.TXT"
+.Ldefault_env: .asciz "NEBULA_OS=EXILE"
+.set .Ldefault_env_len, . - .Ldefault_env
 .Lrun_ok: .ascii "process completed\r\n"
 .set .Lrun_ok_len, . - .Lrun_ok
 .Lrun_error_text: .ascii "run: module launch or wait failed\r\n"
