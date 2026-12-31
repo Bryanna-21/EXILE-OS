@@ -11,7 +11,7 @@ runs:
         key: exile-toolchain-${{ hashFiles('Toolchain/Dockerfile', 'Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/toolchain.pin', '.github/actions/toolchain/action.yml') }}
     - name: Set up Buildx
       if: steps.cache.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch'
-      uses: docker/setup-buildx-action@v3
+      uses: docker/setup-buildx-action@v4
     - name: Build pinned toolchain image using cached layers
       if: steps.cache.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch'
       uses: docker/build-push-action@v6
