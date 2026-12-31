@@ -76,6 +76,11 @@ pub fn initial_stack_pointer(
     if total > MAX_PROCESS_STRINGS_BYTES {
         return Err(ElfError::SegmentAddress);
     }
+    if env.iter().any(|value| {
+        value.iter().position(|byte| *byte == b'=').is_none_or(|index| index == 0)
+    }) {
+        return Err(ElfError::SegmentAddress);
+    }
     let cursor = INITIAL_STACK_IMAGE_BYTES
         .checked_sub(total)
         .ok_or(ElfError::SegmentAddress)?;
