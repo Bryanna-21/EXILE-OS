@@ -3,19 +3,19 @@ description: Build the Nebula runtime ELF and publish provenance.
 runs:
   using: composite
   steps:
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: exile-toolchain-manifest
         path: ${{ runner.temp }}/toolchain
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: exile-euk-evidence
         path: ${{ runner.temp }}/euk
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: exile-omni-evidence
         path: ${{ runner.temp }}/omni
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: exile-core-evidence
         path: ${{ runner.temp }}/core
