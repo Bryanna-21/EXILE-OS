@@ -1582,8 +1582,8 @@ mod native_init_stage {
     pub const SYS_PROCESS_SPAWN: u64 = 0x1F9;
     pub const SYS_PROCESS_EXEC: u64 = 0x1F8;
     pub const SYS_PROCESS_WAIT: u64 = 0x1FA;
-    pub const SYS_SERVICE_MANAGER_REAP: u64 = 0x1F6;
-    pub const SYS_SERVICE_MANAGER_START: u64 = 0x1F7;
+    pub const SYS_SERVICE_MANAGER_REAP: u64 = 0x220;
+    pub const SYS_SERVICE_MANAGER_START: u64 = 0x221;
     pub const SYS_SERVICE_SUPERVISE: u64 = 0x1FB;
     pub const SYS_SERVICE_HEARTBEAT: u64 = 0x1FC;
     const ABNORMAL_EXIT_STATUS: i64 = -129;
