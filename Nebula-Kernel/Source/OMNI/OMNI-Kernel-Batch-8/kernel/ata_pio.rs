@@ -243,6 +243,51 @@ fn fat32_find_entry(partition_lba: u32, sectors_per_cluster: u32, fat_start: u32
     None
 }
 
+/// Validate the actual FAT32 root volume before publishing it through the kernel VFS.
+pub fn mount_rootfs() -> Result<(), Error> {
+    let mut mbr = [0u8; 512];
+    read_sector(0, &mut mbr)?;
+    let partition = find_fat32_partition(&mbr)?;
+    let mut bpb = [0u8; 512];
+    read_sector(partition.first_lba, &mut bpb)?;
+    validate_fat32_boot_sector(&bpb, partition)?;
+    let sectors_per_cluster = bpb[13] as u32;
+    let reserved = u16::from_le_bytes([bpb[14], bpb[15]]) as u32;
+    let fats = bpb[16] as u32;
+    let fat_sectors = le32(&bpb, 36);
+    let total_sectors = le32(&bpb, 32);
+    let root_cluster = le32(&bpb, 44);
+    let data_start = fats.checked_mul(fat_sectors)
+        .and_then(|n| reserved.checked_add(n))
+        .ok_or(Error::InvalidFat32BootSector)?;
+    if sectors_per_cluster == 0 || fats == 0 || data_start >= total_sectors {
+        return Err(Error::InvalidFat32BootSector);
+    }
+    let cluster_count = (total_sectors - data_start) / sectors_per_cluster;
+    if root_cluster < 2 || root_cluster >= cluster_count + 2 {
+        return Err(Error::InvalidFat32BootSector);
+    }
+    let fat_byte = root_cluster.checked_mul(4).ok_or(Error::InvalidFat32BootSector)?;
+    let fat_sector = fat_byte / 512;
+    if fat_sector >= fat_sectors {
+        return Err(Error::InvalidFat32BootSector);
+    }
+    let fat_lba = partition.first_lba.checked_add(reserved)
+        .and_then(|n| n.checked_add(fat_sector))
+        .ok_or(Error::InvalidFat32BootSector)?;
+    let mut fat = [0u8; 512];
+    read_sector(fat_lba, &mut fat)?;
+    let offset = (fat_byte % 512) as usize;
+    let next = u32::from_le_bytes([
+        fat[offset], fat[offset + 1], fat[offset + 2], fat[offset + 3],
+    ]) & 0x0FFF_FFFF;
+    if next == 0 || next == 1 || next == 0x0FFF_FFF7
+        || (next < 0x0FFF_FFF8 && (next < 2 || next >= cluster_count + 2)) {
+        return Err(Error::InvalidFat32BootSector);
+    }
+    Ok(())
+}
+
 /// Read a file from the Nebula FAT32 rootfs using bounded, validated 8.3 and VFAT paths.
 ///
 /// This is a read-only path resolver, not yet a mounted VFS. Each component is resolved
