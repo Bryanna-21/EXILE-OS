@@ -110,13 +110,13 @@ _start:
     cmpq $2, %r12
     je .Llist_root
     cmpq $4, %r12
-    jb .Lcat_check
+    jb .Lcheck_save
     cmpb $'l', .Lline
-    jne .Lcat_check
+    jne .Lcheck_save
     cmpb $'s', .Lline+1
-    jne .Lcat_check
+    jne .Lcheck_save
     cmpb $' ', .Lline+2
-    jne .Lcat_check
+    jne .Lcheck_save
     leaq .Lline+3(%rip), %rdi
     movq %r12, %rsi
     subq $3, %rsi
