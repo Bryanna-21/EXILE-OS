@@ -14,7 +14,7 @@ runs:
       uses: docker/setup-buildx-action@v3
     - name: Build pinned toolchain image using cached layers
       if: steps.cache.outputs.cache-hit != 'true' || github.event_name == 'workflow_dispatch'
-      uses: docker/build-push-action@v6
+      uses: docker/build-push-action@v7
       with:
         context: .
         file: Toolchain/Dockerfile
