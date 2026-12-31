@@ -247,23 +247,11 @@ pub fn read_rootfs_file(path: &[u8], output: &mut [u8]) -> Result<usize, Error> 
         if component.is_empty() || component == b"." || component == b".." {
             return Err(Error::InvalidPath);
         }
-        let mut alias = [b' '; 11];
-        let dot = component.iter().position(|b| *b == b'.');
-        let (base, extension) = match dot {
-            Some(index) if component[index + 1..].iter().all(|b| *b != b'.') =>
-                (&component[..index], &component[index + 1..]),
-            Some(_) => return Err(Error::InvalidPath),
-            None => (component, &[][..]),
-        };
-        if base.is_empty() || base.len() > 8 || extension.len() > 3 {
+        if component.is_empty() || component.len() > 255
+            || component.iter().any(|byte| *byte < 0x20
+                || b"\"*/:<>?\\\\|".contains(byte))
+            || component.ends_with(b" ") || component.ends_with(b".") {
             return Err(Error::InvalidPath);
-        }
-        for (i, byte) in base.iter().chain(extension.iter()).enumerate() {
-            if !byte.is_ascii_alphanumeric() && *byte != b'_' && *byte != b'-' {
-                return Err(Error::InvalidPath);
-            }
-            let target = if i < base.len() { i } else { 8 + i - base.len() };
-            alias[target] = byte.to_ascii_uppercase();
         }
 
         let final_component = components.peek().is_none();
