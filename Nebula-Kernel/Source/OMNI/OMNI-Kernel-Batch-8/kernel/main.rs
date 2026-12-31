@@ -373,6 +373,9 @@ mod ata_pio;
 #[cfg(nebula_runtime)]
 mod nebula_runtime;
 
+#[cfg(omni8_native_init)]
+mod root_vfs;
+
 fn finish(ok: bool) -> ! {
     if ok {
         out!("OMNI8 TEST PASS\n");
@@ -2110,7 +2113,22 @@ mod native_init_stage {
         }
     }
 
+    fn ensure_root_vfs_mounted() -> bool {
+        match super::root_vfs::mount() {
+            Ok(true) => {
+                out!("NEBULA VFS: mounted FAT32 root at /\\n");
+                true
+            }
+            Ok(false) => true,
+            Err(_) => {
+                out!("NEBULA VFS: root mount failed\\n");
+                false
+            }
+        }
+    }
+
     fn rootfs_read_syscall(frame: &SyscallFrame) -> i64 {
+        if !ensure_root_vfs_mounted() { return -5; }
         const MAX_PATH: usize = 128;
         const MAX_READ: usize = 4096;
         let path_len = frame.rsi as usize;
@@ -2128,7 +2146,7 @@ mod native_init_stage {
             return -32;
         }
         let mut data = [0u8; MAX_READ];
-        let length = match super::ata_pio::read_rootfs_file(&path[..path_len], &mut data) {
+        let length = match super::root_vfs::read_file(&path[..path_len], &mut data) {
             Ok(length) => length,
             Err(super::ata_pio::Error::BufferTooSmall) => return -28,
             Err(super::ata_pio::Error::NotFound) => return -2,
@@ -2144,6 +2162,7 @@ mod native_init_stage {
     }
 
     fn rootfs_list_syscall(frame: &SyscallFrame) -> i64 {
+        if !ensure_root_vfs_mounted() { return -5; }
         const MAX_PATH: usize = 128;
         const MAX_LIST: usize = 4096;
         let path_len = frame.rsi as usize;
@@ -2155,7 +2174,7 @@ mod native_init_stage {
         let mut path = [0u8; MAX_PATH];
         if path_len != 0 && !USER_BACKING.read(space, frame.rdi, &mut path[..path_len]) { return -32; }
         let mut data = [0u8; MAX_LIST];
-        let length = match super::ata_pio::list_rootfs_directory(&path[..path_len], &mut data) {
+        let length = match super::root_vfs::list_directory(&path[..path_len], &mut data) {
             Ok(length) => length,
             Err(super::ata_pio::Error::BufferTooSmall) => return -28,
             Err(super::ata_pio::Error::NotFound) => return -2,
@@ -2167,6 +2186,7 @@ mod native_init_stage {
     }
 
     fn rootfs_write_syscall(frame: &SyscallFrame) -> i64 {
+        if !ensure_root_vfs_mounted() { return -5; }
         const MAX_PATH: usize = 128;
         const MAX_WRITE: usize = 4096;
         let path_len = frame.rsi as usize;
@@ -2185,7 +2205,7 @@ mod native_init_stage {
             || !USER_BACKING.read(space, frame.rdx, &mut data[..data_len]) {
             return -32;
         }
-        match super::ata_pio::write_rootfs_file(&path[..path_len], &data[..data_len]) {
+        match super::root_vfs::replace_file(&path[..path_len], &data[..data_len]) {
             Ok(length) => length as i64,
             Err(super::ata_pio::Error::NotFound) => -2,
             Err(super::ata_pio::Error::NoSpace) => -28,
