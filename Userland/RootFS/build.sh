@@ -34,7 +34,7 @@ cat > "$OUT/rootfs-manifest.json" <<'JSON'
   "partition_type": "0x0c",
   "filesystem": "FAT32",
   "filesystem_writable": true,
-  "contents": ["/etc/os-release", "/etc/OSREL.TXT", "/etc/fstab", "/etc/motd", "/bin/README", "/sbin/README", "/var/README"],
+  "contents": ["/etc/os-release", "/etc/OSREL.TXT", "/etc/fstab", "/etc/motd", "/etc/nebula-long-filename-proof.txt", "/bin/README", "/sbin/README", "/var/README"],
   "kernel_mount_integration": false,
   "installable_os": false,
   "status": "disk-rootfs-image-built"

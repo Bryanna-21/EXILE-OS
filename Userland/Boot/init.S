@@ -107,6 +107,291 @@ _start:
     call .Lwrite
     jmp .Lreset
 .Lcheck_cat:
+    cmpq $2, %r12
+    je .Llist_root
+    cmpq $4, %r12
+    jb .Lcat_check
+    cmpb     jb .Lcheck_exit
+    cmpb $'c', .Lline
+    jne .Lcheck_exit
+    cmpb $'a', .Lline+1
+    jne .Lcheck_exit
+    cmpb $'t', .Lline+2
+    jne .Lcheck_exit
+    cmpb $' ', .Lline+3
+    jne .Lcheck_exit
+    leaq .Lline+4(%rip), %rdi
+    movq %r12, %rsi
+    subq $4, %rsi
+    leaq .Lfile_buffer(%rip), %rdx
+    movl $4096, %r10d
+    movl $0x1FD, %eax
+    syscall
+    testq %rax, %rax
+    jle .Lfile_error
+    movq %rax, %rsi
+    leaq .Lfile_buffer(%rip), %rdi
+    call .Lwrite
+    jmp .Lreset
+.Lfile_error:
+    leaq .Lfile_error_text(%rip), %rdi
+    movl $.Lfile_error_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lcheck_exit:
+    cmpq $4, %r12
+    jne .Lunknown
+    cmpb $'e', .Lline
+    jne .Lunknown
+    cmpb $'x', .Lline+1
+    jne .Lunknown
+    cmpb $'i', .Lline+2
+    jne .Lunknown
+    cmpb $'t', .Lline+3
+    jne .Lunknown
+    movl $42, %edi
+    movl $0x101, %eax
+    syscall
+    jmp .Lread
+.Lunknown:
+    leaq .Lunknown_text(%rip), %rdi
+    movl $.Lunknown_len, %esi
+    call .Lwrite
+.Lreset:
+    xorq %r12, %r12
+    jmp .Lprompt
+.Lyield:
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lread
+.Lwrite:
+    movl $0x200, %eax
+    syscall
+    ret
+
+.section .rodata
+.Lbanner: .ascii "Nebula OS shell (native user process)\r\nType help for commands.\r\n"
+.set .Lbanner_len, . - .Lbanner
+.Lprompt_text: .ascii "nebula> "
+.set .Lprompt_len, . - .Lprompt_text
+.Lhelp: .ascii "Commands: help, version, clear, ls [path], cat <path>, exit\r\n"
+.set .Lhelp_len, . - .Lhelp
+.Lversion: .ascii "Nebula OS MVP 0.1\r\n"
+.set .Lversion_len, . - .Lversion
+.Lclear: .ascii "\033[2J\033[H"
+.set .Lclear_len, . - .Lclear
+.Lfile_error_text: .ascii "cat: unable to read requested path\r\n"
+.set .Lfile_error_len, . - .Lfile_error_text
+.Llist_error_text: .ascii "ls: unable to list directory\r\n"
+.set .Llist_error_len, . - .Llist_error_text
+.Lunknown_text: .ascii "Unknown command. Type help.\r\n"
+.set .Lunknown_len, . - .Lunknown_text
+.Lnewline: .ascii "\r\n"
+.Lerase: .ascii "\b \b"
+
+.section .bss
+.align 16
+.Linput: .skip 64
+.Lline: .skip 128
+.Lchar: .skip 1
+.align 16
+.Lfile_buffer: .skip 4096
+l', .Lline
+    jne .Lcat_check
+    cmpb     jb .Lcheck_exit
+    cmpb $'c', .Lline
+    jne .Lcheck_exit
+    cmpb $'a', .Lline+1
+    jne .Lcheck_exit
+    cmpb $'t', .Lline+2
+    jne .Lcheck_exit
+    cmpb $' ', .Lline+3
+    jne .Lcheck_exit
+    leaq .Lline+4(%rip), %rdi
+    movq %r12, %rsi
+    subq $4, %rsi
+    leaq .Lfile_buffer(%rip), %rdx
+    movl $4096, %r10d
+    movl $0x1FD, %eax
+    syscall
+    testq %rax, %rax
+    jle .Lfile_error
+    movq %rax, %rsi
+    leaq .Lfile_buffer(%rip), %rdi
+    call .Lwrite
+    jmp .Lreset
+.Lfile_error:
+    leaq .Lfile_error_text(%rip), %rdi
+    movl $.Lfile_error_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lcheck_exit:
+    cmpq $4, %r12
+    jne .Lunknown
+    cmpb $'e', .Lline
+    jne .Lunknown
+    cmpb $'x', .Lline+1
+    jne .Lunknown
+    cmpb $'i', .Lline+2
+    jne .Lunknown
+    cmpb $'t', .Lline+3
+    jne .Lunknown
+    movl $42, %edi
+    movl $0x101, %eax
+    syscall
+    jmp .Lread
+.Lunknown:
+    leaq .Lunknown_text(%rip), %rdi
+    movl $.Lunknown_len, %esi
+    call .Lwrite
+.Lreset:
+    xorq %r12, %r12
+    jmp .Lprompt
+.Lyield:
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lread
+.Lwrite:
+    movl $0x200, %eax
+    syscall
+    ret
+
+.section .rodata
+.Lbanner: .ascii "Nebula OS shell (native user process)\r\nType help for commands.\r\n"
+.set .Lbanner_len, . - .Lbanner
+.Lprompt_text: .ascii "nebula> "
+.set .Lprompt_len, . - .Lprompt_text
+.Lhelp: .ascii "Commands: help, version, clear, cat <path>, exit\r\n"
+.set .Lhelp_len, . - .Lhelp
+.Lversion: .ascii "Nebula OS MVP 0.1\r\n"
+.set .Lversion_len, . - .Lversion
+.Lclear: .ascii "\033[2J\033[H"
+.set .Lclear_len, . - .Lclear
+.Lfile_error_text: .ascii "cat: unable to read requested path\r\n"
+.set .Lfile_error_len, . - .Lfile_error_text
+.Lunknown_text: .ascii "Unknown command. Type help.\r\n"
+.set .Lunknown_len, . - .Lunknown_text
+.Lnewline: .ascii "\r\n"
+.Lerase: .ascii "\b \b"
+
+.section .bss
+.align 16
+.Linput: .skip 64
+.Lline: .skip 128
+.Lchar: .skip 1
+.align 16
+.Lfile_buffer: .skip 4096
+s', .Lline+1
+    jne .Lcat_check
+    cmpb     jb .Lcheck_exit
+    cmpb $'c', .Lline
+    jne .Lcheck_exit
+    cmpb $'a', .Lline+1
+    jne .Lcheck_exit
+    cmpb $'t', .Lline+2
+    jne .Lcheck_exit
+    cmpb $' ', .Lline+3
+    jne .Lcheck_exit
+    leaq .Lline+4(%rip), %rdi
+    movq %r12, %rsi
+    subq $4, %rsi
+    leaq .Lfile_buffer(%rip), %rdx
+    movl $4096, %r10d
+    movl $0x1FD, %eax
+    syscall
+    testq %rax, %rax
+    jle .Lfile_error
+    movq %rax, %rsi
+    leaq .Lfile_buffer(%rip), %rdi
+    call .Lwrite
+    jmp .Lreset
+.Lfile_error:
+    leaq .Lfile_error_text(%rip), %rdi
+    movl $.Lfile_error_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lcheck_exit:
+    cmpq $4, %r12
+    jne .Lunknown
+    cmpb $'e', .Lline
+    jne .Lunknown
+    cmpb $'x', .Lline+1
+    jne .Lunknown
+    cmpb $'i', .Lline+2
+    jne .Lunknown
+    cmpb $'t', .Lline+3
+    jne .Lunknown
+    movl $42, %edi
+    movl $0x101, %eax
+    syscall
+    jmp .Lread
+.Lunknown:
+    leaq .Lunknown_text(%rip), %rdi
+    movl $.Lunknown_len, %esi
+    call .Lwrite
+.Lreset:
+    xorq %r12, %r12
+    jmp .Lprompt
+.Lyield:
+    movl $0x1F0, %eax
+    syscall
+    jmp .Lread
+.Lwrite:
+    movl $0x200, %eax
+    syscall
+    ret
+
+.section .rodata
+.Lbanner: .ascii "Nebula OS shell (native user process)\r\nType help for commands.\r\n"
+.set .Lbanner_len, . - .Lbanner
+.Lprompt_text: .ascii "nebula> "
+.set .Lprompt_len, . - .Lprompt_text
+.Lhelp: .ascii "Commands: help, version, clear, cat <path>, exit\r\n"
+.set .Lhelp_len, . - .Lhelp
+.Lversion: .ascii "Nebula OS MVP 0.1\r\n"
+.set .Lversion_len, . - .Lversion
+.Lclear: .ascii "\033[2J\033[H"
+.set .Lclear_len, . - .Lclear
+.Lfile_error_text: .ascii "cat: unable to read requested path\r\n"
+.set .Lfile_error_len, . - .Lfile_error_text
+.Lunknown_text: .ascii "Unknown command. Type help.\r\n"
+.set .Lunknown_len, . - .Lunknown_text
+.Lnewline: .ascii "\r\n"
+.Lerase: .ascii "\b \b"
+
+.section .bss
+.align 16
+.Linput: .skip 64
+.Lline: .skip 128
+.Lchar: .skip 1
+.align 16
+.Lfile_buffer: .skip 4096
+ ', .Lline+2
+    jne .Lcat_check
+    leaq .Lline+3(%rip), %rdi
+    movq %r12, %rsi
+    subq $3, %rsi
+    jmp .Llist_call
+.Llist_root:
+    leaq .Lline(%rip), %rdi
+    xorq %rsi, %rsi
+.Llist_call:
+    leaq .Lfile_buffer(%rip), %rdx
+    movl $4096, %r10d
+    movl $0x1FE, %eax
+    syscall
+    testq %rax, %rax
+    js .Llist_error
+    movq %rax, %rsi
+    leaq .Lfile_buffer(%rip), %rdi
+    call .Lwrite
+    jmp .Lreset
+.Llist_error:
+    leaq .Llist_error_text(%rip), %rdi
+    movl $.Llist_error_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lcat_check:
     cmpq $5, %r12
     jb .Lcheck_exit
     cmpb $'c', .Lline
