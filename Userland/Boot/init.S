@@ -406,7 +406,7 @@ _start:
 .set .Lfile_error_len, . - .Lfile_error_text
 .Llist_error_text: .ascii "ls: unable to list directory\r\n"
 .set .Llist_error_len, . - .Llist_error_text
-.Lservice_ok: .ascii "service manager runs in background\r\n"
+.Lservice_ok: .ascii "service manager started at boot\r\n"
 .set .Lservice_ok_len, . - .Lservice_ok
 .Lservice_error_text: .ascii "service: supervisor failed\r\n"
 .set .Lservice_error_len, . - .Lservice_error_text
