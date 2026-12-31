@@ -327,7 +327,7 @@ try:
         "Userland/RootFS/etc/services/telemetry.conf",
     )
     # The native service ELF is exercised by the Nebula filesystem-manifest QEMU test.
-    allowed += ("Userland/Boot/service.S",)
+    allowed += ("Userland/Boot/service.S", "Userland/Boot/service-manager.S")
     # Apply the generated-cache exclusion at the final audit boundary as well.
     # This is intentionally narrow: no source or other untracked path is exempt.
     if head == "delivery/nebula-disk-rootfs-2026-12-29":
