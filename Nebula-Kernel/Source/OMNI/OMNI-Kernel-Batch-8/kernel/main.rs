@@ -1582,12 +1582,6 @@ mod native_init_stage {
     pub const SYS_PROCESS_WAIT: u64 = 0x1FA;
     pub const SYS_SERVICE_SUPERVISE: u64 = 0x1FB;
     pub const SYS_SERVICE_HEARTBEAT: u64 = 0x1FC;
-    const SERVICE_NAME: &[u8] = b"omni-service";
-    const SERVICE_HEALTH_TIMEOUT: u64 = 20;
-    const SERVICE_SHUTDOWN_TIMEOUT: u64 = 5;
-    const SERVICE_MAX_RESTARTS: u8 = 2;
-    const SERVICE_INITIAL_BACKOFF: u64 = 2;
-    const SERVICE_MAX_BACKOFF: u64 = 4;
     const ABNORMAL_EXIT_STATUS: i64 = -129;
 
     #[derive(Clone, Copy)]
