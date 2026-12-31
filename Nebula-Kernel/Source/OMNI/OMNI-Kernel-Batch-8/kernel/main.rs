@@ -2116,12 +2116,12 @@ mod native_init_stage {
     fn ensure_root_vfs_mounted() -> bool {
         match super::root_vfs::mount() {
             Ok(true) => {
-                out!("NEBULA VFS: mounted FAT32 root at /\\n");
+                out!("NEBULA VFS: mounted FAT32 root at /\n");
                 true
             }
             Ok(false) => true,
             Err(_) => {
-                out!("NEBULA VFS: root mount failed\\n");
+                out!("NEBULA VFS: root mount failed\n");
                 false
             }
         }
