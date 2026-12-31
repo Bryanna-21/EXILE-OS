@@ -33,7 +33,7 @@ _start:
     je .Lcommand
     cmpb $8, %al
     je .Lbackspace
-    cmpq $120, %r12
+    cmpq $4096, %r12
     jae .Lconsume
     movb %al, .Lline(%r12)
     incq %r12
@@ -249,7 +249,7 @@ _start:
 .Lpersist_path: .ascii "/var/NEBULA.TXT"
 .Lsave_ok: .ascii "saved to /var/NEBULA.TXT\r\n"
 .set .Lsave_ok_len, . - .Lsave_ok
-.Lsave_error_text: .ascii "save: write failed (target limited to one sector)\r\n"
+.Lsave_error_text: .ascii "save: write failed (maximum 4 KiB)\r\n"
 .set .Lsave_error_len, . - .Lsave_error_text
 .Lunknown_text: .ascii "Unknown command. Type help.\r\n"
 .set .Lunknown_len, . - .Lunknown_text
@@ -259,7 +259,7 @@ _start:
 .section .bss
 .align 16
 .Linput: .skip 64
-.Lline: .skip 128
+.Lline: .skip 4096
 .Lchar: .skip 1
 .align 16
 .Lfile_buffer: .skip 4096

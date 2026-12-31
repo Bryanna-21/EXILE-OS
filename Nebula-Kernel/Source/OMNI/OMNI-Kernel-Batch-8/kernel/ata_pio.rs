@@ -467,107 +467,186 @@ fn fat32_short_name(component:&[u8])->Result<[u8;11],Error> {
 
 /// Update an existing 8.3 file with at most one 512-byte sector of data.
 /// The first writable milestone deliberately does not create names or extend multi-cluster files.
-pub fn write_rootfs_file(path:&[u8],data:&[u8])->Result<usize,Error> {
-    const MAX_PATH:usize=128;
-    if path.is_empty() || path.len()>MAX_PATH || path.contains(&0) || data.len()>512 {
+pub fn write_rootfs_file(path: &[u8], data: &[u8]) -> Result<usize, Error> {
+    const MAX_PATH: usize = 128;
+    const MAX_WRITE: usize = 4096;
+    const MAX_FILE_CLUSTERS: usize = 128;
+    if path.is_empty() || path.len() > MAX_PATH || path.contains(&0) || data.is_empty() || data.len() > MAX_WRITE {
         return Err(Error::InvalidPath);
     }
-    let path=path.strip_prefix(b"/").unwrap_or(path);
+    let path = path.strip_prefix(b"/").unwrap_or(path);
     if path.is_empty() || path.ends_with(b"/") { return Err(Error::InvalidPath); }
-    let mut mbr=[0u8;512];
-    read_sector(0,&mut mbr)?;
-    let partition=find_fat32_partition(&mbr)?;
-    let mut bpb=[0u8;512];
-    read_sector(partition.first_lba,&mut bpb)?;
-    validate_fat32_boot_sector(&bpb,partition)?;
-    let spc=bpb[13] as u32;
-    let reserved=u16::from_le_bytes([bpb[14],bpb[15]]) as u32;
-    let fats=bpb[16] as u32;
-    let fat_size=le32(&bpb,36);
-    let total=le32(&bpb,32);
-    let data_start=fats.checked_mul(fat_size).and_then(|n|reserved.checked_add(n))
+
+    let mut mbr = [0u8; 512];
+    read_sector(0, &mut mbr)?;
+    let partition = find_fat32_partition(&mbr)?;
+    let mut bpb = [0u8; 512];
+    read_sector(partition.first_lba, &mut bpb)?;
+    validate_fat32_boot_sector(&bpb, partition)?;
+    let spc = bpb[13] as u32;
+    let reserved = u16::from_le_bytes([bpb[14], bpb[15]]) as u32;
+    let fats = bpb[16] as u32;
+    let fat_size = le32(&bpb, 36);
+    let total = le32(&bpb, 32);
+    let data_start = fats.checked_mul(fat_size).and_then(|n| reserved.checked_add(n))
         .ok_or(Error::InvalidFat32BootSector)?;
-    if spc==0 || data_start>=total { return Err(Error::InvalidFat32BootSector); }
-    let mut components=path.split(|b|*b==b'/').peekable();
-    let mut directory=le32(&bpb,44);
-    let mut final_component=None;
-    while let Some(component)=components.next() {
-        if component.is_empty() || component==b"." || component==b".." || component.len()>255 {
+    if spc == 0 || data_start >= total || fats == 0 {
+        return Err(Error::InvalidFat32BootSector);
+    }
+
+    let mut components = path.split(|b| *b == b'/').peekable();
+    let mut directory = le32(&bpb, 44);
+    let mut final_component = None;
+    while let Some(component) = components.next() {
+        if component.is_empty() || component == b"." || component == b".." || component.len() > 255 {
             return Err(Error::InvalidPath);
         }
-        if components.peek().is_none() { final_component=Some(component); break; }
-        directory=fat32_find_entry(partition.first_lba,spc,reserved,fat_size,data_start,total,directory,component,true)
-            .ok_or(Error::NotFound)?.0;
+        if components.peek().is_none() { final_component = Some(component); break; }
+        directory = fat32_find_entry(partition.first_lba, spc, reserved, fat_size, data_start,
+            total, directory, component, true).ok_or(Error::NotFound)?.0;
     }
-    let short=fat32_short_name(final_component.ok_or(Error::InvalidPath)?)?;
-    let (mut file_cluster,file_size,entry_lba,entry_offset)=fat32_find_short_location(
-        partition.first_lba,spc,reserved,fat_size,data_start,total,directory,&short)?;
-    if file_size>512 { return Err(Error::Unsupported); }
-    let mut allocated=false;
-    if file_cluster<2 {
-        if file_size!=0 { return Err(Error::InvalidFat32BootSector); }
-        let cluster_count=(total-data_start)/spc;
-        let mut found=None;
-        for candidate in 2..cluster_count.saturating_add(2) {
-            let byte=candidate.checked_mul(4).ok_or(Error::InvalidFat32BootSector)?;
-            let fat_sector=byte/512;
-            if fat_sector>=fat_size { return Err(Error::InvalidFat32BootSector); }
-            let mut sector=[0u8;512];
-            read_sector(partition.first_lba.checked_add(reserved).and_then(|n|n.checked_add(fat_sector))
-                .ok_or(Error::InvalidFat32BootSector)?,&mut sector)?;
-            let offset=(byte%512) as usize;
-            if u32::from_le_bytes([sector[offset],sector[offset+1],sector[offset+2],sector[offset+3]])&0x0FFF_FFFF==0 {
-                found=Some(candidate); break;
+    let short = fat32_short_name(final_component.ok_or(Error::InvalidPath)?)?;
+    let (old_first, old_size, entry_lba, entry_offset) = fat32_find_short_location(
+        partition.first_lba, spc, reserved, fat_size, data_start, total, directory, &short)?;
+
+    // Snapshot the previous chain before changing metadata. If the old chain is
+    // malformed or exceeds our bound, refuse the write without modifying the disk.
+    let mut old_clusters = [0u32; MAX_FILE_CLUSTERS];
+    let mut old_count = 0usize;
+    if old_first >= 2 {
+        let mut current = old_first;
+        loop {
+            if old_count == MAX_FILE_CLUSTERS { return Err(Error::Unsupported); }
+            old_clusters[old_count] = current;
+            old_count += 1;
+            match fat32_next_cluster(partition.first_lba, reserved, fat_size, current)? {
+                Some(next) => current = next,
+                None => break,
             }
         }
-        file_cluster=found.ok_or(Error::NoSpace)?;
-        allocated=true;
-    } else {
-        if file_cluster>=0x0FFF_FFF8 { return Err(Error::InvalidFat32BootSector); }
-        if fat32_next_cluster(partition.first_lba,reserved,fat_size,file_cluster)?.is_some() {
-            return Err(Error::Unsupported);
+    } else if old_first != 0 || old_size != 0 {
+        return Err(Error::InvalidFat32BootSector);
+    }
+
+    let cluster_bytes = (spc as usize).checked_mul(512).ok_or(Error::InvalidFat32BootSector)?;
+    let needed = data.len().checked_add(cluster_bytes - 1)
+        .ok_or(Error::InvalidPath)? / cluster_bytes;
+    if needed == 0 || needed > 8 { return Err(Error::Unsupported); }
+    let cluster_count = (total - data_start) / spc;
+    let mut new_clusters = [0u32; 8];
+    let mut found = 0usize;
+    let mut cached_fat_sector = u32::MAX;
+    let mut scan_sector = [0u8; 512];
+    for candidate in 2..cluster_count.saturating_add(2) {
+        if found == needed { break; }
+        let byte = candidate.checked_mul(4).ok_or(Error::InvalidFat32BootSector)?;
+        let sector_index = byte / 512;
+        if sector_index >= fat_size { return Err(Error::InvalidFat32BootSector); }
+        if sector_index != cached_fat_sector {
+            let lba = partition.first_lba.checked_add(reserved)
+                .and_then(|n| n.checked_add(sector_index)).ok_or(Error::InvalidFat32BootSector)?;
+            read_sector(lba, &mut scan_sector)?;
+            cached_fat_sector = sector_index;
+        }
+        let offset = (byte % 512) as usize;
+        let value = u32::from_le_bytes([
+            scan_sector[offset], scan_sector[offset + 1],
+            scan_sector[offset + 2], scan_sector[offset + 3],
+        ]) & 0x0FFF_FFFF;
+        if value == 0 {
+            new_clusters[found] = candidate;
+            found += 1;
         }
     }
-    let first=data_start.checked_add((file_cluster-2).checked_mul(spc).ok_or(Error::InvalidFat32BootSector)?)
-        .ok_or(Error::InvalidFat32BootSector)?;
-    if first.checked_add(spc).is_none_or(|end|end>total) { return Err(Error::InvalidFat32BootSector); }
-    let mut contents=[0u8;512];
-    contents[..data.len()].copy_from_slice(data);
-    write_sector(partition.first_lba.checked_add(first).ok_or(Error::InvalidFat32BootSector)?,&contents)?;
-    if allocated {
-        let byte=file_cluster.checked_mul(4).ok_or(Error::InvalidFat32BootSector)?;
-        let fat_sector=byte/512;
-        let offset=(byte%512) as usize;
+    if found != needed { return Err(Error::NoSpace); }
+
+    // Write all file data first. The final sector is zero-padded so shorter
+    // replacements cannot expose stale bytes beyond the recorded file length.
+    let mut copied = 0usize;
+    for cluster in new_clusters.iter().take(needed) {
+        let first = data_start.checked_add((*cluster - 2).checked_mul(spc)
+            .ok_or(Error::InvalidFat32BootSector)?).ok_or(Error::InvalidFat32BootSector)?;
+        if first.checked_add(spc).is_none_or(|end| end > total) {
+            return Err(Error::InvalidFat32BootSector);
+        }
+        for sector_index in 0..spc {
+            if copied >= data.len() { break; }
+            let mut contents = [0u8; 512];
+            let count = core::cmp::min(512, data.len() - copied);
+            contents[..count].copy_from_slice(&data[copied..copied + count]);
+            let lba = partition.first_lba.checked_add(first)
+                .and_then(|n| n.checked_add(sector_index)).ok_or(Error::InvalidFat32BootSector)?;
+            write_sector(lba, &contents)?;
+            copied += count;
+        }
+    }
+    if copied != data.len() { return Err(Error::InvalidFat32BootSector); }
+
+    // Link the new chain in every FAT copy, preserving each entry's reserved high nibble.
+    for index in 0..needed {
+        let cluster = new_clusters[index];
+        let next = if index + 1 == needed { 0x0FFF_FFFF } else { new_clusters[index + 1] };
+        let byte = cluster.checked_mul(4).ok_or(Error::InvalidFat32BootSector)?;
+        let fat_sector = byte / 512;
+        let offset = (byte % 512) as usize;
         for copy in 0..fats {
-            let lba=partition.first_lba.checked_add(reserved)
-                .and_then(|n|n.checked_add(copy.checked_mul(fat_size)?))
-                .and_then(|n|n.checked_add(fat_sector)).ok_or(Error::InvalidFat32BootSector)?;
-            let mut sector=[0u8;512];
-            read_sector(lba,&mut sector)?;
-            sector[offset..offset+4].copy_from_slice(&0x0FFF_FFFFu32.to_le_bytes());
-            write_sector(lba,&sector)?;
+            let lba = partition.first_lba.checked_add(reserved)
+                .and_then(|n| n.checked_add(copy.checked_mul(fat_size)?))
+                .and_then(|n| n.checked_add(fat_sector)).ok_or(Error::InvalidFat32BootSector)?;
+            let mut sector = [0u8; 512];
+            read_sector(lba, &mut sector)?;
+            let previous = u32::from_le_bytes([
+                sector[offset], sector[offset + 1], sector[offset + 2], sector[offset + 3],
+            ]);
+            let updated = (previous & 0xF000_0000) | (next & 0x0FFF_FFFF);
+            sector[offset..offset + 4].copy_from_slice(&updated.to_le_bytes());
+            write_sector(lba, &sector)?;
         }
     }
-    // Invalidate cached FSInfo hints so the next allocator rescans the FAT.
-    let fsinfo_sector=u16::from_le_bytes([bpb[48],bpb[49]]) as u32;
-    if fsinfo_sector!=0 && fsinfo_sector!=0xFFFF && fsinfo_sector<reserved {
-        let fsinfo_lba=partition.first_lba.checked_add(fsinfo_sector).ok_or(Error::InvalidFat32BootSector)?;
-        let mut fsinfo=[0u8;512];
-        read_sector(fsinfo_lba,&mut fsinfo)?;
-        if le32(&fsinfo,0)==0x4161_5252 && le32(&fsinfo,484)==0x6141_7272
-            && le32(&fsinfo,508)==0xAA55_0000 {
+
+    // Invalidate FSInfo hints; the allocator will rescan the FAT on its next request.
+    let fsinfo_sector = u16::from_le_bytes([bpb[48], bpb[49]]) as u32;
+    if fsinfo_sector != 0 && fsinfo_sector != 0xFFFF && fsinfo_sector < reserved {
+        let fsinfo_lba = partition.first_lba.checked_add(fsinfo_sector).ok_or(Error::InvalidFat32BootSector)?;
+        let mut fsinfo = [0u8; 512];
+        read_sector(fsinfo_lba, &mut fsinfo)?;
+        if le32(&fsinfo, 0) == 0x4161_5252 && le32(&fsinfo, 484) == 0x6141_7272
+            && le32(&fsinfo, 508) == 0xAA55_0000 {
             fsinfo[488..492].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
             fsinfo[492..496].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
-            write_sector(fsinfo_lba,&fsinfo)?;
+            write_sector(fsinfo_lba, &fsinfo)?;
         }
     }
-    let mut directory_sector=[0u8;512];
-    read_sector(entry_lba,&mut directory_sector)?;
-    let entry=&mut directory_sector[entry_offset..entry_offset+32];
-    entry[20..22].copy_from_slice(&((file_cluster>>16) as u16).to_le_bytes());
-    entry[26..28].copy_from_slice(&(file_cluster as u16).to_le_bytes());
+
+    // Publish the new chain and size atomically at the directory-entry level.
+    let mut directory_sector = [0u8; 512];
+    read_sector(entry_lba, &mut directory_sector)?;
+    let entry = &mut directory_sector[entry_offset..entry_offset + 32];
+    entry[20..22].copy_from_slice(&((new_clusters[0] >> 16) as u16).to_le_bytes());
+    entry[26..28].copy_from_slice(&(new_clusters[0] as u16).to_le_bytes());
     entry[28..32].copy_from_slice(&(data.len() as u32).to_le_bytes());
-    write_sector(entry_lba,&directory_sector)?;
+    write_sector(entry_lba, &directory_sector)?;
+
+    // Only after publishing the replacement do we release the old chain. A power
+    // loss before this point may leak clusters, but cannot expose a half-written file.
+    for cluster in old_clusters.iter().take(old_count) {
+        let byte = cluster.checked_mul(4).ok_or(Error::InvalidFat32BootSector)?;
+        let fat_sector = byte / 512;
+        let offset = (byte % 512) as usize;
+        for copy in 0..fats {
+            let lba = partition.first_lba.checked_add(reserved)
+                .and_then(|n| n.checked_add(copy.checked_mul(fat_size)?))
+                .and_then(|n| n.checked_add(fat_sector)).ok_or(Error::InvalidFat32BootSector)?;
+            let mut sector = [0u8; 512];
+            read_sector(lba, &mut sector)?;
+            let previous = u32::from_le_bytes([
+                sector[offset], sector[offset + 1], sector[offset + 2], sector[offset + 3],
+            ]);
+            sector[offset..offset + 4]
+                .copy_from_slice(&(previous & 0xF000_0000).to_le_bytes());
+            write_sector(lba, &sector)?;
+        }
+    }
     Ok(data.len())
 }
 
