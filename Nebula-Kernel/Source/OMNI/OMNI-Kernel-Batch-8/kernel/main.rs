@@ -1600,11 +1600,28 @@ mod native_init_stage {
         user_rsp: 0,
     });
     static PROCESS_TABLE: Global<ProcessTable> = Global::new(ProcessTable::new());
+    const MAX_MANAGED_SERVICES: usize = 8;
+
+    #[derive(Clone, Copy)]
+    struct ServiceDefinition {
+        name: [u8; 32],
+        name_len: usize,
+        executable: [u8; 128],
+        executable_len: usize,
+    }
+
+    #[derive(Clone, Copy)]
+    struct ServiceRuntime {
+        name: [u8; 32],
+        name_len: usize,
+        pid: u32,
+        kill_requested: bool,
+    }
+
     static SERVICE_SUPERVISOR: Global<Supervisor> = Global::new(Supervisor::new());
     static SERVICE_SUPERVISION_STARTED: Global<bool> = Global::new(false);
-    static SERVICE_PID: Global<u32> = Global::new(0);
-    static ACTIVE_SERVICE_NAME: Global<([u8; 32], usize)> = Global::new(([0; 32], 0));
-    static SERVICE_KILL_REQUESTED: Global<bool> = Global::new(false);
+    static SERVICE_RUNTIME: Global<[Option<ServiceRuntime>; MAX_MANAGED_SERVICES]> =
+        Global::new([None; MAX_MANAGED_SERVICES]);
 
     /// Adapts the real kernel scheduler to the transactional ELF launcher.
     /// The scheduler's spawn operation is atomic on failure: Sched::spawn reserves a slot
@@ -2491,22 +2508,19 @@ mod native_init_stage {
         if process.state() != ProcessState::Running {
             return -17;
         }
-        let now = KERNEL.sched.ticks();
-        let active_name = unsafe { ACTIVE_SERVICE_NAME.get() };
-        if active_name.1 == 0 {
+        let pid = process.pid().raw();
+        let active = unsafe { SERVICE_RUNTIME.get() };
+        let Some(service) = active.iter().flatten().find(|entry| entry.pid == pid).copied() else {
             return -3;
-        }
+        };
         match unsafe {
             SERVICE_SUPERVISOR
                 .get()
-                .heartbeat(&active_name.0[..active_name.1], process.pid().raw(), now)
+                .heartbeat(&service.name[..service.name_len], pid, KERNEL.sched.ticks())
         } {
             Ok(()) => 0,
             Err(_) => {
-                out!(
-                    "OMNI8 SUPERVISOR: rejected heartbeat from PID {}\n",
-                    process.pid().raw()
-                );
+                out!("OMNI8 SUPERVISOR: rejected heartbeat from PID {}\n", pid);
                 -3
             }
         }
@@ -2532,13 +2546,12 @@ mod native_init_stage {
         true
     }
 
-    /// PID 1 drives the existing B11 policy engine through the real B17 loader/scheduler.
-    /// The selected module is an exact bootloader-provided Multiboot identifier. A bounded
-    /// restart budget and monotonic-tick backoff prevent an uncontrolled respawn loop.
+    /// PID 1 discovers every bounded service manifest and supervises each process independently.
+    /// The B11 policy engine owns dependency/restart decisions; this adapter owns real ELF launch,
+    /// heartbeat identity, exit reconciliation, and process-resource reclamation.
     fn service_supervise_syscall(frame: &SyscallFrame) -> i64 {
-        if frame.rdi == 0
-            || frame.rsi == 0
-            || frame.rsi > omni8::process::MAX_MODULE_NAME as u64
+        if frame.rdi != 0
+            || frame.rsi != 0
             || frame.rdx != 0
             || frame.r10 != 0
             || frame.r8 != 0
@@ -2558,166 +2571,170 @@ mod native_init_stage {
         {
             return -3;
         }
-        let mut requested_module = [0u8; omni8::process::MAX_MODULE_NAME];
-        if KERNEL
-            .spaces
-            .lock()
-            .copy_from_user(
-                &USER_BACKING,
-                parent.address_space(),
-                KERNEL.sched.loaded_space(),
-                frame.rdi,
-                &mut requested_module[..frame.rsi as usize],
-            )
-            .is_err()
-        {
-            return -32;
-        }
-        let requested_name = &requested_module[..frame.rsi as usize];
-        if requested_name.is_empty()
-            || requested_name.len() > super::service_manifest::MAX_NAME
-            || requested_name.contains(&0)
-        {
-            return -1;
-        }
-        let mut config_path = [0u8; 160];
-        let prefix = b"/etc/services/";
-        let suffix = b".conf";
-        let path_len = prefix.len() + requested_name.len() + suffix.len();
-        config_path[..prefix.len()].copy_from_slice(prefix);
-        config_path[prefix.len()..prefix.len() + requested_name.len()].copy_from_slice(requested_name);
-        config_path[prefix.len() + requested_name.len()..path_len].copy_from_slice(suffix);
-        let mut config_bytes = [0u8; super::service_manifest::MAX_CONFIG_BYTES];
-        let config_len = match super::root_vfs::read_file(&config_path[..path_len], &mut config_bytes) {
-            Ok(length) => length,
-            Err(_) => return -2,
-        };
-        let manifest = match super::service_manifest::Manifest::parse(&config_bytes[..config_len]) {
-            Ok(manifest) => manifest,
-            Err(_) => return -22,
-        };
-        let service_name = &manifest.name[..manifest.name_len];
-        if service_name != requested_name {
-            return -1;
-        }
-        let executable = &manifest.executable[..manifest.executable_len];
-        let mut dependency_refs: [&[u8]; super::service_manifest::MAX_DEPENDENCIES] =
-            [&[]; super::service_manifest::MAX_DEPENDENCIES];
-        for index in 0..manifest.dependency_count {
-            dependency_refs[index] =
-                &manifest.dependencies[index][..manifest.dependency_lengths[index]];
-        }
-        let dependencies = &dependency_refs[..manifest.dependency_count];
-        let restart = match manifest.restart {
-            super::service_manifest::Restart::Never => RestartPolicy::Never,
-            super::service_manifest::Restart::OnFailure => RestartPolicy::OnFailure {
-                max_restarts: manifest.max_restarts,
-                initial_backoff: manifest.initial_backoff,
-                max_backoff: manifest.max_backoff,
-            },
-        };
-        unsafe {
-            let active = ACTIVE_SERVICE_NAME.get();
-            active.0 = [0; 32];
-            active.0[..service_name.len()].copy_from_slice(service_name);
-            active.1 = service_name.len();
-        }
         if unsafe { *SERVICE_SUPERVISION_STARTED.get() } {
             return -17;
         }
+
+        // Reset only the not-yet-started runtime, then load all manifests from the mounted root.
         unsafe {
-            *SERVICE_SUPERVISION_STARTED.get() = true;
+            *SERVICE_SUPERVISOR.get() = Supervisor::new();
+            *SERVICE_RUNTIME.get() = [None; MAX_MANAGED_SERVICES];
         }
-        {
-            let supervisor = unsafe { SERVICE_SUPERVISOR.get() };
+        let mut directory = [0u8; 4096];
+        let directory_len = match super::root_vfs::list_directory(b"/etc/services", &mut directory) {
+            Ok(length) => length,
+            Err(_) => return -2,
+        };
+        let mut definitions: [Option<ServiceDefinition>; MAX_MANAGED_SERVICES] = [None; MAX_MANAGED_SERVICES];
+        let mut definition_count = 0usize;
+        for entry in directory[..directory_len].split(|byte| *byte == b'\n') {
+            if entry.is_empty() || !entry.ends_with(b".conf") {
+                continue;
+            }
+            let filename_name = &entry[..entry.len() - 5];
+            if filename_name.is_empty()
+                || filename_name.len() > super::service_manifest::MAX_NAME
+                || entry.contains(&b'/')
+            {
+                return -22;
+            }
+            let mut config_path = [0u8; 160];
+            let prefix = b"/etc/services/";
+            let path_len = prefix.len() + entry.len();
+            if path_len > config_path.len() {
+                return -22;
+            }
+            config_path[..prefix.len()].copy_from_slice(prefix);
+            config_path[prefix.len()..path_len].copy_from_slice(entry);
+            let mut config_bytes = [0u8; super::service_manifest::MAX_CONFIG_BYTES];
+            let config_len = match super::root_vfs::read_file(&config_path[..path_len], &mut config_bytes) {
+                Ok(length) => length,
+                Err(_) => return -2,
+            };
+            let manifest = match super::service_manifest::Manifest::parse(&config_bytes[..config_len]) {
+                Ok(manifest) => manifest,
+                Err(_) => return -22,
+            };
+            let service_name = &manifest.name[..manifest.name_len];
+            if service_name != filename_name || definition_count == MAX_MANAGED_SERVICES {
+                return -22;
+            }
+            let mut definition = ServiceDefinition {
+                name: [0; 32],
+                name_len: manifest.name_len,
+                executable: [0; 128],
+                executable_len: manifest.executable_len,
+            };
+            definition.name[..manifest.name_len].copy_from_slice(service_name);
+            definition.executable[..manifest.executable_len]
+                .copy_from_slice(&manifest.executable[..manifest.executable_len]);
+            let mut dependency_refs: [&[u8]; super::service_manifest::MAX_DEPENDENCIES] =
+                [&[]; super::service_manifest::MAX_DEPENDENCIES];
+            for index in 0..manifest.dependency_count {
+                dependency_refs[index] =
+                    &manifest.dependencies[index][..manifest.dependency_lengths[index]];
+            }
+            let restart = match manifest.restart {
+                super::service_manifest::Restart::Never => RestartPolicy::Never,
+                super::service_manifest::Restart::OnFailure => RestartPolicy::OnFailure {
+                    max_restarts: manifest.max_restarts,
+                    initial_backoff: manifest.initial_backoff,
+                    max_backoff: manifest.max_backoff,
+                },
+            };
             let policy_manifest = ServiceManifest {
                 name: service_name,
-                dependencies,
+                dependencies: &dependency_refs[..manifest.dependency_count],
                 restart,
                 health_timeout_ticks: manifest.health_timeout_ticks,
                 shutdown_timeout_ticks: manifest.shutdown_timeout_ticks,
             };
-            if supervisor.add(policy_manifest).is_err() || supervisor.start_order().is_err() {
-                return -17;
+            if unsafe { SERVICE_SUPERVISOR.get().add(policy_manifest) }.is_err() {
+                return -22;
             }
+            definitions[definition_count] = Some(definition);
+            definition_count += 1;
         }
+        if definition_count == 0
+            || unsafe { SERVICE_SUPERVISOR.get().start_order() }.is_err()
+        {
+            return -22;
+        }
+        unsafe {
+            *SERVICE_SUPERVISION_STARTED.get() = true;
+        }
+        out!("OMNI8 SUPERVISOR: discovered {} service manifests\n", definition_count);
+
         loop {
             let now = KERNEL.sched.ticks();
-            let active_pid = unsafe { *SERVICE_PID.get() };
-            if active_pid == 0 {
-                let startable = unsafe { SERVICE_SUPERVISOR.get().next_startable(now) };
-                if let Some(name) = startable {
-                    if name.as_bytes() != service_name {
-                        return -17;
-                    }
-                    let service_args: [&[u8]; 1] = [executable];
-                    let raw_pid = launch_file_process(parent.pid(), executable, &service_args, &[]);
-                    if raw_pid <= 0 {
-                        out!(
-                            "OMNI8 SUPERVISOR: service spawn failed status {}\n",
-                            raw_pid
-                        );
-                        return raw_pid;
-                    }
-                    let pid = raw_pid as u32;
-                    if unsafe {
-                        SERVICE_SUPERVISOR
-                            .get()
-                            .mark_started(service_name, pid, now)
-                    }
-                    .is_err()
-                    {
-                        out!("OMNI8 SUPERVISOR: policy refused started PID {}\n", pid);
-                        return -17;
-                    }
-                    unsafe {
-                        *SERVICE_PID.get() = pid;
-                        *SERVICE_KILL_REQUESTED.get() = false;
-                    }
-                    out!(
-                        "OMNI8 SUPERVISOR: started {} PID {}\n",
-                        core::str::from_utf8(service_name).unwrap_or("service"),
-                        pid
-                    );
+
+            // Launch every currently dependency-ready service before yielding to user processes.
+            while let Some(name) = unsafe { SERVICE_SUPERVISOR.get().next_startable(now) } {
+                let service_name = name.as_bytes();
+                let Some(definition) = definitions.iter().flatten().find(|definition| {
+                    &definition.name[..definition.name_len] == service_name
+                }).copied() else {
+                    out!("OMNI8 SUPERVISOR: missing executable definition\n");
+                    return -17;
+                };
+                let Some(runtime_slot) = (unsafe { SERVICE_RUNTIME.get() })
+                    .iter()
+                    .position(Option::is_none)
+                else {
+                    return -28;
+                };
+                let executable = &definition.executable[..definition.executable_len];
+                let service_args: [&[u8]; 1] = [executable];
+                let raw_pid = launch_file_process(parent.pid(), executable, &service_args, &[]);
+                if raw_pid <= 0 {
+                    out!("OMNI8 SUPERVISOR: {} spawn failed status {}\n",
+                        core::str::from_utf8(service_name).unwrap_or("service"), raw_pid);
+                    return raw_pid;
                 }
-            } else {
-                let Some(pid) = ProcessId::from_raw(active_pid) else {
+                let pid = raw_pid as u32;
+                if unsafe { SERVICE_SUPERVISOR.get().mark_started(service_name, pid, now) }.is_err() {
+                    out!("OMNI8 SUPERVISOR: policy refused started PID {}\n", pid);
+                    return -17;
+                }
+                let mut runtime = ServiceRuntime {
+                    name: [0; 32],
+                    name_len: service_name.len(),
+                    pid,
+                    kill_requested: false,
+                };
+                runtime.name[..service_name.len()].copy_from_slice(service_name);
+                unsafe { SERVICE_RUNTIME.get()[runtime_slot] = Some(runtime); }
+                out!("OMNI8 SUPERVISOR: started {} PID {}\n",
+                    core::str::from_utf8(service_name).unwrap_or("service"), pid);
+            }
+
+            // Reconcile every child independently; one service exiting never overwrites another PID.
+            for index in 0..MAX_MANAGED_SERVICES {
+                let Some(active) = (unsafe { SERVICE_RUNTIME.get()[index] }) else {
+                    continue;
+                };
+                let Some(pid) = ProcessId::from_raw(active.pid) else {
                     out!("OMNI8 SUPERVISOR: invalid active PID\n");
                     return -17;
                 };
                 let mut record = match unsafe { PROCESS_TABLE.get().by_pid(pid) } {
                     Some(record) => record,
                     None => {
-                        out!(
-                            "OMNI8 SUPERVISOR: active process record missing PID {}\n",
-                            active_pid
-                        );
+                        out!("OMNI8 SUPERVISOR: process record missing PID {}\n", active.pid);
                         return -17;
                     }
                 };
                 if record.state() != ProcessState::Exited {
                     if let Some(raw_thread) = record.thread_id() {
-                        if let Some(thread_id) = omni_kernel7::sched::ThreadId::from_raw(raw_thread)
-                        {
+                        if let Some(thread_id) = omni_kernel7::sched::ThreadId::from_raw(raw_thread) {
                             if let Some(status) = KERNEL.sched.exit_code_of(thread_id) {
-                                if unsafe { PROCESS_TABLE.get().mark_exited_by_pid(pid, status) }
-                                    .is_err()
-                                {
-                                    out!(
-                                        "OMNI8 SUPERVISOR: exit reconciliation failed PID {}\n",
-                                        active_pid
-                                    );
+                                if unsafe { PROCESS_TABLE.get().mark_exited_by_pid(pid, status) }.is_err() {
+                                    out!("OMNI8 SUPERVISOR: exit reconciliation failed PID {}\n", active.pid);
                                     return -17;
                                 }
                                 record = match unsafe { PROCESS_TABLE.get().by_pid(pid) } {
                                     Some(record) => record,
-                                    None => {
-                                        out!(
-                                            "OMNI8 SUPERVISOR: reconciled process vanished PID {}\n",
-                                            active_pid
-                                        );
-                                        return -17;
-                                    }
+                                    None => return -17,
                                 };
                             }
                         }
@@ -2725,86 +2742,79 @@ mod native_init_stage {
                 }
                 if record.state() == ProcessState::Exited {
                     let status = record.exit_status().unwrap_or(ABNORMAL_EXIT_STATUS);
+                    let service_name = &active.name[..active.name_len];
                     let state = match unsafe {
-                        SERVICE_SUPERVISOR.get().process_exited(
-                            service_name,
-                            active_pid,
-                            status == 0,
-                            now,
-                        )
+                        SERVICE_SUPERVISOR.get().process_exited(service_name, active.pid, status == 0, now)
                     } {
                         Ok(state) => state,
                         Err(_) => {
-                            out!(
-                                "OMNI8 SUPERVISOR: policy rejected exit PID {}\n",
-                                active_pid
-                            );
+                            out!("OMNI8 SUPERVISOR: policy rejected exit PID {}\n", active.pid);
                             return -17;
                         }
                     };
                     if unsafe { PROCESS_TABLE.get().claim_wait(parent.pid(), pid) }.is_err() {
-                        out!(
-                            "OMNI8 SUPERVISOR: child wait claim failed PID {}\n",
-                            active_pid
-                        );
+                        out!("OMNI8 SUPERVISOR: child wait claim failed PID {}\n", active.pid);
                         return -17;
                     }
                     reclaim_child_resources(record.address_space());
-                    if unsafe { PROCESS_TABLE.get().mark_resources_reclaimed(pid) }.is_err() {
-                        out!(
-                            "OMNI8 SUPERVISOR: resource reclamation state failed PID {}\n",
-                            active_pid
-                        );
+                    if unsafe { PROCESS_TABLE.get().mark_resources_reclaimed(pid) }.is_err()
+                        || unsafe { PROCESS_TABLE.get().reap(pid) }.is_err()
+                    {
+                        out!("OMNI8 SUPERVISOR: process resource reclamation failed PID {}\n", active.pid);
                         return -17;
                     }
-                    if unsafe { PROCESS_TABLE.get().reap(pid) }.is_err() {
-                        out!(
-                            "OMNI8 SUPERVISOR: process reaping failed PID {}\n",
-                            active_pid
-                        );
-                        return -17;
-                    }
-                    unsafe {
-                        *SERVICE_PID.get() = 0;
-                    }
-                    out!(
-                        "OMNI8 SUPERVISOR: {} PID {} exited status {} state {:?}\n",
-                        core::str::from_utf8(service_name).unwrap_or("service"),
-                        active_pid,
-                        status,
-                        state
-                    );
-                    match state {
-                        ServiceState::Failed => {
-                            out!("OMNI8 SUPERVISOR: restart budget exhausted\n");
-                            return 1;
-                        }
-                        ServiceState::Stopped => return 0,
-                        _ => {}
-                    }
-                } else if !unsafe { *SERVICE_KILL_REQUESTED.get() }
-                    && unsafe { SERVICE_SUPERVISOR.get().health_timeout(now) }.is_some()
+                    unsafe { SERVICE_RUNTIME.get()[index] = None; }
+                    out!("OMNI8 SUPERVISOR: {} PID {} exited status {} state {:?}\n",
+                        core::str::from_utf8(service_name).unwrap_or("service"), active.pid, status, state);
+                }
+            }
+
+            // Enforce health deadlines against the exact service/PID pair reported by policy.
+            if let Some((name, pid)) = unsafe { SERVICE_SUPERVISOR.get().health_timeout(now) } {
+                let service_name = name.as_bytes();
+                if let Some(index) = (unsafe { SERVICE_RUNTIME.get() })
+                    .iter()
+                    .position(|entry| entry.is_some_and(|entry| entry.pid == pid))
                 {
-                    if let Some(raw_thread) = record.thread_id() {
-                        if let Some(thread_id) = omni_kernel7::sched::ThreadId::from_raw(raw_thread)
-                        {
-                            if KERNEL.sched.kill(thread_id).is_err() {
-                                out!(
-                                    "OMNI8 SUPERVISOR: scheduler kill failed PID {}\n",
-                                    active_pid
-                                );
-                                return -17;
+                    let active = unsafe { SERVICE_RUNTIME.get()[index] }.unwrap();
+                    if !active.kill_requested {
+                        if let Some(record) = unsafe {
+                            PROCESS_TABLE.get().by_pid(ProcessId::from_raw(pid).unwrap())
+                        } {
+                            if let Some(raw_thread) = record.thread_id() {
+                                if let Some(thread_id) = omni_kernel7::sched::ThreadId::from_raw(raw_thread) {
+                                    if KERNEL.sched.kill(thread_id).is_err() {
+                                        out!("OMNI8 SUPERVISOR: scheduler kill failed PID {}\n", pid);
+                                        return -17;
+                                    }
+                                    unsafe { SERVICE_RUNTIME.get()[index].as_mut().unwrap().kill_requested = true; }
+                                    out!("OMNI8 SUPERVISOR: {} health deadline expired; terminating PID {}\n",
+                                        core::str::from_utf8(service_name).unwrap_or("service"), pid);
+                                }
                             }
-                            unsafe {
-                                *SERVICE_KILL_REQUESTED.get() = true;
-                            }
-                            out!(
-                                "OMNI8 SUPERVISOR: health deadline expired; terminating PID {}\n",
-                                active_pid
-                            );
                         }
                     }
                 }
+            }
+
+            unsafe { SERVICE_SUPERVISOR.get().reconcile_dependency_failures(); }
+            let mut all_terminal = true;
+            let mut any_failed = false;
+            for definition in definitions.iter().flatten() {
+                let service_name = &definition.name[..definition.name_len];
+                match unsafe { SERVICE_SUPERVISOR.get().state(service_name) } {
+                    Ok(ServiceState::Stopped) => {}
+                    Ok(ServiceState::Failed) => any_failed = true,
+                    Ok(_) | Err(_) => all_terminal = false,
+                }
+            }
+            if all_terminal {
+                if any_failed {
+                    out!("OMNI8 SUPERVISOR: one or more services exhausted policy\n");
+                    return 1;
+                }
+                out!("OMNI8 SUPERVISOR: all services stopped cleanly\n");
+                return 0;
             }
             if !service_sleep_tick(parent_thread) {
                 return -17;
