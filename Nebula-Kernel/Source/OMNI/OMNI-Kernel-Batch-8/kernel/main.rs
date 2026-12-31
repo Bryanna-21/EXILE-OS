@@ -2579,7 +2579,7 @@ mod native_init_stage {
             return -17;
         }
         unsafe { *SERVICE_MANAGER_PID.get() = None; }
-        out!("OMNI8 SUPERVISOR: background manager reaped PID {}\\n", raw_pid);
+        out!("OMNI8 SUPERVISOR: background manager reaped PID {}\n", raw_pid);
         1
     }
 
