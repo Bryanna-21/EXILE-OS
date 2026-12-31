@@ -260,6 +260,40 @@ _start:
     subq $5, %rsi
     xorq %rdx, %rdx
     xorq %r10, %r10
+    xorq %rcx, %rcx
+.Lexec_find_separator:
+    cmpq %rsi, %rcx
+    jae .Lexec_no_arguments
+    cmpb $32, (%rdi,%rcx)
+    je .Lexec_arguments
+    incq %rcx
+    jmp .Lexec_find_separator
+.Lexec_arguments:
+    testq %rcx, %rcx
+    jz .Lrun_error
+    movq %rcx, %r11
+    leaq 1(%rdi,%rcx), %rdx
+    movq %rsi, %r10
+    subq %rcx, %r10
+    movb $0, (%rdi,%rcx)
+    movq %r11, %rsi
+    leaq .Lline(%rip), %rax
+    movb $0, (%rax,%r12)
+    xorq %rcx, %rcx
+.Lexec_pack_arguments:
+    leaq -1(%r10), %r11
+    cmpq %r11, %rcx
+    jae .Lexec_ready
+    cmpb $32, (%rdx,%rcx)
+    jne .Lexec_pack_next
+    movb $0, (%rdx,%rcx)
+.Lexec_pack_next:
+    incq %rcx
+    jmp .Lexec_pack_arguments
+.Lexec_no_arguments:
+    leaq .Lline(%rip), %rax
+    movb $0, (%rax,%r12)
+.Lexec_ready:
     leaq .Ldefault_env(%rip), %r8
     movl $.Ldefault_env_len, %r9d
     movl $0x1F8, %eax
