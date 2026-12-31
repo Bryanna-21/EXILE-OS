@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Boot native PID 1 twice and verify FAT32 data survives a cold QEMU restart."""
 import os
+import re
 import select
 import shutil
 import subprocess
@@ -8,7 +9,7 @@ import sys
 import time
 
 
-def run_session(image, disk, commands, timeout=75):
+def run_session(image, disk, commands, timeout=75, completion_marker=None):
     qemu = shutil.which("qemu-system-x86_64")
     if not qemu:
         raise SystemExit("qemu-system-x86_64 is required; MVP boot was not tested")
@@ -45,9 +46,11 @@ def run_session(image, disk, commands, timeout=75):
                     if expected in transcript:
                         next_command += 1
                         if next_command == len(commands):
-                            return transcript.decode("utf-8", errors="replace")
-                        proc.stdin.write(commands[next_command][0])
-                        proc.stdin.flush()
+                            if completion_marker is None or completion_marker in transcript:
+                                return transcript.decode("utf-8", errors="replace")
+                        else:
+                            proc.stdin.write(commands[next_command][0])
+                            proc.stdin.flush()
             if proc.poll() is not None:
                 break
         print(transcript.decode("utf-8", errors="replace"))
@@ -86,7 +89,7 @@ def main():
         (b"exec /bin/DEMO.ELF hello world\n", b"process completed"),
         (b"exec /bin/OMNI-SERVICE.ELF\n", b"process completed"),
         (b"cat /etc/services/omni-service.conf\n", b"name=omni-service"),
-        (b"service\n", b"service supervisor completed"),
+        (b"service\n", b"service manager started at boot"),
         (b"save persistent-across-reboot\n", b"saved to /var/NEBULA.TXT"),
     ]
     payload = "persistent-across-reboot-" + ("multi-cluster-proof-" * 35)
@@ -96,19 +99,28 @@ def main():
         ("save " + payload + "\n").encode("ascii"),
         b"saved to /var/NEBULA.TXT",
     )
-    first = run_session(image, disk, initial_commands)
+    first = run_session(
+        image, disk, initial_commands,
+        completion_marker=b"OMNI8 SUPERVISOR: background manager reaped PID 2",
+    )
     if "NEBULA VFS: mounted FAT32 root at /" not in first:
         raise SystemExit("FAIL: kernel did not mount the FAT32 root through the VFS")
     if first.count("Nebula demo child: hello from a separate process") < 2:
         raise SystemExit("FAIL: native child did not execute its user-space payload")
-    if "OMNI8 PROCESS: spawned PID 2" not in first or "OMNI8 PROCESS: spawned PID 3" not in first:
-        raise SystemExit("FAIL: native shell did not spawn both boot-module and filesystem children")
-    if "OMNI8 PROCESS: child PID 2 exited with status 7" not in first or "OMNI8 PROCESS: child PID 3 exited with status 7" not in first:
-        raise SystemExit("FAIL: native shell did not wait for both child processes and observe status 7")
+    spawned_processes = re.findall(r"OMNI8 PROCESS: spawned PID \d+ in address space \d+", first)
+    if len(spawned_processes) < 10:
+        raise SystemExit("FAIL: manager, shell applications, and managed services did not all spawn")
+    successful_child_exits = re.findall(r"OMNI8 PROCESS: child PID \d+ exited with status 7", first)
+    if len(successful_child_exits) != 2:
+        raise SystemExit("FAIL: native shell did not wait for both application children and observe status 7")
     if "process completed" not in first:
         raise SystemExit("FAIL: shell did not report the child exit status")
     if "Nebula argv/envp validated" not in first:
         raise SystemExit("FAIL: filesystem-launched application did not receive its argv and environment")
+    if "OMNI8 SUPERVISOR: background manager started PID 2" not in first:
+        raise SystemExit("FAIL: PID 1 did not launch the background service manager during boot")
+    if "background service manager launched" not in first:
+        raise SystemExit("FAIL: PID 1 did not confirm automatic service-manager startup")
     if "OMNI8 SUPERVISOR: discovered 2 service manifests" not in first:
         raise SystemExit("FAIL: PID 1 did not discover both filesystem service manifests")
     if first.count("Nebula service: filesystem manifest launch and heartbeat ok") != 6:
@@ -123,6 +135,8 @@ def main():
         raise SystemExit("FAIL: dependent service exits were not reconciled and reaped")
     if "one or more services exhausted policy" not in first:
         raise SystemExit("FAIL: multi-service restart budgets were not enforced")
+    if "OMNI8 SUPERVISOR: background manager reaped PID 2" not in first:
+        raise SystemExit("FAIL: PID 1 did not reclaim the completed manager process")
     if "saved to /var/NEBULA.TXT" not in first:
         raise SystemExit("FAIL: native shell did not confirm the rootfs write")
     second = run_session(

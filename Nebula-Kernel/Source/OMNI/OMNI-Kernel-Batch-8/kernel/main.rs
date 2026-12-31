@@ -261,6 +261,8 @@ unsafe extern "C" fn omni8_ipc_syscall_dispatch(frame: *mut SyscallFrame) {
         native_init_stage::SYS_PROCESS_EXEC
             | native_init_stage::SYS_PROCESS_SPAWN
             | native_init_stage::SYS_PROCESS_WAIT
+            | native_init_stage::SYS_SERVICE_MANAGER_REAP
+            | native_init_stage::SYS_SERVICE_MANAGER_START
             | native_init_stage::SYS_SERVICE_SUPERVISE
             | native_init_stage::SYS_SERVICE_HEARTBEAT
             | native_init_stage::SYS_ROOTFS_READ
@@ -1580,6 +1582,8 @@ mod native_init_stage {
     pub const SYS_PROCESS_SPAWN: u64 = 0x1F9;
     pub const SYS_PROCESS_EXEC: u64 = 0x1F8;
     pub const SYS_PROCESS_WAIT: u64 = 0x1FA;
+    pub const SYS_SERVICE_MANAGER_REAP: u64 = 0x220;
+    pub const SYS_SERVICE_MANAGER_START: u64 = 0x221;
     pub const SYS_SERVICE_SUPERVISE: u64 = 0x1FB;
     pub const SYS_SERVICE_HEARTBEAT: u64 = 0x1FC;
     const ABNORMAL_EXIT_STATUS: i64 = -129;
@@ -1619,6 +1623,8 @@ mod native_init_stage {
     }
 
     static SERVICE_SUPERVISOR: Global<Supervisor> = Global::new(Supervisor::new());
+    /// PID 1 may create exactly one kernel-designated manager child at boot.
+    static SERVICE_MANAGER_PID: Global<Option<u32>> = Global::new(None);
     static SERVICE_SUPERVISION_STARTED: Global<bool> = Global::new(false);
     static SERVICE_RUNTIME: Global<[Option<ServiceRuntime>; MAX_MANAGED_SERVICES]> =
         Global::new([None; MAX_MANAGED_SERVICES]);
@@ -2483,6 +2489,8 @@ mod native_init_stage {
             SYS_PROCESS_SPAWN => spawn_syscall(frame),
             SYS_PROCESS_EXEC => spawn_file_syscall(frame),
             SYS_PROCESS_WAIT => wait_syscall(frame),
+            SYS_SERVICE_MANAGER_REAP => service_manager_reap_syscall(frame),
+            SYS_SERVICE_MANAGER_START => service_manager_start_syscall(frame),
             SYS_SERVICE_SUPERVISE => service_supervise_syscall(frame),
             SYS_SERVICE_HEARTBEAT => service_heartbeat_syscall(frame),
             _ => -33,
@@ -2546,7 +2554,61 @@ mod native_init_stage {
         true
     }
 
-    /// PID 1 discovers every bounded service manifest and supervises each process independently.
+    /// PID 1 reaps the manager after its service policy reaches a terminal state.
+    /// This non-blocking poll keeps the manager's address space and process slot from leaking.
+    fn service_manager_reap_syscall(frame: &SyscallFrame) -> i64 {
+        if frame.rdi != 0 || frame.rsi != 0 || frame.rdx != 0
+            || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0 {
+            return -1;
+        }
+        let Some(thread) = KERNEL.sched.current() else { return -17; };
+        let Some(parent) = (unsafe { PROCESS_TABLE.get().by_thread(thread.raw()) }) else { return -3; };
+        if parent.pid().raw() != 1 || parent.state() != ProcessState::Running
+            || KERNEL.sched.space_of(thread) != Some(parent.address_space())
+        {
+            return -3;
+        }
+        let Some(raw_pid) = (unsafe { *SERVICE_MANAGER_PID.get() }) else { return 0; };
+        let Some(pid) = ProcessId::from_raw(raw_pid) else { return -1; };
+        let Some(record) = (unsafe { PROCESS_TABLE.get().by_pid(pid) }) else { return -3; };
+        if record.state() != ProcessState::Exited { return 0; }
+        if unsafe { PROCESS_TABLE.get().claim_wait(parent.pid(), pid) }.is_err() {
+            return -17;
+        }
+        reclaim_child_resources(record.address_space());
+        if unsafe { PROCESS_TABLE.get().mark_resources_reclaimed(pid) }.is_err()
+            || unsafe { PROCESS_TABLE.get().reap(pid) }.is_err() {
+            return -17;
+        }
+        unsafe { *SERVICE_MANAGER_PID.get() = None; }
+        out!("OMNI8 SUPERVISOR: background manager reaped PID {}\n", raw_pid);
+        1
+    }
+
+    /// PID 1 starts one trusted background manager from the mounted root filesystem.
+    /// The manager is a normal scheduled process; PID 1 never waits for its lifetime.
+    fn service_manager_start_syscall(frame: &SyscallFrame) -> i64 {
+        if frame.rdi != 0 || frame.rsi != 0 || frame.rdx != 0
+            || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0 {
+            return -1;
+        }
+        let Some(thread) = KERNEL.sched.current() else { return -17; };
+        let Some(parent) = (unsafe { PROCESS_TABLE.get().by_thread(thread.raw()) }) else { return -3; };
+        if parent.pid().raw() != 1 || parent.state() != ProcessState::Running
+            || KERNEL.sched.space_of(thread) != Some(parent.address_space()) {
+            return -3;
+        }
+        if unsafe { *SERVICE_MANAGER_PID.get() }.is_some() { return -17; }
+        let executable = b"/sbin/SERVICE-MANAGER.ELF";
+        let args: [&[u8]; 1] = [executable];
+        let pid = launch_file_process(parent.pid(), executable, &args, &[]);
+        if pid <= 0 { return pid; }
+        unsafe { *SERVICE_MANAGER_PID.get() = Some(pid as u32); }
+        out!("OMNI8 SUPERVISOR: background manager started PID {}\n", pid);
+        pid
+    }
+
+    /// The trusted background manager discovers every bounded service manifest and supervises each process independently.
     /// The B11 policy engine owns dependency/restart decisions; this adapter owns real ELF launch,
     /// heartbeat identity, exit reconciliation, and process-resource reclamation.
     fn service_supervise_syscall(frame: &SyscallFrame) -> i64 {
@@ -2565,7 +2627,9 @@ mod native_init_stage {
         let Some(parent) = (unsafe { PROCESS_TABLE.get().by_thread(parent_thread.raw()) }) else {
             return -3;
         };
-        if parent.pid().raw() != 1
+        let manager_pid = unsafe { *SERVICE_MANAGER_PID.get() };
+        let authorized_test_pid1 = cfg!(nebula_multi_service_test) && parent.pid().raw() == 1;
+        if manager_pid != Some(parent.pid().raw()) && !authorized_test_pid1
             || parent.state() != ProcessState::Running
             || KERNEL.sched.space_of(parent_thread) != Some(parent.address_space())
         {

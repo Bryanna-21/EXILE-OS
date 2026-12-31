@@ -20,8 +20,12 @@ ld -nostdlib -static --build-id=none -z noexecstack -z max-page-size=4096 -T "$B
 # Build the native service payload as a filesystem-resident static ELF as well.
 gcc -m64 -c -ffreestanding -fno-pie -fno-stack-protector -mno-red-zone -Wa,--noexecstack "$BOOT/service.S" -o "$OUT/nebula-service.o"
 ld -nostdlib -static --build-id=none -z noexecstack -z max-page-size=4096 -T "$BOOT/userland.ld" -o "$OUT/nebula-service.elf" "$OUT/nebula-service.o"
+# Build the trusted PID-1-launched background service manager.
+gcc -m64 -c -ffreestanding -fno-pie -fno-stack-protector -mno-red-zone -Wa,--noexecstack "$BOOT/service-manager.S" -o "$OUT/nebula-service-manager.o"
+ld -nostdlib -static --build-id=none -z noexecstack -z max-page-size=4096 -T "$BOOT/userland.ld" -o "$OUT/nebula-service-manager.elf" "$OUT/nebula-service-manager.o"
 mcopy -i "$VOLUME" "$OUT/nebula-demo.elf" ::/bin/DEMO.ELF
 mcopy -i "$VOLUME" "$OUT/nebula-service.elf" ::/bin/OMNI-SERVICE.ELF
+mcopy -i "$VOLUME" "$OUT/nebula-service-manager.elf" ::/sbin/SERVICE-MANAGER.ELF
 mcopy -i "$VOLUME" "$ROOT/etc/os-release" ::/etc/os-release
 mcopy -i "$VOLUME" "$ROOT/etc/services/omni-service.conf" ::/etc/services/omni-service.conf
 mcopy -i "$VOLUME" "$ROOT/etc/services/telemetry.conf" ::/etc/services/telemetry.conf
@@ -47,7 +51,7 @@ cat > "$OUT/rootfs-manifest.json" <<'JSON'
   "partition_type": "0x0c",
   "filesystem": "FAT32",
   "filesystem_writable": true,
-  "contents": ["/etc/os-release", "/etc/services/omni-service.conf", "/etc/services/telemetry.conf", "/etc/OSREL.TXT", "/etc/fstab", "/etc/motd", "/etc/nebula-long-filename-proof.txt", "/bin/README", "/bin/DEMO.ELF", "/bin/OMNI-SERVICE.ELF", "/sbin/README", "/var/README", "/var/NEBULA.TXT"],
+  "contents": ["/etc/os-release", "/etc/services/omni-service.conf", "/etc/services/telemetry.conf", "/etc/OSREL.TXT", "/etc/fstab", "/etc/motd", "/etc/nebula-long-filename-proof.txt", "/bin/README", "/bin/DEMO.ELF", "/bin/OMNI-SERVICE.ELF", "/sbin/SERVICE-MANAGER.ELF", "/sbin/README", "/var/README", "/var/NEBULA.TXT"],
   "kernel_mount_integration": false,
   "installable_os": false,
   "status": "disk-rootfs-image-built"

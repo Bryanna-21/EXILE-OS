@@ -7,11 +7,40 @@ _start:
     leaq .Lbanner(%rip), %rdi
     movl $.Lbanner_len, %esi
     call .Lwrite
+    /* Start the trusted service manager as a child; do not wait for it. */
+    xorq %rdi, %rdi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x221, %eax
+    syscall
+    testq %rax, %rax
+    jg .Lservices_started
+    leaq .Lservice_start_error(%rip), %rdi
+    movl $.Lservice_start_error_len, %esi
+    call .Lwrite
+    jmp .Lprompt
+.Lservices_started:
+    movb $1, .Lservice_started(%rip)
+    leaq .Lservice_start_ok(%rip), %rdi
+    movl $.Lservice_start_ok_len, %esi
+    call .Lwrite
 .Lprompt:
     leaq .Lprompt_text(%rip), %rdi
     movl $.Lprompt_len, %esi
     call .Lwrite
 .Lread:
+    /* Reap a completed background manager without blocking the shell. */
+    xorq %rdi, %rdi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x220, %eax
+    syscall
     leaq .Linput(%rip), %rdi
     movl $64, %esi
     movl $0x201, %eax
@@ -332,16 +361,8 @@ _start:
     jne .Lcheck_exit
     cmpb $101, .Lline+6
     jne .Lcheck_exit
-    xorq %rdi, %rdi
-    xorq %rsi, %rsi
-    xorq %rdx, %rdx
-    xorq %r10, %r10
-    xorq %r8, %r8
-    xorq %r9, %r9
-    movl $0x1FB, %eax
-    syscall
-    testq %rax, %rax
-    js .Lservice_error
+    cmpb $1, .Lservice_started(%rip)
+    jne .Lservice_error
     leaq .Lservice_ok(%rip), %rdi
     movl $.Lservice_ok_len, %esi
     call .Lwrite
@@ -397,10 +418,14 @@ _start:
 .set .Lfile_error_len, . - .Lfile_error_text
 .Llist_error_text: .ascii "ls: unable to list directory\r\n"
 .set .Llist_error_len, . - .Llist_error_text
-.Lservice_ok: .ascii "service supervisor completed\r\n"
+.Lservice_ok: .ascii "service manager started at boot\r\n"
 .set .Lservice_ok_len, . - .Lservice_ok
 .Lservice_error_text: .ascii "service: supervisor failed\r\n"
 .set .Lservice_error_len, . - .Lservice_error_text
+.Lservice_start_ok: .ascii "background service manager launched\r\n"
+.set .Lservice_start_ok_len, . - .Lservice_start_ok
+.Lservice_start_error: .ascii "service manager failed to start\r\n"
+.set .Lservice_start_error_len, . - .Lservice_start_error
 .Lpersist_path: .ascii "/var/NEBULA.TXT"
 .Ldefault_env: .asciz "NEBULA_OS=EXILE"
     .asciz "PATH=/bin"
@@ -428,3 +453,4 @@ _start:
 .align 8
 .Lchild_pid: .quad 0
 .Lchild_status: .quad 0
+.Lservice_started: .skip 1

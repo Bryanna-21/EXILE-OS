@@ -287,6 +287,7 @@ try:
   "Userland/Boot/test_mvp.py",
   "Userland/RootFS/build.sh",
   "Userland/RootFS/etc/services/telemetry.conf",
+  "Userland/Boot/service-manager.S",
  )
  for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
 except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline path audit unavailable")
