@@ -263,3 +263,29 @@ pub fn launch_process<S: ProcessSink, R: ProcessScheduler>(
         }
     }
 }
+
+/// Argument-aware variant used by filesystem executable launch. The process image is fully
+/// constructed, including argv/envp, before the scheduler can publish its first thread.
+pub fn launch_process_with_args<S: ProcessSink, R: ProcessScheduler>(
+    bytes: &[u8],
+    window: UserWindow,
+    stack_top: u64,
+    stack_pages: u64,
+    space: u16,
+    args: &[&[u8]],
+    env: &[&[u8]],
+    sink: &mut S,
+    scheduler: &mut R,
+) -> Result<LaunchedProcess<R::Thread>, LaunchError<R::Error>> {
+    let image = load_process_with_args(
+        bytes, window, stack_top, stack_pages, args, env, sink,
+    )
+    .map_err(LaunchError::Load)?;
+    match scheduler.spawn(space, image.entry, image.stack_pointer) {
+        Ok(thread) => Ok(LaunchedProcess { image, thread }),
+        Err(error) => {
+            sink.abort();
+            Err(LaunchError::Schedule(error))
+        }
+    }
+}
