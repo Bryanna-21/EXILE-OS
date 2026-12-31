@@ -113,12 +113,26 @@ pub fn read_sector(lba:u32,out:&mut [u8;512])->Result<(),Error> {
 
 
 
+fn wait_complete()->Result<u8,Error> {
+    for _ in 0..POLL_LIMIT {
+        let status=inb(STATUS);
+        if status==0 || status==0xFF { return Err(Error::NoDevice); }
+        if status & BSY==0 && status & DRQ==0 {
+            if status & ERR!=0 { return Err(Error::DeviceError(inb(ERROR))); }
+            if status & DF!=0 { return Err(Error::DeviceFault(status)); }
+            return Ok(status);
+        }
+        core::hint::spin_loop();
+    }
+    Err(Error::Timeout)
+}
+
 /// Write one 512-byte sector using ATA PIO LBA28 and flush the device cache.
 pub fn write_sector(lba:u32,input:&[u8;512])->Result<(),Error> {
     if lba>0x0FFF_FFFF { return Err(Error::InvalidLba); }
     outb(DRIVE,0xE0|((lba>>24) as u8 & 0x0F));
     delay_400ns();
-    let _=wait_ready(false)?;
+    let _=wait_complete()?;
     outb(COUNT,1); outb(LBA0,lba as u8);
     outb(LBA1,(lba>>8) as u8); outb(LBA2,(lba>>16) as u8);
     outb(COMMAND,0x30);
@@ -126,10 +140,10 @@ pub fn write_sector(lba:u32,input:&[u8;512])->Result<(),Error> {
     for word in 0..256 {
         outw(DATA,u16::from_le_bytes([input[word*2],input[word*2+1]]));
     }
-    let _=wait_ready(false)?;
+    let _=wait_complete()?;
     outb(COMMAND,0xE7);
     delay_400ns();
-    let _=wait_ready(false)?;
+    let _=wait_complete()?;
     Ok(())
 }
 
