@@ -280,6 +280,14 @@ try:
       "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/ata-pio.txt",
       "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/native-rootfs.txt",
   )
+ # Nebula native filesystem service supervision: exact implementation and QEMU fixture paths.
+ allowed += (
+  "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs",
+  "Userland/Boot/init.S",
+  "Userland/Boot/test_mvp.py",
+  "Userland/RootFS/build.sh",
+  "Userland/RootFS/etc/services/telemetry.conf",
+ )
  for name in changed+untracked: need(name.startswith(allowed),f"unauthorized changed path: {name}");need(not name.startswith("Kernel/"),f"protected Kernel path modified: {name}")
 except (FileNotFoundError,subprocess.CalledProcessError): need(False,"git baseline path audit unavailable")
 # The default cfg expression must not include J2 unless explicitly requested.
