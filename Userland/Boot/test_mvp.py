@@ -88,7 +88,7 @@ def main():
     if len(payload.encode("ascii")) > 4096:
         raise SystemExit("FAIL: persistence fixture exceeds the native write bound")
     initial_commands[-1] = (
-        ("save " + payload + "\\n").encode("ascii"),
+        ("save " + payload + "\n").encode("ascii"),
         b"saved to /var/NEBULA.TXT",
     )
     first = run_session(image, disk, initial_commands)
@@ -96,7 +96,7 @@ def main():
         raise SystemExit("FAIL: native shell did not confirm the rootfs write")
     second = run_session(
         image, disk,
-        [(b"cat /var/NEBULA.TXT\\n", payload.encode("ascii"))],
+        [(b"cat /var/NEBULA.TXT\n", payload.encode("ascii"))],
     )
     if payload not in second:
         raise SystemExit("FAIL: multi-cluster file contents did not survive a cold QEMU restart")
