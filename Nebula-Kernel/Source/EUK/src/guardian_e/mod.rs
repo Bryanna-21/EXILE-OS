@@ -5,6 +5,7 @@ pub mod connection;
 pub mod detection;
 pub mod dns;
 pub mod error;
+pub mod ethernet;
 pub mod event;
 pub mod firewall;
 pub mod flow;
