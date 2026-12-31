@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Boot native PID 1 twice and verify FAT32 data survives a cold QEMU restart."""
 import os
 import select
