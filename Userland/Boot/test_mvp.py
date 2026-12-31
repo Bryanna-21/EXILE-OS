@@ -109,7 +109,7 @@ def main():
         raise SystemExit("FAIL: shell did not report the child exit status")
     if "Nebula argv/envp validated" not in first:
         raise SystemExit("FAIL: filesystem-launched application did not receive its argv and environment")
-    if first.count("OMNI8 SUPERVISOR: started omni-service PID") != 3:
+    if "Nebula service: filesystem manifest launch and heartbeat ok" not in first:\n        raise SystemExit("FAIL: service executable did not run from the mounted filesystem manifest")\n    if first.count("OMNI8 SUPERVISOR: started omni-service PID") != 3:
         raise SystemExit("FAIL: service supervisor did not launch the initial service and two bounded restarts")
     if first.count("OMNI8 SUPERVISOR: omni-service PID") != 3 or "restart budget exhausted" not in first:
         raise SystemExit("FAIL: service exits were not reconciled, reaped and bounded by restart policy")

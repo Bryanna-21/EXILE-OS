@@ -376,6 +376,9 @@ mod nebula_runtime;
 #[cfg(omni8_native_init)]
 mod root_vfs;
 
+#[cfg(omni8_native_init)]
+mod service_manifest;
+
 fn finish(ok: bool) -> ! {
     if ok {
         out!("OMNI8 TEST PASS\n");
@@ -1579,12 +1582,6 @@ mod native_init_stage {
     pub const SYS_PROCESS_WAIT: u64 = 0x1FA;
     pub const SYS_SERVICE_SUPERVISE: u64 = 0x1FB;
     pub const SYS_SERVICE_HEARTBEAT: u64 = 0x1FC;
-    const SERVICE_NAME: &[u8] = b"omni-service";
-    const SERVICE_HEALTH_TIMEOUT: u64 = 20;
-    const SERVICE_SHUTDOWN_TIMEOUT: u64 = 5;
-    const SERVICE_MAX_RESTARTS: u8 = 2;
-    const SERVICE_INITIAL_BACKOFF: u64 = 2;
-    const SERVICE_MAX_BACKOFF: u64 = 4;
     const ABNORMAL_EXIT_STATUS: i64 = -129;
 
     #[derive(Clone, Copy)]
@@ -1606,6 +1603,7 @@ mod native_init_stage {
     static SERVICE_SUPERVISOR: Global<Supervisor> = Global::new(Supervisor::new());
     static SERVICE_SUPERVISION_STARTED: Global<bool> = Global::new(false);
     static SERVICE_PID: Global<u32> = Global::new(0);
+    static ACTIVE_SERVICE_NAME: Global<([u8; 32], usize)> = Global::new(([0; 32], 0));
     static SERVICE_KILL_REQUESTED: Global<bool> = Global::new(false);
 
     /// Adapts the real kernel scheduler to the transactional ELF launcher.
@@ -2089,7 +2087,6 @@ mod native_init_stage {
         {
             return -1;
         }
-        if !resource_slot_available() { return -6; }
         let Some(thread) = KERNEL.sched.current() else { return -17; };
         let Some(parent) = (unsafe { PROCESS_TABLE.get().by_thread(thread.raw()) }) else {
             return -3;
@@ -2100,66 +2097,48 @@ mod native_init_stage {
             return -17;
         }
         let mut path_storage = [0u8; 128];
-        if !USER_BACKING.read(
-            parent.address_space(),
-            frame.rdi,
-            &mut path_storage[..frame.rsi as usize],
-        ) {
+        if !USER_BACKING.read(parent.address_space(), frame.rdi, &mut path_storage[..frame.rsi as usize]) {
             return -32;
         }
         let path = &path_storage[..frame.rsi as usize];
         if path[0] != b'/' || path.contains(&0) || path.windows(2).any(|w| w == b"..") {
             return -1;
         }
-
         let mut packed_args = [0u8; MAX_PACKED_VALUES];
         let mut packed_env = [0u8; MAX_PACKED_VALUES];
-        if (frame.r10 != 0
-            && !USER_BACKING.read(
-                parent.address_space(),
-                frame.rdx,
-                &mut packed_args[..frame.r10 as usize],
-            ))
-            || (frame.r9 != 0
-                && !USER_BACKING.read(
-                    parent.address_space(),
-                    frame.r8,
-                    &mut packed_env[..frame.r9 as usize],
-                ))
+        if (frame.r10 != 0 && !USER_BACKING.read(parent.address_space(), frame.rdx, &mut packed_args[..frame.r10 as usize]))
+            || (frame.r9 != 0 && !USER_BACKING.read(parent.address_space(), frame.r8, &mut packed_env[..frame.r9 as usize]))
         {
             return -32;
         }
-        let mut extra_args: [&[u8]; omni8::process::MAX_PROCESS_ARGUMENTS] =
-            [&[]; omni8::process::MAX_PROCESS_ARGUMENTS];
-        let mut env: [&[u8]; omni8::process::MAX_PROCESS_ENVIRONMENT] =
-            [&[]; omni8::process::MAX_PROCESS_ENVIRONMENT];
-        let extra_count = match unpack_process_strings(
-            &packed_args[..frame.r10 as usize],
-            &mut extra_args,
-            false,
-        ) {
+        let mut extra_args: [&[u8]; omni8::process::MAX_PROCESS_ARGUMENTS] = [&[]; omni8::process::MAX_PROCESS_ARGUMENTS];
+        let mut env: [&[u8]; omni8::process::MAX_PROCESS_ENVIRONMENT] = [&[]; omni8::process::MAX_PROCESS_ENVIRONMENT];
+        let extra_count = match unpack_process_strings(&packed_args[..frame.r10 as usize], &mut extra_args, false) {
             Ok(count) => count,
             Err(error) => return error,
         };
-        let env_count = match unpack_process_strings(
-            &packed_env[..frame.r9 as usize],
-            &mut env,
-            true,
-        ) {
+        let env_count = match unpack_process_strings(&packed_env[..frame.r9 as usize], &mut env, true) {
             Ok(count) => count,
             Err(error) => return error,
         };
-        if extra_count + 1 > omni8::process::MAX_PROCESS_ARGUMENTS {
+        if extra_count + 1 > omni8::process::MAX_PROCESS_ARGUMENTS { return -1; }
+        let mut args: [&[u8]; omni8::process::MAX_PROCESS_ARGUMENTS] = [&[]; omni8::process::MAX_PROCESS_ARGUMENTS];
+        args[0] = path;
+        for index in 0..extra_count { args[index + 1] = extra_args[index]; }
+        launch_file_process(parent.pid(), path, &args[..extra_count + 1], &env[..env_count])
+    }
+
+    /// Launch a filesystem ELF using kernel-owned path/argument slices.
+    /// This is the trusted entry point used by PID 1; it never fabricates user pointers.
+    fn launch_file_process(parent_pid: ProcessId, path: &[u8], args: &[&[u8]], env: &[&[u8]]) -> i64 {
+        if !resource_slot_available() { return -6; }
+        if path.is_empty() || path.len() > 128 || path[0] != b'/' || path.contains(&0)
+            || path.windows(2).any(|w| w == b"..")
+        {
             return -1;
         }
-        let mut args: [&[u8]; omni8::process::MAX_PROCESS_ARGUMENTS] =
-            [&[]; omni8::process::MAX_PROCESS_ARGUMENTS];
-        args[0] = path;
-        for index in 0..extra_count {
-            args[index + 1] = extra_args[index];
-        }
-        let args = &args[..extra_count + 1];
-        let env = &env[..env_count];
+        let Some(parent) = (unsafe { PROCESS_TABLE.get().by_pid(parent_pid) }) else { return -3; };
+        if parent.state() != ProcessState::Running { return -17; }
         let stack_pointer = match process::initial_stack_pointer(STACK_TOP, args, env) {
             Ok(pointer) => pointer,
             Err(_) => return -1,
@@ -2191,7 +2170,7 @@ mod native_init_stage {
         let pid = match unsafe {
             PROCESS_TABLE
                 .get()
-                .reserve_child(parent.pid(), space_id, image.entry, stack_pointer)
+                .reserve_child(parent_pid, space_id, image.entry, stack_pointer)
         } {
             Ok(pid) => pid,
             Err(_) => return -6,
@@ -2294,6 +2273,7 @@ mod native_init_stage {
             space_id
         );
         pid.raw() as i64
+
     }
 
     fn wait_syscall(frame: &SyscallFrame) -> i64 {
@@ -2512,10 +2492,14 @@ mod native_init_stage {
             return -17;
         }
         let now = KERNEL.sched.ticks();
+        let active_name = unsafe { ACTIVE_SERVICE_NAME.get() };
+        if active_name.1 == 0 {
+            return -3;
+        }
         match unsafe {
             SERVICE_SUPERVISOR
                 .get()
-                .heartbeat(SERVICE_NAME, process.pid().raw(), now)
+                .heartbeat(&active_name.0[..active_name.1], process.pid().raw(), now)
         } {
             Ok(()) => 0,
             Err(_) => {
@@ -2589,8 +2573,54 @@ mod native_init_stage {
         {
             return -32;
         }
-        if &requested_module[..frame.rsi as usize] != SERVICE_NAME {
+        let requested_name = &requested_module[..frame.rsi as usize];
+        if requested_name.is_empty()
+            || requested_name.len() > super::service_manifest::MAX_NAME
+            || requested_name.contains(&0)
+        {
             return -1;
+        }
+        let mut config_path = [0u8; 160];
+        let prefix = b"/etc/services/";
+        let suffix = b".conf";
+        let path_len = prefix.len() + requested_name.len() + suffix.len();
+        config_path[..prefix.len()].copy_from_slice(prefix);
+        config_path[prefix.len()..prefix.len() + requested_name.len()].copy_from_slice(requested_name);
+        config_path[prefix.len() + requested_name.len()..path_len].copy_from_slice(suffix);
+        let mut config_bytes = [0u8; super::service_manifest::MAX_CONFIG_BYTES];
+        let config_len = match super::root_vfs::read_file(&config_path[..path_len], &mut config_bytes) {
+            Ok(length) => length,
+            Err(_) => return -2,
+        };
+        let manifest = match super::service_manifest::Manifest::parse(&config_bytes[..config_len]) {
+            Ok(manifest) => manifest,
+            Err(_) => return -22,
+        };
+        let service_name = &manifest.name[..manifest.name_len];
+        if service_name != requested_name {
+            return -1;
+        }
+        let executable = &manifest.executable[..manifest.executable_len];
+        let mut dependency_refs: [&[u8]; super::service_manifest::MAX_DEPENDENCIES] =
+            [&[]; super::service_manifest::MAX_DEPENDENCIES];
+        for index in 0..manifest.dependency_count {
+            dependency_refs[index] =
+                &manifest.dependencies[index][..manifest.dependency_lengths[index]];
+        }
+        let dependencies = &dependency_refs[..manifest.dependency_count];
+        let restart = match manifest.restart {
+            super::service_manifest::Restart::Never => RestartPolicy::Never,
+            super::service_manifest::Restart::OnFailure => RestartPolicy::OnFailure {
+                max_restarts: manifest.max_restarts,
+                initial_backoff: manifest.initial_backoff,
+                max_backoff: manifest.max_backoff,
+            },
+        };
+        unsafe {
+            let active = ACTIVE_SERVICE_NAME.get();
+            active.0 = [0; 32];
+            active.0[..service_name.len()].copy_from_slice(service_name);
+            active.1 = service_name.len();
         }
         if unsafe { *SERVICE_SUPERVISION_STARTED.get() } {
             return -17;
@@ -2600,18 +2630,14 @@ mod native_init_stage {
         }
         {
             let supervisor = unsafe { SERVICE_SUPERVISOR.get() };
-            let manifest = ServiceManifest {
-                name: SERVICE_NAME,
-                dependencies: &[],
-                restart: RestartPolicy::OnFailure {
-                    max_restarts: SERVICE_MAX_RESTARTS,
-                    initial_backoff: SERVICE_INITIAL_BACKOFF,
-                    max_backoff: SERVICE_MAX_BACKOFF,
-                },
-                health_timeout_ticks: SERVICE_HEALTH_TIMEOUT,
-                shutdown_timeout_ticks: SERVICE_SHUTDOWN_TIMEOUT,
+            let policy_manifest = ServiceManifest {
+                name: service_name,
+                dependencies,
+                restart,
+                health_timeout_ticks: manifest.health_timeout_ticks,
+                shutdown_timeout_ticks: manifest.shutdown_timeout_ticks,
             };
-            if supervisor.add(manifest).is_err() || supervisor.start_order().is_err() {
+            if supervisor.add(policy_manifest).is_err() || supervisor.start_order().is_err() {
                 return -17;
             }
         }
@@ -2621,15 +2647,11 @@ mod native_init_stage {
             if active_pid == 0 {
                 let startable = unsafe { SERVICE_SUPERVISOR.get().next_startable(now) };
                 if let Some(name) = startable {
-                    if name.as_bytes() != SERVICE_NAME {
+                    if name.as_bytes() != service_name {
                         return -17;
                     }
-                    let spawn_frame = SyscallFrame {
-                        rdi: frame.rdi,
-                        rsi: frame.rsi,
-                        ..SyscallFrame::default()
-                    };
-                    let raw_pid = spawn_syscall(&spawn_frame);
+                    let service_args: [&[u8]; 1] = [executable];
+                    let raw_pid = launch_file_process(parent.pid(), executable, &service_args, &[]);
                     if raw_pid <= 0 {
                         out!(
                             "OMNI8 SUPERVISOR: service spawn failed status {}\n",
@@ -2641,7 +2663,7 @@ mod native_init_stage {
                     if unsafe {
                         SERVICE_SUPERVISOR
                             .get()
-                            .mark_started(SERVICE_NAME, pid, now)
+                            .mark_started(service_name, pid, now)
                     }
                     .is_err()
                     {
@@ -2654,7 +2676,7 @@ mod native_init_stage {
                     }
                     out!(
                         "OMNI8 SUPERVISOR: started {} PID {}\n",
-                        core::str::from_utf8(SERVICE_NAME).unwrap_or("service"),
+                        core::str::from_utf8(service_name).unwrap_or("service"),
                         pid
                     );
                 }
@@ -2705,7 +2727,7 @@ mod native_init_stage {
                     let status = record.exit_status().unwrap_or(ABNORMAL_EXIT_STATUS);
                     let state = match unsafe {
                         SERVICE_SUPERVISOR.get().process_exited(
-                            SERVICE_NAME,
+                            service_name,
                             active_pid,
                             status == 0,
                             now,
@@ -2747,7 +2769,7 @@ mod native_init_stage {
                     }
                     out!(
                         "OMNI8 SUPERVISOR: {} PID {} exited status {} state {:?}\n",
-                        core::str::from_utf8(SERVICE_NAME).unwrap_or("service"),
+                        core::str::from_utf8(service_name).unwrap_or("service"),
                         active_pid,
                         status,
                         state
