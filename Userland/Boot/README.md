@@ -17,7 +17,7 @@ The canonical Nebula runtime variant exposes these bounded COM1 console calls:
 | --- | --- | --- |
 | `0x200` | console write | `rdi` user buffer, `rsi` byte count (0–256); returns bytes written or a negative error |
 | `0x201` | console read | `rdi` writable user buffer, `rsi` capacity (0–256); non-blocking, returns bytes read or `-11` when no input is ready |
-| `0x1FF` | rootfs write | `rdi` path pointer, `rsi` path length (1–128), `rdx` data pointer, `r10` data length (1–512); replaces an existing 8.3 file (up to 4 KiB) |
+| `0x1FF` | rootfs write | `rdi` path pointer, `rsi` path length (1–128), `rdx` data pointer, `r10` data length (1–4096); replaces an existing 8.3 file |
 
 The kernel validates the complete user buffer through its registered address-space mapping before copying. Reads are non-blocking so a user process can yield instead of pinning the CPU while waiting for serial input.
 
