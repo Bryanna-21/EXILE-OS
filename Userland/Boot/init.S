@@ -173,15 +173,15 @@ _start:
     jmp .Lreset
 .Lcat_check:
     cmpq $5, %r12
-    jb .Lcheck_exit
-    cmpb $'c', .Lline
-    jne .Lcheck_exit
-    cmpb $'a', .Lline+1
-    jne .Lcheck_exit
-    cmpb $'t', .Lline+2
-    jne .Lcheck_exit
-    cmpb $' ', .Lline+3
-    jne .Lcheck_exit
+    jb .Lcheck_run
+    cmpb $99, .Lline
+    jne .Lcheck_run
+    cmpb $97, .Lline+1
+    jne .Lcheck_run
+    cmpb $116, .Lline+2
+    jne .Lcheck_run
+    cmpb $32, .Lline+3
+    jne .Lcheck_run
     leaq .Lline+4(%rip), %rdi
     movq %r12, %rsi
     subq $4, %rsi
@@ -198,6 +198,48 @@ _start:
 .Lfile_error:
     leaq .Lfile_error_text(%rip), %rdi
     movl $.Lfile_error_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lcheck_run:
+    cmpq $5, %r12
+    jb .Lcheck_exit
+    cmpb $114, .Lline
+    jne .Lcheck_exit
+    cmpb $117, .Lline+1
+    jne .Lcheck_exit
+    cmpb $110, .Lline+2
+    jne .Lcheck_exit
+    cmpb $32, .Lline+3
+    jne .Lcheck_exit
+    leaq .Lline+4(%rip), %rdi
+    movq %r12, %rsi
+    subq $4, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x1F9, %eax
+    syscall
+    testq %rax, %rax
+    jle .Lrun_error
+    movq %rax, .Lchild_pid(%rip)
+    movq %rax, %rdi
+    leaq .Lchild_status(%rip), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x1FA, %eax
+    syscall
+    testq %rax, %rax
+    js .Lrun_error
+    leaq .Lrun_ok(%rip), %rdi
+    movl $.Lrun_ok_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lrun_error:
+    leaq .Lrun_error_text(%rip), %rdi
+    movl $.Lrun_error_len, %esi
     call .Lwrite
     jmp .Lreset
 .Lcheck_exit:
@@ -236,7 +278,7 @@ _start:
 .set .Lbanner_len, . - .Lbanner
 .Lprompt_text: .ascii "nebula> "
 .set .Lprompt_len, . - .Lprompt_text
-.Lhelp: .ascii "Commands: help, version, clear, ls [path], cat <path>, save TEXT, exit\r\n"
+.Lhelp: .ascii "Commands: help, version, clear, ls [path], cat <path>, run <module>, save TEXT, exit\r\n"
 .set .Lhelp_len, . - .Lhelp
 .Lversion: .ascii "Nebula OS MVP 0.1\r\n"
 .set .Lversion_len, . - .Lversion
@@ -247,6 +289,10 @@ _start:
 .Llist_error_text: .ascii "ls: unable to list directory\r\n"
 .set .Llist_error_len, . - .Llist_error_text
 .Lpersist_path: .ascii "/var/NEBULA.TXT"
+.Lrun_ok: .ascii "process completed\r\n"
+.set .Lrun_ok_len, . - .Lrun_ok
+.Lrun_error_text: .ascii "run: module launch or wait failed\r\n"
+.set .Lrun_error_len, . - .Lrun_error_text
 .Lsave_ok: .ascii "saved to /var/NEBULA.TXT\r\n"
 .set .Lsave_ok_len, . - .Lsave_ok
 .Lsave_error_text: .ascii "save: write failed (maximum 4 KiB)\r\n"
@@ -263,3 +309,6 @@ _start:
 .Lchar: .skip 1
 .align 16
 .Lfile_buffer: .skip 4096
+.align 8
+.Lchild_pid: .quad 0
+.Lchild_status: .quad 0

@@ -38,6 +38,7 @@ runs:
         mkdir -p "${RUNNER_TEMP}/mvp-iso-root/boot/grub"
         cp "${RUNNER_TEMP}/native-kernel/kernel.elf" "${RUNNER_TEMP}/mvp-iso-root/boot/nebula-kernel.elf"
         cp "${RUNNER_TEMP}/native-userland/nebula-init.elf" "${RUNNER_TEMP}/mvp-iso-root/boot/nebula-init.elf"
+        cp "${RUNNER_TEMP}/native-userland/nebula-demo.elf" "${RUNNER_TEMP}/mvp-iso-root/boot/nebula-demo.elf"
         cp Userland/Boot/grub-mvp.cfg "${RUNNER_TEMP}/mvp-iso-root/boot/grub/grub.cfg"
         grub-mkrescue -o "${RUNNER_TEMP}/exile-os-mvp.iso" "${RUNNER_TEMP}/mvp-iso-root"
         sha256sum "${RUNNER_TEMP}/exile-os-mvp.iso" > "${RUNNER_TEMP}/mvp-SHA256SUMS"
@@ -64,6 +65,7 @@ runs:
             "architecture": "x86_64",
             "bootloader": "GRUB/Multiboot",
             "pid1": "native ELF interactive shell; shell runs as PID 1",
+            "native_child_module": "nebula-demo ELF; loaded as a separate process by PID 1",
             "console": "bounded COM1 serial read/write syscalls",
             "rootfs_included": False,
             "installable_os": False,

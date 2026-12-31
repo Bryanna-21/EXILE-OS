@@ -2,12 +2,12 @@
 
 This directory contains the first native x86-64 userland payload used by the MVP boot image.
 
-- `init.S` is the ring-3 interactive serial shell and runs directly as native PID 1. It provides `help`, `version`, `clear`, `ls [PATH]`, `cat PATH`, and `save TEXT`. `ls` and `cat` read the ATA-backed FAT32 disk; `save` replaces the pre-seeded `/var/NEBULA.TXT` file through a bounded multi-cluster FAT32 write syscall (up to 4 KiB).
-- PID 1 and the shell remain one process for this first bootable slice. Splitting them into separate processes is gated on the canonical child-process spawn/wait regression path becoming QEMU-green; the existing failure is not hidden by this MVP.
+- `init.S` is the ring-3 interactive serial shell and runs directly as native PID 1. It provides `help`, `version`, `clear`, `ls [PATH]`, `cat PATH`, and `save TEXT`, and `run MODULE` to launch a named bootloader-provided ELF child and wait for its exit status. `ls` and `cat` read the ATA-backed FAT32 disk; `save` replaces the pre-seeded `/var/NEBULA.TXT` file through a bounded multi-cluster FAT32 write syscall (up to 4 KiB).
+- PID 1 remains the interactive shell, but the bootable image now exercises native child creation and wait using a separately loaded ELF module. Filesystem executable lookup and a general application loader remain outstanding.
 - `userland.ld` separates executable/read-only and writable ELF load segments (W^X).
-- `build.sh` builds the static ELF64 PID 1 module using the CI-provided GNU toolchain.
-- `grub-mvp.cfg` loads the native kernel and PID 1 as Multiboot modules.
-- `test_mvp.py` boots the assembled ISO under QEMU, exercises directory listing and file reads, writes `/var/NEBULA.TXT`, then cold-boots a second QEMU instance against the same disk and verifies the contents survived.
+- `build.sh` builds the static ELF64 PID 1 shell and the native `nebula-demo` child fixture using the CI-provided GNU toolchain.
+- `grub-mvp.cfg` loads the native kernel, PID 1, and the named `nebula-demo` child ELF as Multiboot modules.
+- `test_mvp.py` boots the assembled ISO under QEMU, exercises directory listing and file reads, spawns and waits for `nebula-demo` in a separate address space, writes `/var/NEBULA.TXT`, then cold-boots a second QEMU instance against the same disk and verifies the contents survived.
 
 ## Initial syscall ABI
 
