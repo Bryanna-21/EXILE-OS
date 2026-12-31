@@ -94,7 +94,6 @@ pub fn parse(frame: &[u8]) -> Result<EthernetFrame<'_>, EthernetError> {
     })
 }
 
-
 pub const ARP_PACKET_LEN: usize = 28;
 pub const ARP_HARDWARE_ETHERNET: u16 = 1;
 pub const ARP_PROTOCOL_IPV4: u16 = ETHERTYPE_IPV4;
@@ -115,7 +114,11 @@ pub fn parse_arp(bytes: &[u8]) -> Result<ArpPacket, EthernetError> {
     }
     let hardware = u16::from_be_bytes([bytes[0], bytes[1]]);
     let protocol = u16::from_be_bytes([bytes[2], bytes[3]]);
-    if hardware != ARP_HARDWARE_ETHERNET || protocol != ARP_PROTOCOL_IPV4 || bytes[4] != 6 || bytes[5] != 4 {
+    if hardware != ARP_HARDWARE_ETHERNET
+        || protocol != ARP_PROTOCOL_IPV4
+        || bytes[4] != 6
+        || bytes[5] != 4
+    {
         return Err(EthernetError::UnsupportedArpFormat);
     }
     let operation = u16::from_be_bytes([bytes[6], bytes[7]]);
@@ -180,13 +183,11 @@ mod tests {
         assert_eq!(parse(&nested), Err(EthernetError::NestedVlanUnsupported));
     }
 
-
     #[test]
     fn parses_ethernet_ipv4_arp_request_and_rejects_bad_formats() {
         let bytes = [
-            0, 1, 0x08, 0, 6, 4, 0, 1,
-            0x02, 0, 0, 0, 0, 1, 192, 168, 1, 10,
-            0, 0, 0, 0, 0, 0, 192, 168, 1, 1,
+            0, 1, 0x08, 0, 6, 4, 0, 1, 0x02, 0, 0, 0, 0, 1, 192, 168, 1, 10, 0, 0, 0, 0, 0,
+            0, 192, 168, 1, 1,
         ];
         let arp = parse_arp(&bytes).unwrap();
         assert_eq!(arp.operation, 1);
@@ -196,10 +197,16 @@ mod tests {
 
         let mut unsupported = bytes;
         unsupported[5] = 16;
-        assert_eq!(parse_arp(&unsupported), Err(EthernetError::UnsupportedArpFormat));
+        assert_eq!(
+            parse_arp(&unsupported),
+            Err(EthernetError::UnsupportedArpFormat)
+        );
         let mut invalid_operation = bytes;
         invalid_operation[7] = 3;
-        assert_eq!(parse_arp(&invalid_operation), Err(EthernetError::UnsupportedArpOperation));
+        assert_eq!(
+            parse_arp(&invalid_operation),
+            Err(EthernetError::UnsupportedArpOperation)
+        );
         assert_eq!(parse_arp(&bytes[..27]), Err(EthernetError::Truncated));
     }
 
