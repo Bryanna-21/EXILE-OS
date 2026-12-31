@@ -3,7 +3,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUT="${1:-${TMPDIR:-/tmp}/nebula-rootfs}"
 mkdir -p "$OUT"
-for tool in sfdisk mformat mmd mcopy mdir sha256sum; do
+for tool in sfdisk mformat mmd mcopy mdir sha256sum gcc ld; do
     command -v "$tool" >/dev/null 2>&1 || { echo "missing required tool: $tool" >&2; exit 2; }
 done
 IMAGE="$OUT/nebula-rootfs.img"
@@ -13,6 +13,11 @@ printf 'label: dos\nunit: sectors\nstart=2048, type=c\n' | sfdisk "$IMAGE" >/dev
 VOLUME="${IMAGE}@@1048576"
 mformat -i "$VOLUME" -F ::
 mmd -i "$VOLUME" ::/etc ::/bin ::/sbin ::/var
+# Build a small static ELF64 user program and install it on the actual FAT32 root volume.
+BOOT="$ROOT/../Boot"
+gcc -m64 -c -ffreestanding -fno-pie -fno-stack-protector -mno-red-zone -Wa,--noexecstack "$BOOT/demo.S" -o "$OUT/nebula-demo.o"
+ld -nostdlib -static --build-id=none -z noexecstack -z max-page-size=4096 -T "$BOOT/userland.ld" -o "$OUT/nebula-demo.elf" "$OUT/nebula-demo.o"
+mcopy -i "$VOLUME" "$OUT/nebula-demo.elf" ::/bin/DEMO.ELF
 mcopy -i "$VOLUME" "$ROOT/etc/os-release" ::/etc/os-release
 : > "$OUT/nebula-persistence-seed"
 mcopy -i "$VOLUME" "$OUT/nebula-persistence-seed" ::/var/NEBULA.TXT
@@ -36,7 +41,7 @@ cat > "$OUT/rootfs-manifest.json" <<'JSON'
   "partition_type": "0x0c",
   "filesystem": "FAT32",
   "filesystem_writable": true,
-  "contents": ["/etc/os-release", "/etc/OSREL.TXT", "/etc/fstab", "/etc/motd", "/etc/nebula-long-filename-proof.txt", "/bin/README", "/sbin/README", "/var/README", "/var/NEBULA.TXT"],
+  "contents": ["/etc/os-release", "/etc/OSREL.TXT", "/etc/fstab", "/etc/motd", "/etc/nebula-long-filename-proof.txt", "/bin/README", "/bin/DEMO.ELF", "/sbin/README", "/var/README", "/var/NEBULA.TXT"],
   "kernel_mount_integration": false,
   "installable_os": false,
   "status": "disk-rootfs-image-built"
