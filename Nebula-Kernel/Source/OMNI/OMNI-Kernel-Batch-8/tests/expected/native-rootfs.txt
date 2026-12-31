@@ -3,8 +3,10 @@ OMNI8 BOOT: start
 OMNI8 INITRD: omni-init discovered
 OMNI8 INIT: transactional scheduler launch committed
 Nebula OS shell (native user process)
-nebula> cat /etc/os-release
+~OMNI8 PROCESS: spawned PID 2 in address space [0-9]+
+OMNI8 SUPERVISOR: background manager started PID 2
+background service manager launched
+OMNI8 SUPERVISOR: discovered 2 service manifests
 PRETTY_NAME="EXILE OS Nebula"
-nebula> exit
 OMNI8 INIT: PID 1 gracefully shut down and resources reclaimed
 OMNI8 TEST PASS
