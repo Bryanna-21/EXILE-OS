@@ -322,6 +322,9 @@ try:
     allowed += (
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs",
         "Userland/Boot/test_mvp.py",
+        "Userland/Boot/init.S",
+        "Userland/RootFS/build.sh",
+        "Userland/RootFS/etc/services/telemetry.conf",
     )
     # The native service ELF is exercised by the Nebula filesystem-manifest QEMU test.
     allowed += ("Userland/Boot/service.S",)
