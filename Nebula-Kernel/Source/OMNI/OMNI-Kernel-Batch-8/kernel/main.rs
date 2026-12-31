@@ -1998,12 +1998,14 @@ mod native_init_stage {
         let mut scheduler = InitScheduler;
         let launched = match process::launch_process_with_args(
             bytes,
-            USER_WINDOW,
-            STACK_TOP,
-            STACK_PAGES,
-            space_id,
-            &[],
-            &[],
+            process::ProcessLaunchOptions {
+                window: USER_WINDOW,
+                stack_top: STACK_TOP,
+                stack_pages: STACK_PAGES,
+                space: space_id,
+                args: &[],
+                env: &[],
+            },
             &mut sink,
             &mut scheduler,
         ) {
@@ -2251,12 +2253,14 @@ mod native_init_stage {
         let mut scheduler = InitScheduler;
         let launched = match process::launch_process_with_args(
             bytes,
-            USER_WINDOW,
-            STACK_TOP,
-            STACK_PAGES,
-            space_id,
-            args,
-            env,
+            process::ProcessLaunchOptions {
+                window: USER_WINDOW,
+                stack_top: STACK_TOP,
+                stack_pages: STACK_PAGES,
+                space: space_id,
+                args,
+                env,
+            },
             &mut sink,
             &mut scheduler,
         ) {
@@ -2974,12 +2978,14 @@ mod native_init_stage {
         let mut scheduler = InitScheduler;
         let launched = match process::launch_process_with_args(
             bytes,
-            USER_WINDOW,
-            STACK_TOP,
-            STACK_PAGES,
-            INIT_SPACE,
-            &[],
-            &[],
+            process::ProcessLaunchOptions {
+                window: USER_WINDOW,
+                stack_top: STACK_TOP,
+                stack_pages: STACK_PAGES,
+                space: INIT_SPACE,
+                args: &[],
+                env: &[],
+            },
             &mut sink,
             &mut scheduler,
         ) {
