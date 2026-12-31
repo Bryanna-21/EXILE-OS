@@ -30,7 +30,6 @@ use omni_kernel7::sched::Sched;
 use omni_kernel7::syscall::Kernel;
 #[cfg(any(omni8_ring3, omni8_native_init))]
 use omni_kernel7::syscall::{SyscallFrame, install_syscall_hook};
-use omni_kernel7::uaccess::Perm as UserPerm;
 #[cfg(not(nebula_runtime))]
 use omni_kernel7::uaccess::UserBacking;
 use omni8::desc::{

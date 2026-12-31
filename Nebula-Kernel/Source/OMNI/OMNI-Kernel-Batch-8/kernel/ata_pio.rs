@@ -763,7 +763,7 @@ pub fn list_rootfs_directory(path: &[u8], output: &mut [u8]) -> Result<usize, Er
                 }
                 expected=0;
                 if is_dir { if written>=output.len(){return Err(Error::BufferTooSmall)} output[written]=b'/'; written+=1; }
-                if written>=output.len(){return Err(Error::BufferTooSmall)} output[written]=b'\\n'; written+=1;
+                if written>=output.len(){return Err(Error::BufferTooSmall)} output[written]=b'\n'; written+=1;
             }
         }
         match fat32_next_cluster(partition.first_lba,reserved,fat_size,cluster)? { Some(next)=>cluster=next, None=>return Ok(written) }
