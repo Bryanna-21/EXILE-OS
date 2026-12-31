@@ -204,11 +204,10 @@ fn fat32_find_entry(partition_lba: u32, sectors_per_cluster: u32, fat_start: u32
     None
 }
 
-/// Read a file from the Nebula FAT32 rootfs using bounded, validated 8.3 path components.
+/// Read a file from the Nebula FAT32 rootfs using bounded, validated 8.3 and VFAT paths.
 ///
 /// This is a read-only path resolver, not yet a mounted VFS. Each component is resolved
-/// relative to the preceding directory cluster. VFAT long-name lookup is intentionally
-/// deferred; ordinary short names (including the rootfs builder's aliases) are supported.
+/// relative to the preceding directory cluster.
 pub fn read_rootfs_file(path: &[u8], output: &mut [u8]) -> Result<usize, Error> {
     const MAX_PATH: usize = 128;
     if path.is_empty() || path.len() > MAX_PATH || output.is_empty() {
