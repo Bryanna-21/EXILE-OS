@@ -13,6 +13,10 @@ _start:
     syscall
     testq %rax, %rax
     jne .Lheartbeat_rejected
+    leaq .Lservice_ready(%rip), %rdi
+    movl $.Lservice_ready_len, %esi
+    movl $0x200, %eax
+    syscall
     movl $7, %edi
     jmp .Lexit
 .Lheartbeat_rejected:
@@ -26,4 +30,8 @@ _start:
     movl $0x1F1, %eax
     syscall
     ud2
+.section .rodata
+.Lservice_ready: .ascii "Nebula service: filesystem manifest launch and heartbeat ok\\r\\n"
+.set .Lservice_ready_len, . - .Lservice_ready
+
 .section .note.GNU-stack,"",@progbits
