@@ -8,7 +8,7 @@ import sys
 import time
 
 
-def run_session(image, disk, commands, timeout=75):
+def run_session(image, disk, commands, timeout=75, completion_marker=None):
     qemu = shutil.which("qemu-system-x86_64")
     if not qemu:
         raise SystemExit("qemu-system-x86_64 is required; MVP boot was not tested")
@@ -45,9 +45,11 @@ def run_session(image, disk, commands, timeout=75):
                     if expected in transcript:
                         next_command += 1
                         if next_command == len(commands):
-                            return transcript.decode("utf-8", errors="replace")
-                        proc.stdin.write(commands[next_command][0])
-                        proc.stdin.flush()
+                            if completion_marker is None or completion_marker in transcript:
+                                return transcript.decode("utf-8", errors="replace")
+                        else:
+                            proc.stdin.write(commands[next_command][0])
+                            proc.stdin.flush()
             if proc.poll() is not None:
                 break
         print(transcript.decode("utf-8", errors="replace"))
@@ -96,7 +98,10 @@ def main():
         ("save " + payload + "\n").encode("ascii"),
         b"saved to /var/NEBULA.TXT",
     )
-    first = run_session(image, disk, initial_commands)
+    first = run_session(
+        image, disk, initial_commands,
+        completion_marker=b"one or more services exhausted policy",
+    )
     if "NEBULA VFS: mounted FAT32 root at /" not in first:
         raise SystemExit("FAIL: kernel did not mount the FAT32 root through the VFS")
     if first.count("Nebula demo child: hello from a separate process") < 2:
