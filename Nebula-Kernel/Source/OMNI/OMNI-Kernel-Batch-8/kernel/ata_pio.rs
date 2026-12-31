@@ -639,7 +639,11 @@ pub fn write_rootfs_file(path: &[u8], data: &[u8]) -> Result<usize, Error> {
                 .and_then(|n| n.checked_add(fat_sector)).ok_or(Error::InvalidFat32BootSector)?;
             let mut sector = [0u8; 512];
             read_sector(lba, &mut sector)?;
-            sector[offset..offset + 4].copy_from_slice(&0u32.to_le_bytes());
+            let previous = u32::from_le_bytes([
+                sector[offset], sector[offset + 1], sector[offset + 2], sector[offset + 3],
+            ]);
+            sector[offset..offset + 4]
+                .copy_from_slice(&(previous & 0xF000_0000).to_le_bytes());
             write_sector(lba, &sector)?;
         }
     }
