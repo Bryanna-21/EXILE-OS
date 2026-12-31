@@ -2054,6 +2054,10 @@ mod native_init_stage {
             Err(_) => return -5,
         };
         let bytes = &executable[..length];
+        let image = match omni8::elf::parse(bytes, USER_WINDOW.start, USER_WINDOW.end) {
+            Ok(image) => image,
+            Err(_) => return -8,
+        };
         let (info_ptr, ram_top) = unsafe { *INITRD_INFO.get() };
         if info_ptr < PAGE_SIZE || info_ptr.checked_add(INFO_BYTES as u64).is_none_or(|end| end > CEILING) { return -16; }
         let Some(space_id) = allocate_space_id() else {
