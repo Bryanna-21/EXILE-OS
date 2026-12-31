@@ -1567,6 +1567,7 @@ mod native_init_stage {
     const STACK_PAGES: u64 = 2;
     const STACK_TOP: u64 = USER_WINDOW.end - PAGE_SIZE;
     pub const SYS_ROOTFS_READ: u64 = 0x1FD;
+    pub const SYS_ROOTFS_LIST: u64 = 0x1FE;
     pub const SYS_PROCESS_SPAWN: u64 = 0x1F9;
     pub const SYS_PROCESS_WAIT: u64 = 0x1FA;
     pub const SYS_SERVICE_SUPERVISE: u64 = 0x1FB;
@@ -2139,9 +2140,33 @@ mod native_init_stage {
         length as i64
     }
 
+    fn rootfs_list_syscall(frame: &SyscallFrame) -> i64 {
+        const MAX_PATH: usize = 128;
+        const MAX_LIST: usize = 4096;
+        let path_len = frame.rsi as usize;
+        let capacity = frame.r10 as usize;
+        if path_len > MAX_PATH || capacity == 0 || capacity > MAX_LIST { return -1; }
+        let Some(thread) = KERNEL.sched.current() else { return -17; };
+        let Some(process) = (unsafe { PROCESS_TABLE.get().by_thread(thread.raw()) }) else { return -3; };
+        let space = process.address_space();
+        let mut path = [0u8; MAX_PATH];
+        if path_len != 0 && !USER_BACKING.read(space, frame.rdi, &mut path[..path_len]) { return -32; }
+        let mut data = [0u8; MAX_LIST];
+        let length = match super::ata_pio::list_rootfs_directory(&path[..path_len], &mut data) {
+            Ok(length) => length,
+            Err(super::ata_pio::Error::BufferTooSmall) => return -28,
+            Err(super::ata_pio::Error::NotFound) => return -2,
+            Err(_) => return -5,
+        };
+        if length > capacity { return -28; }
+        if !USER_BACKING.write(space, frame.rdx, &data[..length]) { return -32; }
+        length as i64
+    }
+
     pub(super) fn process_syscall(frame: &mut SyscallFrame) {
         frame.rax = match frame.rax {
             SYS_ROOTFS_READ => rootfs_read_syscall(frame),
+            SYS_ROOTFS_LIST => rootfs_list_syscall(frame),
             SYS_PROCESS_SPAWN => spawn_syscall(frame),
             SYS_PROCESS_WAIT => wait_syscall(frame),
             SYS_SERVICE_SUPERVISE => service_supervise_syscall(frame),
