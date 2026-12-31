@@ -84,15 +84,22 @@ def main():
         (b"cat /etc/nebula-long-filename-proof.txt\n", b"Welcome to EXILE OS (Nebula)."),
         (b"save persistent-across-reboot\n", b"saved to /var/NEBULA.TXT"),
     ]
+    payload = "persistent-across-reboot-" + ("multi-cluster-proof-" * 35)
+    if len(payload.encode("ascii")) > 4096:
+        raise SystemExit("FAIL: persistence fixture exceeds the native write bound")
+    initial_commands[-1] = (
+        ("save " + payload + "\\n").encode("ascii"),
+        b"saved to /var/NEBULA.TXT",
+    )
     first = run_session(image, disk, initial_commands)
     if "saved to /var/NEBULA.TXT" not in first:
         raise SystemExit("FAIL: native shell did not confirm the rootfs write")
     second = run_session(
         image, disk,
-        [(b"cat /var/NEBULA.TXT\n", b"persistent-across-reboot")],
+        [(b"cat /var/NEBULA.TXT\\n", payload.encode("ascii"))],
     )
-    if "persistent-across-reboot" not in second:
-        raise SystemExit("FAIL: written rootfs data did not survive a cold QEMU restart")
+    if payload not in second:
+        raise SystemExit("FAIL: multi-cluster file contents did not survive a cold QEMU restart")
     print(first)
     print(second)
     print("PASS: FAT32 file contents survived a cold QEMU restart.")
