@@ -323,6 +323,9 @@ try:
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs",
         "Userland/Boot/test_mvp.py",
     )
+    # The Nebula service readiness probe is an exact userland assembly change.
+    # Admit only this executable's source; EUK hardware/source boundaries remain intact.
+    allowed += ("Userland/Boot/service.S",)
     # Apply the generated-cache exclusion at the final audit boundary as well.
     # This is intentionally narrow: no source or other untracked path is exempt.
     if head == "delivery/nebula-disk-rootfs-2026-12-29":
