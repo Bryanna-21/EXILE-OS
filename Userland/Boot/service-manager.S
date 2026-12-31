@@ -11,10 +11,15 @@ _start:
     xorq %r9, %r9
     movl $0x1FB, %eax
     syscall
-.Lresident:
-    /* Keep the manager process resident after finite restart policies terminate. */
-    movl $0x1F0, %eax
+    /* Exit only after the supervisor has reconciled every managed service. */
+    movq %rax, %rdi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x1F1, %eax
     syscall
-    jmp .Lresident
+    ud2
 
 .section .note.GNU-stack,"",@progbits
