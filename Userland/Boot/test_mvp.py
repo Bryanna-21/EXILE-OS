@@ -83,6 +83,7 @@ def main():
         (b"cat /etc/motd\n", b"Welcome to EXILE OS (Nebula)."),
         (b"cat /etc/nebula-long-filename-proof.txt\n", b"Welcome to EXILE OS (Nebula)."),
         (b"run nebula-demo\n", b"process completed"),
+        (b"exec /bin/DEMO.ELF\n", b"process completed"),
         (b"save persistent-across-reboot\n", b"saved to /var/NEBULA.TXT"),
     ]
     payload = "persistent-across-reboot-" + ("multi-cluster-proof-" * 35)
@@ -95,9 +96,9 @@ def main():
     first = run_session(image, disk, initial_commands)
     if "NEBULA VFS: mounted FAT32 root at /" not in first:
         raise SystemExit("FAIL: kernel did not mount the FAT32 root through the VFS")
-    if "Nebula demo child: hello from a separate process" not in first:
+    if first.count("Nebula demo child: hello from a separate process") < 2:
         raise SystemExit("FAIL: native child did not execute its user-space payload")
-    if "OMNI8 PROCESS: spawned PID 2" not in first or "OMNI8 PROCESS: child PID 2 exited with status 7" not in first:
+    if first.count("OMNI8 PROCESS: spawned PID") < 2 or first.count("OMNI8 PROCESS: child PID") < 2:
         raise SystemExit("FAIL: native shell did not successfully spawn and wait for its child process")
     if "process completed" not in first:
         raise SystemExit("FAIL: shell did not report the child exit status")
