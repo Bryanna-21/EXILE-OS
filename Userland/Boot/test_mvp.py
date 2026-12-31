@@ -100,7 +100,7 @@ def main():
     )
     first = run_session(
         image, disk, initial_commands,
-        completion_marker=b"one or more services exhausted policy",
+        completion_marker=b"OMNI8 SUPERVISOR: background manager reaped PID 2",
     )
     if "NEBULA VFS: mounted FAT32 root at /" not in first:
         raise SystemExit("FAIL: kernel did not mount the FAT32 root through the VFS")
@@ -132,6 +132,8 @@ def main():
         raise SystemExit("FAIL: dependent service exits were not reconciled and reaped")
     if "one or more services exhausted policy" not in first:
         raise SystemExit("FAIL: multi-service restart budgets were not enforced")
+    if "OMNI8 SUPERVISOR: background manager reaped PID 2" not in first:
+        raise SystemExit("FAIL: PID 1 did not reclaim the completed manager process")
     if "saved to /var/NEBULA.TXT" not in first:
         raise SystemExit("FAIL: native shell did not confirm the rootfs write")
     second = run_session(
