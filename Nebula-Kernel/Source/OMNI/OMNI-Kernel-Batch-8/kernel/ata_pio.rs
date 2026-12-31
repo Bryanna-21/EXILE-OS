@@ -506,7 +506,7 @@ pub fn write_rootfs_file(path: &[u8], data: &[u8]) -> Result<usize, Error> {
             total, directory, component, true).ok_or(Error::NotFound)?.0;
     }
     let short = fat32_short_name(final_component.ok_or(Error::InvalidPath)?)?;
-    let (old_first, _old_size, entry_lba, entry_offset) = fat32_find_short_location(
+    let (old_first, old_size, entry_lba, entry_offset) = fat32_find_short_location(
         partition.first_lba, spc, reserved, fat_size, data_start, total, directory, &short)?;
 
     // Snapshot the previous chain before changing metadata. If the old chain is
@@ -524,7 +524,7 @@ pub fn write_rootfs_file(path: &[u8], data: &[u8]) -> Result<usize, Error> {
                 None => break,
             }
         }
-    } else if old_first != 0 {
+    } else if old_first != 0 || old_size != 0 {
         return Err(Error::InvalidFat32BootSector);
     }
 
