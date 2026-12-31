@@ -204,11 +204,11 @@ _start:
     cmpq $5, %r12
     jb .Lcheck_exit
     cmpb $114, .Lline
-    jne .Lcheck_exit
+    jne .Lcheck_exec
     cmpb $117, .Lline+1
-    jne .Lcheck_exit
+    jne .Lcheck_exec
     cmpb $110, .Lline+2
-    jne .Lcheck_exit
+    jne .Lcheck_exec
     cmpb $32, .Lline+3
     jne .Lcheck_exit
     leaq .Lline+4(%rip), %rdi
@@ -240,6 +240,45 @@ _start:
 .Lrun_error:
     leaq .Lrun_error_text(%rip), %rdi
     movl $.Lrun_error_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lcheck_exec:
+    cmpq $6, %r12
+    jb .Lcheck_exit
+    cmpb $101, .Lline
+    jne .Lcheck_exit
+    cmpb $120, .Lline+1
+    jne .Lcheck_exit
+    cmpb $101, .Lline+2
+    jne .Lcheck_exit
+    cmpb $99, .Lline+3
+    jne .Lcheck_exit
+    cmpb $32, .Lline+4
+    jne .Lcheck_exit
+    leaq .Lline+5(%rip), %rdi
+    movq %r12, %rsi
+    subq $5, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x1F8, %eax
+    syscall
+    testq %rax, %rax
+    jle .Lrun_error
+    movq %rax, .Lchild_pid(%rip)
+    movq %rax, %rdi
+    leaq .Lchild_status(%rip), %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x1FA, %eax
+    syscall
+    testq %rax, %rax
+    js .Lrun_error
+    leaq .Lrun_ok(%rip), %rdi
+    movl $.Lrun_ok_len, %esi
     call .Lwrite
     jmp .Lreset
 .Lcheck_exit:
@@ -278,7 +317,7 @@ _start:
 .set .Lbanner_len, . - .Lbanner
 .Lprompt_text: .ascii "nebula> "
 .set .Lprompt_len, . - .Lprompt_text
-.Lhelp: .ascii "Commands: help, version, clear, ls [path], cat <path>, run <module>, save TEXT, exit\r\n"
+.Lhelp: .ascii "Commands: help, version, clear, ls [path], cat <path>, run <module>, exec <path>, save TEXT, exit\r\n"
 .set .Lhelp_len, . - .Lhelp
 .Lversion: .ascii "Nebula OS MVP 0.1\r\n"
 .set .Lversion_len, . - .Lversion
