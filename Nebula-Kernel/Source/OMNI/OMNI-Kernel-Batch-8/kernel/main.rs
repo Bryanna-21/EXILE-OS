@@ -1933,7 +1933,7 @@ mod native_init_stage {
         let pid = match unsafe {
             PROCESS_TABLE
                 .get()
-                .reserve_child(parent.pid(), space_id, image.entry, STACK_TOP)
+                .reserve_child(parent.pid(), space_id, image.entry, stack_pointer)
         } {
             Ok(pid) => pid,
             Err(_) => return -6,
@@ -1958,7 +1958,7 @@ mod native_init_stage {
         };
         let loaded = omni8::process::ProcessImage {
             entry: image.entry,
-            stack_pointer: STACK_TOP,
+            stack_pointer,
             stack_start,
             stack_pages: STACK_PAGES,
         };
@@ -1993,12 +1993,14 @@ mod native_init_stage {
         }
         let mut sink = PhysicalProcessSink::new(mapper, space_id);
         let mut scheduler = InitScheduler;
-        let launched = match process::launch_process(
+        let launched = match process::launch_process_with_args(
             bytes,
             USER_WINDOW,
             STACK_TOP,
             STACK_PAGES,
             space_id,
+            args,
+            env,
             &mut sink,
             &mut scheduler,
         ) {
@@ -2034,18 +2036,95 @@ mod native_init_stage {
         pid.raw() as i64
     }
 
+    fn unpack_process_strings<'a>(
+        bytes: &'a [u8],
+        output: &mut [&'a [u8]; omni8::process::MAX_PROCESS_ARGUMENTS],
+        environment: bool,
+    ) -> Result<usize, i64> {
+        if bytes.is_empty() {
+            return Ok(0);
+        }
+        if bytes.last() != Some(&0) {
+            return Err(-1);
+        }
+        let mut count = 0usize;
+        let mut start = 0usize;
+        while start < bytes.len() {
+            let relative_end = bytes[start..].iter().position(|byte| *byte == 0).ok_or(-1i64)?;
+            let end = start + relative_end;
+            let value = &bytes[start..end];
+            if value.is_empty()
+                || value.len() > omni8::process::MAX_PROCESS_STRING
+                || (environment && value.iter().position(|byte| *byte == b'=').is_none_or(|index| index == 0))
+                || count == output.len()
+            {
+                return Err(-1);
+            }
+            output[count] = value;
+            count += 1;
+            start = end + 1;
+        }
+        Ok(count)
+    }
+
     fn spawn_file_syscall(frame: &SyscallFrame) -> i64 {
-        if frame.rsi == 0 || frame.rsi > 128 || frame.rdx != 0 || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0 {
+        const MAX_PACKED_VALUES: usize = 512;
+        if frame.rsi == 0
+            || frame.rsi > 128
+            || frame.r10 > MAX_PACKED_VALUES as u64
+            || frame.r9 > MAX_PACKED_VALUES as u64
+            || (frame.r10 == 0 && frame.rdx != 0)
+            || (frame.r10 != 0 && frame.rdx == 0)
+            || (frame.r9 == 0 && frame.r8 != 0)
+            || (frame.r9 != 0 && frame.r8 == 0)
+        {
             return -1;
         }
         if !resource_slot_available() { return -6; }
         let Some(thread) = KERNEL.sched.current() else { return -17; };
         let Some(parent) = (unsafe { PROCESS_TABLE.get().by_thread(thread.raw()) }) else { return -3; };
         if parent.state() != ProcessState::Running || KERNEL.sched.space_of(thread) != Some(parent.address_space()) { return -17; }
-        let mut path = [0u8; 128];
-        if !USER_BACKING.read(parent.address_space(), frame.rdi, &mut path[..frame.rsi as usize]) { return -32; }
-        let path = &path[..frame.rsi as usize];
+        let mut path_storage = [0u8; 128];
+        if !USER_BACKING.read(parent.address_space(), frame.rdi, &mut path_storage[..frame.rsi as usize]) { return -32; }
+        let path = &path_storage[..frame.rsi as usize];
         if path[0] != b'/' || path.contains(&0) || path.windows(2).any(|w| w == b".." ) { return -1; }
+
+        let mut packed_args = [0u8; MAX_PACKED_VALUES];
+        let mut packed_env = [0u8; MAX_PACKED_VALUES];
+        if (frame.r10 != 0
+            && !USER_BACKING.read(parent.address_space(), frame.rdx, &mut packed_args[..frame.r10 as usize]))
+            || (frame.r9 != 0
+                && !USER_BACKING.read(parent.address_space(), frame.r8, &mut packed_env[..frame.r9 as usize]))
+        {
+            return -32;
+        }
+        let mut extra_args: [&[u8]; omni8::process::MAX_PROCESS_ARGUMENTS] =
+            [&[]; omni8::process::MAX_PROCESS_ARGUMENTS];
+        let mut env: [&[u8]; omni8::process::MAX_PROCESS_ENVIRONMENT] =
+            [&[]; omni8::process::MAX_PROCESS_ENVIRONMENT];
+        let extra_count = match unpack_process_strings(&packed_args[..frame.r10 as usize], &mut extra_args, false) {
+            Ok(count) => count,
+            Err(error) => return error,
+        };
+        let env_count = match unpack_process_strings(&packed_env[..frame.r9 as usize], &mut env, true) {
+            Ok(count) => count,
+            Err(error) => return error,
+        };
+        if extra_count + 1 > omni8::process::MAX_PROCESS_ARGUMENTS {
+            return -1;
+        }
+        let mut args: [&[u8]; omni8::process::MAX_PROCESS_ARGUMENTS] =
+            [&[]; omni8::process::MAX_PROCESS_ARGUMENTS];
+        args[0] = path;
+        for index in 0..extra_count {
+            args[index + 1] = extra_args[index];
+        }
+        let args = &args[..extra_count + 1];
+        let env = &env[..env_count];
+        let stack_pointer = match process::initial_stack_pointer(STACK_TOP, args, env) {
+            Ok(pointer) => pointer,
+            Err(_) => return -1,
+        };
         let mut executable = [0u8; 4096];
         let length = match super::root_vfs::read_file(path, &mut executable) {
             Ok(length) if length > 0 => length,
