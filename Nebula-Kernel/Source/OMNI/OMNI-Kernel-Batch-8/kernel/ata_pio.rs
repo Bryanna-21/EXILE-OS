@@ -108,23 +108,85 @@ pub fn read_sector(lba:u32,out:&mut [u8;512])->Result<(),Error> {
 }
 
 
-fn fat32_find_entry(partition_lba: u32, sectors_per_cluster: u32, fat_start: u32, fat_sectors: u32, data_start: u32, total_sectors: u32, cluster: u32, wanted: &[u8; 11], want_directory: bool) -> Option<(u32, u32)> {
+fn fat32_lfn_checksum(alias: &[u8]) -> u8 {
+    alias.iter().fold(0u8, |sum, byte| sum.rotate_right(1).wrapping_add(*byte))
+}
+
+fn fat32_lfn_matches(units: &[u16; 260], wanted: &[u8]) -> bool {
+    let mut encoded = [0u8; 780];
+    let mut length = 0usize;
+    let mut index = 0usize;
+    while index < units.len() {
+        let first = units[index];
+        if first == 0 || first == 0xFFFF { break; }
+        let code = if (0xD800..=0xDBFF).contains(&first) {
+            if index + 1 >= units.len() { return false; }
+            let second = units[index + 1];
+            if !(0xDC00..=0xDFFF).contains(&second) { return false; }
+            index += 1;
+            0x10000 + (((first as u32 - 0xD800) << 10) | (second as u32 - 0xDC00))
+        } else if (0xDC00..=0xDFFF).contains(&first) { return false; } else { first as u32 };
+        let mut bytes = [0u8; 4];
+        let count = if code < 0x80 { bytes[0] = code as u8; 1 }
+        else if code < 0x800 { bytes[0]=(0xC0|(code>>6)) as u8; bytes[1]=(0x80|(code&0x3F)) as u8; 2 }
+        else if code < 0x10000 { bytes[0]=(0xE0|(code>>12)) as u8; bytes[1]=(0x80|((code>>6)&0x3F)) as u8; bytes[2]=(0x80|(code&0x3F)) as u8; 3 }
+        else { bytes[0]=(0xF0|(code>>18)) as u8; bytes[1]=(0x80|((code>>12)&0x3F)) as u8; bytes[2]=(0x80|((code>>6)&0x3F)) as u8; bytes[3]=(0x80|(code&0x3F)) as u8; 4 };
+        if length + count > encoded.len() { return false; }
+        encoded[length..length+count].copy_from_slice(&bytes[..count]);
+        length += count;
+        index += 1;
+    }
+    length == wanted.len() && encoded[..length].iter().zip(wanted).all(|(a,b)| {
+        if a.is_ascii() && b.is_ascii() { a.eq_ignore_ascii_case(b) } else { a == b }
+    })
+}
+
+fn fat32_find_entry(partition_lba: u32, sectors_per_cluster: u32, fat_start: u32, fat_sectors: u32, data_start: u32, total_sectors: u32, cluster: u32, wanted: &[u8], want_directory: bool) -> Option<(u32, u32)> {
+    const OFFSETS: [usize; 13] = [1,3,5,7,9,14,16,18,20,22,24,28,30];
     let mut current = cluster;
     for _ in 0..128 {
         if current < 2 { return None; }
         let first_sector = data_start.checked_add((current - 2).checked_mul(sectors_per_cluster)?)?;
         if first_sector.checked_add(sectors_per_cluster)? > total_sectors { return None; }
+        let mut lfn = [0xFFFFu16; 260];
+        let mut expected = 0u8;
+        let mut checksum = 0u8;
         for sector_index in 0..sectors_per_cluster {
             let mut sector = [0u8; 512];
             read_sector(partition_lba.checked_add(first_sector)?.checked_add(sector_index)?, &mut sector).ok()?;
             for entry in sector.chunks_exact(32) {
                 if entry[0] == 0 { return None; }
-                if entry[0] == 0xE5 || entry[11] == 0x0F { continue; }
+                if entry[0] == 0xE5 { expected = 0; continue; }
+                if entry[11] == 0x0F {
+                    let ordinal = entry[0] & 0x1F;
+                    if entry[0] & 0x40 != 0 { expected = ordinal; checksum = entry[13]; lfn.fill(0xFFFF); }
+                    if ordinal == 0 || ordinal > 20 || ordinal != expected || entry[13] != checksum
+                        || entry[12] != 0 || u16::from_le_bytes([entry[26],entry[27]]) != 0 {
+                        expected = 0; continue;
+                    }
+                    let base = (ordinal as usize - 1) * 13;
+                    for (i, offset) in OFFSETS.iter().enumerate() {
+                        lfn[base+i] = u16::from_le_bytes([entry[*offset],entry[*offset+1]]);
+                    }
+                    expected -= 1;
+                    continue;
+                }
                 let is_directory = entry[11] & 0x10 != 0;
-                if entry[..11] == wanted[..] && is_directory == want_directory {
-                    let high = u16::from_le_bytes([entry[20], entry[21]]) as u32;
-                    let low = u16::from_le_bytes([entry[26], entry[27]]) as u32;
-                    let size = u32::from_le_bytes([entry[28], entry[29], entry[30], entry[31]]);
+                let mut short = [0u8; 12];
+                let mut n = 0usize;
+                for byte in &entry[..8] { if *byte != b' ' { short[n]=byte.to_ascii_uppercase(); n+=1; } }
+                if entry[8..11].iter().any(|b| *b != b' ') {
+                    short[n]=b'.'; n+=1;
+                    for byte in &entry[8..11] { if *byte != b' ' { short[n]=byte.to_ascii_uppercase(); n+=1; } }
+                }
+                let short_match = n == wanted.len() && short[..n].iter().zip(wanted).all(|(a,b)| a.eq_ignore_ascii_case(b));
+                let long_match = expected == 0 && fat32_lfn_checksum(&entry[..11]) == checksum
+                    && fat32_lfn_matches(&lfn, wanted);
+                expected = 0;
+                if (short_match || long_match) && is_directory == want_directory {
+                    let high = u16::from_le_bytes([entry[20],entry[21]]) as u32;
+                    let low = u16::from_le_bytes([entry[26],entry[27]]) as u32;
+                    let size = u32::from_le_bytes([entry[28],entry[29],entry[30],entry[31]]);
                     return Some(((high << 16) | low, size));
                 }
             }
@@ -135,7 +197,7 @@ fn fat32_find_entry(partition_lba: u32, sectors_per_cluster: u32, fat_start: u32
         let mut sector = [0u8; 512];
         read_sector(partition_lba.checked_add(fat_start)?.checked_add(fat_sector_index)?, &mut sector).ok()?;
         let offset = (fat_byte % 512) as usize;
-        let next = u32::from_le_bytes([sector[offset], sector[offset + 1], sector[offset + 2], sector[offset + 3]]) & 0x0FFF_FFFF;
+        let next = u32::from_le_bytes([sector[offset],sector[offset+1],sector[offset+2],sector[offset+3]]) & 0x0FFF_FFFF;
         if next >= 0x0FFF_FFF8 || next < 2 { return None; }
         current = next;
     }
@@ -207,7 +269,7 @@ pub fn read_rootfs_file(path: &[u8], output: &mut [u8]) -> Result<usize, Error> 
         let final_component = components.peek().is_none();
         let (cluster, size) = fat32_find_entry(
             partition.first_lba, spc, fat_start, fat_size, data_start,
-            total_sectors, directory, &alias, !final_component,
+            total_sectors, directory, component, !final_component,
         ).ok_or(Error::NotFound)?;
         if final_component {
             file_cluster = cluster;
