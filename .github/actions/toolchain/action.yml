@@ -5,7 +5,7 @@ runs:
   steps:
     - name: Restore validated toolchain manifest
       id: cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ${{ runner.temp }}/exile-toolchain-manifest.json
         key: exile-toolchain-${{ hashFiles('Toolchain/Dockerfile', 'Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-10/toolchain.pin', '.github/actions/toolchain/action.yml') }}
