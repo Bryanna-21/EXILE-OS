@@ -3,19 +3,19 @@ description: Consume the kernel ELF and userland status artifacts and assemble a
 runs:
   using: composite
   steps:
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: exile-kernel-elf
         path: ${{ runner.temp }}/kernel
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: exile-userland-status
         path: ${{ runner.temp }}/userland
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: exile-native-kernel
         path: ${{ runner.temp }}/native-kernel
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: exile-native-userland
         path: ${{ runner.temp }}/native-userland
