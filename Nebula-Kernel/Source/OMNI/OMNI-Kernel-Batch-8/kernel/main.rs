@@ -376,6 +376,9 @@ mod nebula_runtime;
 #[cfg(omni8_native_init)]
 mod root_vfs;
 
+#[cfg(omni8_native_init)]
+mod service_manifest;
+
 fn finish(ok: bool) -> ! {
     if ok {
         out!("OMNI8 TEST PASS\n");
@@ -2089,7 +2092,6 @@ mod native_init_stage {
         {
             return -1;
         }
-        if !resource_slot_available() { return -6; }
         let Some(thread) = KERNEL.sched.current() else { return -17; };
         let Some(parent) = (unsafe { PROCESS_TABLE.get().by_thread(thread.raw()) }) else {
             return -3;
@@ -2100,66 +2102,48 @@ mod native_init_stage {
             return -17;
         }
         let mut path_storage = [0u8; 128];
-        if !USER_BACKING.read(
-            parent.address_space(),
-            frame.rdi,
-            &mut path_storage[..frame.rsi as usize],
-        ) {
+        if !USER_BACKING.read(parent.address_space(), frame.rdi, &mut path_storage[..frame.rsi as usize]) {
             return -32;
         }
         let path = &path_storage[..frame.rsi as usize];
         if path[0] != b'/' || path.contains(&0) || path.windows(2).any(|w| w == b"..") {
             return -1;
         }
-
         let mut packed_args = [0u8; MAX_PACKED_VALUES];
         let mut packed_env = [0u8; MAX_PACKED_VALUES];
-        if (frame.r10 != 0
-            && !USER_BACKING.read(
-                parent.address_space(),
-                frame.rdx,
-                &mut packed_args[..frame.r10 as usize],
-            ))
-            || (frame.r9 != 0
-                && !USER_BACKING.read(
-                    parent.address_space(),
-                    frame.r8,
-                    &mut packed_env[..frame.r9 as usize],
-                ))
+        if (frame.r10 != 0 && !USER_BACKING.read(parent.address_space(), frame.rdx, &mut packed_args[..frame.r10 as usize]))
+            || (frame.r9 != 0 && !USER_BACKING.read(parent.address_space(), frame.r8, &mut packed_env[..frame.r9 as usize]))
         {
             return -32;
         }
-        let mut extra_args: [&[u8]; omni8::process::MAX_PROCESS_ARGUMENTS] =
-            [&[]; omni8::process::MAX_PROCESS_ARGUMENTS];
-        let mut env: [&[u8]; omni8::process::MAX_PROCESS_ENVIRONMENT] =
-            [&[]; omni8::process::MAX_PROCESS_ENVIRONMENT];
-        let extra_count = match unpack_process_strings(
-            &packed_args[..frame.r10 as usize],
-            &mut extra_args,
-            false,
-        ) {
+        let mut extra_args: [&[u8]; omni8::process::MAX_PROCESS_ARGUMENTS] = [&[]; omni8::process::MAX_PROCESS_ARGUMENTS];
+        let mut env: [&[u8]; omni8::process::MAX_PROCESS_ENVIRONMENT] = [&[]; omni8::process::MAX_PROCESS_ENVIRONMENT];
+        let extra_count = match unpack_process_strings(&packed_args[..frame.r10 as usize], &mut extra_args, false) {
             Ok(count) => count,
             Err(error) => return error,
         };
-        let env_count = match unpack_process_strings(
-            &packed_env[..frame.r9 as usize],
-            &mut env,
-            true,
-        ) {
+        let env_count = match unpack_process_strings(&packed_env[..frame.r9 as usize], &mut env, true) {
             Ok(count) => count,
             Err(error) => return error,
         };
-        if extra_count + 1 > omni8::process::MAX_PROCESS_ARGUMENTS {
+        if extra_count + 1 > omni8::process::MAX_PROCESS_ARGUMENTS { return -1; }
+        let mut args: [&[u8]; omni8::process::MAX_PROCESS_ARGUMENTS] = [&[]; omni8::process::MAX_PROCESS_ARGUMENTS];
+        args[0] = path;
+        for index in 0..extra_count { args[index + 1] = extra_args[index]; }
+        launch_file_process(parent.pid(), path, &args[..extra_count + 1], &env[..env_count])
+    }
+
+    /// Launch a filesystem ELF using kernel-owned path/argument slices.
+    /// This is the trusted entry point used by PID 1; it never fabricates user pointers.
+    fn launch_file_process(parent_pid: ProcessId, path: &[u8], args: &[&[u8]], env: &[&[u8]]) -> i64 {
+        if !resource_slot_available() { return -6; }
+        if path.is_empty() || path.len() > 128 || path[0] != b'/' || path.contains(&0)
+            || path.windows(2).any(|w| w == b"..")
+        {
             return -1;
         }
-        let mut args: [&[u8]; omni8::process::MAX_PROCESS_ARGUMENTS] =
-            [&[]; omni8::process::MAX_PROCESS_ARGUMENTS];
-        args[0] = path;
-        for index in 0..extra_count {
-            args[index + 1] = extra_args[index];
-        }
-        let args = &args[..extra_count + 1];
-        let env = &env[..env_count];
+        let Some(parent) = (unsafe { PROCESS_TABLE.get().by_pid(parent_pid) }) else { return -3; };
+        if parent.state() != ProcessState::Running { return -17; }
         let stack_pointer = match process::initial_stack_pointer(STACK_TOP, args, env) {
             Ok(pointer) => pointer,
             Err(_) => return -1,
@@ -2191,7 +2175,7 @@ mod native_init_stage {
         let pid = match unsafe {
             PROCESS_TABLE
                 .get()
-                .reserve_child(parent.pid(), space_id, image.entry, stack_pointer)
+                .reserve_child(parent_pid, space_id, image.entry, stack_pointer)
         } {
             Ok(pid) => pid,
             Err(_) => return -6,
@@ -2294,6 +2278,7 @@ mod native_init_stage {
             space_id
         );
         pid.raw() as i64
+
     }
 
     fn wait_syscall(frame: &SyscallFrame) -> i64 {
