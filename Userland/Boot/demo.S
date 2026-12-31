@@ -6,7 +6,7 @@ _start:
     movq (%rsp), %rax
     testq %rax, %rax
     je .Lprint_message
-    cmpq $1, %rax
+    cmpq $2, %rax
     jne .Lbad_arguments
 
     movq 8(%rsp), %rsi
@@ -15,7 +15,13 @@ _start:
     testl %eax, %eax
     jne .Lbad_arguments
 
-    movq 24(%rsp), %rsi
+    movq 16(%rsp), %rsi
+    leaq .Lexpected_argument(%rip), %rdi
+    call .Lstrcmp
+    testl %eax, %eax
+    jne .Lbad_arguments
+
+    movq 32(%rsp), %rsi
     leaq .Lexpected_env(%rip), %rdi
     call .Lstrcmp
     testl %eax, %eax
@@ -74,6 +80,7 @@ _start:
 
 .section .rodata
 .Lexpected_path: .asciz "/bin/DEMO.ELF"
+.Lexpected_argument: .asciz "hello"
 .Lexpected_env: .asciz "NEBULA_OS=EXILE"
 .Largs_ok: .ascii "Nebula argv/envp validated\r\n"
 .set .Largs_ok_len, . - .Largs_ok
