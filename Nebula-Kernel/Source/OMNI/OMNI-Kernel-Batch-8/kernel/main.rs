@@ -1927,13 +1927,17 @@ mod native_init_stage {
             Ok(image) => image,
             Err(_) => return -1,
         };
+        let stack_pointer = match process::initial_stack_pointer(STACK_TOP, &[], &[]) {
+            Ok(pointer) => pointer,
+            Err(_) => return -1,
+        };
         let Some(space_id) = allocate_space_id() else {
             return -6;
         };
         let pid = match unsafe {
             PROCESS_TABLE
                 .get()
-                .reserve_child(parent.pid(), space_id, image.entry, STACK_TOP)
+                .reserve_child(parent.pid(), space_id, image.entry, stack_pointer)
         } {
             Ok(pid) => pid,
             Err(_) => return -6,
@@ -1993,12 +1997,14 @@ mod native_init_stage {
         }
         let mut sink = PhysicalProcessSink::new(mapper, space_id);
         let mut scheduler = InitScheduler;
-        let launched = match process::launch_process(
+        let launched = match process::launch_process_with_args(
             bytes,
             USER_WINDOW,
             STACK_TOP,
             STACK_PAGES,
             space_id,
+            &[],
+            &[],
             &mut sink,
             &mut scheduler,
         ) {
@@ -2212,14 +2218,6 @@ mod native_init_stage {
             space_id,
             args,
             env,
-            &mut sink,
-            &mut scheduler,
-        )
-            bytes,
-            USER_WINDOW,
-            STACK_TOP,
-            STACK_PAGES,
-            space_id,
             &mut sink,
             &mut scheduler,
         ) {
@@ -2909,7 +2907,12 @@ mod native_init_stage {
         let pid = unsafe {
             PROCESS_TABLE
                 .get()
-                .reserve_init(INIT_SPACE, image.entry, STACK_TOP)
+                .reserve_init(
+                    INIT_SPACE,
+                    image.entry,
+                    process::initial_stack_pointer(STACK_TOP, &[], &[])
+                        .unwrap_or_else(|_| fail("init: initial stack pointer")),
+                )
                 .unwrap_or_else(|_| fail("init: reserve PID 1"))
         };
         if pid.raw() != 1 {
@@ -2930,12 +2933,14 @@ mod native_init_stage {
         }
         let mut sink = PhysicalProcessSink::new(mapper, INIT_SPACE);
         let mut scheduler = InitScheduler;
-        let launched = match process::launch_process(
+        let launched = match process::launch_process_with_args(
             bytes,
             USER_WINDOW,
             STACK_TOP,
             STACK_PAGES,
             INIT_SPACE,
+            &[],
+            &[],
             &mut sink,
             &mut scheduler,
         ) {
