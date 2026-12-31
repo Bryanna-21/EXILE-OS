@@ -86,7 +86,7 @@ def main():
         (b"exec /bin/DEMO.ELF hello world\n", b"process completed"),
         (b"exec /bin/OMNI-SERVICE.ELF\n", b"process completed"),
         (b"cat /etc/services/omni-service.conf\n", b"name=omni-service"),
-        (b"service\n", b"service supervisor completed"),
+        (b"service\n", b"service manager runs in background"),
         (b"save persistent-across-reboot\n", b"saved to /var/NEBULA.TXT"),
     ]
     payload = "persistent-across-reboot-" + ("multi-cluster-proof-" * 35)
@@ -101,14 +101,18 @@ def main():
         raise SystemExit("FAIL: kernel did not mount the FAT32 root through the VFS")
     if first.count("Nebula demo child: hello from a separate process") < 2:
         raise SystemExit("FAIL: native child did not execute its user-space payload")
-    if "OMNI8 PROCESS: spawned PID 2" not in first or "OMNI8 PROCESS: spawned PID 3" not in first:
+    if "OMNI8 PROCESS: spawned PID 3" not in first or "OMNI8 PROCESS: spawned PID 4" not in first:
         raise SystemExit("FAIL: native shell did not spawn both boot-module and filesystem children")
-    if "OMNI8 PROCESS: child PID 2 exited with status 7" not in first or "OMNI8 PROCESS: child PID 3 exited with status 7" not in first:
+    if "OMNI8 PROCESS: child PID 3 exited with status 7" not in first or "OMNI8 PROCESS: child PID 4 exited with status 7" not in first:
         raise SystemExit("FAIL: native shell did not wait for both child processes and observe status 7")
     if "process completed" not in first:
         raise SystemExit("FAIL: shell did not report the child exit status")
     if "Nebula argv/envp validated" not in first:
         raise SystemExit("FAIL: filesystem-launched application did not receive its argv and environment")
+    if "OMNI8 SUPERVISOR: background manager started PID 2" not in first:
+        raise SystemExit("FAIL: PID 1 did not launch the background service manager during boot")
+    if "background service manager launched" not in first:
+        raise SystemExit("FAIL: PID 1 did not confirm automatic service-manager startup")
     if "OMNI8 SUPERVISOR: discovered 2 service manifests" not in first:
         raise SystemExit("FAIL: PID 1 did not discover both filesystem service manifests")
     if first.count("Nebula service: filesystem manifest launch and heartbeat ok") != 6:
