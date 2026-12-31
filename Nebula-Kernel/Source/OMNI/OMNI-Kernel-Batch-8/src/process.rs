@@ -175,9 +175,7 @@ fn build_initial_stack(
     let stack_pointer = stack_top
         .checked_sub((INITIAL_STACK_IMAGE_BYTES - table_start) as u64)
         .ok_or(ElfError::AddressOverflow)?;
-    if stack_pointer < stack_start
-        || !window.contains(stack_pointer, stack_top - stack_pointer)
-    {
+    if stack_pointer < stack_start || !window.contains(stack_pointer, stack_top - stack_pointer) {
         return Err(ElfError::SegmentAddress);
     }
 
