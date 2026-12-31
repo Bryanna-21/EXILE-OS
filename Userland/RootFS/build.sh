@@ -12,13 +12,14 @@ truncate -s 128M "$IMAGE"
 printf 'label: dos\nunit: sectors\nstart=2048, type=c\n' | sfdisk "$IMAGE" >/dev/null
 VOLUME="${IMAGE}@@1048576"
 mformat -i "$VOLUME" -F ::
-mmd -i "$VOLUME" ::/etc ::/bin ::/sbin ::/var
+mmd -i "$VOLUME" ::/etc ::/etc/services ::/bin ::/sbin ::/var
 # Build a small static ELF64 user program and install it on the actual FAT32 root volume.
 BOOT="$ROOT/../Boot"
 gcc -m64 -c -ffreestanding -fno-pie -fno-stack-protector -mno-red-zone -Wa,--noexecstack "$BOOT/demo.S" -o "$OUT/nebula-demo.o"
 ld -nostdlib -static --build-id=none -z noexecstack -z max-page-size=4096 -T "$BOOT/userland.ld" -o "$OUT/nebula-demo.elf" "$OUT/nebula-demo.o"
 mcopy -i "$VOLUME" "$OUT/nebula-demo.elf" ::/bin/DEMO.ELF
 mcopy -i "$VOLUME" "$ROOT/etc/os-release" ::/etc/os-release
+mcopy -i "$VOLUME" "$ROOT/etc/services/omni-service.conf" ::/etc/services/omni-service.conf
 : > "$OUT/nebula-persistence-seed"
 mcopy -i "$VOLUME" "$OUT/nebula-persistence-seed" ::/var/NEBULA.TXT
 # Stable 8.3 probe alias for the first kernel FAT32 reader; contents are identical.
@@ -41,7 +42,7 @@ cat > "$OUT/rootfs-manifest.json" <<'JSON'
   "partition_type": "0x0c",
   "filesystem": "FAT32",
   "filesystem_writable": true,
-  "contents": ["/etc/os-release", "/etc/OSREL.TXT", "/etc/fstab", "/etc/motd", "/etc/nebula-long-filename-proof.txt", "/bin/README", "/bin/DEMO.ELF", "/sbin/README", "/var/README", "/var/NEBULA.TXT"],
+  "contents": ["/etc/os-release", "/etc/services/omni-service.conf", "/etc/OSREL.TXT", "/etc/fstab", "/etc/motd", "/etc/nebula-long-filename-proof.txt", "/bin/README", "/bin/DEMO.ELF", "/sbin/README", "/var/README", "/var/NEBULA.TXT"],
   "kernel_mount_integration": false,
   "installable_os": false,
   "status": "disk-rootfs-image-built"
