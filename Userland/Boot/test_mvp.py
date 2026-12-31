@@ -83,7 +83,7 @@ def main():
         (b"cat /etc/motd\n", b"Welcome to EXILE OS (Nebula)."),
         (b"cat /etc/nebula-long-filename-proof.txt\n", b"Welcome to EXILE OS (Nebula)."),
         (b"run nebula-demo\n", b"process completed"),
-        (b"exec /bin/DEMO.ELF\n", b"process completed"),
+        (b"exec /bin/DEMO.ELF hello\n", b"process completed"),
         (b"save persistent-across-reboot\n", b"saved to /var/NEBULA.TXT"),
     ]
     payload = "persistent-across-reboot-" + ("multi-cluster-proof-" * 35)
@@ -104,6 +104,8 @@ def main():
         raise SystemExit("FAIL: native shell did not wait for both child processes and observe status 7")
     if "process completed" not in first:
         raise SystemExit("FAIL: shell did not report the child exit status")
+    if "Nebula argv/envp validated" not in first:
+        raise SystemExit("FAIL: filesystem-launched application did not receive its argv and environment")
     if "saved to /var/NEBULA.TXT" not in first:
         raise SystemExit("FAIL: native shell did not confirm the rootfs write")
     second = run_session(
