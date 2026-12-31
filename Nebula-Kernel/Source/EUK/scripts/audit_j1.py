@@ -316,6 +316,13 @@ try:
             "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/scripts/build.sh",
             "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/native-rootfs.txt",
             "Userland/Boot/init.S",)
+    # Nebula native filesystem execution is a separately tested OMNI Batch 8
+    # integration. Admit only its dispatcher route and QEMU proof assertion;
+    # this does not relax EUK J1 source or hardware-activation boundaries.
+    allowed += (
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs",
+        "Userland/Boot/test_mvp.py",
+    )
     # Apply the generated-cache exclusion at the final audit boundary as well.
     # This is intentionally narrow: no source or other untracked path is exempt.
     if head == "delivery/nebula-disk-rootfs-2026-12-29":
