@@ -107,10 +107,10 @@ def main():
         raise SystemExit("FAIL: kernel did not mount the FAT32 root through the VFS")
     if first.count("Nebula demo child: hello from a separate process") < 2:
         raise SystemExit("FAIL: native child did not execute its user-space payload")
-    spawned_processes = re.findall(r"OMNI8 PROCESS: spawned PID \\d+ in address space \\d+", first)
+    spawned_processes = re.findall(r"OMNI8 PROCESS: spawned PID \d+ in address space \d+", first)
     if len(spawned_processes) < 10:
         raise SystemExit("FAIL: manager, shell applications, and managed services did not all spawn")
-    successful_child_exits = re.findall(r"OMNI8 PROCESS: child PID \\d+ exited with status 7", first)
+    successful_child_exits = re.findall(r"OMNI8 PROCESS: child PID \d+ exited with status 7", first)
     if len(successful_child_exits) != 2:
         raise SystemExit("FAIL: native shell did not wait for both application children and observe status 7")
     if "process completed" not in first:
