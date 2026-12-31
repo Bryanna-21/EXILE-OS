@@ -124,7 +124,14 @@ fn build_initial_stack(
             .checked_add(value.len() + 1)
             .ok_or(ElfError::AddressOverflow)?;
     }
-    if total > MAX_PROCESS_STRINGS_BYTES {
+    if total > MAX_PROCESS_STRINGS_BYTES
+        || env.iter().any(|value| {
+            value
+                .iter()
+                .position(|byte| *byte == b'=')
+                .is_none_or(|index| index == 0)
+        })
+    {
         return Err(ElfError::SegmentAddress);
     }
 
