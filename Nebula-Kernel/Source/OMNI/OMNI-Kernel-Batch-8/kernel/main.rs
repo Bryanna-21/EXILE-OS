@@ -2563,7 +2563,9 @@ mod native_init_stage {
         }
         let Some(thread) = KERNEL.sched.current() else { return -17; };
         let Some(parent) = (unsafe { PROCESS_TABLE.get().by_thread(thread.raw()) }) else { return -3; };
-        if parent.pid().raw() != 1 || parent.state() != ProcessState::Running {
+        if parent.pid().raw() != 1 || parent.state() != ProcessState::Running
+            || KERNEL.sched.space_of(thread) != Some(parent.address_space())
+        {
             return -3;
         }
         let Some(raw_pid) = (unsafe { *SERVICE_MANAGER_PID.get() }) else { return 0; };
