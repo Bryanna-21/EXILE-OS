@@ -2059,7 +2059,11 @@ mod native_init_stage {
             let value = &bytes[start..end];
             if value.is_empty()
                 || value.len() > omni8::process::MAX_PROCESS_STRING
-                || (environment && value.iter().position(|byte| *byte == b'=').is_none_or(|index| index == 0))
+                || (environment
+                    && value
+                        .iter()
+                        .position(|byte| *byte == b'=')
+                        .is_none_or(|index| index == 0))
                 || count == output.len()
             {
                 return Err(-1);
@@ -2086,19 +2090,41 @@ mod native_init_stage {
         }
         if !resource_slot_available() { return -6; }
         let Some(thread) = KERNEL.sched.current() else { return -17; };
-        let Some(parent) = (unsafe { PROCESS_TABLE.get().by_thread(thread.raw()) }) else { return -3; };
-        if parent.state() != ProcessState::Running || KERNEL.sched.space_of(thread) != Some(parent.address_space()) { return -17; }
+        let Some(parent) = (unsafe { PROCESS_TABLE.get().by_thread(thread.raw()) }) else {
+            return -3;
+        };
+        if parent.state() != ProcessState::Running
+            || KERNEL.sched.space_of(thread) != Some(parent.address_space())
+        {
+            return -17;
+        }
         let mut path_storage = [0u8; 128];
-        if !USER_BACKING.read(parent.address_space(), frame.rdi, &mut path_storage[..frame.rsi as usize]) { return -32; }
+        if !USER_BACKING.read(
+            parent.address_space(),
+            frame.rdi,
+            &mut path_storage[..frame.rsi as usize],
+        ) {
+            return -32;
+        }
         let path = &path_storage[..frame.rsi as usize];
-        if path[0] != b'/' || path.contains(&0) || path.windows(2).any(|w| w == b".." ) { return -1; }
+        if path[0] != b'/' || path.contains(&0) || path.windows(2).any(|w| w == b"..") {
+            return -1;
+        }
 
         let mut packed_args = [0u8; MAX_PACKED_VALUES];
         let mut packed_env = [0u8; MAX_PACKED_VALUES];
         if (frame.r10 != 0
-            && !USER_BACKING.read(parent.address_space(), frame.rdx, &mut packed_args[..frame.r10 as usize]))
+            && !USER_BACKING.read(
+                parent.address_space(),
+                frame.rdx,
+                &mut packed_args[..frame.r10 as usize],
+            ))
             || (frame.r9 != 0
-                && !USER_BACKING.read(parent.address_space(), frame.r8, &mut packed_env[..frame.r9 as usize]))
+                && !USER_BACKING.read(
+                    parent.address_space(),
+                    frame.r8,
+                    &mut packed_env[..frame.r9 as usize],
+                ))
         {
             return -32;
         }
@@ -2106,11 +2132,19 @@ mod native_init_stage {
             [&[]; omni8::process::MAX_PROCESS_ARGUMENTS];
         let mut env: [&[u8]; omni8::process::MAX_PROCESS_ENVIRONMENT] =
             [&[]; omni8::process::MAX_PROCESS_ENVIRONMENT];
-        let extra_count = match unpack_process_strings(&packed_args[..frame.r10 as usize], &mut extra_args, false) {
+        let extra_count = match unpack_process_strings(
+            &packed_args[..frame.r10 as usize],
+            &mut extra_args,
+            false,
+        ) {
             Ok(count) => count,
             Err(error) => return error,
         };
-        let env_count = match unpack_process_strings(&packed_env[..frame.r9 as usize], &mut env, true) {
+        let env_count = match unpack_process_strings(
+            &packed_env[..frame.r9 as usize],
+            &mut env,
+            true,
+        ) {
             Ok(count) => count,
             Err(error) => return error,
         };
@@ -2143,7 +2177,13 @@ mod native_init_stage {
             Err(_) => return -8,
         };
         let (info_ptr, ram_top) = unsafe { *INITRD_INFO.get() };
-        if info_ptr < PAGE_SIZE || info_ptr.checked_add(INFO_BYTES as u64).is_none_or(|end| end > CEILING) { return -16; }
+        if info_ptr < PAGE_SIZE
+            || info_ptr
+                .checked_add(INFO_BYTES as u64)
+                .is_none_or(|end| end > CEILING)
+        {
+            return -16;
+        }
         let Some(space_id) = allocate_space_id() else {
             return -6;
         };
