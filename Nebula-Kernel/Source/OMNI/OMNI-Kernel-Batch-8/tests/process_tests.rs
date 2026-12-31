@@ -190,10 +190,9 @@ fn process_10_builds_argc_argv_envp_and_auxv_on_user_stack() {
     let args: [&[u8]; 2] = [b"/bin/DEMO.ELF", b"hello"];
     let env: [&[u8]; 2] = [b"MODE=test", b"NEBULA=1"];
     let mut sink = Sink::new();
-    let loaded = process::load_process_with_args(
-        &bytes, window(), STACK_TOP, 2, &args, &env, &mut sink,
-    )
-    .unwrap();
+    let loaded =
+        process::load_process_with_args(&bytes, window(), STACK_TOP, 2, &args, &env, &mut sink)
+            .unwrap();
 
     let rsp = loaded.stack_pointer;
     assert_eq!(rsp % 16, 0);
@@ -218,18 +217,18 @@ fn process_11_rejects_unbounded_arguments_and_environment_transactionally() {
     let bytes = executable(&[text()]);
     let too_many = [b"x".as_slice(); process::MAX_PROCESS_ARGUMENTS + 1];
     let mut sink = Sink::new();
-    assert!(process::load_process_with_args(
-        &bytes, window(), STACK_TOP, 2, &too_many, &[], &mut sink,
-    )
-    .is_err());
+    assert!(
+        process::load_process_with_args(&bytes, window(), STACK_TOP, 2, &too_many, &[], &mut sink,)
+            .is_err()
+    );
     assert!(sink.aborted && !sink.committed && sink.pages.is_empty());
 
     let bad_env: [&[u8]; 1] = [&[b'a'; process::MAX_PROCESS_STRING + 1]];
     let mut sink = Sink::new();
-    assert!(process::load_process_with_args(
-        &bytes, window(), STACK_TOP, 2, &[], &bad_env, &mut sink,
-    )
-    .is_err());
+    assert!(
+        process::load_process_with_args(&bytes, window(), STACK_TOP, 2, &[], &bad_env, &mut sink,)
+            .is_err()
+    );
     assert!(sink.aborted && !sink.committed && sink.pages.is_empty());
 }
 
