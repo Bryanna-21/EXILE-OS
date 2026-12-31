@@ -264,7 +264,7 @@ pub fn mount_rootfs() -> Result<(), Error> {
         return Err(Error::InvalidFat32BootSector);
     }
     let cluster_count = (total_sectors - data_start) / sectors_per_cluster;
-    if root_cluster < 2 || root_cluster >= cluster_count + 2 {
+    if root_cluster < 2 || root_cluster - 2 >= cluster_count {
         return Err(Error::InvalidFat32BootSector);
     }
     let fat_byte = root_cluster.checked_mul(4).ok_or(Error::InvalidFat32BootSector)?;
@@ -281,8 +281,9 @@ pub fn mount_rootfs() -> Result<(), Error> {
     let next = u32::from_le_bytes([
         fat[offset], fat[offset + 1], fat[offset + 2], fat[offset + 3],
     ]) & 0x0FFF_FFFF;
-    if next == 0 || next == 1 || next == 0x0FFF_FFF7
-        || (next < 0x0FFF_FFF8 && (next < 2 || next >= cluster_count + 2)) {
+    if next == 0 || next == 1
+        || (0x0FFF_FFF0..0x0FFF_FFF8).contains(&next)
+        || (next < 0x0FFF_FFF8 && (next < 2 || next - 2 >= cluster_count)) {
         return Err(Error::InvalidFat32BootSector);
     }
     Ok(())
@@ -290,7 +291,8 @@ pub fn mount_rootfs() -> Result<(), Error> {
 
 /// Read a file from the Nebula FAT32 rootfs using bounded, validated 8.3 and VFAT paths.
 ///
-/// This is a read-only path resolver, not yet a mounted VFS. Each component is resolved
+/// This is the FAT32 backend path resolver. The kernel root VFS mount validates the volume
+/// before exposing these operations to native user processes. Each component is resolved
 /// relative to the preceding directory cluster.
 pub fn read_rootfs_file(path: &[u8], output: &mut [u8]) -> Result<usize, Error> {
     const MAX_PATH: usize = 128;
