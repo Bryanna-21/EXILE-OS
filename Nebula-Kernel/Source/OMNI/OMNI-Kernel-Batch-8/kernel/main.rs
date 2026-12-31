@@ -2574,7 +2574,7 @@ mod native_init_stage {
         pid
     }
 
-    /// PID 1 discovers every bounded service manifest and supervises each process independently.
+    /// The trusted background manager discovers every bounded service manifest and supervises each process independently.
     /// The B11 policy engine owns dependency/restart decisions; this adapter owns real ELF launch,
     /// heartbeat identity, exit reconciliation, and process-resource reclamation.
     fn service_supervise_syscall(frame: &SyscallFrame) -> i64 {
