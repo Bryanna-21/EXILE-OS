@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Collect recent workflow runs, failed jobs, steps, and log excerpts
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const fs = require('fs');
