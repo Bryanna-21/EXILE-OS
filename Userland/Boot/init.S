@@ -332,8 +332,18 @@ _start:
     jne .Lcheck_exit
     cmpb $101, .Lline+6
     jne .Lcheck_exit
-    leaq .Lservice_name(%rip), %rdi
-    movl $.Lservice_name_len, %esi
+    leaq .Lservice_config_path(%rip), %rdi
+    movl $.Lservice_config_path_len, %esi
+    leaq .Lfile_buffer(%rip), %rdx
+    movl $4096, %r10d
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x1FD, %eax
+    syscall
+    testq %rax, %rax
+    jle .Lservice_error
+    movq %rax, %rsi
+    leaq .Lfile_buffer(%rip), %rdi
     xorq %rdx, %rdx
     xorq %r10, %r10
     xorq %r8, %r8
@@ -397,8 +407,8 @@ _start:
 .set .Lfile_error_len, . - .Lfile_error_text
 .Llist_error_text: .ascii "ls: unable to list directory\r\n"
 .set .Llist_error_len, . - .Llist_error_text
-.Lservice_name: .ascii "omni-service"
-.set .Lservice_name_len, . - .Lservice_name
+.Lservice_config_path: .ascii "/etc/services/omni-service.conf"
+.set .Lservice_config_path_len, . - .Lservice_config_path
 .Lservice_ok: .ascii "service supervisor completed\r\n"
 .set .Lservice_ok_len, . - .Lservice_ok
 .Lservice_error_text: .ascii "service: supervisor failed\r\n"
