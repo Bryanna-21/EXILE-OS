@@ -2570,7 +2570,7 @@ mod native_init_stage {
         let pid = launch_file_process(parent.pid(), executable, &args, &[]);
         if pid <= 0 { return pid; }
         unsafe { *SERVICE_MANAGER_PID.get() = Some(pid as u32); }
-        out!("OMNI8 SUPERVISOR: background manager started PID {}\\n", pid);
+        out!("OMNI8 SUPERVISOR: background manager started PID {}\n", pid);
         pid
     }
 
