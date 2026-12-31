@@ -31,7 +31,7 @@ _start:
     syscall
     ud2
 .section .rodata
-.Lservice_ready: .ascii "Nebula service: filesystem manifest launch and heartbeat ok\\r\\n"
+.Lservice_ready: .ascii "Nebula service: filesystem manifest launch and heartbeat ok\r\n"
 .set .Lservice_ready_len, . - .Lservice_ready
 
 .section .note.GNU-stack,"",@progbits
