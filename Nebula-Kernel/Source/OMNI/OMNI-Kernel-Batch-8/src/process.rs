@@ -253,7 +253,55 @@ pub fn load_process(
     stack_pages: u64,
     sink: &mut impl ProcessSink,
 ) -> Result<ProcessImage, ElfError> {
-    load_process_with_args(bytes, window, stack_top, stack_pages, &[], &[], sink)
+    if !sink.begin() {
+        return Err(ElfError::OutOfMemory);
+    }
+    let result = (|| {
+        if stack_pages == 0 || stack_pages > MAX_STACK_PAGES || stack_top % 16 != 0 {
+            return Err(ElfError::SegmentAddress);
+        }
+        let stack_bytes = stack_pages
+            .checked_mul(PAGE_SIZE)
+            .ok_or(ElfError::AddressOverflow)?;
+        let stack_start = stack_top
+            .checked_sub(stack_bytes)
+            .ok_or(ElfError::SegmentAddress)?;
+        if !window.contains(stack_start, stack_bytes) {
+            return Err(ElfError::SegmentAddress);
+        }
+        let image = elf::parse(bytes, window.start, window.end)?;
+        if image.image_start < stack_top && stack_start < image.image_end {
+            return Err(ElfError::SegmentOverlap);
+        }
+        let entry = elf::load(bytes, &image, sink)?;
+        let mut page = stack_start;
+        while page < stack_top {
+            let stack = sink
+                .map_page(page, PF_R | PF_W)
+                .ok_or(ElfError::OutOfMemory)?;
+            stack.fill(0);
+            page = page
+                .checked_add(PAGE_SIZE)
+                .ok_or(ElfError::AddressOverflow)?;
+        }
+        Ok(ProcessImage {
+            entry,
+            stack_pointer: stack_top,
+            stack_start,
+            stack_pages,
+        })
+    })();
+    match result {
+        Ok(process) if sink.commit(process.entry, process.stack_pointer) => Ok(process),
+        Ok(_) => {
+            sink.abort();
+            Err(ElfError::OutOfMemory)
+        }
+        Err(error) => {
+            sink.abort();
+            Err(error)
+        }
+    }
 }
 
 /// Scheduler-facing half of native process publication.
