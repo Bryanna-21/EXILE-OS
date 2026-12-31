@@ -92,6 +92,8 @@ def main():
         b"saved to /var/NEBULA.TXT",
     )
     first = run_session(image, disk, initial_commands)
+    if "NEBULA VFS: mounted FAT32 root at /" not in first:
+        raise SystemExit("FAIL: kernel did not mount the FAT32 root through the VFS")
     if "saved to /var/NEBULA.TXT" not in first:
         raise SystemExit("FAIL: native shell did not confirm the rootfs write")
     second = run_session(
