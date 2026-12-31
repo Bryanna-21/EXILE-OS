@@ -75,13 +75,14 @@ def main():
         raise SystemExit("FAT32 rootfs disk image is missing or empty")
 
     initial_commands = [
-        (b"help\n", b"Commands: help, version, clear, ls [path], cat <path>, save TEXT"),
+        (b"help\n", b"Commands: help, version, clear, ls [path], cat <path>, run <module>, save TEXT"),
         (b"ls\n", b"etc/\n"),
         (b"ls /etc\n", b"nebula-long-filename-proof.txt\n"),
         (b"ls /var\n", b"nebula.txt\n"),
         (b"cat /etc/fstab\n", b"# Nebula MVP filesystem table."),
         (b"cat /etc/motd\n", b"Welcome to EXILE OS (Nebula)."),
         (b"cat /etc/nebula-long-filename-proof.txt\n", b"Welcome to EXILE OS (Nebula)."),
+        (b"run nebula-demo\n", b"Nebula demo child: hello from a separate process"),
         (b"save persistent-across-reboot\n", b"saved to /var/NEBULA.TXT"),
     ]
     payload = "persistent-across-reboot-" + ("multi-cluster-proof-" * 35)
@@ -94,6 +95,10 @@ def main():
     first = run_session(image, disk, initial_commands)
     if "NEBULA VFS: mounted FAT32 root at /" not in first:
         raise SystemExit("FAIL: kernel did not mount the FAT32 root through the VFS")
+    if "OMNI8 PROCESS: spawned PID 2" not in first or "OMNI8 PROCESS: child PID 2 exited with status 7" not in first:
+        raise SystemExit("FAIL: native shell did not successfully spawn and wait for its child process")
+    if "process completed (exit 7)" not in first:
+        raise SystemExit("FAIL: shell did not report the child exit status")
     if "saved to /var/NEBULA.TXT" not in first:
         raise SystemExit("FAIL: native shell did not confirm the rootfs write")
     second = run_session(
