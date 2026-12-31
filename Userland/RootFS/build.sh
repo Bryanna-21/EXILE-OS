@@ -17,7 +17,11 @@ mmd -i "$VOLUME" ::/etc ::/etc/services ::/bin ::/sbin ::/var
 BOOT="$ROOT/../Boot"
 gcc -m64 -c -ffreestanding -fno-pie -fno-stack-protector -mno-red-zone -Wa,--noexecstack "$BOOT/demo.S" -o "$OUT/nebula-demo.o"
 ld -nostdlib -static --build-id=none -z noexecstack -z max-page-size=4096 -T "$BOOT/userland.ld" -o "$OUT/nebula-demo.elf" "$OUT/nebula-demo.o"
+# Build the native service payload as a filesystem-resident static ELF as well.
+gcc -m64 -c -ffreestanding -fno-pie -fno-stack-protector -mno-red-zone -Wa,--noexecstack "$BOOT/service.S" -o "$OUT/nebula-service.o"
+ld -nostdlib -static --build-id=none -z noexecstack -z max-page-size=4096 -T "$BOOT/userland.ld" -o "$OUT/nebula-service.elf" "$OUT/nebula-service.o"
 mcopy -i "$VOLUME" "$OUT/nebula-demo.elf" ::/bin/DEMO.ELF
+mcopy -i "$VOLUME" "$OUT/nebula-service.elf" ::/bin/OMNI-SERVICE.ELF
 mcopy -i "$VOLUME" "$ROOT/etc/os-release" ::/etc/os-release
 mcopy -i "$VOLUME" "$ROOT/etc/services/omni-service.conf" ::/etc/services/omni-service.conf
 : > "$OUT/nebula-persistence-seed"
