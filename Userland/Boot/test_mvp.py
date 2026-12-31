@@ -88,7 +88,7 @@ def main():
         (b"exec /bin/DEMO.ELF hello world\n", b"process completed"),
         (b"exec /bin/OMNI-SERVICE.ELF\n", b"process completed"),
         (b"cat /etc/services/omni-service.conf\n", b"name=omni-service"),
-        (b"service\n", b"service manager runs in background"),
+        (b"service\n", b"service manager started at boot"),
         (b"save persistent-across-reboot\n", b"saved to /var/NEBULA.TXT"),
     ]
     payload = "persistent-across-reboot-" + ("multi-cluster-proof-" * 35)
