@@ -260,8 +260,42 @@ _start:
     subq $5, %rsi
     xorq %rdx, %rdx
     xorq %r10, %r10
-    xorq %r8, %r8
-    xorq %r9, %r9
+    xorq %rcx, %rcx
+.Lexec_find_separator:
+    cmpq %rsi, %rcx
+    jae .Lexec_no_arguments
+    cmpb $32, (%rdi,%rcx)
+    je .Lexec_arguments
+    incq %rcx
+    jmp .Lexec_find_separator
+.Lexec_arguments:
+    testq %rcx, %rcx
+    jz .Lrun_error
+    movq %rcx, %r11
+    leaq 1(%rdi,%rcx), %rdx
+    movq %rsi, %r10
+    subq %rcx, %r10
+    movb $0, (%rdi,%rcx)
+    movq %r11, %rsi
+    leaq .Lline(%rip), %rax
+    movb $0, (%rax,%r12)
+    xorq %rcx, %rcx
+.Lexec_pack_arguments:
+    leaq -1(%r10), %r11
+    cmpq %r11, %rcx
+    jae .Lexec_ready
+    cmpb $32, (%rdx,%rcx)
+    jne .Lexec_pack_next
+    movb $0, (%rdx,%rcx)
+.Lexec_pack_next:
+    incq %rcx
+    jmp .Lexec_pack_arguments
+.Lexec_no_arguments:
+    leaq .Lline(%rip), %rax
+    movb $0, (%rax,%r12)
+.Lexec_ready:
+    leaq .Ldefault_env(%rip), %r8
+    movl $.Ldefault_env_len, %r9d
     movl $0x1F8, %eax
     syscall
     testq %rax, %rax
@@ -317,7 +351,7 @@ _start:
 .set .Lbanner_len, . - .Lbanner
 .Lprompt_text: .ascii "nebula> "
 .set .Lprompt_len, . - .Lprompt_text
-.Lhelp: .ascii "Commands: help, version, clear, ls [path], cat <path>, run <module>, exec <path>, save TEXT, exit\r\n"
+.Lhelp: .ascii "Commands: help, version, clear, ls [path], cat <path>, run <module>, exec <path> [args...], save TEXT, exit\r\n"
 .set .Lhelp_len, . - .Lhelp
 .Lversion: .ascii "Nebula OS MVP 0.1\r\n"
 .set .Lversion_len, . - .Lversion
@@ -328,6 +362,8 @@ _start:
 .Llist_error_text: .ascii "ls: unable to list directory\r\n"
 .set .Llist_error_len, . - .Llist_error_text
 .Lpersist_path: .ascii "/var/NEBULA.TXT"
+.Ldefault_env: .asciz "NEBULA_OS=EXILE"
+.set .Ldefault_env_len, . - .Ldefault_env
 .Lrun_ok: .ascii "process completed\r\n"
 .set .Lrun_ok_len, . - .Lrun_ok
 .Lrun_error_text: .ascii "run: module launch or wait failed\r\n"
