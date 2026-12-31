@@ -77,6 +77,7 @@ def main():
         (b"help\n", b"Commands: help, version, clear, ls [path], cat <path>, save TEXT"),
         (b"ls\n", b"etc/\n"),
         (b"ls /etc\n", b"nebula-long-filename-proof.txt\n"),
+        (b"ls /var\n", b"NEBULA.TXT\n"),
         (b"cat /etc/fstab\n", b"# Nebula MVP filesystem table."),
         (b"cat /etc/motd\n", b"Welcome to EXILE OS (Nebula)."),
         (b"cat /etc/nebula-long-filename-proof.txt\n", b"Welcome to EXILE OS (Nebula)."),
