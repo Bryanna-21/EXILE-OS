@@ -1,5 +1,4 @@
-#!/usr/bin/env python3
-"""Boot native PID 1 and verify multiple real FAT32 rootfs reads through QEMU."""
+"""Boot native PID 1 twice and verify FAT32 data survives a cold QEMU restart."""
 import os
 import select
 import shutil
@@ -8,18 +7,10 @@ import sys
 import time
 
 
-def main():
-    if len(sys.argv) != 3:
-        raise SystemExit("usage: test_mvp.py IMAGE.iso ROOTFS.img")
+def run_session(image, disk, commands, timeout=75):
     qemu = shutil.which("qemu-system-x86_64")
     if not qemu:
         raise SystemExit("qemu-system-x86_64 is required; MVP boot was not tested")
-    image = os.path.abspath(sys.argv[1])
-    disk = os.path.abspath(sys.argv[2])
-    if not os.path.isfile(image) or os.path.getsize(image) == 0:
-        raise SystemExit("MVP ISO is missing or empty")
-    if not os.path.isfile(disk) or os.path.getsize(disk) == 0:
-        raise SystemExit("FAT32 rootfs disk image is missing or empty")
     command = [
         qemu, "-machine", "pc", "-accel", "tcg", "-cpu", "qemu64",
         "-m", "128M", "-boot", "d", "-cdrom", image, "-display", "none",
@@ -30,17 +21,9 @@ def main():
     proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, bufsize=0)
     transcript = bytearray()
-    commands = [
-        (b"help\n", b"Commands: help, version, clear, ls [path], cat <path>"),
-        (b"ls\n", b"etc/\n"),
-        (b"ls /etc\n", b"nebula-long-filename-proof.txt\n"),
-        (b"cat /etc/fstab\n", b"# Nebula MVP filesystem table."),
-        (b"cat /etc/motd\n", b"Welcome to EXILE OS (Nebula)."),
-        (b"cat /etc/nebula-long-filename-proof.txt\n", b"Welcome to EXILE OS (Nebula)."),
-    ]
     next_command = 0
     started = False
-    deadline = time.monotonic() + 75
+    deadline = time.monotonic() + timeout
     try:
         while time.monotonic() < deadline:
             ready, _, _ = select.select([proc.stdout], [], [], 0.25)
@@ -61,9 +44,7 @@ def main():
                     if expected in transcript:
                         next_command += 1
                         if next_command == len(commands):
-                            print(transcript.decode("utf-8", errors="replace"))
-                            print("PASS: native PID 1 read two distinct files from the FAT32 rootfs.")
-                            return 0
+                            return transcript.decode("utf-8", errors="replace")
                         proc.stdin.write(commands[next_command][0])
                         proc.stdin.flush()
             if proc.poll() is not None:
@@ -71,7 +52,7 @@ def main():
         print(transcript.decode("utf-8", errors="replace"))
         if next_command == 0:
             raise SystemExit("FAIL: native shell prompt did not appear")
-        raise SystemExit("FAIL: shell did not complete the multi-file rootfs read test")
+        raise SystemExit("FAIL: native shell did not complete the requested command sequence")
     finally:
         if proc.poll() is None:
             proc.terminate()
@@ -80,6 +61,39 @@ def main():
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait()
+
+
+def main():
+    if len(sys.argv) != 3:
+        raise SystemExit("usage: test_mvp.py IMAGE.iso ROOTFS.img")
+    image = os.path.abspath(sys.argv[1])
+    disk = os.path.abspath(sys.argv[2])
+    if not os.path.isfile(image) or os.path.getsize(image) == 0:
+        raise SystemExit("MVP ISO is missing or empty")
+    if not os.path.isfile(disk) or os.path.getsize(disk) == 0:
+        raise SystemExit("FAT32 rootfs disk image is missing or empty")
+
+    initial_commands = [
+        (b"help\n", b"Commands: help, version, clear, ls [path], cat <path>, save TEXT"),
+        (b"ls\n", b"etc/\n"),
+        (b"ls /etc\n", b"nebula-long-filename-proof.txt\n"),
+        (b"cat /etc/fstab\n", b"# Nebula MVP filesystem table."),
+        (b"cat /etc/motd\n", b"Welcome to EXILE OS (Nebula)."),
+        (b"cat /etc/nebula-long-filename-proof.txt\n", b"Welcome to EXILE OS (Nebula)."),
+        (b"save persistent-across-reboot\n", b"saved to /var/NEBULA.TXT"),
+    ]
+    first = run_session(image, disk, initial_commands)
+    if "saved to /var/NEBULA.TXT" not in first:
+        raise SystemExit("FAIL: native shell did not confirm the rootfs write")
+    second = run_session(
+        image, disk,
+        [(b"cat /var/NEBULA.TXT\n", b"persistent-across-reboot")],
+    )
+    if "persistent-across-reboot" not in second:
+        raise SystemExit("FAIL: written rootfs data did not survive a cold QEMU restart")
+    print(first)
+    print(second)
+    print("PASS: FAT32 file contents survived a cold QEMU restart.")
 
 
 if __name__ == "__main__":
