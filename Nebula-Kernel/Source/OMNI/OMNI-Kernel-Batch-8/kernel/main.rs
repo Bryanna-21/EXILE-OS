@@ -264,6 +264,7 @@ unsafe extern "C" fn omni8_ipc_syscall_dispatch(frame: *mut SyscallFrame) {
             | native_init_stage::SYS_SERVICE_SUPERVISE
             | native_init_stage::SYS_SERVICE_HEARTBEAT
             | native_init_stage::SYS_ROOTFS_READ
+            | native_init_stage::SYS_ROOTFS_LIST
     ) {
         native_init_stage::process_syscall(unsafe { &mut *frame });
     } else {
