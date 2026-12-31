@@ -2,7 +2,7 @@
 
 This directory contains the first native x86-64 userland payload used by the MVP boot image.
 
-- `init.S` is the ring-3 interactive serial shell and runs directly as native PID 1. It provides `help`, `version`, `clear`, `ls [PATH]`, `cat PATH`, and `save TEXT`, and `run MODULE` to launch a named bootloader-provided ELF child, plus `exec PATH` to load a static ELF64 executable from the mounted FAT32 root and wait for its exit status. `ls` and `cat` read the ATA-backed FAT32 disk; `save` replaces the pre-seeded `/var/NEBULA.TXT` file through a bounded multi-cluster FAT32 write syscall (up to 4 KiB).
+- `init.S` is the ring-3 interactive serial shell and runs directly as native PID 1. It provides `help`, `version`, `clear`, `ls [PATH]`, `cat PATH`, and `save TEXT`, and `run MODULE` to launch a named bootloader-provided ELF child, plus `exec PATH` to load a static ELF64 executable from the mounted FAT32 root and wait for its exit status, and `service` to exercise the native service supervisor against a boot-provided service fixture. `ls` and `cat` read the ATA-backed FAT32 disk; `save` replaces the pre-seeded `/var/NEBULA.TXT` file through a bounded multi-cluster FAT32 write syscall (up to 4 KiB).
 - PID 1 remains the interactive shell, but the bootable image now exercises native child creation and wait using a separately loaded ELF module. The filesystem loader accepts bounded static ET_EXEC x86-64 files up to 4 KiB. Its initial stack now carries conventional `argc`, `argv`, `envp`, and `AT_NULL` data; the MVP shell tokenizes arguments on spaces (quotes and escaping are not implemented) and currently supplies `NEBULA_OS=EXILE` as its environment.
 - `userland.ld` separates executable/read-only and writable ELF load segments (W^X).
 - `build.sh` builds the static ELF64 PID 1 shell and the native `nebula-demo` child fixture using the CI-provided GNU toolchain. The rootfs builder also installs a copy at `/bin/DEMO.ELF` for the VFS execution test.
@@ -22,7 +22,7 @@ The canonical Nebula runtime variant exposes these bounded COM1 console calls:
 
 The kernel validates the complete user buffer through its registered address-space mapping before copying. Reads are non-blocking so a user process can yield instead of pinning the CPU while waiting for serial input.
 
-The process-entry stack is bounded to 16 arguments and 16 environment entries, 128 bytes per string, and 1 KiB total string data. Packed syscall vectors must be NUL-terminated; malformed, empty, oversized, or invalid environment entries are rejected before the child is published.
+The `service` command runs the existing B11 supervisor policy through the real process loader, scheduler, heartbeat syscall, exit reconciliation and resource reaper; QEMU verifies one initial launch, two bounded restarts and restart-budget exhaustion. The process-entry stack is bounded to 16 arguments and 16 environment entries, 128 bytes per string, and 1 KiB total string data. Packed syscall vectors must be NUL-terminated; malformed, empty, oversized, or invalid environment entries are rejected before the child is published.
 
 ## Current limits
 

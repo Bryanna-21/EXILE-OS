@@ -176,7 +176,7 @@ fn build_initial_stack(
         .checked_sub((INITIAL_STACK_IMAGE_BYTES - table_start) as u64)
         .ok_or(ElfError::AddressOverflow)?;
     if stack_pointer < stack_start
-        || !window.contains(stack_pointer, (stack_top - stack_pointer) as u64)
+        || !window.contains(stack_pointer, stack_top - stack_pointer)
     {
         return Err(ElfError::SegmentAddress);
     }
@@ -393,22 +393,35 @@ pub fn launch_process<S: ProcessSink, R: ProcessScheduler>(
     }
 }
 
+/// Arguments and address-space layout for a transactional ELF launch.
+pub struct ProcessLaunchOptions<'a> {
+    pub window: UserWindow,
+    pub stack_top: u64,
+    pub stack_pages: u64,
+    pub space: u16,
+    pub args: &'a [&'a [u8]],
+    pub env: &'a [&'a [u8]],
+}
+
 /// Argument-aware variant used by filesystem executable launch. The process image is fully
 /// constructed, including argv/envp, before the scheduler can publish its first thread.
 pub fn launch_process_with_args<S: ProcessSink, R: ProcessScheduler>(
     bytes: &[u8],
-    window: UserWindow,
-    stack_top: u64,
-    stack_pages: u64,
-    space: u16,
-    args: &[&[u8]],
-    env: &[&[u8]],
+    options: ProcessLaunchOptions<'_>,
     sink: &mut S,
     scheduler: &mut R,
 ) -> Result<LaunchedProcess<R::Thread>, LaunchError<R::Error>> {
-    let image = load_process_with_args(bytes, window, stack_top, stack_pages, args, env, sink)
-        .map_err(LaunchError::Load)?;
-    match scheduler.spawn(space, image.entry, image.stack_pointer) {
+    let image = load_process_with_args(
+        bytes,
+        options.window,
+        options.stack_top,
+        options.stack_pages,
+        options.args,
+        options.env,
+        sink,
+    )
+    .map_err(LaunchError::Load)?;
+    match scheduler.spawn(options.space, image.entry, image.stack_pointer) {
         Ok(thread) => Ok(LaunchedProcess { image, thread }),
         Err(error) => {
             sink.abort();

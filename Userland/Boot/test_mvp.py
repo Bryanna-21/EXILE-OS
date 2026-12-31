@@ -75,7 +75,7 @@ def main():
         raise SystemExit("FAT32 rootfs disk image is missing or empty")
 
     initial_commands = [
-        (b"help\n", b"Commands: help, version, clear, ls [path], cat <path>, run <module>, exec <path> [args...], save TEXT"),
+        (b"help\n", b"Commands: help, version, clear, ls [path], cat <path>, run <module>, exec <path> [args...], service, save TEXT"),
         (b"ls\n", b"etc/\n"),
         (b"ls /etc\n", b"nebula-long-filename-proof.txt\n"),
         (b"ls /var\n", b"nebula.txt\n"),
@@ -84,6 +84,7 @@ def main():
         (b"cat /etc/nebula-long-filename-proof.txt\n", b"Welcome to EXILE OS (Nebula)."),
         (b"run nebula-demo\n", b"process completed"),
         (b"exec /bin/DEMO.ELF hello world\n", b"process completed"),
+        (b"service\n", b"service supervisor completed"),
         (b"save persistent-across-reboot\n", b"saved to /var/NEBULA.TXT"),
     ]
     payload = "persistent-across-reboot-" + ("multi-cluster-proof-" * 35)
@@ -106,6 +107,10 @@ def main():
         raise SystemExit("FAIL: shell did not report the child exit status")
     if "Nebula argv/envp validated" not in first:
         raise SystemExit("FAIL: filesystem-launched application did not receive its argv and environment")
+    if first.count("OMNI8 SUPERVISOR: started omni-service PID") != 3:
+        raise SystemExit("FAIL: service supervisor did not launch the initial service and two bounded restarts")
+    if first.count("OMNI8 SUPERVISOR: omni-service PID") != 3 or "restart budget exhausted" not in first:
+        raise SystemExit("FAIL: service exits were not reconciled, reaped and bounded by restart policy")
     if "saved to /var/NEBULA.TXT" not in first:
         raise SystemExit("FAIL: native shell did not confirm the rootfs write")
     second = run_session(

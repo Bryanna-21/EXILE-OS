@@ -202,7 +202,7 @@ _start:
     jmp .Lreset
 .Lcheck_run:
     cmpq $5, %r12
-    jb .Lcheck_exit
+    jb .Lcheck_service
     cmpb $114, .Lline
     jne .Lcheck_exec
     cmpb $117, .Lline+1
@@ -210,7 +210,7 @@ _start:
     cmpb $110, .Lline+2
     jne .Lcheck_exec
     cmpb $32, .Lline+3
-    jne .Lcheck_exit
+    jne .Lcheck_service
     leaq .Lline+4(%rip), %rdi
     movq %r12, %rsi
     subq $4, %rsi
@@ -244,17 +244,17 @@ _start:
     jmp .Lreset
 .Lcheck_exec:
     cmpq $6, %r12
-    jb .Lcheck_exit
+    jb .Lcheck_service
     cmpb $101, .Lline
-    jne .Lcheck_exit
+    jne .Lcheck_service
     cmpb $120, .Lline+1
-    jne .Lcheck_exit
+    jne .Lcheck_service
     cmpb $101, .Lline+2
-    jne .Lcheck_exit
+    jne .Lcheck_service
     cmpb $99, .Lline+3
-    jne .Lcheck_exit
+    jne .Lcheck_service
     cmpb $32, .Lline+4
-    jne .Lcheck_exit
+    jne .Lcheck_service
     leaq .Lline+5(%rip), %rdi
     movq %r12, %rsi
     subq $5, %rsi
@@ -315,6 +315,42 @@ _start:
     movl $.Lrun_ok_len, %esi
     call .Lwrite
     jmp .Lreset
+.Lcheck_service:
+    cmpq $7, %r12
+    jne .Lcheck_exit
+    cmpb $115, .Lline
+    jne .Lcheck_exit
+    cmpb $101, .Lline+1
+    jne .Lcheck_exit
+    cmpb $114, .Lline+2
+    jne .Lcheck_exit
+    cmpb $118, .Lline+3
+    jne .Lcheck_exit
+    cmpb $105, .Lline+4
+    jne .Lcheck_exit
+    cmpb $99, .Lline+5
+    jne .Lcheck_exit
+    cmpb $101, .Lline+6
+    jne .Lcheck_exit
+    leaq .Lservice_name(%rip), %rdi
+    movl $.Lservice_name_len, %esi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x1FB, %eax
+    syscall
+    testq %rax, %rax
+    js .Lservice_error
+    leaq .Lservice_ok(%rip), %rdi
+    movl $.Lservice_ok_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lservice_error:
+    leaq .Lservice_error_text(%rip), %rdi
+    movl $.Lservice_error_len, %esi
+    call .Lwrite
+    jmp .Lreset
 .Lcheck_exit:
     cmpq $4, %r12
     jne .Lunknown
@@ -351,7 +387,7 @@ _start:
 .set .Lbanner_len, . - .Lbanner
 .Lprompt_text: .ascii "nebula> "
 .set .Lprompt_len, . - .Lprompt_text
-.Lhelp: .ascii "Commands: help, version, clear, ls [path], cat <path>, run <module>, exec <path> [args...], save TEXT, exit\r\n"
+.Lhelp: .ascii "Commands: help, version, clear, ls [path], cat <path>, run <module>, exec <path> [args...], service, save TEXT, exit\r\n"
 .set .Lhelp_len, . - .Lhelp
 .Lversion: .ascii "Nebula OS MVP 0.1\r\n"
 .set .Lversion_len, . - .Lversion
@@ -361,6 +397,12 @@ _start:
 .set .Lfile_error_len, . - .Lfile_error_text
 .Llist_error_text: .ascii "ls: unable to list directory\r\n"
 .set .Llist_error_len, . - .Llist_error_text
+.Lservice_name: .ascii "omni-service"
+.set .Lservice_name_len, . - .Lservice_name
+.Lservice_ok: .ascii "service supervisor completed\r\n"
+.set .Lservice_ok_len, . - .Lservice_ok
+.Lservice_error_text: .ascii "service: supervisor failed\r\n"
+.set .Lservice_error_len, . - .Lservice_error_text
 .Lpersist_path: .ascii "/var/NEBULA.TXT"
 .Ldefault_env: .asciz "NEBULA_OS=EXILE"
     .asciz "PATH=/bin"
