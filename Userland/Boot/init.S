@@ -202,7 +202,7 @@ _start:
     jmp .Lreset
 .Lcheck_run:
     cmpq $5, %r12
-    jb .Lcheck_exit
+    jb .Lcheck_service
     cmpb $114, .Lline
     jne .Lcheck_exec
     cmpb $117, .Lline+1
@@ -210,7 +210,7 @@ _start:
     cmpb $110, .Lline+2
     jne .Lcheck_exec
     cmpb $32, .Lline+3
-    jne .Lcheck_exit
+    jne .Lcheck_service
     leaq .Lline+4(%rip), %rdi
     movq %r12, %rsi
     subq $4, %rsi
@@ -244,17 +244,17 @@ _start:
     jmp .Lreset
 .Lcheck_exec:
     cmpq $6, %r12
-    jb .Lcheck_exit
+    jb .Lcheck_service
     cmpb $101, .Lline
-    jne .Lcheck_exit
+    jne .Lcheck_service
     cmpb $120, .Lline+1
-    jne .Lcheck_exit
+    jne .Lcheck_service
     cmpb $101, .Lline+2
-    jne .Lcheck_exit
+    jne .Lcheck_service
     cmpb $99, .Lline+3
-    jne .Lcheck_exit
+    jne .Lcheck_service
     cmpb $32, .Lline+4
-    jne .Lcheck_exit
+    jne .Lcheck_service
     leaq .Lline+5(%rip), %rdi
     movq %r12, %rsi
     subq $5, %rsi
@@ -318,7 +318,7 @@ _start:
 .Lcheck_service:
     cmpq $7, %r12
     jne .Lcheck_exit
-    cmpb     cmpq $4, %r12
+    cmpq $4, %r12
     jne .Lunknown
     cmpb $'e', .Lline
     jne .Lunknown
