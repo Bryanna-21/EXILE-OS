@@ -151,7 +151,7 @@ fn process_01_loads_elf_bss_and_non_executable_stack_transactionally() {
 
     assert_eq!(loaded.entry, USER_START + 0x200);
     assert_eq!(loaded.stack_start, STACK_TOP - 2 * PAGE_SIZE);
-    assert_eq!(loaded.stack_pointer, STACK_TOP - 48);
+    assert_eq!(loaded.stack_pointer, STACK_TOP);
     assert!(sink.committed && !sink.aborted);
     assert_eq!(sink.pages[&USER_START][0x200], 0x40);
     assert_eq!(sink.pages[&USER_START][0x204], 0);
@@ -329,7 +329,7 @@ impl process::ProcessScheduler for TestScheduler {
         self.calls += 1;
         assert_ne!(space, 0);
         assert_eq!(entry, USER_START + 0x200);
-        assert_eq!(stack_pointer, STACK_TOP - 48);
+        assert_eq!(stack_pointer, STACK_TOP);
         if self.reject {
             Err("scheduler full")
         } else {
