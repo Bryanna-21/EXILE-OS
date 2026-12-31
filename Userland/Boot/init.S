@@ -14,7 +14,7 @@ _start:
     xorq %r10, %r10
     xorq %r8, %r8
     xorq %r9, %r9
-    movl $0x1F7, %eax
+    movl $0x221, %eax
     syscall
     testq %rax, %rax
     jg .Lservices_started
@@ -39,7 +39,7 @@ _start:
     xorq %r10, %r10
     xorq %r8, %r8
     xorq %r9, %r9
-    movl $0x1F6, %eax
+    movl $0x220, %eax
     syscall
     leaq .Linput(%rip), %rdi
     movl $64, %esi
