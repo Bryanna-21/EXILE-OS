@@ -34,6 +34,7 @@ def main():
         (b"help\n", b"Commands: help, version, clear, cat <path>"),
         (b"cat /etc/fstab\n", b"# Nebula MVP filesystem table."),
         (b"cat /etc/motd\n", b"Welcome to EXILE OS (Nebula)."),
+        (b"cat /etc/nebula-long-filename-proof.txt\n", b"Welcome to EXILE OS (Nebula)."),
     ]
     next_command = 0
     started = False

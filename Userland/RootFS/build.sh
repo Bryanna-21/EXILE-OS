@@ -18,6 +18,8 @@ mcopy -i "$VOLUME" "$ROOT/etc/os-release" ::/etc/os-release
 mcopy -i "$VOLUME" "$ROOT/etc/os-release" ::/etc/OSREL.TXT
 mcopy -i "$VOLUME" "$ROOT/etc/fstab" ::/etc/fstab
 mcopy -i "$VOLUME" "$ROOT/etc/motd" ::/etc/motd
+# Long-name fixture verifies the native kernel's VFAT lookup path.
+mcopy -i "$VOLUME" "$ROOT/etc/motd" ::/etc/nebula-long-filename-proof.txt
 mcopy -i "$VOLUME" "$ROOT/bin/README" ::/bin/README
 mcopy -i "$VOLUME" "$ROOT/sbin/README" ::/sbin/README
 mcopy -i "$VOLUME" "$ROOT/var/README" ::/var/README
