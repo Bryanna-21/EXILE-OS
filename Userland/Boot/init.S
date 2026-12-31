@@ -318,15 +318,49 @@ _start:
 .Lcheck_service:
     cmpq $7, %r12
     jne .Lcheck_exit
-    cmpb 
+    cmpb $115, .Lline
+    jne .Lcheck_exit
+    cmpb $101, .Lline+1
+    jne .Lcheck_exit
+    cmpb $114, .Lline+2
+    jne .Lcheck_exit
+    cmpb $118, .Lline+3
+    jne .Lcheck_exit
+    cmpb $105, .Lline+4
+    jne .Lcheck_exit
+    cmpb $99, .Lline+5
+    jne .Lcheck_exit
+    cmpb $101, .Lline+6
+    jne .Lcheck_exit
+    leaq .Lservice_name(%rip), %rdi
+    movl $.Lservice_name_len, %esi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x1FB, %eax
+    syscall
+    testq %rax, %rax
+    js .Lservice_error
+    leaq .Lservice_ok(%rip), %rdi
+    movl $.Lservice_ok_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lservice_error:
+    leaq .Lservice_error_text(%rip), %rdi
+    movl $.Lservice_error_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lcheck_exit:
+    cmpq $4, %r12
     jne .Lunknown
-    cmpb $'e', .Lline
+    cmpb $101, .Lline
     jne .Lunknown
-    cmpb $'x', .Lline+1
+    cmpb $120, .Lline+1
     jne .Lunknown
-    cmpb $'i', .Lline+2
+    cmpb $105, .Lline+2
     jne .Lunknown
-    cmpb $'t', .Lline+3
+    cmpb $116, .Lline+3
     jne .Lunknown
     movl $42, %edi
     movl $0x101, %eax
