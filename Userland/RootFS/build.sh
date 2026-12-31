@@ -14,6 +14,8 @@ VOLUME="${IMAGE}@@1048576"
 mformat -i "$VOLUME" -F ::
 mmd -i "$VOLUME" ::/etc ::/bin ::/sbin ::/var
 mcopy -i "$VOLUME" "$ROOT/etc/os-release" ::/etc/os-release
+: > "$OUT/nebula-persistence-seed"
+mcopy -i "$VOLUME" "$OUT/nebula-persistence-seed" ::/var/NEBULA.TXT
 # Stable 8.3 probe alias for the first kernel FAT32 reader; contents are identical.
 mcopy -i "$VOLUME" "$ROOT/etc/os-release" ::/etc/OSREL.TXT
 mcopy -i "$VOLUME" "$ROOT/etc/fstab" ::/etc/fstab
@@ -34,7 +36,7 @@ cat > "$OUT/rootfs-manifest.json" <<'JSON'
   "partition_type": "0x0c",
   "filesystem": "FAT32",
   "filesystem_writable": true,
-  "contents": ["/etc/os-release", "/etc/OSREL.TXT", "/etc/fstab", "/etc/motd", "/etc/nebula-long-filename-proof.txt", "/bin/README", "/sbin/README", "/var/README"],
+  "contents": ["/etc/os-release", "/etc/OSREL.TXT", "/etc/fstab", "/etc/motd", "/etc/nebula-long-filename-proof.txt", "/bin/README", "/sbin/README", "/var/README", "/var/NEBULA.TXT"],
   "kernel_mount_integration": false,
   "installable_os": false,
   "status": "disk-rootfs-image-built"
