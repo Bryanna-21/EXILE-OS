@@ -98,8 +98,10 @@ def main():
         raise SystemExit("FAIL: kernel did not mount the FAT32 root through the VFS")
     if first.count("Nebula demo child: hello from a separate process") < 2:
         raise SystemExit("FAIL: native child did not execute its user-space payload")
-    if first.count("OMNI8 PROCESS: spawned PID") < 2 or first.count("OMNI8 PROCESS: child PID") < 2:
-        raise SystemExit("FAIL: native shell did not successfully spawn and wait for its child process")
+    if "OMNI8 PROCESS: spawned PID 2" not in first or "OMNI8 PROCESS: spawned PID 3" not in first:
+        raise SystemExit("FAIL: native shell did not spawn both boot-module and filesystem children")
+    if "OMNI8 PROCESS: child PID 2 exited with status 7" not in first or "OMNI8 PROCESS: child PID 3 exited with status 7" not in first:
+        raise SystemExit("FAIL: native shell did not wait for both child processes and observe status 7")
     if "process completed" not in first:
         raise SystemExit("FAIL: shell did not report the child exit status")
     if "saved to /var/NEBULA.TXT" not in first:

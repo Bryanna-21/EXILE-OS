@@ -259,7 +259,8 @@ unsafe extern "C" fn omni8_ipc_syscall_dispatch(frame: *mut SyscallFrame) {
     #[cfg(omni8_native_init)]
     if matches!(
         unsafe { (*frame).rax },
-        native_init_stage::SYS_PROCESS_SPAWN
+        native_init_stage::SYS_PROCESS_EXEC
+            | native_init_stage::SYS_PROCESS_SPAWN
             | native_init_stage::SYS_PROCESS_WAIT
             | native_init_stage::SYS_SERVICE_SUPERVISE
             | native_init_stage::SYS_SERVICE_HEARTBEAT
