@@ -363,6 +363,7 @@ _start:
 .set .Llist_error_len, . - .Llist_error_text
 .Lpersist_path: .ascii "/var/NEBULA.TXT"
 .Ldefault_env: .asciz "NEBULA_OS=EXILE"
+    .asciz "PATH=/bin"
 .set .Ldefault_env_len, . - .Ldefault_env
 .Lrun_ok: .ascii "process completed\r\n"
 .set .Lrun_ok_len, . - .Lrun_ok

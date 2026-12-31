@@ -83,7 +83,7 @@ def main():
         (b"cat /etc/motd\n", b"Welcome to EXILE OS (Nebula)."),
         (b"cat /etc/nebula-long-filename-proof.txt\n", b"Welcome to EXILE OS (Nebula)."),
         (b"run nebula-demo\n", b"process completed"),
-        (b"exec /bin/DEMO.ELF hello\n", b"process completed"),
+        (b"exec /bin/DEMO.ELF hello world\n", b"process completed"),
         (b"save persistent-across-reboot\n", b"saved to /var/NEBULA.TXT"),
     ]
     payload = "persistent-across-reboot-" + ("multi-cluster-proof-" * 35)
