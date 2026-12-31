@@ -18,6 +18,7 @@ pub enum EthernetError {
     FrameTooLarge,
     NestedVlanUnsupported,
     InvalidVlanTag,
+    UnsupportedLengthFrame,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,7 +35,7 @@ pub struct EthernetFrame<'a> {
 }
 
 impl EthernetFrame<'_> {
-    pub const fn is_broadcast(&self) -> bool {
+    pub fn is_broadcast(&self) -> bool {
         self.destination == [0xff; 6]
     }
 
@@ -78,7 +79,7 @@ pub fn parse(frame: &[u8]) -> Result<EthernetFrame<'_>, EthernetError> {
     }
 
     if ether_type < 0x0600 {
-        return Err(EthernetError::InvalidVlanTag);
+        return Err(EthernetError::UnsupportedLengthFrame);
     }
 
     Ok(EthernetFrame {
@@ -143,6 +144,6 @@ mod tests {
     #[test]
     fn rejects_length_framing_at_ethernet_ii_boundary() {
         let bytes = frame(1500, &[]);
-        assert_eq!(parse(&bytes), Err(EthernetError::InvalidVlanTag));
+        assert_eq!(parse(&bytes), Err(EthernetError::UnsupportedLengthFrame));
     }
 }
