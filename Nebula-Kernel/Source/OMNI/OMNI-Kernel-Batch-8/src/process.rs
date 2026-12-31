@@ -151,7 +151,9 @@ fn build_initial_stack(
         arg_ptrs[index] = address;
     }
     for (index, value) in env.iter().enumerate().rev() {
-        cursor = cursor.checked_sub(value.len() + 1).ok_or(ElfError::SegmentAddress)?;
+        cursor = cursor
+            .checked_sub(value.len() + 1)
+            .ok_or(ElfError::SegmentAddress)?;
         image[cursor..cursor + value.len()].copy_from_slice(value);
         let address = stack_top
             .checked_sub((INITIAL_STACK_IMAGE_BYTES - cursor) as u64)
@@ -255,8 +257,7 @@ pub fn load_process_with_args(
             return Err(ElfError::SegmentOverlap);
         }
         let entry = elf::load(bytes, &image, sink)?;
-        let stack_pointer =
-            build_initial_stack(stack_top, stack_start, window, args, env, sink)?;
+        let stack_pointer = build_initial_stack(stack_top, stack_start, window, args, env, sink)?;
         Ok(ProcessImage {
             entry,
             stack_pointer,
