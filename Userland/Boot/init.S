@@ -351,7 +351,7 @@ _start:
 .set .Lbanner_len, . - .Lbanner
 .Lprompt_text: .ascii "nebula> "
 .set .Lprompt_len, . - .Lprompt_text
-.Lhelp: .ascii "Commands: help, version, clear, ls [path], cat <path>, run <module>, exec <path>, save TEXT, exit\r\n"
+.Lhelp: .ascii "Commands: help, version, clear, ls [path], cat <path>, run <module>, exec <path> [args...], save TEXT, exit\r\n"
 .set .Lhelp_len, . - .Lhelp
 .Lversion: .ascii "Nebula OS MVP 0.1\r\n"
 .set .Lversion_len, . - .Lversion
