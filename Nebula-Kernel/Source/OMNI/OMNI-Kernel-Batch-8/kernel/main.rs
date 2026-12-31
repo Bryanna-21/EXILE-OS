@@ -1575,6 +1575,7 @@ mod native_init_stage {
     pub const SYS_ROOTFS_LIST: u64 = 0x1FE;
     pub const SYS_ROOTFS_WRITE: u64 = 0x1FF;
     pub const SYS_PROCESS_SPAWN: u64 = 0x1F9;
+    pub const SYS_PROCESS_EXEC: u64 = 0x1F8;
     pub const SYS_PROCESS_WAIT: u64 = 0x1FA;
     pub const SYS_SERVICE_SUPERVISE: u64 = 0x1FB;
     pub const SYS_SERVICE_HEARTBEAT: u64 = 0x1FC;
@@ -2032,6 +2033,136 @@ mod native_init_stage {
         pid.raw() as i64
     }
 
+    fn spawn_file_syscall(frame: &SyscallFrame) -> i64 {
+        if frame.rsi == 0 || frame.rsi > 128 || frame.rdx != 0 || frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0 {
+            return -1;
+        }
+        if !resource_slot_available() { return -6; }
+        let Some(thread) = KERNEL.sched.current() else { return -17; };
+        let Some(parent) = (unsafe { PROCESS_TABLE.get().by_thread(thread.raw()) }) else { return -3; };
+        if parent.state() != ProcessState::Running || KERNEL.sched.space_of(thread) != Some(parent.address_space()) { return -17; }
+        let mut path = [0u8; 128];
+        if !USER_BACKING.read(parent.address_space(), frame.rdi, &mut path[..frame.rsi as usize]) { return -32; }
+        let path = &path[..frame.rsi as usize];
+        if path[0] != b'/' || path.contains(&0) || path.windows(2).any(|w| w == b".." ) { return -1; }
+        let mut executable = [0u8; 4096];
+        let length = match super::root_vfs::read_file(path, &mut executable) {
+            Ok(length) if length > 0 => length,
+            Ok(_) => return -1,
+            Err(super::ata_pio::Error::NotFound) => return -2,
+            Err(super::ata_pio::Error::BufferTooSmall) => return -7,
+            Err(_) => return -5,
+        };
+        let bytes = &executable[..length];
+        let (info_ptr, ram_top) = unsafe { *INITRD_INFO.get() };
+        if info_ptr < PAGE_SIZE || info_ptr.checked_add(INFO_BYTES as u64).is_none_or(|end| end > CEILING) { return -16; }
+        let Some(space_id) = allocate_space_id() else {
+            return -6;
+        };
+        let pid = match unsafe {
+            PROCESS_TABLE
+                .get()
+                .reserve_child(parent.pid(), space_id, image.entry, STACK_TOP)
+        } {
+            Ok(pid) => pid,
+            Err(_) => return -6,
+        };
+        let stack_bytes = match STACK_PAGES.checked_mul(PAGE_SIZE) {
+            Some(length) => length,
+            None => {
+                unsafe {
+                    let _ = PROCESS_TABLE.get().cancel_reservation(pid);
+                }
+                return -1;
+            }
+        };
+        let stack_start = match STACK_TOP.checked_sub(stack_bytes) {
+            Some(start) => start,
+            None => {
+                unsafe {
+                    let _ = PROCESS_TABLE.get().cancel_reservation(pid);
+                }
+                return -1;
+            }
+        };
+        let loaded = omni8::process::ProcessImage {
+            entry: image.entry,
+            stack_pointer: STACK_TOP,
+            stack_start,
+            stack_pages: STACK_PAGES,
+        };
+        if !install_space_metadata(space_id, &image, loaded) {
+            unsafe {
+                let _ = PROCESS_TABLE.get().cancel_reservation(pid);
+            }
+            return -6;
+        }
+        let frames = unsafe { FRAMES.get() };
+        let mut mem = Identity;
+        let mapper = match Mapper::new(&mut mem, frames, USER_WINDOW) {
+            Ok(mapper) => mapper,
+            Err(_) => {
+                let _ = KERNEL.spaces.lock().destroy(space_id);
+                unsafe {
+                    let _ = PROCESS_TABLE.get().cancel_reservation(pid);
+                }
+                return -6;
+            }
+        };
+        let mut mapper = mapper;
+        if build_kernel_map(&mut mapper, ram_top).is_err() {
+            if mapper.destroy_tables().is_err() {
+                fail("B17: rollback child kernel mappings");
+            }
+            let _ = KERNEL.spaces.lock().destroy(space_id);
+            unsafe {
+                let _ = PROCESS_TABLE.get().cancel_reservation(pid);
+            }
+            return -6;
+        }
+        let mut sink = PhysicalProcessSink::new(mapper, space_id);
+        let mut scheduler = InitScheduler;
+        let launched = match process::launch_process(
+            bytes,
+            USER_WINDOW,
+            STACK_TOP,
+            STACK_PAGES,
+            space_id,
+            &mut sink,
+            &mut scheduler,
+        ) {
+            Ok(launched) => launched,
+            Err(process::LaunchError::Load(_)) => {
+                let _ = KERNEL.spaces.lock().destroy(space_id);
+                unsafe {
+                    let _ = PROCESS_TABLE.get().cancel_reservation(pid);
+                }
+                return -6;
+            }
+            // InitScheduler rolls back the process reservation if scheduler publication fails.
+            Err(process::LaunchError::Schedule(_)) => {
+                let _ = KERNEL.spaces.lock().destroy(space_id);
+                return -6;
+            }
+        };
+        let resources = sink
+            .resource_snapshot()
+            .unwrap_or_else(|| fail("B17: child resource snapshot"));
+        if !remember_resources(resources) {
+            fail("B17: child resource registry full after publication");
+        }
+        drop(sink);
+        if launched.thread.raw() == 0 || launched.image.entry != image.entry {
+            fail("B17: child scheduler publication mismatch");
+        }
+        out!(
+            "OMNI8 PROCESS: spawned PID {} in address space {}\n",
+            pid.raw(),
+            space_id
+        );
+        pid.raw() as i64
+    }
+
     fn wait_syscall(frame: &SyscallFrame) -> i64 {
         if frame.rdi == 0
             || frame.rdi > u32::MAX as u64
@@ -2220,6 +2351,7 @@ mod native_init_stage {
             SYS_ROOTFS_LIST => rootfs_list_syscall(frame),
             SYS_ROOTFS_WRITE => rootfs_write_syscall(frame),
             SYS_PROCESS_SPAWN => spawn_syscall(frame),
+            SYS_PROCESS_EXEC => spawn_file_syscall(frame),
             SYS_PROCESS_WAIT => wait_syscall(frame),
             SYS_SERVICE_SUPERVISE => service_supervise_syscall(frame),
             SYS_SERVICE_HEARTBEAT => service_heartbeat_syscall(frame),
