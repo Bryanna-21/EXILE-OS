@@ -1993,14 +1993,12 @@ mod native_init_stage {
         }
         let mut sink = PhysicalProcessSink::new(mapper, space_id);
         let mut scheduler = InitScheduler;
-        let launched = match process::launch_process_with_args(
+        let launched = match process::launch_process(
             bytes,
             USER_WINDOW,
             STACK_TOP,
             STACK_PAGES,
             space_id,
-            args,
-            env,
             &mut sink,
             &mut scheduler,
         ) {
@@ -2206,7 +2204,17 @@ mod native_init_stage {
         }
         let mut sink = PhysicalProcessSink::new(mapper, space_id);
         let mut scheduler = InitScheduler;
-        let launched = match process::launch_process(
+        let launched = match process::launch_process_with_args(
+            bytes,
+            USER_WINDOW,
+            STACK_TOP,
+            STACK_PAGES,
+            space_id,
+            args,
+            env,
+            &mut sink,
+            &mut scheduler,
+        )
             bytes,
             USER_WINDOW,
             STACK_TOP,
