@@ -265,6 +265,7 @@ unsafe extern "C" fn omni8_ipc_syscall_dispatch(frame: *mut SyscallFrame) {
             | native_init_stage::SYS_SERVICE_HEARTBEAT
             | native_init_stage::SYS_ROOTFS_READ
             | native_init_stage::SYS_ROOTFS_LIST
+            | native_init_stage::SYS_ROOTFS_WRITE
     ) {
         native_init_stage::process_syscall(unsafe { &mut *frame });
     } else {
@@ -1569,6 +1570,7 @@ mod native_init_stage {
     const STACK_TOP: u64 = USER_WINDOW.end - PAGE_SIZE;
     pub const SYS_ROOTFS_READ: u64 = 0x1FD;
     pub const SYS_ROOTFS_LIST: u64 = 0x1FE;
+    pub const SYS_ROOTFS_WRITE: u64 = 0x1FF;
     pub const SYS_PROCESS_SPAWN: u64 = 0x1F9;
     pub const SYS_PROCESS_WAIT: u64 = 0x1FA;
     pub const SYS_SERVICE_SUPERVISE: u64 = 0x1FB;
@@ -2164,10 +2166,39 @@ mod native_init_stage {
         length as i64
     }
 
+    fn rootfs_write_syscall(frame: &SyscallFrame) -> i64 {
+        const MAX_PATH: usize = 128;
+        const MAX_WRITE: usize = 512;
+        let path_len = frame.rsi as usize;
+        let data_len = frame.r10 as usize;
+        if path_len == 0 || path_len > MAX_PATH || data_len == 0 || data_len > MAX_WRITE {
+            return -1;
+        }
+        let Some(thread) = KERNEL.sched.current() else { return -17; };
+        let Some(process) = (unsafe { PROCESS_TABLE.get().by_thread(thread.raw()) }) else {
+            return -3;
+        };
+        let space = process.address_space();
+        let mut path = [0u8; MAX_PATH];
+        let mut data = [0u8; MAX_WRITE];
+        if !USER_BACKING.read(space, frame.rdi, &mut path[..path_len])
+            || !USER_BACKING.read(space, frame.rdx, &mut data[..data_len]) {
+            return -32;
+        }
+        match super::ata_pio::write_rootfs_file(&path[..path_len], &data[..data_len]) {
+            Ok(length) => length as i64,
+            Err(super::ata_pio::Error::NotFound) => -2,
+            Err(super::ata_pio::Error::NoSpace) => -28,
+            Err(super::ata_pio::Error::Unsupported) => -95,
+            Err(_) => -5,
+        }
+    }
+
     pub(super) fn process_syscall(frame: &mut SyscallFrame) {
         frame.rax = match frame.rax {
             SYS_ROOTFS_READ => rootfs_read_syscall(frame),
             SYS_ROOTFS_LIST => rootfs_list_syscall(frame),
+            SYS_ROOTFS_WRITE => rootfs_write_syscall(frame),
             SYS_PROCESS_SPAWN => spawn_syscall(frame),
             SYS_PROCESS_WAIT => wait_syscall(frame),
             SYS_SERVICE_SUPERVISE => service_supervise_syscall(frame),

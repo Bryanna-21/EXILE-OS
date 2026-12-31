@@ -9,7 +9,7 @@ const ALT_STATUS:u16=0x3F6; const BSY:u8=0x80; const DRQ:u8=0x08;
 const ERR:u8=0x01; const DF:u8=0x20; const POLL_LIMIT:usize=1_000_000;
 
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
-pub enum Error { InvalidLba, NoDevice, Timeout, DeviceFault(u8), DeviceError(u8), InvalidMbr, NoFat32Partition, InvalidFat32BootSector, InvalidPath, NotFound, BufferTooSmall }
+pub enum Error { InvalidLba, NoDevice, Timeout, DeviceFault(u8), DeviceError(u8), InvalidMbr, NoFat32Partition, InvalidFat32BootSector, InvalidPath, NotFound, BufferTooSmall, NoSpace, Unsupported }
 
 #[derive(Clone, Copy)]
 struct Partition { first_lba: u32, sectors: u32 }
@@ -62,6 +62,10 @@ fn inb(port:u16)->u8 {
     unsafe { asm!("in al, dx",in("dx")port,out("al")value,options(nomem,nostack,preserves_flags)); }
     value
 }
+fn outw(port:u16,value:u16) {
+    // SAFETY: caller executes this early-boot driver at CPL0.
+    unsafe { asm!("out dx, ax",in("dx")port,in("ax")value,options(nomem,nostack,preserves_flags)); }
+}
 fn inw(port:u16)->u16 {
     let value:u16;
     // SAFETY: caller executes this early-boot driver at CPL0.
@@ -107,6 +111,41 @@ pub fn read_sector(lba:u32,out:&mut [u8;512])->Result<(),Error> {
     Ok(())
 }
 
+
+
+fn wait_complete()->Result<u8,Error> {
+    for _ in 0..POLL_LIMIT {
+        let status=inb(STATUS);
+        if status==0 || status==0xFF { return Err(Error::NoDevice); }
+        if status & BSY==0 && status & DRQ==0 {
+            if status & ERR!=0 { return Err(Error::DeviceError(inb(ERROR))); }
+            if status & DF!=0 { return Err(Error::DeviceFault(status)); }
+            return Ok(status);
+        }
+        core::hint::spin_loop();
+    }
+    Err(Error::Timeout)
+}
+
+/// Write one 512-byte sector using ATA PIO LBA28 and flush the device cache.
+pub fn write_sector(lba:u32,input:&[u8;512])->Result<(),Error> {
+    if lba>0x0FFF_FFFF { return Err(Error::InvalidLba); }
+    outb(DRIVE,0xE0|((lba>>24) as u8 & 0x0F));
+    delay_400ns();
+    let _=wait_complete()?;
+    outb(COUNT,1); outb(LBA0,lba as u8);
+    outb(LBA1,(lba>>8) as u8); outb(LBA2,(lba>>16) as u8);
+    outb(COMMAND,0x30);
+    let _=wait_ready(true)?;
+    for word in 0..256 {
+        outw(DATA,u16::from_le_bytes([input[word*2],input[word*2+1]]));
+    }
+    let _=wait_complete()?;
+    outb(COMMAND,0xE7);
+    delay_400ns();
+    let _=wait_complete()?;
+    Ok(())
+}
 
 fn fat32_lfn_checksum(alias: &[u8]) -> u8 {
     alias.iter().fold(0u8, |sum, byte| sum.rotate_right(1).wrapping_add(*byte))
@@ -364,6 +403,172 @@ fn fat32_next_cluster(partition_lba: u32, fat_start: u32, fat_sectors: u32, clus
     if next >= 0x0FFF_FFF8 { Ok(None) }
     else if next < 2 { Err(Error::InvalidFat32BootSector) }
     else { Ok(Some(next)) }
+}
+
+
+/// Locate an existing regular file by its exact FAT 8.3 alias.
+fn fat32_find_short_location(
+    partition_lba:u32, spc:u32, fat_start:u32, fat_sectors:u32,
+    data_start:u32, total:u32, directory:u32, wanted:&[u8;11],
+)->Result<(u32,u32,u32,usize),Error> {
+    let mut cluster=directory;
+    for _ in 0..128 {
+        if cluster<2 { return Err(Error::InvalidFat32BootSector); }
+        let first=data_start.checked_add((cluster-2).checked_mul(spc).ok_or(Error::InvalidFat32BootSector)?)
+            .ok_or(Error::InvalidFat32BootSector)?;
+        if first.checked_add(spc).is_none_or(|end|end>total) { return Err(Error::InvalidFat32BootSector); }
+        for sector_index in 0..spc {
+            let lba=partition_lba.checked_add(first).and_then(|n|n.checked_add(sector_index))
+                .ok_or(Error::InvalidFat32BootSector)?;
+            let mut sector=[0u8;512];
+            read_sector(lba,&mut sector)?;
+            for (index,entry) in sector.chunks_exact(32).enumerate() {
+                if entry[0]==0 { return Err(Error::NotFound); }
+                if entry[0]==0xE5 || entry[11]==0x0F || entry[11]&0x08!=0 || entry[11]&0x10!=0 { continue; }
+                if &entry[..11]==wanted {
+                    let high=u16::from_le_bytes([entry[20],entry[21]]) as u32;
+                    let low=u16::from_le_bytes([entry[26],entry[27]]) as u32;
+                    let size=le32(entry,28);
+                    return Ok(((high<<16)|low,size,lba,index*32));
+                }
+            }
+        }
+        match fat32_next_cluster(partition_lba,fat_start,fat_sectors,cluster)? {
+            Some(next)=>cluster=next,
+            None=>return Err(Error::NotFound),
+        }
+    }
+    Err(Error::InvalidFat32BootSector)
+}
+
+fn fat32_short_name(component:&[u8])->Result<[u8;11],Error> {
+    let mut result=[b' ';11];
+    let mut dot=None;
+    for (i,byte) in component.iter().enumerate() {
+        if *byte==b'.' {
+            if dot.is_some() { return Err(Error::InvalidPath); }
+            dot=Some(i);
+        }
+    }
+    let split=dot.unwrap_or(component.len());
+    let base=&component[..split];
+    let ext=if let Some(index)=dot { &component[index+1..] } else { &[] };
+    if base.is_empty() || base.len()>8 || ext.len()>3 || (dot.is_some() && ext.is_empty()) {
+        return Err(Error::InvalidPath);
+    }
+    for (i,byte) in base.iter().enumerate().chain(ext.iter().enumerate().map(|(i,b)|(i+8,b))) {
+        if !byte.is_ascii_alphanumeric() && !b"$%'-_@~`!(){}^#&".contains(byte) {
+            return Err(Error::InvalidPath);
+        }
+        result[i]=byte.to_ascii_uppercase();
+    }
+    Ok(result)
+}
+
+/// Update an existing 8.3 file with at most one 512-byte sector of data.
+/// The first writable milestone deliberately does not create names or extend multi-cluster files.
+pub fn write_rootfs_file(path:&[u8],data:&[u8])->Result<usize,Error> {
+    const MAX_PATH:usize=128;
+    if path.is_empty() || path.len()>MAX_PATH || path.contains(&0) || data.len()>512 {
+        return Err(Error::InvalidPath);
+    }
+    let path=path.strip_prefix(b"/").unwrap_or(path);
+    if path.is_empty() || path.ends_with(b"/") { return Err(Error::InvalidPath); }
+    let mut mbr=[0u8;512];
+    read_sector(0,&mut mbr)?;
+    let partition=find_fat32_partition(&mbr)?;
+    let mut bpb=[0u8;512];
+    read_sector(partition.first_lba,&mut bpb)?;
+    validate_fat32_boot_sector(&bpb,partition)?;
+    let spc=bpb[13] as u32;
+    let reserved=u16::from_le_bytes([bpb[14],bpb[15]]) as u32;
+    let fats=bpb[16] as u32;
+    let fat_size=le32(&bpb,36);
+    let total=le32(&bpb,32);
+    let data_start=fats.checked_mul(fat_size).and_then(|n|reserved.checked_add(n))
+        .ok_or(Error::InvalidFat32BootSector)?;
+    if spc==0 || data_start>=total { return Err(Error::InvalidFat32BootSector); }
+    let mut components=path.split(|b|*b==b'/').peekable();
+    let mut directory=le32(&bpb,44);
+    let mut final_component=None;
+    while let Some(component)=components.next() {
+        if component.is_empty() || component==b"." || component==b".." || component.len()>255 {
+            return Err(Error::InvalidPath);
+        }
+        if components.peek().is_none() { final_component=Some(component); break; }
+        directory=fat32_find_entry(partition.first_lba,spc,reserved,fat_size,data_start,total,directory,component,true)
+            .ok_or(Error::NotFound)?.0;
+    }
+    let short=fat32_short_name(final_component.ok_or(Error::InvalidPath)?)?;
+    let (mut file_cluster,file_size,entry_lba,entry_offset)=fat32_find_short_location(
+        partition.first_lba,spc,reserved,fat_size,data_start,total,directory,&short)?;
+    if file_size>512 { return Err(Error::Unsupported); }
+    let mut allocated=false;
+    if file_cluster<2 {
+        if file_size!=0 { return Err(Error::InvalidFat32BootSector); }
+        let cluster_count=(total-data_start)/spc;
+        let mut found=None;
+        for candidate in 2..cluster_count.saturating_add(2) {
+            let byte=candidate.checked_mul(4).ok_or(Error::InvalidFat32BootSector)?;
+            let fat_sector=byte/512;
+            if fat_sector>=fat_size { return Err(Error::InvalidFat32BootSector); }
+            let mut sector=[0u8;512];
+            read_sector(partition.first_lba.checked_add(reserved).and_then(|n|n.checked_add(fat_sector))
+                .ok_or(Error::InvalidFat32BootSector)?,&mut sector)?;
+            let offset=(byte%512) as usize;
+            if u32::from_le_bytes([sector[offset],sector[offset+1],sector[offset+2],sector[offset+3]])&0x0FFF_FFFF==0 {
+                found=Some(candidate); break;
+            }
+        }
+        file_cluster=found.ok_or(Error::NoSpace)?;
+        allocated=true;
+    } else {
+        if file_cluster>=0x0FFF_FFF8 { return Err(Error::InvalidFat32BootSector); }
+        if fat32_next_cluster(partition.first_lba,reserved,fat_size,file_cluster)?.is_some() {
+            return Err(Error::Unsupported);
+        }
+    }
+    let first=data_start.checked_add((file_cluster-2).checked_mul(spc).ok_or(Error::InvalidFat32BootSector)?)
+        .ok_or(Error::InvalidFat32BootSector)?;
+    if first.checked_add(spc).is_none_or(|end|end>total) { return Err(Error::InvalidFat32BootSector); }
+    let mut contents=[0u8;512];
+    contents[..data.len()].copy_from_slice(data);
+    write_sector(partition.first_lba.checked_add(first).ok_or(Error::InvalidFat32BootSector)?,&contents)?;
+    if allocated {
+        let byte=file_cluster.checked_mul(4).ok_or(Error::InvalidFat32BootSector)?;
+        let fat_sector=byte/512;
+        let offset=(byte%512) as usize;
+        for copy in 0..fats {
+            let lba=partition.first_lba.checked_add(reserved)
+                .and_then(|n|n.checked_add(copy.checked_mul(fat_size)?))
+                .and_then(|n|n.checked_add(fat_sector)).ok_or(Error::InvalidFat32BootSector)?;
+            let mut sector=[0u8;512];
+            read_sector(lba,&mut sector)?;
+            sector[offset..offset+4].copy_from_slice(&0x0FFF_FFFFu32.to_le_bytes());
+            write_sector(lba,&sector)?;
+        }
+    }
+    // Invalidate cached FSInfo hints so the next allocator rescans the FAT.
+    let fsinfo_sector=u16::from_le_bytes([bpb[48],bpb[49]]) as u32;
+    if fsinfo_sector!=0 && fsinfo_sector!=0xFFFF && fsinfo_sector<reserved {
+        let fsinfo_lba=partition.first_lba.checked_add(fsinfo_sector).ok_or(Error::InvalidFat32BootSector)?;
+        let mut fsinfo=[0u8;512];
+        read_sector(fsinfo_lba,&mut fsinfo)?;
+        if le32(&fsinfo,0)==0x4161_5252 && le32(&fsinfo,484)==0x6141_7272
+            && le32(&fsinfo,508)==0xAA55_0000 {
+            fsinfo[488..492].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
+            fsinfo[492..496].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
+            write_sector(fsinfo_lba,&fsinfo)?;
+        }
+    }
+    let mut directory_sector=[0u8;512];
+    read_sector(entry_lba,&mut directory_sector)?;
+    let entry=&mut directory_sector[entry_offset..entry_offset+32];
+    entry[20..22].copy_from_slice(&((file_cluster>>16) as u16).to_le_bytes());
+    entry[26..28].copy_from_slice(&(file_cluster as u16).to_le_bytes());
+    entry[28..32].copy_from_slice(&(data.len() as u32).to_le_bytes());
+    write_sector(entry_lba,&directory_sector)?;
+    Ok(data.len())
 }
 
 /// Enumerate one FAT32 directory as newline-separated UTF-8 names. Directories carry a trailing slash.

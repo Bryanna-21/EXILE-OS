@@ -110,13 +110,13 @@ _start:
     cmpq $2, %r12
     je .Llist_root
     cmpq $4, %r12
-    jb .Lcat_check
+    jb .Lcheck_save
     cmpb $'l', .Lline
-    jne .Lcat_check
+    jne .Lcheck_save
     cmpb $'s', .Lline+1
-    jne .Lcat_check
+    jne .Lcheck_save
     cmpb $' ', .Lline+2
-    jne .Lcat_check
+    jne .Lcheck_save
     leaq .Lline+3(%rip), %rdi
     movq %r12, %rsi
     subq $3, %rsi
@@ -138,6 +138,37 @@ _start:
 .Llist_error:
     leaq .Llist_error_text(%rip), %rdi
     movl $.Llist_error_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lcheck_save:
+    cmpq $6, %r12
+    jb .Lcat_check
+    cmpb $'s', .Lline
+    jne .Lcat_check
+    cmpb $'a', .Lline+1
+    jne .Lcat_check
+    cmpb $'v', .Lline+2
+    jne .Lcat_check
+    cmpb $'e', .Lline+3
+    jne .Lcat_check
+    cmpb $' ', .Lline+4
+    jne .Lcat_check
+    leaq .Lpersist_path(%rip), %rdi
+    movl $15, %esi
+    leaq .Lline+5(%rip), %rdx
+    movq %r12, %r10
+    subq $5, %r10
+    movl $0x1FF, %eax
+    syscall
+    testq %rax, %rax
+    jle .Lsave_error
+    leaq .Lsave_ok(%rip), %rdi
+    movl $.Lsave_ok_len, %esi
+    call .Lwrite
+    jmp .Lreset
+.Lsave_error:
+    leaq .Lsave_error_text(%rip), %rdi
+    movl $.Lsave_error_len, %esi
     call .Lwrite
     jmp .Lreset
 .Lcat_check:
@@ -205,7 +236,7 @@ _start:
 .set .Lbanner_len, . - .Lbanner
 .Lprompt_text: .ascii "nebula> "
 .set .Lprompt_len, . - .Lprompt_text
-.Lhelp: .ascii "Commands: help, version, clear, ls [path], cat <path>, exit\r\n"
+.Lhelp: .ascii "Commands: help, version, clear, ls [path], cat <path>, save TEXT, exit\r\n"
 .set .Lhelp_len, . - .Lhelp
 .Lversion: .ascii "Nebula OS MVP 0.1\r\n"
 .set .Lversion_len, . - .Lversion
@@ -215,6 +246,11 @@ _start:
 .set .Lfile_error_len, . - .Lfile_error_text
 .Llist_error_text: .ascii "ls: unable to list directory\r\n"
 .set .Llist_error_len, . - .Llist_error_text
+.Lpersist_path: .ascii "/var/NEBULA.TXT"
+.Lsave_ok: .ascii "saved to /var/NEBULA.TXT\r\n"
+.set .Lsave_ok_len, . - .Lsave_ok
+.Lsave_error_text: .ascii "save: write failed (target limited to one sector)\r\n"
+.set .Lsave_error_len, . - .Lsave_error_text
 .Lunknown_text: .ascii "Unknown command. Type help.\r\n"
 .set .Lunknown_len, . - .Lunknown_text
 .Lnewline: .ascii "\r\n"
