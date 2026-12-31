@@ -32,6 +32,15 @@ _start:
     movl $.Lprompt_len, %esi
     call .Lwrite
 .Lread:
+    /* Reap a completed background manager without blocking the shell. */
+    xorq %rdi, %rdi
+    xorq %rsi, %rsi
+    xorq %rdx, %rdx
+    xorq %r10, %r10
+    xorq %r8, %r8
+    xorq %r9, %r9
+    movl $0x1F6, %eax
+    syscall
     leaq .Linput(%rip), %rdi
     movl $64, %esi
     movl $0x201, %eax
