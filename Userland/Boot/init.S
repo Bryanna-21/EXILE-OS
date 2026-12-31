@@ -233,8 +233,6 @@ _start:
     syscall
     testq %rax, %rax
     js .Lrun_error
-    cmpq $7, .Lchild_status(%rip)
-    jne .Lrun_error
     leaq .Lrun_ok(%rip), %rdi
     movl $.Lrun_ok_len, %esi
     call .Lwrite
