@@ -1933,7 +1933,7 @@ mod native_init_stage {
         let pid = match unsafe {
             PROCESS_TABLE
                 .get()
-                .reserve_child(parent.pid(), space_id, image.entry, stack_pointer)
+                .reserve_child(parent.pid(), space_id, image.entry, STACK_TOP)
         } {
             Ok(pid) => pid,
             Err(_) => return -6,
@@ -2146,7 +2146,7 @@ mod native_init_stage {
         let pid = match unsafe {
             PROCESS_TABLE
                 .get()
-                .reserve_child(parent.pid(), space_id, image.entry, STACK_TOP)
+                .reserve_child(parent.pid(), space_id, image.entry, stack_pointer)
         } {
             Ok(pid) => pid,
             Err(_) => return -6,
@@ -2171,7 +2171,7 @@ mod native_init_stage {
         };
         let loaded = omni8::process::ProcessImage {
             entry: image.entry,
-            stack_pointer: STACK_TOP,
+            stack_pointer,
             stack_start,
             stack_pages: STACK_PAGES,
         };
