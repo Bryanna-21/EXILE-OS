@@ -128,6 +128,7 @@ pub fn write_sector(lba:u32,input:&[u8;512])->Result<(),Error> {
     }
     let _=wait_ready(false)?;
     outb(COMMAND,0xE7);
+    delay_400ns();
     let _=wait_ready(false)?;
     Ok(())
 }
@@ -531,6 +532,19 @@ pub fn write_rootfs_file(path:&[u8],data:&[u8])->Result<usize,Error> {
             read_sector(lba,&mut sector)?;
             sector[offset..offset+4].copy_from_slice(&0x0FFF_FFFFu32.to_le_bytes());
             write_sector(lba,&sector)?;
+        }
+    }
+    // Invalidate cached FSInfo hints so the next allocator rescans the FAT.
+    let fsinfo_sector=u16::from_le_bytes([bpb[48],bpb[49]]) as u32;
+    if fsinfo_sector!=0 && fsinfo_sector!=0xFFFF && fsinfo_sector<reserved {
+        let fsinfo_lba=partition.first_lba.checked_add(fsinfo_sector).ok_or(Error::InvalidFat32BootSector)?;
+        let mut fsinfo=[0u8;512];
+        read_sector(fsinfo_lba,&mut fsinfo)?;
+        if le32(&fsinfo,0)==0x4161_5252 && le32(&fsinfo,484)==0x6141_7272
+            && le32(&fsinfo,508)==0xAA55_0000 {
+            fsinfo[488..492].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
+            fsinfo[492..496].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
+            write_sector(fsinfo_lba,&fsinfo)?;
         }
     }
     let mut directory_sector=[0u8;512];
