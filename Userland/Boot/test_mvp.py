@@ -75,7 +75,7 @@ def main():
         raise SystemExit("FAT32 rootfs disk image is missing or empty")
 
     initial_commands = [
-        (b"help\n", b"Commands: help, version, clear, ls [path], cat <path>, run <module>, save TEXT"),
+        (b"help\n", b"Commands: help, version, clear, ls [path], cat <path>, run <module>, exec <path>, save TEXT"),
         (b"ls\n", b"etc/\n"),
         (b"ls /etc\n", b"nebula-long-filename-proof.txt\n"),
         (b"ls /var\n", b"nebula.txt\n"),
