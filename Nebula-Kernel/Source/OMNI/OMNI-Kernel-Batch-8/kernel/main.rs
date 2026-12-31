@@ -2168,7 +2168,7 @@ mod native_init_stage {
 
     fn rootfs_write_syscall(frame: &SyscallFrame) -> i64 {
         const MAX_PATH: usize = 128;
-        const MAX_WRITE: usize = 512;
+        const MAX_WRITE: usize = 4096;
         let path_len = frame.rsi as usize;
         let data_len = frame.r10 as usize;
         if path_len == 0 || path_len > MAX_PATH || data_len == 0 || data_len > MAX_WRITE {
