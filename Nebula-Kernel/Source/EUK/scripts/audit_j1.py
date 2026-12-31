@@ -321,6 +321,7 @@ try:
     # this does not relax EUK J1 source or hardware-activation boundaries.
     allowed += (
         "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/kernel/main.rs",
+        "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/native-rootfs.txt",
         "Userland/Boot/test_mvp.py",
         "Userland/Boot/init.S",
         "Userland/RootFS/build.sh",
