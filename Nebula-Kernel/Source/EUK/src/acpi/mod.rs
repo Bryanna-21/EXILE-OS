@@ -20,6 +20,7 @@
     clippy::unusual_byte_groupings
 )]
 
+pub mod dmar;
 pub mod madt;
 
 /// Largest table accepted. Real MADT/HPET tables are a few hundred bytes to a few KiB.
