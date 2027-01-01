@@ -921,3 +921,47 @@ pub fn open_mapped_register_window<'a, I: VtdRegisterIo>(
         mapping.requested_length(),
     )
 }
+
+
+#[cfg(test)]
+mod mapped_register_window_tests {
+    use super::*;
+    use crate::g2::mmio::{map_mmio, MmioError, MmioPageMapper};
+    use crate::g2::registry::ResourceManager;
+    use crate::g2::resource::{AddressSpace, ResourceOwner, ResourceRange};
+
+    struct Mapper;
+    impl MmioPageMapper for Mapper {
+        fn map_device_page(&mut self, _: u64, _: u64) -> Result<(), MmioError> { Ok(()) }
+        fn unmap_device_page(&mut self, _: u64) -> Result<(), MmioError> { Ok(()) }
+    }
+    #[derive(Default)]
+    struct Io { reads: usize }
+    impl VtdRegisterIo for Io {
+        fn read(&mut self, _: u64, width: u8) -> Result<u64, VtdError> {
+            self.reads += 1;
+            Ok(if width == 4 { 0x1234 } else { 0x1234_5678 })
+        }
+        fn write(&mut self, _: u64, _: u8, _: u64) -> Result<(), VtdError> { Ok(()) }
+    }
+
+    #[test]
+    fn refuses_unmapped_handle_then_opens_after_complete_mapping() {
+        let mut manager = ResourceManager::<1>::new();
+        let owner = ResourceOwner(crate::e2::device_id::DeviceId::new(
+            crate::e2::device_id::BusKind::Pci, 0, 0, 0,
+        ).unwrap());
+        let lease = manager.reserve(owner, ResourceRange::new(
+            AddressSpace::Mmio, 0xfed9_0000, PAGE_4K,
+        ).unwrap()).unwrap();
+        let mut mapping = prepare_register_mapping(
+            lease, 0xffff_9000_0000_0000, 0xfed9_0000, MIN_REGISTER_WINDOW,
+        ).unwrap();
+        let mut io = Io::default();
+        assert_eq!(open_mapped_register_window(&mut io, &mapping).err(), Some(VtdError::MmioMapping));
+        map_mmio(&mut Mapper, &mut mapping).unwrap();
+        let mut window = open_mapped_register_window(&mut io, &mapping).unwrap();
+        assert_eq!(window.read32(REG_VERSION), Ok(0x1234));
+        assert_eq!(io.reads, 1);
+    }
+}
