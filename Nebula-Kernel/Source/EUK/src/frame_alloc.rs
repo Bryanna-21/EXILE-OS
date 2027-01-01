@@ -196,14 +196,15 @@ impl<const R: usize, const A: usize> FrameAllocator<R, A> {
             .ok_or(FrameError::Overflow)?;
         let end = range.checked_end()?;
         if self.used.iter().flatten().any(|u| {
-            u.token.end().is_ok_and(|used_end| range.start < used_end && u.token.start < end)
+            u.token
+                .end()
+                .is_ok_and(|used_end| range.start < used_end && u.token.start < end)
         }) {
             return Err(FrameError::InvalidRange);
         }
         if let Err(error) = self.insert_free_transactional(range) {
             if error == FrameError::Capacity {
-                self.metadata_capacity_failures =
-                    self.metadata_capacity_failures.saturating_add(1);
+                self.metadata_capacity_failures = self.metadata_capacity_failures.saturating_add(1);
             }
             return Err(error);
         }
@@ -414,8 +415,8 @@ impl<const R: usize, const A: usize> FrameAllocator<R, A> {
             } else {
                 Some(FrameRange::new(allocated_end, suffix_bytes / PAGE)?)
             };
-            let replacements = (if prefix.is_some() { 1 } else { 0 })
-                + (if suffix.is_some() { 1 } else { 0 });
+            let replacements =
+                (if prefix.is_some() { 1 } else { 0 }) + (if suffix.is_some() { 1 } else { 0 });
             let new_len = self.len - 1 + replacements;
             if new_len > R {
                 metadata_blocked = true;
@@ -522,7 +523,8 @@ impl<const R: usize, const A: usize> FrameAllocator<R, A> {
     }
 
     pub fn free_pages(&self) -> u64 {
-        self.free_ranges().fold(0u64, |sum, r| sum.saturating_add(r.pages))
+        self.free_ranges()
+            .fold(0u64, |sum, r| sum.saturating_add(r.pages))
     }
 
     pub const fn allocated_pages(&self) -> u64 {
@@ -543,8 +545,12 @@ impl<const R: usize, const A: usize> FrameAllocator<R, A> {
 
     pub fn stats(&self) -> FrameStats {
         FrameStats {
-            eligible_frames: self.managed_pages.saturating_add(self.pre_handoff_allocated_pages),
-            allocated_frames: self.allocated_pages.saturating_add(self.pre_handoff_allocated_pages),
+            eligible_frames: self
+                .managed_pages
+                .saturating_add(self.pre_handoff_allocated_pages),
+            allocated_frames: self
+                .allocated_pages
+                .saturating_add(self.pre_handoff_allocated_pages),
             available_frames: self.free_pages(),
             reserved_frames: self.reserved_pages,
             unusable_frames: self.unusable_pages,
@@ -573,7 +579,9 @@ impl<const R: usize, const A: usize> FrameAllocator<R, A> {
                 return Err(FrameError::InvariantViolation);
             }
             previous_end = Some(end);
-            free_pages = free_pages.checked_add(range.pages).ok_or(FrameError::Overflow)?;
+            free_pages = free_pages
+                .checked_add(range.pages)
+                .ok_or(FrameError::Overflow)?;
             for used in self.used.iter().flatten() {
                 let used_end = used.token.end()?;
                 if range.start < used_end && used.token.start < end {
@@ -593,7 +601,9 @@ impl<const R: usize, const A: usize> FrameAllocator<R, A> {
                 return Err(FrameError::InvariantViolation);
             }
             let left_end = left.token.end()?;
-            allocated = allocated.checked_add(left.token.pages).ok_or(FrameError::Overflow)?;
+            allocated = allocated
+                .checked_add(left.token.pages)
+                .ok_or(FrameError::Overflow)?;
             for right in self.used.iter().skip(i + 1).flatten() {
                 let right_end = right.token.end()?;
                 if left.token.start < right_end && right.token.start < left_end {
@@ -669,7 +679,10 @@ mod tests {
         let token = allocator.allocate_bounded(2, PAGE, 0x3fff).unwrap();
         assert_eq!(token.start, 0x1000);
         assert_eq!(token.end().unwrap(), 0x3000);
-        assert_eq!(allocator.allocate_bounded(2, PAGE, 0x2fff), Err(FrameError::OutOfMemory));
+        assert_eq!(
+            allocator.allocate_bounded(2, PAGE, 0x2fff),
+            Err(FrameError::OutOfMemory)
+        );
         allocator.audit().unwrap();
 
         allocator.release(token).unwrap();
@@ -709,7 +722,10 @@ mod tests {
         a.add_range(r(0x1000, 16)).unwrap();
         let token = a.allocate_aligned(2, 0x8000).unwrap();
         assert_eq!(token.start, 0x8000);
-        assert_eq!(a.free_ranges().collect::<Vec<_>>(), vec![r(0x1000, 7), r(0xa000, 7)]);
+        assert_eq!(
+            a.free_ranges().collect::<Vec<_>>(),
+            vec![r(0x1000, 7), r(0xa000, 7)]
+        );
         a.release(token).unwrap();
         assert_eq!(a.free_ranges().collect::<Vec<_>>(), vec![r(0x1000, 16)]);
     }
@@ -719,7 +735,10 @@ mod tests {
         let mut a = FrameAllocator::<2, 2>::new();
         a.add_range(r(0x1000, 4)).unwrap();
         assert_eq!(a.allocate_aligned(1, 3), Err(FrameError::InvalidAlignment));
-        assert_eq!(a.allocate_aligned(1, MAX_ALIGN * 2), Err(FrameError::InvalidAlignment));
+        assert_eq!(
+            a.allocate_aligned(1, MAX_ALIGN * 2),
+            Err(FrameError::InvalidAlignment)
+        );
         assert_eq!(a.allocate(u64::MAX), Err(FrameError::Overflow));
         a.audit().unwrap();
     }
@@ -880,7 +899,10 @@ mod tests {
         let mut a = FrameAllocator::<2, 2>::new();
         a.add_range(r(0x1000, 3)).unwrap();
         a.set_handoff_inventory(4, 5, 1).unwrap();
-        assert_eq!(a.set_handoff_inventory(0, 0, 0), Err(FrameError::InventoryAlreadySet));
+        assert_eq!(
+            a.set_handoff_inventory(0, 0, 0),
+            Err(FrameError::InventoryAlreadySet)
+        );
         let token = a.allocate(2).unwrap();
         let stats = a.stats();
         assert_eq!(stats.eligible_frames, 4);
