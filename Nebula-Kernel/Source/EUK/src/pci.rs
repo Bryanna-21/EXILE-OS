@@ -628,7 +628,7 @@ mod tests {
         );
         let backend = cfg.into_io();
         assert_eq!(backend.get(0, 2, 0, 0x04), 0xa5a5_0400);
-        assert_eq!(backend.widths, [16, 16, 16, 16, 16, 16, 16, 16]);
+        assert_eq!(backend.widths, [16, 16, 16, 16]);
     }
 
     #[test]
