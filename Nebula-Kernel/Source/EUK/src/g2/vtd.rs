@@ -42,6 +42,7 @@ pub enum VtdError {
     InvalidDomainId,
     ContextNotPresent,
     ContextAlreadyPresent,
+    SegmentMismatch,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -205,15 +206,47 @@ fn validate_table_address(address: u64) -> Result<(), VtdError> {
     Ok(())
 }
 
+/// A segment-owned VT-d root table with one entry per PCI bus.
+/// Requesters from another PCI segment cannot be aliased into this table.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct RootTable { segment: u16, entries: [RootEntry; 256] }
+
+impl RootTable {
+    pub const fn new(segment: u16) -> Self {
+        Self { segment, entries: [RootEntry::EMPTY; 256] }
+    }
+
+    pub const fn segment(&self) -> u16 { self.segment }
+
+    pub fn install(&mut self, requester: RequesterId, entry: RootEntry) -> Result<(), VtdError> {
+        requester.validate()?;
+        if requester.segment != self.segment { return Err(VtdError::SegmentMismatch); }
+        if !entry.is_present() { return Err(VtdError::ContextNotPresent); }
+        let slot = &mut self.entries[requester.root_index()];
+        if slot.is_present() { return Err(VtdError::ContextAlreadyPresent); }
+        *slot = entry;
+        Ok(())
+    }
+
+    pub fn get(&self, requester: RequesterId) -> Result<RootEntry, VtdError> {
+        requester.validate()?;
+        if requester.segment != self.segment { return Err(VtdError::SegmentMismatch); }
+        Ok(self.entries[requester.root_index()])
+    }
+}
+
 /// A 256-entry context table indexed by PCI device/function.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub struct ContextTable { entries: [ContextEntry; 256] }
+pub struct ContextTable { segment: u16, entries: [ContextEntry; 256] }
 
 impl ContextTable {
-    pub const fn new() -> Self { Self { entries: [ContextEntry::EMPTY; 256] } }
+    pub const fn new(segment: u16) -> Self { Self { segment, entries: [ContextEntry::EMPTY; 256] } }
+
+    pub const fn segment(&self) -> u16 { self.segment }
 
     pub fn install(&mut self, requester: RequesterId, entry: ContextEntry) -> Result<(), VtdError> {
         requester.validate()?;
+        if requester.segment != self.segment { return Err(VtdError::SegmentMismatch); }
         if !entry.is_present() { return Err(VtdError::ContextNotPresent); }
         let slot = &mut self.entries[requester.context_index()];
         if slot.is_present() { return Err(VtdError::ContextAlreadyPresent); }
@@ -223,6 +256,7 @@ impl ContextTable {
 
     pub fn get(&self, requester: RequesterId) -> Result<ContextEntry, VtdError> {
         requester.validate()?;
+        if requester.segment != self.segment { return Err(VtdError::SegmentMismatch); }
         Ok(self.entries[requester.context_index()])
     }
 }
@@ -289,11 +323,29 @@ mod tests {
     }
 
     #[test]
+    fn root_and_context_tables_reject_cross_segment_requesters() {
+        let mut root = RootTable::new(2);
+        let requester = RequesterId { segment: 2, bus: 7, device: 1, function: 0 };
+        let root_entry = RootEntry::present(0x4000).unwrap();
+        root.install(requester, root_entry).unwrap();
+        assert_eq!(root.get(requester).unwrap(), root_entry);
+        let foreign = RequesterId { segment: 3, ..requester };
+        assert_eq!(root.get(foreign), Err(VtdError::SegmentMismatch));
+        assert_eq!(root.install(foreign, root_entry), Err(VtdError::SegmentMismatch));
+
+        let mut context = ContextTable::new(2);
+        let context_entry = ContextEntry::second_level(0x8000, 9).unwrap();
+        context.install(requester, context_entry).unwrap();
+        assert_eq!(context.get(foreign), Err(VtdError::SegmentMismatch));
+        assert_eq!(context.install(foreign, context_entry), Err(VtdError::SegmentMismatch));
+    }
+
+    #[test]
     fn context_table_indexes_requester_and_rejects_duplicate_entries() {
         let requester = RequesterId { segment: 0, bus: 2, device: 3, function: 1 };
         assert_eq!(requester.root_index(), 2);
         assert_eq!(requester.context_index(), 25);
-        let mut table = ContextTable::new();
+        let mut table = ContextTable::new(0);
         let entry = ContextEntry::second_level(0xa000, 4).unwrap();
         table.install(requester, entry).unwrap();
         assert_eq!(table.get(requester).unwrap(), entry);
