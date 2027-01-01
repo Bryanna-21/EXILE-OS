@@ -373,3 +373,57 @@ impl E1000RegisterWindow {
         self.length
     }
 }
+
+
+#[cfg(test)]
+mod register_window_tests {
+    use super::*;
+
+    #[test]
+    fn register_window_checks_aperture_alignment_and_bounds() {
+        let mut registers = [0u32; MIN_REGISTER_APERTURE / 4];
+        // SAFETY: the array is aligned, live for the window's scope, and large enough.
+        let window = unsafe {
+            E1000RegisterWindow::from_mapped_bar(
+                registers.as_mut_ptr().cast::<u8>(),
+                core::mem::size_of_val(&registers),
+            )
+        }
+        .unwrap();
+        assert_eq!(window.aperture_length(), MIN_REGISTER_APERTURE);
+        assert_eq!(
+            window.read32(REG_STATUS),
+            Ok(0)
+        );
+        assert_eq!(window.write32(REG_CTRL, 0x1234_5678), Ok(()));
+        assert_eq!(registers[REG_CTRL as usize / 4], 0x1234_5678);
+        assert_eq!(
+            window.read32(MIN_REGISTER_APERTURE as u32),
+            Err(RegisterAccessError::OffsetOutOfRange)
+        );
+        assert_eq!(
+            window.read32(REG_CTRL + 1),
+            Err(RegisterAccessError::UnalignedOffset)
+        );
+    }
+
+    #[test]
+    fn register_window_rejects_null_misaligned_and_short_apertures() {
+        // SAFETY: null is rejected before it can be dereferenced.
+        assert!(matches!(
+            unsafe { E1000RegisterWindow::from_mapped_bar(core::ptr::null_mut(), MIN_REGISTER_APERTURE) },
+            Err(RegisterAccessError::NullBase)
+        ));
+        let mut bytes = [0u8; MIN_REGISTER_APERTURE + 8];
+        // SAFETY: the deliberately offset pointer is rejected before access.
+        assert!(matches!(
+            unsafe { E1000RegisterWindow::from_mapped_bar(bytes.as_mut_ptr().wrapping_add(1), MIN_REGISTER_APERTURE) },
+            Err(RegisterAccessError::MisalignedBase)
+        ));
+        // SAFETY: the aligned array is not accessed because its aperture is too short.
+        assert!(matches!(
+            unsafe { E1000RegisterWindow::from_mapped_bar(bytes.as_mut_ptr(), MIN_REGISTER_APERTURE - 1) },
+            Err(RegisterAccessError::ApertureTooSmall)
+        ));
+    }
+}
