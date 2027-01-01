@@ -463,6 +463,41 @@ impl<F: FrameSource, B: PageTableMemory, const N: usize> VtdSecondLevelTree<F, B
         }
         Ok((leaf & 0x000f_ffff_ffff_f000) | (iova & 0xfff))
     }
+    /// Installs firmware-reserved memory as identity-mapped, read/write pages.
+    ///
+    /// RMRR ranges are already requester-scoped and page-aligned by DMAR parsing.
+    /// Mapping them identity-preserves device firmware buffers while keeping the
+    /// mapping restricted to the exact ranges assigned to this requester.
+    pub fn map_requester_rmrr_identity(
+        &mut self,
+        mappings: &super::vtd::RequesterRmrrSet,
+    ) -> Result<usize, VtdSecondLevelError> {
+        let mut mapped_pages = 0usize;
+        for mapping in mappings.iter() {
+            if mapping.length == 0
+                || mapping.physical_start & 0xfff != 0
+                || mapping.length & 0xfff != 0
+            {
+                return Err(VtdSecondLevelError::InvalidPhysicalAddress);
+            }
+            let end = mapping.physical_start.checked_add(mapping.length)
+                .ok_or(VtdSecondLevelError::InvalidPhysicalAddress)?;
+            let mut physical = mapping.physical_start;
+            while physical < end {
+                self.map_4k(
+                    physical,
+                    physical,
+                    super::vtd::VtdPagePermissions::READ_WRITE,
+                )?;
+                mapped_pages = mapped_pages.checked_add(1)
+                    .ok_or(VtdSecondLevelError::InvalidPhysicalAddress)?;
+                physical = physical.checked_add(4096)
+                    .ok_or(VtdSecondLevelError::InvalidPhysicalAddress)?;
+            }
+        }
+        Ok(mapped_pages)
+    }
+
     /// Releases all physical table pages. The caller must first prove that no DRHD
     /// is using this root and that required invalidation has completed.
     pub fn teardown(&mut self) -> Result<(), VtdSecondLevelError> {
