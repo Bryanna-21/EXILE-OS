@@ -91,7 +91,7 @@ impl DeviceScope {
         start_bus: 0,
         path_start: 0,
         path_count: 0,
-    }
+    };
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
