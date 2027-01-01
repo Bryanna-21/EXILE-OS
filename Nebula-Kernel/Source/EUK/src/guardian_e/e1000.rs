@@ -51,6 +51,7 @@ pub enum E1000Error {
     AddressOverflow,
     IndexOutOfRange,
     InvalidFrameLength,
+    InvalidDmaAddress,
     DescriptorNotComplete,
     FragmentedFrame,
     ReceiveError,
@@ -91,8 +92,11 @@ impl DescriptorRing {
         Ok(self.base + u64::from(index) * DESCRIPTOR_BYTES)
     }
 
-    pub const fn next_index(self, index: u16) -> u16 {
-        (index + 1) & (self.count - 1)
+    pub fn next_index(self, index: u16) -> Result<u16, E1000Error> {
+        if index >= self.count {
+            return Err(E1000Error::IndexOutOfRange);
+        }
+        Ok((index + 1) & (self.count - 1))
     }
 }
 
@@ -158,7 +162,10 @@ impl TxDescriptor {
     /// Build a single-buffer Ethernet transmit descriptor. The address must already
     /// refer to a live DMA allocation; this constructor does not establish DMA safety.
     pub fn for_frame(buffer_address: u64, length: u16) -> Result<Self, E1000Error> {
-        if buffer_address == 0 || length < 14 || length > MAX_ETHERNET_FRAME_BYTES {
+        if buffer_address == 0 {
+            return Err(E1000Error::InvalidDmaAddress);
+        }
+        if length < 14 || length > MAX_ETHERNET_FRAME_BYTES {
             return Err(E1000Error::InvalidFrameLength);
         }
         Ok(Self {
@@ -190,7 +197,8 @@ mod tests {
         assert_eq!(ring.bytes(), 256);
         assert_eq!(ring.descriptor_address(15), Ok(0x20f0));
         assert_eq!(ring.descriptor_address(16), Err(E1000Error::IndexOutOfRange));
-        assert_eq!(ring.next_index(15), 0);
+        assert_eq!(ring.next_index(15), Ok(0));
+        assert_eq!(ring.next_index(16), Err(E1000Error::IndexOutOfRange));
         assert_eq!(DescriptorRing::new(0x2001, 16), Err(E1000Error::MisalignedRing));
         assert_eq!(DescriptorRing::new(0x2000, 7), Err(E1000Error::InvalidRingCount));
         assert_eq!(DescriptorRing::new(0x2000, 12), Err(E1000Error::InvalidRingCount));
@@ -234,7 +242,7 @@ mod tests {
         );
         assert!(!descriptor.is_complete());
         assert!(TxDescriptor { status: TX_STATUS_DONE, ..descriptor }.is_complete());
-        assert_eq!(TxDescriptor::for_frame(0, 60), Err(E1000Error::InvalidFrameLength));
+        assert_eq!(TxDescriptor::for_frame(0, 60), Err(E1000Error::InvalidDmaAddress));
         assert_eq!(TxDescriptor::for_frame(0x8000, 1523), Err(E1000Error::InvalidFrameLength));
     }
 }
