@@ -29,6 +29,7 @@ subprocess.run(
         sys.executable,
         str(ROOT / "scripts" / "build.py"),
         "--irq",
+        "--g2",
         "--test-exit",
         "--output",
         str(CASE),
@@ -107,9 +108,16 @@ match = re.search(r"EUK: DMAR DRHD=([0-9]+) RMRR=([0-9]+) device-scopes=([0-9]+)
 if match is None or int(match.group(1)) == 0:
     raise SystemExit(f"FAIL: valid DMAR inventory marker missing. Log: {log}\n{output}")
 
-for expected in ("EUK: irq selftest ok", "EUK BOOT_OK"):
+for expected in (
+    "EUK PCI: discovery complete; drivers_started=0 bus_master=0 BAR_sizing=disabled ECAM=disabled",
+    "EUK: irq selftest ok",
+    "EUK BOOT_OK",
+):
     if expected not in output:
         raise SystemExit(f"FAIL: missing marker {expected!r}. Log: {log}\n{output}")
+
+if re.search(r"vendor=0x0{12}8086 device=0x0{12}100e", output) is None:
+    raise SystemExit(f"FAIL: QEMU e1000 82540EM was not enumerated. Log: {log}\n{output}")
 
 for forbidden in ("EUK FAIL:", "EUK TRAP", "EUK: DMAR unavailable"):
     if forbidden in output:
