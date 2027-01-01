@@ -56,23 +56,30 @@ impl<F: FrameSource, B: PageTableMemory, const N: usize> VtdTablePool<F, B, N> {
             .ok_or(VtdTablePoolError::Capacity)?;
         let lease = self.frames.allocate()?;
         let physical = lease.physical();
-        let limit = 1u64 << self.address_width;
-        if physical == 0 || physical & 0xfff != 0 || physical >= limit {
-            self.frames.release(lease)?;
-            return Err(VtdTablePoolError::AddressOutOfRange);
-        }
         if !self.frames.validate(lease) {
-            self.frames.release(lease)?;
             return Err(VtdTablePoolError::Frame(FrameSourceError::Stale));
         }
-        if let Err(error) = self.memory.zero_table_owned(physical, lease) {
-            self.frames.release(lease)?;
-            return Err(VtdTablePoolError::Backend(error));
+        // Record ownership before address validation or backend initialization so
+        // every later failure has a retryable cleanup path.
+        let generation = self.slots[index].generation;
+        self.slots[index].lease = Some(lease);
+        self.slots[index].registered = false;
+        let page = VtdTablePage { slot: index as u16, generation, physical };
+        let limit = 1u64 << self.address_width;
+        if physical == 0 || physical & 0xfff != 0 || physical >= limit {
+            return match self.release(page) {
+                Ok(()) => Err(VtdTablePoolError::AddressOutOfRange),
+                Err(error) => Err(error),
+            };
         }
-        let slot = &mut self.slots[index];
-        slot.lease = Some(lease);
-        slot.registered = true;
-        Ok(VtdTablePage { slot: index as u16, generation: slot.generation, physical })
+        if let Err(error) = self.memory.zero_table_owned(physical, lease) {
+            return match self.release(page) {
+                Ok(()) => Err(VtdTablePoolError::Backend(error)),
+                Err(cleanup) => Err(cleanup),
+            };
+        }
+        self.slots[index].registered = true;
+        Ok(page)
     }
     fn validate_owned_page(&self, page: VtdTablePage) -> Result<FrameLease, VtdTablePoolError> {
         let slot = self.slots.get(page.slot as usize).ok_or(VtdTablePoolError::StaleHandle)?;
