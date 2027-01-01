@@ -122,9 +122,9 @@ pub fn validate_register_window(base: u64, length: u64) -> Result<(), VtdError> 
 
 /// Returns whether a register access is wholly contained in the aperture.
 pub fn register_offset_valid(offset: u64, width: u64, aperture_length: u64) -> bool {
-    width != 0
+    matches!(width, 1 | 2 | 4 | 8)
         && offset.checked_add(width).is_some_and(|end| end <= aperture_length)
-        && offset & (width.min(8) - 1) == 0
+        && offset & (width - 1) == 0
 }
 
 #[cfg(test)]
@@ -171,6 +171,7 @@ mod tests {
         assert!(register_offset_valid(REG_ROOT_TABLE_ADDRESS, 8, MIN_REGISTER_WINDOW));
         assert!(!register_offset_valid(MIN_REGISTER_WINDOW - 4, 8, MIN_REGISTER_WINDOW));
         assert!(!register_offset_valid(3, 8, MIN_REGISTER_WINDOW));
+        assert!(!register_offset_valid(3, 3, MIN_REGISTER_WINDOW));
     }
 
     #[test]
