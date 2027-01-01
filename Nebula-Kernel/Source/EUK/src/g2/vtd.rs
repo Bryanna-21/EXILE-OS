@@ -54,6 +54,8 @@ pub enum VtdError {
     RegisterIo,
     RegisterLeaseMismatch,
     MmioMapping,
+    DrhdNotFound,
+    AmbiguousDrhd,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -963,5 +965,119 @@ mod mapped_register_window_tests {
         let mut window = open_mapped_register_window(&mut io, &mapping).unwrap();
         assert_eq!(window.read32(REG_VERSION), Ok(0x1234));
         assert_eq!(io.reads, 1);
+    }
+}
+
+
+/// Selects the single DRHD responsible for a PCI requester.
+/// Explicit DMAR device scopes take precedence over an include-all unit.
+/// A malformed or unresolvable explicit scope fails closed rather than silently
+/// assigning the requester to a different remapping unit.
+pub fn select_drhd_for_requester<T: PciTopology>(
+    dmar: &crate::acpi::dmar::Dmar,
+    requester: RequesterId,
+    topology: &T,
+) -> Result<usize, VtdError> {
+    use crate::acpi::dmar::ScopeOwner;
+
+    requester.validate()?;
+    let mut explicit = None;
+    for (index, unit) in dmar.drhd_units().iter().enumerate() {
+        if unit.segment != requester.segment {
+            continue;
+        }
+        for scope in dmar.device_scopes().iter().copied().filter(|scope| {
+            scope.owner == ScopeOwner::Drhd && usize::from(scope.owner_index) == index
+                && matches!(scope.scope_type, 1 | 2)
+        }) {
+            let resolved = resolve_device_scope(dmar, scope, ScopeOwner::Drhd, topology)?;
+            if resolved == requester {
+                if explicit.replace(index).is_some() {
+                    return Err(VtdError::AmbiguousDrhd);
+                }
+            }
+        }
+    }
+    if let Some(index) = explicit {
+        return Ok(index);
+    }
+
+    let mut fallback = None;
+    for (index, unit) in dmar.drhd_units().iter().enumerate() {
+        if unit.segment == requester.segment && unit.include_all() {
+            if fallback.replace(index).is_some() {
+                return Err(VtdError::AmbiguousDrhd);
+            }
+        }
+    }
+    fallback.ok_or(VtdError::DrhdNotFound)
+}
+
+#[cfg(test)]
+mod drhd_selection_tests {
+    use super::*;
+    use crate::acpi::dmar::{
+        DeviceScope, DrhdUnit, Dmar, PciPathElement, ScopeOwner,
+        MAX_DEVICE_SCOPES, MAX_DRHD_UNITS, MAX_RMRR_REGIONS, MAX_SCOPE_PATH_ELEMENTS,
+    };
+
+    struct Topology;
+    impl PciTopology for Topology {
+        fn function_exists(&self, segment: u16, bus: u8, device: u8, function: u8) -> bool {
+            segment == 0 && ((bus == 0 && device == 2 && function == 0)
+                || (bus == 3 && device == 5 && function == 1))
+        }
+        fn bridge_secondary_bus(&self, segment: u16, bus: u8, device: u8, function: u8) -> Option<u8> {
+            if (segment, bus, device, function) == (0, 0, 2, 0) { Some(3) } else { None }
+        }
+    }
+
+    fn dmar() -> Dmar {
+        let mut value = Dmar {
+            host_address_width: 47, flags: 0,
+            drhd: [DrhdUnit::EMPTY; MAX_DRHD_UNITS], drhd_count: 2,
+            rmrr: [crate::acpi::dmar::RmrrRegion::EMPTY; MAX_RMRR_REGIONS], rmrr_count: 0,
+            scopes: [DeviceScope::EMPTY; MAX_DEVICE_SCOPES], scope_count: 1,
+            scope_paths: [PciPathElement::EMPTY; MAX_SCOPE_PATH_ELEMENTS], scope_path_count: 2,
+            unsupported_structures: 0,
+        };
+        value.drhd[0] = DrhdUnit { flags: 0, segment: 0, register_base: 0xfed9_0000 };
+        value.drhd[1] = DrhdUnit { flags: 1, segment: 0, register_base: 0xfeda_0000 };
+        value.scopes[0] = DeviceScope {
+            owner: ScopeOwner::Drhd, owner_index: 0, scope_type: 1,
+            enumeration_id: 0, start_bus: 0, path_start: 0, path_count: 2,
+        };
+        value.scope_paths[0] = PciPathElement { device: 2, function: 0 };
+        value.scope_paths[1] = PciPathElement { device: 5, function: 1 };
+        value
+    }
+
+    #[test]
+    fn explicit_scope_wins_over_include_all_fallback() {
+        let table = dmar();
+        let requester = RequesterId { segment: 0, bus: 3, device: 5, function: 1 };
+        assert_eq!(select_drhd_for_requester(&table, requester, &Topology), Ok(0));
+    }
+
+    #[test]
+    fn include_all_is_used_when_no_explicit_scope_matches() {
+        let table = dmar();
+        let requester = RequesterId { segment: 0, bus: 0, device: 7, function: 0 };
+        assert_eq!(select_drhd_for_requester(&table, requester, &Topology), Ok(1));
+    }
+
+    #[test]
+    fn segment_mismatch_never_uses_another_segments_include_all_unit() {
+        let table = dmar();
+        let requester = RequesterId { segment: 2, bus: 0, device: 7, function: 0 };
+        assert_eq!(select_drhd_for_requester(&table, requester, &Topology), Err(VtdError::DrhdNotFound));
+    }
+
+    #[test]
+    fn duplicate_include_all_units_are_rejected_as_ambiguous() {
+        let mut table = dmar();
+        table.drhd[0].flags = 1;
+        let requester = RequesterId { segment: 0, bus: 0, device: 7, function: 0 };
+        assert_eq!(select_drhd_for_requester(&table, requester, &Topology), Err(VtdError::AmbiguousDrhd));
     }
 }
