@@ -186,8 +186,8 @@ mod tests {
     #[test]
     fn parses_ethernet_ipv4_arp_request_and_rejects_bad_formats() {
         let bytes = [
-            0, 1, 0x08, 0, 6, 4, 0, 1, 0x02, 0, 0, 0, 0, 1, 192, 168, 1, 10, 0, 0, 0, 0, 0,
-            0, 192, 168, 1, 1,
+            0, 1, 0x08, 0, 6, 4, 0, 1, 0x02, 0, 0, 0, 0, 1, 192, 168, 1, 10, 0, 0, 0, 0, 0, 0, 192,
+            168, 1, 1,
         ];
         let arp = parse_arp(&bytes).unwrap();
         assert_eq!(arp.operation, 1);
