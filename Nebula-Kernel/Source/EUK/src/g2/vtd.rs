@@ -1,0 +1,185 @@
+//! Bounded Intel VT-d register capability decoding.
+//!
+//! This module validates values read from an already-owned VT-d register window.
+//! It deliberately does not enable translation, program root/context tables, or
+//! authorize DMA. Those operations require the later translation-table and
+//! invalidation implementation; callers must keep PCI bus mastering disabled.
+
+pub const REG_VERSION: u64 = 0x00;
+pub const REG_CAPABILITY: u64 = 0x08;
+pub const REG_EXT_CAPABILITY: u64 = 0x10;
+pub const REG_GLOBAL_COMMAND: u64 = 0x18;
+pub const REG_GLOBAL_STATUS: u64 = 0x1c;
+pub const REG_ROOT_TABLE_ADDRESS: u64 = 0x20;
+pub const REG_CONTEXT_COMMAND: u64 = 0x28;
+pub const REG_FAULT_STATUS: u64 = 0x34;
+pub const REG_INVALIDATION_QUEUE_HEAD: u64 = 0x80;
+pub const REG_INVALIDATION_QUEUE_TAIL: u64 = 0x88;
+pub const REG_INVALIDATION_QUEUE_ADDRESS: u64 = 0x90;
+pub const MIN_REGISTER_WINDOW: u64 = 0x98;
+pub const PAGE_4K: u64 = 4096;
+
+const CAP_DOMAIN_COUNT_MASK: u64 = 0x7;
+const CAP_SAGAW_SHIFT: u32 = 8;
+const CAP_SAGAW_MASK: u64 = 0x1f;
+const CAP_MGAW_SHIFT: u32 = 16;
+const CAP_MGAW_MASK: u64 = 0x3f;
+const ECAP_QUEUED_INVALIDATION: u64 = 1 << 1;
+const ECAP_INTERRUPT_REMAPPING: u64 = 1 << 3;
+const SAGAW_4_LEVEL: u64 = 1 << 2;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VtdError {
+    ZeroRegisterBase,
+    UnalignedRegisterBase,
+    RegisterWindowTooSmall,
+    InvalidVersion,
+    UnsupportedAddressWidth,
+    FourLevelPagingUnavailable,
+    HostAddressWidthExceedsHardware,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VtdVersion {
+    pub major: u8,
+    pub minor: u8,
+}
+
+impl VtdVersion {
+    pub const fn decode(raw: u64) -> Result<Self, VtdError> {
+        let major = ((raw >> 4) & 0xf) as u8;
+        let minor = (raw & 0xf) as u8;
+        if major == 0 {
+            return Err(VtdError::InvalidVersion);
+        }
+        Ok(Self { major, minor })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VtdCapabilities {
+    pub version: VtdVersion,
+    pub domain_count: u32,
+    pub max_guest_address_width: u8,
+    pub supported_adjusted_widths: u8,
+    pub four_level_page_tables: bool,
+    pub queued_invalidation: bool,
+    pub interrupt_remapping: bool,
+}
+
+impl VtdCapabilities {
+    /// Decodes the architectural fields used by Nebula's initial x86-64 backend.
+    /// host_address_width comes from the validated ACPI DMAR table.
+    pub fn decode(
+        version: u64,
+        capability: u64,
+        extended_capability: u64,
+        host_address_width: u8,
+    ) -> Result<Self, VtdError> {
+        let version = VtdVersion::decode(version)?;
+        let width = (((capability >> CAP_MGAW_SHIFT) & CAP_MGAW_MASK) + 1) as u8;
+        if !(32..=64).contains(&width) || !(32..=64).contains(&host_address_width) {
+            return Err(VtdError::UnsupportedAddressWidth);
+        }
+        if host_address_width > width {
+            return Err(VtdError::HostAddressWidthExceedsHardware);
+        }
+        let sagaw = ((capability >> CAP_SAGAW_SHIFT) & CAP_SAGAW_MASK) as u8;
+        let four_level = (sagaw as u64 & SAGAW_4_LEVEL) != 0;
+        if !four_level {
+            return Err(VtdError::FourLevelPagingUnavailable);
+        }
+        let nd = (capability & CAP_DOMAIN_COUNT_MASK) as u32;
+        let domain_count = 1u32.checked_shl(nd + 4).ok_or(VtdError::UnsupportedAddressWidth)?;
+        Ok(Self {
+            version,
+            domain_count,
+            max_guest_address_width: width,
+            supported_adjusted_widths: sagaw,
+            four_level_page_tables: four_level,
+            queued_invalidation: extended_capability & ECAP_QUEUED_INVALIDATION != 0,
+            interrupt_remapping: extended_capability & ECAP_INTERRUPT_REMAPPING != 0,
+        })
+    }
+}
+
+/// Validates the firmware-provided register aperture before any MMIO access.
+pub fn validate_register_window(base: u64, length: u64) -> Result<(), VtdError> {
+    if base == 0 {
+        return Err(VtdError::ZeroRegisterBase);
+    }
+    if base & (PAGE_4K - 1) != 0 {
+        return Err(VtdError::UnalignedRegisterBase);
+    }
+    if length < MIN_REGISTER_WINDOW {
+        return Err(VtdError::RegisterWindowTooSmall);
+    }
+    if base.checked_add(length).is_none() {
+        return Err(VtdError::RegisterWindowTooSmall);
+    }
+    Ok(())
+}
+
+/// Returns whether a register access is wholly contained in the aperture.
+pub fn register_offset_valid(offset: u64, width: u64, aperture_length: u64) -> bool {
+    width != 0
+        && offset.checked_add(width).is_some_and(|end| end <= aperture_length)
+        && offset & (width.min(8) - 1) == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodes_version_and_required_capabilities() {
+        let cap = (1u64 << CAP_MGAW_SHIFT) | (SAGAW_4_LEVEL << CAP_SAGAW_SHIFT) | 2;
+        let ecap = ECAP_QUEUED_INVALIDATION | ECAP_INTERRUPT_REMAPPING;
+        let decoded = VtdCapabilities::decode(0x10, cap, ecap, 32).unwrap();
+        assert_eq!(decoded.version, VtdVersion { major: 1, minor: 0 });
+        assert_eq!(decoded.domain_count, 1 << 6);
+        assert_eq!(decoded.max_guest_address_width, 2);
+        assert!(decoded.four_level_page_tables);
+        assert!(decoded.queued_invalidation);
+        assert!(decoded.interrupt_remapping);
+    }
+
+    #[test]
+    fn rejects_hardware_without_four_level_page_tables() {
+        let cap = (47u64 << CAP_MGAW_SHIFT) | (1u64 << CAP_SAGAW_SHIFT);
+        assert_eq!(
+            VtdCapabilities::decode(0x10, cap, 0, 47),
+            Err(VtdError::FourLevelPagingUnavailable)
+        );
+    }
+
+    #[test]
+    fn rejects_host_width_above_hardware_limit() {
+        let cap = (47u64 << CAP_MGAW_SHIFT) | (SAGAW_4_LEVEL << CAP_SAGAW_SHIFT);
+        assert_eq!(
+            VtdCapabilities::decode(0x10, cap, 0, 48),
+            Err(VtdError::HostAddressWidthExceedsHardware)
+        );
+    }
+
+    #[test]
+    fn validates_register_aperture_and_offsets() {
+        assert_eq!(validate_register_window(0xfed9_0000, MIN_REGISTER_WINDOW), Ok(()));
+        assert_eq!(validate_register_window(0, MIN_REGISTER_WINDOW), Err(VtdError::ZeroRegisterBase));
+        assert_eq!(validate_register_window(0xfed9_0001, MIN_REGISTER_WINDOW), Err(VtdError::UnalignedRegisterBase));
+        assert_eq!(validate_register_window(0xfed9_0000, 0x80), Err(VtdError::RegisterWindowTooSmall));
+        assert!(register_offset_valid(REG_ROOT_TABLE_ADDRESS, 8, MIN_REGISTER_WINDOW));
+        assert!(!register_offset_valid(MIN_REGISTER_WINDOW - 4, 8, MIN_REGISTER_WINDOW));
+        assert!(!register_offset_valid(3, 8, MIN_REGISTER_WINDOW));
+    }
+
+    #[test]
+    fn rejects_zero_major_version_and_invalid_width() {
+        assert_eq!(VtdVersion::decode(0), Err(VtdError::InvalidVersion));
+        let cap = (47u64 << CAP_MGAW_SHIFT) | (SAGAW_4_LEVEL << CAP_SAGAW_SHIFT);
+        assert_eq!(
+            VtdCapabilities::decode(0x10, cap, 0, 31),
+            Err(VtdError::UnsupportedAddressWidth)
+        );
+    }
+}
