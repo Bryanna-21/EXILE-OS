@@ -3,7 +3,7 @@
 //! G2 supplies pure mask decoding plus a reversible protocol. There is deliberately
 //! no automatic hardware implementation: a driver-specific caller must obtain exclusive
 //! ownership and a quiescence guard before providing a `BarProbeBackend`.
-use super::bar::{decode_sized_bar, BarError, BarResource};
+use super::bar::{BarError, BarResource, decode_sized_bar};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BarProbeData {
@@ -47,7 +47,10 @@ pub trait BarProbeBackend {
 
 /// Probe one BAR with mandatory restoration. Callers must not expose this to discovery code.
 pub fn probe_bar<B: BarProbeBackend>(
-    _guard: &DeviceQuiescence, backend: &mut B, index: u8, is_64_bit: bool,
+    _guard: &DeviceQuiescence,
+    backend: &mut B,
+    index: u8,
+    is_64_bit: bool,
 ) -> Result<Option<BarResource>, ProbeError> {
     if index >= 6 || (is_64_bit && index == 5) {
         return Err(ProbeError::UnsupportedHeader);
@@ -295,9 +298,7 @@ mod mechanism1_tests {
 
     #[test]
     fn mechanism1_probe_saves_disables_and_restores_all_bar_state() {
-        use crate::pci::{
-            PCI_COMMAND_BUS_MASTER, PCI_COMMAND_IO_SPACE, PCI_COMMAND_MEMORY_SPACE,
-        };
+        use crate::pci::{PCI_COMMAND_BUS_MASTER, PCI_COMMAND_IO_SPACE, PCI_COMMAND_MEMORY_SPACE};
 
         let mut raw = FakeConfig::default();
         raw.registers[1] = 0xa5a5_0407; // command + adjacent status
