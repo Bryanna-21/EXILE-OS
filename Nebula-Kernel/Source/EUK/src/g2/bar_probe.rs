@@ -191,7 +191,7 @@ mod mechanism1_tests {
     fn mechanism1_probe_saves_disables_and_restores_all_bar_state() {
         use crate::pci::{PCI_COMMAND_BUS_MASTER, PCI_COMMAND_IO_SPACE, PCI_COMMAND_MEMORY_SPACE};
         let mut raw=FakeConfig::default();
-        raw.registers[1]=0x0000_0407; // command + adjacent status
+        raw.registers[1]=0xa5a5_0407; // command + adjacent status
         raw.registers[4]=0x8000_0008;
         raw.registers[5]=0x0000_0004;
         raw.registers[6]=0x0000_0001;
@@ -211,7 +211,7 @@ mod mechanism1_tests {
         }
         let raw=config.into_io();
         assert_eq!(raw.registers[1] as u16,0x0407);
-        assert_eq!(raw.registers[1] >> 16,0);
+        assert_eq!(raw.registers[1] >> 16,0xa5a5);
         assert_eq!(&raw.registers[4..10],&[
             0x8000_0008,0x0000_0004,0x0000_0001,
             0x0000_2000,0x0000_3000,0x0000_4000
