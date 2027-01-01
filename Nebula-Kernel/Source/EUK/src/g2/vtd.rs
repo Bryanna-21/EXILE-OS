@@ -607,10 +607,10 @@ impl SecondLevelPage {
         }
         let index = Self::page_index(iova)?;
         let permission_bits = permissions.bits()?;
-        if self.entries[index] & 1 != 0 {
+        if self.entries[index] & 3 != 0 {
             return Err(VtdError::PageAlreadyMapped);
         }
-        self.entries[index] = physical | permission_bits | 1;
+        self.entries[index] = physical | permission_bits;
         Ok(())
     }
 
@@ -620,7 +620,7 @@ impl SecondLevelPage {
         }
         let index = Self::page_index(iova)?;
         let entry = self.entries[index];
-        if entry & 1 == 0 {
+        if entry & 3 == 0 {
             return Err(VtdError::PageNotMapped);
         }
         self.entries[index] = 0;
@@ -630,7 +630,7 @@ impl SecondLevelPage {
     pub fn translate(&self, iova: u64, write: bool) -> Result<u64, VtdError> {
         let index = Self::page_index(iova)?;
         let entry = self.entries[index];
-        if entry & 1 == 0 || (write && entry & 2 == 0) || (!write && entry & 1 == 0) {
+        if (write && entry & 2 == 0) || (!write && entry & 1 == 0) {
             return Err(VtdError::PageNotMapped);
         }
         Ok((entry & 0x000f_ffff_ffff_f000) | (iova & (PAGE_4K - 1)))
