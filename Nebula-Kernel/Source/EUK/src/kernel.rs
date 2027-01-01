@@ -560,6 +560,19 @@ fn irq_selftest() {
     let (_madt, hpet_table): (Option<acpi::madt::Madt>, Option<hpet::HpetTable>) = {
         // SAFETY: non-K3 IRQ selftests run before U2 while 0..MAP_LIMIT is identity mapped.
         let reader = unsafe { acpi::IdentityReader::new(limit) };
+        let dmar = acpi::dmar::discover_bios(&reader).ok();
+        match dmar.as_ref() {
+            Some(table) => {
+                serial("EUK: DMAR units=");
+                serial_dec(table.drhd_count as u64);
+                serial(" rmrr=");
+                serial_dec(table.rmrr_count as u64);
+                serial(" host-width=");
+                serial_dec(table.host_address_width as u64);
+                serial("\\n");
+            }
+            None => serial("EUK: DMAR unavailable; DMA remains denied\\n"),
+        }
         let madt = acpi::madt::discover_bios(&reader).ok();
         match madt.as_ref() {
             Some(m) => {
