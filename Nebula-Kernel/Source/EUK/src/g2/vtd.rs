@@ -798,7 +798,8 @@ mod register_io_tests {
     #[test]
     fn rejects_misaligned_out_of_range_and_unsupported_accesses() {
         let mut backend = MockRegisters::default();
-        let mut window = VtdRegisterWindow::new(&mut backend, 0xfed9_0000, MIN_REGISTER_WINDOW).unwrap();
+        let lease = test_mmio_lease();
+        let mut window = VtdRegisterWindow::new(&mut backend, lease, 0xfed9_0000, MIN_REGISTER_WINDOW).unwrap();
         assert_eq!(window.read64(REG_GLOBAL_COMMAND), Err(VtdError::InvalidRegisterAccess));
         assert_eq!(window.read32(MIN_REGISTER_WINDOW - 2), Err(VtdError::InvalidRegisterAccess));
         assert_eq!(window.write32(3, 1), Err(VtdError::InvalidRegisterAccess));
