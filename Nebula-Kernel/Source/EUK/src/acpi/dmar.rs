@@ -397,7 +397,7 @@ mod tests {
         structures.extend_from_slice(&1u16.to_le_bytes());
         structures.extend_from_slice(&24u16.to_le_bytes());
         structures.extend_from_slice(&0u16.to_le_bytes());
-        structures.extend_from_slice(&0u16.to_le_bytes());
+        structures.extend_from_slice(&2u16.to_le_bytes());
         structures.extend_from_slice(&0x1000u64.to_le_bytes());
         structures.extend_from_slice(&0x9fffu64.to_le_bytes());
 
@@ -410,7 +410,7 @@ mod tests {
         assert_eq!(parsed.drhd_count, 1);
         assert!(parsed.drhd_units()[0].include_all());
         assert_eq!(parsed.drhd_units()[0].register_base, 0xfed9_0000);
-        assert_eq!(parsed.reserved_regions()[0].segment, 0);
+        assert_eq!(parsed.reserved_regions()[0].segment, 2);
         assert_eq!(parsed.reserved_regions()[0].base, 0x1000);
         assert_eq!(parsed.reserved_regions()[0].limit, 0x9fff);
         assert_eq!(parsed.scope_count, 1);
