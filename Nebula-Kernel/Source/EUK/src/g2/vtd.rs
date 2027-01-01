@@ -1189,7 +1189,7 @@ mod drhd_root_ownership_tests {
     struct Topology;
     impl PciTopology for Topology {
         fn function_exists(&self, segment: u16, bus: u8, device: u8, function: u8) -> bool {
-            segment == 0 && bus == 0 && device == 2 && function == 0
+            segment == 0 && bus == 0 && matches!(device, 2 | 3) && function == 0
         }
         fn bridge_secondary_bus(&self, _: u16, _: u8, _: u8, _: u8) -> Option<u8> { None }
     }
