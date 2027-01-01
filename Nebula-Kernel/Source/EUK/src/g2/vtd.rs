@@ -582,7 +582,7 @@ impl SecondLevelPage {
     }
 
     fn page_index(iova: u64) -> Result<usize, VtdError> {
-        if iova >= (1u64 << 48) || iova & (PAGE_4K - 1) != 0 {
+        if iova >= (1u64 << 48) {
             return Err(VtdError::InvalidPageSize);
         }
         Ok(((iova >> 12) & 0x1ff) as usize)
@@ -602,6 +602,9 @@ impl SecondLevelPage {
         {
             return Err(VtdError::InvalidTableAddress);
         }
+        if iova & (PAGE_4K - 1) != 0 {
+            return Err(VtdError::InvalidPageSize);
+        }
         let index = Self::page_index(iova)?;
         let permission_bits = permissions.bits()?;
         if self.entries[index] & 1 != 0 {
@@ -612,6 +615,9 @@ impl SecondLevelPage {
     }
 
     pub fn unmap_4k(&mut self, iova: u64) -> Result<u64, VtdError> {
+        if iova & (PAGE_4K - 1) != 0 {
+            return Err(VtdError::InvalidPageSize);
+        }
         let index = Self::page_index(iova)?;
         let entry = self.entries[index];
         if entry & 1 == 0 {
