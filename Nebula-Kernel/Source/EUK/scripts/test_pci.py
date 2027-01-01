@@ -68,7 +68,13 @@ test_count = sum(1 for line in listed if line.endswith(": test"))
 if test_count < 35:
     raise SystemExit(f"G1 regression guard: expected at least 35 tests across PCI/HAL/E2/C5, found {test_count}")
 print(f"G1 test inventory: {test_count} tests", flush=True)
-subprocess.run([str(host_exe), "--test-threads=1"], check=True)
+host_result = subprocess.run(
+    [str(host_exe), "--test-threads=1"], capture_output=True, text=True
+)
+print(host_result.stdout, end="", flush=True)
+if host_result.returncode:
+    print(host_result.stderr, end="", flush=True)
+    raise SystemExit(f"G1 PCI host tests failed with exit code {host_result.returncode}")
 
 nostd_root = BUILD / "g1_nostd_root.rs"
 # Compile the production PCI adapter against the actual repository C5 MSI implementation.
