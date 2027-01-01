@@ -43,6 +43,9 @@ pub enum VtdError {
     ContextNotPresent,
     ContextAlreadyPresent,
     SegmentMismatch,
+    ScopeNotFound,
+    ScopeOwnerMismatch,
+    TopologyMismatch,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -370,6 +373,172 @@ mod tests {
         assert_eq!(
             VtdCapabilities::decode(0x10, cap, 0, 31),
             Err(VtdError::UnsupportedAddressWidth)
+        );
+    }
+}
+
+
+/// Minimal PCI topology contract required to resolve an ACPI DMAR device scope.
+/// Implementations must report the actual secondary bus programmed on a bridge;
+/// a missing bridge or function is never guessed from the path's final element.
+pub trait PciTopology {
+    fn function_exists(&self, segment: u16, bus: u8, device: u8, function: u8) -> bool;
+    fn bridge_secondary_bus(
+        &self,
+        segment: u16,
+        bus: u8,
+        device: u8,
+        function: u8,
+    ) -> Option<u8>;
+}
+
+/// Resolves one firmware-described PCI path to its effective requester ID.
+/// The start bus is the bus on which the first path element is enumerated.
+/// Every intermediate element must be a bridge with a known, nonzero secondary
+/// bus; the final element must exist. No requester ID is inferred from a
+/// truncated path or from device/function alone.
+pub fn resolve_device_scope<T: PciTopology>(
+    dmar: &crate::acpi::dmar::Dmar,
+    scope: crate::acpi::dmar::DeviceScope,
+    expected_owner: crate::acpi::dmar::ScopeOwner,
+    topology: &T,
+) -> Result<RequesterId, VtdError> {
+    use crate::acpi::dmar::ScopeOwner;
+
+    if scope.owner != expected_owner {
+        return Err(VtdError::ScopeOwnerMismatch);
+    }
+    let segment = match scope.owner {
+        ScopeOwner::Drhd => {
+            let unit = dmar.drhd_units().get(usize::from(scope.owner_index))
+                .ok_or(VtdError::ScopeNotFound)?;
+            unit.segment
+        }
+        ScopeOwner::Rmrr => {
+            let region = dmar.reserved_regions().get(usize::from(scope.owner_index))
+                .ok_or(VtdError::ScopeNotFound)?;
+            region.segment
+        }
+    };
+    let path = dmar.scope_path(scope).ok_or(VtdError::ScopeNotFound)?;
+    if path.is_empty() || !matches!(scope.scope_type, 1 | 2) {
+        return Err(VtdError::ScopeNotFound);
+    }
+
+    let mut bus = scope.start_bus;
+    for (index, element) in path.iter().enumerate() {
+        if element.device > 31 || element.function > 7
+            || !topology.function_exists(segment, bus, element.device, element.function)
+        {
+            return Err(VtdError::TopologyMismatch);
+        }
+        if index + 1 == path.len() {
+            return Ok(RequesterId {
+                segment,
+                bus,
+                device: element.device,
+                function: element.function,
+            });
+        }
+        let secondary = topology
+            .bridge_secondary_bus(segment, bus, element.device, element.function)
+            .ok_or(VtdError::TopologyMismatch)?;
+        if secondary == 0 || secondary == bus {
+            return Err(VtdError::TopologyMismatch);
+        }
+        bus = secondary;
+    }
+    Err(VtdError::ScopeNotFound)
+}
+
+
+#[cfg(test)]
+mod dmar_scope_tests {
+    use super::*;
+    use crate::acpi::dmar::{
+        DeviceScope, DrhdUnit, Dmar, PciPathElement, ScopeOwner, MAX_DEVICE_SCOPES,
+        MAX_DRHD_UNITS, MAX_RMRR_REGIONS, MAX_SCOPE_PATH_ELEMENTS,
+    };
+
+    struct MockTopology {
+        functions: [(u16, u8, u8, u8); 3],
+        bridges: [((u16, u8, u8, u8), u8); 1],
+    }
+
+    impl PciTopology for MockTopology {
+        fn function_exists(&self, segment: u16, bus: u8, device: u8, function: u8) -> bool {
+            self.functions.contains(&(segment, bus, device, function))
+        }
+
+        fn bridge_secondary_bus(
+            &self, segment: u16, bus: u8, device: u8, function: u8,
+        ) -> Option<u8> {
+            self.bridges.iter().find(|(key, _)| *key == (segment, bus, device, function))
+                .map(|(_, secondary)| *secondary)
+        }
+    }
+
+    fn scoped_dmar() -> (Dmar, DeviceScope) {
+        let scope = DeviceScope {
+            owner: ScopeOwner::Drhd,
+            owner_index: 0,
+            scope_type: 1,
+            enumeration_id: 0,
+            start_bus: 0,
+            path_start: 0,
+            path_count: 2,
+        };
+        let mut dmar = Dmar {
+            host_address_width: 47,
+            flags: 0,
+            drhd: [DrhdUnit::EMPTY; MAX_DRHD_UNITS],
+            drhd_count: 1,
+            rmrr: [crate::acpi::dmar::RmrrRegion::EMPTY; MAX_RMRR_REGIONS],
+            rmrr_count: 0,
+            scopes: [DeviceScope::EMPTY; MAX_DEVICE_SCOPES],
+            scope_count: 1,
+            scope_paths: [PciPathElement::EMPTY; MAX_SCOPE_PATH_ELEMENTS],
+            scope_path_count: 2,
+            unsupported_structures: 0,
+        };
+        dmar.drhd[0] = DrhdUnit { flags: 0, segment: 4, register_base: 0xfed9_0000 };
+        dmar.scopes[0] = scope;
+        dmar.scope_paths[0] = PciPathElement { device: 2, function: 0 };
+        dmar.scope_paths[1] = PciPathElement { device: 5, function: 1 };
+        (dmar, scope)
+    }
+
+    #[test]
+    fn resolves_multilevel_dmar_path_to_effective_requester() {
+        let (dmar, scope) = scoped_dmar();
+        let topology = MockTopology {
+            functions: [(4, 0, 2, 0), (4, 3, 5, 1), (4, 0, 7, 0)],
+            bridges: [((4, 0, 2, 0), 3)],
+        };
+        assert_eq!(
+            resolve_device_scope(&dmar, scope, ScopeOwner::Drhd, &topology),
+            Ok(RequesterId { segment: 4, bus: 3, device: 5, function: 1 })
+        );
+    }
+
+    #[test]
+    fn rejects_missing_bridge_function_or_wrong_scope_owner() {
+        let (dmar, scope) = scoped_dmar();
+        let missing_bridge = MockTopology {
+            functions: [(4, 0, 2, 0), (4, 3, 5, 1), (4, 0, 7, 0)],
+            bridges: [((4, 0, 7, 0), 3)],
+        };
+        assert_eq!(
+            resolve_device_scope(&dmar, scope, ScopeOwner::Drhd, &missing_bridge),
+            Err(VtdError::TopologyMismatch)
+        );
+        let valid = MockTopology {
+            functions: [(4, 0, 2, 0), (4, 3, 5, 1), (4, 0, 7, 0)],
+            bridges: [((4, 0, 2, 0), 3)],
+        };
+        assert_eq!(
+            resolve_device_scope(&dmar, scope, ScopeOwner::Rmrr, &valid),
+            Err(VtdError::ScopeOwnerMismatch)
         );
     }
 }
