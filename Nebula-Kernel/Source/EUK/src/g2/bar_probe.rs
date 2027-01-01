@@ -6,18 +6,33 @@
 use super::bar::{decode_sized_bar, BarError, BarResource};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BarProbeData { pub low: u32, pub high: Option<u32>, pub mask_low: u32, pub mask_high: Option<u32> }
+pub struct BarProbeData {
+    pub low: u32,
+    pub high: Option<u32>,
+    pub mask_low: u32,
+    pub mask_high: Option<u32>,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProbeError { NotQuiesced, UnsupportedHeader, Backend, RestoreFailed, Decode(BarError) }
+pub enum ProbeError {
+    NotQuiesced,
+    UnsupportedHeader,
+    Backend,
+    RestoreFailed,
+    Decode(BarError),
+}
 
 /// Marker proving that the caller has exclusive access and the device is quiesced.
 /// Its constructor is intentionally unsafe and requires driver-level knowledge.
-pub struct DeviceQuiescence { _private: () }
+pub struct DeviceQuiescence {
+    _private: (),
+}
 impl DeviceQuiescence {
     /// # Safety
     /// Caller must have disabled device activity, acquired exclusive config-space access,
     /// and ensured no concurrent CPU or firmware agent can access this function.
-    pub unsafe fn new_exclusive_quiescence() -> Self { Self { _private: () } }
+    pub unsafe fn new_exclusive_quiescence() -> Self {
+        Self { _private: () }
+    }
 }
 
 /// `SavedState` must preserve the command register and every BAR touched; `restore` must
@@ -34,21 +49,39 @@ pub trait BarProbeBackend {
 pub fn probe_bar<B: BarProbeBackend>(
     _guard: &DeviceQuiescence, backend: &mut B, index: u8, is_64_bit: bool,
 ) -> Result<Option<BarResource>, ProbeError> {
-    if index >= 6 || (is_64_bit && index == 5) { return Err(ProbeError::UnsupportedHeader); }
+    if index >= 6 || (is_64_bit && index == 5) {
+        return Err(ProbeError::UnsupportedHeader);
+    }
     let saved = backend.save_and_disable_decode()?;
     let operation = (|| {
         let low = backend.read_bar(index)?;
-        if low == 0 { return Ok(None); }
+        if low == 0 {
+            return Ok(None);
+        }
         let actual_64 = low & 1 == 0 && ((low >> 1) & 3) == 2;
-        if actual_64 != is_64_bit { return Err(ProbeError::UnsupportedHeader); }
-        let high = if is_64_bit { Some(backend.read_bar(index + 1)?) } else { None };
+        if actual_64 != is_64_bit {
+            return Err(ProbeError::UnsupportedHeader);
+        }
+        let high = if is_64_bit {
+            Some(backend.read_bar(index + 1)?)
+        } else {
+            None
+        };
         backend.write_bar(index, u32::MAX)?;
-        if is_64_bit { backend.write_bar(index + 1, u32::MAX)?; }
+        if is_64_bit {
+            backend.write_bar(index + 1, u32::MAX)?;
+        }
         let mask_low = backend.read_bar(index)?;
-        let mask_high = if is_64_bit { Some(backend.read_bar(index + 1)?) } else { None };
+        let mask_high = if is_64_bit {
+            Some(backend.read_bar(index + 1)?)
+        } else {
+            None
+        };
         // Restore BAR values before decoding, while decode remains disabled.
         backend.write_bar(index, low)?;
-        if let Some(hi) = high { backend.write_bar(index + 1, hi)?; }
+        if let Some(hi) = high {
+            backend.write_bar(index + 1, hi)?;
+        }
         decode_sized_bar(index, low, high, mask_low, mask_high).map_err(ProbeError::Decode)
     })();
     let restored = backend.restore(saved);
@@ -58,7 +91,6 @@ pub fn probe_bar<B: BarProbeBackend>(
         (Err(error), Ok(())) => Err(error),
     }
 }
-
 
 /// Saved PCI function state for a reversible mechanism-#1 BAR probe. All six BAR
 /// dwords are captured because a probe may fail after changing either half of a
@@ -87,7 +119,12 @@ impl<'a, P: crate::pci::ConfigPortAccess> Mechanism1BarProbe<'a, P> {
         device: u8,
         function: u8,
     ) -> Self {
-        Self { config, bus, device, function }
+        Self {
+            config,
+            bus,
+            device,
+            function,
+        }
     }
 
     fn bar_offset(index: u8) -> Result<u16, ProbeError> {
@@ -103,23 +140,35 @@ impl<P: crate::pci::ConfigPortAccess> BarProbeBackend for Mechanism1BarProbe<'_,
 
     fn save_and_disable_decode(&mut self) -> Result<Self::SavedState, ProbeError> {
         use crate::pci::{PCI_COMMAND_IO_SPACE, PCI_COMMAND_MEMORY_SPACE};
-        let command = self.config
+        let command = self
+            .config
             .read_word(self.bus, self.device, self.function, 0x04)
             .map_err(|_| ProbeError::Backend)?;
         let mut bars = [0; 6];
         for (index, value) in bars.iter_mut().enumerate() {
-            *value = self.config
-                .read_dword(self.bus, self.device, self.function, 0x10 + index as u16 * 4)
+            *value = self
+                .config
+                .read_dword(
+                    self.bus,
+                    self.device,
+                    self.function,
+                    0x10 + index as u16 * 4,
+                )
                 .map_err(|_| ProbeError::Backend)?;
         }
 
         let disabled = command & !(PCI_COMMAND_IO_SPACE | PCI_COMMAND_MEMORY_SPACE);
         if disabled != command
-            && self.config.write_word(self.bus, self.device, self.function, 0x04, disabled).is_err()
+            && self
+                .config
+                .write_word(self.bus, self.device, self.function, 0x04, disabled)
+                .is_err()
         {
             // A failed write is not assumed to be side-effect free. Best-effort
             // restoration keeps the command register in its captured state.
-            let _ = self.config.write_word(self.bus, self.device, self.function, 0x04, command);
+            let _ = self
+                .config
+                .write_word(self.bus, self.device, self.function, 0x04, command);
             return Err(ProbeError::Backend);
         }
         Ok(Mechanism1BarState { command, bars })
@@ -127,13 +176,15 @@ impl<P: crate::pci::ConfigPortAccess> BarProbeBackend for Mechanism1BarProbe<'_,
 
     fn read_bar(&mut self, index: u8) -> Result<u32, ProbeError> {
         let offset = Self::bar_offset(index)?;
-        self.config.read_dword(self.bus, self.device, self.function, offset)
+        self.config
+            .read_dword(self.bus, self.device, self.function, offset)
             .map_err(|_| ProbeError::Backend)
     }
 
     fn write_bar(&mut self, index: u8, value: u32) -> Result<(), ProbeError> {
         let offset = Self::bar_offset(index)?;
-        self.config.write_dword(self.bus, self.device, self.function, offset, value)
+        self.config
+            .write_dword(self.bus, self.device, self.function, offset, value)
             .map_err(|_| ProbeError::Backend)
     }
 
@@ -142,20 +193,34 @@ impl<P: crate::pci::ConfigPortAccess> BarProbeBackend for Mechanism1BarProbe<'_,
         // Restore high BARs before low BARs, then restore decode only after every
         // resource register has had a restoration attempt.
         for index in (0..6).rev() {
-            if self.config.write_dword(
-                self.bus, self.device, self.function, 0x10 + index * 4, saved.bars[index as usize],
-            ).is_err() {
+            if self
+                .config
+                .write_dword(
+                    self.bus,
+                    self.device,
+                    self.function,
+                    0x10 + index * 4,
+                    saved.bars[index as usize],
+                )
+                .is_err()
+            {
                 failed = true;
             }
         }
-        if self.config.write_word(self.bus, self.device, self.function, 0x04, saved.command).is_err() {
+        if self
+            .config
+            .write_word(self.bus, self.device, self.function, 0x04, saved.command)
+            .is_err()
+        {
             failed = true;
         }
-        if failed { Err(ProbeError::RestoreFailed) } else { Ok(()) }
+        if failed {
+            Err(ProbeError::RestoreFailed)
+        } else {
+            Ok(())
+        }
     }
 }
-
-
 
 #[cfg(test)]
 mod mechanism1_tests {
@@ -230,7 +295,9 @@ mod mechanism1_tests {
 
     #[test]
     fn mechanism1_probe_saves_disables_and_restores_all_bar_state() {
-        use crate::pci::{PCI_COMMAND_BUS_MASTER, PCI_COMMAND_IO_SPACE, PCI_COMMAND_MEMORY_SPACE};
+        use crate::pci::{
+            PCI_COMMAND_BUS_MASTER, PCI_COMMAND_IO_SPACE, PCI_COMMAND_MEMORY_SPACE,
+        };
 
         let mut raw = FakeConfig::default();
         raw.registers[1] = 0xa5a5_0407; // command + adjacent status
@@ -277,9 +344,6 @@ mod mechanism1_tests {
     fn mechanism1_probe_rejects_invalid_bar_index() {
         let mut config = ConfigMechanism1::new(FakeConfig::default());
         let mut backend = Mechanism1BarProbe::new(&mut config, 0, 0, 0);
-        assert_eq!(
-            backend.read_bar(6),
-            Err(ProbeError::UnsupportedHeader)
-        );
+        assert_eq!(backend.read_bar(6), Err(ProbeError::UnsupportedHeader));
     }
 }
