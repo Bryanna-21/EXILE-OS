@@ -275,6 +275,43 @@ mod tests {
     }
 
     #[test]
+    fn encodes_root_and_second_level_context_entries() {
+        let root = RootEntry::present(0x2000).unwrap();
+        assert!(root.is_present());
+        assert_eq!(root.context_table(), Some(0x2000));
+
+        let context = ContextEntry::second_level(0x9000, 7).unwrap();
+        assert!(context.is_present());
+        assert_eq!(context.page_table_root(), Some(0x9000));
+        assert_eq!(context.domain_id(), 7);
+        assert_eq!((context.low >> 2) & 0x3, 0b10);
+        assert_eq!((context.high >> 16) & 0x7, 0b010);
+    }
+
+    #[test]
+    fn context_table_indexes_requester_and_rejects_duplicate_entries() {
+        let requester = RequesterId { segment: 0, bus: 2, device: 3, function: 1 };
+        assert_eq!(requester.root_index(), 2);
+        assert_eq!(requester.context_index(), 25);
+        let mut table = ContextTable::new();
+        let entry = ContextEntry::second_level(0xa000, 4).unwrap();
+        table.install(requester, entry).unwrap();
+        assert_eq!(table.get(requester).unwrap(), entry);
+        assert_eq!(table.install(requester, entry), Err(VtdError::ContextAlreadyPresent));
+    }
+
+    #[test]
+    fn rejects_invalid_requesters_and_unaligned_table_addresses() {
+        let invalid = RequesterId { segment: 0, bus: 0, device: 32, function: 0 };
+        assert_eq!(invalid.validate(), Err(VtdError::InvalidRequesterId));
+        assert_eq!(RootEntry::present(0x2001), Err(VtdError::InvalidTableAddress));
+        assert_eq!(ContextEntry::second_level(0x3000, 0), Err(VtdError::InvalidDomainId));
+        let mut table = ContextTable::new();
+        let requester = RequesterId { segment: 0, bus: 0, device: 0, function: 0 };
+        assert_eq!(table.install(requester, ContextEntry::EMPTY), Err(VtdError::ContextNotPresent));
+    }
+
+    #[test]
     fn rejects_zero_major_version_and_invalid_width() {
         assert_eq!(VtdVersion::decode(0), Err(VtdError::InvalidVersion));
         let cap = (47u64 << CAP_MGAW_SHIFT) | (SAGAW_4_LEVEL << CAP_SAGAW_SHIFT);
