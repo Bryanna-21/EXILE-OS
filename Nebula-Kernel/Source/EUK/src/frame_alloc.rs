@@ -324,8 +324,29 @@ impl<const R: usize, const A: usize> FrameAllocator<R, A> {
         pages: u64,
         alignment: u64,
     ) -> Result<FrameToken, FrameError> {
+        self.allocate_with_limit(pages, alignment, u64::MAX)
+    }
+
+    /// Allocates contiguous frames with the complete allocation below an
+    /// inclusive physical-address ceiling. This is required by DMA devices
+    /// whose address width is narrower than the platform physical address.
+    pub fn allocate_bounded(
+        &mut self,
+        pages: u64,
+        alignment: u64,
+        max_address: u64,
+    ) -> Result<FrameToken, FrameError> {
+        self.allocate_with_limit(pages, alignment, max_address)
+    }
+
+    fn allocate_with_limit(
+        &mut self,
+        pages: u64,
+        alignment: u64,
+        max_address: u64,
+    ) -> Result<FrameToken, FrameError> {
         self.allocation_attempts = self.allocation_attempts.saturating_add(1);
-        let result = self.allocate_inner(pages, alignment);
+        let result = self.allocate_inner(pages, alignment, max_address);
         match result {
             Ok(token) => {
                 self.successful_allocations = self.successful_allocations.saturating_add(1);
@@ -346,6 +367,7 @@ impl<const R: usize, const A: usize> FrameAllocator<R, A> {
         &mut self,
         pages: u64,
         alignment: u64,
+        max_address: u64,
     ) -> Result<FrameToken, FrameError> {
         if pages == 0 {
             return Err(FrameError::InvalidRange);
@@ -374,6 +396,10 @@ impl<const R: usize, const A: usize> FrameAllocator<R, A> {
                 continue;
             };
             if aligned_start < old.start || allocated_end > old_end {
+                continue;
+            }
+            // max_address is inclusive; allocated_end is exclusive.
+            if allocated_end == 0 || allocated_end - 1 > max_address {
                 continue;
             }
             let prefix_bytes = aligned_start - old.start;
@@ -633,6 +659,24 @@ mod tests {
             a.managed_pages(),
             a.allocation_count(),
         )
+    }
+
+    #[test]
+    fn bounded_allocations_never_cross_inclusive_address_ceiling() {
+        let mut allocator = FrameAllocator::<4, 4>::new();
+        allocator.add_range(r(0x1000, 8)).unwrap();
+
+        let token = allocator.allocate_bounded(2, PAGE, 0x3fff).unwrap();
+        assert_eq!(token.start, 0x1000);
+        assert_eq!(token.end().unwrap(), 0x3000);
+        assert_eq!(allocator.allocate_bounded(2, PAGE, 0x2fff), Err(FrameError::OutOfMemory));
+        allocator.audit().unwrap();
+
+        allocator.release(token).unwrap();
+        let aligned = allocator.allocate_bounded(1, 0x4000, 0x4fff).unwrap();
+        assert_eq!(aligned.start, 0x4000);
+        assert_eq!(aligned.end().unwrap(), 0x5000);
+        allocator.audit().unwrap();
     }
 
     #[test]
