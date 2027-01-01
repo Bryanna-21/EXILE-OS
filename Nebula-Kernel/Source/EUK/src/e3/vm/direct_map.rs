@@ -95,6 +95,19 @@ impl<const N: usize> PageTableMemory for DirectMapBackend<N> {
         self.live[free] = Some(physical);
         Ok(())
     }
+    fn zero_table_owned(
+        &mut self,
+        physical: u64,
+        lease: super::frame_source::FrameLease,
+    ) -> Result<(), BackendError> {
+        if physical != lease.physical() {
+            return Err(BackendError::PhysicalMismatch);
+        }
+        // The caller validates the lease with its FrameSource immediately before
+        // this call. Keep physical-window validation and registration centralized
+        // in zero_table so owned frames cannot bypass direct-map bounds.
+        self.zero_table(physical)
+    }
     fn read_entry(&self, table: u64, index: usize) -> Result<u64, BackendError> {
         if index >= ENTRIES {
             return Err(BackendError::Index);
@@ -187,6 +200,22 @@ mod tests {
         }
         // Neighbouring frame untouched by writes to the first.
         assert_eq!(w[1].0[0], 0xAA);
+    }
+    #[test]
+    fn owned_zeroing_requires_the_lease_to_match_the_physical_frame() {
+        let mut w = window(2);
+        // SAFETY: w is a live, 4096-aligned, writable 2-page buffer used only through b.
+        let mut b =
+            unsafe { DirectMapBackend::<2>::new(w.as_mut_ptr().cast(), 0x20_0000, 2).unwrap() };
+        let lease = super::super::frame_source::FrameLease::new(0, 1, 0x20_0000);
+        assert_eq!(
+            b.zero_table_owned(0x20_1000, lease),
+            Err(BackendError::PhysicalMismatch)
+        );
+        assert_eq!(b.table_count(), 0);
+        b.zero_table_owned(0x20_0000, lease).unwrap();
+        assert_eq!(b.table_count(), 1);
+        assert_eq!(b.read_entry(0x20_0000, 0), Ok(0));
     }
     #[test]
     fn capacity_and_release() {
