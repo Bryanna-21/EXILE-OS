@@ -53,6 +53,7 @@ pub enum VtdError {
     InvalidRegisterAccess,
     RegisterIo,
     RegisterLeaseMismatch,
+    MmioMapping,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -827,5 +828,73 @@ mod register_io_tests {
         let mut window = VtdRegisterWindow::new(&mut backend, lease, 0xfed9_0000, MIN_REGISTER_WINDOW).unwrap();
         assert_eq!(window.read32(REG_GLOBAL_STATUS), Err(VtdError::RegisterIo));
         assert_eq!(window.write64(REG_ROOT_TABLE_ADDRESS, 0x8000), Err(VtdError::RegisterIo));
+    }
+}
+
+
+/// Validates and prepares a VT-d register aperture for the existing G2 MMIO
+/// mapper. The returned handle is not mapped until the G2 MMIO mapping
+/// operation succeeds with an E3-backed page mapper and configured uncached PAT.
+pub fn prepare_register_mapping(
+    lease: crate::g2::registry::ResourceLease,
+    virtual_base: u64,
+    register_base: u64,
+    length: u64,
+) -> Result<crate::g2::mmio::MmioMapping, VtdError> {
+    validate_register_window(register_base, length)?;
+    crate::g2::mmio::MmioRequest {
+        physical: register_base,
+        virtual_base,
+        length,
+    }
+    .validate(lease)
+    .map_err(|_| VtdError::MmioMapping)
+}
+
+#[cfg(test)]
+mod register_mmio_mapping_tests {
+    use super::*;
+    use crate::g2::registry::ResourceManager;
+    use crate::g2::resource::{AddressSpace, ResourceOwner, ResourceRange};
+
+    fn lease(length: u64) -> crate::g2::registry::ResourceLease {
+        let mut manager = ResourceManager::<2>::new();
+        let range = ResourceRange::new(AddressSpace::Mmio, 0xfed9_0000, length).unwrap();
+        let owner = ResourceOwner(crate::e2::device_id::DeviceId::new(
+            crate::e2::device_id::BusKind::Pci, 0, 0, 0,
+        ).unwrap());
+        manager.reserve(owner, range).unwrap()
+    }
+
+    #[test]
+    fn prepares_page_aligned_vtd_aperture_under_its_mmio_lease() {
+        let mapping = prepare_register_mapping(
+            lease(PAGE_4K), 0xffff_9000_0000_0000, 0xfed9_0000, MIN_REGISTER_WINDOW,
+        ).unwrap();
+        assert_eq!(mapping.mapped_physical(), 0xfed9_0000);
+        assert_eq!(mapping.mapped_virtual(), 0xffff_9000_0000_0000);
+        assert_eq!(mapping.mapped_length(), PAGE_4K);
+        assert_eq!(mapping.mapped_pages(), 0);
+        assert_eq!(mapping.lease().range().space, AddressSpace::Mmio);
+    }
+
+    #[test]
+    fn rejects_aperture_not_fully_covered_by_lease() {
+        assert_eq!(
+            prepare_register_mapping(
+                lease(0x80), 0xffff_9000_0000_0000, 0xfed9_0000, MIN_REGISTER_WINDOW,
+            ).err(),
+            Some(VtdError::MmioMapping),
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_virtual_mapping_without_mapping_hardware() {
+        assert_eq!(
+            prepare_register_mapping(
+                lease(PAGE_4K), 0x1234, 0xfed9_0000, MIN_REGISTER_WINDOW,
+            ).err(),
+            Some(VtdError::MmioMapping),
+        );
     }
 }
