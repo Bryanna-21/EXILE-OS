@@ -37,6 +37,11 @@ pub enum VtdError {
     UnsupportedAddressWidth,
     FourLevelPagingUnavailable,
     HostAddressWidthExceedsHardware,
+    InvalidRequesterId,
+    InvalidTableAddress,
+    InvalidDomainId,
+    ContextNotPresent,
+    ContextAlreadyPresent,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,6 +130,101 @@ pub fn register_offset_valid(offset: u64, width: u64, aperture_length: u64) -> b
     matches!(width, 1 | 2 | 4 | 8)
         && offset.checked_add(width).is_some_and(|end| end <= aperture_length)
         && offset & (width - 1) == 0
+}
+
+
+/// PCI requester identity used to select a VT-d root/context-table entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RequesterId {
+    pub segment: u16,
+    pub bus: u8,
+    pub device: u8,
+    pub function: u8,
+}
+
+impl RequesterId {
+    pub fn validate(self) -> Result<Self, VtdError> {
+        if self.device > 31 || self.function > 7 {
+            return Err(VtdError::InvalidRequesterId);
+        }
+        Ok(self)
+    }
+
+    pub const fn root_index(self) -> usize { self.bus as usize }
+    pub const fn context_index(self) -> usize {
+        self.device as usize * 8 + self.function as usize
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RootEntry { pub low: u64, pub high: u64 }
+
+impl RootEntry {
+    pub const EMPTY: Self = Self { low: 0, high: 0 };
+
+    pub fn present(context_table_physical: u64) -> Result<Self, VtdError> {
+        validate_table_address(context_table_physical)?;
+        Ok(Self { low: context_table_physical | 1, high: 0 })
+    }
+
+    pub const fn is_present(self) -> bool { self.low & 1 != 0 }
+    pub const fn context_table(self) -> Option<u64> {
+        if self.is_present() { Some(self.low & !0xfff) } else { None }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ContextEntry { pub low: u64, pub high: u64 }
+
+impl ContextEntry {
+    pub const EMPTY: Self = Self { low: 0, high: 0 };
+
+    /// Encodes a second-level translation context using four-level (48-bit) paging.
+    pub fn second_level(page_table_root: u64, domain_id: u16) -> Result<Self, VtdError> {
+        validate_table_address(page_table_root)?;
+        if domain_id == 0 { return Err(VtdError::InvalidDomainId); }
+        const TRANSLATION_TYPE_SECOND_LEVEL: u64 = 0b10 << 2;
+        const ADDRESS_WIDTH_48_BIT: u64 = 0b010 << 16;
+        Ok(Self {
+            low: page_table_root | TRANSLATION_TYPE_SECOND_LEVEL | 1,
+            high: u64::from(domain_id) | ADDRESS_WIDTH_48_BIT,
+        })
+    }
+
+    pub const fn is_present(self) -> bool { self.low & 1 != 0 }
+    pub const fn page_table_root(self) -> Option<u64> {
+        if self.is_present() { Some(self.low & !0xfff) } else { None }
+    }
+    pub const fn domain_id(self) -> u16 { (self.high & 0xffff) as u16 }
+}
+
+fn validate_table_address(address: u64) -> Result<(), VtdError> {
+    if address == 0 || address & (PAGE_4K - 1) != 0 || address >= (1u64 << 52) {
+        return Err(VtdError::InvalidTableAddress);
+    }
+    Ok(())
+}
+
+/// A 256-entry context table indexed by PCI device/function.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct ContextTable { entries: [ContextEntry; 256] }
+
+impl ContextTable {
+    pub const fn new() -> Self { Self { entries: [ContextEntry::EMPTY; 256] } }
+
+    pub fn install(&mut self, requester: RequesterId, entry: ContextEntry) -> Result<(), VtdError> {
+        requester.validate()?;
+        if !entry.is_present() { return Err(VtdError::ContextNotPresent); }
+        let slot = &mut self.entries[requester.context_index()];
+        if slot.is_present() { return Err(VtdError::ContextAlreadyPresent); }
+        *slot = entry;
+        Ok(())
+    }
+
+    pub fn get(&self, requester: RequesterId) -> Result<ContextEntry, VtdError> {
+        requester.validate()?;
+        Ok(self.entries[requester.context_index()])
+    }
 }
 
 #[cfg(test)]
