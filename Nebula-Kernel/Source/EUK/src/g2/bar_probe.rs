@@ -156,73 +156,125 @@ impl<P: crate::pci::ConfigPortAccess> BarProbeBackend for Mechanism1BarProbe<'_,
 }
 
 
+
 #[cfg(test)]
 mod mechanism1_tests {
     use super::*;
     use crate::pci::{ConfigError, ConfigMechanism1, ConfigPortAccess};
 
     #[derive(Default)]
-    struct FakeConfig { registers: [u32; 64] }
+    struct FakeConfig {
+        registers: [u32; 64],
+    }
 
     impl ConfigPortAccess for FakeConfig {
-        fn read8(&mut self, _:u8, _:u8, _:u8, o:u16) -> Result<u8,ConfigError> {
-            Ok((self.registers[(o as usize) / 4] >> ((o as u32 % 4) * 8)) as u8)
+        fn read8(&mut self, _: u8, _: u8, _: u8, offset: u16) -> Result<u8, ConfigError> {
+            Ok((self.registers[(offset as usize) / 4] >> ((offset as u32 % 4) * 8)) as u8)
         }
-        fn read16(&mut self, _:u8, _:u8, _:u8, o:u16) -> Result<u16,ConfigError> {
-            Ok((self.registers[(o as usize) / 4] >> ((o as u32 % 4) * 8)) as u16)
+
+        fn read16(&mut self, _: u8, _: u8, _: u8, offset: u16) -> Result<u16, ConfigError> {
+            Ok((self.registers[(offset as usize) / 4] >> ((offset as u32 % 4) * 8)) as u16)
         }
-        fn read32(&mut self, _:u8, _:u8, _:u8, o:u16) -> Result<u32,ConfigError> {
-            Ok(self.registers[(o as usize) / 4])
+
+        fn read32(&mut self, _: u8, _: u8, _: u8, offset: u16) -> Result<u32, ConfigError> {
+            Ok(self.registers[(offset as usize) / 4])
         }
-        fn write8(&mut self, _:u8, _:u8, _:u8, o:u16, v:u8) -> Result<(),ConfigError> {
-            let i=(o as usize)/4; let shift=(o as u32 % 4)*8;
-            self.registers[i]=(self.registers[i]&!(0xff<<shift))|(u32::from(v)<<shift); Ok(())
+
+        fn write8(
+            &mut self,
+            _: u8,
+            _: u8,
+            _: u8,
+            offset: u16,
+            value: u8,
+        ) -> Result<(), ConfigError> {
+            let index = (offset as usize) / 4;
+            let shift = (offset as u32 % 4) * 8;
+            self.registers[index] =
+                (self.registers[index] & !(0xff << shift)) | (u32::from(value) << shift);
+            Ok(())
         }
-        fn write16(&mut self, _:u8, _:u8, _:u8, o:u16, v:u16) -> Result<(),ConfigError> {
-            let i=(o as usize)/4; let shift=(o as u32 % 4)*8;
-            self.registers[i]=(self.registers[i]&!(0xffff<<shift))|(u32::from(v)<<shift); Ok(())
+
+        fn write16(
+            &mut self,
+            _: u8,
+            _: u8,
+            _: u8,
+            offset: u16,
+            value: u16,
+        ) -> Result<(), ConfigError> {
+            let index = (offset as usize) / 4;
+            let shift = (offset as u32 % 4) * 8;
+            self.registers[index] =
+                (self.registers[index] & !(0xffff << shift)) | (u32::from(value) << shift);
+            Ok(())
         }
-        fn write32(&mut self, _:u8, _:u8, _:u8, o:u16, v:u32) -> Result<(),ConfigError> {
-            self.registers[(o as usize)/4]=v; Ok(())
+
+        fn write32(
+            &mut self,
+            _: u8,
+            _: u8,
+            _: u8,
+            offset: u16,
+            value: u32,
+        ) -> Result<(), ConfigError> {
+            self.registers[(offset as usize) / 4] = value;
+            Ok(())
         }
     }
 
     #[test]
     fn mechanism1_probe_saves_disables_and_restores_all_bar_state() {
         use crate::pci::{PCI_COMMAND_BUS_MASTER, PCI_COMMAND_IO_SPACE, PCI_COMMAND_MEMORY_SPACE};
-        let mut raw=FakeConfig::default();
-        raw.registers[1]=0xa5a5_0407; // command + adjacent status
-        raw.registers[4]=0x8000_0008;
-        raw.registers[5]=0x0000_0004;
-        raw.registers[6]=0x0000_0001;
-        raw.registers[7]=0x0000_2000;
-        raw.registers[8]=0x0000_3000;
-        raw.registers[9]=0x0000_4000;
-        let mut config=ConfigMechanism1::new(raw);
+
+        let mut raw = FakeConfig::default();
+        raw.registers[1] = 0xa5a5_0407; // command + adjacent status
+        raw.registers[4] = 0x8000_0008;
+        raw.registers[5] = 0x0000_0004;
+        raw.registers[6] = 0x0000_0001;
+        raw.registers[7] = 0x0000_2000;
+        raw.registers[8] = 0x0000_3000;
+        raw.registers[9] = 0x0000_4000;
+        let mut config = ConfigMechanism1::new(raw);
         let saved;
+
         {
-            let mut backend=Mechanism1BarProbe::new(&mut config,0,3,0);
-            saved=backend.save_and_disable_decode().unwrap();
-            assert_eq!(backend.config.read_word(0,3,0,4).unwrap()
-                & (PCI_COMMAND_IO_SPACE|PCI_COMMAND_MEMORY_SPACE),0);
-            backend.write_bar(0,u32::MAX).unwrap();
-            backend.write_bar(1,u32::MAX).unwrap();
+            let mut backend = Mechanism1BarProbe::new(&mut config, 0, 3, 0);
+            saved = backend.save_and_disable_decode().unwrap();
+            assert_eq!(
+                backend.config.read_word(0, 3, 0, 4).unwrap()
+                    & (PCI_COMMAND_IO_SPACE | PCI_COMMAND_MEMORY_SPACE),
+                0
+            );
+            backend.write_bar(0, u32::MAX).unwrap();
+            backend.write_bar(1, u32::MAX).unwrap();
             backend.restore(saved).unwrap();
         }
-        let raw=config.into_io();
-        assert_eq!(raw.registers[1] as u16,0x0407);
-        assert_eq!(raw.registers[1] >> 16,0xa5a5);
-        assert_eq!(&raw.registers[4..10],&[
-            0x8000_0008,0x0000_0004,0x0000_0001,
-            0x0000_2000,0x0000_3000,0x0000_4000
-        ]);
-        assert_ne!((raw.registers[1] as u16)&PCI_COMMAND_BUS_MASTER,0);
+
+        let raw = config.into_io();
+        assert_eq!(raw.registers[1] as u16, 0x0407);
+        assert_eq!(raw.registers[1] >> 16, 0xa5a5);
+        assert_eq!(
+            &raw.registers[4..10],
+            &[
+                0x8000_0008,
+                0x0000_0004,
+                0x0000_0001,
+                0x0000_2000,
+                0x0000_3000,
+                0x0000_4000,
+            ]
+        );
+        assert_ne!((raw.registers[1] as u16) & PCI_COMMAND_BUS_MASTER, 0);
     }
 
     #[test]
     fn mechanism1_probe_rejects_invalid_bar_index() {
-        let mut config=ConfigMechanism1::new(FakeConfig::default());
-        let mut backend=Mechanism1BarProbe::new(&mut config,0,0,0);
-        assert_eq!(backend.read_bar(6),Err(ProbeError::UnsupportedHeader));
+        let mut config = ConfigMechanism1::new(FakeConfig::default());
+        let mut backend = Mechanism1BarProbe::new(&mut config, 0, 0, 0);
+        assert_eq!(
+            backend.read_bar(6),
+            Err(ProbeError::UnsupportedHeader)
+        );
     }
 }
