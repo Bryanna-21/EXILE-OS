@@ -80,7 +80,10 @@ def main() -> None:
         for source in directory.rglob("*.rs"):
             if source.name == "tests.rs" or (module == "guardian_a2" and source.name == "host_adapter.rs"):
                 continue
-            code = re.sub(r"//[^\n]*|/\*[\s\S]*?\*/", "", source.read_text(encoding="utf-8"))
+            code = source.read_text(encoding="utf-8")
+            # Host-only unit tests may use std/Vec; this audit governs production code.
+            code = code.split("#[cfg(test)]", 1)[0]
+            code = re.sub(r"//[^\n]*|/\*[\s\S]*?\*/", "", code)
             if re.search(r"\bunsafe\b|\b(?:std|alloc)::", code):
                 fail(f"forbidden production construct in {source.relative_to(ROOT)}")
 
