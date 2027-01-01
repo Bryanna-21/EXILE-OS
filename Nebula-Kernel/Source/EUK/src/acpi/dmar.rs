@@ -3,7 +3,10 @@
 //! This module records firmware-described remapping hardware and reserved-memory
 //! regions only. It does not map remapping registers, enable translation, create
 //! page tables, authorize DMA, or enable PCI bus mastering.
-use super::{find_table, find_table_bios, le16, le32, le64, validate_table, AcpiError, PhysReader, Rsdp, SDT_HEADER_LEN};
+use super::{
+    AcpiError, PhysReader, Rsdp, SDT_HEADER_LEN, find_table, find_table_bios, le16, le32, le64,
+    validate_table,
+};
 
 pub const DMAR_SIGNATURE: [u8; 4] = *b"DMAR";
 pub const MAX_DRHD_UNITS: usize = 32;
@@ -18,8 +21,14 @@ pub struct DrhdUnit {
 }
 
 impl DrhdUnit {
-    pub const EMPTY: Self = Self { flags: 0, segment: 0, register_base: 0 };
-    pub const fn include_all(self) -> bool { self.flags & 1 != 0 }
+    pub const EMPTY: Self = Self {
+        flags: 0,
+        segment: 0,
+        register_base: 0,
+    };
+    pub const fn include_all(self) -> bool {
+        self.flags & 1 != 0
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,7 +40,11 @@ pub struct RmrrRegion {
 }
 
 impl RmrrRegion {
-    pub const EMPTY: Self = Self { segment: 0, base: 0, limit: 0 };
+    pub const EMPTY: Self = Self {
+        segment: 0,
+        base: 0,
+        limit: 0,
+    };
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,8 +59,12 @@ pub struct Dmar {
 }
 
 impl Dmar {
-    pub fn drhd_units(&self) -> &[DrhdUnit] { &self.drhd[..self.drhd_count] }
-    pub fn reserved_regions(&self) -> &[RmrrRegion] { &self.rmrr[..self.rmrr_count] }
+    pub fn drhd_units(&self) -> &[DrhdUnit] {
+        &self.drhd[..self.drhd_count]
+    }
+    pub fn reserved_regions(&self) -> &[RmrrRegion] {
+        &self.rmrr[..self.rmrr_count]
+    }
 }
 
 /// Finds and parses DMAR using an already validated RSDP.
@@ -65,12 +82,22 @@ pub fn discover_bios<R: PhysReader + ?Sized>(reader: &R) -> Result<Dmar, AcpiErr
 /// Parses and validates the DMAR table at a physical address.
 pub fn parse_dmar<R: PhysReader + ?Sized>(reader: &R, physical: u64) -> Result<Dmar, AcpiError> {
     let header = validate_table(reader, physical)?;
-    if header.signature != DMAR_SIGNATURE { return Err(AcpiError::BadSignature); }
+    if header.signature != DMAR_SIGNATURE {
+        return Err(AcpiError::BadSignature);
+    }
     let total = header.length as usize;
-    if total < FIXED_LEN { return Err(AcpiError::BadLength); }
+    if total < FIXED_LEN {
+        return Err(AcpiError::BadLength);
+    }
 
     let mut fixed = [0u8; 12];
-    reader.read(physical.checked_add(SDT_HEADER_LEN as u64).ok_or(AcpiError::InvalidAddress)?, &mut fixed)
+    reader
+        .read(
+            physical
+                .checked_add(SDT_HEADER_LEN as u64)
+                .ok_or(AcpiError::InvalidAddress)?,
+            &mut fixed,
+        )
         .map_err(|_| AcpiError::Unreadable(physical + SDT_HEADER_LEN as u64))?;
     let host_address_width = fixed[0];
     let flags = fixed[1];
@@ -91,21 +118,35 @@ pub fn parse_dmar<R: PhysReader + ?Sized>(reader: &R, physical: u64) -> Result<D
     let mut offset = FIXED_LEN;
     let mut entry = [0u8; 24];
     while offset < total {
-        if total - offset < 4 { return Err(AcpiError::Truncated); }
-        let entry_phys = physical.checked_add(offset as u64).ok_or(AcpiError::InvalidAddress)?;
-        reader.read(entry_phys, &mut entry[..4]).map_err(|_| AcpiError::Unreadable(entry_phys))?;
+        if total - offset < 4 {
+            return Err(AcpiError::Truncated);
+        }
+        let entry_phys = physical
+            .checked_add(offset as u64)
+            .ok_or(AcpiError::InvalidAddress)?;
+        reader
+            .read(entry_phys, &mut entry[..4])
+            .map_err(|_| AcpiError::Unreadable(entry_phys))?;
         let kind = le16(&entry, 0);
         let length = le16(&entry, 2) as usize;
-        if length < 4 { return Err(AcpiError::Malformed); }
-        if length > total - offset { return Err(AcpiError::Truncated); }
+        if length < 4 {
+            return Err(AcpiError::Malformed);
+        }
+        if length > total - offset {
+            return Err(AcpiError::Truncated);
+        }
         if length > entry.len() {
             // Unknown structures may be larger; skip them by their checked length.
-            if kind <= 1 { return Err(AcpiError::Malformed); }
+            if kind <= 1 {
+                return Err(AcpiError::Malformed);
+            }
             result.unsupported_structures = result.unsupported_structures.saturating_add(1);
             offset += length;
             continue;
         }
-        reader.read(entry_phys, &mut entry[..length]).map_err(|_| AcpiError::Unreadable(entry_phys))?;
+        reader
+            .read(entry_phys, &mut entry[..length])
+            .map_err(|_| AcpiError::Unreadable(entry_phys))?;
         match kind {
             0 => {
                 if length != 16 || entry[4] & !1 != 0 || entry[5] != 0 {
@@ -119,26 +160,36 @@ pub fn parse_dmar<R: PhysReader + ?Sized>(reader: &R, physical: u64) -> Result<D
                 if unit.register_base == 0 || unit.register_base & 0xfff != 0 {
                     return Err(AcpiError::InvalidAddress);
                 }
-                if result.drhd_count == MAX_DRHD_UNITS { return Err(AcpiError::TooMany); }
-                if result.drhd_units().iter().any(|old| old.segment == unit.segment && old.register_base == unit.register_base) {
+                if result.drhd_count == MAX_DRHD_UNITS {
+                    return Err(AcpiError::TooMany);
+                }
+                if result.drhd_units().iter().any(|old| {
+                    old.segment == unit.segment && old.register_base == unit.register_base
+                }) {
                     return Err(AcpiError::Malformed);
                 }
                 result.drhd[result.drhd_count] = unit;
                 result.drhd_count += 1;
             }
             1 => {
-                if length != 24 || le16(&entry, 6) != 0 { return Err(AcpiError::Malformed); }
+                if length != 24 || le16(&entry, 6) != 0 {
+                    return Err(AcpiError::Malformed);
+                }
                 let region = RmrrRegion {
                     segment: le16(&entry, 4),
                     base: le64(&entry, 8),
                     limit: le64(&entry, 16),
                 };
-                if region.base == 0 || region.base & 0xfff != 0
-                    || region.limit & 0xfff != 0 || region.base > region.limit
+                if region.base == 0
+                    || region.base & 0xfff != 0
+                    || region.limit & 0xfff != 0
+                    || region.base > region.limit
                 {
                     return Err(AcpiError::InvalidAddress);
                 }
-                if result.rmrr_count == MAX_RMRR_REGIONS { return Err(AcpiError::TooMany); }
+                if result.rmrr_count == MAX_RMRR_REGIONS {
+                    return Err(AcpiError::TooMany);
+                }
                 result.rmrr[result.rmrr_count] = region;
                 result.rmrr_count += 1;
             }
@@ -146,14 +197,16 @@ pub fn parse_dmar<R: PhysReader + ?Sized>(reader: &R, physical: u64) -> Result<D
         }
         offset += length;
     }
-    if result.drhd_count == 0 { return Err(AcpiError::NotFound); }
+    if result.drhd_count == 0 {
+        return Err(AcpiError::NotFound);
+    }
     Ok(result)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::acpi::testutil::{fix_checksum, sdt, FakeMem};
+    use crate::acpi::testutil::{FakeMem, fix_checksum, sdt};
 
     fn table(structures: &[u8]) -> std::vec::Vec<u8> {
         let mut body = std::vec::Vec::from([47u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
