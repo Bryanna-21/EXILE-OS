@@ -9,6 +9,7 @@ pub mod dma;
 pub mod mmio;
 pub mod registry;
 pub mod resource;
+pub mod vtd;
 
 #[cfg(test)]
 mod mock;
