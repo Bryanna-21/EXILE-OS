@@ -133,12 +133,12 @@ mod tests {
 
     #[test]
     fn decodes_version_and_required_capabilities() {
-        let cap = (1u64 << CAP_MGAW_SHIFT) | (SAGAW_4_LEVEL << CAP_SAGAW_SHIFT) | 2;
+        let cap = (46u64 << CAP_MGAW_SHIFT) | (SAGAW_4_LEVEL << CAP_SAGAW_SHIFT) | 2;
         let ecap = ECAP_QUEUED_INVALIDATION | ECAP_INTERRUPT_REMAPPING;
         let decoded = VtdCapabilities::decode(0x10, cap, ecap, 32).unwrap();
         assert_eq!(decoded.version, VtdVersion { major: 1, minor: 0 });
         assert_eq!(decoded.domain_count, 1 << 6);
-        assert_eq!(decoded.max_guest_address_width, 2);
+        assert_eq!(decoded.max_guest_address_width, 47);
         assert!(decoded.four_level_page_tables);
         assert!(decoded.queued_invalidation);
         assert!(decoded.interrupt_remapping);
