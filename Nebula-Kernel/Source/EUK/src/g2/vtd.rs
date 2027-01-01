@@ -57,6 +57,7 @@ pub enum VtdError {
     DrhdNotFound,
     AmbiguousDrhd,
     DrhdOwnershipMismatch,
+    InvalidRmrrRange,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -249,6 +250,55 @@ impl RootTable {
     }
 }
 
+/// One firmware-reserved memory range, rounded outward to 4 KiB pages.
+/// The original DMAR region is inclusive; this representation is half-open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RmrrMapping { pub region_index: usize, pub physical_start: u64, pub length: u64 }
+
+/// Bounded set of RMRR ranges explicitly associated with one PCI requester.
+pub struct RequesterRmrrSet { entries: [Option<RmrrMapping>; crate::acpi::dmar::MAX_RMRR_REGIONS], len: usize }
+impl RequesterRmrrSet {
+    pub const fn new() -> Self { Self { entries: [None; crate::acpi::dmar::MAX_RMRR_REGIONS], len: 0 } }
+    pub fn iter(&self) -> impl Iterator<Item = RmrrMapping> + '_ { self.entries[..self.len].iter().filter_map(|entry| *entry) }
+    pub const fn len(&self) -> usize { self.len }
+    pub const fn is_empty(&self) -> bool { self.len == 0 }
+    fn push(&mut self, mapping: RmrrMapping) -> Result<(), VtdError> {
+        if self.len == self.entries.len() { return Err(VtdError::InvalidRmrrRange); }
+        self.entries[self.len] = Some(mapping); self.len += 1; Ok(())
+    }
+}
+
+/// Finds only the RMRR regions whose DMAR device scopes resolve to requester.
+/// The DMAR limit is inclusive, so the returned half-open range is rounded
+/// outward to cover every reserved byte. Unassociated regions are never
+/// assigned to the requester.
+pub fn rmrr_mappings_for_requester<T: PciTopology>(
+    dmar: &crate::acpi::dmar::Dmar, requester: RequesterId, topology: &T,
+) -> Result<RequesterRmrrSet, VtdError> {
+    use crate::acpi::dmar::ScopeOwner;
+    requester.validate()?;
+    let width = dmar.host_address_width;
+    if !(32..=63).contains(&width) { return Err(VtdError::UnsupportedAddressWidth); }
+    let physical_limit = 1u64 << width;
+    let mut result = RequesterRmrrSet::new();
+    for (index, region) in dmar.reserved_regions().iter().enumerate() {
+        if region.segment != requester.segment { continue; }
+        let mut associated = false;
+        for scope in dmar.device_scopes().iter().copied().filter(|scope| {
+            scope.owner == ScopeOwner::Rmrr && usize::from(scope.owner_index) == index && matches!(scope.scope_type, 1 | 2)
+        }) {
+            if resolve_device_scope(dmar, scope, ScopeOwner::Rmrr, topology)? == requester { associated = true; break; }
+        }
+        if !associated { continue; }
+        if region.base > region.limit || region.limit >= physical_limit { return Err(VtdError::InvalidRmrrRange); }
+        let start = region.base & !(PAGE_4K - 1);
+        let inclusive_end = region.limit.checked_add(1).ok_or(VtdError::InvalidRmrrRange)?;
+        let end = inclusive_end.checked_add(PAGE_4K - 1).ok_or(VtdError::InvalidRmrrRange)? & !(PAGE_4K - 1);
+        if end <= start || end > physical_limit { return Err(VtdError::InvalidRmrrRange); }
+        result.push(RmrrMapping { region_index: index, physical_start: start, length: end - start })?;
+    }
+    Ok(result)
+}
 /// Root-table state owned by one firmware-described DRHD unit.
 ///
 /// Segment identity alone is insufficient: a platform may expose multiple
@@ -1189,5 +1239,42 @@ mod drhd_root_ownership_tests {
     #[test]
     fn rejects_nonexistent_drhd_table_owner() {
         assert_eq!(DrhdRootTable::new(&table(), 2).err(), Some(VtdError::DrhdNotFound));
+    }
+}
+
+
+#[cfg(test)]
+mod requester_rmrr_tests {
+    use super::*;
+    use crate::acpi::dmar::{DeviceScope, DrhdUnit, Dmar, PciPathElement, RmrrRegion, ScopeOwner, MAX_DEVICE_SCOPES, MAX_DRHD_UNITS, MAX_RMRR_REGIONS, MAX_SCOPE_PATH_ELEMENTS};
+    struct Topology;
+    impl PciTopology for Topology {
+        fn function_exists(&self, segment: u16, bus: u8, device: u8, function: u8) -> bool { segment == 0 && bus == 0 && device == 2 && function == 0 }
+        fn bridge_secondary_bus(&self, _: u16, _: u8, _: u8, _: u8) -> Option<u8> { None }
+    }
+    fn dmar() -> Dmar {
+        let mut value = Dmar { host_address_width: 47, flags: 0, drhd: [DrhdUnit::EMPTY; MAX_DRHD_UNITS], drhd_count: 0, rmrr: [RmrrRegion::EMPTY; MAX_RMRR_REGIONS], rmrr_count: 2, scopes: [DeviceScope::EMPTY; MAX_DEVICE_SCOPES], scope_count: 2, scope_paths: [PciPathElement::EMPTY; MAX_SCOPE_PATH_ELEMENTS], scope_path_count: 2, unsupported_structures: 0 };
+        value.rmrr[0] = RmrrRegion { segment: 0, base: 0x1234, limit: 0x2fff };
+        value.rmrr[1] = RmrrRegion { segment: 0, base: 0x8000, limit: 0x8fff };
+        for index in 0..2 {
+            value.scopes[index] = DeviceScope { owner: ScopeOwner::Rmrr, owner_index: index as u8, scope_type: 1, enumeration_id: 0, start_bus: 0, path_start: index as u16, path_count: 1 };
+            value.scope_paths[index] = PciPathElement { device: if index == 0 { 2 } else { 3 }, function: 0 };
+        }
+        value
+    }
+    #[test] fn returns_only_associated_regions_and_rounds_outward() {
+        let table = dmar(); let requester = RequesterId { segment: 0, bus: 0, device: 2, function: 0 };
+        let mappings = rmrr_mappings_for_requester(&table, requester, &Topology).unwrap();
+        assert_eq!(mappings.len(), 1);
+        assert_eq!(mappings.iter().next(), Some(RmrrMapping { region_index: 0, physical_start: 0x1000, length: 0x2000 }));
+    }
+    #[test] fn does_not_assign_another_devices_reserved_region() {
+        let table = dmar(); let requester = RequesterId { segment: 0, bus: 0, device: 4, function: 0 };
+        assert!(rmrr_mappings_for_requester(&table, requester, &Topology).unwrap().is_empty());
+    }
+    #[test] fn rejects_ranges_outside_host_physical_address_width() {
+        let mut table = dmar(); table.rmrr[0].limit = 1u64 << 47;
+        let requester = RequesterId { segment: 0, bus: 0, device: 2, function: 0 };
+        assert_eq!(rmrr_mappings_for_requester(&table, requester, &Topology).err(), Some(VtdError::InvalidRmrrRange));
     }
 }
