@@ -52,6 +52,7 @@ pub enum VtdError {
     PageNotMapped,
     InvalidRegisterAccess,
     RegisterIo,
+    RegisterLeaseMismatch,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -694,8 +695,20 @@ pub struct VtdRegisterWindow<'a, I: VtdRegisterIo> {
 }
 
 impl<'a, I: VtdRegisterIo> VtdRegisterWindow<'a, I> {
-    pub fn new(io: &'a mut I, register_base: u64, length: u64) -> Result<Self, VtdError> {
+    pub fn new(
+        io: &'a mut I,
+        lease: crate::g2::registry::ResourceLease,
+        register_base: u64,
+        length: u64,
+    ) -> Result<Self, VtdError> {
         validate_register_window(register_base, length)?;
+        let range = lease.range();
+        let end = register_base.checked_add(length).ok_or(VtdError::RegisterLeaseMismatch)?;
+        if range.space != crate::g2::resource::AddressSpace::Mmio
+            || register_base < range.start || end > range.end
+        {
+            return Err(VtdError::RegisterLeaseMismatch);
+        }
         Ok(Self { io, length })
     }
 
@@ -763,10 +776,19 @@ mod register_io_tests {
         }
     }
 
+    fn test_mmio_lease() -> crate::g2::registry::ResourceLease {
+        use crate::g2::registry::ResourceManager;
+        use crate::g2::resource::{AddressSpace, ResourceOwner, ResourceRange};
+        let mut manager = ResourceManager::<2>::new();
+        let range = ResourceRange::new(AddressSpace::Mmio, 0xfed9_0000, 0x1000).unwrap();
+        manager.reserve(ResourceOwner(crate::e2::device_id::DeviceId(1)), range).unwrap()
+    }
+
     #[test]
     fn checked_window_reads_and_writes_aligned_registers() {
         let mut backend = MockRegisters::default();
-        let mut window = VtdRegisterWindow::new(&mut backend, 0xfed9_0000, MIN_REGISTER_WINDOW).unwrap();
+        let lease = test_mmio_lease();
+        let mut window = VtdRegisterWindow::new(&mut backend, lease, 0xfed9_0000, MIN_REGISTER_WINDOW).unwrap();
         window.write32(REG_GLOBAL_COMMAND, 0x1234).unwrap();
         window.write64(REG_ROOT_TABLE_ADDRESS, 0x8000).unwrap();
         assert_eq!(window.read32(REG_GLOBAL_COMMAND), Ok(0x1234));
@@ -784,9 +806,24 @@ mod register_io_tests {
     }
 
     #[test]
+    fn rejects_register_window_outside_its_mmio_lease() {
+        use crate::g2::registry::ResourceManager;
+        use crate::g2::resource::{AddressSpace, ResourceOwner, ResourceRange};
+        let mut manager = ResourceManager::<2>::new();
+        let range = ResourceRange::new(AddressSpace::Mmio, 0xfed9_0000, 0x80).unwrap();
+        let lease = manager.reserve(ResourceOwner(crate::e2::device_id::DeviceId(2)), range).unwrap();
+        let mut backend = MockRegisters::default();
+        assert!(matches!(
+            VtdRegisterWindow::new(&mut backend, lease, 0xfed9_0000, MIN_REGISTER_WINDOW),
+            Err(VtdError::RegisterLeaseMismatch)
+        ));
+    }
+
+    #[test]
     fn propagates_backend_failures_without_claiming_register_success() {
         let mut backend = MockRegisters { fail: true, ..MockRegisters::default() };
-        let mut window = VtdRegisterWindow::new(&mut backend, 0xfed9_0000, MIN_REGISTER_WINDOW).unwrap();
+        let lease = test_mmio_lease();
+        let mut window = VtdRegisterWindow::new(&mut backend, lease, 0xfed9_0000, MIN_REGISTER_WINDOW).unwrap();
         assert_eq!(window.read32(REG_GLOBAL_STATUS), Err(VtdError::RegisterIo));
         assert_eq!(window.write64(REG_ROOT_TABLE_ADDRESS, 0x8000), Err(VtdError::RegisterIo));
     }
