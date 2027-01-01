@@ -960,6 +960,34 @@ fn pci_selftest() {
         pci_serial_hex(u64::from(function.revision_id));
         serial("\n");
     }
+    // DMAR is firmware inventory only. This runs in the pre-U2 identity-mapped
+    // BSP window and never maps VT-d registers or grants DMA access.
+    // SAFETY: the bootstrap identity map covers 0..MAP_LIMIT; IdentityReader bounds reads.
+    let acpi_reader = unsafe { acpi::IdentityReader::new(MAP_LIMIT as u64) };
+    match acpi::dmar::discover_bios(&acpi_reader) {
+        Ok(dmar) => {
+            serial("EUK PCI: DMAR host_width=");
+            pci_serial_dec(usize::from(dmar.host_address_width));
+            serial(" drhd=");
+            pci_serial_dec(dmar.drhd_count);
+            serial(" rmrr=");
+            pci_serial_dec(dmar.rmrr_count);
+            serial(" unsupported=");
+            pci_serial_dec(dmar.unsupported_structures as usize);
+            serial("\n");
+            for unit in dmar.drhd_units() {
+                serial("EUK PCI: VT-d segment=");
+                pci_serial_dec(usize::from(unit.segment));
+                serial(" include_all=");
+                serial(if unit.include_all() { "1" } else { "0" });
+                serial(" register_base=");
+                pci_serial_hex(unit.register_base);
+                serial("\n");
+            }
+            serial("EUK PCI: DMAR inventory only; translation=disabled DMA_admission=denied\n");
+        }
+        Err(_) => serial("EUK PCI: DMAR unavailable; DMA_admission=denied\n"),
+    }
     serial("EUK PCI: discovery complete; drivers_started=0 bus_master=0 BAR_sizing=disabled ECAM=disabled\n");
 }
 
