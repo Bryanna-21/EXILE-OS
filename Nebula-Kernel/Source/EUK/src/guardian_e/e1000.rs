@@ -81,9 +81,15 @@ impl DescriptorRing {
         Ok(Self { base, count, bytes })
     }
 
-    pub const fn base(self) -> u64 { self.base }
-    pub const fn count(self) -> u16 { self.count }
-    pub const fn bytes(self) -> u64 { self.bytes }
+    pub const fn base(self) -> u64 {
+        self.base
+    }
+    pub const fn count(self) -> u16 {
+        self.count
+    }
+    pub const fn bytes(self) -> u64 {
+        self.bytes
+    }
 
     pub fn descriptor_address(self, index: u16) -> Result<u64, E1000Error> {
         if index >= self.count {
@@ -132,7 +138,8 @@ impl RxDescriptor {
         if self.errors & RX_ERROR_MASK != 0 {
             return Err(E1000Error::ReceiveError);
         }
-        if self.length == 0 || self.length > MAX_RX_BUFFER_BYTES
+        if self.length == 0
+            || self.length > MAX_RX_BUFFER_BYTES
             || self.length > MAX_ETHERNET_FRAME_BYTES
         {
             return Err(E1000Error::InvalidFrameLength);
@@ -196,13 +203,28 @@ mod tests {
         let ring = DescriptorRing::new(0x2000, 16).unwrap();
         assert_eq!(ring.bytes(), 256);
         assert_eq!(ring.descriptor_address(15), Ok(0x20f0));
-        assert_eq!(ring.descriptor_address(16), Err(E1000Error::IndexOutOfRange));
+        assert_eq!(
+            ring.descriptor_address(16),
+            Err(E1000Error::IndexOutOfRange)
+        );
         assert_eq!(ring.next_index(15), Ok(0));
         assert_eq!(ring.next_index(16), Err(E1000Error::IndexOutOfRange));
-        assert_eq!(DescriptorRing::new(0x2001, 16), Err(E1000Error::MisalignedRing));
-        assert_eq!(DescriptorRing::new(0x2000, 7), Err(E1000Error::InvalidRingCount));
-        assert_eq!(DescriptorRing::new(0x2000, 12), Err(E1000Error::InvalidRingCount));
-        assert_eq!(DescriptorRing::new(u64::MAX - 127, 8), Err(E1000Error::AddressOverflow));
+        assert_eq!(
+            DescriptorRing::new(0x2001, 16),
+            Err(E1000Error::MisalignedRing)
+        );
+        assert_eq!(
+            DescriptorRing::new(0x2000, 7),
+            Err(E1000Error::InvalidRingCount)
+        );
+        assert_eq!(
+            DescriptorRing::new(0x2000, 12),
+            Err(E1000Error::InvalidRingCount)
+        );
+        assert_eq!(
+            DescriptorRing::new(u64::MAX - 127, 8),
+            Err(E1000Error::AddressOverflow)
+        );
     }
 
     #[test]
@@ -217,10 +239,17 @@ mod tests {
         };
         assert_eq!(
             descriptor.completion(),
-            Ok(ReceivedFrame { length: 128, checksum: 0x1234, vlan_tag: 7 })
+            Ok(ReceivedFrame {
+                length: 128,
+                checksum: 0x1234,
+                vlan_tag: 7
+            })
         );
         descriptor.status = 0;
-        assert_eq!(descriptor.completion(), Err(E1000Error::DescriptorNotComplete));
+        assert_eq!(
+            descriptor.completion(),
+            Err(E1000Error::DescriptorNotComplete)
+        );
         descriptor.status = RX_STATUS_DONE;
         assert_eq!(descriptor.completion(), Err(E1000Error::FragmentedFrame));
         descriptor.status |= RX_STATUS_END_OF_PACKET;
@@ -241,8 +270,20 @@ mod tests {
             TX_CMD_END_OF_PACKET | TX_CMD_INSERT_FCS | TX_CMD_REPORT_STATUS
         );
         assert!(!descriptor.is_complete());
-        assert!(TxDescriptor { status: TX_STATUS_DONE, ..descriptor }.is_complete());
-        assert_eq!(TxDescriptor::for_frame(0, 60), Err(E1000Error::InvalidDmaAddress));
-        assert_eq!(TxDescriptor::for_frame(0x8000, 1523), Err(E1000Error::InvalidFrameLength));
+        assert!(
+            TxDescriptor {
+                status: TX_STATUS_DONE,
+                ..descriptor
+            }
+            .is_complete()
+        );
+        assert_eq!(
+            TxDescriptor::for_frame(0, 60),
+            Err(E1000Error::InvalidDmaAddress)
+        );
+        assert_eq!(
+            TxDescriptor::for_frame(0x8000, 1523),
+            Err(E1000Error::InvalidFrameLength)
+        );
     }
 }
