@@ -50,6 +50,9 @@ pub enum VtdError {
     InvalidPagePermissions,
     PageAlreadyMapped,
     PageNotMapped,
+    InvalidRegisterAccess,
+    RegisterIo,
+    RegisterLeaseMismatch,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -673,5 +676,156 @@ mod second_level_leaf_tests {
         table.map_4k(0x1f_f000, 0x20_0000, VtdPagePermissions::READ_WRITE).unwrap();
         assert_eq!(table.translate(0x1f_f123, false), Ok(0x20_0123));
         assert_eq!(table.entry(511), Some(0x20_0003));
+    }
+}
+
+
+/// Narrow backend contract for an already-mapped, exclusively leased VT-d
+/// register aperture. Implementations must perform volatile MMIO accesses;
+/// this module deliberately does not manufacture raw pointers.
+pub trait VtdRegisterIo {
+    fn read(&mut self, offset: u64, width: u8) -> Result<u64, VtdError>;
+    fn write(&mut self, offset: u64, width: u8, value: u64) -> Result<(), VtdError>;
+}
+
+/// Checked access to one validated VT-d register aperture.
+pub struct VtdRegisterWindow<'a, I: VtdRegisterIo> {
+    io: &'a mut I,
+    length: u64,
+}
+
+impl<'a, I: VtdRegisterIo> VtdRegisterWindow<'a, I> {
+    pub fn new(
+        io: &'a mut I,
+        lease: crate::g2::registry::ResourceLease,
+        register_base: u64,
+        length: u64,
+    ) -> Result<Self, VtdError> {
+        validate_register_window(register_base, length)?;
+        let range = lease.range();
+        let end = register_base.checked_add(length).ok_or(VtdError::RegisterLeaseMismatch)?;
+        if range.space != crate::g2::resource::AddressSpace::Mmio
+            || register_base < range.start || end > range.end
+        {
+            return Err(VtdError::RegisterLeaseMismatch);
+        }
+        Ok(Self { io, length })
+    }
+
+    fn validate(&self, offset: u64, width: u8) -> Result<(), VtdError> {
+        if !register_offset_valid(offset, width, self.length) {
+            return Err(VtdError::InvalidRegisterAccess);
+        }
+        Ok(())
+    }
+
+    pub fn read32(&mut self, offset: u64) -> Result<u32, VtdError> {
+        self.validate(offset, 4)?;
+        let value = self.io.read(offset, 4)?;
+        u32::try_from(value).map_err(|_| VtdError::RegisterIo)
+    }
+
+    pub fn read64(&mut self, offset: u64) -> Result<u64, VtdError> {
+        self.validate(offset, 8)?;
+        self.io.read(offset, 8)
+    }
+
+    pub fn write32(&mut self, offset: u64, value: u32) -> Result<(), VtdError> {
+        self.validate(offset, 4)?;
+        self.io.write(offset, 4, u64::from(value))
+    }
+
+    pub fn write64(&mut self, offset: u64, value: u64) -> Result<(), VtdError> {
+        self.validate(offset, 8)?;
+        self.io.write(offset, 8, value)
+    }
+}
+
+#[cfg(test)]
+mod register_io_tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct MockRegisters {
+        values: [(u64, u8, u64); 8],
+        len: usize,
+        fail: bool,
+    }
+
+    impl VtdRegisterIo for MockRegisters {
+        fn read(&mut self, offset: u64, width: u8) -> Result<u64, VtdError> {
+            if self.fail { return Err(VtdError::RegisterIo); }
+            self.values[..self.len].iter()
+                .find(|(at, size, _)| *at == offset && *size == width)
+                .map(|(_, _, value)| *value)
+                .ok_or(VtdError::RegisterIo)
+        }
+
+        fn write(&mut self, offset: u64, width: u8, value: u64) -> Result<(), VtdError> {
+            if self.fail { return Err(VtdError::RegisterIo); }
+            if let Some(slot) = self.values[..self.len].iter_mut()
+                .find(|(at, size, _)| *at == offset && *size == width)
+            {
+                slot.2 = value;
+                return Ok(());
+            }
+            if self.len == self.values.len() { return Err(VtdError::RegisterIo); }
+            self.values[self.len] = (offset, width, value);
+            self.len += 1;
+            Ok(())
+        }
+    }
+
+    fn test_mmio_lease() -> crate::g2::registry::ResourceLease {
+        use crate::g2::registry::ResourceManager;
+        use crate::g2::resource::{AddressSpace, ResourceOwner, ResourceRange};
+        let mut manager = ResourceManager::<2>::new();
+        let range = ResourceRange::new(AddressSpace::Mmio, 0xfed9_0000, 0x1000).unwrap();
+        manager.reserve(ResourceOwner(crate::e2::device_id::DeviceId::new(crate::e2::device_id::BusKind::Pci, 0, 1, 1).unwrap()), range).unwrap()
+    }
+
+    #[test]
+    fn checked_window_reads_and_writes_aligned_registers() {
+        let mut backend = MockRegisters::default();
+        let lease = test_mmio_lease();
+        let mut window = VtdRegisterWindow::new(&mut backend, lease, 0xfed9_0000, MIN_REGISTER_WINDOW).unwrap();
+        window.write32(REG_GLOBAL_COMMAND, 0x1234).unwrap();
+        window.write64(REG_ROOT_TABLE_ADDRESS, 0x8000).unwrap();
+        assert_eq!(window.read32(REG_GLOBAL_COMMAND), Ok(0x1234));
+        assert_eq!(window.read64(REG_ROOT_TABLE_ADDRESS), Ok(0x8000));
+    }
+
+    #[test]
+    fn rejects_misaligned_out_of_range_and_unsupported_accesses() {
+        let mut backend = MockRegisters::default();
+        let lease = test_mmio_lease();
+        let mut window = VtdRegisterWindow::new(&mut backend, lease, 0xfed9_0000, MIN_REGISTER_WINDOW).unwrap();
+        assert_eq!(window.read64(REG_GLOBAL_COMMAND), Err(VtdError::InvalidRegisterAccess));
+        assert_eq!(window.read32(MIN_REGISTER_WINDOW - 2), Err(VtdError::InvalidRegisterAccess));
+        assert_eq!(window.write32(3, 1), Err(VtdError::InvalidRegisterAccess));
+        assert_eq!(window.read32(MIN_REGISTER_WINDOW), Err(VtdError::InvalidRegisterAccess));
+    }
+
+    #[test]
+    fn rejects_register_window_outside_its_mmio_lease() {
+        use crate::g2::registry::ResourceManager;
+        use crate::g2::resource::{AddressSpace, ResourceOwner, ResourceRange};
+        let mut manager = ResourceManager::<2>::new();
+        let range = ResourceRange::new(AddressSpace::Mmio, 0xfed9_0000, 0x80).unwrap();
+        let lease = manager.reserve(ResourceOwner(crate::e2::device_id::DeviceId::new(crate::e2::device_id::BusKind::Pci, 0, 2, 1).unwrap()), range).unwrap();
+        let mut backend = MockRegisters::default();
+        assert!(matches!(
+            VtdRegisterWindow::new(&mut backend, lease, 0xfed9_0000, MIN_REGISTER_WINDOW),
+            Err(VtdError::RegisterLeaseMismatch)
+        ));
+    }
+
+    #[test]
+    fn propagates_backend_failures_without_claiming_register_success() {
+        let mut backend = MockRegisters { fail: true, ..MockRegisters::default() };
+        let lease = test_mmio_lease();
+        let mut window = VtdRegisterWindow::new(&mut backend, lease, 0xfed9_0000, MIN_REGISTER_WINDOW).unwrap();
+        assert_eq!(window.read32(REG_GLOBAL_STATUS), Err(VtdError::RegisterIo));
+        assert_eq!(window.write64(REG_ROOT_TABLE_ADDRESS, 0x8000), Err(VtdError::RegisterIo));
     }
 }
