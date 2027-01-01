@@ -781,7 +781,7 @@ mod register_io_tests {
         use crate::g2::resource::{AddressSpace, ResourceOwner, ResourceRange};
         let mut manager = ResourceManager::<2>::new();
         let range = ResourceRange::new(AddressSpace::Mmio, 0xfed9_0000, 0x1000).unwrap();
-        manager.reserve(ResourceOwner(crate::e2::device_id::DeviceId(1)), range).unwrap()
+        manager.reserve(ResourceOwner(crate::e2::device_id::DeviceId::new(crate::e2::device_id::BusKind::Pci, 0, 1, 1).unwrap()), range).unwrap()
     }
 
     #[test]
@@ -811,7 +811,7 @@ mod register_io_tests {
         use crate::g2::resource::{AddressSpace, ResourceOwner, ResourceRange};
         let mut manager = ResourceManager::<2>::new();
         let range = ResourceRange::new(AddressSpace::Mmio, 0xfed9_0000, 0x80).unwrap();
-        let lease = manager.reserve(ResourceOwner(crate::e2::device_id::DeviceId(2)), range).unwrap();
+        let lease = manager.reserve(ResourceOwner(crate::e2::device_id::DeviceId::new(crate::e2::device_id::BusKind::Pci, 0, 2, 1).unwrap()), range).unwrap();
         let mut backend = MockRegisters::default();
         assert!(matches!(
             VtdRegisterWindow::new(&mut backend, lease, 0xfed9_0000, MIN_REGISTER_WINDOW),
