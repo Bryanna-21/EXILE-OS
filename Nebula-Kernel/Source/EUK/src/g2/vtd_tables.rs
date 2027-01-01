@@ -50,6 +50,7 @@ impl<F: FrameSource, B: PageTableMemory, const N: usize> VtdTablePool<F, B, N> {
     pub fn live_pages(&self) -> usize {
         self.slots.iter().filter(|slot| slot.lease.is_some()).count()
     }
+    pub const fn address_width(&self) -> u8 { self.address_width }
     pub fn allocate_zeroed(&mut self) -> Result<VtdTablePage, VtdTablePoolError> {
         let index = self.slots.iter().position(|slot| slot.lease.is_none() && !slot.retired)
             .ok_or(VtdTablePoolError::Capacity)?;
@@ -285,7 +286,7 @@ impl<F: FrameSource, B: PageTableMemory, const N: usize> VtdSecondLevelTree<F, B
         -> Result<(), VtdSecondLevelError>
     {
         self.check_iova(iova)?;
-        if physical == 0 || physical & 0xfff != 0 || physical >= (1u64 << self.address_width) {
+        if physical == 0 || physical & 0xfff != 0 || physical >= (1u64 << self.pool.address_width()) {
             return Err(VtdSecondLevelError::InvalidPhysicalAddress);
         }
         if !permissions.read && !permissions.write {
@@ -357,8 +358,9 @@ impl<F: FrameSource, B: PageTableMemory, const N: usize> VtdSecondLevelTree<F, B
             parent = self.child_page(raw)?;
         }
         let leaf = self.pool.read_entry(parent, indexes[3])?;
-        if leaf & 1 == 0 || (write && leaf & 2 == 0) {
-            return Err(if leaf & 1 == 0 { VtdSecondLevelError::NotMapped } else { VtdSecondLevelError::PermissionDenied });
+        let required_permission = if write { 2 } else { 1 };
+        if leaf & required_permission == 0 {
+            return Err(if leaf & 0b11 == 0 { VtdSecondLevelError::NotMapped } else { VtdSecondLevelError::PermissionDenied });
         }
         Ok((leaf & 0x000f_ffff_ffff_f000) | (iova & 0xfff))
     }
