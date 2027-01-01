@@ -122,9 +122,16 @@ impl Dmar {
         &self.scopes[..self.scope_count]
     }
 
-    pub fn scope_path(&self, scope: DeviceScope) -> &[PciPathElement] {
-        let start = scope.path_start as usize;
-        &self.scope_paths[start..start + scope.path_count as usize]
+    pub fn scope_path(&self, scope: DeviceScope) -> Option<&[PciPathElement]> {
+        if !self.device_scopes().contains(&scope) {
+            return None;
+        }
+        let start = usize::from(scope.path_start);
+        let end = start.checked_add(usize::from(scope.path_count))?;
+        if end > self.scope_path_count {
+            return None;
+        }
+        Some(&self.scope_paths[start..end])
     }
 }
 
@@ -418,12 +425,18 @@ mod tests {
         assert_eq!(scope.owner, ScopeOwner::Drhd);
         assert_eq!(scope.scope_type, 1);
         assert_eq!(
-            parsed.scope_path(scope),
+            parsed.scope_path(scope).unwrap(),
             &[PciPathElement {
                 device: 3,
                 function: 0
             }]
         );
+        let forged = DeviceScope {
+            path_start: u16::MAX,
+            path_count: u8::MAX,
+            ..scope
+        };
+        assert_eq!(parsed.scope_path(forged), None);
     }
 
     #[test]
