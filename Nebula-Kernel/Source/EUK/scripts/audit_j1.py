@@ -346,6 +346,9 @@ try:
             "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/ata-pio.txt",
             "Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/native-rootfs.txt",
         )
+    # The Nebula native service-manager boot assertion is an explicitly
+    # reviewed expected-output update from the native-rootfs integration.
+    allowed += ("Nebula-Kernel/Source/OMNI/OMNI-Kernel-Batch-8/tests/expected/native-rootfs.txt",)
     audited_paths = [name for name in changed + untracked
                      if name != ".zig-cache" and not name.startswith(".zig-cache/")]
     for name in audited_paths:

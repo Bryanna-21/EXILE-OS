@@ -18,17 +18,34 @@ pub enum VtdTablePoolError {
     GenerationExhausted,
 }
 impl From<FrameSourceError> for VtdTablePoolError {
-    fn from(value: FrameSourceError) -> Self { Self::Frame(value) }
+    fn from(value: FrameSourceError) -> Self {
+        Self::Frame(value)
+    }
 }
 impl From<BackendError> for VtdTablePoolError {
-    fn from(value: BackendError) -> Self { Self::Backend(value) }
+    fn from(value: BackendError) -> Self {
+        Self::Backend(value)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct VtdTablePage { slot: u16, generation: u32, physical: u64 }
-impl VtdTablePage { pub const fn physical(self) -> u64 { self.physical } }
+pub struct VtdTablePage {
+    slot: u16,
+    generation: u32,
+    physical: u64,
+}
+impl VtdTablePage {
+    pub const fn physical(self) -> u64 {
+        self.physical
+    }
+}
 
-struct Slot { lease: Option<FrameLease>, generation: u32, registered: bool, retired: bool }
+struct Slot {
+    lease: Option<FrameLease>,
+    generation: u32,
+    registered: bool,
+    retired: bool,
+}
 
 /// Bounded owner of physical table pages.
 pub struct VtdTablePool<F, B, const N: usize> {
@@ -39,20 +56,38 @@ pub struct VtdTablePool<F, B, const N: usize> {
 }
 impl<F: FrameSource, B: PageTableMemory, const N: usize> VtdTablePool<F, B, N> {
     pub fn new(frames: F, memory: B, address_width: u8) -> Result<Self, VtdTablePoolError> {
-        if !(32..=52).contains(&address_width) { return Err(VtdTablePoolError::InvalidAddressWidth); }
-        if N > u16::MAX as usize + 1 { return Err(VtdTablePoolError::Capacity); }
+        if !(32..=52).contains(&address_width) {
+            return Err(VtdTablePoolError::InvalidAddressWidth);
+        }
+        if N > u16::MAX as usize + 1 {
+            return Err(VtdTablePoolError::Capacity);
+        }
         Ok(Self {
-            frames, memory,
-            slots: core::array::from_fn(|_| Slot { lease: None, generation: 1, registered: false, retired: false }),
+            frames,
+            memory,
+            slots: core::array::from_fn(|_| Slot {
+                lease: None,
+                generation: 1,
+                registered: false,
+                retired: false,
+            }),
             address_width,
         })
     }
     pub fn live_pages(&self) -> usize {
-        self.slots.iter().filter(|slot| slot.lease.is_some()).count()
+        self.slots
+            .iter()
+            .filter(|slot| slot.lease.is_some())
+            .count()
     }
-    pub const fn address_width(&self) -> u8 { self.address_width }
+    pub const fn address_width(&self) -> u8 {
+        self.address_width
+    }
     pub fn allocate_zeroed(&mut self) -> Result<VtdTablePage, VtdTablePoolError> {
-        let index = self.slots.iter().position(|slot| slot.lease.is_none() && !slot.retired)
+        let index = self
+            .slots
+            .iter()
+            .position(|slot| slot.lease.is_none() && !slot.retired)
             .ok_or(VtdTablePoolError::Capacity)?;
         let lease = self.frames.allocate()?;
         let physical = lease.physical();
@@ -64,7 +99,11 @@ impl<F: FrameSource, B: PageTableMemory, const N: usize> VtdTablePool<F, B, N> {
         let generation = self.slots[index].generation;
         self.slots[index].lease = Some(lease);
         self.slots[index].registered = false;
-        let page = VtdTablePage { slot: index as u16, generation, physical };
+        let page = VtdTablePage {
+            slot: index as u16,
+            generation,
+            physical,
+        };
         let limit = 1u64 << self.address_width;
         if physical == 0 || physical & 0xfff != 0 || physical >= limit {
             return match self.release(page) {
@@ -82,10 +121,15 @@ impl<F: FrameSource, B: PageTableMemory, const N: usize> VtdTablePool<F, B, N> {
         Ok(page)
     }
     fn validate_owned_page(&self, page: VtdTablePage) -> Result<FrameLease, VtdTablePoolError> {
-        let slot = self.slots.get(page.slot as usize).ok_or(VtdTablePoolError::StaleHandle)?;
+        let slot = self
+            .slots
+            .get(page.slot as usize)
+            .ok_or(VtdTablePoolError::StaleHandle)?;
         let lease = slot.lease.ok_or(VtdTablePoolError::StaleHandle)?;
-        if slot.generation != page.generation || lease.physical() != page.physical
-            || !self.frames.validate(lease) {
+        if slot.generation != page.generation
+            || lease.physical() != page.physical
+            || !self.frames.validate(lease)
+        {
             return Err(VtdTablePoolError::StaleHandle);
         }
         Ok(lease)
@@ -101,7 +145,12 @@ impl<F: FrameSource, B: PageTableMemory, const N: usize> VtdTablePool<F, B, N> {
         self.validate_page(page)?;
         Ok(self.memory.read_entry(page.physical, index)?)
     }
-    pub fn write_entry(&mut self, page: VtdTablePage, index: usize, value: u64) -> Result<(), VtdTablePoolError> {
+    pub fn write_entry(
+        &mut self,
+        page: VtdTablePage,
+        index: usize,
+        value: u64,
+    ) -> Result<(), VtdTablePoolError> {
         self.validate_page(page)?;
         self.memory.write_entry(page.physical, index, value)?;
         Ok(())
@@ -148,13 +197,17 @@ impl<F: FrameSource, B: PageTableMemory, const N: usize> VtdTablePool<F, B, N> {
                     physical: lease.physical(),
                 };
                 if let Err(error) = self.release(page) {
-                    if first.is_ok() { first = Err(error); }
+                    if first.is_ok() {
+                        first = Err(error);
+                    }
                 }
             }
         }
         first
     }
-    pub fn into_parts(self) -> (F, B) { (self.frames, self.memory) }
+    pub fn into_parts(self) -> (F, B) {
+        (self.frames, self.memory)
+    }
 }
 
 #[cfg(test)]
@@ -175,7 +228,10 @@ mod tests {
         assert_eq!(pool.read_entry(page, 17), Ok(0x1234_5003));
         pool.release(page).unwrap();
         assert_eq!(pool.live_pages(), 0);
-        assert_eq!(pool.read_entry(page, 17), Err(VtdTablePoolError::StaleHandle));
+        assert_eq!(
+            pool.read_entry(page, 17),
+            Err(VtdTablePoolError::StaleHandle)
+        );
         let (frames, memory) = pool.into_parts();
         assert_eq!(frames.live(), 0);
         assert_eq!(memory.table_count(), 0);
@@ -187,7 +243,10 @@ mod tests {
         let mut memory = MockBackend::<2>::new();
         memory.fail_zeroes(0, 1);
         let mut pool = VtdTablePool::<_, _, 2>::new(frames, memory, 48).unwrap();
-        assert!(matches!(pool.allocate_zeroed(), Err(VtdTablePoolError::Backend(BackendError::InjectedFailure))));
+        assert!(matches!(
+            pool.allocate_zeroed(),
+            Err(VtdTablePoolError::Backend(BackendError::InjectedFailure))
+        ));
         assert_eq!(pool.live_pages(), 0);
         let (frames, memory) = pool.into_parts();
         assert_eq!(frames.live(), 0);
@@ -199,7 +258,10 @@ mod tests {
         let frames = MockFrames::<2>::new(1u64 << 40);
         let memory = MockBackend::<2>::new();
         let mut pool = VtdTablePool::<_, _, 2>::new(frames, memory, 39).unwrap();
-        assert_eq!(pool.allocate_zeroed(), Err(VtdTablePoolError::AddressOutOfRange));
+        assert_eq!(
+            pool.allocate_zeroed(),
+            Err(VtdTablePoolError::AddressOutOfRange)
+        );
         let (frames, memory) = pool.into_parts();
         assert_eq!(frames.live(), 0);
         assert_eq!(memory.table_count(), 0);
@@ -209,7 +271,10 @@ mod tests {
     fn rejects_invalid_width_and_enforces_capacity() {
         let frames = MockFrames::<2>::new(0x40_0000);
         let memory = MockBackend::<2>::new();
-        assert!(matches!(VtdTablePool::<_, _, 2>::new(frames, memory, 31), Err(VtdTablePoolError::InvalidAddressWidth)));
+        assert!(matches!(
+            VtdTablePool::<_, _, 2>::new(frames, memory, 31),
+            Err(VtdTablePoolError::InvalidAddressWidth)
+        ));
         let frames = MockFrames::<2>::new(0x40_0000);
         let memory = MockBackend::<2>::new();
         let mut pool = VtdTablePool::<_, _, 1>::new(frames, memory, 48).unwrap();
@@ -218,7 +283,6 @@ mod tests {
         pool.release(page).unwrap();
     }
 }
-
 
 /// Errors from building and walking a physical four-level VT-d second-level tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -234,7 +298,9 @@ pub enum VtdSecondLevelError {
     Backend(VtdTablePoolError),
 }
 impl From<VtdTablePoolError> for VtdSecondLevelError {
-    fn from(value: VtdTablePoolError) -> Self { Self::Backend(value) }
+    fn from(value: VtdTablePoolError) -> Self {
+        Self::Backend(value)
+    }
 }
 
 /// Physical four-level second-level paging hierarchy.
@@ -251,9 +317,10 @@ pub struct VtdSecondLevelTree<F, B, const N: usize> {
 }
 impl<F: FrameSource, B: PageTableMemory, const N: usize> VtdSecondLevelTree<F, B, N> {
     /// Allocates the level-four root. On failure the caller receives the pool back.
-    pub fn new(mut pool: VtdTablePool<F, B, N>, address_width: u8)
-        -> Result<Self, (VtdSecondLevelError, VtdTablePool<F, B, N>)>
-    {
+    pub fn new(
+        mut pool: VtdTablePool<F, B, N>,
+        address_width: u8,
+    ) -> Result<Self, (VtdSecondLevelError, VtdTablePool<F, B, N>)> {
         if !(32..=48).contains(&address_width) {
             return Err((VtdSecondLevelError::InvalidAddressWidth, pool));
         }
@@ -261,15 +328,26 @@ impl<F: FrameSource, B: PageTableMemory, const N: usize> VtdSecondLevelTree<F, B
             Ok(page) => page,
             Err(error) => return Err((VtdSecondLevelError::Backend(error), pool)),
         };
-        Ok(Self { pool, root, address_width, torn_down: false })
+        Ok(Self {
+            pool,
+            root,
+            address_width,
+            torn_down: false,
+        })
     }
-    pub const fn root_physical(&self) -> u64 { self.root.physical() }
-    pub fn live_pages(&self) -> usize { self.pool.live_pages() }
+    pub const fn root_physical(&self) -> u64 {
+        self.root.physical()
+    }
+    pub fn live_pages(&self) -> usize {
+        self.pool.live_pages()
+    }
     fn check_iova(&self, iova: u64) -> Result<(), VtdSecondLevelError> {
         if iova & 0xfff != 0 || iova >= (1u64 << self.address_width) {
             return Err(VtdSecondLevelError::InvalidIova);
         }
-        if self.torn_down { return Err(VtdSecondLevelError::Backend(VtdTablePoolError::StaleHandle)); }
+        if self.torn_down {
+            return Err(VtdSecondLevelError::Backend(VtdTablePoolError::StaleHandle));
+        }
         Ok(())
     }
     fn indices(iova: u64) -> [usize; 4] {
@@ -285,15 +363,21 @@ impl<F: FrameSource, B: PageTableMemory, const N: usize> VtdSecondLevelTree<F, B
             return Err(VtdSecondLevelError::MalformedEntry);
         }
         let physical = entry & 0x000f_ffff_ffff_f000;
-        self.pool.page_for_physical(physical).ok_or(VtdSecondLevelError::MalformedEntry)
+        self.pool
+            .page_for_physical(physical)
+            .ok_or(VtdSecondLevelError::MalformedEntry)
     }
     /// Maps one 4 KiB IOVA. Intermediate links are read/write; leaf permissions
     /// are the exact device permissions requested by the caller.
-    pub fn map_4k(&mut self, iova: u64, physical: u64, permissions: super::vtd::VtdPagePermissions)
-        -> Result<(), VtdSecondLevelError>
-    {
+    pub fn map_4k(
+        &mut self,
+        iova: u64,
+        physical: u64,
+        permissions: super::vtd::VtdPagePermissions,
+    ) -> Result<(), VtdSecondLevelError> {
         self.check_iova(iova)?;
-        if physical == 0 || physical & 0xfff != 0 || physical >= (1u64 << self.pool.address_width()) {
+        if physical == 0 || physical & 0xfff != 0 || physical >= (1u64 << self.pool.address_width())
+        {
             return Err(VtdSecondLevelError::InvalidPhysicalAddress);
         }
         if !permissions.read && !permissions.write {
@@ -345,7 +429,9 @@ impl<F: FrameSource, B: PageTableMemory, const N: usize> VtdSecondLevelTree<F, B
         }
         let index = indexes[3];
         let raw = self.pool.read_entry(parent, index)?;
-        if raw & 0b11 == 0 { return Err(VtdSecondLevelError::NotMapped); }
+        if raw & 0b11 == 0 {
+            return Err(VtdSecondLevelError::NotMapped);
+        }
         self.pool.write_entry(parent, index, 0)?;
         if self.pool.read_entry(parent, index)? != 0 {
             return Err(VtdSecondLevelError::MalformedEntry);
@@ -357,7 +443,9 @@ impl<F: FrameSource, B: PageTableMemory, const N: usize> VtdSecondLevelTree<F, B
         if iova >= (1u64 << self.address_width) {
             return Err(VtdSecondLevelError::InvalidIova);
         }
-        if self.torn_down { return Err(VtdSecondLevelError::Backend(VtdTablePoolError::StaleHandle)); }
+        if self.torn_down {
+            return Err(VtdSecondLevelError::Backend(VtdTablePoolError::StaleHandle));
+        }
         let indexes = Self::indices(iova);
         let mut parent = self.root;
         for index in indexes[..3].iter().copied() {
@@ -367,14 +455,20 @@ impl<F: FrameSource, B: PageTableMemory, const N: usize> VtdSecondLevelTree<F, B
         let leaf = self.pool.read_entry(parent, indexes[3])?;
         let required_permission = if write { 2 } else { 1 };
         if leaf & required_permission == 0 {
-            return Err(if leaf & 0b11 == 0 { VtdSecondLevelError::NotMapped } else { VtdSecondLevelError::PermissionDenied });
+            return Err(if leaf & 0b11 == 0 {
+                VtdSecondLevelError::NotMapped
+            } else {
+                VtdSecondLevelError::PermissionDenied
+            });
         }
         Ok((leaf & 0x000f_ffff_ffff_f000) | (iova & 0xfff))
     }
     /// Releases all physical table pages. The caller must first prove that no DRHD
     /// is using this root and that required invalidation has completed.
     pub fn teardown(&mut self) -> Result<(), VtdSecondLevelError> {
-        if self.torn_down { return Err(VtdSecondLevelError::Backend(VtdTablePoolError::StaleHandle)); }
+        if self.torn_down {
+            return Err(VtdSecondLevelError::Backend(VtdTablePoolError::StaleHandle));
+        }
         self.pool.release_all()?;
         self.torn_down = true;
         Ok(())
@@ -386,9 +480,9 @@ mod physical_tree_tests {
     use super::*;
     use crate::e3::vm::{backend::MockBackend, frame_source::MockFrames};
 
-    fn tree<const FRAMES: usize, const TABLES: usize>(base: u64)
-        -> VtdSecondLevelTree<MockFrames<FRAMES>, MockBackend<TABLES>, TABLES>
-    {
+    fn tree<const FRAMES: usize, const TABLES: usize>(
+        base: u64,
+    ) -> VtdSecondLevelTree<MockFrames<FRAMES>, MockBackend<TABLES>, TABLES> {
         let frames = MockFrames::<FRAMES>::new(base);
         let memory = MockBackend::<TABLES>::new();
         let pool = VtdTablePool::<_, _, TABLES>::new(frames, memory, 48).unwrap();
@@ -399,12 +493,20 @@ mod physical_tree_tests {
     fn builds_walks_maps_and_unmaps_a_real_four_level_table_tree() {
         let mut tree = tree::<8, 8>(0x80_0000);
         let root = tree.root_physical();
-        tree.map_4k(0x1234_5000, 0x90_0000, super::super::vtd::VtdPagePermissions::READ_WRITE).unwrap();
+        tree.map_4k(
+            0x1234_5000,
+            0x90_0000,
+            super::super::vtd::VtdPagePermissions::READ_WRITE,
+        )
+        .unwrap();
         assert_eq!(tree.live_pages(), 4); // root plus three intermediate levels
         assert_eq!(tree.translate(0x1234_5678, false), Ok(0x90_0678));
         assert_eq!(tree.translate(0x1234_5678, true), Ok(0x90_0678));
         assert_eq!(tree.unmap_4k(0x1234_5000), Ok(0x90_0000));
-        assert_eq!(tree.translate(0x1234_5678, false), Err(VtdSecondLevelError::NotMapped));
+        assert_eq!(
+            tree.translate(0x1234_5678, false),
+            Err(VtdSecondLevelError::NotMapped)
+        );
         assert_eq!(tree.root_physical(), root);
         tree.teardown().unwrap();
         assert_eq!(tree.live_pages(), 0);
@@ -413,10 +515,23 @@ mod physical_tree_tests {
     #[test]
     fn shares_intermediate_tables_and_enforces_leaf_permissions() {
         let mut tree = tree::<8, 8>(0xa0_0000);
-        tree.map_4k(0x4000, 0xb0_0000, super::super::vtd::VtdPagePermissions::READ_ONLY).unwrap();
-        tree.map_4k(0x5000, 0xb0_1000, super::super::vtd::VtdPagePermissions::READ_WRITE).unwrap();
+        tree.map_4k(
+            0x4000,
+            0xb0_0000,
+            super::super::vtd::VtdPagePermissions::READ_ONLY,
+        )
+        .unwrap();
+        tree.map_4k(
+            0x5000,
+            0xb0_1000,
+            super::super::vtd::VtdPagePermissions::READ_WRITE,
+        )
+        .unwrap();
         assert_eq!(tree.live_pages(), 4);
-        assert_eq!(tree.translate(0x4001, true), Err(VtdSecondLevelError::PermissionDenied));
+        assert_eq!(
+            tree.translate(0x4001, true),
+            Err(VtdSecondLevelError::PermissionDenied)
+        );
         assert_eq!(tree.translate(0x4001, false), Ok(0xb0_0001));
         assert_eq!(tree.translate(0x5001, true), Ok(0xb0_1001));
         tree.teardown().unwrap();
@@ -426,7 +541,11 @@ mod physical_tree_tests {
     fn allocation_failure_leaves_every_allocated_page_owned_and_reclaimable() {
         let mut tree = tree::<2, 2>(0xc0_0000);
         assert!(matches!(
-            tree.map_4k(0x1000, 0xd0_0000, super::super::vtd::VtdPagePermissions::READ_WRITE),
+            tree.map_4k(
+                0x1000,
+                0xd0_0000,
+                super::super::vtd::VtdPagePermissions::READ_WRITE
+            ),
             Err(VtdSecondLevelError::Backend(VtdTablePoolError::Capacity))
         ));
         assert_eq!(tree.live_pages(), 2);
@@ -437,13 +556,26 @@ mod physical_tree_tests {
     #[test]
     fn rejects_duplicate_and_out_of_width_mappings() {
         let mut tree = tree::<8, 8>(0xe0_0000);
-        tree.map_4k(0x2000, 0xf0_0000, super::super::vtd::VtdPagePermissions::READ_WRITE).unwrap();
+        tree.map_4k(
+            0x2000,
+            0xf0_0000,
+            super::super::vtd::VtdPagePermissions::READ_WRITE,
+        )
+        .unwrap();
         assert_eq!(
-            tree.map_4k(0x2000, 0xf0_1000, super::super::vtd::VtdPagePermissions::READ_WRITE),
+            tree.map_4k(
+                0x2000,
+                0xf0_1000,
+                super::super::vtd::VtdPagePermissions::READ_WRITE
+            ),
             Err(VtdSecondLevelError::AlreadyMapped)
         );
         assert_eq!(
-            tree.map_4k(1u64 << 48, 0xf0_2000, super::super::vtd::VtdPagePermissions::READ_WRITE),
+            tree.map_4k(
+                1u64 << 48,
+                0xf0_2000,
+                super::super::vtd::VtdPagePermissions::READ_WRITE
+            ),
             Err(VtdSecondLevelError::InvalidIova)
         );
         tree.teardown().unwrap();
