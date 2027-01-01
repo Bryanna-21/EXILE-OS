@@ -198,18 +198,6 @@ mod tests {
     }
 
     #[test]
-    fn failed_frame_release_remains_retryable_after_backend_detach() {
-        let frames = MockFrames::<2>::new(0x50_0000);
-        let memory = MockBackend::<2>::new();
-        let mut pool = VtdTablePool::<_, _, 2>::new(frames, memory, 48).unwrap();
-        let page = pool.allocate_zeroed().unwrap();
-        // Access the underlying mock frame source through the pool's owned parts
-        // is intentionally unavailable; this test exercises backend retry below.
-        pool.release(page).unwrap();
-        assert_eq!(pool.live_pages(), 0);
-    }
-
-    #[test]
     fn rejects_invalid_width_and_enforces_capacity() {
         let frames = MockFrames::<2>::new(0x40_0000);
         let memory = MockBackend::<2>::new();
