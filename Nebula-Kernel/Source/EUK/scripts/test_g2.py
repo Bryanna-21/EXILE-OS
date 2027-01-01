@@ -54,6 +54,28 @@ mod pci {
     #[derive(Debug,Clone,Copy,PartialEq,Eq)] pub enum BarKind { IoPort, Memory32, MemoryBelow1M, Memory64 }
     #[derive(Debug,Clone,Copy,PartialEq,Eq)] pub struct BarInfo { pub base:u64, pub kind:BarKind, pub prefetchable:bool }
     pub struct PciFunction { pub bars:[Option<BarInfo>;6] }
+
+    pub const PCI_COMMAND_IO_SPACE:u16 = 1 << 0;
+    pub const PCI_COMMAND_MEMORY_SPACE:u16 = 1 << 1;
+    pub const PCI_COMMAND_BUS_MASTER:u16 = 1 << 2;
+    #[derive(Debug,Clone,Copy,PartialEq,Eq)] pub enum ConfigError { InvalidDevice, InvalidOffset, InvalidWidth, Backend }
+    pub trait ConfigPortAccess {
+        fn read8(&mut self,b:u8,d:u8,f:u8,o:u16)->Result<u8,ConfigError>;
+        fn read16(&mut self,b:u8,d:u8,f:u8,o:u16)->Result<u16,ConfigError>;
+        fn read32(&mut self,b:u8,d:u8,f:u8,o:u16)->Result<u32,ConfigError>;
+        fn write8(&mut self,b:u8,d:u8,f:u8,o:u16,v:u8)->Result<(),ConfigError>;
+        fn write16(&mut self,b:u8,d:u8,f:u8,o:u16,v:u16)->Result<(),ConfigError>;
+        fn write32(&mut self,b:u8,d:u8,f:u8,o:u16,v:u32)->Result<(),ConfigError>;
+    }
+    pub struct ConfigMechanism1<P:ConfigPortAccess> { io:P }
+    impl<P:ConfigPortAccess> ConfigMechanism1<P> {
+        pub fn new(io:P)->Self { Self { io } }
+        pub fn read_word(&mut self,b:u8,d:u8,f:u8,o:u16)->Result<u16,ConfigError> { self.io.read16(b,d,f,o) }
+        pub fn write_word(&mut self,b:u8,d:u8,f:u8,o:u16,v:u16)->Result<(),ConfigError> { self.io.write16(b,d,f,o,v) }
+        pub fn read_dword(&mut self,b:u8,d:u8,f:u8,o:u16)->Result<u32,ConfigError> { self.io.read32(b,d,f,o) }
+        pub fn write_dword(&mut self,b:u8,d:u8,f:u8,o:u16,v:u32)->Result<(),ConfigError> { self.io.write32(b,d,f,o,v) }
+        pub fn into_io(self)->P { self.io }
+    }
 }
 mod dma {
     #[derive(Debug,Clone,Copy,PartialEq,Eq)] pub enum DmaError { InvalidConstraints,ZeroLength,Overflow,Unaligned,AddressLimit,BoundaryCrossed,NotOwned }
