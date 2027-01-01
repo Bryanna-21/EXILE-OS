@@ -569,9 +569,9 @@ fn irq_selftest() {
                 serial_dec(table.rmrr_count as u64);
                 serial(" host-width=");
                 serial_dec(table.host_address_width as u64);
-                serial("\\n");
+                serial("\n");
             }
-            None => serial("EUK: DMAR unavailable; DMA remains denied\\n"),
+            None => serial("EUK: DMAR unavailable; DMA remains denied\n"),
         }
         let madt = acpi::madt::discover_bios(&reader).ok();
         match madt.as_ref() {
