@@ -12,6 +12,12 @@ use crate::e2::device_registry::{DeviceRegistry, RegistryError};
 use crate::hal_pci::{self, ConfigAccess, DeviceKind, PciDevice};
 
 pub const CONFIG_SPACE_BYTES: u16 = 256;
+pub const PCI_COMMAND_IO_SPACE: u16 = 1 << 0;
+pub const PCI_COMMAND_MEMORY_SPACE: u16 = 1 << 1;
+pub const PCI_COMMAND_BUS_MASTER: u16 = 1 << 2;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PciDecode { Io, Memory }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConfigError {
@@ -143,6 +149,30 @@ impl<P: ConfigPortAccess> ConfigMechanism1<P> {
         let result=self.io.write32(b,d,f,o,v); self.record(result)
     }
     pub fn take_error(&mut self)->Option<ConfigError>{self.last_error.take()}
+    /// Enables or disables only the selected PCI address decoder. The command register
+    /// is accessed as a native 16-bit field so the adjacent W1C status register is never
+    /// read-modify-written as part of a 32-bit transaction. Bus mastering is never changed.
+    pub fn set_decode_enabled(
+        &mut self,
+        bus: u8,
+        device: u8,
+        function: u8,
+        decode: PciDecode,
+        enabled: bool,
+    ) -> Result<u16, ConfigError> {
+        const COMMAND_OFFSET: u16 = 0x04;
+        let bit = match decode {
+            PciDecode::Io => PCI_COMMAND_IO_SPACE,
+            PciDecode::Memory => PCI_COMMAND_MEMORY_SPACE,
+        };
+        let current = self.read_word(bus, device, function, COMMAND_OFFSET)?;
+        let updated = if enabled { current | bit } else { current & !bit };
+        if updated != current {
+            self.write_word(bus, device, function, COMMAND_OFFSET, updated)?;
+        }
+        Ok(updated)
+    }
+
     pub fn into_io(self)->P{self.io}
 }
 
@@ -571,6 +601,44 @@ mod tests {
         assert_eq!(cfg.read_word(0,0,0,3), Err(ConfigError::InvalidWidth));
         assert_eq!(cfg.read_byte(0,0,0,0x100), Err(ConfigError::InvalidOffset));
         assert_eq!(cfg.into_io().widths, [16, 8, 32]);
+    }
+
+    #[test]
+    fn decode_control_changes_only_the_selected_command_bit() {
+        let mut backend = FakeConfigAccess::default();
+        // Preserve unrelated command flags, including bus mastering, and the adjacent
+        // status dword. The helper must issue only 16-bit command-register writes.
+        backend.put(0, 2, 0, 0x04, 0xa5a5_0400);
+        let mut cfg = ConfigMechanism1::new(backend);
+        assert_eq!(
+            cfg.set_decode_enabled(0, 2, 0, PciDecode::Memory, true),
+            Ok(0x0402)
+        );
+        assert_eq!(
+            cfg.set_decode_enabled(0, 2, 0, PciDecode::Io, true),
+            Ok(0x0403)
+        );
+        assert_eq!(
+            cfg.set_decode_enabled(0, 2, 0, PciDecode::Memory, false),
+            Ok(0x0401)
+        );
+        assert_eq!(
+            cfg.set_decode_enabled(0, 2, 0, PciDecode::Io, false),
+            Ok(0x0400)
+        );
+        let backend = cfg.into_io();
+        assert_eq!(backend.get(0, 2, 0, 0x04), 0xa5a5_0400);
+        assert_eq!(backend.widths, [16, 16, 16, 16, 16, 16, 16, 16]);
+    }
+
+    #[test]
+    fn decode_control_rejects_invalid_bdf_without_touching_config_space() {
+        let mut cfg = ConfigMechanism1::new(FakeConfigAccess::default());
+        assert_eq!(
+            cfg.set_decode_enabled(0, 32, 0, PciDecode::Memory, true),
+            Err(ConfigError::InvalidDevice)
+        );
+        assert!(cfg.into_io().widths.is_empty());
     }
 
     #[test]
