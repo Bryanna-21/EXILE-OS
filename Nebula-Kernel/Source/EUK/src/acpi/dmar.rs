@@ -155,17 +155,18 @@ mod tests {
     use super::*;
     use crate::acpi::testutil::{fix_checksum, sdt, FakeMem};
 
-    fn table(structures: &[u8]) -> alloc::vec::Vec<u8> {
-        let mut body = alloc::vec::Vec::from([47u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    fn table(structures: &[u8]) -> std::vec::Vec<u8> {
+        let mut body = std::vec::Vec::from([47u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
         body.extend_from_slice(structures);
         let mut bytes = sdt(&DMAR_SIGNATURE, 1, &body);
-        fix_checksum(&mut bytes, 9, bytes.len());
+        let length = bytes.len();
+        fix_checksum(&mut bytes, 9, length);
         bytes
     }
 
     #[test]
     fn parses_drhd_and_rmrr_without_claiming_hardware() {
-        let mut structures = alloc::vec::Vec::new();
+        let mut structures = std::vec::Vec::new();
         structures.extend_from_slice(&0u16.to_le_bytes());
         structures.extend_from_slice(&16u16.to_le_bytes());
         structures.extend_from_slice(&[1, 0]);
@@ -176,7 +177,7 @@ mod tests {
         structures.extend_from_slice(&0u16.to_le_bytes());
         structures.extend_from_slice(&0u16.to_le_bytes());
         structures.extend_from_slice(&0x1000u64.to_le_bytes());
-        structures.extend_from_slice(&0x9fff_u64.to_le_bytes());
+        structures.extend_from_slice(&0x9000_u64.to_le_bytes());
 
         let bytes = table(&structures);
         let mut memory = FakeMem::default();
@@ -192,7 +193,7 @@ mod tests {
 
     #[test]
     fn rejects_bad_structure_lengths_and_addresses() {
-        let mut short = alloc::vec::Vec::new();
+        let mut short = std::vec::Vec::new();
         short.extend_from_slice(&0u16.to_le_bytes());
         short.extend_from_slice(&3u16.to_le_bytes());
         let bytes = table(&short);
@@ -200,7 +201,7 @@ mod tests {
         memory.put(0x2000, &bytes);
         assert_eq!(parse_dmar(&memory, 0x2000), Err(AcpiError::Malformed));
 
-        let mut bad_address = alloc::vec::Vec::new();
+        let mut bad_address = std::vec::Vec::new();
         bad_address.extend_from_slice(&0u16.to_le_bytes());
         bad_address.extend_from_slice(&16u16.to_le_bytes());
         bad_address.extend_from_slice(&[0, 0]);
