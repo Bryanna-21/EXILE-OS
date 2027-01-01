@@ -561,6 +561,21 @@ fn irq_selftest() {
         // SAFETY: non-K3 IRQ selftests run before U2 while 0..MAP_LIMIT is identity mapped.
         let reader = unsafe { acpi::IdentityReader::new(limit) };
         let madt = acpi::madt::discover_bios(&reader).ok();
+        let dmar = acpi::dmar::discover_bios(&reader).ok();
+        match dmar.as_ref() {
+            Some(table) => {
+                serial("EUK: DMAR DRHD=");
+                serial_dec(table.drhd_count as u64);
+                serial(" RMRR=");
+                serial_dec(table.rmrr_count as u64);
+                serial(" device-scopes=");
+                serial_dec(table.scope_count as u64);
+                serial(" unsupported=");
+                serial_dec(table.unsupported_structures as u64);
+                serial("\n");
+            }
+            None => serial("EUK: DMAR unavailable; DMA admission remains denied\\n"),
+        }
         match madt.as_ref() {
             Some(m) => {
                 serial("EUK: MADT cpus=");
