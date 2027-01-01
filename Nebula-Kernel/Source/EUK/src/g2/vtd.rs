@@ -43,6 +43,9 @@ pub enum VtdError {
     ContextNotPresent,
     ContextAlreadyPresent,
     SegmentMismatch,
+    ScopeNotFound,
+    ScopeOwnerMismatch,
+    TopologyMismatch,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -372,4 +375,79 @@ mod tests {
             Err(VtdError::UnsupportedAddressWidth)
         );
     }
+}
+
+
+/// Minimal PCI topology contract required to resolve an ACPI DMAR device scope.
+/// Implementations must report the actual secondary bus programmed on a bridge;
+/// a missing bridge or function is never guessed from the path's final element.
+pub trait PciTopology {
+    fn function_exists(&self, segment: u16, bus: u8, device: u8, function: u8) -> bool;
+    fn bridge_secondary_bus(
+        &self,
+        segment: u16,
+        bus: u8,
+        device: u8,
+        function: u8,
+    ) -> Option<u8>;
+}
+
+/// Resolves one firmware-described PCI path to its effective requester ID.
+/// The start bus is the bus on which the first path element is enumerated.
+/// Every intermediate element must be a bridge with a known, nonzero secondary
+/// bus; the final element must exist. No requester ID is inferred from a
+/// truncated path or from device/function alone.
+pub fn resolve_device_scope<T: PciTopology>(
+    dmar: &crate::acpi::dmar::Dmar,
+    scope: crate::acpi::dmar::DeviceScope,
+    expected_owner: crate::acpi::dmar::ScopeOwner,
+    topology: &T,
+) -> Result<RequesterId, VtdError> {
+    use crate::acpi::dmar::ScopeOwner;
+
+    if scope.owner != expected_owner {
+        return Err(VtdError::ScopeOwnerMismatch);
+    }
+    let (segment, scope_count) = match scope.owner {
+        ScopeOwner::Drhd => {
+            let unit = dmar.drhd_units().get(usize::from(scope.owner_index))
+                .ok_or(VtdError::ScopeNotFound)?;
+            (unit.segment, dmar.drhd_units().len())
+        }
+        ScopeOwner::Rmrr => {
+            let region = dmar.reserved_regions().get(usize::from(scope.owner_index))
+                .ok_or(VtdError::ScopeNotFound)?;
+            (region.segment, dmar.reserved_regions().len())
+        }
+    };
+    let _ = scope_count;
+    let path = dmar.scope_path(scope).ok_or(VtdError::ScopeNotFound)?;
+    if path.is_empty() || !matches!(scope.scope_type, 1 | 2) {
+        return Err(VtdError::ScopeNotFound);
+    }
+
+    let mut bus = scope.start_bus;
+    for (index, element) in path.iter().enumerate() {
+        if element.device > 31 || element.function > 7
+            || !topology.function_exists(segment, bus, element.device, element.function)
+        {
+            return Err(VtdError::TopologyMismatch);
+        }
+        if index + 1 == path.len() {
+            return Ok(RequesterId {
+                segment,
+                bus,
+                device: element.device,
+                function: element.function,
+            });
+        }
+        let secondary = topology
+            .bridge_secondary_bus(segment, bus, element.device, element.function)
+            .ok_or(VtdError::TopologyMismatch)?;
+        if secondary == 0 || secondary == bus {
+            return Err(VtdError::TopologyMismatch);
+        }
+        bus = secondary;
+    }
+    Err(VtdError::ScopeNotFound)
 }
