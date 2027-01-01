@@ -898,3 +898,26 @@ mod register_mmio_mapping_tests {
         );
     }
 }
+
+
+/// Opens checked VT-d register I/O only after the G2 MMIO handle is fully mapped.
+/// The I/O backend must address the mapped virtual aperture and perform volatile
+/// device accesses with the architecture's required ordering.
+pub fn open_mapped_register_window<'a, I: VtdRegisterIo>(
+    io: &'a mut I,
+    mapping: &crate::g2::mmio::MmioMapping,
+) -> Result<VtdRegisterWindow<'a, I>, VtdError> {
+    if !mapping.is_mapped() || mapping.mapped_pages() != mapping.mapped_length() / PAGE_4K {
+        return Err(VtdError::MmioMapping);
+    }
+    let register_base = mapping
+        .mapped_physical()
+        .checked_add(mapping.view_offset())
+        .ok_or(VtdError::MmioMapping)?;
+    VtdRegisterWindow::new(
+        io,
+        mapping.lease(),
+        register_base,
+        mapping.requested_length(),
+    )
+}
