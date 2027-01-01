@@ -56,6 +56,7 @@ pub enum VtdError {
     MmioMapping,
     DrhdNotFound,
     AmbiguousDrhd,
+    DrhdOwnershipMismatch,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -245,6 +246,50 @@ impl RootTable {
         requester.validate()?;
         if requester.segment != self.segment { return Err(VtdError::SegmentMismatch); }
         Ok(self.entries[requester.root_index()])
+    }
+}
+
+/// Root-table state owned by one firmware-described DRHD unit.
+///
+/// Segment identity alone is insufficient: a platform may expose multiple
+/// remapping units for the same PCI segment. This wrapper preserves the
+/// selected DRHD index so a requester cannot be installed into another unit's
+/// root table merely because both units serve the same segment.
+pub struct DrhdRootTable {
+    drhd_index: usize,
+    segment: u16,
+    table: RootTable,
+}
+
+impl DrhdRootTable {
+    pub fn new(dmar: &crate::acpi::dmar::Dmar, drhd_index: usize) -> Result<Self, VtdError> {
+        let unit = dmar.drhd_units().get(drhd_index).ok_or(VtdError::DrhdNotFound)?;
+        Ok(Self { drhd_index, segment: unit.segment, table: RootTable::new(unit.segment) })
+    }
+
+    pub const fn drhd_index(&self) -> usize { self.drhd_index }
+    pub const fn segment(&self) -> u16 { self.segment }
+
+    /// Installs a root entry only when DMAR scope resolution selects this
+    /// exact DRHD. The caller supplies a separately allocated context table;
+    /// this method does not allocate or program hardware tables.
+    pub fn install_for_requester<T: PciTopology>(
+        &mut self,
+        dmar: &crate::acpi::dmar::Dmar,
+        requester: RequesterId,
+        topology: &T,
+        entry: RootEntry,
+    ) -> Result<(), VtdError> {
+        let selected = select_drhd_for_requester(dmar, requester, topology)?;
+        if selected != self.drhd_index || requester.segment != self.segment {
+            return Err(VtdError::DrhdOwnershipMismatch);
+        }
+        self.table.install(requester, entry)
+    }
+
+    pub fn get(&self, requester: RequesterId) -> Result<RootEntry, VtdError> {
+        if requester.segment != self.segment { return Err(VtdError::SegmentMismatch); }
+        self.table.get(requester)
     }
 }
 
@@ -1079,5 +1124,70 @@ mod drhd_selection_tests {
         table.drhd[0].flags = 1;
         let requester = RequesterId { segment: 0, bus: 0, device: 7, function: 0 };
         assert_eq!(select_drhd_for_requester(&table, requester, &Topology), Err(VtdError::AmbiguousDrhd));
+    }
+}
+
+
+#[cfg(test)]
+mod drhd_root_ownership_tests {
+    use super::*;
+    use crate::acpi::dmar::{
+        DeviceScope, DrhdUnit, Dmar, PciPathElement, ScopeOwner,
+        MAX_DEVICE_SCOPES, MAX_DRHD_UNITS, MAX_RMRR_REGIONS, MAX_SCOPE_PATH_ELEMENTS,
+    };
+
+    struct Topology;
+    impl PciTopology for Topology {
+        fn function_exists(&self, segment: u16, bus: u8, device: u8, function: u8) -> bool {
+            segment == 0 && bus == 0 && device == 2 && function == 0
+        }
+        fn bridge_secondary_bus(&self, _: u16, _: u8, _: u8, _: u8) -> Option<u8> { None }
+    }
+
+    fn table() -> Dmar {
+        let mut dmar = Dmar {
+            host_address_width: 47, flags: 0,
+            drhd: [DrhdUnit::EMPTY; MAX_DRHD_UNITS], drhd_count: 2,
+            rmrr: [crate::acpi::dmar::RmrrRegion::EMPTY; MAX_RMRR_REGIONS], rmrr_count: 0,
+            scopes: [DeviceScope::EMPTY; MAX_DEVICE_SCOPES], scope_count: 1,
+            scope_paths: [PciPathElement::EMPTY; MAX_SCOPE_PATH_ELEMENTS], scope_path_count: 1,
+            unsupported_structures: 0,
+        };
+        dmar.drhd[0] = DrhdUnit { flags: 0, segment: 0, register_base: 0xfed9_0000 };
+        dmar.drhd[1] = DrhdUnit { flags: 1, segment: 0, register_base: 0xfeda_0000 };
+        dmar.scopes[0] = DeviceScope {
+            owner: ScopeOwner::Drhd, owner_index: 0, scope_type: 1,
+            enumeration_id: 0, start_bus: 0, path_start: 0, path_count: 1,
+        };
+        dmar.scope_paths[0] = PciPathElement { device: 2, function: 0 };
+        dmar
+    }
+
+    #[test]
+    fn installs_requester_only_into_the_drhd_selected_by_dmar() {
+        let dmar = table();
+        let requester = RequesterId { segment: 0, bus: 0, device: 2, function: 0 };
+        let entry = RootEntry::present(0x4000).unwrap();
+        let mut selected = DrhdRootTable::new(&dmar, 0).unwrap();
+        selected.install_for_requester(&dmar, requester, &Topology, entry).unwrap();
+        assert_eq!(selected.get(requester), Ok(entry));
+        assert_eq!(selected.drhd_index(), 0);
+    }
+
+    #[test]
+    fn rejects_installing_a_requester_into_another_same_segment_drhd() {
+        let dmar = table();
+        let requester = RequesterId { segment: 0, bus: 0, device: 2, function: 0 };
+        let entry = RootEntry::present(0x4000).unwrap();
+        let mut wrong_owner = DrhdRootTable::new(&dmar, 1).unwrap();
+        assert_eq!(
+            wrong_owner.install_for_requester(&dmar, requester, &Topology, entry),
+            Err(VtdError::DrhdOwnershipMismatch),
+        );
+    }
+
+    #[test]
+    fn rejects_nonexistent_drhd_table_owner() {
+        assert_eq!(DrhdRootTable::new(&table(), 2).err(), Some(VtdError::DrhdNotFound));
     }
 }
