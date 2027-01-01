@@ -4,6 +4,7 @@ pub mod checksum;
 pub mod connection;
 pub mod detection;
 pub mod dns;
+pub mod e1000;
 pub mod error;
 pub mod ethernet;
 pub mod event;
