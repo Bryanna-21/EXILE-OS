@@ -572,7 +572,7 @@ fn irq_selftest() {
                 serial_dec(table.scope_count as u64);
                 serial(" unsupported=");
                 serial_dec(table.unsupported_structures as u64);
-                serial("\\n");
+                serial("\n");
             }
             None => serial("EUK: DMAR unavailable; DMA admission remains denied\\n"),
         }
