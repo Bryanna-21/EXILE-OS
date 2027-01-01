@@ -287,3 +287,89 @@ mod tests {
         );
     }
 }
+
+
+/// Minimum BAR aperture required by the 82540EM register set exposed above.
+pub const MIN_REGISTER_APERTURE: usize = (REG_RAH0 as usize) + core::mem::size_of::<u32>();
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RegisterAccessError {
+    NullBase,
+    MisalignedBase,
+    ApertureTooSmall,
+    UnalignedOffset,
+    OffsetOutOfRange,
+}
+
+/// A bounded, volatile 32-bit register window over an already-mapped e1000 BAR.
+///
+/// # Safety
+/// The caller must provide a live, exclusively owned, uncached MMIO mapping of the
+/// device BAR for at least `length` bytes. The mapping must remain valid for the
+/// lifetime of this value, and no other code may concurrently mutate the same
+/// registers without the driver's synchronization protocol.
+pub struct E1000RegisterWindow {
+    base: core::ptr::NonNull<u8>,
+    length: usize,
+}
+
+impl E1000RegisterWindow {
+    /// Construct a register window from a previously admitted and mapped BAR.
+    ///
+    /// # Safety
+    /// `base..base+length` must satisfy the mapping and ownership requirements
+    /// documented on `E1000RegisterWindow`.
+    pub unsafe fn from_mapped_bar(
+        base: *mut u8,
+        length: usize,
+    ) -> Result<Self, RegisterAccessError> {
+        let base = core::ptr::NonNull::new(base).ok_or(RegisterAccessError::NullBase)?;
+        if (base.as_ptr() as usize) & (core::mem::align_of::<u32>() - 1) != 0 {
+            return Err(RegisterAccessError::MisalignedBase);
+        }
+        if length < MIN_REGISTER_APERTURE {
+            return Err(RegisterAccessError::ApertureTooSmall);
+        }
+        Ok(Self { base, length })
+    }
+
+    fn checked_register(&self, offset: u32) -> Result<*mut u32, RegisterAccessError> {
+        let offset = offset as usize;
+        if offset & (core::mem::align_of::<u32>() - 1) != 0 {
+            return Err(RegisterAccessError::UnalignedOffset);
+        }
+        let end = offset
+            .checked_add(core::mem::size_of::<u32>())
+            .ok_or(RegisterAccessError::OffsetOutOfRange)?;
+        if end > self.length {
+            return Err(RegisterAccessError::OffsetOutOfRange);
+        }
+        // The constructor's safety contract guarantees that this offset lies inside
+        // the live mapped aperture. No physical address is dereferenced directly.
+        Ok(unsafe { self.base.as_ptr().add(offset).cast::<u32>() })
+    }
+
+    pub fn read32(&self, offset: u32) -> Result<u32, RegisterAccessError> {
+        let register = self.checked_register(offset)?;
+        core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
+        // SAFETY: checked_register proves alignment and bounds; the constructor
+        // requires a live MMIO mapping for the lifetime of this window.
+        let value = unsafe { core::ptr::read_volatile(register) };
+        core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
+        Ok(u32::from_le(value))
+    }
+
+    pub fn write32(&self, offset: u32, value: u32) -> Result<(), RegisterAccessError> {
+        let register = self.checked_register(offset)?;
+        core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
+        // SAFETY: checked_register proves alignment and bounds; the constructor
+        // requires a live MMIO mapping for the lifetime of this window.
+        unsafe { core::ptr::write_volatile(register, value.to_le()) };
+        core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
+        Ok(())
+    }
+
+    pub const fn aperture_length(&self) -> usize {
+        self.length
+    }
+}
