@@ -162,9 +162,14 @@ mod mechanism1_tests {
     use super::*;
     use crate::pci::{ConfigError, ConfigMechanism1, ConfigPortAccess};
 
-    #[derive(Default)]
     struct FakeConfig {
         registers: [u32; 64],
+    }
+
+    impl Default for FakeConfig {
+        fn default() -> Self {
+            Self { registers: [0; 64] }
+        }
     }
 
     impl ConfigPortAccess for FakeConfig {
