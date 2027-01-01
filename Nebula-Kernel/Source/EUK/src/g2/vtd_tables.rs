@@ -480,7 +480,9 @@ impl<F: FrameSource, B: PageTableMemory, const N: usize> VtdSecondLevelTree<F, B
             {
                 return Err(VtdSecondLevelError::InvalidPhysicalAddress);
             }
-            let end = mapping.physical_start.checked_add(mapping.length)
+            let end = mapping
+                .physical_start
+                .checked_add(mapping.length)
                 .ok_or(VtdSecondLevelError::InvalidPhysicalAddress)?;
             let mut physical = mapping.physical_start;
             while physical < end {
@@ -489,9 +491,11 @@ impl<F: FrameSource, B: PageTableMemory, const N: usize> VtdSecondLevelTree<F, B
                     physical,
                     super::vtd::VtdPagePermissions::READ_WRITE,
                 )?;
-                mapped_pages = mapped_pages.checked_add(1)
+                mapped_pages = mapped_pages
+                    .checked_add(1)
                     .ok_or(VtdSecondLevelError::InvalidPhysicalAddress)?;
-                physical = physical.checked_add(4096)
+                physical = physical
+                    .checked_add(4096)
                     .ok_or(VtdSecondLevelError::InvalidPhysicalAddress)?;
             }
         }
