@@ -10,6 +10,7 @@ pub mod mmio;
 pub mod registry;
 pub mod resource;
 pub mod vtd;
+pub mod vtd_tables;
 
 #[cfg(test)]
 mod mock;
