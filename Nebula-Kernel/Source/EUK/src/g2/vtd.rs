@@ -46,6 +46,10 @@ pub enum VtdError {
     ScopeNotFound,
     ScopeOwnerMismatch,
     TopologyMismatch,
+    InvalidPageSize,
+    InvalidPagePermissions,
+    PageAlreadyMapped,
+    PageNotMapped,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -540,5 +544,134 @@ mod dmar_scope_tests {
             resolve_device_scope(&dmar, scope, ScopeOwner::Rmrr, &valid),
             Err(VtdError::ScopeOwnerMismatch)
         );
+    }
+}
+
+
+/// Permissions encoded in an Intel VT-d second-level 4 KiB leaf entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VtdPagePermissions {
+    pub read: bool,
+    pub write: bool,
+}
+
+impl VtdPagePermissions {
+    pub const READ_ONLY: Self = Self { read: true, write: false };
+    pub const READ_WRITE: Self = Self { read: true, write: true };
+
+    fn bits(self) -> Result<u64, VtdError> {
+        if !self.read && !self.write {
+            return Err(VtdError::InvalidPagePermissions);
+        }
+        Ok(u64::from(self.read) | (u64::from(self.write) << 1))
+    }
+}
+
+/// One 4 KiB leaf page-table page. This is a bounded construction model;
+/// backing it with aligned, zeroed physical memory and linking it into a
+/// four-level hierarchy is a separate hardware-allocation step.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct SecondLevelPage {
+    entries: [u64; 512],
+    guest_address_width: u8,
+}
+
+impl SecondLevelPage {
+    pub const fn new(guest_address_width: u8) -> Self {
+        Self { entries: [0; 512], guest_address_width }
+    }
+
+    fn page_index(iova: u64) -> Result<usize, VtdError> {
+        if iova >= (1u64 << 48) {
+            return Err(VtdError::InvalidPageSize);
+        }
+        Ok(((iova >> 12) & 0x1ff) as usize)
+    }
+
+    /// Installs one 4 KiB mapping in this leaf page. The caller selects the
+    /// containing page-table level; this page covers one 2 MiB IOVA window.
+    pub fn map_4k(
+        &mut self,
+        iova: u64,
+        physical: u64,
+        permissions: VtdPagePermissions,
+    ) -> Result<(), VtdError> {
+        if !(32..=52).contains(&self.guest_address_width)
+            || physical >= (1u64 << self.guest_address_width)
+            || physical & (PAGE_4K - 1) != 0
+        {
+            return Err(VtdError::InvalidTableAddress);
+        }
+        if iova & (PAGE_4K - 1) != 0 {
+            return Err(VtdError::InvalidPageSize);
+        }
+        let index = Self::page_index(iova)?;
+        let permission_bits = permissions.bits()?;
+        if self.entries[index] & 3 != 0 {
+            return Err(VtdError::PageAlreadyMapped);
+        }
+        self.entries[index] = physical | permission_bits;
+        Ok(())
+    }
+
+    pub fn unmap_4k(&mut self, iova: u64) -> Result<u64, VtdError> {
+        if iova & (PAGE_4K - 1) != 0 {
+            return Err(VtdError::InvalidPageSize);
+        }
+        let index = Self::page_index(iova)?;
+        let entry = self.entries[index];
+        if entry & 3 == 0 {
+            return Err(VtdError::PageNotMapped);
+        }
+        self.entries[index] = 0;
+        Ok(entry & 0x000f_ffff_ffff_f000)
+    }
+
+    pub fn translate(&self, iova: u64, write: bool) -> Result<u64, VtdError> {
+        let index = Self::page_index(iova)?;
+        let entry = self.entries[index];
+        if (write && entry & 2 == 0) || (!write && entry & 1 == 0) {
+            return Err(VtdError::PageNotMapped);
+        }
+        Ok((entry & 0x000f_ffff_ffff_f000) | (iova & (PAGE_4K - 1)))
+    }
+
+    pub const fn entry(&self, index: usize) -> Option<u64> {
+        if index < 512 { Some(self.entries[index]) } else { None }
+    }
+}
+
+#[cfg(test)]
+mod second_level_leaf_tests {
+    use super::*;
+
+    #[test]
+    fn maps_translates_and_unmaps_4k_pages_with_permissions() {
+        let mut table = SecondLevelPage::new(48);
+        table.map_4k(0x1_2000, 0x8_9000, VtdPagePermissions::READ_WRITE).unwrap();
+        assert_eq!(table.translate(0x1_2345, false), Ok(0x8_9345));
+        assert_eq!(table.translate(0x1_2345, true), Ok(0x8_9345));
+        assert_eq!(table.unmap_4k(0x1_2000), Ok(0x8_9000));
+        assert_eq!(table.translate(0x1_2345, false), Err(VtdError::PageNotMapped));
+    }
+
+    #[test]
+    fn enforces_read_only_and_rejects_duplicate_or_invalid_mappings() {
+        let mut table = SecondLevelPage::new(48);
+        table.map_4k(0x4000, 0x9000, VtdPagePermissions::READ_ONLY).unwrap();
+        assert_eq!(table.translate(0x4001, true), Err(VtdError::PageNotMapped));
+        assert_eq!(table.map_4k(0x4000, 0xa000, VtdPagePermissions::READ_WRITE), Err(VtdError::PageAlreadyMapped));
+        assert_eq!(table.map_4k(0x5001, 0xb000, VtdPagePermissions::READ_WRITE), Err(VtdError::InvalidPageSize));
+        assert_eq!(table.map_4k(0x6000, 0xc000, VtdPagePermissions { read: false, write: false }), Err(VtdError::InvalidPagePermissions));
+        assert_eq!(table.map_4k(0x7000, 1u64 << 48, VtdPagePermissions::READ_WRITE), Err(VtdError::InvalidTableAddress));
+    }
+
+    #[test]
+    fn keeps_adjacent_2m_windows_in_distinct_leaf_slots() {
+        let mut table = SecondLevelPage::new(48);
+        table.map_4k(0x0, 0x1000, VtdPagePermissions::READ_WRITE).unwrap();
+        table.map_4k(0x1f_f000, 0x20_0000, VtdPagePermissions::READ_WRITE).unwrap();
+        assert_eq!(table.translate(0x1f_f123, false), Ok(0x20_0123));
+        assert_eq!(table.entry(511), Some(0x20_0003));
     }
 }
