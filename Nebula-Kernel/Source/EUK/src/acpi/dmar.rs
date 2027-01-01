@@ -4,8 +4,8 @@
 //! reserved-memory regions only. It does not map remapping registers, enable
 //! translation, create page tables, authorize DMA, or enable PCI bus mastering.
 use super::{
-    find_table, find_table_bios, le16, le64, validate_table, AcpiError, PhysReader, Rsdp,
-    SDT_HEADER_LEN,
+    AcpiError, PhysReader, Rsdp, SDT_HEADER_LEN, find_table, find_table_bios, le16, le64,
+    validate_table,
 };
 
 pub const DMAR_SIGNATURE: [u8; 4] = *b"DMAR";
